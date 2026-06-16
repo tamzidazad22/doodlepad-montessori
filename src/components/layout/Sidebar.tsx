@@ -9,6 +9,7 @@ import {
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
+import Image from 'next/image'
 
 const navItems = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -31,13 +32,8 @@ export function Sidebar() {
   return (
     <aside className="fixed left-0 top-0 h-full w-60 bg-[#1E2238] flex flex-col z-40">
       {/* Logo */}
-      <div className="flex items-center gap-3 px-6 py-5 border-b border-white/10">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-[#F87171] flex items-center justify-center">
-            <span className="text-white font-bold text-sm">D</span>
-          </div>
-          <span className="text-white font-bold text-lg tracking-tight">Doodlepad</span>
-        </div>
+      <div className="flex items-center px-4 py-4 border-b border-white/10">
+        <Image src="/logo.png" alt="DoodlePad" width={140} height={40} className="brightness-0 invert" />
       </div>
 
       {/* Navigation */}

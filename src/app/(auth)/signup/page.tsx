@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { BookOpen } from 'lucide-react'
+import Image from 'next/image'
 
 export default function SignupPage() {
   const router = useRouter()
@@ -56,11 +56,8 @@ export default function SignupPage() {
     <div className="min-h-screen bg-gradient-to-br from-[#1E2238] to-[#2a3050] flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center gap-3 mb-2">
-            <div className="w-10 h-10 rounded-xl bg-[#F87171] flex items-center justify-center">
-              <BookOpen className="h-5 w-5 text-white" />
-            </div>
-            <span className="text-white font-bold text-2xl">Doodlepad</span>
+          <div className="inline-flex items-center mb-2">
+            <Image src="/logo.png" alt="DoodlePad" width={180} height={52} className="brightness-0 invert" />
           </div>
           <p className="text-white/60 text-sm">Start your free 90-day pilot</p>
         </div>
