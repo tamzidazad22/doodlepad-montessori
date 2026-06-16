@@ -5,8 +5,8 @@ export const metadata: Metadata = {
   title: 'DoodlePad — Operating System for Microschools',
   description: 'Plan curriculum, manage students, and communicate with parents — built for microschool operators.',
   icons: {
-    icon: '/logo.png',
-    apple: '/logo.png',
+    icon: '/icon.png',
+    apple: '/icon.png',
   },
 }
 
