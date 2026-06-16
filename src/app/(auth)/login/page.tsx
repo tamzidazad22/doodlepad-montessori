@@ -33,18 +33,18 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#1E2238] to-[#2a3050] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         {/* Logo */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center mb-2">
-            <Image src="/logo.png" alt="DoodlePad" width={180} height={52} className="brightness-0 invert" />
+            <Image src="/logo.png" alt="DoodlePad" width={200} height={58} />
           </div>
-          <p className="text-white/60 text-sm">Operating System for Microschools</p>
+          <p className="text-gray-500 text-sm">Operating System for Microschools</p>
         </div>
 
         {/* Card */}
-        <div className="bg-white rounded-2xl p-8 shadow-2xl">
+        <div className="bg-white rounded-2xl p-8 shadow-sm border border-gray-200">
           <h1 className="text-xl font-bold text-gray-900 mb-1">Welcome back</h1>
           <p className="text-sm text-gray-500 mb-6">Sign in to your operator account</p>
 
