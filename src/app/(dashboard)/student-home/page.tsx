@@ -4,10 +4,10 @@ import { Card, CardContent } from '@/components/ui/card'
 
 const studentActions = [
   { title: 'Class routine', description: 'See what is scheduled for the week.', icon: CalendarDays, href: '/student-routine', state: 'Available' },
-  { title: 'Study', description: 'A focused study workspace will live here.', icon: BookOpen, href: '/roles', state: 'Planned' },
-  { title: 'Homework', description: 'Assignments and due dates will live here.', icon: ClipboardList, href: '/roles', state: 'Planned' },
-  { title: 'Exams', description: 'Upcoming quizzes and exam prep will live here.', icon: CheckCircle2, href: '/roles', state: 'Planned' },
-  { title: 'Courses', description: 'Course modules and progress will live here.', icon: Library, href: '/roles', state: 'Planned' },
+  { title: 'Study', description: 'A focused study workspace will live here.', icon: BookOpen, href: null, state: 'Planned' },
+  { title: 'Homework', description: 'Assignments and due dates will live here.', icon: ClipboardList, href: null, state: 'Planned' },
+  { title: 'Exams', description: 'Upcoming quizzes and exam prep will live here.', icon: CheckCircle2, href: null, state: 'Planned' },
+  { title: 'Courses', description: 'Course modules and progress will live here.', icon: Library, href: null, state: 'Planned' },
 ]
 
 export default function StudentHomePage() {
@@ -24,20 +24,28 @@ export default function StudentHomePage() {
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {studentActions.map((item) => {
           const Icon = item.icon
+          const card = (
+            <Card className={`h-full transition ${item.href ? 'hover:shadow-md' : 'opacity-80'}`}>
+              <CardContent className="p-5">
+                <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-[#0f7b72]/10 text-[#0f7b72]">
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="font-black text-gray-900">{item.title}</h2>
+                  <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-bold text-gray-600">{item.state}</span>
+                </div>
+                <p className="mt-2 text-sm leading-6 text-gray-500">{item.description}</p>
+              </CardContent>
+            </Card>
+          )
+
+          if (!item.href) {
+            return <div key={item.title}>{card}</div>
+          }
+
           return (
             <Link key={item.title} href={item.href}>
-              <Card className="h-full transition hover:shadow-md">
-                <CardContent className="p-5">
-                  <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-[#0f7b72]/10 text-[#0f7b72]">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <h2 className="font-black text-gray-900">{item.title}</h2>
-                    <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-bold text-gray-600">{item.state}</span>
-                  </div>
-                  <p className="mt-2 text-sm leading-6 text-gray-500">{item.description}</p>
-                </CardContent>
-              </Card>
+              {card}
             </Link>
           )
         })}

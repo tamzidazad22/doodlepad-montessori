@@ -4,8 +4,8 @@ import { Card, CardContent } from '@/components/ui/card'
 
 const parentActions = [
   { title: 'Read messages', description: 'View school announcements and family updates.', icon: MessageSquare, href: '/parents', state: 'Available' },
-  { title: 'See progress', description: 'Student progress summaries will live here.', icon: CheckCircle2, href: '/roles', state: 'Planned' },
-  { title: 'Pay bills', description: 'Billing and tuition actions will live here.', icon: CreditCard, href: '/roles', state: 'Planned' },
+  { title: 'See progress', description: 'Student progress summaries will live here.', icon: CheckCircle2, href: null, state: 'Planned' },
+  { title: 'Pay bills', description: 'Billing and tuition actions will live here.', icon: CreditCard, href: null, state: 'Planned' },
 ]
 
 export default function ParentHomePage() {
@@ -20,20 +20,28 @@ export default function ParentHomePage() {
       <div className="grid gap-4 md:grid-cols-3">
         {parentActions.map((item) => {
           const Icon = item.icon
+          const card = (
+            <Card className={`h-full transition ${item.href ? 'hover:shadow-md' : 'opacity-80'}`}>
+              <CardContent className="p-5">
+                <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-[#0f7b72]/10 text-[#0f7b72]">
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="font-black text-gray-900">{item.title}</h2>
+                  <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-bold text-gray-600">{item.state}</span>
+                </div>
+                <p className="mt-2 text-sm leading-6 text-gray-500">{item.description}</p>
+              </CardContent>
+            </Card>
+          )
+
+          if (!item.href) {
+            return <div key={item.title}>{card}</div>
+          }
+
           return (
             <Link key={item.title} href={item.href}>
-              <Card className="h-full transition hover:shadow-md">
-                <CardContent className="p-5">
-                  <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-[#0f7b72]/10 text-[#0f7b72]">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <h2 className="font-black text-gray-900">{item.title}</h2>
-                    <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-bold text-gray-600">{item.state}</span>
-                  </div>
-                  <p className="mt-2 text-sm leading-6 text-gray-500">{item.description}</p>
-                </CardContent>
-              </Card>
+              {card}
             </Link>
           )
         })}

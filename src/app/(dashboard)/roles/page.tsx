@@ -14,6 +14,9 @@ import {
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { redirect } from 'next/navigation'
+import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { createClient } from '@/lib/supabase/server'
 
 const roleWorkspaces = [
   {
@@ -74,7 +77,17 @@ const statusStyles: Record<string, string> = {
   Planned: 'bg-gray-50 text-gray-600 border-gray-100',
 }
 
-export default function RolesPage() {
+export default async function RolesPage() {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  const role = getUserRole(user)
+
+  if (role !== 'operator') {
+    redirect(getRoleHomePath(role))
+  }
+
   return (
     <div className="p-8">
       <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
