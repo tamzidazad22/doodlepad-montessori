@@ -34,13 +34,29 @@ const emptyStudent: FormState = {
   parent_email: '', parent_phone: '', date_of_birth: '', notes: '', status: 'active',
 }
 
+function normalizeStudent(student: Student): Student {
+  return {
+    ...student,
+    first_name: student.first_name ?? '',
+    last_name: student.last_name ?? '',
+    grade_level: student.grade_level ?? '',
+    parent_name: student.parent_name ?? '',
+    parent_email: student.parent_email ?? '',
+    parent_phone: student.parent_phone ?? '',
+    date_of_birth: student.date_of_birth ?? '',
+    enrollment_date: student.enrollment_date ?? '',
+    notes: student.notes ?? '',
+    status: student.status ?? 'active',
+  }
+}
+
 interface Props {
   initialStudents: Student[]
   initialAttendance: Record<string, string>
 }
 
 export default function StudentsClient({ initialStudents, initialAttendance }: Props) {
-  const [students, setStudents] = useState<Student[]>(initialStudents)
+  const [students, setStudents] = useState<Student[]>(() => initialStudents.map(normalizeStudent))
   const [attendance, setAttendance] = useState<Record<string, string>>(initialAttendance)
   const [search, setSearch] = useState('')
   const [showAddModal, setShowAddModal] = useState(false)
@@ -56,7 +72,7 @@ export default function StudentsClient({ initialStudents, initialAttendance }: P
   const refreshStudents = useCallback(async () => {
     const res = await fetch('/api/students')
     const data = await res.json()
-    setStudents(data.students || [])
+    setStudents((data.students || []).map(normalizeStudent))
   }, [])
 
   const filteredStudents = students.filter(s =>
@@ -66,8 +82,19 @@ export default function StudentsClient({ initialStudents, initialAttendance }: P
 
   const openAdd = () => { setForm(emptyStudent); setEditStudent(null); setShowAddModal(true) }
   const openEdit = (s: Student) => {
-    setForm({ first_name: s.first_name, last_name: s.last_name, grade_level: s.grade_level, parent_name: s.parent_name, parent_email: s.parent_email, parent_phone: s.parent_phone, date_of_birth: s.date_of_birth, notes: s.notes, status: s.status })
-    setEditStudent(s)
+    const student = normalizeStudent(s)
+    setForm({
+      first_name: student.first_name,
+      last_name: student.last_name,
+      grade_level: student.grade_level,
+      parent_name: student.parent_name,
+      parent_email: student.parent_email,
+      parent_phone: student.parent_phone,
+      date_of_birth: student.date_of_birth,
+      notes: student.notes,
+      status: student.status,
+    })
+    setEditStudent(student)
     setShowAddModal(true)
   }
 
