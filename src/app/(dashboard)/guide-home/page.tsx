@@ -1,0 +1,51 @@
+import Link from 'next/link'
+import { BookOpen, CheckCircle2, Library, Sparkles } from 'lucide-react'
+import { Card, CardContent } from '@/components/ui/card'
+
+const guideActions = [
+  { title: 'Subjects / Lesson plans', description: 'Plan instruction and create teaching materials.', icon: BookOpen, href: '/lesson-planning', state: 'Available' },
+  { title: 'Quiz / exams', description: 'Assessment creation will live here.', icon: CheckCircle2, href: '/roles', state: 'Planned' },
+  { title: 'Reading materials', description: 'Guide-curated reading materials will live here.', icon: Library, href: '/roles', state: 'Planned' },
+]
+
+export default function GuideHomePage() {
+  return (
+    <div className="p-8">
+      <div className="mb-8">
+        <p className="text-sm font-bold uppercase tracking-wide text-[#0f7b72]">Teacher / Guide Portal</p>
+        <h1 className="mt-2 text-3xl font-black text-gray-900">Instruction workspace</h1>
+        <p className="mt-2 max-w-2xl text-gray-500">A focused guide view for lessons, assessments, and materials.</p>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-3">
+        {guideActions.map((item) => {
+          const Icon = item.icon
+          return (
+            <Link key={item.title} href={item.href}>
+              <Card className="h-full transition hover:shadow-md">
+                <CardContent className="p-5">
+                  <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-[#0f7b72]/10 text-[#0f7b72]">
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <h2 className="font-black text-gray-900">{item.title}</h2>
+                    <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-bold text-gray-600">{item.state}</span>
+                  </div>
+                  <p className="mt-2 text-sm leading-6 text-gray-500">{item.description}</p>
+                </CardContent>
+              </Card>
+            </Link>
+          )
+        })}
+      </div>
+
+      <div className="mt-8 rounded-2xl border border-[#0f7b72]/15 bg-[#0f7b72]/5 p-6">
+        <Sparkles className="h-6 w-6 text-[#0f7b72]" />
+        <h2 className="mt-4 text-lg font-black text-gray-900">Guide access is separate now</h2>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-600">
+          Teacher/guide accounts get instructional tools without exposing operator-only student management or admin scheduling.
+        </p>
+      </div>
+    </div>
+  )
+}

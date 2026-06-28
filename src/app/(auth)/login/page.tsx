@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import Image from 'next/image'
+import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -21,13 +22,13 @@ export default function LoginPage() {
     setError('')
 
     const supabase = createClient()
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password })
 
     if (error) {
       setError(error.message)
       setLoading(false)
     } else {
-      router.push('/dashboard')
+      router.push(getRoleHomePath(getUserRole(data.user)))
       router.refresh()
     }
   }

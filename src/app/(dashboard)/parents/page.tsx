@@ -1,9 +1,16 @@
 import { createClient } from '@/lib/supabase/server'
 import ParentsClient from './ParentsClient'
+import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { redirect } from 'next/navigation'
 
 export default async function ParentsPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
+  const role = getUserRole(user)
+
+  if (role !== 'operator' && role !== 'parent') {
+    redirect(getRoleHomePath(role))
+  }
 
   let announcements = []
   let students = []

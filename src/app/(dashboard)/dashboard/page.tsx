@@ -2,10 +2,17 @@ import { createClient } from '@/lib/supabase/server'
 import { Users, BookOpen, Calendar, Bell, TrendingUp, Clock } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import Link from 'next/link'
+import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { redirect } from 'next/navigation'
 
 export default async function DashboardPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
+  const role = getUserRole(user)
+
+  if (role !== 'operator') {
+    redirect(getRoleHomePath(role))
+  }
 
   const { data: school } = await supabase
     .from('schools')

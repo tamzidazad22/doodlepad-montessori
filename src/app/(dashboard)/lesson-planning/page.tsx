@@ -1,9 +1,16 @@
 import { createClient } from '@/lib/supabase/server'
 import LessonPlanningClient from './LessonPlanningClient'
+import { getUserRole } from '@/lib/auth/roles'
+import { redirect } from 'next/navigation'
 
 export default async function LessonPlanningPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
+  const role = getUserRole(user)
+
+  if (role !== 'operator' && role !== 'teacher_guide') {
+    redirect(role === 'student' ? '/student-home' : '/parent-home')
+  }
 
   let lessonPlans = []
   if (user) {

@@ -4,25 +4,31 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard, BookOpen, Users, Calendar,
-  MessageSquare, LogOut, Workflow
+  MessageSquare, LogOut, Workflow, GraduationCap
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
+import type { UserRole } from '@/lib/auth/roles'
 
 const navItems = [
-  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/lesson-planning', label: 'Guide Planning', icon: BookOpen },
-  { href: '/students', label: 'Student Management', icon: Users },
-  { href: '/scheduling', label: 'Scheduling', icon: Calendar },
-  { href: '/parents', label: 'Parent Portal', icon: MessageSquare },
-  { href: '/roles', label: 'User Roles', icon: Workflow },
+  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['operator'] },
+  { href: '/guide-home', label: 'Guide Home', icon: BookOpen, roles: ['teacher_guide'] },
+  { href: '/lesson-planning', label: 'Guide Planning', icon: BookOpen, roles: ['operator', 'teacher_guide'] },
+  { href: '/students', label: 'Student Management', icon: Users, roles: ['operator'] },
+  { href: '/scheduling', label: 'Scheduling', icon: Calendar, roles: ['operator'] },
+  { href: '/parents', label: 'Parent Portal', icon: MessageSquare, roles: ['operator', 'parent'] },
+  { href: '/parent-home', label: 'Parent Home', icon: MessageSquare, roles: ['parent'] },
+  { href: '/student-home', label: 'Student Home', icon: GraduationCap, roles: ['student'] },
+  { href: '/student-routine', label: 'Class Routine', icon: Calendar, roles: ['student'] },
+  { href: '/roles', label: 'User Roles', icon: Workflow, roles: ['operator', 'parent', 'student', 'teacher_guide'] },
 ]
 
-export function Sidebar() {
+export function Sidebar({ role }: { role: UserRole }) {
   const pathname = usePathname()
   const router = useRouter()
+  const visibleNavItems = navItems.filter((item) => item.roles.includes(role))
 
   const handleSignOut = async () => {
     const supabase = createClient()
@@ -39,7 +45,7 @@ export function Sidebar() {
 
       {/* Navigation */}
       <nav className="flex-1 px-3 py-4 space-y-1">
-        {navItems.map((item) => {
+        {visibleNavItems.map((item) => {
           const Icon = item.icon
           const isActive = pathname === item.href || pathname.startsWith(item.href + '/')
           return (

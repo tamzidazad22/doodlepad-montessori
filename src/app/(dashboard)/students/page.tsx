@@ -1,9 +1,16 @@
 import { createClient } from '@/lib/supabase/server'
 import StudentsClient from './StudentsClient'
+import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { redirect } from 'next/navigation'
 
 export default async function StudentsPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
+  const role = getUserRole(user)
+
+  if (role !== 'operator') {
+    redirect(getRoleHomePath(role))
+  }
 
   let students = []
   let attendance: Record<string, string> = {}
