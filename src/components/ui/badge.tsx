@@ -7,7 +7,7 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: 'border-transparent bg-[#0f7b72] text-white',
+        default: 'border-transparent bg-[#089e8f] text-white',
         secondary: 'border-transparent bg-gray-100 text-gray-700',
         success: 'border-transparent bg-green-100 text-green-700',
         warning: 'border-transparent bg-yellow-100 text-yellow-700',

@@ -111,7 +111,7 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
         <Card className="mb-8 border-[#0f7b72]/20 bg-gradient-to-br from-white to-[#0f7b72]/5">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-[#0f7b72] flex items-center justify-center"><Sparkles className="h-4 w-4 text-white" /></div>
+              <div className="w-8 h-8 rounded-lg bg-[#089e8f] flex items-center justify-center"><Sparkles className="h-4 w-4 text-white" /></div>
               <div><CardTitle>AI Lesson Generator</CardTitle><p className="text-sm text-gray-500 mt-0.5">Describe your class and get a complete, ready-to-teach lesson plan.</p></div>
             </div>
           </CardHeader>
@@ -142,7 +142,7 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
                 <div className="flex flex-wrap gap-2">
                   {GRADE_OPTIONS.map(g => (
                     <button key={g} type="button" onClick={() => toggleGrade(g)}
-                      className={`px-3 py-1 rounded-full text-sm font-medium border transition-colors ${gradeLevels.includes(g) ? 'bg-[#0f7b72] text-white border-[#0f7b72]' : 'bg-white text-gray-600 border-gray-200 hover:border-[#0f7b72]'}`}>
+                      className={`px-3 py-1 rounded-full text-sm font-medium border transition-colors ${gradeLevels.includes(g) ? 'bg-[#089e8f] text-white border-[#089e8f]' : 'bg-white text-gray-600 border-gray-200 hover:border-[#0f7b72]'}`}>
                       {g}
                     </button>
                   ))}

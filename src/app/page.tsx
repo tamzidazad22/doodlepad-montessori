@@ -96,7 +96,7 @@ export default async function LandingPage() {
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Link
                 href={primaryHref}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#0f7b72] px-6 text-sm font-black text-white shadow-lg shadow-[#0f7b72]/20 transition hover:bg-[#0b6b63]"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#089e8f] px-6 text-sm font-black text-white shadow-lg shadow-[#089e8f]/25 transition hover:bg-[#067f73]"
               >
                 {primaryLabel}
                 <ArrowRight className="h-4 w-4" />
@@ -116,7 +116,7 @@ export default async function LandingPage() {
                 <Image src="/logo.png" alt="DoodlePad" width={150} height={42} className="brightness-0 invert" />
                 <div className="mt-8 space-y-2 text-sm font-bold text-white/70">
                   {['Dashboard', 'Lesson Planning', 'Students', 'Scheduling', 'Family Portal'].map((item, index) => (
-                    <div key={item} className={`rounded-xl px-3 py-3 ${index === 0 ? 'bg-[#0f7b72] text-white' : 'bg-white/5'}`}>
+                    <div key={item} className={`rounded-xl px-3 py-3 ${index === 0 ? 'bg-[#089e8f] text-white' : 'bg-white/5'}`}>
                       {item}
                     </div>
                   ))}
@@ -180,7 +180,7 @@ export default async function LandingPage() {
               const Icon = role.icon
               return (
                 <article key={role.title} className="rounded-3xl border border-[#172033]/10 bg-[#fbfaf7] p-6 shadow-sm">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0f7b72] text-white">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#089e8f] text-white">
                     <Icon className="h-6 w-6" />
                   </div>
                   <h3 className="mt-5 text-xl font-black text-[#172033]">{role.title}</h3>
