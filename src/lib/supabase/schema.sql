@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS schedules (
   end_time TIME NOT NULL,
   location TEXT,
   instructor TEXT,
-  color TEXT DEFAULT '#F87171',
+  color TEXT DEFAULT '#0f7b72',
   recurrence TEXT DEFAULT 'weekly' CHECK (recurrence IN ('once', 'daily', 'weekly')),
   start_date DATE DEFAULT CURRENT_DATE,
   end_date DATE,

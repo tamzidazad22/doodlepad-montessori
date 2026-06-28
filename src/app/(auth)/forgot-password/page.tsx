@@ -32,7 +32,7 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#fbfaf7] flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <div className="inline-flex items-center mb-2">
@@ -41,7 +41,7 @@ export default function ForgotPasswordPage() {
           <p className="text-gray-500 text-sm">Operating System for Microschools</p>
         </div>
 
-        <div className="bg-white rounded-2xl p-8 shadow-sm border border-gray-200">
+        <div className="bg-white rounded-2xl p-8 shadow-sm border border-[#172033]/10">
           {submitted ? (
             <div className="text-center">
               <div className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-4">
@@ -53,7 +53,7 @@ export default function ForgotPasswordPage() {
               <p className="text-sm text-gray-500 mb-6">
                 We sent a password reset link to <span className="font-medium text-gray-700">{email}</span>
               </p>
-              <Link href="/login" className="text-[#F87171] text-sm font-medium hover:underline">
+              <Link href="/login" className="text-[#0f7b72] text-sm font-medium hover:underline">
                 Back to sign in
               </Link>
             </div>
@@ -87,7 +87,7 @@ export default function ForgotPasswordPage() {
 
               <p className="mt-6 text-center text-sm text-gray-500">
                 Remember your password?{' '}
-                <Link href="/login" className="text-[#F87171] font-medium hover:underline">
+                <Link href="/login" className="text-[#0f7b72] font-medium hover:underline">
                   Sign in
                 </Link>
               </p>

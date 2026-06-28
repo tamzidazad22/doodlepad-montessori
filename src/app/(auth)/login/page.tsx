@@ -33,7 +33,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#fbfaf7] flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         {/* Logo */}
         <div className="text-center mb-8">
@@ -44,7 +44,7 @@ export default function LoginPage() {
         </div>
 
         {/* Card */}
-        <div className="bg-white rounded-2xl p-8 shadow-sm border border-gray-200">
+        <div className="bg-white rounded-2xl p-8 shadow-sm border border-[#172033]/10">
           <h1 className="text-xl font-bold text-gray-900 mb-1">Welcome back</h1>
           <p className="text-sm text-gray-500 mb-6">Sign in to your operator account</p>
 
@@ -62,7 +62,7 @@ export default function LoginPage() {
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-sm font-medium text-gray-700">Password</label>
-                <Link href="/forgot-password" className="text-xs text-[#F87171] hover:underline">
+                <Link href="/forgot-password" className="text-xs text-[#0f7b72] hover:underline">
                   Forgot password?
                 </Link>
               </div>
@@ -88,7 +88,7 @@ export default function LoginPage() {
 
           <p className="mt-6 text-center text-sm text-gray-500">
             Don&apos;t have an account?{' '}
-            <Link href="/signup" className="text-[#F87171] font-medium hover:underline">
+            <Link href="/signup" className="text-[#0f7b72] font-medium hover:underline">
               Start your free pilot
             </Link>
           </p>

@@ -53,18 +53,18 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#1E2238] to-[#2a3050] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#fbfaf7] flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <div className="inline-flex items-center mb-2">
-            <Image src="/logo.png" alt="DoodlePad" width={180} height={52} className="brightness-0 invert" />
+            <Image src="/logo.png" alt="DoodlePad" width={180} height={52}  />
           </div>
-          <p className="text-white/60 text-sm">Start your free 90-day pilot</p>
+          <p className="text-[#172033]/60 text-sm">Start your free 90-day pilot</p>
         </div>
 
-        <div className="bg-white rounded-2xl p-8 shadow-2xl">
+        <div className="bg-white rounded-2xl p-8 shadow-sm border border-[#172033]/10">
           <div className="mb-6">
-            <div className="inline-flex items-center gap-2 bg-[#F87171]/10 text-[#F87171] text-xs font-semibold px-3 py-1 rounded-full mb-3">
+            <div className="inline-flex items-center gap-2 bg-[#0f7b72]/10 text-[#0f7b72] text-xs font-semibold px-3 py-1 rounded-full mb-3">
               Founding Operator Pilot — Free for 90 days
             </div>
             <h1 className="text-xl font-bold text-gray-900 mb-1">Create your account</h1>
@@ -117,7 +117,7 @@ export default function SignupPage() {
 
           <p className="mt-6 text-center text-sm text-gray-500">
             Already have an account?{' '}
-            <Link href="/login" className="text-[#F87171] font-medium hover:underline">
+            <Link href="/login" className="text-[#0f7b72] font-medium hover:underline">
               Sign in
             </Link>
           </p>

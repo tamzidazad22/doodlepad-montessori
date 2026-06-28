@@ -10,7 +10,7 @@ import { Calendar, Plus, Trash2, Clock } from 'lucide-react'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const COLORS = [
-  { value: '#F87171', label: 'Coral' },
+  { value: '#0f7b72', label: 'Teal' },
   { value: '#60A5FA', label: 'Blue' },
   { value: '#34D399', label: 'Green' },
   { value: '#A78BFA', label: 'Purple' },
@@ -24,7 +24,7 @@ interface Schedule {
   start_time: string; end_time: string; location: string; instructor: string; color: string
 }
 
-const emptyForm = { title: '', subject: '', day_of_week: 1, start_time: '09:00', end_time: '10:00', location: '', instructor: '', color: '#F87171' }
+const emptyForm = { title: '', subject: '', day_of_week: 1, start_time: '09:00', end_time: '10:00', location: '', instructor: '', color: '#0f7b72' }
 
 function formatTime(t: string) {
   if (!t) return ''
@@ -101,10 +101,10 @@ export default function SchedulingClient({ initialSchedules }: Props) {
       </div>
 
       <div className="flex gap-2 mb-6 flex-wrap">
-        <button onClick={() => setSelectedDay(null)} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${selectedDay === null ? 'bg-[#1E2238] text-white' : 'bg-white text-gray-600 border border-gray-200 hover:border-gray-300'}`}>All Week</button>
+        <button onClick={() => setSelectedDay(null)} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${selectedDay === null ? 'bg-[#172033] text-white' : 'bg-white text-gray-600 border border-gray-200 hover:border-gray-300'}`}>All Week</button>
         {schoolDays.map(day => (
           <button key={day} onClick={() => setSelectedDay(selectedDay === day ? null : day)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${selectedDay === day ? 'bg-[#1E2238] text-white' : 'bg-white text-gray-600 border border-gray-200 hover:border-gray-300'}`}>
+            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${selectedDay === day ? 'bg-[#172033] text-white' : 'bg-white text-gray-600 border border-gray-200 hover:border-gray-300'}`}>
             {DAYS[day].slice(0, 3)}
           </button>
         ))}
@@ -117,7 +117,7 @@ export default function SchedulingClient({ initialSchedules }: Props) {
             <div key={day} className="bg-white rounded-xl border border-gray-100 overflow-hidden">
               <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
                 <h3 className="font-semibold text-gray-900 text-sm">{DAYS[day]}</h3>
-                <button onClick={() => openAdd(day)} className="text-gray-400 hover:text-[#F87171] transition-colors"><Plus className="h-4 w-4" /></button>
+                <button onClick={() => openAdd(day)} className="text-gray-400 hover:text-[#0f7b72] transition-colors"><Plus className="h-4 w-4" /></button>
               </div>
               <div className="p-3 space-y-2 min-h-[120px]">
                 {daySchedules.length === 0 ? (

@@ -108,10 +108,10 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
       </div>
 
       {showGenerator && (
-        <Card className="mb-8 border-[#F87171]/20 bg-gradient-to-br from-white to-red-50/30">
+        <Card className="mb-8 border-[#0f7b72]/20 bg-gradient-to-br from-white to-[#0f7b72]/5">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-[#F87171] flex items-center justify-center"><Sparkles className="h-4 w-4 text-white" /></div>
+              <div className="w-8 h-8 rounded-lg bg-[#0f7b72] flex items-center justify-center"><Sparkles className="h-4 w-4 text-white" /></div>
               <div><CardTitle>AI Lesson Generator</CardTitle><p className="text-sm text-gray-500 mt-0.5">Describe your class and get a complete, ready-to-teach lesson plan.</p></div>
             </div>
           </CardHeader>
@@ -142,7 +142,7 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
                 <div className="flex flex-wrap gap-2">
                   {GRADE_OPTIONS.map(g => (
                     <button key={g} type="button" onClick={() => toggleGrade(g)}
-                      className={`px-3 py-1 rounded-full text-sm font-medium border transition-colors ${gradeLevels.includes(g) ? 'bg-[#F87171] text-white border-[#F87171]' : 'bg-white text-gray-600 border-gray-200 hover:border-[#F87171]'}`}>
+                      className={`px-3 py-1 rounded-full text-sm font-medium border transition-colors ${gradeLevels.includes(g) ? 'bg-[#0f7b72] text-white border-[#0f7b72]' : 'bg-white text-gray-600 border-gray-200 hover:border-[#0f7b72]'}`}>
                       {g}
                     </button>
                   ))}
@@ -178,7 +178,7 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
                   <h2 className="text-xl font-bold text-gray-900">{generatedPlan.title}</h2>
                   <div>
                     <h4 className="text-sm font-semibold text-gray-700 mb-2">Learning Objectives</h4>
-                    <ul className="space-y-1">{generatedPlan.objectives.map((o, i) => <li key={i} className="text-sm text-gray-600 flex gap-2"><span className="text-[#F87171] font-bold">{i + 1}.</span>{o}</li>)}</ul>
+                    <ul className="space-y-1">{generatedPlan.objectives.map((o, i) => <li key={i} className="text-sm text-gray-600 flex gap-2"><span className="text-[#0f7b72] font-bold">{i + 1}.</span>{o}</li>)}</ul>
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                     <div><h4 className="text-sm font-semibold text-gray-700 mb-2">Materials</h4><ul className="space-y-1">{generatedPlan.materials.map((m, i) => <li key={i} className="text-sm text-gray-600 flex gap-2"><span>•</span>{m}</li>)}</ul></div>
@@ -189,7 +189,7 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
                   {Object.keys(generatedPlan.differentiation).length > 0 && (
                     <div>
                       <h4 className="text-sm font-semibold text-gray-700 mb-2">Multi-Age Differentiation</h4>
-                      <div className="grid gap-2">{Object.entries(generatedPlan.differentiation).map(([grade, adaptation]) => <div key={grade} className="bg-gray-50 rounded-lg p-3"><span className="text-xs font-bold text-[#F87171] uppercase">{grade}</span><p className="text-sm text-gray-600 mt-0.5">{adaptation}</p></div>)}</div>
+                      <div className="grid gap-2">{Object.entries(generatedPlan.differentiation).map(([grade, adaptation]) => <div key={grade} className="bg-gray-50 rounded-lg p-3"><span className="text-xs font-bold text-[#0f7b72] uppercase">{grade}</span><p className="text-sm text-gray-600 mt-0.5">{adaptation}</p></div>)}</div>
                     </div>
                   )}
                   <div className="grid grid-cols-2 gap-4">
@@ -221,7 +221,7 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
                 <div className="p-5 cursor-pointer hover:bg-gray-50/50 transition-colors" onClick={() => setExpandedPlan(expandedPlan === plan.id ? null : plan.id)}>
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex items-start gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-lg bg-red-50 flex items-center justify-center flex-shrink-0"><BookOpen className="h-5 w-5 text-[#F87171]" /></div>
+                      <div className="w-10 h-10 rounded-lg bg-[#0f7b72]/10 flex items-center justify-center flex-shrink-0"><BookOpen className="h-5 w-5 text-[#0f7b72]" /></div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <h3 className="font-semibold text-gray-900">{plan.title}</h3>
@@ -244,11 +244,11 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
                 </div>
                 {expandedPlan === plan.id && (
                   <div className="border-t border-gray-100 p-5 bg-gray-50/50 space-y-4">
-                    {plan.objectives?.length > 0 && <div><h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Objectives</h4><ul className="space-y-1">{plan.objectives.map((o, i) => <li key={i} className="text-sm text-gray-700 flex gap-2"><span className="text-[#F87171]">{i + 1}.</span>{o}</li>)}</ul></div>}
+                    {plan.objectives?.length > 0 && <div><h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Objectives</h4><ul className="space-y-1">{plan.objectives.map((o, i) => <li key={i} className="text-sm text-gray-700 flex gap-2"><span className="text-[#0f7b72]">{i + 1}.</span>{o}</li>)}</ul></div>}
                     {plan.introduction && <div><h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Introduction</h4><p className="text-sm text-gray-700">{plan.introduction}</p></div>}
                     {plan.main_activity && <div><h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Main Activity</h4><p className="text-sm text-gray-700">{plan.main_activity}</p></div>}
                     {plan.differentiation && Object.keys(plan.differentiation).length > 0 && (
-                      <div><h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Differentiation</h4><div className="grid gap-2">{Object.entries(plan.differentiation).map(([grade, text]) => <div key={grade} className="bg-white rounded-lg border border-gray-100 p-3"><span className="text-xs font-bold text-[#F87171]">{grade}</span><p className="text-sm text-gray-600 mt-0.5">{text as string}</p></div>)}</div></div>
+                      <div><h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Differentiation</h4><div className="grid gap-2">{Object.entries(plan.differentiation).map(([grade, text]) => <div key={grade} className="bg-white rounded-lg border border-gray-100 p-3"><span className="text-xs font-bold text-[#0f7b72]">{grade}</span><p className="text-sm text-gray-600 mt-0.5">{text as string}</p></div>)}</div></div>
                     )}
                     {plan.assessment && <div><h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Assessment</h4><p className="text-sm text-gray-700">{plan.assessment}</p></div>}
                   </div>

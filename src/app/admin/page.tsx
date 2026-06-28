@@ -120,10 +120,10 @@ export default function AdminPage() {
   // ── Login screen ──
   if (!token) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-[#1E2238] to-[#2a3050] flex items-center justify-center p-4">
+      <div className="min-h-screen bg-gradient-to-br from-[#172033] to-[#243044] flex items-center justify-center p-4">
         <div className="w-full max-w-sm">
           <div className="text-center mb-8">
-            <div className="inline-flex w-14 h-14 rounded-2xl bg-[#F87171] items-center justify-center mb-3">
+            <div className="inline-flex w-14 h-14 rounded-2xl bg-[#0f7b72] items-center justify-center mb-3">
               <Shield className="h-7 w-7 text-white" />
             </div>
             <h1 className="text-white font-bold text-2xl">Admin Panel</h1>
@@ -140,7 +140,7 @@ export default function AdminPage() {
                     value={tokenInput}
                     onChange={e => setTokenInput(e.target.value)}
                     placeholder="Enter admin password"
-                    className="w-full pl-9 pr-10 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#F87171]"
+                    className="w-full pl-9 pr-10 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0f7b72]"
                     required
                   />
                   <button
@@ -155,7 +155,7 @@ export default function AdminPage() {
               {loginError && <p className="text-sm text-red-500">{loginError}</p>}
               <button
                 type="submit"
-                className="w-full bg-[#F87171] text-white py-2.5 rounded-lg font-medium hover:bg-[#ef4444] transition-colors"
+                className="w-full bg-[#0f7b72] text-white py-2.5 rounded-lg font-medium hover:bg-[#0b6b63] transition-colors"
               >
                 Access Admin Panel
               </button>
@@ -168,10 +168,10 @@ export default function AdminPage() {
 
   // ── Admin dashboard ──
   return (
-    <div className="min-h-screen bg-[#f8f9fc]">
-      <header className="bg-[#1E2238] px-8 py-4 flex items-center justify-between">
+    <div className="min-h-screen bg-[#fbfaf7]">
+      <header className="bg-[#172033] px-8 py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-[#F87171] flex items-center justify-center">
+          <div className="w-8 h-8 rounded-lg bg-[#0f7b72] flex items-center justify-center">
             <Shield className="h-4 w-4 text-white" />
           </div>
           <div>
@@ -214,7 +214,7 @@ export default function AdminPage() {
                   value={search}
                   onChange={e => setSearch(e.target.value)}
                   placeholder="Search email or school..."
-                  className="pl-9 pr-4 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#F87171] w-64"
+                  className="pl-9 pr-4 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0f7b72] w-64"
                 />
               </div>
               <button onClick={() => fetchUsers(token)} className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100">
@@ -252,7 +252,7 @@ export default function AdminPage() {
                       <tr key={user.id} className={`hover:bg-gray-50/50 transition-colors ${isBanned ? 'opacity-60' : ''}`}>
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-full bg-[#F87171]/10 flex items-center justify-center text-[#F87171] font-bold text-sm flex-shrink-0">
+                            <div className="w-9 h-9 rounded-full bg-[#0f7b72]/10 flex items-center justify-center text-[#0f7b72] font-bold text-sm flex-shrink-0">
                               {user.email?.[0]?.toUpperCase()}
                             </div>
                             <div>
@@ -332,11 +332,11 @@ export default function AdminPage() {
               value={newPassword}
               onChange={e => setNewPassword(e.target.value)}
               placeholder="New password (min. 8 characters)"
-              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#F87171] mb-4"
+              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#0f7b72] mb-4"
             />
             <div className="flex gap-3">
               <button onClick={() => setResetModal(null)} className="flex-1 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50">Cancel</button>
-              <button onClick={handleResetPassword} disabled={newPassword.length < 8} className="flex-1 py-2 bg-[#F87171] text-white rounded-lg text-sm font-medium hover:bg-[#ef4444] disabled:opacity-50">Set Password</button>
+              <button onClick={handleResetPassword} disabled={newPassword.length < 8} className="flex-1 py-2 bg-[#0f7b72] text-white rounded-lg text-sm font-medium hover:bg-[#0b6b63] disabled:opacity-50">Set Password</button>
             </div>
           </div>
         </div>
@@ -344,7 +344,7 @@ export default function AdminPage() {
 
       {/* Toast */}
       {toast && (
-        <div className="fixed bottom-6 right-6 bg-[#1E2238] text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium z-50">
+        <div className="fixed bottom-6 right-6 bg-[#172033] text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium z-50">
           {toast}
         </div>
       )}

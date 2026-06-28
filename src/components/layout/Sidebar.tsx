@@ -31,7 +31,7 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="fixed left-0 top-0 h-full w-60 bg-[#1E2238] flex flex-col z-40">
+    <aside className="fixed left-0 top-0 h-full w-60 bg-[#172033] flex flex-col z-40">
       {/* Logo */}
       <div className="flex items-center px-4 py-4 border-b border-white/10">
         <Image src="/logo.png" alt="DoodlePad" width={140} height={40} className="brightness-0 invert" />
@@ -49,7 +49,7 @@ export function Sidebar() {
               className={cn(
                 'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
                 isActive
-                  ? 'bg-[#F87171] text-white'
+                  ? 'bg-[#0f7b72] text-white'
                   : 'text-white/60 hover:text-white hover:bg-white/10'
               )}
             >
