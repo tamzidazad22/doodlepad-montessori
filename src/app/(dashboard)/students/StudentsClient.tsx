@@ -140,8 +140,8 @@ export default function StudentsClient({ initialStudents, initialAttendance }: P
     <div className="p-8">
       <div className="mb-8 flex items-start justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Students</h1>
-          <p className="text-gray-500 mt-1">{activeStudents.length} active students enrolled.</p>
+          <h1 className="text-2xl font-bold text-gray-900">Student Management</h1>
+          <p className="text-gray-500 mt-1">Operator tools for roster, family details, and attendance. {activeStudents.length} active students enrolled.</p>
         </div>
         <Button onClick={openAdd}><Plus className="h-4 w-4 mr-2" />Add Student</Button>
       </div>
@@ -165,7 +165,7 @@ export default function StudentsClient({ initialStudents, initialAttendance }: P
         {(['roster', 'attendance'] as const).map(tab => (
           <button key={tab} onClick={() => setActiveTab(tab)}
             className={`px-5 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px capitalize ${activeTab === tab ? 'border-[#0f7b72] text-[#0f7b72]' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>
-            {tab === 'roster' ? 'Student Roster' : "Today's Attendance"}
+            {tab === 'roster' ? 'Roster' : "Today's Attendance"}
           </button>
         ))}
       </div>

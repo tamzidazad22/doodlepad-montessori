@@ -13,8 +13,8 @@ import Image from 'next/image'
 
 const navItems = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/lesson-planning', label: 'Lesson Planning', icon: BookOpen },
-  { href: '/students', label: 'Students', icon: Users },
+  { href: '/lesson-planning', label: 'Guide Planning', icon: BookOpen },
+  { href: '/students', label: 'Student Management', icon: Users },
   { href: '/scheduling', label: 'Scheduling', icon: Calendar },
   { href: '/parents', label: 'Parent Portal', icon: MessageSquare },
   { href: '/roles', label: 'User Roles', icon: Workflow },

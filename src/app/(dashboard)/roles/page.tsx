@@ -1,6 +1,4 @@
-import Link from 'next/link'
 import {
-  ArrowRight,
   BookOpen,
   CalendarDays,
   CheckCircle2,
@@ -15,6 +13,7 @@ import {
 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 
 const roleWorkspaces = [
   {
@@ -24,8 +23,8 @@ const roleWorkspaces = [
     accent: 'bg-[#0f7b72]',
     status: 'Live',
     actions: [
-      { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, state: 'Live' },
-      { label: 'Create & manage organization', href: '/roles#organization-settings', icon: Settings, state: 'Next' },
+      { label: 'Dashboard', icon: LayoutDashboard, state: 'Live' },
+      { label: 'Create & manage organization', icon: Settings, state: 'Next' },
     ],
   },
   {
@@ -35,9 +34,9 @@ const roleWorkspaces = [
     accent: 'bg-blue-600',
     status: 'In progress',
     actions: [
-      { label: 'See progress', href: '/roles#parent-progress', icon: CheckCircle2, state: 'Next' },
-      { label: 'Pay bills', href: '/roles#billing', icon: CreditCard, state: 'Planned' },
-      { label: 'Read messages', href: '/parents', icon: MessageSquare, state: 'Live' },
+      { label: 'See progress', icon: CheckCircle2, state: 'Next' },
+      { label: 'Pay bills', icon: CreditCard, state: 'Planned' },
+      { label: 'Read messages', icon: MessageSquare, state: 'Live' },
     ],
   },
   {
@@ -47,11 +46,11 @@ const roleWorkspaces = [
     accent: 'bg-purple-600',
     status: 'Planned',
     actions: [
-      { label: 'See class routine', href: '/scheduling', icon: CalendarDays, state: 'Live' },
-      { label: 'Study', href: '/roles#study', icon: BookOpen, state: 'Planned' },
-      { label: 'Homework', href: '/roles#homework', icon: ClipboardList, state: 'Planned' },
-      { label: 'Exams', href: '/roles#exams', icon: CheckCircle2, state: 'Planned' },
-      { label: 'Courses', href: '/roles#courses', icon: Library, state: 'Planned' },
+      { label: 'See class routine', icon: CalendarDays, state: 'Planned' },
+      { label: 'Study', icon: BookOpen, state: 'Planned' },
+      { label: 'Homework', icon: ClipboardList, state: 'Planned' },
+      { label: 'Exams', icon: CheckCircle2, state: 'Planned' },
+      { label: 'Courses', icon: Library, state: 'Planned' },
     ],
   },
   {
@@ -61,9 +60,9 @@ const roleWorkspaces = [
     accent: 'bg-amber-600',
     status: 'In progress',
     actions: [
-      { label: 'Subjects / Lesson plans', href: '/lesson-planning', icon: BookOpen, state: 'Live' },
-      { label: 'Quiz / exams', href: '/roles#guide-exams', icon: CheckCircle2, state: 'Planned' },
-      { label: 'Reading materials', href: '/roles#reading-materials', icon: Library, state: 'Planned' },
+      { label: 'Subjects / Lesson plans', icon: BookOpen, state: 'Live' },
+      { label: 'Quiz / exams', icon: CheckCircle2, state: 'Planned' },
+      { label: 'Reading materials', icon: Library, state: 'Planned' },
     ],
   },
 ]
@@ -86,13 +85,11 @@ export default function RolesPage() {
             The platform is organized around four people: the operator, parents, students, and teacher/guide.
           </p>
         </div>
-        <Link
-          href="/dashboard"
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#172033] px-4 text-sm font-bold text-white transition hover:bg-[#243044]"
-        >
+        <Button asChild>
+          <a href="/dashboard">
           Back to dashboard
-          <ArrowRight className="h-4 w-4" />
-        </Link>
+          </a>
+        </Button>
       </div>
 
       <div className="grid gap-5 xl:grid-cols-2">
@@ -117,10 +114,9 @@ export default function RolesPage() {
                   {role.actions.map((action) => {
                     const ActionIcon = action.icon
                     return (
-                      <Link
+                      <div
                         key={action.label}
-                        href={action.href}
-                        className="flex items-center gap-4 p-5 transition hover:bg-gray-50"
+                        className="flex items-center gap-4 p-5"
                       >
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-600">
                           <ActionIcon className="h-5 w-5" />
@@ -129,7 +125,7 @@ export default function RolesPage() {
                           <p className="font-bold text-gray-900">{action.label}</p>
                         </div>
                         <Badge className={statusStyles[action.state]}>{action.state}</Badge>
-                      </Link>
+                      </div>
                     )
                   })}
                 </div>

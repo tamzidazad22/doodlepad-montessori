@@ -99,8 +99,8 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
     <div className="p-8">
       <div className="mb-8 flex items-start justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Lesson Planning</h1>
-          <p className="text-gray-500 mt-1">AI-powered lesson plans tailored to your curriculum and students.</p>
+          <h1 className="text-2xl font-bold text-gray-900">Teacher / Guide Planning</h1>
+          <p className="text-gray-500 mt-1">Instructional planning for subjects, lesson plans, assessments, and teaching materials.</p>
         </div>
         <Button onClick={() => { setShowGenerator(!showGenerator); setGeneratedPlan(null) }}>
           <Sparkles className="h-4 w-4 mr-2" />Generate with AI

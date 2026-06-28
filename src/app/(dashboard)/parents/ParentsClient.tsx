@@ -8,7 +8,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { MessageSquare, Plus, Pin, Trash2, Users, Bell, BookOpen, Calendar } from 'lucide-react'
+import { MessageSquare, Plus, Pin, Trash2, Users, Bell, CheckCircle2, CreditCard } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 
 interface Announcement {
@@ -157,21 +157,29 @@ export default function ParentsClient({ initialAnnouncements, initialStudents }:
         )
       )}
 
-      <div className="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {[
-          { icon: BookOpen, title: 'Lesson Plans Shared', desc: 'Parents can view lesson plans directly from the portal once linked.', color: 'bg-blue-50 text-blue-600' },
-          { icon: Calendar, title: 'Schedule Visibility', desc: 'Weekly class schedules are automatically visible to enrolled families.', color: 'bg-purple-50 text-purple-600' },
-          { icon: Bell, title: 'Real-Time Notifications', desc: 'Attendance and grade updates are pushed to parents instantly.', color: 'bg-amber-50 text-amber-600' },
-        ].map(item => {
+      <div className="mt-8 rounded-xl border border-[#0f7b72]/15 bg-[#0f7b72]/5 p-5">
+        <div className="mb-4">
+          <h2 className="text-sm font-semibold text-gray-900">Parent portal scope</h2>
+          <p className="mt-1 text-xs leading-relaxed text-gray-500">
+            This area stays focused on family communication and parent contact management. Learning content stays with the teacher/guide workspace.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+          {[
+            { icon: MessageSquare, title: 'Messages & announcements', desc: 'Send updates to families and students from one place.', color: 'bg-[#0f7b72]/10 text-[#0f7b72]' },
+            { icon: CheckCircle2, title: 'Progress summaries', desc: 'A parent-facing progress view belongs here next.', color: 'bg-green-50 text-green-700' },
+            { icon: CreditCard, title: 'Billing actions', desc: 'Tuition and payment actions will live here, not in school operations.', color: 'bg-amber-50 text-amber-700' },
+          ].map(item => {
           const Icon = item.icon
           return (
-            <div key={item.title} className="bg-white rounded-xl border border-gray-100 p-5">
+            <div key={item.title} className="rounded-xl border border-gray-100 bg-white p-4">
               <div className={`w-9 h-9 rounded-lg ${item.color} flex items-center justify-center mb-3`}><Icon className="h-4 w-4" /></div>
               <h4 className="font-semibold text-gray-900 text-sm mb-1">{item.title}</h4>
               <p className="text-xs text-gray-500 leading-relaxed">{item.desc}</p>
             </div>
           )
         })}
+        </div>
       </div>
 
       <Dialog open={showModal} onOpenChange={setShowModal}>

@@ -115,7 +115,7 @@ export default async function LandingPage() {
               <aside className="hidden bg-[#172033] p-6 text-white lg:block">
                 <Image src="/logo.png" alt="DoodlePad" width={150} height={42} className="brightness-0 invert" />
                 <div className="mt-8 space-y-2 text-sm font-bold text-white/70">
-                  {['Dashboard', 'Lesson Planning', 'Students', 'Scheduling', 'Family Portal'].map((item, index) => (
+                  {['Dashboard', 'Guide Planning', 'Student Management', 'Scheduling', 'Family Portal'].map((item, index) => (
                     <div key={item} className={`rounded-xl px-3 py-3 ${index === 0 ? 'bg-[#089e8f] text-white' : 'bg-white/5'}`}>
                       {item}
                     </div>
