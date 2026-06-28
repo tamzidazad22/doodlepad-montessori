@@ -155,7 +155,7 @@ export default function AdminPage() {
               {loginError && <p className="text-sm text-red-500">{loginError}</p>}
               <button
                 type="submit"
-                className="w-full bg-[#089e8f] text-white py-2.5 rounded-lg font-medium hover:bg-[#067f73] transition-colors"
+                className="w-full bg-[#172033] text-white py-2.5 rounded-lg font-medium hover:bg-[#243044] transition-colors"
               >
                 Access Admin Panel
               </button>
@@ -336,7 +336,7 @@ export default function AdminPage() {
             />
             <div className="flex gap-3">
               <button onClick={() => setResetModal(null)} className="flex-1 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50">Cancel</button>
-              <button onClick={handleResetPassword} disabled={newPassword.length < 8} className="flex-1 py-2 bg-[#089e8f] text-white rounded-lg text-sm font-medium hover:bg-[#067f73] disabled:opacity-50">Set Password</button>
+              <button onClick={handleResetPassword} disabled={newPassword.length < 8} className="flex-1 py-2 bg-[#172033] text-white rounded-lg text-sm font-medium hover:bg-[#243044] disabled:opacity-50">Set Password</button>
             </div>
           </div>
         </div>

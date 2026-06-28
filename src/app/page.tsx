@@ -96,7 +96,7 @@ export default async function LandingPage() {
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Link
                 href={primaryHref}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#089e8f] px-6 text-sm font-black text-white shadow-lg shadow-[#089e8f]/25 transition hover:bg-[#067f73]"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#172033] px-6 text-sm font-black text-white shadow-lg shadow-[#172033]/20 transition hover:bg-[#243044]"
               >
                 {primaryLabel}
                 <ArrowRight className="h-4 w-4" />

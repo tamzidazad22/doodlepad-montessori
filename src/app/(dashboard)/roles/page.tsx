@@ -88,7 +88,7 @@ export default function RolesPage() {
         </div>
         <Link
           href="/dashboard"
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#089e8f] px-4 text-sm font-bold text-white transition hover:bg-[#067f73]"
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#172033] px-4 text-sm font-bold text-white transition hover:bg-[#243044]"
         >
           Back to dashboard
           <ArrowRight className="h-4 w-4" />
