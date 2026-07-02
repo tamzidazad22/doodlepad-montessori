@@ -1,8 +1,26 @@
 @import "tailwindcss";
 
 :root {
-  --background: #fbfaf7;
-  --foreground: #172033;
+  --navy: #0F172A;
+  --navy-hover: #1B2A4A;
+  --emerald: #10B981;
+  --emerald-dark: #0E9E72;
+  --slate: #64748B;
+  --slate-light: #94A3B8;
+  --line: #E2E8F0;
+  --bg: #F8FAFC;
+  --bg-soft: #F1F5F9;
+  --card: #FFFFFF;
+  --emerald-tint: rgba(16, 185, 129, 0.13);
+  --role-operator: #3B82F6;
+  --role-guide: #10B981;
+  --role-parent: #F59E0B;
+  --role-student: #8B5CF6;
+  --role-student-text: #6D28D9;
+  --shadow-rest: 0 1px 3px rgba(15, 23, 42, .06);
+  --shadow-hover: 0 4px 16px rgba(15, 23, 42, .08);
+  --background: var(--bg);
+  --foreground: var(--navy);
 }
 
 body {

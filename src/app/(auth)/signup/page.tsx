@@ -57,14 +57,14 @@ export default function SignupPage() {
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <div className="inline-flex items-center mb-2">
-            <Image src="/logo.png" alt="DoodlePad" width={180} height={52}  />
+            <Image src="/logo.png" alt="Doodlepad" width={180} height={52}  />
           </div>
-          <p className="text-[#172033]/60 text-sm">Start your free 90-day pilot</p>
+          <p className="text-[var(--slate)] text-sm">Start your free 90-day pilot</p>
         </div>
 
-        <div className="bg-white rounded-2xl p-8 shadow-sm border border-[#172033]/10">
+        <div className="bg-white rounded-2xl p-8 shadow-sm border border-[var(--line)]">
           <div className="mb-6">
-            <div className="inline-flex items-center gap-2 bg-[#0f7b72]/10 text-[#0f7b72] text-xs font-semibold px-3 py-1 rounded-full mb-3">
+            <div className="inline-flex items-center gap-2 bg-[var(--emerald-tint)] text-[var(--emerald-dark)] text-xs font-semibold px-3 py-1 rounded-full mb-3">
               Founding Operator Pilot — Free for 90 days
             </div>
             <h1 className="text-xl font-bold text-gray-900 mb-1">Create your account</h1>
@@ -117,7 +117,7 @@ export default function SignupPage() {
 
           <p className="mt-6 text-center text-sm text-gray-500">
             Already have an account?{' '}
-            <Link href="/login" className="text-[#0f7b72] font-medium hover:underline">
+            <Link href="/login" className="text-[var(--emerald-dark)] font-medium hover:underline">
               Sign in
             </Link>
           </p>

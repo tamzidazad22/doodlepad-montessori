@@ -112,7 +112,7 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
           return (
             <Card key={stat.label}>
               <CardContent className="p-4 flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-[#0f7b72]/10 flex items-center justify-center"><Icon className="h-4 w-4 text-[#0f7b72]" /></div>
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--bg-soft)]"><Icon className="h-4 w-4 text-[var(--slate)]" /></div>
                 <div><p className="text-xs text-gray-500">{stat.label}</p><p className="text-xl font-bold text-gray-900">{stat.value}</p></div>
               </CardContent>
             </Card>
@@ -123,7 +123,7 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
       <div className="flex border-b border-gray-200 mb-6">
         {visibleTabs.map(tab => (
           <button key={tab} onClick={() => setActiveTab(tab)}
-            className={`px-5 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px capitalize ${activeTab === tab ? 'border-[#0f7b72] text-[#0f7b72]' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>
+            className={`-mb-px border-b-2 px-5 py-2.5 text-sm font-medium capitalize transition-colors ${activeTab === tab ? 'border-[var(--emerald)] text-[var(--emerald-dark)]' : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'}`}>
             {tab === 'announcements' ? 'Announcements' : tab === 'directory' ? 'Parent Directory' : tab}
           </button>
         ))}
@@ -144,12 +144,12 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
         ) : (
           <div className="space-y-3">
             {announcements.map(ann => (
-              <Card key={ann.id} className={ann.is_pinned ? 'border-[#0f7b72]/20 bg-[#0f7b72]/5' : ''}>
+              <Card key={ann.id} className={ann.is_pinned ? 'border-[var(--emerald)] bg-[var(--emerald-tint)]' : ''}>
                 <CardContent className="p-5">
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap mb-1">
-                        {ann.is_pinned && <Pin className="h-3.5 w-3.5 text-[#0f7b72] flex-shrink-0" />}
+                        {ann.is_pinned && <Pin className="h-3.5 w-3.5 flex-shrink-0 text-[var(--emerald-dark)]" />}
                         <h3 className="font-semibold text-gray-900">{ann.title}</h3>
                         <Badge variant={audienceColors[ann.audience]} className="text-xs">{AUDIENCE_OPTIONS.find(o => o.value === ann.audience)?.label}</Badge>
                       </div>
@@ -178,14 +178,14 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
           <div className="space-y-2">
             {parentsList.map(s => (
               <div key={s.id} className="bg-white rounded-xl border border-gray-100 p-4 flex items-center gap-4">
-                <div className="w-10 h-10 rounded-full bg-[#0f7b72]/10 flex items-center justify-center text-[#0f7b72] font-bold text-sm flex-shrink-0">
+                <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-[var(--bg-soft)] text-sm font-bold text-[var(--slate)]">
                   {s.parent_name?.[0] || s.first_name[0]}
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="font-medium text-gray-900">{s.parent_name || 'Parent'}</p>
                   <p className="text-sm text-gray-500">Parent of {s.first_name} {s.last_name} · {s.grade_level || 'No grade'}</p>
                 </div>
-                <a href={`mailto:${s.parent_email}`} className="text-sm text-[#0f7b72] hover:underline font-medium truncate max-w-[200px]">{s.parent_email}</a>
+                <a href={`mailto:${s.parent_email}`} className="max-w-[200px] truncate text-sm font-medium text-[var(--emerald-dark)] hover:underline">{s.parent_email}</a>
               </div>
             ))}
           </div>
@@ -276,7 +276,7 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
         </div>
       )}
 
-      <div className="mt-8 rounded-xl border border-[#0f7b72]/15 bg-[#0f7b72]/5 p-5">
+      <div className="mt-8 rounded-[13px] border border-[var(--role-parent)] bg-white p-5 shadow-[var(--shadow-rest)]">
         <div className="mb-4">
           <h2 className="text-sm font-semibold text-gray-900">{isOperator ? 'Parent portal scope' : 'Your parent view'}</h2>
           <p className="mt-1 text-xs leading-relaxed text-gray-500">
@@ -287,7 +287,7 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
         </div>
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
           {[
-            { icon: MessageSquare, title: 'School announcements', desc: isOperator ? 'Send updates to families and students from one place.' : 'Read updates published by the school.', color: 'bg-[#0f7b72]/10 text-[#0f7b72]' },
+            { icon: MessageSquare, title: 'School announcements', desc: isOperator ? 'Send updates to families and students from one place.' : 'Read updates published by the school.', color: 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' },
             { icon: CheckCircle2, title: 'Progress summaries', desc: isOperator ? 'Parents see progress summaries when student records are connected.' : `${attendanceRate === null ? 'Attendance and academic progress appear here when posted.' : `${attendanceRate}% attendance across connected records.`}`, color: 'bg-green-50 text-green-700' },
             { icon: CreditCard, title: 'Billing actions', desc: isOperator ? 'Tuition and payment actions will live here, not in school operations.' : 'Bills due and payment history live on the parent side.', color: 'bg-amber-50 text-amber-700' },
           ].map(item => {
@@ -323,7 +323,7 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
                 </div>
                 <div className="flex items-end pb-0.5">
                   <label className="flex items-center gap-2 cursor-pointer">
-                    <input type="checkbox" checked={form.is_pinned} onChange={e => setForm(f => ({ ...f, is_pinned: e.target.checked }))} className="w-4 h-4 rounded accent-[#0f7b72]" />
+                    <input type="checkbox" checked={form.is_pinned} onChange={e => setForm(f => ({ ...f, is_pinned: e.target.checked }))} className="h-4 w-4 rounded accent-[var(--emerald)]" />
                     <span className="text-sm font-medium text-gray-700">Pin this announcement</span>
                   </label>
                 </div>

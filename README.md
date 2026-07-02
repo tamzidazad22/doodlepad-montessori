@@ -1,6 +1,6 @@
 # Doodlepad — Operating System for Microschools
 
-AI-powered platform for microschool operators: lesson planning, student management, parent communication, and scheduling in one place.
+Platform for microschool operators: lesson planning, student management, parent communication, and scheduling in one place.
 
 ## Tech Stack
 

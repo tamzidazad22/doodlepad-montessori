@@ -12,25 +12,25 @@ export default function GuideHomePage() {
   return (
     <div className="p-8">
       <div className="mb-8">
-        <p className="text-sm font-bold uppercase tracking-wide text-[#0f7b72]">Teacher / Guide Portal</p>
-        <h1 className="mt-2 text-3xl font-black text-gray-900">Instruction workspace</h1>
-        <p className="mt-2 max-w-2xl text-gray-500">A focused guide view for lessons, assessments, and materials.</p>
+        <p className="text-xs font-semibold uppercase tracking-[1.2px] text-[var(--role-guide)]">Teacher / guide portal</p>
+        <h1 className="mt-2 text-3xl font-bold text-[var(--navy)]">Instruction workspace</h1>
+        <p className="mt-2 max-w-2xl text-[var(--slate)]">A focused guide view for lessons, assessments, and materials.</p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
         {guideActions.map((item) => {
           const Icon = item.icon
           const card = (
-            <Card className={`h-full transition ${item.href ? 'hover:shadow-md' : 'opacity-80'}`}>
+            <Card className={`h-full transition ${item.href ? 'hover:shadow-[var(--shadow-hover)]' : 'opacity-85'}`}>
               <CardContent className="p-5">
-                <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-[#0f7b72]/10 text-[#0f7b72]">
+                <div className={`mb-5 flex h-11 w-11 items-center justify-center rounded-xl ${item.href ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'bg-[var(--bg-soft)] text-[var(--slate)]'}`}>
                   <Icon className="h-5 w-5" />
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <h2 className="font-black text-gray-900">{item.title}</h2>
-                  <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-bold text-gray-600">{item.state}</span>
+                  <h2 className="font-bold text-[var(--navy)]">{item.title}</h2>
+                  <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${item.href ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'bg-[var(--bg-soft)] text-[var(--slate)]'}`}>{item.state}</span>
                 </div>
-                <p className="mt-2 text-sm leading-6 text-gray-500">{item.description}</p>
+                <p className="mt-2 text-sm leading-6 text-[var(--slate)]">{item.description}</p>
               </CardContent>
             </Card>
           )
@@ -47,11 +47,11 @@ export default function GuideHomePage() {
         })}
       </div>
 
-      <div className="mt-8 rounded-2xl border border-[#0f7b72]/15 bg-[#0f7b72]/5 p-6">
-        <Sparkles className="h-6 w-6 text-[#0f7b72]" />
-        <h2 className="mt-4 text-lg font-black text-gray-900">Guide access is separate now</h2>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-600">
-          Teacher/guide accounts get instructional tools without exposing operator-only student management or admin scheduling.
+      <div className="mt-8 rounded-[13px] border border-[var(--role-guide)] bg-white p-6 shadow-[var(--shadow-rest)]">
+        <Sparkles className="h-6 w-6 text-[var(--role-guide)]" />
+        <h2 className="mt-4 text-lg font-bold text-[var(--navy)]">Tools for teaching</h2>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--slate)]">
+          Plan lessons, prepare assessments, and collect reading materials for the week ahead.
         </p>
       </div>
     </div>

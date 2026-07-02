@@ -62,8 +62,8 @@ export default async function LandingPage() {
     <main className="min-h-screen bg-[#fbfaf7] text-[#172033]">
       <header className="sticky top-0 z-30 border-b border-[#172033]/10 bg-[#fbfaf7]/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
-          <Link href="/" className="flex items-center" aria-label="DoodlePad home">
-            <Image src="/logo.png" alt="DoodlePad" width={168} height={48} priority />
+          <Link href="/" className="flex items-center" aria-label="Doodlepad home">
+            <Image src="/logo.png" alt="Doodlepad" width={168} height={48} priority />
           </Link>
           <nav className="hidden items-center gap-7 text-sm font-semibold text-[#172033]/70 md:flex">
             <a href="#platform" className="hover:text-[#0f7b72]">Platform</a>
@@ -91,7 +91,7 @@ export default async function LandingPage() {
               Run learning, families, and operations from one calm workspace.
             </h1>
             <p className="mt-6 max-w-2xl text-lg font-medium leading-8 text-[#172033]/68 sm:text-xl">
-              DoodlePad gives microschool operators, parents, students, and guides a shared place for schedules, lesson plans, progress, messages, and daily school routines.
+              Doodlepad gives microschool operators, parents, students, and guides a shared place for schedules, lesson plans, progress, messages, and daily school routines.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Link
@@ -113,7 +113,7 @@ export default async function LandingPage() {
           <div className="relative mt-12 rounded-[2rem] border border-white/35 bg-white shadow-2xl shadow-[#172033]/18 lg:mt-16">
             <div className="grid gap-0 overflow-hidden rounded-[2rem] lg:grid-cols-[260px_1fr]">
               <aside className="hidden bg-[#172033] p-6 text-white lg:block">
-                <Image src="/logo.png" alt="DoodlePad" width={150} height={42} className="brightness-0 invert" />
+                <Image src="/logo.png" alt="Doodlepad" width={150} height={42} className="brightness-0 invert" />
                 <div className="mt-8 space-y-2 text-sm font-bold text-white/70">
                   {['Dashboard', 'Guide Planning', 'Student Management', 'Scheduling', 'Family Portal'].map((item, index) => (
                     <div key={item} className={`rounded-xl px-3 py-3 ${index === 0 ? 'bg-[#089e8f] text-white' : 'bg-white/5'}`}>
@@ -206,7 +206,7 @@ export default async function LandingPage() {
             <p className="text-sm font-black uppercase text-[#0f7b72]">Operating rhythm</p>
             <h2 className="mt-3 text-4xl font-black text-[#172033]">Less admin drift. More school clarity.</h2>
             <p className="mt-5 text-base font-medium leading-8 text-[#172033]/62">
-              DoodlePad connects daily operations with learning delivery, so a small team can run a serious school without stitching together five separate tools.
+              Doodlepad connects daily operations with learning delivery, so a small team can run a serious school without stitching together five separate tools.
             </p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">

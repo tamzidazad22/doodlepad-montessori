@@ -28,6 +28,12 @@ export function Sidebar({ role }: { role: UserRole }) {
   const pathname = usePathname()
   const router = useRouter()
   const visibleNavItems = navItems.filter((item) => item.roles.includes(role))
+  const roleAccent = {
+    operator: 'var(--role-operator)',
+    parent: 'var(--role-parent)',
+    student: 'var(--role-student)',
+    teacher_guide: 'var(--role-guide)',
+  }[role]
 
   const handleSignOut = async () => {
     const supabase = createClient()
@@ -36,10 +42,10 @@ export function Sidebar({ role }: { role: UserRole }) {
   }
 
   return (
-    <aside className="fixed left-0 top-0 h-full w-60 bg-[#172033] flex flex-col z-40">
+    <aside className="fixed left-0 top-0 z-40 flex h-full w-60 flex-col bg-[var(--navy)]">
       {/* Logo */}
       <div className="flex items-center px-4 py-4 border-b border-white/10">
-        <Image src="/logo.png" alt="DoodlePad" width={140} height={40} className="brightness-0 invert" />
+        <Image src="/logo.png" alt="Doodlepad" width={140} height={40} className="brightness-0 invert" />
       </div>
 
       {/* Navigation */}
@@ -52,11 +58,12 @@ export function Sidebar({ role }: { role: UserRole }) {
               key={item.href}
               href={item.href}
               className={cn(
-                'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
+                'flex items-center gap-3 rounded-lg border-l-4 px-3 py-2.5 text-sm font-medium transition-colors',
                 isActive
-                  ? 'bg-[#089e8f] text-white'
-                  : 'text-white/60 hover:text-white hover:bg-white/10'
+                  ? 'bg-[var(--emerald)] text-white'
+                  : 'border-transparent text-[var(--slate-light)] hover:bg-white/10 hover:text-white'
               )}
+              style={isActive ? { borderLeftColor: roleAccent } : undefined}
             >
               <Icon className="h-4 w-4 flex-shrink-0" />
               {item.label}

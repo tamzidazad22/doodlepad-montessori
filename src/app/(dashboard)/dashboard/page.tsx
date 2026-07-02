@@ -43,10 +43,10 @@ export default async function DashboardPage() {
   const presentToday = todayAttendance?.filter((a) => a.status === 'present').length ?? 0
 
   const stats = [
-    { label: 'Active Students', value: studentCount ?? 0, icon: Users, color: 'text-blue-600', bg: 'bg-blue-50', href: '/students' },
-    { label: 'Lesson Plans', value: lessonCount ?? 0, icon: BookOpen, color: 'text-[#0f7b72]', bg: 'bg-[#0f7b72]/10', href: '/lesson-planning' },
-    { label: 'Scheduled Classes', value: scheduleCount ?? 0, icon: Calendar, color: 'text-purple-600', bg: 'bg-purple-50', href: '/scheduling' },
-    { label: 'Announcements', value: announcementCount ?? 0, icon: Bell, color: 'text-amber-600', bg: 'bg-amber-50', href: '/parents' },
+    { label: 'Active students', value: studentCount ?? 0, icon: Users, href: '/students' },
+    { label: 'Lesson plans', value: lessonCount ?? 0, icon: BookOpen, href: '/lesson-planning' },
+    { label: 'Scheduled classes', value: scheduleCount ?? 0, icon: Calendar, href: '/scheduling' },
+    { label: 'Announcements', value: announcementCount ?? 0, icon: Bell, href: '/parents' },
   ]
 
   return (
@@ -56,7 +56,7 @@ export default async function DashboardPage() {
         <h1 className="text-2xl font-bold text-gray-900">
           Good morning{school?.name ? `, ${school.name}` : ''}
         </h1>
-        <p className="text-gray-500 mt-1">Here&apos;s what&apos;s happening at your school today.</p>
+        <p className="mt-1 text-[var(--slate)]">Here&apos;s what&apos;s happening at your school today.</p>
       </div>
 
       {/* Stats */}
@@ -65,15 +65,15 @@ export default async function DashboardPage() {
           const Icon = stat.icon
           return (
             <Link key={stat.label} href={stat.href}>
-              <Card className="hover:shadow-md transition-shadow cursor-pointer">
+              <Card className="cursor-pointer transition-shadow hover:shadow-[var(--shadow-hover)]">
                 <CardContent className="p-5">
                   <div className="flex items-start justify-between">
                     <div>
-                      <p className="text-sm text-gray-500 mb-1">{stat.label}</p>
-                      <p className="text-3xl font-bold text-gray-900">{stat.value}</p>
+                      <p className="mb-1 text-sm text-[var(--slate)]">{stat.label}</p>
+                      <p className="text-3xl font-bold text-[var(--navy)]">{stat.value}</p>
                     </div>
-                    <div className={`${stat.bg} p-2.5 rounded-lg`}>
-                      <Icon className={`h-5 w-5 ${stat.color}`} />
+                    <div className="rounded-lg bg-[var(--bg-soft)] p-2.5">
+                      <Icon className="h-5 w-5 text-[var(--slate)]" />
                     </div>
                   </div>
                 </CardContent>
@@ -101,7 +101,7 @@ export default async function DashboardPage() {
                 </div>
                 <div className="w-full bg-gray-100 rounded-full h-2">
                   <div
-                    className="bg-green-500 h-2 rounded-full transition-all"
+                    className="h-2 rounded-full bg-[var(--emerald)] transition-all"
                     style={{ width: `${studentCount ? (presentToday / (studentCount as number)) * 100 : 0}%` }}
                   />
                 </div>
@@ -114,7 +114,7 @@ export default async function DashboardPage() {
             ) : (
               <div className="text-center py-4">
                 <p className="text-gray-400 text-sm">No students enrolled yet</p>
-                <Link href="/students" className="text-[#0f7b72] text-sm font-medium hover:underline mt-1 inline-block">
+                <Link href="/students" className="mt-1 inline-block text-sm font-medium text-[var(--emerald-dark)] hover:underline">
                   Add students →
                 </Link>
               </div>
@@ -127,7 +127,7 @@ export default async function DashboardPage() {
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
               <CardTitle className="text-base">Recent Students</CardTitle>
-              <Link href="/students" className="text-xs text-[#0f7b72] hover:underline font-medium">View all</Link>
+              <Link href="/students" className="text-xs font-medium text-[var(--emerald-dark)] hover:underline">View all</Link>
             </div>
           </CardHeader>
           <CardContent>
@@ -135,7 +135,7 @@ export default async function DashboardPage() {
               <div className="space-y-3">
                 {recentStudents.map((s, i) => (
                   <div key={i} className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-[#0f7b72]/10 flex items-center justify-center text-[#0f7b72] text-sm font-semibold flex-shrink-0">
+                    <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--bg-soft)] text-sm font-semibold text-[var(--slate)]">
                       {s.first_name[0]}
                     </div>
                     <div className="min-w-0">
@@ -148,7 +148,7 @@ export default async function DashboardPage() {
             ) : (
               <div className="text-center py-4">
                 <p className="text-gray-400 text-sm">No students yet</p>
-                <Link href="/students" className="text-[#0f7b72] text-sm font-medium hover:underline mt-1 inline-block">
+                <Link href="/students" className="mt-1 inline-block text-sm font-medium text-[var(--emerald-dark)] hover:underline">
                   Add your first student →
                 </Link>
               </div>
@@ -161,7 +161,7 @@ export default async function DashboardPage() {
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
               <CardTitle className="text-base">Recent Lesson Plans</CardTitle>
-              <Link href="/lesson-planning" className="text-xs text-[#0f7b72] hover:underline font-medium">View all</Link>
+              <Link href="/lesson-planning" className="text-xs font-medium text-[var(--emerald-dark)] hover:underline">View all</Link>
             </div>
           </CardHeader>
           <CardContent>
@@ -169,8 +169,8 @@ export default async function DashboardPage() {
               <div className="space-y-3">
                 {recentLessons.map((l, i) => (
                   <div key={i} className="flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-[#0f7b72]/10 flex items-center justify-center flex-shrink-0 mt-0.5">
-                      <BookOpen className="h-4 w-4 text-[#0f7b72]" />
+                    <div className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[var(--bg-soft)]">
+                      <BookOpen className="h-4 w-4 text-[var(--slate)]" />
                     </div>
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-gray-900 truncate">{l.title}</p>
@@ -182,7 +182,7 @@ export default async function DashboardPage() {
             ) : (
               <div className="text-center py-4">
                 <p className="text-gray-400 text-sm">No lesson plans yet</p>
-                <Link href="/lesson-planning" className="text-[#0f7b72] text-sm font-medium hover:underline mt-1 inline-block">
+                <Link href="/lesson-planning" className="mt-1 inline-block text-sm font-medium text-[var(--emerald-dark)] hover:underline">
                   Create your first lesson →
                 </Link>
               </div>
@@ -193,22 +193,22 @@ export default async function DashboardPage() {
 
       {/* Quick actions */}
       <div className="mt-6">
-        <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">Quick Actions</h2>
+        <h2 className="mb-3 text-xs font-semibold uppercase tracking-[1.2px] text-[var(--role-operator)]">Quick actions</h2>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[
-            { label: 'Generate Lesson Plan', href: '/lesson-planning', icon: '🤖', desc: 'AI-powered' },
-            { label: 'Mark Attendance', href: '/students', icon: '✅', desc: 'Track today' },
-            { label: 'Add Schedule', href: '/scheduling', icon: '🗓️', desc: 'Plan classes' },
-            { label: 'Send Announcement', href: '/parents', icon: '📢', desc: 'Notify parents' },
+            { label: 'Create lesson plan', href: '/lesson-planning', icon: '✦', desc: 'Plan instruction' },
+            { label: 'Mark attendance', href: '/students', icon: '✓', desc: 'Track today' },
+            { label: 'Add schedule', href: '/scheduling', icon: '+', desc: 'Plan classes' },
+            { label: 'Send announcement', href: '/parents', icon: '•', desc: 'Notify parents' },
           ].map((action) => (
             <Link
               key={action.label}
               href={action.href}
-              className="flex items-center gap-3 p-4 bg-white rounded-xl border border-gray-100 hover:border-[#0f7b72]/30 hover:shadow-sm transition-all group"
+              className="group flex items-center gap-3 rounded-[13px] border border-[var(--line)] bg-white p-4 transition-all hover:border-[var(--emerald)] hover:shadow-[var(--shadow-hover)]"
             >
-              <span className="text-2xl">{action.icon}</span>
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--bg-soft)] text-lg font-semibold text-[var(--slate)] group-hover:bg-[var(--emerald-tint)] group-hover:text-[var(--emerald-dark)]">{action.icon}</span>
               <div>
-                <p className="text-sm font-medium text-gray-900 group-hover:text-[#0f7b72] transition-colors">{action.label}</p>
+                <p className="text-sm font-medium text-[var(--navy)] transition-colors group-hover:text-[var(--emerald-dark)]">{action.label}</p>
                 <p className="text-xs text-gray-400">{action.desc}</p>
               </div>
             </Link>

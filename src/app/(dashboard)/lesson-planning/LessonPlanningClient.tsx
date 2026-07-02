@@ -99,20 +99,20 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
     <div className="p-8">
       <div className="mb-8 flex items-start justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Teacher / Guide Planning</h1>
-          <p className="text-gray-500 mt-1">Instructional planning for subjects, lesson plans, assessments, and teaching materials.</p>
+          <h1 className="text-2xl font-bold text-[var(--navy)]">Teacher / guide planning</h1>
+          <p className="mt-1 text-[var(--slate)]">Instructional planning for subjects, lesson plans, assessments, and teaching materials.</p>
         </div>
         <Button onClick={() => { setShowGenerator(!showGenerator); setGeneratedPlan(null) }}>
-          <Sparkles className="h-4 w-4 mr-2" />Generate with AI
+          <Sparkles className="mr-2 h-4 w-4 text-[var(--emerald)]" />Create lesson plan
         </Button>
       </div>
 
       {showGenerator && (
-        <Card className="mb-8 border-[#0f7b72]/20 bg-gradient-to-br from-white to-[#0f7b72]/5">
+        <Card className="mb-8 border-[var(--emerald)] bg-white">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-[#089e8f] flex items-center justify-center"><Sparkles className="h-4 w-4 text-white" /></div>
-              <div><CardTitle>AI Lesson Generator</CardTitle><p className="text-sm text-gray-500 mt-0.5">Describe your class and get a complete, ready-to-teach lesson plan.</p></div>
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--emerald-tint)]"><Sparkles className="h-4 w-4 text-[var(--emerald-dark)]" /></div>
+              <div><CardTitle>Lesson plan builder</CardTitle><p className="mt-0.5 text-sm text-[var(--slate)]">Describe your class and get a complete, ready-to-teach lesson plan.</p></div>
             </div>
           </CardHeader>
           <CardContent>
@@ -142,7 +142,7 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
                 <div className="flex flex-wrap gap-2">
                   {GRADE_OPTIONS.map(g => (
                     <button key={g} type="button" onClick={() => toggleGrade(g)}
-                      className={`px-3 py-1 rounded-full text-sm font-medium border transition-colors ${gradeLevels.includes(g) ? 'bg-[#089e8f] text-white border-[#089e8f]' : 'bg-white text-gray-600 border-gray-200 hover:border-[#0f7b72]'}`}>
+                      className={`rounded-full border px-3 py-1 text-sm font-medium transition-colors ${gradeLevels.includes(g) ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'border-[var(--line)] bg-white text-[var(--slate)] hover:border-[var(--emerald)]'}`}>
                       {g}
                     </button>
                   ))}
@@ -163,22 +163,22 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
               </div>
               {generateError && <div className="rounded-lg bg-red-50 border border-red-100 px-4 py-3 text-sm text-red-600">{generateError}</div>}
               <Button type="submit" disabled={generating || !subject || !topic || gradeLevels.length === 0} size="lg" className="w-full">
-                {generating ? <><span className="animate-spin mr-2">⟳</span> Generating your lesson plan...</> : <><Sparkles className="h-4 w-4 mr-2" /> Generate Lesson Plan</>}
+                {generating ? <><span className="mr-2 animate-spin">⟳</span> Creating your lesson plan...</> : <><Sparkles className="mr-2 h-4 w-4 text-[var(--emerald)]" /> Create lesson plan</>}
               </Button>
             </form>
 
             {generatedPlan && (
               <div className="mt-6 border-t border-gray-100 pt-6">
                 <div className="flex items-center gap-2 mb-4">
-                  <div className="w-2 h-2 rounded-full bg-green-500" />
-                  <h3 className="font-semibold text-gray-900">Lesson Plan Generated</h3>
-                  <Badge variant="success">AI Generated</Badge>
+                  <div className="h-2 w-2 rounded-full bg-[var(--emerald)]" />
+                  <h3 className="font-semibold text-[var(--navy)]">Lesson plan created</h3>
+                  <Badge variant="success">Available</Badge>
                 </div>
                 <div className="bg-white rounded-xl border border-gray-100 p-5 space-y-4">
                   <h2 className="text-xl font-bold text-gray-900">{generatedPlan.title}</h2>
                   <div>
                     <h4 className="text-sm font-semibold text-gray-700 mb-2">Learning Objectives</h4>
-                    <ul className="space-y-1">{generatedPlan.objectives.map((o, i) => <li key={i} className="text-sm text-gray-600 flex gap-2"><span className="text-[#0f7b72] font-bold">{i + 1}.</span>{o}</li>)}</ul>
+                    <ul className="space-y-1">{generatedPlan.objectives.map((o, i) => <li key={i} className="flex gap-2 text-sm text-gray-600"><span className="font-bold text-[var(--emerald-dark)]">{i + 1}.</span>{o}</li>)}</ul>
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                     <div><h4 className="text-sm font-semibold text-gray-700 mb-2">Materials</h4><ul className="space-y-1">{generatedPlan.materials.map((m, i) => <li key={i} className="text-sm text-gray-600 flex gap-2"><span>•</span>{m}</li>)}</ul></div>
@@ -189,7 +189,7 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
                   {Object.keys(generatedPlan.differentiation).length > 0 && (
                     <div>
                       <h4 className="text-sm font-semibold text-gray-700 mb-2">Multi-Age Differentiation</h4>
-                      <div className="grid gap-2">{Object.entries(generatedPlan.differentiation).map(([grade, adaptation]) => <div key={grade} className="bg-gray-50 rounded-lg p-3"><span className="text-xs font-bold text-[#0f7b72] uppercase">{grade}</span><p className="text-sm text-gray-600 mt-0.5">{adaptation}</p></div>)}</div>
+                      <div className="grid gap-2">{Object.entries(generatedPlan.differentiation).map(([grade, adaptation]) => <div key={grade} className="rounded-lg bg-[var(--bg-soft)] p-3"><span className="text-xs font-bold uppercase text-[var(--emerald-dark)]">{grade}</span><p className="mt-0.5 text-sm text-gray-600">{adaptation}</p></div>)}</div>
                     </div>
                   )}
                   <div className="grid grid-cols-2 gap-4">
@@ -211,8 +211,8 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
           <div className="text-center py-16 bg-white rounded-xl border border-dashed border-gray-200">
             <BookOpen className="h-10 w-10 text-gray-300 mx-auto mb-3" />
             <p className="text-gray-500 font-medium">No lesson plans yet</p>
-            <p className="text-gray-400 text-sm mt-1">Use the AI generator to create your first lesson plan.</p>
-            <Button className="mt-4" onClick={() => setShowGenerator(true)}><Sparkles className="h-4 w-4 mr-2" />Generate First Lesson</Button>
+            <p className="mt-1 text-sm text-gray-400">Use the builder to create your first lesson plan.</p>
+            <Button className="mt-4" onClick={() => setShowGenerator(true)}><Sparkles className="mr-2 h-4 w-4 text-[var(--emerald)]" />Create first lesson</Button>
           </div>
         ) : (
           <div className="space-y-3">
@@ -221,11 +221,11 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
                 <div className="p-5 cursor-pointer hover:bg-gray-50/50 transition-colors" onClick={() => setExpandedPlan(expandedPlan === plan.id ? null : plan.id)}>
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex items-start gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-lg bg-[#0f7b72]/10 flex items-center justify-center flex-shrink-0"><BookOpen className="h-5 w-5 text-[#0f7b72]" /></div>
+                      <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-[var(--bg-soft)]"><BookOpen className="h-5 w-5 text-[var(--slate)]" /></div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <h3 className="font-semibold text-gray-900">{plan.title}</h3>
-                          {plan.ai_generated && <Badge variant="secondary">AI</Badge>}
+                          {plan.ai_generated && <Badge variant="secondary">Draft</Badge>}
                         </div>
                         <div className="flex items-center gap-3 mt-1 flex-wrap">
                           <span className="text-sm text-gray-500">{plan.subject}</span>
@@ -244,11 +244,11 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
                 </div>
                 {expandedPlan === plan.id && (
                   <div className="border-t border-gray-100 p-5 bg-gray-50/50 space-y-4">
-                    {plan.objectives?.length > 0 && <div><h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Objectives</h4><ul className="space-y-1">{plan.objectives.map((o, i) => <li key={i} className="text-sm text-gray-700 flex gap-2"><span className="text-[#0f7b72]">{i + 1}.</span>{o}</li>)}</ul></div>}
+                    {plan.objectives?.length > 0 && <div><h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Objectives</h4><ul className="space-y-1">{plan.objectives.map((o, i) => <li key={i} className="flex gap-2 text-sm text-gray-700"><span className="text-[var(--emerald-dark)]">{i + 1}.</span>{o}</li>)}</ul></div>}
                     {plan.introduction && <div><h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Introduction</h4><p className="text-sm text-gray-700">{plan.introduction}</p></div>}
                     {plan.main_activity && <div><h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Main Activity</h4><p className="text-sm text-gray-700">{plan.main_activity}</p></div>}
                     {plan.differentiation && Object.keys(plan.differentiation).length > 0 && (
-                      <div><h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Differentiation</h4><div className="grid gap-2">{Object.entries(plan.differentiation).map(([grade, text]) => <div key={grade} className="bg-white rounded-lg border border-gray-100 p-3"><span className="text-xs font-bold text-[#0f7b72]">{grade}</span><p className="text-sm text-gray-600 mt-0.5">{text as string}</p></div>)}</div></div>
+                      <div><h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Differentiation</h4><div className="grid gap-2">{Object.entries(plan.differentiation).map(([grade, text]) => <div key={grade} className="rounded-lg border border-[var(--line)] bg-white p-3"><span className="text-xs font-bold text-[var(--emerald-dark)]">{grade}</span><p className="mt-0.5 text-sm text-gray-600">{text as string}</p></div>)}</div></div>
                     )}
                     {plan.assessment && <div><h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Assessment</h4><p className="text-sm text-gray-700">{plan.assessment}</p></div>}
                   </div>

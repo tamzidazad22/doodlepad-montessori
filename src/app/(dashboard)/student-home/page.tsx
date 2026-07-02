@@ -14,10 +14,10 @@ export default function StudentHomePage() {
   return (
     <div className="p-8">
       <div className="mb-8">
-        <p className="text-sm font-bold uppercase tracking-wide text-[#0f7b72]">Student Portal</p>
-        <h1 className="mt-2 text-3xl font-black text-gray-900">Your learning dashboard</h1>
-        <p className="mt-2 max-w-2xl text-gray-500">
-          This view is for students: routine, study tasks, homework, exams, and courses.
+        <p className="text-xs font-semibold uppercase tracking-[1.2px] text-[var(--role-student)]">Student portal</p>
+        <h1 className="mt-2 text-3xl font-bold text-[var(--navy)]">Your learning dashboard</h1>
+        <p className="mt-2 max-w-2xl text-[var(--slate)]">
+          Your routine, study tasks, homework, exams, and courses live here.
         </p>
       </div>
 
@@ -25,16 +25,16 @@ export default function StudentHomePage() {
         {studentActions.map((item) => {
           const Icon = item.icon
           const card = (
-            <Card className={`h-full transition ${item.href ? 'hover:shadow-md' : 'opacity-80'}`}>
+            <Card className={`h-full transition ${item.href ? 'hover:shadow-[var(--shadow-hover)]' : 'opacity-85'}`}>
               <CardContent className="p-5">
-                <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-[#0f7b72]/10 text-[#0f7b72]">
+                <div className={`mb-5 flex h-11 w-11 items-center justify-center rounded-xl ${item.href ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'bg-[var(--bg-soft)] text-[var(--slate)]'}`}>
                   <Icon className="h-5 w-5" />
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <h2 className="font-black text-gray-900">{item.title}</h2>
-                  <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-bold text-gray-600">{item.state}</span>
+                  <h2 className="font-bold text-[var(--navy)]">{item.title}</h2>
+                  <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${item.href ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'bg-[var(--bg-soft)] text-[var(--slate)]'}`}>{item.state}</span>
                 </div>
-                <p className="mt-2 text-sm leading-6 text-gray-500">{item.description}</p>
+                <p className="mt-2 text-sm leading-6 text-[var(--slate)]">{item.description}</p>
               </CardContent>
             </Card>
           )
@@ -51,11 +51,11 @@ export default function StudentHomePage() {
         })}
       </div>
 
-      <div className="mt-8 rounded-2xl border border-[#0f7b72]/15 bg-[#0f7b72]/5 p-6">
-        <GraduationCap className="h-6 w-6 text-[#0f7b72]" />
-        <h2 className="mt-4 text-lg font-black text-gray-900">Student access is separate now</h2>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-600">
-          Student accounts no longer see guide planning, student management, scheduling admin, or operator dashboard modules.
+      <div className="mt-8 rounded-[13px] border border-[var(--role-student)] bg-white p-6 shadow-[var(--shadow-rest)]">
+        <GraduationCap className="h-6 w-6 text-[var(--role-student)]" />
+        <h2 className="mt-4 text-lg font-bold text-[var(--navy)]">A space for your school day</h2>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--slate)]">
+          Start with your routine, then come back here for study work, assignments, exams, and courses as your school adds them.
         </p>
       </div>
     </div>

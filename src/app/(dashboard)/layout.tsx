@@ -14,7 +14,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const role = getUserRole(user)
 
   return (
-    <div className="flex h-full min-h-screen bg-[#fbfaf7]">
+    <div className="flex h-full min-h-screen bg-[var(--bg)]">
       <Sidebar role={role} />
       <main className="flex-1 ml-60 min-h-screen">
         {children}

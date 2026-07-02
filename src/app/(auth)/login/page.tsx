@@ -39,13 +39,13 @@ export default function LoginPage() {
         {/* Logo */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center mb-2">
-            <Image src="/logo.png" alt="DoodlePad" width={200} height={58} />
+            <Image src="/logo.png" alt="Doodlepad" width={200} height={58} />
           </div>
           <p className="text-gray-500 text-sm">Operating System for Microschools</p>
         </div>
 
         {/* Card */}
-        <div className="bg-white rounded-2xl p-8 shadow-sm border border-[#172033]/10">
+        <div className="bg-white rounded-2xl p-8 shadow-sm border border-[var(--line)]">
           <h1 className="text-xl font-bold text-gray-900 mb-1">Welcome back</h1>
           <p className="text-sm text-gray-500 mb-6">Sign in to your operator account</p>
 
@@ -63,7 +63,7 @@ export default function LoginPage() {
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-sm font-medium text-gray-700">Password</label>
-                <Link href="/forgot-password" className="text-xs text-[#0f7b72] hover:underline">
+                <Link href="/forgot-password" className="text-xs text-[var(--emerald-dark)] hover:underline">
                   Forgot password?
                 </Link>
               </div>
@@ -89,7 +89,7 @@ export default function LoginPage() {
 
           <p className="mt-6 text-center text-sm text-gray-500">
             Don&apos;t have an account?{' '}
-            <Link href="/signup" className="text-[#0f7b72] font-medium hover:underline">
+            <Link href="/signup" className="text-[var(--emerald-dark)] font-medium hover:underline">
               Start your free pilot
             </Link>
           </p>

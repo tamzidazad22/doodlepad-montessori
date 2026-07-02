@@ -4,16 +4,16 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center whitespace-nowrap rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
+  'inline-flex items-center justify-center whitespace-nowrap rounded-[10px] text-sm font-semibold shadow-[var(--shadow-rest)] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
   {
     variants: {
       variant: {
-        default: 'bg-[#172033] text-white hover:bg-[#243044] focus-visible:ring-[#172033]',
-        outline: 'border border-gray-200 bg-white hover:bg-gray-50 text-gray-900',
-        ghost: 'hover:bg-gray-100 text-gray-700',
-        secondary: 'bg-[#172033] text-white hover:bg-[#243044] focus-visible:ring-[#172033]',
+        default: 'bg-[var(--navy)] text-white hover:-translate-y-0.5 hover:bg-[var(--navy-hover)] focus-visible:ring-[var(--navy)]',
+        outline: 'border border-[var(--line)] bg-white text-[var(--navy)] shadow-none hover:border-[var(--slate-light)] hover:bg-[var(--bg)]',
+        ghost: 'text-[var(--slate)] shadow-none hover:text-[var(--navy)]',
+        secondary: 'border border-[var(--line)] bg-white text-[var(--navy)] shadow-none hover:border-[var(--slate-light)] hover:bg-[var(--bg)]',
         destructive: 'bg-red-500 text-white hover:bg-red-600',
-        link: 'text-[#0f7b72] underline-offset-4 hover:underline',
+        link: 'text-[var(--emerald-dark)] shadow-none underline-offset-4 hover:underline',
       },
       size: {
         default: 'h-10 px-4 py-2',

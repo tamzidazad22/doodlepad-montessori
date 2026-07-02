@@ -36,12 +36,12 @@ export default function ForgotPasswordPage() {
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <div className="inline-flex items-center mb-2">
-            <Image src="/logo.png" alt="DoodlePad" width={200} height={58} />
+            <Image src="/logo.png" alt="Doodlepad" width={200} height={58} />
           </div>
           <p className="text-gray-500 text-sm">Operating System for Microschools</p>
         </div>
 
-        <div className="bg-white rounded-2xl p-8 shadow-sm border border-[#172033]/10">
+        <div className="bg-white rounded-2xl p-8 shadow-sm border border-[var(--line)]">
           {submitted ? (
             <div className="text-center">
               <div className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-4">
@@ -53,7 +53,7 @@ export default function ForgotPasswordPage() {
               <p className="text-sm text-gray-500 mb-6">
                 We sent a password reset link to <span className="font-medium text-gray-700">{email}</span>
               </p>
-              <Link href="/login" className="text-[#0f7b72] text-sm font-medium hover:underline">
+              <Link href="/login" className="text-[var(--emerald-dark)] text-sm font-medium hover:underline">
                 Back to sign in
               </Link>
             </div>
@@ -87,7 +87,7 @@ export default function ForgotPasswordPage() {
 
               <p className="mt-6 text-center text-sm text-gray-500">
                 Remember your password?{' '}
-                <Link href="/login" className="text-[#0f7b72] font-medium hover:underline">
+                <Link href="/login" className="text-[var(--emerald-dark)] font-medium hover:underline">
                   Sign in
                 </Link>
               </p>

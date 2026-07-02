@@ -164,7 +164,7 @@ export default function StudentsClient({ initialStudents, initialAttendance }: P
       <div className="flex border-b border-gray-200 mb-6">
         {(['roster', 'attendance'] as const).map(tab => (
           <button key={tab} onClick={() => setActiveTab(tab)}
-            className={`px-5 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px capitalize ${activeTab === tab ? 'border-[#0f7b72] text-[#0f7b72]' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>
+            className={`-mb-px border-b-2 px-5 py-2.5 text-sm font-medium capitalize transition-colors ${activeTab === tab ? 'border-[var(--emerald)] text-[var(--emerald-dark)]' : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'}`}>
             {tab === 'roster' ? 'Roster' : "Today's Attendance"}
           </button>
         ))}
@@ -187,7 +187,7 @@ export default function StudentsClient({ initialStudents, initialAttendance }: P
               {filteredStudents.map(student => (
                 <Card key={student.id} className="overflow-hidden">
                   <div className="p-4 flex items-center gap-4">
-                    <div className="w-10 h-10 rounded-full bg-[#0f7b72]/10 flex items-center justify-center text-[#0f7b72] font-bold text-sm flex-shrink-0">
+                    <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-[var(--bg-soft)] text-sm font-bold text-[var(--slate)]">
                       {student.first_name[0]}{student.last_name[0]}
                     </div>
                     <div className="flex-1 min-w-0">
@@ -241,7 +241,7 @@ export default function StudentsClient({ initialStudents, initialAttendance }: P
                 const currentStatus = attendance[student.id] || ''
                 return (
                   <div key={student.id} className="bg-white rounded-xl border border-gray-100 p-4 flex items-center gap-4">
-                    <div className="w-9 h-9 rounded-full bg-[#0f7b72]/10 flex items-center justify-center text-[#0f7b72] font-bold text-sm flex-shrink-0">
+                    <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-[var(--bg-soft)] text-sm font-bold text-[var(--slate)]">
                       {student.first_name[0]}{student.last_name[0]}
                     </div>
                     <div className="flex-1 min-w-0">
