@@ -4,10 +4,10 @@ import { Card, CardContent } from '@/components/ui/card'
 
 const studentActions = [
   { title: 'Class routine', description: 'See what is scheduled for the week.', icon: CalendarDays, href: '/student-routine', state: 'Available' },
-  { title: 'Study', description: 'A focused study workspace will live here.', icon: BookOpen, href: null, state: 'Planned' },
-  { title: 'Homework', description: 'Assignments and due dates will live here.', icon: ClipboardList, href: null, state: 'Planned' },
-  { title: 'Exams', description: 'Upcoming quizzes and exam prep will live here.', icon: CheckCircle2, href: null, state: 'Planned' },
-  { title: 'Courses', description: 'Course modules and progress will live here.', icon: Library, href: null, state: 'Planned' },
+  { title: 'Study', description: 'Review lesson objectives, materials, and study notes.', icon: BookOpen, href: '/student-study', state: 'Available' },
+  { title: 'Homework', description: 'See assigned practice from your lessons.', icon: ClipboardList, href: '/student-homework', state: 'Available' },
+  { title: 'Exams', description: 'Review assessments and posted grades.', icon: CheckCircle2, href: '/student-exams', state: 'Available' },
+  { title: 'Courses', description: 'Browse your subjects and course materials.', icon: Library, href: '/student-courses', state: 'Available' },
 ]
 
 export default function StudentHomePage() {
@@ -55,7 +55,7 @@ export default function StudentHomePage() {
         <GraduationCap className="h-6 w-6 text-[var(--role-student)]" />
         <h2 className="mt-4 text-lg font-bold text-[var(--navy)]">A space for your school day</h2>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--slate)]">
-          Start with your routine, then come back here for study work, assignments, exams, and courses as your school adds them.
+          Start with your routine, then move through your study work, assignments, exams, and courses as your school posts them.
         </p>
       </div>
     </div>

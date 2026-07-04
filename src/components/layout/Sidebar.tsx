@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard, BookOpen, Users, Calendar,
-  MessageSquare, LogOut, GraduationCap
+  MessageSquare, LogOut, GraduationCap, ClipboardList, CheckCircle2, Library
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
@@ -22,6 +22,10 @@ const navItems = [
   { href: '/parent-home', label: 'Parent Home', icon: MessageSquare, roles: ['parent'] },
   { href: '/student-home', label: 'Student Home', icon: GraduationCap, roles: ['student'] },
   { href: '/student-routine', label: 'Class Routine', icon: Calendar, roles: ['student'] },
+  { href: '/student-study', label: 'Study', icon: BookOpen, roles: ['student'] },
+  { href: '/student-homework', label: 'Homework', icon: ClipboardList, roles: ['student'] },
+  { href: '/student-exams', label: 'Exams', icon: CheckCircle2, roles: ['student'] },
+  { href: '/student-courses', label: 'Courses', icon: Library, roles: ['student'] },
 ]
 
 export function Sidebar({ role }: { role: UserRole }) {
