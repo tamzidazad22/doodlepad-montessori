@@ -20,18 +20,19 @@ const ATTENDANCE_STATUSES = [
 
 interface Student {
   id: string; first_name: string; last_name: string; grade_level: string
+  student_email: string
   parent_name: string; parent_email: string; parent_phone: string
   date_of_birth: string; enrollment_date: string; status: 'active' | 'inactive'; notes: string
 }
 
 type FormState = {
   first_name: string; last_name: string; grade_level: string; parent_name: string
-  parent_email: string; parent_phone: string; date_of_birth: string; notes: string; status: 'active' | 'inactive'
+  student_email: string; parent_email: string; parent_phone: string; date_of_birth: string; notes: string; status: 'active' | 'inactive'
 }
 
 const emptyStudent: FormState = {
   first_name: '', last_name: '', grade_level: '', parent_name: '',
-  parent_email: '', parent_phone: '', date_of_birth: '', notes: '', status: 'active',
+  student_email: '', parent_email: '', parent_phone: '', date_of_birth: '', notes: '', status: 'active',
 }
 
 function normalizeStudent(student: Student): Student {
@@ -40,6 +41,7 @@ function normalizeStudent(student: Student): Student {
     first_name: student.first_name ?? '',
     last_name: student.last_name ?? '',
     grade_level: student.grade_level ?? '',
+    student_email: student.student_email ?? '',
     parent_name: student.parent_name ?? '',
     parent_email: student.parent_email ?? '',
     parent_phone: student.parent_phone ?? '',
@@ -87,6 +89,7 @@ export default function StudentsClient({ initialStudents, initialAttendance }: P
       first_name: student.first_name,
       last_name: student.last_name,
       grade_level: student.grade_level,
+      student_email: student.student_email,
       parent_name: student.parent_name,
       parent_email: student.parent_email,
       parent_phone: student.parent_phone,
@@ -196,6 +199,7 @@ export default function StudentsClient({ initialStudents, initialAttendance }: P
                         <Badge variant={student.status === 'active' ? 'success' : 'secondary'} className="text-xs">{student.status}</Badge>
                       </div>
                       <p className="text-sm text-gray-500">{student.grade_level || 'No grade'} {student.parent_name && `• Parent: ${student.parent_name}`}</p>
+                      {student.student_email && <p className="text-xs text-[var(--slate-light)]">Login: {student.student_email}</p>}
                     </div>
                     <div className="flex items-center gap-1 flex-shrink-0">
                       <button onClick={() => openEdit(student)} className="p-1.5 text-gray-400 hover:text-gray-600 rounded transition-colors"><Edit2 className="h-4 w-4" /></button>
@@ -208,6 +212,7 @@ export default function StudentsClient({ initialStudents, initialAttendance }: P
                   {expandedStudent === student.id && (
                     <div className="border-t border-gray-100 px-4 py-3 bg-gray-50/50">
                       <div className="grid grid-cols-3 gap-4 text-sm">
+                        <div><p className="text-xs text-gray-400 mb-0.5">Student Login Email</p><p className="text-gray-700">{student.student_email || '—'}</p></div>
                         <div><p className="text-xs text-gray-400 mb-0.5">Parent Email</p><p className="text-gray-700">{student.parent_email || '—'}</p></div>
                         <div><p className="text-xs text-gray-400 mb-0.5">Parent Phone</p><p className="text-gray-700">{student.parent_phone || '—'}</p></div>
                         <div><p className="text-xs text-gray-400 mb-0.5">Date of Birth</p><p className="text-gray-700">{student.date_of_birth || '—'}</p></div>
@@ -282,6 +287,7 @@ export default function StudentsClient({ initialStudents, initialAttendance }: P
               </div>
               <div><label className="block text-sm font-medium text-gray-700 mb-1">Date of Birth</label><Input type="date" value={form.date_of_birth} onChange={e => setForm(f => ({ ...f, date_of_birth: e.target.value }))} /></div>
             </div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1">Student Login Email</label><Input type="email" value={form.student_email} onChange={e => setForm(f => ({ ...f, student_email: e.target.value }))} placeholder="student@example.com" /></div>
             <div><label className="block text-sm font-medium text-gray-700 mb-1">Parent / Guardian Name</label><Input value={form.parent_name} onChange={e => setForm(f => ({ ...f, parent_name: e.target.value }))} placeholder="Parent full name" /></div>
             <div className="grid grid-cols-2 gap-3">
               <div><label className="block text-sm font-medium text-gray-700 mb-1">Parent Email</label><Input type="email" value={form.parent_email} onChange={e => setForm(f => ({ ...f, parent_email: e.target.value }))} /></div>

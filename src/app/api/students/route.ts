@@ -1,6 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 
+function cleanStudentPayload(body: Record<string, unknown>) {
+  return {
+    ...body,
+    student_email: typeof body.student_email === 'string' && body.student_email.trim() ? body.student_email.trim().toLowerCase() : null,
+    parent_email: typeof body.parent_email === 'string' && body.parent_email.trim() ? body.parent_email.trim().toLowerCase() : null,
+  }
+}
+
+function withoutStudentEmail(body: Record<string, unknown>) {
+  const { student_email, ...rest } = body
+  void student_email
+  return rest
+}
+
+function isMissingStudentEmailColumn(error: { message?: string; code?: string } | null) {
+  return Boolean(error && (error.code === 'PGRST204' || error.message?.includes('student_email')))
+}
+
 export async function GET() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -27,11 +45,22 @@ export async function POST(req: NextRequest) {
   if (!school) return NextResponse.json({ error: 'No school found' }, { status: 404 })
 
   const body = await req.json()
-  const { data, error } = await supabase
+  const payload = { ...cleanStudentPayload(body), school_id: school.id }
+  let { data, error } = await supabase
     .from('students')
-    .insert({ ...body, school_id: school.id })
+    .insert(payload)
     .select()
     .single()
+
+  if (isMissingStudentEmailColumn(error)) {
+    const retry = await supabase
+      .from('students')
+      .insert(withoutStudentEmail(payload))
+      .select()
+      .single()
+    data = retry.data
+    error = retry.error
+  }
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
   return NextResponse.json({ student: data })
@@ -44,13 +73,25 @@ export async function PUT(req: NextRequest) {
 
   const body = await req.json()
   const { id, ...updates } = body
+  const payload = cleanStudentPayload(updates)
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('students')
-    .update(updates)
+    .update(payload)
     .eq('id', id)
     .select()
     .single()
+
+  if (isMissingStudentEmailColumn(error)) {
+    const retry = await supabase
+      .from('students')
+      .update(withoutStudentEmail(payload))
+      .eq('id', id)
+      .select()
+      .single()
+    data = retry.data
+    error = retry.error
+  }
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
   return NextResponse.json({ student: data })

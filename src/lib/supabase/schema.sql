@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS students (
   last_name TEXT NOT NULL,
   date_of_birth DATE,
   grade_level TEXT,
+  student_email TEXT,
   parent_name TEXT,
   parent_email TEXT,
   parent_phone TEXT,

@@ -6,6 +6,7 @@ export type StudentProfile = {
   first_name: string
   last_name: string
   grade_level: string | null
+  student_email: string | null
   parent_email: string | null
 }
 
@@ -65,14 +66,29 @@ export async function getStudentPortalData(email?: string | null): Promise<Stude
   }
 
   const admin = createAdminClient()
-  const normalizedEmail = email.trim()
+  const normalizedEmail = email.trim().toLowerCase()
 
-  const { data: student } = await admin
+  const studentEmailQuery = await admin
     .from('students')
-    .select('id, school_id, first_name, last_name, grade_level, parent_email')
-    .ilike('parent_email', normalizedEmail)
+    .select('id, school_id, first_name, last_name, grade_level, student_email, parent_email')
+    .or(`student_email.ilike.${normalizedEmail},parent_email.ilike.${normalizedEmail}`)
     .eq('status', 'active')
-    .maybeSingle()
+    .limit(10)
+
+  let matches = studentEmailQuery.data as StudentProfile[] | null
+
+  if (studentEmailQuery.error) {
+    const { data: fallbackMatches } = await admin
+      .from('students')
+      .select('id, school_id, first_name, last_name, grade_level, parent_email')
+      .ilike('parent_email', normalizedEmail)
+      .eq('status', 'active')
+      .limit(10)
+
+    matches = (fallbackMatches || []).map((match) => ({ ...match, student_email: null })) as StudentProfile[]
+  }
+
+  const student = (matches || []).find((match) => match.student_email?.toLowerCase() === normalizedEmail) || matches?.[0]
 
   if (!student?.school_id) {
     return { student: null, schedules: [], lessons: [], grades: [] }
