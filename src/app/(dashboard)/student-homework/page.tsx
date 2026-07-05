@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { ClipboardList, BookOpen } from 'lucide-react'
+import { CalendarDays, ClipboardList, BookOpen } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { createClient } from '@/lib/supabase/server'
@@ -15,8 +15,9 @@ export default async function StudentHomeworkPage() {
     redirect(getRoleHomePath(role))
   }
 
-  const { student, lessons } = await getStudentPortalData(user?.email)
+  const { student, lessons, assignments } = await getStudentPortalData(user?.email)
   const homeworkLessons = lessons.filter((lesson) => lesson.homework?.trim())
+  const hasHomework = assignments.length > 0 || homeworkLessons.length > 0
 
   return (
     <div className="p-8">
@@ -28,7 +29,7 @@ export default async function StudentHomeworkPage() {
         </p>
       </div>
 
-      {!student || homeworkLessons.length === 0 ? (
+      {!student || !hasHomework ? (
         <Card>
           <CardContent className="p-8 text-center">
             <ClipboardList className="mx-auto h-10 w-10 text-[var(--slate-light)]" />
@@ -40,7 +41,27 @@ export default async function StudentHomeworkPage() {
         </Card>
       ) : (
         <div className="space-y-4">
-          {homeworkLessons.map((lesson) => (
+          {assignments.map((assignment) => (
+            <Card key={assignment.id}>
+              <CardContent className="p-5">
+                <div className="flex items-start gap-4">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-soft)] text-[var(--role-student)]">
+                    <ClipboardList className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="secondary">{assignment.subject}</Badge>
+                      {assignment.due_date && <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--slate-light)]"><CalendarDays className="h-3.5 w-3.5" />Due {new Date(assignment.due_date).toLocaleDateString()}</span>}
+                    </div>
+                    <h2 className="mt-2 text-lg font-bold text-[var(--navy)]">{assignment.title}</h2>
+                    <p className="mt-3 rounded-[10px] border border-[var(--line)] bg-white p-4 text-sm leading-6 text-[var(--slate)]">{assignment.instructions}</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+
+          {assignments.length === 0 && homeworkLessons.map((lesson) => (
             <Card key={lesson.id}>
               <CardContent className="p-5">
                 <div className="flex items-start gap-4">

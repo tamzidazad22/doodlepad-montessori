@@ -35,7 +35,7 @@ export function canAccessPath(role: UserRole, pathname: string) {
     operator: ['/dashboard'],
     parent: ['/parent-home', '/parents'],
     student: ['/student-home', '/student-routine', '/student-study', '/student-homework', '/student-exams', '/student-courses'],
-    teacher_guide: ['/guide-home', '/lesson-planning'],
+    teacher_guide: ['/guide-home', '/lesson-planning', '/assignments'],
   }
 
   return allowedPrefixes[role].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))

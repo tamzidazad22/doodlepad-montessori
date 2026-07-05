@@ -94,6 +94,21 @@ CREATE TABLE IF NOT EXISTS announcements (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Assignments table
+CREATE TABLE IF NOT EXISTS assignments (
+  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  school_id UUID REFERENCES schools(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  instructions TEXT NOT NULL,
+  grade_levels TEXT[] DEFAULT '{}',
+  due_date DATE,
+  status TEXT DEFAULT 'published' CHECK (status IN ('draft', 'published', 'archived')),
+  created_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- Grades table
 CREATE TABLE IF NOT EXISTS grades (
   id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
@@ -115,6 +130,7 @@ ALTER TABLE attendance ENABLE ROW LEVEL SECURITY;
 ALTER TABLE lesson_plans ENABLE ROW LEVEL SECURITY;
 ALTER TABLE schedules ENABLE ROW LEVEL SECURITY;
 ALTER TABLE announcements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE assignments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE grades ENABLE ROW LEVEL SECURITY;
 
 -- Schools policies
@@ -147,6 +163,12 @@ CREATE POLICY "Operators manage schedules" ON schedules
 
 -- Announcements policies
 CREATE POLICY "Operators manage announcements" ON announcements
+  FOR ALL USING (
+    school_id IN (SELECT id FROM schools WHERE operator_id = auth.uid())
+  );
+
+-- Assignments policies
+CREATE POLICY "Operators manage assignments" ON assignments
   FOR ALL USING (
     school_id IN (SELECT id FROM schools WHERE operator_id = auth.uid())
   );

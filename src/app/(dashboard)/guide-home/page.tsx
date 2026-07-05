@@ -4,7 +4,7 @@ import { Card, CardContent } from '@/components/ui/card'
 
 const guideActions = [
   { title: 'Subjects / Lesson plans', description: 'Plan instruction and create teaching materials.', icon: BookOpen, href: '/lesson-planning', state: 'Available' },
-  { title: 'Quiz / exams', description: 'Assessment creation will live here.', icon: CheckCircle2, href: null, state: 'Planned' },
+  { title: 'Homework', description: 'Publish assignments and practice work.', icon: CheckCircle2, href: '/assignments', state: 'Available' },
   { title: 'Reading materials', description: 'Guide-curated reading materials will live here.', icon: Library, href: null, state: 'Planned' },
 ]
 

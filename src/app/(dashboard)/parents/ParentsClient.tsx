@@ -8,7 +8,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { MessageSquare, Plus, Pin, Trash2, Users, Bell, CheckCircle2, CreditCard, TrendingUp, FileText } from 'lucide-react'
+import { MessageSquare, Plus, Pin, Trash2, Users, Bell, CheckCircle2, CreditCard, TrendingUp, FileText, ClipboardList, CalendarDays } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import type { UserRole } from '@/lib/auth/roles'
 
@@ -16,13 +16,16 @@ interface Announcement {
   id: string; title: string; body: string; audience: 'all' | 'parents' | 'students'; is_pinned: boolean; created_at: string
 }
 interface Student {
-  id: string; school_id?: string; first_name: string; last_name: string; grade_level: string; parent_name: string; parent_email: string
+  id: string; school_id?: string; first_name: string; last_name: string; grade_level: string | null; parent_name: string | null; parent_email: string | null
 }
 interface AttendanceRecord {
   id: string; student_id: string; status: 'present' | 'absent' | 'late' | 'excused'; date: string
 }
 interface GradeRecord {
   id: string; student_id: string; subject: string; score: number | null; max_score: number | null; letter_grade: string | null; graded_at: string
+}
+interface AssignmentRecord {
+  id: string; title: string; subject: string; instructions: string; grade_levels: string[] | null; due_date: string | null; status: 'draft' | 'published' | 'archived'
 }
 
 const AUDIENCE_OPTIONS = [
@@ -40,18 +43,20 @@ interface Props {
   initialStudents: Student[]
   initialAttendance: AttendanceRecord[]
   initialGrades: GradeRecord[]
+  initialAssignments: AssignmentRecord[]
 }
 
-export default function ParentsClient({ viewerRole, initialAnnouncements, initialStudents, initialAttendance, initialGrades }: Props) {
+export default function ParentsClient({ viewerRole, initialAnnouncements, initialStudents, initialAttendance, initialGrades, initialAssignments }: Props) {
   const isOperator = viewerRole === 'operator'
   const [announcements, setAnnouncements] = useState<Announcement[]>(initialAnnouncements)
   const [students] = useState<Student[]>(initialStudents)
   const [attendance] = useState<AttendanceRecord[]>(initialAttendance)
   const [grades] = useState<GradeRecord[]>(initialGrades)
+  const [assignments] = useState<AssignmentRecord[]>(initialAssignments)
   const [showModal, setShowModal] = useState(false)
   const [form, setForm] = useState<FormState>(emptyForm)
   const [saving, setSaving] = useState(false)
-  const [activeTab, setActiveTab] = useState<'announcements' | 'directory' | 'progress' | 'bills'>('announcements')
+  const [activeTab, setActiveTab] = useState<'announcements' | 'directory' | 'progress' | 'homework' | 'bills'>('announcements')
 
   const fetchAnnouncements = useCallback(async () => {
     const res = await fetch('/api/announcements')
@@ -78,7 +83,7 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
   const audienceColors: Record<string, 'default' | 'secondary' | 'outline'> = { all: 'default', parents: 'secondary', students: 'outline' }
   const visibleTabs = isOperator
     ? (['announcements', 'directory'] as const)
-    : (['announcements', 'progress', 'bills'] as const)
+    : (['announcements', 'progress', 'homework', 'bills'] as const)
   const presentCount = attendance.filter((record) => record.status === 'present').length
   const attendanceRate = attendance.length > 0 ? Math.round((presentCount / attendance.length) * 100) : null
 
@@ -106,7 +111,7 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
         ] : [
           { label: 'School Updates', value: String(announcements.length), icon: Bell },
           { label: 'Students', value: String(students.length), icon: Users },
-          { label: 'Bills Due', value: '$0', icon: CreditCard },
+          { label: 'Homework', value: String(assignments.length), icon: ClipboardList },
         ]).map(stat => {
           const Icon = stat.icon
           return (
@@ -238,6 +243,39 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
                 </Card>
               )
             })}
+          </div>
+        )
+      )}
+
+      {activeTab === 'homework' && (
+        assignments.length === 0 ? (
+          <div className="text-center py-16 bg-white rounded-xl border border-dashed border-gray-200">
+            <ClipboardList className="h-10 w-10 text-gray-300 mx-auto mb-3" />
+            <p className="text-gray-500 font-medium">No homework posted yet</p>
+            <p className="text-gray-400 text-sm mt-1">Assignments from the school will appear here.</p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {assignments.map((assignment) => (
+              <Card key={assignment.id}>
+                <CardContent className="p-5">
+                  <div className="flex items-start gap-4">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-soft)] text-[var(--role-parent)]">
+                      <ClipboardList className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="secondary">{assignment.subject}</Badge>
+                        {assignment.due_date && <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--slate-light)]"><CalendarDays className="h-3.5 w-3.5" />Due {new Date(assignment.due_date).toLocaleDateString()}</span>}
+                      </div>
+                      <h3 className="mt-2 font-bold text-gray-900">{assignment.title}</h3>
+                      <p className="mt-2 text-sm leading-6 text-gray-600">{assignment.instructions}</p>
+                      <p className="mt-3 text-xs font-semibold text-[var(--slate-light)]">{assignment.grade_levels?.length ? assignment.grade_levels.join(', ') : 'All grades'}</p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
           </div>
         )
       )}

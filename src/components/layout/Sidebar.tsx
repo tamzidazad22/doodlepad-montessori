@@ -16,6 +16,7 @@ const navItems = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['operator'] },
   { href: '/guide-home', label: 'Guide Home', icon: BookOpen, roles: ['teacher_guide'] },
   { href: '/lesson-planning', label: 'Guide Planning', icon: BookOpen, roles: ['operator', 'teacher_guide'] },
+  { href: '/assignments', label: 'Assignments', icon: ClipboardList, roles: ['operator', 'teacher_guide'] },
   { href: '/students', label: 'Student Management', icon: Users, roles: ['operator'] },
   { href: '/scheduling', label: 'Scheduling', icon: Calendar, roles: ['operator'] },
   { href: '/parents', label: 'Parent Portal', icon: MessageSquare, roles: ['operator', 'parent'] },

@@ -3,6 +3,35 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import ParentsClient from './ParentsClient'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { redirect } from 'next/navigation'
+import { assignmentMatchesGrade } from '@/lib/assignments'
+import type { Assignment } from '@/lib/assignments'
+
+type ParentStudent = {
+  id: string
+  school_id?: string
+  first_name: string
+  last_name: string
+  grade_level: string | null
+  parent_name: string | null
+  parent_email: string | null
+}
+
+type AttendanceRecord = {
+  id: string
+  student_id: string
+  status: 'present' | 'absent' | 'late' | 'excused'
+  date: string
+}
+
+type GradeRecord = {
+  id: string
+  student_id: string
+  subject: string
+  score: number | null
+  max_score: number | null
+  letter_grade: string | null
+  graded_at: string
+}
 
 export default async function ParentsPage() {
   const supabase = await createClient()
@@ -14,9 +43,10 @@ export default async function ParentsPage() {
   }
 
   let announcements = []
-  let students = []
-  let attendance = []
-  let grades = []
+  let students: ParentStudent[] = []
+  let attendance: AttendanceRecord[] = []
+  let grades: GradeRecord[] = []
+  let assignments: Assignment[] = []
 
   if (user) {
     if (role === 'operator') {
@@ -37,20 +67,32 @@ export default async function ParentsPage() {
         .ilike('parent_email', user.email)
         .order('last_name')
 
-      students = childRecords || []
+      students = (childRecords || []) as ParentStudent[]
       const schoolIds = Array.from(new Set(students.map((student) => student.school_id).filter(Boolean)))
       const studentIds = students.map((student) => student.id).filter(Boolean)
 
       if (schoolIds.length > 0) {
-        const { data: parentAnnouncements } = await admin
-          .from('announcements')
-          .select('*')
-          .in('school_id', schoolIds)
-          .in('audience', ['all', 'parents'])
-          .order('is_pinned', { ascending: false })
-          .order('created_at', { ascending: false })
+        const [parentAnnouncementsRes, assignmentRes] = await Promise.all([
+          admin
+            .from('announcements')
+            .select('*')
+            .in('school_id', schoolIds)
+            .in('audience', ['all', 'parents'])
+            .order('is_pinned', { ascending: false })
+            .order('created_at', { ascending: false }),
+          admin
+            .from('assignments')
+            .select('*')
+            .in('school_id', schoolIds)
+            .eq('status', 'published')
+            .order('due_date', { ascending: true, nullsFirst: false })
+            .order('created_at', { ascending: false }),
+        ])
 
-        announcements = parentAnnouncements || []
+        announcements = parentAnnouncementsRes.data || []
+        assignments = assignmentRes.error
+          ? []
+          : ((assignmentRes.data || []) as Assignment[]).filter((assignment) => students.some((student) => assignmentMatchesGrade(assignment, student.grade_level)))
       }
 
       if (studentIds.length > 0) {
@@ -58,8 +100,8 @@ export default async function ParentsPage() {
           admin.from('attendance').select('*').in('student_id', studentIds).order('date', { ascending: false }),
           admin.from('grades').select('*').in('student_id', studentIds).order('graded_at', { ascending: false }),
         ])
-        attendance = attendanceRes.data || []
-        grades = gradesRes.data || []
+        attendance = (attendanceRes.data || []) as AttendanceRecord[]
+        grades = (gradesRes.data || []) as GradeRecord[]
       }
     }
   }
@@ -71,6 +113,7 @@ export default async function ParentsPage() {
       initialStudents={students}
       initialAttendance={attendance}
       initialGrades={grades}
+      initialAssignments={assignments}
     />
   )
 }
