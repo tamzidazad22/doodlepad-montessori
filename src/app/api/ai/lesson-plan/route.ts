@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { GoogleGenerativeAI } from '@google/generative-ai'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { getUserRole } from '@/lib/auth/roles'
+import { getSchoolIdForTeachingUser } from '@/lib/staff'
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!)
 
@@ -8,6 +11,8 @@ export async function POST(req: NextRequest) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const role = getUserRole(user)
+  if (role !== 'operator' && role !== 'teacher_guide') return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const body = await req.json()
   const { subject, gradeLevels, duration, philosophy, topic, additionalNotes } = body
@@ -51,16 +56,13 @@ Be specific, practical, and aligned to the ${philosophy} teaching philosophy. Ma
 
     const lessonData = JSON.parse(jsonMatch[0])
 
-    // Save to Supabase
-    const { data: school } = await supabase
-      .from('schools')
-      .select('id')
-      .eq('operator_id', user.id)
-      .single()
+    const schoolId = await getSchoolIdForTeachingUser(user, role)
+    let savedLesson = null
 
-    if (school) {
-      await supabase.from('lesson_plans').insert({
-        school_id: school.id,
+    if (schoolId) {
+      const admin = createAdminClient()
+      const { data } = await admin.from('lesson_plans').insert({
+        school_id: schoolId,
         title: lessonData.title,
         subject,
         grade_levels: gradeLevels,
@@ -77,10 +79,11 @@ Be specific, practical, and aligned to the ${philosophy} teaching philosophy. Ma
           worksheet_ideas: lessonData.worksheet_ideas,
         }),
         ai_generated: true,
-      })
+      }).select().single()
+      savedLesson = data
     }
 
-    return NextResponse.json({ lessonPlan: lessonData })
+    return NextResponse.json({ lessonPlan: lessonData, savedLesson })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     console.error('Gemini lesson plan error:', message)

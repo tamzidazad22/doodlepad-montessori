@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard, BookOpen, Users, Calendar,
-  MessageSquare, LogOut, GraduationCap, ClipboardList, CheckCircle2, Library
+  MessageSquare, LogOut, GraduationCap, ClipboardList, CheckCircle2, Library, UsersRound
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
@@ -18,6 +18,7 @@ const navItems = [
   { href: '/lesson-planning', label: 'Guide Planning', icon: BookOpen, roles: ['operator', 'teacher_guide'] },
   { href: '/assignments', label: 'Assignments', icon: ClipboardList, roles: ['operator', 'teacher_guide'] },
   { href: '/students', label: 'Student Management', icon: Users, roles: ['operator'] },
+  { href: '/staff', label: 'Staff', icon: UsersRound, roles: ['operator'] },
   { href: '/scheduling', label: 'Scheduling', icon: Calendar, roles: ['operator'] },
   { href: '/parents', label: 'Parent Portal', icon: MessageSquare, roles: ['operator', 'parent'] },
   { href: '/parent-home', label: 'Parent Home', icon: MessageSquare, roles: ['parent'] },

@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -50,13 +49,9 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
   const [additionalNotes, setAdditionalNotes] = useState('')
 
   const fetchLessons = async () => {
-    const supabase = createClient()
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return
-    const { data: school } = await supabase.from('schools').select('id').eq('operator_id', user.id).single()
-    if (!school) return
-    const { data } = await supabase.from('lesson_plans').select('*').eq('school_id', school.id).order('created_at', { ascending: false })
-    setLessonPlans(data || [])
+    const res = await fetch('/api/lesson-plans')
+    const data = await res.json()
+    setLessonPlans(data.lessonPlans || [])
   }
 
   const toggleGrade = (grade: string) => {
@@ -90,8 +85,7 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
   }
 
   const deletePlan = async (id: string) => {
-    const supabase = createClient()
-    await supabase.from('lesson_plans').delete().eq('id', id)
+    await fetch(`/api/lesson-plans?id=${id}`, { method: 'DELETE' })
     setLessonPlans(prev => prev.filter(p => p.id !== id))
   }
 

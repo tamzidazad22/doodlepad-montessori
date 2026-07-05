@@ -2,6 +2,8 @@ import { createClient } from '@/lib/supabase/server'
 import LessonPlanningClient from './LessonPlanningClient'
 import { getUserRole } from '@/lib/auth/roles'
 import { redirect } from 'next/navigation'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { getSchoolIdForTeachingUser } from '@/lib/staff'
 
 export default async function LessonPlanningPage() {
   const supabase = await createClient()
@@ -14,9 +16,10 @@ export default async function LessonPlanningPage() {
 
   let lessonPlans = []
   if (user) {
-    const { data: school } = await supabase.from('schools').select('id').eq('operator_id', user.id).single()
-    if (school) {
-      const { data } = await supabase.from('lesson_plans').select('*').eq('school_id', school.id).order('created_at', { ascending: false })
+    const schoolId = await getSchoolIdForTeachingUser(user, role)
+    if (schoolId) {
+      const admin = createAdminClient()
+      const { data } = await admin.from('lesson_plans').select('*').eq('school_id', schoolId).order('created_at', { ascending: false })
       lessonPlans = data || []
     }
   }

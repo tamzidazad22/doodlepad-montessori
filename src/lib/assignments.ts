@@ -1,6 +1,7 @@
 import type { User } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { UserRole } from '@/lib/auth/roles'
+import { getSchoolIdForTeachingUser } from '@/lib/staff'
 
 export type Assignment = {
   id: string
@@ -16,27 +17,8 @@ export type Assignment = {
   updated_at: string | null
 }
 
-function getMetadataSchoolId(user: User | null) {
-  const appSchoolId = user?.app_metadata?.school_id
-  const userSchoolId = user?.user_metadata?.school_id
-  return typeof appSchoolId === 'string' ? appSchoolId : typeof userSchoolId === 'string' ? userSchoolId : null
-}
-
 export async function getSchoolIdForAssignmentUser(user: User | null, role: UserRole) {
-  if (!user) return null
-
-  const admin = createAdminClient()
-
-  if (role === 'operator') {
-    const { data: school } = await admin.from('schools').select('id').eq('operator_id', user.id).maybeSingle()
-    return school?.id || null
-  }
-
-  if (role === 'teacher_guide') {
-    return getMetadataSchoolId(user)
-  }
-
-  return null
+  return getSchoolIdForTeachingUser(user, role)
 }
 
 export async function getAssignmentsForSchool(schoolId: string | null, options?: { publishedOnly?: boolean }) {

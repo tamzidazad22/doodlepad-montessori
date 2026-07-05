@@ -1,0 +1,28 @@
+import { redirect } from 'next/navigation'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { createClient } from '@/lib/supabase/server'
+import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import StaffClient from './StaffClient'
+import type { StaffMember } from '@/lib/staff'
+
+export default async function StaffPage() {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  const role = getUserRole(user)
+
+  if (role !== 'operator') {
+    redirect(getRoleHomePath(role))
+  }
+
+  let staff: StaffMember[] = []
+  if (user) {
+    const admin = createAdminClient()
+    const { data: school } = await admin.from('schools').select('id').eq('operator_id', user.id).maybeSingle()
+    if (school) {
+      const { data } = await admin.from('staff_members').select('*').eq('school_id', school.id).order('created_at', { ascending: false })
+      staff = (data || []) as StaffMember[]
+    }
+  }
+
+  return <StaffClient initialStaff={staff} />
+}
