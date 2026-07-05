@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Mail, Plus, Trash2, UserRoundCheck, UsersRound } from 'lucide-react'
+import { Check, Copy, Mail, Plus, Trash2, UserRoundCheck, UsersRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
@@ -17,6 +17,7 @@ export default function StaffClient({ initialStaff }: { initialStaff: StaffMembe
   const [form, setForm] = useState(emptyForm)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [copiedId, setCopiedId] = useState<string | null>(null)
 
   const refreshStaff = async () => {
     const res = await fetch('/api/staff')
@@ -60,6 +61,13 @@ export default function StaffClient({ initialStaff }: { initialStaff: StaffMembe
   const deleteStaff = async (id: string) => {
     await fetch(`/api/staff?id=${id}`, { method: 'DELETE' })
     setStaff((current) => current.filter((member) => member.id !== id))
+  }
+
+  const copyInviteLink = async (member: StaffMember) => {
+    const link = `${window.location.origin}/guide-signup?invite=${member.id}`
+    await navigator.clipboard.writeText(link)
+    setCopiedId(member.id)
+    setTimeout(() => setCopiedId(null), 2500)
   }
 
   return (
@@ -114,6 +122,10 @@ export default function StaffClient({ initialStaff }: { initialStaff: StaffMembe
                     <p className="mt-1 flex items-center gap-2 text-sm text-[var(--slate)]"><Mail className="h-3.5 w-3.5" />{member.email}</p>
                   </div>
                   <div className="flex items-center gap-2">
+                    <Button size="sm" variant="outline" onClick={() => copyInviteLink(member)}>
+                      {copiedId === member.id ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
+                      {copiedId === member.id ? 'Copied' : 'Invite link'}
+                    </Button>
                     {member.status !== 'active' && <Button size="sm" variant="outline" onClick={() => updateStatus(member.id, 'active')}>Mark active</Button>}
                     {member.status !== 'inactive' && <Button size="sm" variant="outline" onClick={() => updateStatus(member.id, 'inactive')}>Deactivate</Button>}
                     <button onClick={() => deleteStaff(member.id)} className="rounded-md p-2 text-[var(--slate-light)] transition-colors hover:text-red-500">
@@ -141,7 +153,7 @@ export default function StaffClient({ initialStaff }: { initialStaff: StaffMembe
             </div>
             {error && <div className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">{error}</div>}
             <div className="rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-4 text-sm leading-6 text-[var(--slate)]">
-              If this email already has an account, it will be linked as an active guide. If not, it will stay invited until the account is created.
+              After adding the guide, copy their invite link from the staff list and send it to them. If this email already has an account, it will be linked as an active guide.
             </div>
             <div className="flex gap-3 pt-2">
               <Button type="button" variant="outline" className="flex-1" onClick={() => setShowModal(false)}>Cancel</Button>

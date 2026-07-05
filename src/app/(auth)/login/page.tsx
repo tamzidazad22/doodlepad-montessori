@@ -47,7 +47,7 @@ export default function LoginPage() {
         {/* Card */}
         <div className="bg-white rounded-2xl p-8 shadow-sm border border-[var(--line)]">
           <h1 className="text-xl font-bold text-gray-900 mb-1">Welcome back</h1>
-          <p className="text-sm text-gray-500 mb-6">Sign in to your operator account</p>
+          <p className="text-sm text-gray-500 mb-6">Sign in to your Doodlepad account</p>
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div>

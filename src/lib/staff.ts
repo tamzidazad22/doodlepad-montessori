@@ -46,12 +46,29 @@ export async function getSchoolIdForTeachingUser(user: User | null, role: UserRo
     if (user.email) {
       const { data: staffByEmail } = await admin
         .from('staff_members')
-        .select('school_id')
+        .select('id, school_id, status')
         .ilike('email', user.email)
-        .eq('status', 'active')
+        .in('status', ['active', 'invited'])
         .maybeSingle()
 
-      return staffByEmail?.school_id || null
+      if (staffByEmail?.school_id) {
+        if (staffByEmail.status === 'invited') {
+          await admin
+            .from('staff_members')
+            .update({ user_id: user.id, status: 'active', updated_at: new Date().toISOString() })
+            .eq('id', staffByEmail.id)
+
+          await admin.auth.admin.updateUserById(user.id, {
+            app_metadata: {
+              ...user.app_metadata,
+              role: 'teacher_guide',
+              school_id: staffByEmail.school_id,
+            },
+          })
+        }
+
+        return staffByEmail.school_id
+      }
     }
   }
 
