@@ -4,7 +4,7 @@ import ParentsClient from './ParentsClient'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { redirect } from 'next/navigation'
 import { assignmentMatchesGrade } from '@/lib/assignments'
-import type { Assignment } from '@/lib/assignments'
+import type { Assignment, AssignmentSubmission } from '@/lib/assignments'
 
 type ParentStudent = {
   id: string
@@ -47,6 +47,7 @@ export default async function ParentsPage() {
   let attendance: AttendanceRecord[] = []
   let grades: GradeRecord[] = []
   let assignments: Assignment[] = []
+  let submissions: AssignmentSubmission[] = []
 
   if (user) {
     if (role === 'operator') {
@@ -96,12 +97,14 @@ export default async function ParentsPage() {
       }
 
       if (studentIds.length > 0) {
-        const [attendanceRes, gradesRes] = await Promise.all([
+        const [attendanceRes, gradesRes, submissionRes] = await Promise.all([
           admin.from('attendance').select('*').in('student_id', studentIds).order('date', { ascending: false }),
           admin.from('grades').select('*').in('student_id', studentIds).order('graded_at', { ascending: false }),
+          admin.from('assignment_submissions').select('*').in('student_id', studentIds).order('submitted_at', { ascending: false }),
         ])
         attendance = (attendanceRes.data || []) as AttendanceRecord[]
         grades = (gradesRes.data || []) as GradeRecord[]
+        submissions = submissionRes.error ? [] : (submissionRes.data || []) as AssignmentSubmission[]
       }
     }
   }
@@ -114,6 +117,7 @@ export default async function ParentsPage() {
       initialAttendance={attendance}
       initialGrades={grades}
       initialAssignments={assignments}
+      initialSubmissions={submissions}
     />
   )
 }

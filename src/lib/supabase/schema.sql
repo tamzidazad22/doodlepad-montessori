@@ -109,6 +109,21 @@ CREATE TABLE IF NOT EXISTS assignments (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Assignment submissions table
+CREATE TABLE IF NOT EXISTS assignment_submissions (
+  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  assignment_id UUID REFERENCES assignments(id) ON DELETE CASCADE,
+  student_id UUID REFERENCES students(id) ON DELETE CASCADE,
+  school_id UUID REFERENCES schools(id) ON DELETE CASCADE,
+  response TEXT NOT NULL,
+  status TEXT DEFAULT 'submitted' CHECK (status IN ('submitted', 'reviewed', 'returned')),
+  feedback TEXT,
+  submitted_at TIMESTAMPTZ DEFAULT NOW(),
+  reviewed_at TIMESTAMPTZ,
+  reviewed_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  UNIQUE(assignment_id, student_id)
+);
+
 -- Staff members table
 CREATE TABLE IF NOT EXISTS staff_members (
   id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
@@ -145,6 +160,7 @@ ALTER TABLE lesson_plans ENABLE ROW LEVEL SECURITY;
 ALTER TABLE schedules ENABLE ROW LEVEL SECURITY;
 ALTER TABLE announcements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE assignment_submissions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE staff_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE grades ENABLE ROW LEVEL SECURITY;
 
@@ -184,6 +200,12 @@ CREATE POLICY "Operators manage announcements" ON announcements
 
 -- Assignments policies
 CREATE POLICY "Operators manage assignments" ON assignments
+  FOR ALL USING (
+    school_id IN (SELECT id FROM schools WHERE operator_id = auth.uid())
+  );
+
+-- Assignment submission policies
+CREATE POLICY "Operators manage assignment submissions" ON assignment_submissions
   FOR ALL USING (
     school_id IN (SELECT id FROM schools WHERE operator_id = auth.uid())
   );

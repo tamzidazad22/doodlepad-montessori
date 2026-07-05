@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { Assignment } from '@/lib/assignments'
 import { assignmentMatchesGrade } from '@/lib/assignments'
+import type { AssignmentSubmission } from '@/lib/assignments'
 
 export type StudentProfile = {
   id: string
@@ -56,6 +57,7 @@ export type StudentPortalData = {
   lessons: StudentLesson[]
   grades: StudentGrade[]
   assignments: Assignment[]
+  submissions: AssignmentSubmission[]
 }
 
 function gradeMatchesStudent(lesson: StudentLesson, student: StudentProfile) {
@@ -65,7 +67,7 @@ function gradeMatchesStudent(lesson: StudentLesson, student: StudentProfile) {
 
 export async function getStudentPortalData(email?: string | null): Promise<StudentPortalData> {
   if (!email) {
-    return { student: null, schedules: [], lessons: [], grades: [], assignments: [] }
+    return { student: null, schedules: [], lessons: [], grades: [], assignments: [], submissions: [] }
   }
 
   const admin = createAdminClient()
@@ -94,10 +96,10 @@ export async function getStudentPortalData(email?: string | null): Promise<Stude
   const student = (matches || []).find((match) => match.student_email?.toLowerCase() === normalizedEmail) || matches?.[0]
 
   if (!student?.school_id) {
-    return { student: null, schedules: [], lessons: [], grades: [], assignments: [] }
+    return { student: null, schedules: [], lessons: [], grades: [], assignments: [], submissions: [] }
   }
 
-  const [scheduleRes, lessonRes, gradeRes, assignmentRes] = await Promise.all([
+  const [scheduleRes, lessonRes, gradeRes, assignmentRes, submissionRes] = await Promise.all([
     admin
       .from('schedules')
       .select('id, title, subject, day_of_week, start_time, end_time, location, instructor, color')
@@ -121,6 +123,11 @@ export async function getStudentPortalData(email?: string | null): Promise<Stude
       .eq('status', 'published')
       .order('due_date', { ascending: true, nullsFirst: false })
       .order('created_at', { ascending: false }),
+    admin
+      .from('assignment_submissions')
+      .select('*')
+      .eq('student_id', student.id)
+      .order('submitted_at', { ascending: false }),
   ])
 
   const lessons = ((lessonRes.data || []) as StudentLesson[]).filter((lesson) => gradeMatchesStudent(lesson, student))
@@ -134,6 +141,7 @@ export async function getStudentPortalData(email?: string | null): Promise<Stude
     lessons,
     grades: (gradeRes.data || []) as StudentGrade[],
     assignments,
+    submissions: submissionRes.error ? [] : (submissionRes.data || []) as AssignmentSubmission[],
   }
 }
 

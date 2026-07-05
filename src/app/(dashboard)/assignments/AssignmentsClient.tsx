@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { BookOpen, CalendarDays, ClipboardList, Plus, Trash2 } from 'lucide-react'
+import { BookOpen, CalendarDays, ClipboardList, MessageSquareText, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -9,7 +9,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import type { Assignment } from '@/lib/assignments'
+import type { Assignment, AssignmentSubmission } from '@/lib/assignments'
 
 const SUBJECTS = ['Math', 'Language Arts', 'Science', 'History', 'Islamic Studies', 'Arabic', 'Quran', 'Art', 'Music', 'PE', 'Social Studies', 'Other']
 const GRADES = ['Pre-K', 'K', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th']
@@ -32,8 +32,24 @@ const emptyForm: FormState = {
   status: 'published',
 }
 
-export default function AssignmentsClient({ initialAssignments, hasLinkedSchool }: { initialAssignments: Assignment[]; hasLinkedSchool: boolean }) {
+type AssignmentSubmissionWithRelations = AssignmentSubmission & {
+  students?: { first_name: string; last_name: string; grade_level: string | null } | null
+  assignments?: { title: string; subject: string; due_date: string | null } | null
+}
+
+export default function AssignmentsClient({
+  initialAssignments,
+  initialSubmissions,
+  hasLinkedSchool,
+}: {
+  initialAssignments: Assignment[]
+  initialSubmissions: AssignmentSubmissionWithRelations[]
+  hasLinkedSchool: boolean
+}) {
   const [assignments, setAssignments] = useState(initialAssignments)
+  const [submissions, setSubmissions] = useState(initialSubmissions)
+  const [feedbackDrafts, setFeedbackDrafts] = useState<Record<string, string>>({})
+  const [reviewingId, setReviewingId] = useState<string | null>(null)
   const [showModal, setShowModal] = useState(false)
   const [form, setForm] = useState<FormState>(emptyForm)
   const [saving, setSaving] = useState(false)
@@ -43,6 +59,12 @@ export default function AssignmentsClient({ initialAssignments, hasLinkedSchool 
     const res = await fetch('/api/assignments')
     const data = await res.json()
     setAssignments(data.assignments || [])
+  }
+
+  const refreshSubmissions = async () => {
+    const res = await fetch('/api/assignment-submissions')
+    const data = await res.json()
+    setSubmissions(data.submissions || [])
   }
 
   const toggleGrade = (grade: string) => {
@@ -81,6 +103,30 @@ export default function AssignmentsClient({ initialAssignments, hasLinkedSchool 
   const handleDelete = async (id: string) => {
     await fetch(`/api/assignments?id=${id}`, { method: 'DELETE' })
     setAssignments((current) => current.filter((assignment) => assignment.id !== id))
+    setSubmissions((current) => current.filter((submission) => submission.assignment_id !== id))
+  }
+
+  const handleReview = async (submission: AssignmentSubmissionWithRelations, status: 'reviewed' | 'returned') => {
+    setReviewingId(submission.id)
+    const res = await fetch('/api/assignment-submissions', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: submission.id,
+        status,
+        feedback: feedbackDrafts[submission.id] ?? submission.feedback ?? '',
+      }),
+    })
+    const data = await res.json()
+
+    if (res.ok) {
+      setSubmissions((current) => current.map((item) => (item.id === submission.id ? { ...item, ...data.submission } : item)))
+      await refreshSubmissions()
+    } else {
+      setError(data.error || 'Could not update submission.')
+    }
+
+    setReviewingId(null)
   }
 
   return (
@@ -121,11 +167,16 @@ export default function AssignmentsClient({ initialAssignments, hasLinkedSchool 
           {assignments.map((assignment) => (
             <Card key={assignment.id}>
               <CardContent className="p-5">
+                {(() => {
+                  const assignmentSubmissions = submissions.filter((submission) => submission.assignment_id === assignment.id)
+                  return (
+                    <>
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant={assignment.status === 'published' ? 'success' : 'secondary'}>{assignment.status}</Badge>
                       <Badge variant="outline">{assignment.subject}</Badge>
+                      <Badge variant="secondary">{assignmentSubmissions.length} submitted</Badge>
                     </div>
                     <h2 className="mt-3 text-lg font-bold text-[var(--navy)]">{assignment.title}</h2>
                   </div>
@@ -140,6 +191,56 @@ export default function AssignmentsClient({ initialAssignments, hasLinkedSchool 
                   {assignment.due_date && <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-soft)] px-2.5 py-1"><CalendarDays className="h-3.5 w-3.5" />Due {new Date(assignment.due_date).toLocaleDateString()}</span>}
                   <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-soft)] px-2.5 py-1"><BookOpen className="h-3.5 w-3.5" />{assignment.grade_levels?.length ? assignment.grade_levels.join(', ') : 'All grades'}</span>
                 </div>
+
+                <div className="mt-5 border-t border-[var(--line)] pt-5">
+                  <div className="mb-3 flex items-center gap-2 text-sm font-bold text-[var(--navy)]">
+                    <MessageSquareText className="h-4 w-4" />
+                    Student submissions
+                  </div>
+                  {assignmentSubmissions.length === 0 ? (
+                    <p className="rounded-[10px] bg-[var(--bg-soft)] p-4 text-sm text-[var(--slate)]">No students have submitted this assignment yet.</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {assignmentSubmissions.map((submission) => (
+                        <div key={submission.id} className="rounded-[10px] border border-[var(--line)] bg-white p-4">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                              <p className="font-semibold text-[var(--navy)]">
+                                {submission.students ? `${submission.students.first_name} ${submission.students.last_name}` : 'Student'}
+                              </p>
+                              <p className="text-xs font-medium text-[var(--slate-light)]">
+                                {submission.students?.grade_level || 'Grade not set'} · Submitted {new Date(submission.submitted_at).toLocaleDateString()}
+                              </p>
+                            </div>
+                            <Badge variant={submission.status === 'reviewed' ? 'success' : submission.status === 'returned' ? 'destructive' : 'secondary'}>
+                              {submission.status}
+                            </Badge>
+                          </div>
+                          <p className="mt-3 rounded-[10px] bg-[var(--bg-soft)] p-3 text-sm leading-6 text-[var(--slate)]">{submission.response}</p>
+                          <div className="mt-3 space-y-3">
+                            <Textarea
+                              value={feedbackDrafts[submission.id] ?? submission.feedback ?? ''}
+                              onChange={(e) => setFeedbackDrafts((current) => ({ ...current, [submission.id]: e.target.value }))}
+                              placeholder="Add feedback for the student..."
+                              className="h-20"
+                            />
+                            <div className="flex flex-wrap gap-2">
+                              <Button size="sm" onClick={() => handleReview(submission, 'reviewed')} disabled={reviewingId === submission.id}>
+                                Mark reviewed
+                              </Button>
+                              <Button size="sm" variant="outline" onClick={() => handleReview(submission, 'returned')} disabled={reviewingId === submission.id}>
+                                Return with feedback
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                    </>
+                  )
+                })()}
               </CardContent>
             </Card>
           ))}

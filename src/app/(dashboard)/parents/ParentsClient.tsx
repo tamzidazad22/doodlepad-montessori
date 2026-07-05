@@ -27,6 +27,15 @@ interface GradeRecord {
 interface AssignmentRecord {
   id: string; title: string; subject: string; instructions: string; grade_levels: string[] | null; due_date: string | null; status: 'draft' | 'published' | 'archived'
 }
+interface AssignmentSubmissionRecord {
+  id: string
+  assignment_id: string
+  student_id: string
+  response: string
+  status: 'submitted' | 'reviewed' | 'returned'
+  feedback: string | null
+  submitted_at: string
+}
 
 const AUDIENCE_OPTIONS = [
   { value: 'all', label: 'Everyone' },
@@ -44,15 +53,17 @@ interface Props {
   initialAttendance: AttendanceRecord[]
   initialGrades: GradeRecord[]
   initialAssignments: AssignmentRecord[]
+  initialSubmissions: AssignmentSubmissionRecord[]
 }
 
-export default function ParentsClient({ viewerRole, initialAnnouncements, initialStudents, initialAttendance, initialGrades, initialAssignments }: Props) {
+export default function ParentsClient({ viewerRole, initialAnnouncements, initialStudents, initialAttendance, initialGrades, initialAssignments, initialSubmissions }: Props) {
   const isOperator = viewerRole === 'operator'
   const [announcements, setAnnouncements] = useState<Announcement[]>(initialAnnouncements)
   const [students] = useState<Student[]>(initialStudents)
   const [attendance] = useState<AttendanceRecord[]>(initialAttendance)
   const [grades] = useState<GradeRecord[]>(initialGrades)
   const [assignments] = useState<AssignmentRecord[]>(initialAssignments)
+  const [submissions] = useState<AssignmentSubmissionRecord[]>(initialSubmissions)
   const [showModal, setShowModal] = useState(false)
   const [form, setForm] = useState<FormState>(emptyForm)
   const [saving, setSaving] = useState(false)
@@ -256,26 +267,60 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
           </div>
         ) : (
           <div className="space-y-3">
-            {assignments.map((assignment) => (
-              <Card key={assignment.id}>
-                <CardContent className="p-5">
-                  <div className="flex items-start gap-4">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-soft)] text-[var(--role-parent)]">
-                      <ClipboardList className="h-5 w-5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="secondary">{assignment.subject}</Badge>
-                        {assignment.due_date && <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--slate-light)]"><CalendarDays className="h-3.5 w-3.5" />Due {new Date(assignment.due_date).toLocaleDateString()}</span>}
+            {assignments.map((assignment) => {
+              const relatedSubmissions = submissions.filter((submission) => submission.assignment_id === assignment.id)
+              return (
+                <Card key={assignment.id}>
+                    <CardContent className="p-5">
+                      <div className="flex items-start gap-4">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-soft)] text-[var(--role-parent)]">
+                          <ClipboardList className="h-5 w-5" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="secondary">{assignment.subject}</Badge>
+                            {assignment.due_date && <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--slate-light)]"><CalendarDays className="h-3.5 w-3.5" />Due {new Date(assignment.due_date).toLocaleDateString()}</span>}
+                          </div>
+                          <h3 className="mt-2 font-bold text-gray-900">{assignment.title}</h3>
+                          <p className="mt-2 text-sm leading-6 text-gray-600">{assignment.instructions}</p>
+                          <p className="mt-3 text-xs font-semibold text-[var(--slate-light)]">{assignment.grade_levels?.length ? assignment.grade_levels.join(', ') : 'All grades'}</p>
+
+                          <div className="mt-4 rounded-[10px] border border-[var(--line)] bg-[var(--bg-soft)] p-3">
+                            {relatedSubmissions.length === 0 ? (
+                              <p className="text-sm text-[var(--slate)]">Not submitted yet.</p>
+                            ) : (
+                              <div className="space-y-3">
+                                {relatedSubmissions.map((submission) => {
+                                  const student = students.find((item) => item.id === submission.student_id)
+                                  return (
+                                    <div key={submission.id} className="rounded-[10px] bg-white p-3">
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <p className="text-sm font-semibold text-[var(--navy)]">
+                                          {student ? `${student.first_name} ${student.last_name}` : 'Student'}
+                                        </p>
+                                        <Badge variant={submission.status === 'reviewed' ? 'success' : submission.status === 'returned' ? 'destructive' : 'secondary'}>
+                                          {submission.status}
+                                        </Badge>
+                                      </div>
+                                      <p className="mt-2 text-sm leading-6 text-[var(--slate)]">{submission.response}</p>
+                                      {submission.feedback && (
+                                        <div className="mt-3 rounded-lg border border-[var(--line)] p-3">
+                                          <p className="text-xs font-semibold uppercase tracking-[1px] text-[var(--emerald-dark)]">Guide feedback</p>
+                                          <p className="mt-1 text-sm leading-6 text-[var(--slate)]">{submission.feedback}</p>
+                                        </div>
+                                      )}
+                                    </div>
+                                  )
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                      <h3 className="mt-2 font-bold text-gray-900">{assignment.title}</h3>
-                      <p className="mt-2 text-sm leading-6 text-gray-600">{assignment.instructions}</p>
-                      <p className="mt-3 text-xs font-semibold text-[var(--slate-light)]">{assignment.grade_levels?.length ? assignment.grade_levels.join(', ') : 'All grades'}</p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                    </CardContent>
+                </Card>
+              )
+            })}
           </div>
         )
       )}

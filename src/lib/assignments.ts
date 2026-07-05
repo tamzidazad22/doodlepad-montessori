@@ -17,6 +17,19 @@ export type Assignment = {
   updated_at: string | null
 }
 
+export type AssignmentSubmission = {
+  id: string
+  assignment_id: string
+  student_id: string
+  school_id: string
+  response: string
+  status: 'submitted' | 'reviewed' | 'returned'
+  feedback: string | null
+  submitted_at: string
+  reviewed_at: string | null
+  reviewed_by: string | null
+}
+
 export async function getSchoolIdForAssignmentUser(user: User | null, role: UserRole) {
   return getSchoolIdForTeachingUser(user, role)
 }
