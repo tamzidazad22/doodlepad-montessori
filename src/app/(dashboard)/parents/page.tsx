@@ -35,6 +35,21 @@ type GradeRecord = {
   graded_at: string
 }
 
+type InvoiceRecord = {
+  id: string
+  student_id: string | null
+  parent_email: string
+  title: string
+  description: string | null
+  amount: number
+  currency: string | null
+  due_date: string | null
+  status: 'draft' | 'sent' | 'paid' | 'void'
+  paid_at: string | null
+  created_at: string
+  students?: { first_name: string; last_name: string; grade_level: string | null } | null
+}
+
 export default async function ParentsPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -50,17 +65,25 @@ export default async function ParentsPage() {
   let grades: GradeRecord[] = []
   let assignments: Assignment[] = []
   let submissions: AssignmentSubmission[] = []
+  let invoices: InvoiceRecord[] = []
 
   if (user) {
     if (role === 'operator') {
       const { data: school } = await supabase.from('schools').select('id').eq('operator_id', user.id).single()
       if (school) {
-        const [annRes, studRes] = await Promise.all([
+        const [annRes, studRes, invoiceRes] = await Promise.all([
           supabase.from('announcements').select('*').eq('school_id', school.id).order('is_pinned', { ascending: false }).order('created_at', { ascending: false }),
           supabase.from('students').select('*').eq('school_id', school.id).order('last_name'),
+          createAdminClient()
+            .from('invoices')
+            .select('*, students(first_name,last_name,grade_level)')
+            .eq('school_id', school.id)
+            .order('due_date', { ascending: true, nullsFirst: false })
+            .order('created_at', { ascending: false }),
         ])
         announcements = annRes.data || []
         students = studRes.data || []
+        invoices = invoiceRes.error ? [] : (invoiceRes.data || []) as InvoiceRecord[]
       }
     } else if (role === 'parent' && user.email) {
       const admin = createAdminClient()
@@ -99,14 +122,16 @@ export default async function ParentsPage() {
       }
 
       if (studentIds.length > 0) {
-        const [attendanceRes, gradesRes, submissionRes] = await Promise.all([
+        const [attendanceRes, gradesRes, submissionRes, invoiceRes] = await Promise.all([
           admin.from('attendance').select('*').in('student_id', studentIds).order('date', { ascending: false }),
           admin.from('grades').select('*').in('student_id', studentIds).order('graded_at', { ascending: false }),
           admin.from('assignment_submissions').select('*').in('student_id', studentIds).order('submitted_at', { ascending: false }),
+          admin.from('invoices').select('*, students(first_name,last_name,grade_level)').in('student_id', studentIds).neq('status', 'draft').order('due_date', { ascending: true, nullsFirst: false }),
         ])
         attendance = (attendanceRes.data || []) as AttendanceRecord[]
         grades = (gradesRes.data || []) as GradeRecord[]
         submissions = submissionRes.error ? [] : (submissionRes.data || []) as AssignmentSubmission[]
+        invoices = invoiceRes.error ? [] : (invoiceRes.data || []) as InvoiceRecord[]
       }
     }
   }
@@ -120,6 +145,7 @@ export default async function ParentsPage() {
       initialGrades={grades}
       initialAssignments={assignments}
       initialSubmissions={submissions}
+      initialInvoices={invoices}
     />
   )
 }

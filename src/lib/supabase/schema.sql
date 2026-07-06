@@ -94,6 +94,24 @@ CREATE TABLE IF NOT EXISTS announcements (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Invoices table
+CREATE TABLE IF NOT EXISTS invoices (
+  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  school_id UUID REFERENCES schools(id) ON DELETE CASCADE,
+  student_id UUID REFERENCES students(id) ON DELETE SET NULL,
+  parent_email TEXT NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT,
+  amount NUMERIC(10,2) NOT NULL DEFAULT 0,
+  currency TEXT DEFAULT 'USD',
+  due_date DATE,
+  status TEXT DEFAULT 'sent' CHECK (status IN ('draft', 'sent', 'paid', 'void')),
+  sent_at TIMESTAMPTZ DEFAULT NOW(),
+  paid_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- Assignments table
 CREATE TABLE IF NOT EXISTS assignments (
   id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
@@ -194,6 +212,7 @@ ALTER TABLE attendance ENABLE ROW LEVEL SECURITY;
 ALTER TABLE lesson_plans ENABLE ROW LEVEL SECURITY;
 ALTER TABLE schedules ENABLE ROW LEVEL SECURITY;
 ALTER TABLE announcements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE invoices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE assignments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE courses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE quizzes ENABLE ROW LEVEL SECURITY;
@@ -231,6 +250,12 @@ CREATE POLICY "Operators manage schedules" ON schedules
 
 -- Announcements policies
 CREATE POLICY "Operators manage announcements" ON announcements
+  FOR ALL USING (
+    school_id IN (SELECT id FROM schools WHERE operator_id = auth.uid())
+  );
+
+-- Invoice policies
+CREATE POLICY "Operators manage invoices" ON invoices
   FOR ALL USING (
     school_id IN (SELECT id FROM schools WHERE operator_id = auth.uid())
   );

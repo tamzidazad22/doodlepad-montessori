@@ -36,6 +36,20 @@ interface AssignmentSubmissionRecord {
   feedback: string | null
   submitted_at: string
 }
+interface InvoiceRecord {
+  id: string
+  student_id: string | null
+  parent_email: string
+  title: string
+  description: string | null
+  amount: number
+  currency: string | null
+  due_date: string | null
+  status: 'draft' | 'sent' | 'paid' | 'void'
+  paid_at: string | null
+  created_at: string
+  students?: { first_name: string; last_name: string; grade_level: string | null } | null
+}
 
 const AUDIENCE_OPTIONS = [
   { value: 'all', label: 'Everyone' },
@@ -45,6 +59,9 @@ const AUDIENCE_OPTIONS = [
 type AudienceType = 'all' | 'parents' | 'students'
 type FormState = { title: string; body: string; audience: AudienceType; is_pinned: boolean }
 const emptyForm: FormState = { title: '', body: '', audience: 'all', is_pinned: false }
+const NO_STUDENT = 'no-student'
+type InvoiceFormState = { student_id: string; parent_email: string; title: string; description: string; amount: string; due_date: string; status: 'sent' | 'draft' }
+const emptyInvoiceForm: InvoiceFormState = { student_id: NO_STUDENT, parent_email: '', title: '', description: '', amount: '', due_date: '', status: 'sent' }
 
 interface Props {
   viewerRole: UserRole
@@ -54,9 +71,10 @@ interface Props {
   initialGrades: GradeRecord[]
   initialAssignments: AssignmentRecord[]
   initialSubmissions: AssignmentSubmissionRecord[]
+  initialInvoices: InvoiceRecord[]
 }
 
-export default function ParentsClient({ viewerRole, initialAnnouncements, initialStudents, initialAttendance, initialGrades, initialAssignments, initialSubmissions }: Props) {
+export default function ParentsClient({ viewerRole, initialAnnouncements, initialStudents, initialAttendance, initialGrades, initialAssignments, initialSubmissions, initialInvoices }: Props) {
   const isOperator = viewerRole === 'operator'
   const [announcements, setAnnouncements] = useState<Announcement[]>(initialAnnouncements)
   const [students] = useState<Student[]>(initialStudents)
@@ -64,9 +82,14 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
   const [grades] = useState<GradeRecord[]>(initialGrades)
   const [assignments] = useState<AssignmentRecord[]>(initialAssignments)
   const [submissions] = useState<AssignmentSubmissionRecord[]>(initialSubmissions)
+  const [invoices, setInvoices] = useState<InvoiceRecord[]>(initialInvoices)
   const [showModal, setShowModal] = useState(false)
+  const [showInvoiceModal, setShowInvoiceModal] = useState(false)
   const [form, setForm] = useState<FormState>(emptyForm)
+  const [invoiceForm, setInvoiceForm] = useState<InvoiceFormState>(emptyInvoiceForm)
   const [saving, setSaving] = useState(false)
+  const [invoiceSaving, setInvoiceSaving] = useState(false)
+  const [invoiceError, setInvoiceError] = useState('')
   const [activeTab, setActiveTab] = useState<'announcements' | 'directory' | 'progress' | 'homework' | 'bills'>('announcements')
 
   const fetchAnnouncements = useCallback(async () => {
@@ -90,13 +113,65 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
     setAnnouncements(prev => prev.filter(a => a.id !== id))
   }
 
+  const fetchInvoices = useCallback(async () => {
+    const res = await fetch('/api/invoices')
+    const data = await res.json()
+    setInvoices(data.invoices || [])
+  }, [])
+
+  const handleInvoiceStudentChange = (studentId: string) => {
+    const selectedStudent = students.find((student) => student.id === studentId)
+    setInvoiceForm((current) => ({
+      ...current,
+      student_id: studentId,
+      parent_email: selectedStudent?.parent_email || current.parent_email,
+    }))
+  }
+
+  const handleInvoiceSave = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setInvoiceSaving(true)
+    setInvoiceError('')
+    const res = await fetch('/api/invoices', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...invoiceForm, student_id: invoiceForm.student_id === NO_STUDENT ? null : invoiceForm.student_id }),
+    })
+    const data = await res.json()
+    if (!res.ok) {
+      setInvoiceError(data.error || 'Could not save invoice.')
+      setInvoiceSaving(false)
+      return
+    }
+    await fetchInvoices()
+    setInvoiceForm(emptyInvoiceForm)
+    setShowInvoiceModal(false)
+    setInvoiceSaving(false)
+  }
+
+  const updateInvoiceStatus = async (id: string, status: InvoiceRecord['status']) => {
+    const res = await fetch('/api/invoices', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, status }),
+    })
+    const data = await res.json()
+    if (res.ok) {
+      setInvoices((current) => current.map((invoice) => invoice.id === id ? data.invoice : invoice))
+    }
+  }
+
   const parentsList = students.filter(s => s.parent_email)
   const audienceColors: Record<string, 'default' | 'secondary' | 'outline'> = { all: 'default', parents: 'secondary', students: 'outline' }
   const visibleTabs = isOperator
-    ? (['announcements', 'directory'] as const)
+    ? (['announcements', 'directory', 'bills'] as const)
     : (['announcements', 'progress', 'homework', 'bills'] as const)
   const presentCount = attendance.filter((record) => record.status === 'present').length
   const attendanceRate = attendance.length > 0 ? Math.round((presentCount / attendance.length) * 100) : null
+  const activeInvoices = invoices.filter((invoice) => invoice.status === 'sent')
+  const paidInvoices = invoices.filter((invoice) => invoice.status === 'paid')
+  const outstandingBalance = activeInvoices.reduce((total, invoice) => total + Number(invoice.amount || 0), 0)
+  const money = (amount: number | string, currency = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(Number(amount || 0))
 
   return (
     <div className="p-8">
@@ -112,17 +187,20 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
         {isOperator && activeTab === 'announcements' && (
           <Button onClick={() => { setForm(emptyForm); setShowModal(true) }}><Plus className="h-4 w-4 mr-2" />New Announcement</Button>
         )}
+        {isOperator && activeTab === 'bills' && (
+          <Button onClick={() => { setInvoiceForm(emptyInvoiceForm); setShowInvoiceModal(true) }}><Plus className="h-4 w-4 mr-2" />New invoice</Button>
+        )}
       </div>
 
       <div className="grid grid-cols-3 gap-4 mb-6">
         {(isOperator ? [
           { label: 'Announcements', value: String(announcements.length), icon: Bell },
           { label: 'Enrolled Families', value: String(parentsList.length), icon: Users },
-          { label: 'Pinned Posts', value: String(announcements.filter(a => a.is_pinned).length), icon: Pin },
+          { label: 'Open Balance', value: money(outstandingBalance), icon: CreditCard },
         ] : [
           { label: 'School Updates', value: String(announcements.length), icon: Bell },
           { label: 'Students', value: String(students.length), icon: Users },
-          { label: 'Homework', value: String(assignments.length), icon: ClipboardList },
+          { label: 'Balance Due', value: money(outstandingBalance), icon: CreditCard },
         ]).map(stat => {
           const Icon = stat.icon
           return (
@@ -329,7 +407,7 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
       )}
 
       {activeTab === 'bills' && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="space-y-4">
           <Card>
             <CardContent className="p-5">
               <div className="flex items-start gap-4">
@@ -338,14 +416,57 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-3">
-                    <h3 className="font-bold text-gray-900">Current balance</h3>
-                    <span className="text-xl font-black text-gray-900">$0</span>
+                    <h3 className="font-bold text-gray-900">{isOperator ? 'Open invoice balance' : 'Current balance'}</h3>
+                    <span className="text-xl font-black text-gray-900">{money(outstandingBalance)}</span>
                   </div>
-                  <p className="mt-1 text-sm text-gray-500">No bills are due right now.</p>
+                  <p className="mt-1 text-sm text-gray-500">
+                    {activeInvoices.length === 0 ? 'No bills are due right now.' : `${activeInvoices.length} invoice${activeInvoices.length === 1 ? '' : 's'} currently open.`}
+                  </p>
                 </div>
               </div>
             </CardContent>
           </Card>
+
+          {activeInvoices.length === 0 ? (
+            <div className="text-center py-16 bg-white rounded-xl border border-dashed border-gray-200">
+              <CreditCard className="h-10 w-10 text-gray-300 mx-auto mb-3" />
+              <p className="text-gray-500 font-medium">{isOperator ? 'No open invoices' : 'No bills due'}</p>
+              <p className="text-gray-400 text-sm mt-1">{isOperator ? 'Create an invoice for a family when tuition or fees are due.' : 'Bills from the school will appear here.'}</p>
+              {isOperator && (
+                <Button className="mt-4" onClick={() => setShowInvoiceModal(true)}><Plus className="h-4 w-4 mr-2" />Create invoice</Button>
+              )}
+            </div>
+          ) : (
+            <div className="grid gap-3 lg:grid-cols-2">
+              {activeInvoices.map((invoice) => (
+                <Card key={invoice.id}>
+                  <CardContent className="p-5">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant="warning">{invoice.status}</Badge>
+                          {invoice.due_date && <span className="text-xs font-semibold text-[var(--slate-light)]">Due {new Date(invoice.due_date).toLocaleDateString()}</span>}
+                        </div>
+                        <h3 className="mt-2 font-bold text-[var(--navy)]">{invoice.title}</h3>
+                        <p className="mt-1 text-sm text-[var(--slate)]">
+                          {invoice.students ? `${invoice.students.first_name} ${invoice.students.last_name}` : invoice.parent_email}
+                        </p>
+                        {invoice.description && <p className="mt-3 text-sm leading-6 text-[var(--slate)]">{invoice.description}</p>}
+                      </div>
+                      <p className="text-xl font-black text-[var(--navy)]">{money(invoice.amount, invoice.currency || 'USD')}</p>
+                    </div>
+                    {isOperator && (
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        <Button size="sm" onClick={() => updateInvoiceStatus(invoice.id, 'paid')}>Mark paid</Button>
+                        <Button size="sm" variant="outline" onClick={() => updateInvoiceStatus(invoice.id, 'void')}>Void</Button>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+
           <Card>
             <CardContent className="p-5">
               <div className="flex items-start gap-4">
@@ -354,7 +475,21 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
                 </div>
                 <div>
                   <h3 className="font-bold text-gray-900">Payment history</h3>
-                  <p className="mt-1 text-sm text-gray-500">Invoices and payment receipts will appear here once billing is enabled by the school.</p>
+                  {paidInvoices.length === 0 ? (
+                    <p className="mt-1 text-sm text-gray-500">Paid invoices and receipts will appear here.</p>
+                  ) : (
+                    <div className="mt-3 space-y-2">
+                      {paidInvoices.slice(0, 5).map((invoice) => (
+                        <div key={invoice.id} className="flex items-center justify-between gap-3 rounded-lg bg-[var(--bg-soft)] p-3">
+                          <div>
+                            <p className="text-sm font-semibold text-[var(--navy)]">{invoice.title}</p>
+                            <p className="text-xs text-[var(--slate-light)]">{invoice.paid_at ? new Date(invoice.paid_at).toLocaleDateString() : 'Paid'}</p>
+                          </div>
+                          <span className="font-bold text-[var(--navy)]">{money(invoice.amount, invoice.currency || 'USD')}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </CardContent>
@@ -417,6 +552,69 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
               <div className="flex gap-3 pt-2">
                 <Button type="button" variant="outline" className="flex-1" onClick={() => setShowModal(false)}>Cancel</Button>
                 <Button type="submit" className="flex-1" disabled={saving}>{saving ? 'Sending...' : 'Send Announcement'}</Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {isOperator && (
+        <Dialog open={showInvoiceModal} onOpenChange={setShowInvoiceModal}>
+          <DialogContent>
+            <DialogHeader><DialogTitle>New Invoice</DialogTitle></DialogHeader>
+            <form onSubmit={handleInvoiceSave} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Student / family</label>
+                <Select value={invoiceForm.student_id} onValueChange={handleInvoiceStudentChange}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_STUDENT}>No student selected</SelectItem>
+                    {students.filter((student) => student.parent_email).map((student) => (
+                      <SelectItem key={student.id} value={student.id}>
+                        {student.first_name} {student.last_name} · {student.parent_email}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Parent email *</label>
+                <Input value={invoiceForm.parent_email} onChange={(e) => setInvoiceForm((current) => ({ ...current, parent_email: e.target.value }))} placeholder="parent@email.com" required />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Title *</label>
+                  <Input value={invoiceForm.title} onChange={(e) => setInvoiceForm((current) => ({ ...current, title: e.target.value }))} placeholder="Monthly tuition" required />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Amount *</label>
+                  <Input type="number" min="0.01" step="0.01" value={invoiceForm.amount} onChange={(e) => setInvoiceForm((current) => ({ ...current, amount: e.target.value }))} placeholder="500.00" required />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Due date</label>
+                  <Input type="date" value={invoiceForm.due_date} onChange={(e) => setInvoiceForm((current) => ({ ...current, due_date: e.target.value }))} />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
+                  <Select value={invoiceForm.status} onValueChange={(value) => setInvoiceForm((current) => ({ ...current, status: value as InvoiceFormState['status'] }))}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="sent">Send to parent</SelectItem>
+                      <SelectItem value="draft">Save draft</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                <Textarea value={invoiceForm.description} onChange={(e) => setInvoiceForm((current) => ({ ...current, description: e.target.value }))} placeholder="Optional invoice details..." className="h-24" />
+              </div>
+              {invoiceError && <div className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">{invoiceError}</div>}
+              <div className="flex gap-3 pt-2">
+                <Button type="button" variant="outline" className="flex-1" onClick={() => setShowInvoiceModal(false)}>Cancel</Button>
+                <Button type="submit" className="flex-1" disabled={invoiceSaving}>{invoiceSaving ? 'Saving...' : 'Save invoice'}</Button>
               </div>
             </form>
           </DialogContent>
