@@ -18,7 +18,7 @@ export function getUserRole(user: UserLike): UserRole {
 export function getRoleHomePath(role: UserRole) {
   switch (role) {
     case 'parent':
-      return '/parent-home'
+      return '/parents'
     case 'student':
       return '/student-home'
     case 'teacher_guide':
@@ -33,7 +33,7 @@ export function canAccessPath(role: UserRole, pathname: string) {
 
   const allowedPrefixes: Record<UserRole, string[]> = {
     operator: ['/dashboard', '/staff', '/courses', '/quizzes', '/settings'],
-    parent: ['/parent-home', '/parents'],
+    parent: ['/parents'],
     student: ['/student-home', '/student-routine', '/student-study', '/student-homework', '/student-exams', '/student-courses'],
     teacher_guide: ['/guide-home', '/lesson-planning', '/assignments', '/courses', '/quizzes'],
   }

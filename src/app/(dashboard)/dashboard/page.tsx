@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
-import { Users, BookOpen, Calendar, Bell, TrendingUp, CreditCard, ClipboardCheck, Library } from 'lucide-react'
+import { Users, Calendar, Bell, TrendingUp, CreditCard, ClipboardCheck, UsersRound } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import Link from 'next/link'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
@@ -24,35 +24,33 @@ export default async function DashboardPage() {
 
   const [
     { count: studentCount },
-    { count: lessonCount },
     { count: scheduleCount },
     { count: announcementCount },
-    { count: courseCount },
     { count: openInvoiceCount },
     { count: pendingSubmissionCount },
     { count: pendingQuizAttemptCount },
+    { count: staffCount },
     { data: recentStudents },
-    { data: recentLessons },
     { data: todayAttendance },
+    { data: recentAnnouncements },
   ] = await Promise.all([
     supabase.from('students').select('*', { count: 'exact', head: true }).eq('school_id', schoolId).eq('status', 'active'),
-    supabase.from('lesson_plans').select('*', { count: 'exact', head: true }).eq('school_id', schoolId),
     supabase.from('schedules').select('*', { count: 'exact', head: true }).eq('school_id', schoolId),
     supabase.from('announcements').select('*', { count: 'exact', head: true }).eq('school_id', schoolId),
-    supabase.from('courses').select('*', { count: 'exact', head: true }).eq('school_id', schoolId).eq('status', 'active'),
     supabase.from('invoices').select('*', { count: 'exact', head: true }).eq('school_id', schoolId).eq('status', 'sent'),
     supabase.from('assignment_submissions').select('*', { count: 'exact', head: true }).eq('school_id', schoolId).eq('status', 'submitted'),
     supabase.from('quiz_attempts').select('*', { count: 'exact', head: true }).eq('school_id', schoolId).eq('status', 'submitted'),
+    supabase.from('staff_members').select('*', { count: 'exact', head: true }).eq('school_id', schoolId).neq('status', 'inactive'),
     supabase.from('students').select('first_name, last_name, grade_level, enrollment_date').eq('school_id', schoolId).eq('status', 'active').order('created_at', { ascending: false }).limit(5),
-    supabase.from('lesson_plans').select('title, subject, created_at').eq('school_id', schoolId).order('created_at', { ascending: false }).limit(4),
     supabase.from('attendance').select('status').eq('school_id', schoolId).eq('date', new Date().toISOString().split('T')[0]),
+    supabase.from('announcements').select('title, audience, created_at, is_pinned').eq('school_id', schoolId).order('created_at', { ascending: false }).limit(4),
   ])
 
   const presentToday = todayAttendance?.filter((a) => a.status === 'present').length ?? 0
 
   const stats = [
     { label: 'Active students', value: studentCount ?? 0, icon: Users, href: '/students' },
-    { label: 'Courses', value: courseCount ?? 0, icon: Library, href: '/courses' },
+    { label: 'Staff & guides', value: staffCount ?? 0, icon: UsersRound, href: '/staff' },
     { label: 'Scheduled classes', value: scheduleCount ?? 0, icon: Calendar, href: '/scheduling' },
     { label: 'Open invoices', value: openInvoiceCount ?? 0, icon: CreditCard, href: '/parents' },
   ]
@@ -60,8 +58,8 @@ export default async function DashboardPage() {
   const actionItems = [
     { label: 'Assignment submissions', value: pendingSubmissionCount ?? 0, href: '/assignments', icon: ClipboardCheck },
     { label: 'Quiz attempts', value: pendingQuizAttemptCount ?? 0, href: '/quizzes', icon: TrendingUp },
-    { label: 'Lesson plans', value: lessonCount ?? 0, href: '/lesson-planning', icon: BookOpen },
     { label: 'Announcements', value: announcementCount ?? 0, href: '/parents', icon: Bell },
+    { label: 'Open invoices', value: openInvoiceCount ?? 0, href: '/parents', icon: CreditCard },
   ]
 
   return (
@@ -71,7 +69,7 @@ export default async function DashboardPage() {
         <h1 className="text-2xl font-bold text-gray-900">
           Good morning{school?.name ? `, ${school.name}` : ''}
         </h1>
-        <p className="mt-1 text-[var(--slate)]">Here&apos;s what&apos;s happening at your school today.</p>
+        <p className="mt-1 text-[var(--slate)]">Operations, families, staff, and student activity for today.</p>
       </div>
 
       <div className="mb-8 grid gap-3 lg:grid-cols-4">
@@ -193,34 +191,34 @@ export default async function DashboardPage() {
           </CardContent>
         </Card>
 
-        {/* Recent Lesson Plans */}
+        {/* Recent Announcements */}
         <Card>
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
-              <CardTitle className="text-base">Recent Lesson Plans</CardTitle>
-              <Link href="/lesson-planning" className="text-xs font-medium text-[var(--emerald-dark)] hover:underline">View all</Link>
+              <CardTitle className="text-base">Recent Announcements</CardTitle>
+              <Link href="/parents" className="text-xs font-medium text-[var(--emerald-dark)] hover:underline">View all</Link>
             </div>
           </CardHeader>
           <CardContent>
-            {recentLessons && recentLessons.length > 0 ? (
+            {recentAnnouncements && recentAnnouncements.length > 0 ? (
               <div className="space-y-3">
-                {recentLessons.map((l, i) => (
+                {recentAnnouncements.map((announcement, i) => (
                   <div key={i} className="flex items-start gap-3">
                     <div className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[var(--bg-soft)]">
-                      <BookOpen className="h-4 w-4 text-[var(--slate)]" />
+                      <Bell className="h-4 w-4 text-[var(--slate)]" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-gray-900 truncate">{l.title}</p>
-                      <p className="text-xs text-gray-400">{l.subject}</p>
+                      <p className="text-sm font-medium text-gray-900 truncate">{announcement.title}</p>
+                      <p className="text-xs text-gray-400">{announcement.audience}{announcement.is_pinned ? ' · pinned' : ''}</p>
                     </div>
                   </div>
                 ))}
               </div>
             ) : (
               <div className="text-center py-4">
-                <p className="text-gray-400 text-sm">No lesson plans yet</p>
-                <Link href="/lesson-planning" className="mt-1 inline-block text-sm font-medium text-[var(--emerald-dark)] hover:underline">
-                  Create your first lesson →
+                <p className="text-gray-400 text-sm">No announcements yet</p>
+                <Link href="/parents" className="mt-1 inline-block text-sm font-medium text-[var(--emerald-dark)] hover:underline">
+                  Post an update →
                 </Link>
               </div>
             )}
@@ -233,11 +231,12 @@ export default async function DashboardPage() {
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-[1.2px] text-[var(--role-operator)]">Quick actions</h2>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[
-            { label: 'Create lesson plan', href: '/lesson-planning', icon: '✦', desc: 'Plan instruction' },
-            { label: 'Create course', href: '/courses', icon: '+', desc: 'Organize learning' },
-            { label: 'Post quiz', href: '/quizzes', icon: '✓', desc: 'Assess students' },
-            { label: 'Mark attendance', href: '/students', icon: '✓', desc: 'Track today' },
+            { label: 'Add student', href: '/students', icon: '+', desc: 'Enroll learner' },
+            { label: 'Invite guide', href: '/staff', icon: '+', desc: 'Add staff' },
+            { label: 'Schedule class', href: '/scheduling', icon: '+', desc: 'Plan routine' },
+            { label: 'Post announcement', href: '/parents', icon: '+', desc: 'Update families' },
             { label: 'Bill families', href: '/parents', icon: '•', desc: 'Manage invoices' },
+            { label: 'Settings', href: '/settings', icon: '•', desc: 'Manage school' },
           ].map((action) => (
             <Link
               key={action.label}
