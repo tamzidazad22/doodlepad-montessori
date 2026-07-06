@@ -14,6 +14,7 @@ function cleanQuizPayload(body: Record<string, unknown>, userId: string, schoolI
     kind: body.kind === 'exam' ? 'exam' : 'quiz',
     description: typeof body.description === 'string' && body.description.trim() ? body.description.trim() : null,
     instructions: typeof body.instructions === 'string' && body.instructions.trim() ? body.instructions.trim() : null,
+    questions: Array.isArray(body.questions) ? body.questions.filter((question) => typeof question === 'string' && question.trim()).map((question) => question.trim()) : [],
     grade_levels: Array.isArray(body.grade_levels) ? body.grade_levels.filter((grade) => typeof grade === 'string') : [],
     due_date: typeof body.due_date === 'string' && body.due_date ? body.due_date : null,
     max_score: Number.isNaN(maxScore) ? 100 : maxScore,

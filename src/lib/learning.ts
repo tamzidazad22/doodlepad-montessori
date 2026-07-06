@@ -22,6 +22,7 @@ export type Quiz = {
   kind: 'quiz' | 'exam'
   description: string | null
   instructions: string | null
+  questions: string[] | null
   grade_levels: string[] | null
   due_date: string | null
   max_score: number | null
@@ -30,6 +31,23 @@ export type Quiz = {
   created_at: string
   updated_at: string | null
   courses?: { title: string; subject: string } | null
+}
+
+export type QuizAttempt = {
+  id: string
+  quiz_id: string
+  student_id: string
+  school_id: string
+  answers: Record<string, string> | null
+  status: 'submitted' | 'reviewed' | 'returned'
+  score: number | null
+  max_score: number | null
+  feedback: string | null
+  submitted_at: string
+  reviewed_at: string | null
+  reviewed_by: string | null
+  students?: { first_name: string; last_name: string; grade_level: string | null } | null
+  quizzes?: { title: string; kind: 'quiz' | 'exam'; max_score: number | null } | null
 }
 
 export function recordMatchesGrade(record: { grade_levels?: string[] | null }, gradeLevel?: string | null) {

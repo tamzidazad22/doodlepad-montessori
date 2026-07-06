@@ -151,6 +151,7 @@ CREATE TABLE IF NOT EXISTS quizzes (
   kind TEXT DEFAULT 'quiz' CHECK (kind IN ('quiz', 'exam')),
   description TEXT,
   instructions TEXT,
+  questions JSONB DEFAULT '[]',
   grade_levels TEXT[] DEFAULT '{}',
   due_date DATE,
   max_score NUMERIC(5,2) DEFAULT 100,
@@ -196,6 +197,8 @@ CREATE TABLE IF NOT EXISTS grades (
   lesson_plan_id UUID REFERENCES lesson_plans(id) ON DELETE SET NULL,
   assignment_id UUID REFERENCES assignments(id) ON DELETE SET NULL,
   assignment_submission_id UUID REFERENCES assignment_submissions(id) ON DELETE SET NULL UNIQUE,
+  quiz_id UUID REFERENCES quizzes(id) ON DELETE SET NULL,
+  quiz_attempt_id UUID UNIQUE,
   subject TEXT NOT NULL,
   score NUMERIC(5,2),
   max_score NUMERIC(5,2) DEFAULT 100,
@@ -203,6 +206,23 @@ CREATE TABLE IF NOT EXISTS grades (
   notes TEXT,
   graded_at DATE DEFAULT CURRENT_DATE,
   created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Quiz attempts table
+CREATE TABLE IF NOT EXISTS quiz_attempts (
+  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  quiz_id UUID REFERENCES quizzes(id) ON DELETE CASCADE,
+  student_id UUID REFERENCES students(id) ON DELETE CASCADE,
+  school_id UUID REFERENCES schools(id) ON DELETE CASCADE,
+  answers JSONB DEFAULT '{}',
+  status TEXT DEFAULT 'submitted' CHECK (status IN ('submitted', 'reviewed', 'returned')),
+  score NUMERIC(5,2),
+  max_score NUMERIC(5,2) DEFAULT 100,
+  feedback TEXT,
+  submitted_at TIMESTAMPTZ DEFAULT NOW(),
+  reviewed_at TIMESTAMPTZ,
+  reviewed_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  UNIQUE(quiz_id, student_id)
 );
 
 -- Row Level Security policies
@@ -217,6 +237,7 @@ ALTER TABLE assignments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE courses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE quizzes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE assignment_submissions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE quiz_attempts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE staff_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE grades ENABLE ROW LEVEL SECURITY;
 
@@ -280,6 +301,12 @@ CREATE POLICY "Operators manage quizzes" ON quizzes
 
 -- Assignment submission policies
 CREATE POLICY "Operators manage assignment submissions" ON assignment_submissions
+  FOR ALL USING (
+    school_id IN (SELECT id FROM schools WHERE operator_id = auth.uid())
+  );
+
+-- Quiz attempt policies
+CREATE POLICY "Operators manage quiz attempts" ON quiz_attempts
   FOR ALL USING (
     school_id IN (SELECT id FROM schools WHERE operator_id = auth.uid())
   );

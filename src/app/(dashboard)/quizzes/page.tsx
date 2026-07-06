@@ -3,6 +3,8 @@ import { createClient } from '@/lib/supabase/server'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getSchoolIdForTeachingUser } from '@/lib/staff'
 import { getCoursesForSchool, getQuizzesForSchool } from '@/lib/learning'
+import { createAdminClient } from '@/lib/supabase/admin'
+import type { QuizAttempt } from '@/lib/learning'
 import QuizzesClient from './QuizzesClient'
 
 export default async function QuizzesPage() {
@@ -19,6 +21,16 @@ export default async function QuizzesPage() {
     getCoursesForSchool(schoolId, { activeOnly: true }),
     getQuizzesForSchool(schoolId),
   ])
+  let attempts: QuizAttempt[] = []
+  if (schoolId) {
+    const admin = createAdminClient()
+    const { data } = await admin
+      .from('quiz_attempts')
+      .select('*, students(first_name,last_name,grade_level), quizzes(title,kind,max_score)')
+      .eq('school_id', schoolId)
+      .order('submitted_at', { ascending: false })
+    attempts = (data || []) as QuizAttempt[]
+  }
 
-  return <QuizzesClient initialCourses={courses} initialQuizzes={quizzes} hasLinkedSchool={Boolean(schoolId)} />
+  return <QuizzesClient initialCourses={courses} initialQuizzes={quizzes} initialAttempts={attempts} hasLinkedSchool={Boolean(schoolId)} />
 }
