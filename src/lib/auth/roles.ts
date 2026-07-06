@@ -32,10 +32,10 @@ export function canAccessPath(role: UserRole, pathname: string) {
   if (role === 'operator') return true
 
   const allowedPrefixes: Record<UserRole, string[]> = {
-    operator: ['/dashboard', '/staff'],
+    operator: ['/dashboard', '/staff', '/courses', '/quizzes', '/settings'],
     parent: ['/parent-home', '/parents'],
     student: ['/student-home', '/student-routine', '/student-study', '/student-homework', '/student-exams', '/student-courses'],
-    teacher_guide: ['/guide-home', '/lesson-planning', '/assignments'],
+    teacher_guide: ['/guide-home', '/lesson-planning', '/assignments', '/courses', '/quizzes'],
   }
 
   return allowedPrefixes[role].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))

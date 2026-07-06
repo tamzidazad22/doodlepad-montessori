@@ -15,9 +15,10 @@ export default async function StudentCoursesPage() {
     redirect(getRoleHomePath(role))
   }
 
-  const { student, lessons } = await getStudentPortalData(user?.email)
+  const { student, lessons, courses } = await getStudentPortalData(user?.email)
   const groupedLessons = groupLessonsBySubject(lessons)
   const subjects = Object.keys(groupedLessons)
+  const hasCourses = courses.length > 0
 
   return (
     <div className="p-8">
@@ -29,7 +30,7 @@ export default async function StudentCoursesPage() {
         </p>
       </div>
 
-      {!student || subjects.length === 0 ? (
+      {!student || (!hasCourses && subjects.length === 0) ? (
         <Card>
           <CardContent className="p-8 text-center">
             <Library className="mx-auto h-10 w-10 text-[var(--slate-light)]" />
@@ -41,7 +42,29 @@ export default async function StudentCoursesPage() {
         </Card>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
-          {subjects.map((subject) => {
+          {hasCourses ? courses.map((course) => (
+            <Card key={course.id}>
+              <CardContent className="p-5">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--bg-soft)] text-[var(--role-student)]">
+                      <BookOpen className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h2 className="text-lg font-bold text-[var(--navy)]">{course.title}</h2>
+                      <p className="text-sm text-[var(--slate)]">{course.subject}</p>
+                    </div>
+                  </div>
+                  <Badge variant="secondary">Course</Badge>
+                </div>
+                {course.description && <p className="mt-4 text-sm leading-6 text-[var(--slate)]">{course.description}</p>}
+                <div className="mt-4 flex flex-wrap gap-2 text-xs font-semibold text-[var(--slate-light)]">
+                  {course.instructor && <span className="rounded-full bg-[var(--bg-soft)] px-2.5 py-1">Guide: {course.instructor}</span>}
+                  <span className="rounded-full bg-[var(--bg-soft)] px-2.5 py-1">{course.grade_levels?.length ? course.grade_levels.join(', ') : 'All grades'}</span>
+                </div>
+              </CardContent>
+            </Card>
+          )) : subjects.map((subject) => {
             const subjectLessons = groupedLessons[subject]
 
             return (

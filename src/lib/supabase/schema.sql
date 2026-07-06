@@ -109,6 +109,39 @@ CREATE TABLE IF NOT EXISTS assignments (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Courses table
+CREATE TABLE IF NOT EXISTS courses (
+  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  school_id UUID REFERENCES schools(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  description TEXT,
+  grade_levels TEXT[] DEFAULT '{}',
+  instructor TEXT,
+  status TEXT DEFAULT 'active' CHECK (status IN ('active', 'draft', 'archived')),
+  created_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Exams and quizzes table
+CREATE TABLE IF NOT EXISTS quizzes (
+  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  school_id UUID REFERENCES schools(id) ON DELETE CASCADE,
+  course_id UUID REFERENCES courses(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  kind TEXT DEFAULT 'quiz' CHECK (kind IN ('quiz', 'exam')),
+  description TEXT,
+  instructions TEXT,
+  grade_levels TEXT[] DEFAULT '{}',
+  due_date DATE,
+  max_score NUMERIC(5,2) DEFAULT 100,
+  status TEXT DEFAULT 'published' CHECK (status IN ('draft', 'published', 'archived')),
+  created_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- Assignment submissions table
 CREATE TABLE IF NOT EXISTS assignment_submissions (
   id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
@@ -162,6 +195,8 @@ ALTER TABLE lesson_plans ENABLE ROW LEVEL SECURITY;
 ALTER TABLE schedules ENABLE ROW LEVEL SECURITY;
 ALTER TABLE announcements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE courses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE quizzes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE assignment_submissions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE staff_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE grades ENABLE ROW LEVEL SECURITY;
@@ -202,6 +237,18 @@ CREATE POLICY "Operators manage announcements" ON announcements
 
 -- Assignments policies
 CREATE POLICY "Operators manage assignments" ON assignments
+  FOR ALL USING (
+    school_id IN (SELECT id FROM schools WHERE operator_id = auth.uid())
+  );
+
+-- Course policies
+CREATE POLICY "Operators manage courses" ON courses
+  FOR ALL USING (
+    school_id IN (SELECT id FROM schools WHERE operator_id = auth.uid())
+  );
+
+-- Quiz policies
+CREATE POLICY "Operators manage quizzes" ON quizzes
   FOR ALL USING (
     school_id IN (SELECT id FROM schools WHERE operator_id = auth.uid())
   );

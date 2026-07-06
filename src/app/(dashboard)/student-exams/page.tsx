@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { CheckCircle2, FileCheck2, TrendingUp } from 'lucide-react'
+import { CalendarDays, CheckCircle2, FileCheck2, TrendingUp } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { createClient } from '@/lib/supabase/server'
@@ -15,7 +15,7 @@ export default async function StudentExamsPage() {
     redirect(getRoleHomePath(role))
   }
 
-  const { student, lessons, grades } = await getStudentPortalData(user?.email)
+  const { student, lessons, grades, quizzes } = await getStudentPortalData(user?.email)
   const assessments = lessons.filter((lesson) => lesson.assessment?.trim())
 
   return (
@@ -37,7 +37,36 @@ export default async function StudentExamsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
+        <div className="space-y-6">
+          <Card>
+            <CardContent className="p-5">
+              <div className="mb-4 flex items-center gap-2">
+                <CheckCircle2 className="h-5 w-5 text-[var(--role-student)]" />
+                <h2 className="font-bold text-[var(--navy)]">Upcoming exams & quizzes</h2>
+              </div>
+              {quizzes.length === 0 ? (
+                <p className="rounded-[10px] bg-[var(--bg-soft)] p-4 text-sm text-[var(--slate)]">No exams or quizzes posted yet.</p>
+              ) : (
+                <div className="grid gap-3 lg:grid-cols-2">
+                  {quizzes.map((quiz) => (
+                    <div key={quiz.id} className="rounded-[10px] border border-[var(--line)] bg-white p-4">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="secondary">{quiz.kind}</Badge>
+                        {quiz.courses && <Badge variant="outline">{quiz.courses.title}</Badge>}
+                        {quiz.due_date && <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--slate-light)]"><CalendarDays className="h-3.5 w-3.5" />Due {new Date(quiz.due_date).toLocaleDateString()}</span>}
+                      </div>
+                      <h3 className="mt-2 font-bold text-[var(--navy)]">{quiz.title}</h3>
+                      {quiz.description && <p className="mt-2 text-sm leading-6 text-[var(--slate)]">{quiz.description}</p>}
+                      {quiz.instructions && <p className="mt-3 rounded-[10px] bg-[var(--bg-soft)] p-3 text-sm leading-6 text-[var(--slate)]">{quiz.instructions}</p>}
+                      <p className="mt-3 text-xs font-semibold text-[var(--slate-light)]">{quiz.max_score || 100} points</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
           <Card>
             <CardContent className="p-5">
               <div className="mb-4 flex items-center gap-2">
@@ -89,6 +118,7 @@ export default async function StudentExamsPage() {
               )}
             </CardContent>
           </Card>
+          </div>
         </div>
       )}
     </div>

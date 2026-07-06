@@ -2,6 +2,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import type { Assignment } from '@/lib/assignments'
 import { assignmentMatchesGrade } from '@/lib/assignments'
 import type { AssignmentSubmission } from '@/lib/assignments'
+import type { Course, Quiz } from '@/lib/learning'
+import { recordMatchesGrade } from '@/lib/learning'
 
 export type StudentProfile = {
   id: string
@@ -60,6 +62,8 @@ export type StudentPortalData = {
   grades: StudentGrade[]
   assignments: Assignment[]
   submissions: AssignmentSubmission[]
+  courses: Course[]
+  quizzes: Quiz[]
 }
 
 function gradeMatchesStudent(lesson: StudentLesson, student: StudentProfile) {
@@ -69,7 +73,7 @@ function gradeMatchesStudent(lesson: StudentLesson, student: StudentProfile) {
 
 export async function getStudentPortalData(email?: string | null): Promise<StudentPortalData> {
   if (!email) {
-    return { student: null, schedules: [], lessons: [], grades: [], assignments: [], submissions: [] }
+    return { student: null, schedules: [], lessons: [], grades: [], assignments: [], submissions: [], courses: [], quizzes: [] }
   }
 
   const admin = createAdminClient()
@@ -98,10 +102,10 @@ export async function getStudentPortalData(email?: string | null): Promise<Stude
   const student = (matches || []).find((match) => match.student_email?.toLowerCase() === normalizedEmail) || matches?.[0]
 
   if (!student?.school_id) {
-    return { student: null, schedules: [], lessons: [], grades: [], assignments: [], submissions: [] }
+    return { student: null, schedules: [], lessons: [], grades: [], assignments: [], submissions: [], courses: [], quizzes: [] }
   }
 
-  const [scheduleRes, lessonRes, gradeRes, assignmentRes, submissionRes] = await Promise.all([
+  const [scheduleRes, lessonRes, gradeRes, assignmentRes, submissionRes, courseRes, quizRes] = await Promise.all([
     admin
       .from('schedules')
       .select('id, title, subject, day_of_week, start_time, end_time, location, instructor, color')
@@ -130,12 +134,31 @@ export async function getStudentPortalData(email?: string | null): Promise<Stude
       .select('*')
       .eq('student_id', student.id)
       .order('submitted_at', { ascending: false }),
+    admin
+      .from('courses')
+      .select('*')
+      .eq('school_id', student.school_id)
+      .eq('status', 'active')
+      .order('created_at', { ascending: false }),
+    admin
+      .from('quizzes')
+      .select('*, courses(title, subject)')
+      .eq('school_id', student.school_id)
+      .eq('status', 'published')
+      .order('due_date', { ascending: true, nullsFirst: false })
+      .order('created_at', { ascending: false }),
   ])
 
   const lessons = ((lessonRes.data || []) as StudentLesson[]).filter((lesson) => gradeMatchesStudent(lesson, student))
   const assignments = assignmentRes.error
     ? []
     : ((assignmentRes.data || []) as Assignment[]).filter((assignment) => assignmentMatchesGrade(assignment, student.grade_level))
+  const courses = courseRes.error
+    ? []
+    : ((courseRes.data || []) as Course[]).filter((course) => recordMatchesGrade(course, student.grade_level))
+  const quizzes = quizRes.error
+    ? []
+    : ((quizRes.data || []) as Quiz[]).filter((quiz) => recordMatchesGrade(quiz, student.grade_level))
 
   return {
     student,
@@ -144,6 +167,8 @@ export async function getStudentPortalData(email?: string | null): Promise<Stude
     grades: (gradeRes.data || []) as StudentGrade[],
     assignments,
     submissions: submissionRes.error ? [] : (submissionRes.data || []) as AssignmentSubmission[],
+    courses,
+    quizzes,
   }
 }
 

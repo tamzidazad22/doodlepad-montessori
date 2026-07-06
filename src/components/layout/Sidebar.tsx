@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard, BookOpen, Users, Calendar,
-  MessageSquare, LogOut, GraduationCap, ClipboardList, CheckCircle2, Library, UsersRound
+  MessageSquare, LogOut, GraduationCap, ClipboardList, CheckCircle2, Library, UsersRound, Settings
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
@@ -16,11 +16,14 @@ const navItems = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['operator'] },
   { href: '/guide-home', label: 'Guide Home', icon: BookOpen, roles: ['teacher_guide'] },
   { href: '/lesson-planning', label: 'Guide Planning', icon: BookOpen, roles: ['operator', 'teacher_guide'] },
+  { href: '/courses', label: 'Courses', icon: Library, roles: ['operator', 'teacher_guide'] },
   { href: '/assignments', label: 'Assignments', icon: ClipboardList, roles: ['operator', 'teacher_guide'] },
+  { href: '/quizzes', label: 'Exams & Quizzes', icon: CheckCircle2, roles: ['operator', 'teacher_guide'] },
   { href: '/students', label: 'Student Management', icon: Users, roles: ['operator'] },
   { href: '/staff', label: 'Staff', icon: UsersRound, roles: ['operator'] },
   { href: '/scheduling', label: 'Scheduling', icon: Calendar, roles: ['operator'] },
   { href: '/parents', label: 'Parent Portal', icon: MessageSquare, roles: ['operator', 'parent'] },
+  { href: '/settings', label: 'Settings', icon: Settings, roles: ['operator'] },
   { href: '/parent-home', label: 'Parent Home', icon: MessageSquare, roles: ['parent'] },
   { href: '/student-home', label: 'Student Home', icon: GraduationCap, roles: ['student'] },
   { href: '/student-routine', label: 'Class Routine', icon: Calendar, roles: ['student'] },
