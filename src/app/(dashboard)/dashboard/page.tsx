@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
-import { Users, BookOpen, Calendar, Bell, TrendingUp, Clock } from 'lucide-react'
+import { Users, BookOpen, Calendar, Bell, TrendingUp, CreditCard, ClipboardCheck, Library } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import Link from 'next/link'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
@@ -27,6 +27,10 @@ export default async function DashboardPage() {
     { count: lessonCount },
     { count: scheduleCount },
     { count: announcementCount },
+    { count: courseCount },
+    { count: openInvoiceCount },
+    { count: pendingSubmissionCount },
+    { count: pendingQuizAttemptCount },
     { data: recentStudents },
     { data: recentLessons },
     { data: todayAttendance },
@@ -35,6 +39,10 @@ export default async function DashboardPage() {
     supabase.from('lesson_plans').select('*', { count: 'exact', head: true }).eq('school_id', schoolId),
     supabase.from('schedules').select('*', { count: 'exact', head: true }).eq('school_id', schoolId),
     supabase.from('announcements').select('*', { count: 'exact', head: true }).eq('school_id', schoolId),
+    supabase.from('courses').select('*', { count: 'exact', head: true }).eq('school_id', schoolId).eq('status', 'active'),
+    supabase.from('invoices').select('*', { count: 'exact', head: true }).eq('school_id', schoolId).eq('status', 'sent'),
+    supabase.from('assignment_submissions').select('*', { count: 'exact', head: true }).eq('school_id', schoolId).eq('status', 'submitted'),
+    supabase.from('quiz_attempts').select('*', { count: 'exact', head: true }).eq('school_id', schoolId).eq('status', 'submitted'),
     supabase.from('students').select('first_name, last_name, grade_level, enrollment_date').eq('school_id', schoolId).eq('status', 'active').order('created_at', { ascending: false }).limit(5),
     supabase.from('lesson_plans').select('title, subject, created_at').eq('school_id', schoolId).order('created_at', { ascending: false }).limit(4),
     supabase.from('attendance').select('status').eq('school_id', schoolId).eq('date', new Date().toISOString().split('T')[0]),
@@ -44,9 +52,16 @@ export default async function DashboardPage() {
 
   const stats = [
     { label: 'Active students', value: studentCount ?? 0, icon: Users, href: '/students' },
-    { label: 'Lesson plans', value: lessonCount ?? 0, icon: BookOpen, href: '/lesson-planning' },
+    { label: 'Courses', value: courseCount ?? 0, icon: Library, href: '/courses' },
     { label: 'Scheduled classes', value: scheduleCount ?? 0, icon: Calendar, href: '/scheduling' },
-    { label: 'Announcements', value: announcementCount ?? 0, icon: Bell, href: '/parents' },
+    { label: 'Open invoices', value: openInvoiceCount ?? 0, icon: CreditCard, href: '/parents' },
+  ]
+
+  const actionItems = [
+    { label: 'Assignment submissions', value: pendingSubmissionCount ?? 0, href: '/assignments', icon: ClipboardCheck },
+    { label: 'Quiz attempts', value: pendingQuizAttemptCount ?? 0, href: '/quizzes', icon: TrendingUp },
+    { label: 'Lesson plans', value: lessonCount ?? 0, href: '/lesson-planning', icon: BookOpen },
+    { label: 'Announcements', value: announcementCount ?? 0, href: '/parents', icon: Bell },
   ]
 
   return (
@@ -57,6 +72,28 @@ export default async function DashboardPage() {
           Good morning{school?.name ? `, ${school.name}` : ''}
         </h1>
         <p className="mt-1 text-[var(--slate)]">Here&apos;s what&apos;s happening at your school today.</p>
+      </div>
+
+      <div className="mb-8 grid gap-3 lg:grid-cols-4">
+        {actionItems.map((item) => {
+          const Icon = item.icon
+          return (
+            <Link key={item.label} href={item.href}>
+              <Card className="h-full transition-shadow hover:shadow-[var(--shadow-hover)]">
+                <CardContent className="flex items-center justify-between gap-4 p-4">
+                  <div>
+                    <p className="text-sm font-semibold text-[var(--navy)]">{item.label}</p>
+                    <p className="mt-1 text-xs text-[var(--slate)]">{Number(item.value) === 0 ? 'Nothing pending' : 'Needs attention'}</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className={`text-2xl font-black ${Number(item.value) > 0 ? 'text-[var(--role-operator)]' : 'text-[var(--slate-light)]'}`}>{item.value}</span>
+                    <div className="rounded-lg bg-[var(--bg-soft)] p-2.5"><Icon className="h-4 w-4 text-[var(--slate)]" /></div>
+                  </div>
+                </CardContent>
+              </Card>
+            </Link>
+          )
+        })}
       </div>
 
       {/* Stats */}
@@ -197,9 +234,10 @@ export default async function DashboardPage() {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[
             { label: 'Create lesson plan', href: '/lesson-planning', icon: '✦', desc: 'Plan instruction' },
+            { label: 'Create course', href: '/courses', icon: '+', desc: 'Organize learning' },
+            { label: 'Post quiz', href: '/quizzes', icon: '✓', desc: 'Assess students' },
             { label: 'Mark attendance', href: '/students', icon: '✓', desc: 'Track today' },
-            { label: 'Add schedule', href: '/scheduling', icon: '+', desc: 'Plan classes' },
-            { label: 'Send announcement', href: '/parents', icon: '•', desc: 'Notify parents' },
+            { label: 'Bill families', href: '/parents', icon: '•', desc: 'Manage invoices' },
           ].map((action) => (
             <Link
               key={action.label}

@@ -1,11 +1,12 @@
 import Link from 'next/link'
-import { BookOpen, CheckCircle2, Library, Sparkles } from 'lucide-react'
+import { BookOpen, CheckCircle2, ClipboardList, Library, Sparkles } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 
 const guideActions = [
   { title: 'Subjects / Lesson plans', description: 'Plan instruction and create teaching materials.', icon: BookOpen, href: '/lesson-planning', state: 'Available' },
+  { title: 'Courses', description: 'Organize subjects and grade-level learning paths.', icon: Library, href: '/courses', state: 'Available' },
   { title: 'Homework', description: 'Publish assignments and practice work.', icon: CheckCircle2, href: '/assignments', state: 'Available' },
-  { title: 'Reading materials', description: 'Guide-curated reading materials will live here.', icon: Library, href: null, state: 'Planned' },
+  { title: 'Exams & quizzes', description: 'Post assessments and review student attempts.', icon: ClipboardList, href: '/quizzes', state: 'Available' },
 ]
 
 export default function GuideHomePage() {

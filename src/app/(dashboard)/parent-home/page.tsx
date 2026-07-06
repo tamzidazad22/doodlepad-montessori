@@ -4,8 +4,8 @@ import { Card, CardContent } from '@/components/ui/card'
 
 const parentActions = [
   { title: 'Read messages', description: 'View school announcements and family updates.', icon: MessageSquare, href: '/parents', state: 'Available' },
-  { title: 'See progress', description: 'Student progress summaries will live here.', icon: CheckCircle2, href: null, state: 'Planned' },
-  { title: 'Pay bills', description: 'Billing and tuition actions will live here.', icon: CreditCard, href: null, state: 'Planned' },
+  { title: 'See progress', description: 'Review grades, attendance, and homework status.', icon: CheckCircle2, href: '/parents', state: 'Available' },
+  { title: 'Pay bills', description: 'Review open invoices and payment history.', icon: CreditCard, href: '/parents', state: 'Available' },
 ]
 
 export default function ParentHomePage() {
