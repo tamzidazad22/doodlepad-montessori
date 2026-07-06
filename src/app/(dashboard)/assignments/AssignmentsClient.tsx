@@ -9,7 +9,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import type { Assignment, AssignmentSubmission } from '@/lib/assignments'
+import type { Assignment, AssignmentGrade, AssignmentSubmission } from '@/lib/assignments'
 
 const SUBJECTS = ['Math', 'Language Arts', 'Science', 'History', 'Islamic Studies', 'Arabic', 'Quran', 'Art', 'Music', 'PE', 'Social Studies', 'Other']
 const GRADES = ['Pre-K', 'K', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th']
@@ -35,6 +35,13 @@ const emptyForm: FormState = {
 type AssignmentSubmissionWithRelations = AssignmentSubmission & {
   students?: { first_name: string; last_name: string; grade_level: string | null } | null
   assignments?: { title: string; subject: string; due_date: string | null } | null
+  grade?: AssignmentGrade | null
+}
+
+type GradeDraft = {
+  score: string
+  maxScore: string
+  letterGrade: string
 }
 
 export default function AssignmentsClient({
@@ -49,6 +56,16 @@ export default function AssignmentsClient({
   const [assignments, setAssignments] = useState(initialAssignments)
   const [submissions, setSubmissions] = useState(initialSubmissions)
   const [feedbackDrafts, setFeedbackDrafts] = useState<Record<string, string>>({})
+  const [gradeDrafts, setGradeDrafts] = useState<Record<string, GradeDraft>>(() => Object.fromEntries(
+    initialSubmissions.map((submission) => [
+      submission.id,
+      {
+        score: submission.grade?.score === null || submission.grade?.score === undefined ? '' : String(submission.grade.score),
+        maxScore: submission.grade?.max_score === null || submission.grade?.max_score === undefined ? '100' : String(submission.grade.max_score),
+        letterGrade: submission.grade?.letter_grade || '',
+      },
+    ])
+  ))
   const [reviewingId, setReviewingId] = useState<string | null>(null)
   const [showModal, setShowModal] = useState(false)
   const [form, setForm] = useState<FormState>(emptyForm)
@@ -106,8 +123,10 @@ export default function AssignmentsClient({
     setSubmissions((current) => current.filter((submission) => submission.assignment_id !== id))
   }
 
-  const handleReview = async (submission: AssignmentSubmissionWithRelations, status: 'reviewed' | 'returned') => {
+  const handleReview = async (submission: AssignmentSubmissionWithRelations, status: 'reviewed' | 'returned', publishGrade = false) => {
     setReviewingId(submission.id)
+    setError('')
+    const gradeDraft = gradeDrafts[submission.id] || { score: '', maxScore: '100', letterGrade: '' }
     const res = await fetch('/api/assignment-submissions', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -115,6 +134,10 @@ export default function AssignmentsClient({
         id: submission.id,
         status,
         feedback: feedbackDrafts[submission.id] ?? submission.feedback ?? '',
+        publishGrade,
+        score: gradeDraft.score,
+        maxScore: gradeDraft.maxScore,
+        letterGrade: gradeDraft.letterGrade,
       }),
     })
     const data = await res.json()
@@ -224,9 +247,55 @@ export default function AssignmentsClient({
                               placeholder="Add feedback for the student..."
                               className="h-20"
                             />
+                            <div className="grid gap-3 rounded-[10px] border border-[var(--line)] bg-[var(--bg-soft)] p-3 md:grid-cols-[1fr_1fr_1fr]">
+                              <div>
+                                <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.8px] text-[var(--slate-light)]">Score</label>
+                                <Input
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  value={gradeDrafts[submission.id]?.score ?? ''}
+                                  onChange={(e) => setGradeDrafts((current) => ({
+                                    ...current,
+                                    [submission.id]: { score: e.target.value, maxScore: current[submission.id]?.maxScore || '100', letterGrade: current[submission.id]?.letterGrade || '' },
+                                  }))}
+                                  placeholder="92"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.8px] text-[var(--slate-light)]">Max score</label>
+                                <Input
+                                  type="number"
+                                  min="1"
+                                  step="0.01"
+                                  value={gradeDrafts[submission.id]?.maxScore ?? '100'}
+                                  onChange={(e) => setGradeDrafts((current) => ({
+                                    ...current,
+                                    [submission.id]: { score: current[submission.id]?.score || '', maxScore: e.target.value, letterGrade: current[submission.id]?.letterGrade || '' },
+                                  }))}
+                                  placeholder="100"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.8px] text-[var(--slate-light)]">Letter</label>
+                                <Input
+                                  value={gradeDrafts[submission.id]?.letterGrade ?? ''}
+                                  onChange={(e) => setGradeDrafts((current) => ({
+                                    ...current,
+                                    [submission.id]: { score: current[submission.id]?.score || '', maxScore: current[submission.id]?.maxScore || '100', letterGrade: e.target.value },
+                                  }))}
+                                  placeholder="A"
+                                />
+                              </div>
+                            </div>
+                            {submission.grade && (
+                              <p className="text-xs font-semibold text-[var(--emerald-dark)]">
+                                Posted to progress: {submission.grade.letter_grade || (submission.grade.score !== null ? `${submission.grade.score}/${submission.grade.max_score || 100}` : 'Posted')}
+                              </p>
+                            )}
                             <div className="flex flex-wrap gap-2">
-                              <Button size="sm" onClick={() => handleReview(submission, 'reviewed')} disabled={reviewingId === submission.id}>
-                                Mark reviewed
+                              <Button size="sm" onClick={() => handleReview(submission, 'reviewed', true)} disabled={reviewingId === submission.id}>
+                                Post grade & review
                               </Button>
                               <Button size="sm" variant="outline" onClick={() => handleReview(submission, 'returned')} disabled={reviewingId === submission.id}>
                                 Return with feedback

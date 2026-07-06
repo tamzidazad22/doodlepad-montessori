@@ -22,7 +22,7 @@ interface AttendanceRecord {
   id: string; student_id: string; status: 'present' | 'absent' | 'late' | 'excused'; date: string
 }
 interface GradeRecord {
-  id: string; student_id: string; subject: string; score: number | null; max_score: number | null; letter_grade: string | null; graded_at: string
+  id: string; student_id: string; assignment_id: string | null; assignment_submission_id: string | null; subject: string; score: number | null; max_score: number | null; letter_grade: string | null; graded_at: string
 }
 interface AssignmentRecord {
   id: string; title: string; subject: string; instructions: string; grade_levels: string[] | null; due_date: string | null; status: 'draft' | 'published' | 'archived'
@@ -240,7 +240,10 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
                         studentGrades.slice(0, 3).map((grade) => (
                           <div key={grade.id} className="flex items-center justify-between rounded-xl border border-gray-100 p-3">
                             <div>
-                              <p className="font-medium text-gray-900">{grade.subject}</p>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="font-medium text-gray-900">{grade.subject}</p>
+                                {grade.assignment_submission_id && <Badge variant="secondary">Assignment</Badge>}
+                              </div>
                               <p className="text-xs text-gray-500">{new Date(grade.graded_at).toLocaleDateString()}</p>
                             </div>
                             <p className="font-bold text-gray-900">

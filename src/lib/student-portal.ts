@@ -43,6 +43,8 @@ export type StudentLesson = {
 export type StudentGrade = {
   id: string
   student_id: string
+  assignment_id: string | null
+  assignment_submission_id: string | null
   subject: string
   score: number | null
   max_score: number | null
@@ -113,7 +115,7 @@ export async function getStudentPortalData(email?: string | null): Promise<Stude
       .order('created_at', { ascending: false }),
     admin
       .from('grades')
-      .select('id, student_id, subject, score, max_score, letter_grade, notes, graded_at')
+      .select('id, student_id, assignment_id, assignment_submission_id, subject, score, max_score, letter_grade, notes, graded_at')
       .eq('student_id', student.id)
       .order('graded_at', { ascending: false }),
     admin

@@ -143,6 +143,8 @@ CREATE TABLE IF NOT EXISTS grades (
   id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
   student_id UUID REFERENCES students(id) ON DELETE CASCADE,
   lesson_plan_id UUID REFERENCES lesson_plans(id) ON DELETE SET NULL,
+  assignment_id UUID REFERENCES assignments(id) ON DELETE SET NULL,
+  assignment_submission_id UUID REFERENCES assignment_submissions(id) ON DELETE SET NULL UNIQUE,
   subject TEXT NOT NULL,
   score NUMERIC(5,2),
   max_score NUMERIC(5,2) DEFAULT 100,

@@ -30,6 +30,19 @@ export type AssignmentSubmission = {
   reviewed_by: string | null
 }
 
+export type AssignmentGrade = {
+  id: string
+  student_id: string
+  assignment_id: string | null
+  assignment_submission_id: string | null
+  subject: string
+  score: number | null
+  max_score: number | null
+  letter_grade: string | null
+  notes: string | null
+  graded_at: string | null
+}
+
 export async function getSchoolIdForAssignmentUser(user: User | null, role: UserRole) {
   return getSchoolIdForTeachingUser(user, role)
 }

@@ -73,7 +73,10 @@ export default async function StudentExamsPage() {
                   {grades.map((grade) => (
                     <div key={grade.id} className="flex items-center justify-between gap-4 rounded-[10px] border border-[var(--line)] bg-white p-4">
                       <div>
-                        <h3 className="font-bold text-[var(--navy)]">{grade.subject}</h3>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-bold text-[var(--navy)]">{grade.subject}</h3>
+                          {grade.assignment_submission_id && <Badge variant="secondary">Assignment</Badge>}
+                        </div>
                         <p className="mt-1 text-xs font-medium text-[var(--slate-light)]">{grade.graded_at ? new Date(grade.graded_at).toLocaleDateString() : 'Posted'}</p>
                         {grade.notes && <p className="mt-2 text-sm text-[var(--slate)]">{grade.notes}</p>}
                       </div>
