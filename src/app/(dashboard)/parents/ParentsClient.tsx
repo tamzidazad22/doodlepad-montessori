@@ -8,7 +8,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { MessageSquare, Plus, Pin, Trash2, Users, Bell, CheckCircle2, CreditCard, TrendingUp, FileText, ClipboardList, CalendarDays } from 'lucide-react'
+import { MessageSquare, Plus, Pin, Trash2, Users, Bell, CreditCard, TrendingUp, FileText, ClipboardList, CalendarDays } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import type { UserRole } from '@/lib/auth/roles'
 
@@ -166,12 +166,264 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
   const visibleTabs = isOperator
     ? (['announcements', 'directory', 'bills'] as const)
     : (['announcements', 'progress', 'homework', 'bills'] as const)
-  const presentCount = attendance.filter((record) => record.status === 'present').length
-  const attendanceRate = attendance.length > 0 ? Math.round((presentCount / attendance.length) * 100) : null
   const activeInvoices = invoices.filter((invoice) => invoice.status === 'sent')
   const paidInvoices = invoices.filter((invoice) => invoice.status === 'paid')
   const outstandingBalance = activeInvoices.reduce((total, invoice) => total + Number(invoice.amount || 0), 0)
   const money = (amount: number | string, currency = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(Number(amount || 0))
+  const pendingAssignments = assignments.filter((assignment) => !submissions.some((submission) => submission.assignment_id === assignment.id))
+  const latestGrades = [...grades].sort((a, b) => new Date(b.graded_at).getTime() - new Date(a.graded_at).getTime()).slice(0, 5)
+
+  if (!isOperator) {
+    return (
+      <div className="p-8">
+        <div className="mb-8">
+          <p className="text-sm font-bold uppercase tracking-[0.12em] text-[var(--emerald-dark)]">Family portal</p>
+          <h1 className="mt-2 text-3xl font-black text-[var(--navy)]">What needs your attention</h1>
+          <p className="mt-2 max-w-2xl text-[var(--slate)]">
+            School updates, student progress, homework, and billing in one parent-friendly view.
+          </p>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Card>
+            <CardContent className="p-5">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-sm font-semibold text-[var(--slate)]">Balance due</p>
+                  <p className="mt-2 text-3xl font-black text-[var(--navy)]">{money(outstandingBalance)}</p>
+                  <p className="mt-1 text-sm text-[var(--slate-light)]">
+                    {activeInvoices.length === 0 ? 'No bills due right now.' : `${activeInvoices.length} open invoice${activeInvoices.length === 1 ? '' : 's'}.`}
+                  </p>
+                </div>
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+                  <CreditCard className="h-5 w-5" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-5">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-sm font-semibold text-[var(--slate)]">Students connected</p>
+                  <p className="mt-2 text-3xl font-black text-[var(--navy)]">{students.length}</p>
+                  <p className="mt-1 text-sm text-[var(--slate-light)]">
+                    {latestGrades.length === 0 ? 'Progress appears when posted.' : `${latestGrades.length} recent progress update${latestGrades.length === 1 ? '' : 's'}.`}
+                  </p>
+                </div>
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--emerald-tint)] text-[var(--emerald-dark)]">
+                  <TrendingUp className="h-5 w-5" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-5">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-sm font-semibold text-[var(--slate)]">Homework to watch</p>
+                  <p className="mt-2 text-3xl font-black text-[var(--navy)]">{pendingAssignments.length}</p>
+                  <p className="mt-1 text-sm text-[var(--slate-light)]">
+                    {pendingAssignments.length === 0 ? 'No unsubmitted homework showing.' : 'Assignments not yet submitted.'}
+                  </p>
+                </div>
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+                  <ClipboardList className="h-5 w-5" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="mt-6 grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
+          <div className="space-y-6">
+            <Card>
+              <CardContent className="p-0">
+                <div className="border-b border-[var(--line)] px-5 py-4">
+                  <h2 className="text-lg font-black text-[var(--navy)]">School announcements</h2>
+                  <p className="mt-1 text-sm text-[var(--slate)]">Updates published by your school.</p>
+                </div>
+                {announcements.length === 0 ? (
+                  <div className="px-5 py-10 text-center">
+                    <MessageSquare className="mx-auto h-10 w-10 text-gray-300" />
+                    <p className="mt-3 font-semibold text-[var(--slate)]">No announcements yet</p>
+                    <p className="mt-1 text-sm text-[var(--slate-light)]">School updates will appear here.</p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[var(--line)]">
+                    {announcements.map((ann) => (
+                      <article key={ann.id} className={ann.is_pinned ? 'bg-[var(--emerald-tint)] px-5 py-4' : 'px-5 py-4'}>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {ann.is_pinned && <Pin className="h-3.5 w-3.5 text-[var(--emerald-dark)]" />}
+                          <h3 className="font-bold text-[var(--navy)]">{ann.title}</h3>
+                          <Badge variant={audienceColors[ann.audience]} className="text-xs">
+                            {AUDIENCE_OPTIONS.find((option) => option.value === ann.audience)?.label}
+                          </Badge>
+                        </div>
+                        <p className="mt-2 text-sm leading-6 text-[var(--slate)]">{ann.body}</p>
+                        <p className="mt-2 text-xs text-[var(--slate-light)]">{formatDistanceToNow(new Date(ann.created_at), { addSuffix: true })}</p>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent className="p-0">
+                <div className="border-b border-[var(--line)] px-5 py-4">
+                  <h2 className="text-lg font-black text-[var(--navy)]">Student progress</h2>
+                  <p className="mt-1 text-sm text-[var(--slate)]">Attendance and recent grades posted by the school.</p>
+                </div>
+                {students.length === 0 ? (
+                  <div className="px-5 py-10 text-center">
+                    <Users className="mx-auto h-10 w-10 text-gray-300" />
+                    <p className="mt-3 font-semibold text-[var(--slate)]">No student record connected yet</p>
+                    <p className="mt-1 text-sm text-[var(--slate-light)]">Ask the school to connect your parent email to your student.</p>
+                  </div>
+                ) : (
+                  <div className="grid gap-4 p-5 lg:grid-cols-2">
+                    {students.map((student) => {
+                      const studentGrades = grades.filter((grade) => grade.student_id === student.id)
+                      const studentAttendance = attendance.filter((record) => record.student_id === student.id)
+                      const studentPresent = studentAttendance.filter((record) => record.status === 'present').length
+                      const studentAttendanceRate = studentAttendance.length > 0 ? Math.round((studentPresent / studentAttendance.length) * 100) : null
+                      const latestGrade = studentGrades[0]
+
+                      return (
+                        <div key={student.id} className="rounded-xl border border-[var(--line)] bg-white p-4">
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <h3 className="font-black text-[var(--navy)]">{student.first_name} {student.last_name}</h3>
+                              <p className="text-sm text-[var(--slate-light)]">{student.grade_level || 'Grade not set'}</p>
+                            </div>
+                            <Badge variant="secondary">
+                              {studentAttendanceRate === null ? 'No attendance' : `${studentAttendanceRate}% attendance`}
+                            </Badge>
+                          </div>
+                          <div className="mt-4 rounded-lg bg-[var(--bg-soft)] p-3">
+                            {latestGrade ? (
+                              <>
+                                <p className="text-xs font-bold uppercase tracking-[0.1em] text-[var(--slate-light)]">Latest grade</p>
+                                <div className="mt-2 flex items-center justify-between gap-3">
+                                  <span className="font-semibold text-[var(--navy)]">{latestGrade.subject}</span>
+                                  <span className="font-black text-[var(--navy)]">
+                                    {latestGrade.letter_grade || (latestGrade.score !== null ? `${latestGrade.score}/${latestGrade.max_score || 100}` : 'Posted')}
+                                  </span>
+                                </div>
+                              </>
+                            ) : (
+                              <p className="text-sm text-[var(--slate)]">No grades posted yet.</p>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="space-y-6">
+            <Card>
+              <CardContent className="p-0">
+                <div className="border-b border-[var(--line)] px-5 py-4">
+                  <h2 className="text-lg font-black text-[var(--navy)]">Bills</h2>
+                  <p className="mt-1 text-sm text-[var(--slate)]">Open invoices and recent payments.</p>
+                </div>
+                <div className="p-5">
+                  {activeInvoices.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-[var(--line)] p-6 text-center">
+                      <CreditCard className="mx-auto h-9 w-9 text-gray-300" />
+                      <p className="mt-3 font-semibold text-[var(--slate)]">No bills due</p>
+                      <p className="mt-1 text-sm text-[var(--slate-light)]">Invoices from the school will appear here.</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {activeInvoices.map((invoice) => (
+                        <div key={invoice.id} className="rounded-xl border border-[var(--line)] p-4">
+                          <div className="flex items-start justify-between gap-4">
+                            <div>
+                              <h3 className="font-bold text-[var(--navy)]">{invoice.title}</h3>
+                              {invoice.due_date && <p className="mt-1 text-xs font-semibold text-amber-700">Due {new Date(invoice.due_date).toLocaleDateString()}</p>}
+                              {invoice.description && <p className="mt-2 text-sm text-[var(--slate)]">{invoice.description}</p>}
+                            </div>
+                            <p className="font-black text-[var(--navy)]">{money(invoice.amount, invoice.currency || 'USD')}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="mt-5 border-t border-[var(--line)] pt-5">
+                    <h3 className="font-bold text-[var(--navy)]">Payment history</h3>
+                    {paidInvoices.length === 0 ? (
+                      <p className="mt-1 text-sm text-[var(--slate-light)]">Paid invoices and receipts will appear here.</p>
+                    ) : (
+                      <div className="mt-3 space-y-2">
+                        {paidInvoices.slice(0, 5).map((invoice) => (
+                          <div key={invoice.id} className="flex items-center justify-between gap-3 rounded-lg bg-[var(--bg-soft)] p-3">
+                            <span className="text-sm font-semibold text-[var(--navy)]">{invoice.title}</span>
+                            <span className="font-bold text-[var(--navy)]">{money(invoice.amount, invoice.currency || 'USD')}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent className="p-0">
+                <div className="border-b border-[var(--line)] px-5 py-4">
+                  <h2 className="text-lg font-black text-[var(--navy)]">Homework</h2>
+                  <p className="mt-1 text-sm text-[var(--slate)]">Assignments and feedback visible to your family.</p>
+                </div>
+                {assignments.length === 0 ? (
+                  <div className="px-5 py-10 text-center">
+                    <ClipboardList className="mx-auto h-10 w-10 text-gray-300" />
+                    <p className="mt-3 font-semibold text-[var(--slate)]">No homework posted</p>
+                    <p className="mt-1 text-sm text-[var(--slate-light)]">Assignments will appear here when published.</p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[var(--line)]">
+                    {assignments.slice(0, 6).map((assignment) => {
+                      const relatedSubmissions = submissions.filter((submission) => submission.assignment_id === assignment.id)
+                      return (
+                        <div key={assignment.id} className="px-5 py-4">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="secondary">{assignment.subject}</Badge>
+                            {assignment.due_date && <span className="text-xs font-semibold text-[var(--slate-light)]">Due {new Date(assignment.due_date).toLocaleDateString()}</span>}
+                          </div>
+                          <h3 className="mt-2 font-bold text-[var(--navy)]">{assignment.title}</h3>
+                          <p className="mt-1 line-clamp-2 text-sm leading-6 text-[var(--slate)]">{assignment.instructions}</p>
+                          <div className="mt-3">
+                            {relatedSubmissions.length === 0 ? (
+                              <Badge variant="warning">Not submitted</Badge>
+                            ) : (
+                              relatedSubmissions.map((submission) => (
+                                <Badge key={submission.id} variant={submission.status === 'reviewed' ? 'success' : submission.status === 'returned' ? 'destructive' : 'secondary'}>
+                                  {submission.status}
+                                </Badge>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="p-8">
@@ -497,33 +749,6 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
           </Card>
         </div>
       )}
-
-      <div className="mt-8 rounded-[13px] border border-[var(--role-parent)] bg-white p-5 shadow-[var(--shadow-rest)]">
-        <div className="mb-4">
-          <h2 className="text-sm font-semibold text-gray-900">{isOperator ? 'Parent portal scope' : 'Your parent view'}</h2>
-          <p className="mt-1 text-xs leading-relaxed text-gray-500">
-            {isOperator
-              ? 'This area stays focused on family communication and parent contact management. Learning content stays with the teacher/guide workspace.'
-              : 'Parents can read school updates, follow student progress, and review billing without seeing school administration tools.'}
-          </p>
-        </div>
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-          {[
-            { icon: MessageSquare, title: 'School announcements', desc: isOperator ? 'Send updates to families and students from one place.' : 'Read updates published by the school.', color: 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' },
-            { icon: CheckCircle2, title: 'Progress summaries', desc: isOperator ? 'Parents see progress summaries when student records are connected.' : `${attendanceRate === null ? 'Attendance and academic progress appear here when posted.' : `${attendanceRate}% attendance across connected records.`}`, color: 'bg-green-50 text-green-700' },
-            { icon: CreditCard, title: 'Billing actions', desc: isOperator ? 'Tuition and payment actions will live here, not in school operations.' : 'Bills due and payment history live on the parent side.', color: 'bg-amber-50 text-amber-700' },
-          ].map(item => {
-          const Icon = item.icon
-          return (
-            <div key={item.title} className="rounded-xl border border-gray-100 bg-white p-4">
-              <div className={`w-9 h-9 rounded-lg ${item.color} flex items-center justify-center mb-3`}><Icon className="h-4 w-4" /></div>
-              <h4 className="font-semibold text-gray-900 text-sm mb-1">{item.title}</h4>
-              <p className="text-xs text-gray-500 leading-relaxed">{item.desc}</p>
-            </div>
-          )
-        })}
-        </div>
-      </div>
 
       {isOperator && (
         <Dialog open={showModal} onOpenChange={setShowModal}>
