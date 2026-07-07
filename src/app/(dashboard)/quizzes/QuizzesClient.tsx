@@ -258,80 +258,84 @@ export default function QuizzesClient({
       )}
 
       <Dialog open={showModal} onOpenChange={setShowModal}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader><DialogTitle>New exam or quiz</DialogTitle></DialogHeader>
-          <form onSubmit={handleSave} className="space-y-4">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Title *</label>
-              <Input value={form.title} onChange={(e) => setForm((current) => ({ ...current, title: e.target.value }))} placeholder="e.g. Fractions Unit Quiz" required />
-            </div>
-            <div className="grid gap-4 md:grid-cols-3">
+        <DialogContent className="max-h-[calc(100vh-2rem)] max-w-2xl overflow-hidden p-0">
+          <div className="border-b border-[var(--line)] px-6 py-5">
+            <DialogHeader className="mb-0 pr-8"><DialogTitle>New exam or quiz</DialogTitle></DialogHeader>
+          </div>
+          <form onSubmit={handleSave} className="flex max-h-[calc(100vh-7rem)] flex-col">
+            <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">Type</label>
-                <Select value={form.kind} onValueChange={(value) => setForm((current) => ({ ...current, kind: value as FormState['kind'] }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="quiz">Quiz</SelectItem>
-                    <SelectItem value="exam">Exam</SelectItem>
-                  </SelectContent>
-                </Select>
+                <label className="mb-1 block text-sm font-medium text-gray-700">Title *</label>
+                <Input value={form.title} onChange={(e) => setForm((current) => ({ ...current, title: e.target.value }))} placeholder="e.g. Fractions Unit Quiz" required />
+              </div>
+              <div className="grid gap-4 md:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">Type</label>
+                  <Select value={form.kind} onValueChange={(value) => setForm((current) => ({ ...current, kind: value as FormState['kind'] }))}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="quiz">Quiz</SelectItem>
+                      <SelectItem value="exam">Exam</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">Course</label>
+                  <Select value={form.course_id} onValueChange={(value) => setForm((current) => ({ ...current, course_id: value }))}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_COURSE}>No course</SelectItem>
+                      {courses.map((course) => <SelectItem key={course.id} value={course.id}>{course.title}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">Max score</label>
+                  <Input type="number" min="1" step="0.01" value={form.max_score} onChange={(e) => setForm((current) => ({ ...current, max_score: e.target.value }))} />
+                </div>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">Due date</label>
+                  <Input type="date" value={form.due_date} onChange={(e) => setForm((current) => ({ ...current, due_date: e.target.value }))} />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">Status</label>
+                  <Select value={form.status} onValueChange={(value) => setForm((current) => ({ ...current, status: value as FormState['status'] }))}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="published">Publish to students</SelectItem>
+                      <SelectItem value="draft">Draft</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">Course</label>
-                <Select value={form.course_id} onValueChange={(value) => setForm((current) => ({ ...current, course_id: value }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NO_COURSE}>No course</SelectItem>
-                    {courses.map((course) => <SelectItem key={course.id} value={course.id}>{course.title}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <label className="mb-1 block text-sm font-medium text-gray-700">Description</label>
+                <Textarea value={form.description} onChange={(e) => setForm((current) => ({ ...current, description: e.target.value }))} className="h-20" placeholder="Short summary..." />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">Max score</label>
-                <Input type="number" min="1" step="0.01" value={form.max_score} onChange={(e) => setForm((current) => ({ ...current, max_score: e.target.value }))} />
-              </div>
-            </div>
-            <div className="grid gap-4 md:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">Due date</label>
-                <Input type="date" value={form.due_date} onChange={(e) => setForm((current) => ({ ...current, due_date: e.target.value }))} />
+                <label className="mb-1 block text-sm font-medium text-gray-700">Instructions</label>
+                <Textarea value={form.instructions} onChange={(e) => setForm((current) => ({ ...current, instructions: e.target.value }))} className="h-24" placeholder="What students should prepare or complete..." />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">Status</label>
-                <Select value={form.status} onValueChange={(value) => setForm((current) => ({ ...current, status: value as FormState['status'] }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="published">Publish to students</SelectItem>
-                    <SelectItem value="draft">Draft</SelectItem>
-                  </SelectContent>
-                </Select>
+                <label className="mb-1 block text-sm font-medium text-gray-700">Questions <span className="font-normal text-gray-400">(one per line)</span></label>
+                <Textarea value={form.questionText} onChange={(e) => setForm((current) => ({ ...current, questionText: e.target.value }))} className="h-28" placeholder="What is 3/4 + 1/8?\nExplain the main idea of the reading..." />
               </div>
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Description</label>
-              <Textarea value={form.description} onChange={(e) => setForm((current) => ({ ...current, description: e.target.value }))} className="h-20" placeholder="Short summary..." />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Instructions</label>
-              <Textarea value={form.instructions} onChange={(e) => setForm((current) => ({ ...current, instructions: e.target.value }))} className="h-24" placeholder="What students should prepare or complete..." />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Questions <span className="font-normal text-gray-400">(one per line)</span></label>
-              <Textarea value={form.questionText} onChange={(e) => setForm((current) => ({ ...current, questionText: e.target.value }))} className="h-28" placeholder="What is 3/4 + 1/8?\nExplain the main idea of the reading..." />
-            </div>
-            <div>
-              <label className="mb-2 block text-sm font-medium text-gray-700">Grades <span className="font-normal text-gray-400">(leave blank for all)</span></label>
-              <div className="flex flex-wrap gap-2">
-                {GRADES.map((grade) => (
-                  <button key={grade} type="button" onClick={() => toggleGrade(grade)}
-                    className={`rounded-full border px-3 py-1 text-sm font-medium transition-colors ${form.grade_levels.includes(grade) ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'border-[var(--line)] bg-white text-[var(--slate)] hover:border-[var(--emerald)]'}`}>
-                    {grade}
-                  </button>
-                ))}
+              <div>
+                <label className="mb-2 block text-sm font-medium text-gray-700">Grades <span className="font-normal text-gray-400">(leave blank for all)</span></label>
+                <div className="flex flex-wrap gap-2">
+                  {GRADES.map((grade) => (
+                    <button key={grade} type="button" onClick={() => toggleGrade(grade)}
+                      className={`rounded-full border px-3 py-1 text-sm font-medium transition-colors ${form.grade_levels.includes(grade) ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'border-[var(--line)] bg-white text-[var(--slate)] hover:border-[var(--emerald)]'}`}>
+                      {grade}
+                    </button>
+                  ))}
+                </div>
               </div>
+              {error && <div className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">{error}</div>}
             </div>
-            {error && <div className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">{error}</div>}
-            <div className="flex gap-3 pt-2">
+            <div className="flex gap-3 border-t border-[var(--line)] bg-white px-6 py-4">
               <Button type="button" variant="outline" className="flex-1" onClick={() => setShowModal(false)}>Cancel</Button>
               <Button type="submit" className="flex-1" disabled={saving}>{saving ? 'Saving...' : 'Save assessment'}</Button>
             </div>
