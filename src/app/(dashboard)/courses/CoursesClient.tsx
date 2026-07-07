@@ -90,7 +90,10 @@ export default function CoursesClient({ initialCourses, hasLinkedSchool }: { ini
         <Card className="mb-6 border-amber-200 bg-amber-50">
           <CardContent className="p-5">
             <h2 className="font-bold text-[var(--navy)]">School not linked</h2>
-            <p className="mt-1 text-sm leading-6 text-[var(--slate)]">This account needs a school link before courses can be created.</p>
+            <p className="mt-1 text-sm leading-6 text-[var(--slate)]">
+              Ask the school operator to open Staff, add this guide&apos;s exact login email, then send the invite link.
+              If the guide account already exists, adding the same email links it to the school automatically.
+            </p>
           </CardContent>
         </Card>
       )}
