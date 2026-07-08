@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { createClient } from '@/lib/supabase/server'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
-import { formatStudentTime, getStudentPortalData } from '@/lib/student-portal'
+import { formatStudentTime, getStudentHomeData } from '@/lib/student-portal'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -18,7 +18,7 @@ export default async function StudentHomePage() {
     redirect(getRoleHomePath(role))
   }
 
-  const { student, schedules, lessons, assignments, submissions, courses, quizzes, quizAttempts } = await getStudentPortalData(user?.email)
+  const { student, schedules, lessons, assignments, submissions, courses, quizzes, quizAttempts } = await getStudentHomeData(user?.email)
   const today = new Date().getDay()
   const todayClasses = schedules.filter((item) => item.day_of_week === today)
   const pendingAssignments = assignments.filter((assignment) => !submissions.some((submission) => submission.assignment_id === assignment.id))

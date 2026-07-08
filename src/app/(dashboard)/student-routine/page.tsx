@@ -3,7 +3,7 @@ import { CalendarDays, Clock, MapPin, UserRound } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { createClient } from '@/lib/supabase/server'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
-import { formatStudentTime, getStudentPortalData } from '@/lib/student-portal'
+import { formatStudentTime, getStudentRoutineData } from '@/lib/student-portal'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const SCHOOL_DAYS = [1, 2, 3, 4, 5]
@@ -17,7 +17,7 @@ export default async function StudentRoutinePage() {
     redirect(getRoleHomePath(role))
   }
 
-  const { student, schedules } = await getStudentPortalData(user?.email)
+  const { student, schedules } = await getStudentRoutineData(user?.email)
 
   return (
     <div className="p-8">

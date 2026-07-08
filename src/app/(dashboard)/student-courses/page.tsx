@@ -4,7 +4,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { createClient } from '@/lib/supabase/server'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
-import { getStudentPortalData, groupLessonsBySubject } from '@/lib/student-portal'
+import { getStudentCoursesData, groupLessonsBySubject } from '@/lib/student-portal'
 
 export default async function StudentCoursesPage() {
   const supabase = await createClient()
@@ -15,7 +15,7 @@ export default async function StudentCoursesPage() {
     redirect(getRoleHomePath(role))
   }
 
-  const { student, lessons, courses } = await getStudentPortalData(user?.email)
+  const { student, lessons, courses } = await getStudentCoursesData(user?.email)
   const groupedLessons = groupLessonsBySubject(lessons)
   const subjects = Object.keys(groupedLessons)
   const hasCourses = courses.length > 0

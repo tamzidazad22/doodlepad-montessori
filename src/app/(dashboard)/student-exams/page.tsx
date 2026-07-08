@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
-import { getStudentPortalData } from '@/lib/student-portal'
+import { getStudentExamData } from '@/lib/student-portal'
 import StudentExamsClient from './StudentExamsClient'
 
 export default async function StudentExamsPage() {
@@ -13,7 +13,7 @@ export default async function StudentExamsPage() {
     redirect(getRoleHomePath(role))
   }
 
-  const { student, lessons, grades, quizzes, quizAttempts } = await getStudentPortalData(user?.email)
+  const { student, lessons, grades, quizzes, quizAttempts } = await getStudentExamData(user?.email)
 
   return (
     <StudentExamsClient
