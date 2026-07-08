@@ -1,11 +1,12 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { BookOpen, CheckCircle2, ClipboardList, Library, Sparkles } from 'lucide-react'
+import { BookOpen, CheckCircle2, ClipboardList, Library } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getSchoolIdForTeachingUser } from '@/lib/staff'
+import GuideSchoolLinkClient from './GuideSchoolLinkClient'
 
 export default async function GuideHomePage() {
   const supabase = await createClient()
@@ -55,15 +56,7 @@ export default async function GuideHomePage() {
       </div>
 
       {!schoolId ? (
-        <Card>
-          <CardContent className="p-8 text-center">
-            <Sparkles className="mx-auto h-10 w-10 text-[var(--slate-light)]" />
-            <h2 className="mt-4 text-lg font-black text-[var(--navy)]">Guide account not connected yet</h2>
-            <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[var(--slate)]">
-              Ask the operator to invite this email as a teacher/guide. Once connected, lesson plans, courses, assignments, and quizzes will appear here.
-            </p>
-          </CardContent>
-        </Card>
+        <GuideSchoolLinkClient />
       ) : (
         <>
           <div className="mb-6 grid gap-4 lg:grid-cols-2">

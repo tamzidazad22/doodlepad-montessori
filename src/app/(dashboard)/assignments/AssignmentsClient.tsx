@@ -170,8 +170,7 @@ export default function AssignmentsClient({
           <CardContent className="p-5">
             <h2 className="font-bold text-[var(--navy)]">School not linked</h2>
             <p className="mt-1 text-sm leading-6 text-[var(--slate)]">
-              Ask the school operator to open Staff, add this guide&apos;s exact login email, then send the invite link.
-              If the guide account already exists, adding the same email links it to the school automatically.
+              Open Guide Home and enter the school operator&apos;s email to connect this guide account to a school.
             </p>
           </CardContent>
         </Card>
