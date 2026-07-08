@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { MODULE_SETTINGS, normalizeModuleVisibility, type ModuleVisibility } from '@/lib/modules'
 
 const GRADES = ['Pre-K', 'K', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th']
 
@@ -15,6 +16,7 @@ type School = {
   name: string
   philosophy: string | null
   grade_levels: string[] | null
+  module_visibility?: Record<string, unknown> | null
   created_at: string
 } | null
 
@@ -23,6 +25,7 @@ export default function SettingsClient({ initialSchool }: { initialSchool: Schoo
   const [name, setName] = useState(initialSchool?.name || '')
   const [philosophy, setPhilosophy] = useState(initialSchool?.philosophy || 'classical')
   const [gradeLevels, setGradeLevels] = useState<string[]>(initialSchool?.grade_levels || [])
+  const [moduleVisibility, setModuleVisibility] = useState<ModuleVisibility>(normalizeModuleVisibility(initialSchool?.module_visibility))
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
@@ -31,15 +34,18 @@ export default function SettingsClient({ initialSchool }: { initialSchool: Schoo
     setGradeLevels((current) => current.includes(grade) ? current.filter((item) => item !== grade) : [...current, grade])
   }
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const toggleModule = (key: keyof ModuleVisibility) => {
+    setModuleVisibility((current) => ({ ...current, [key]: !current[key] }))
+  }
+
+  const saveSettings = async () => {
     setSaving(true)
     setSaved(false)
     setError('')
     const res = await fetch('/api/settings', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, philosophy, grade_levels: gradeLevels }),
+      body: JSON.stringify({ name, philosophy, grade_levels: gradeLevels, module_visibility: moduleVisibility }),
     })
     const data = await res.json()
     if (!res.ok) {
@@ -50,6 +56,11 @@ export default function SettingsClient({ initialSchool }: { initialSchool: Schoo
     setSchool(data.school)
     setSaved(true)
     setSaving(false)
+  }
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault()
+    await saveSettings()
   }
 
   return (
@@ -122,6 +133,40 @@ export default function SettingsClient({ initialSchool }: { initialSchool: Schoo
           </CardContent>
         </Card>
       </div>
+
+      <Card className="mt-6">
+        <CardContent className="p-6">
+          <div className="mb-5">
+            <h2 className="text-lg font-bold text-[var(--navy)]">Portal visibility</h2>
+            <p className="mt-1 max-w-2xl text-sm leading-6 text-[var(--slate)]">
+              Keep Doodlepad simple by hiding modules your school does not use. Hidden modules disappear from role navigation and parent/student views.
+            </p>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            {MODULE_SETTINGS.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => toggleModule(item.key)}
+                className={`rounded-xl border p-4 text-left transition-colors ${moduleVisibility[item.key] ? 'border-[var(--emerald)] bg-[var(--emerald-tint)]' : 'border-[var(--line)] bg-white'}`}
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="font-bold text-[var(--navy)]">{item.label}</p>
+                    <p className="mt-1 text-sm leading-6 text-[var(--slate)]">{item.description}</p>
+                  </div>
+                  <span className={`mt-0.5 rounded-full px-2.5 py-1 text-xs font-bold ${moduleVisibility[item.key] ? 'bg-white text-[var(--emerald-dark)]' : 'bg-[var(--bg-soft)] text-[var(--slate)]'}`}>
+                    {moduleVisibility[item.key] ? 'On' : 'Hidden'}
+                  </span>
+                </div>
+              </button>
+            ))}
+          </div>
+          <div className="mt-5">
+            <Button onClick={saveSettings} disabled={saving}>{saving ? 'Saving...' : 'Save visibility'}</Button>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   )
 }

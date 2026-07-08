@@ -1,0 +1,56 @@
+import { redirect } from 'next/navigation'
+import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { getPrimarySchoolIdForUser, getSchoolIdsForUser } from '@/lib/school-context'
+import FormsClient from './FormsClient'
+import type { SchoolForm } from '@/lib/forms'
+
+export default async function FormsPage() {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  const role = getUserRole(user)
+
+  if (role !== 'operator' && role !== 'parent') {
+    redirect(getRoleHomePath(role))
+  }
+
+  const admin = createAdminClient()
+  let forms: SchoolForm[] = []
+
+  if (user && role === 'operator') {
+    const schoolId = await getPrimarySchoolIdForUser(user, role)
+
+    if (schoolId) {
+      const { data } = await admin
+        .from('forms')
+        .select('*, form_responses(*)')
+        .eq('school_id', schoolId)
+        .order('created_at', { ascending: false })
+
+      forms = (data || []) as SchoolForm[]
+    }
+  }
+
+  if (user?.email && role === 'parent') {
+    const schoolIds = await getSchoolIdsForUser(user, role)
+
+    if (schoolIds.length > 0) {
+      const { data } = await admin
+        .from('forms')
+        .select('*, form_responses(*)')
+        .in('school_id', schoolIds)
+        .eq('status', 'published')
+        .order('created_at', { ascending: false })
+
+      forms = ((data || []) as SchoolForm[]).map((form) => ({
+        ...form,
+        form_responses: (form.form_responses || []).filter((response) => (
+          response.parent_email.toLowerCase() === user.email?.toLowerCase()
+        )),
+      }))
+    }
+  }
+
+  return <FormsClient viewerRole={role} initialForms={forms} />
+}

@@ -5,6 +5,7 @@ import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { redirect } from 'next/navigation'
 import { assignmentMatchesGrade } from '@/lib/assignments'
 import type { Assignment, AssignmentSubmission } from '@/lib/assignments'
+import { normalizeModuleVisibility } from '@/lib/modules'
 
 type ParentStudent = {
   id: string
@@ -68,6 +69,7 @@ export default async function ParentsPage() {
   let assignments: Assignment[] = []
   let submissions: AssignmentSubmission[] = []
   let invoices: InvoiceRecord[] = []
+  let moduleVisibility = normalizeModuleVisibility(null)
 
   if (user) {
     if (role === 'operator') {
@@ -86,6 +88,13 @@ export default async function ParentsPage() {
         announcements = annRes.data || []
         students = studRes.data || []
         invoices = invoiceRes.error ? [] : (invoiceRes.data || []) as InvoiceRecord[]
+
+        const { data: schoolSettings } = await createAdminClient()
+          .from('schools')
+          .select('module_visibility')
+          .eq('id', school.id)
+          .maybeSingle()
+        moduleVisibility = normalizeModuleVisibility(schoolSettings?.module_visibility)
       }
     } else if (role === 'parent' && user.email) {
       const admin = createAdminClient()
@@ -100,6 +109,13 @@ export default async function ParentsPage() {
       const studentIds = students.map((student) => student.id).filter(Boolean)
 
       if (schoolIds.length > 0) {
+        const { data: schoolSettings } = await admin
+          .from('schools')
+          .select('module_visibility')
+          .eq('id', schoolIds[0])
+          .maybeSingle()
+        moduleVisibility = normalizeModuleVisibility(schoolSettings?.module_visibility)
+
         const [parentAnnouncementsRes, assignmentRes] = await Promise.all([
           admin
             .from('announcements')
@@ -148,6 +164,7 @@ export default async function ParentsPage() {
       initialAssignments={assignments}
       initialSubmissions={submissions}
       initialInvoices={invoices}
+      moduleVisibility={moduleVisibility}
     />
   )
 }

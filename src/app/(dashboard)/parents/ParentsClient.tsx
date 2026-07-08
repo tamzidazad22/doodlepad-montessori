@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { MessageSquare, Plus, Pin, Trash2, Users, Bell, CreditCard, TrendingUp, FileText, ClipboardList, CalendarDays } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import type { UserRole } from '@/lib/auth/roles'
+import { DEFAULT_MODULE_VISIBILITY, type ModuleVisibility } from '@/lib/modules'
 
 interface Announcement {
   id: string; title: string; body: string; audience: 'all' | 'parents' | 'students'; is_pinned: boolean; created_at: string
@@ -60,6 +61,7 @@ type AudienceType = 'all' | 'parents' | 'students'
 type FormState = { title: string; body: string; audience: AudienceType; is_pinned: boolean }
 const emptyForm: FormState = { title: '', body: '', audience: 'all', is_pinned: false }
 const NO_STUDENT = 'no-student'
+type ActiveTab = 'announcements' | 'directory' | 'progress' | 'homework' | 'bills'
 type InvoiceFormState = { student_id: string; parent_email: string; title: string; description: string; amount: string; due_date: string; status: 'sent' | 'draft' }
 const emptyInvoiceForm: InvoiceFormState = { student_id: NO_STUDENT, parent_email: '', title: '', description: '', amount: '', due_date: '', status: 'sent' }
 
@@ -72,9 +74,10 @@ interface Props {
   initialAssignments: AssignmentRecord[]
   initialSubmissions: AssignmentSubmissionRecord[]
   initialInvoices: InvoiceRecord[]
+  moduleVisibility: ModuleVisibility
 }
 
-export default function ParentsClient({ viewerRole, initialAnnouncements, initialStudents, initialAttendance, initialGrades, initialAssignments, initialSubmissions, initialInvoices }: Props) {
+export default function ParentsClient({ viewerRole, initialAnnouncements, initialStudents, initialAttendance, initialGrades, initialAssignments, initialSubmissions, initialInvoices, moduleVisibility = DEFAULT_MODULE_VISIBILITY }: Props) {
   const isOperator = viewerRole === 'operator'
   const [announcements, setAnnouncements] = useState<Announcement[]>(initialAnnouncements)
   const [students] = useState<Student[]>(initialStudents)
@@ -90,7 +93,7 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
   const [saving, setSaving] = useState(false)
   const [invoiceSaving, setInvoiceSaving] = useState(false)
   const [invoiceError, setInvoiceError] = useState('')
-  const [activeTab, setActiveTab] = useState<'announcements' | 'directory' | 'progress' | 'homework' | 'bills'>('announcements')
+  const [activeTab, setActiveTab] = useState<ActiveTab>('announcements')
 
   const fetchAnnouncements = useCallback(async () => {
     const res = await fetch('/api/announcements')
@@ -163,15 +166,16 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
 
   const parentsList = students.filter(s => s.parent_email)
   const audienceColors: Record<string, 'default' | 'secondary' | 'outline'> = { all: 'default', parents: 'secondary', students: 'outline' }
-  const visibleTabs = isOperator
-    ? (['announcements', 'directory', 'bills'] as const)
-    : (['announcements', 'progress', 'homework', 'bills'] as const)
+  const visibleTabs: ActiveTab[] = isOperator
+    ? ['announcements', 'directory', ...(moduleVisibility.billing ? ['bills' as ActiveTab] : [])]
+    : ['announcements', 'progress', ...(moduleVisibility.studentHomework ? ['homework' as ActiveTab] : []), ...(moduleVisibility.billing ? ['bills' as ActiveTab] : [])]
   const activeInvoices = invoices.filter((invoice) => invoice.status === 'sent')
   const paidInvoices = invoices.filter((invoice) => invoice.status === 'paid')
   const outstandingBalance = activeInvoices.reduce((total, invoice) => total + Number(invoice.amount || 0), 0)
   const money = (amount: number | string, currency = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(Number(amount || 0))
   const pendingAssignments = assignments.filter((assignment) => !submissions.some((submission) => submission.assignment_id === assignment.id))
   const latestGrades = [...grades].sort((a, b) => new Date(b.graded_at).getTime() - new Date(a.graded_at).getTime()).slice(0, 5)
+  const importantAnnouncements = announcements.filter((announcement) => announcement.is_pinned)
 
   if (!isOperator) {
     return (
@@ -184,7 +188,22 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
           </p>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-3">
+        {importantAnnouncements.length > 0 && (
+          <Card className="mb-6 border-amber-200 bg-amber-50">
+            <CardContent className="flex items-start gap-3 p-5">
+              <Bell className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+              <div>
+                <h2 className="font-black text-[var(--navy)]">Important from school</h2>
+                <p className="mt-1 text-sm leading-6 text-[var(--slate)]">
+                  {importantAnnouncements[0].title}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        <div className={`grid gap-4 ${moduleVisibility.billing || moduleVisibility.studentHomework ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
+          {moduleVisibility.billing && (
           <Card>
             <CardContent className="p-5">
               <div className="flex items-start justify-between gap-4">
@@ -201,6 +220,7 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
               </div>
             </CardContent>
           </Card>
+          )}
 
           <Card>
             <CardContent className="p-5">
@@ -219,6 +239,7 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
             </CardContent>
           </Card>
 
+          {moduleVisibility.studentHomework && (
           <Card>
             <CardContent className="p-5">
               <div className="flex items-start justify-between gap-4">
@@ -235,6 +256,7 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
               </div>
             </CardContent>
           </Card>
+          )}
         </div>
 
         <div className="mt-6 grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
@@ -258,6 +280,7 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
                         <div className="flex flex-wrap items-center gap-2">
                           {ann.is_pinned && <Pin className="h-3.5 w-3.5 text-[var(--emerald-dark)]" />}
                           <h3 className="font-bold text-[var(--navy)]">{ann.title}</h3>
+                          {ann.is_pinned && <Badge variant="warning">Important</Badge>}
                           <Badge variant={audienceColors[ann.audience]} className="text-xs">
                             {AUDIENCE_OPTIONS.find((option) => option.value === ann.audience)?.label}
                           </Badge>
@@ -328,6 +351,7 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
           </div>
 
           <div className="space-y-6">
+            {moduleVisibility.billing && (
             <Card>
               <CardContent className="p-0">
                 <div className="border-b border-[var(--line)] px-5 py-4">
@@ -376,7 +400,9 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
                 </div>
               </CardContent>
             </Card>
+            )}
 
+            {moduleVisibility.studentHomework && (
             <Card>
               <CardContent className="p-0">
                 <div className="border-b border-[var(--line)] px-5 py-4">
@@ -419,6 +445,7 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
                 )}
               </CardContent>
             </Card>
+            )}
           </div>
         </div>
       </div>
@@ -439,7 +466,7 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
         {isOperator && activeTab === 'announcements' && (
           <Button onClick={() => { setForm(emptyForm); setShowModal(true) }}><Plus className="h-4 w-4 mr-2" />New Announcement</Button>
         )}
-        {isOperator && activeTab === 'bills' && (
+        {isOperator && activeTab === 'bills' && moduleVisibility.billing && (
           <Button onClick={() => { setInvoiceForm(emptyInvoiceForm); setShowInvoiceModal(true) }}><Plus className="h-4 w-4 mr-2" />New invoice</Button>
         )}
       </div>
@@ -497,6 +524,7 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
                       <div className="flex items-center gap-2 flex-wrap mb-1">
                         {ann.is_pinned && <Pin className="h-3.5 w-3.5 flex-shrink-0 text-[var(--emerald-dark)]" />}
                         <h3 className="font-semibold text-gray-900">{ann.title}</h3>
+                        {ann.is_pinned && <Badge variant="warning">Important</Badge>}
                         <Badge variant={audienceColors[ann.audience]} className="text-xs">{AUDIENCE_OPTIONS.find(o => o.value === ann.audience)?.label}</Badge>
                       </div>
                       <p className="text-sm text-gray-600 leading-relaxed mb-2">{ann.body}</p>
@@ -771,7 +799,7 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
                 <div className="flex items-end pb-0.5">
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input type="checkbox" checked={form.is_pinned} onChange={e => setForm(f => ({ ...f, is_pinned: e.target.checked }))} className="h-4 w-4 rounded accent-[var(--emerald)]" />
-                    <span className="text-sm font-medium text-gray-700">Pin this announcement</span>
+                    <span className="text-sm font-medium text-gray-700">Mark as important</span>
                   </label>
                 </div>
               </div>

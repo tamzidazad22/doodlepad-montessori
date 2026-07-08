@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS schools (
   operator_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
   philosophy TEXT DEFAULT 'classical',
   grade_levels TEXT[] DEFAULT '{}',
+  module_visibility JSONB DEFAULT '{}',
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -190,6 +191,32 @@ CREATE TABLE IF NOT EXISTS staff_members (
   UNIQUE(school_id, email)
 );
 
+-- Forms table
+CREATE TABLE IF NOT EXISTS forms (
+  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  school_id UUID REFERENCES schools(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  description TEXT,
+  fields JSONB DEFAULT '[]',
+  audience TEXT DEFAULT 'parents' CHECK (audience IN ('parents', 'all')),
+  status TEXT DEFAULT 'published' CHECK (status IN ('draft', 'published', 'archived')),
+  created_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Form responses table
+CREATE TABLE IF NOT EXISTS form_responses (
+  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  form_id UUID REFERENCES forms(id) ON DELETE CASCADE,
+  school_id UUID REFERENCES schools(id) ON DELETE CASCADE,
+  student_id UUID REFERENCES students(id) ON DELETE SET NULL,
+  parent_email TEXT NOT NULL,
+  answers JSONB DEFAULT '{}',
+  submitted_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE(form_id, parent_email)
+);
+
 -- Grades table
 CREATE TABLE IF NOT EXISTS grades (
   id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
@@ -240,6 +267,8 @@ ALTER TABLE assignment_submissions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE quiz_attempts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE staff_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE grades ENABLE ROW LEVEL SECURITY;
+ALTER TABLE forms ENABLE ROW LEVEL SECURITY;
+ALTER TABLE form_responses ENABLE ROW LEVEL SECURITY;
 
 -- Schools policies
 CREATE POLICY "Operators manage own schools" ON schools
@@ -313,6 +342,18 @@ CREATE POLICY "Operators manage quiz attempts" ON quiz_attempts
 
 -- Staff policies
 CREATE POLICY "Operators manage staff" ON staff_members
+  FOR ALL USING (
+    school_id IN (SELECT id FROM schools WHERE operator_id = auth.uid())
+  );
+
+-- Forms policies
+CREATE POLICY "Operators manage forms" ON forms
+  FOR ALL USING (
+    school_id IN (SELECT id FROM schools WHERE operator_id = auth.uid())
+  );
+
+-- Form response policies
+CREATE POLICY "Operators manage form responses" ON form_responses
   FOR ALL USING (
     school_id IN (SELECT id FROM schools WHERE operator_id = auth.uid())
   );

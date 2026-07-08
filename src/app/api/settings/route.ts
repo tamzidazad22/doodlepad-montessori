@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { getUserRole } from '@/lib/auth/roles'
+import { normalizeModuleVisibility } from '@/lib/modules'
 
 function cleanSchoolPayload(body: Record<string, unknown>) {
   return {
     name: typeof body.name === 'string' ? body.name.trim() : '',
     philosophy: typeof body.philosophy === 'string' && body.philosophy.trim() ? body.philosophy.trim() : 'classical',
     grade_levels: Array.isArray(body.grade_levels) ? body.grade_levels.filter((grade) => typeof grade === 'string') : [],
+    module_visibility: normalizeModuleVisibility(body.module_visibility),
   }
 }
 
