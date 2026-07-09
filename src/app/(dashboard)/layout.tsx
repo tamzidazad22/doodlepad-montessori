@@ -2,9 +2,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { getUserRole } from '@/lib/auth/roles'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { normalizeModuleVisibility } from '@/lib/modules'
-import { getPrimarySchoolIdForUser } from '@/lib/school-context'
+import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient()
@@ -15,18 +13,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   const role = getUserRole(user)
-  const schoolId = await getPrimarySchoolIdForUser(user, role)
-  let moduleVisibility = normalizeModuleVisibility(null)
-
-  if (schoolId) {
-    const { data: school } = await createAdminClient()
-      .from('schools')
-      .select('module_visibility')
-      .eq('id', schoolId)
-      .maybeSingle()
-
-    moduleVisibility = normalizeModuleVisibility(school?.module_visibility)
-  }
+  const { moduleVisibility } = await getPrimarySchoolContextForUser(user, role)
 
   return (
     <div className="flex h-full min-h-screen bg-[var(--bg)]">

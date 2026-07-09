@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation'
 import { assignmentMatchesGrade } from '@/lib/assignments'
 import type { Assignment, AssignmentSubmission } from '@/lib/assignments'
 import { normalizeModuleVisibility } from '@/lib/modules'
+import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 
 type ParentStudent = {
   id: string
@@ -73,28 +74,23 @@ export default async function ParentsPage() {
 
   if (user) {
     if (role === 'operator') {
-      const { data: school } = await supabase.from('schools').select('id').eq('operator_id', user.id).single()
-      if (school) {
+      const { schoolId, moduleVisibility: schoolModuleVisibility } = await getPrimarySchoolContextForUser(user, role)
+      moduleVisibility = schoolModuleVisibility
+      if (schoolId) {
         const [annRes, studRes, invoiceRes] = await Promise.all([
-          supabase.from('announcements').select('*').eq('school_id', school.id).order('is_pinned', { ascending: false }).order('created_at', { ascending: false }),
-          supabase.from('students').select('*').eq('school_id', school.id).order('last_name'),
+          supabase.from('announcements').select('*').eq('school_id', schoolId).order('is_pinned', { ascending: false }).order('created_at', { ascending: false }).limit(30),
+          supabase.from('students').select('*').eq('school_id', schoolId).order('last_name').limit(100),
           createAdminClient()
             .from('invoices')
             .select('*, students(first_name,last_name,grade_level)')
-            .eq('school_id', school.id)
+            .eq('school_id', schoolId)
             .order('due_date', { ascending: true, nullsFirst: false })
-            .order('created_at', { ascending: false }),
+            .order('created_at', { ascending: false })
+            .limit(100),
         ])
         announcements = annRes.data || []
         students = studRes.data || []
         invoices = invoiceRes.error ? [] : (invoiceRes.data || []) as InvoiceRecord[]
-
-        const { data: schoolSettings } = await createAdminClient()
-          .from('schools')
-          .select('module_visibility')
-          .eq('id', school.id)
-          .maybeSingle()
-        moduleVisibility = normalizeModuleVisibility(schoolSettings?.module_visibility)
       }
     } else if (role === 'parent' && user.email) {
       const admin = createAdminClient()
@@ -123,14 +119,16 @@ export default async function ParentsPage() {
             .in('school_id', schoolIds)
             .in('audience', ['all', 'parents'])
             .order('is_pinned', { ascending: false })
-            .order('created_at', { ascending: false }),
+            .order('created_at', { ascending: false })
+            .limit(30),
           admin
             .from('assignments')
             .select('*')
             .in('school_id', schoolIds)
             .eq('status', 'published')
             .order('due_date', { ascending: true, nullsFirst: false })
-            .order('created_at', { ascending: false }),
+            .order('created_at', { ascending: false })
+            .limit(50),
         ])
 
         announcements = parentAnnouncementsRes.data || []
@@ -141,10 +139,10 @@ export default async function ParentsPage() {
 
       if (studentIds.length > 0) {
         const [attendanceRes, gradesRes, submissionRes, invoiceRes] = await Promise.all([
-          admin.from('attendance').select('*').in('student_id', studentIds).order('date', { ascending: false }),
-          admin.from('grades').select('*').in('student_id', studentIds).order('graded_at', { ascending: false }),
-          admin.from('assignment_submissions').select('*').in('student_id', studentIds).order('submitted_at', { ascending: false }),
-          admin.from('invoices').select('*, students(first_name,last_name,grade_level)').in('student_id', studentIds).neq('status', 'draft').order('due_date', { ascending: true, nullsFirst: false }),
+          admin.from('attendance').select('*').in('student_id', studentIds).order('date', { ascending: false }).limit(60),
+          admin.from('grades').select('*').in('student_id', studentIds).order('graded_at', { ascending: false }).limit(50),
+          admin.from('assignment_submissions').select('*').in('student_id', studentIds).order('submitted_at', { ascending: false }).limit(50),
+          admin.from('invoices').select('*, students(first_name,last_name,grade_level)').in('student_id', studentIds).neq('status', 'draft').order('due_date', { ascending: true, nullsFirst: false }).limit(50),
         ])
         attendance = (attendanceRes.data || []) as AttendanceRecord[]
         grades = (gradesRes.data || []) as GradeRecord[]

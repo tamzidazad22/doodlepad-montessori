@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import Link from 'next/link'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { redirect } from 'next/navigation'
+import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 
 export default async function DashboardPage() {
   const supabase = await createClient()
@@ -14,13 +15,11 @@ export default async function DashboardPage() {
     redirect(getRoleHomePath(role))
   }
 
-  const { data: school } = await supabase
-    .from('schools')
-    .select('*')
-    .eq('operator_id', user!.id)
-    .single()
+  const { schoolId } = await getPrimarySchoolContextForUser(user, role)
 
-  const schoolId = school?.id
+  const { data: school } = schoolId
+    ? await supabase.from('schools').select('id, name').eq('id', schoolId).single()
+    : { data: null }
 
   const [
     { count: studentCount },
@@ -34,13 +33,13 @@ export default async function DashboardPage() {
     { data: todayAttendance },
     { data: recentAnnouncements },
   ] = await Promise.all([
-    supabase.from('students').select('*', { count: 'exact', head: true }).eq('school_id', schoolId).eq('status', 'active'),
-    supabase.from('schedules').select('*', { count: 'exact', head: true }).eq('school_id', schoolId),
-    supabase.from('announcements').select('*', { count: 'exact', head: true }).eq('school_id', schoolId),
-    supabase.from('invoices').select('*', { count: 'exact', head: true }).eq('school_id', schoolId).eq('status', 'sent'),
-    supabase.from('assignment_submissions').select('*', { count: 'exact', head: true }).eq('school_id', schoolId).eq('status', 'submitted'),
-    supabase.from('quiz_attempts').select('*', { count: 'exact', head: true }).eq('school_id', schoolId).eq('status', 'submitted'),
-    supabase.from('staff_members').select('*', { count: 'exact', head: true }).eq('school_id', schoolId).neq('status', 'inactive'),
+    supabase.from('students').select('id', { count: 'estimated', head: true }).eq('school_id', schoolId).eq('status', 'active'),
+    supabase.from('schedules').select('id', { count: 'estimated', head: true }).eq('school_id', schoolId),
+    supabase.from('announcements').select('id', { count: 'estimated', head: true }).eq('school_id', schoolId),
+    supabase.from('invoices').select('id', { count: 'estimated', head: true }).eq('school_id', schoolId).eq('status', 'sent'),
+    supabase.from('assignment_submissions').select('id', { count: 'estimated', head: true }).eq('school_id', schoolId).eq('status', 'submitted'),
+    supabase.from('quiz_attempts').select('id', { count: 'estimated', head: true }).eq('school_id', schoolId).eq('status', 'submitted'),
+    supabase.from('staff_members').select('id', { count: 'estimated', head: true }).eq('school_id', schoolId).neq('status', 'inactive'),
     supabase.from('students').select('first_name, last_name, grade_level, enrollment_date').eq('school_id', schoolId).eq('status', 'active').order('created_at', { ascending: false }).limit(5),
     supabase.from('attendance').select('status').eq('school_id', schoolId).eq('date', new Date().toISOString().split('T')[0]),
     supabase.from('announcements').select('title, audience, created_at, is_pinned').eq('school_id', schoolId).order('created_at', { ascending: false }).limit(4),
