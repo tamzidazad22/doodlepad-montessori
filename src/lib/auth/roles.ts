@@ -22,7 +22,7 @@ export function getRoleHomePath(role: UserRole) {
     case 'student':
       return '/student-home'
     case 'teacher_guide':
-      return '/guide-home'
+      return '/teaching'
     default:
       return '/dashboard'
   }
@@ -34,8 +34,8 @@ export function canAccessPath(role: UserRole, pathname: string) {
   const allowedPrefixes: Record<UserRole, string[]> = {
     operator: ['/dashboard', '/staff', '/courses', '/quizzes', '/settings'],
     parent: ['/parents', '/forms'],
-    student: ['/student-home', '/student-routine', '/student-study', '/student-homework', '/student-exams', '/student-courses'],
-    teacher_guide: ['/guide-home', '/lesson-planning', '/assignments', '/courses', '/quizzes'],
+    student: ['/student-home', '/student-routine', '/student-learning', '/student-study', '/student-homework', '/student-exams', '/student-courses'],
+    teacher_guide: ['/teaching', '/guide-home', '/lesson-planning', '/assignments', '/courses', '/quizzes'],
   }
 
   return allowedPrefixes[role].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))

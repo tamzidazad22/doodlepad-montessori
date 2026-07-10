@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard, BookOpen, Users, Calendar,
-  MessageSquare, LogOut, GraduationCap, ClipboardList, CheckCircle2, Library, UsersRound, Settings, FileText
+  MessageSquare, LogOut, GraduationCap, UsersRound, Settings, FileText
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
@@ -20,14 +20,16 @@ const navItems: Array<{
   icon: ComponentType<{ className?: string }>
   roles: UserRole[]
   module?: ModuleKey
+  activePrefixes?: string[]
 }> = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['operator'] },
-  { href: '/guide-home', label: 'Guide Home', icon: BookOpen, roles: ['teacher_guide'] },
-  { href: '/lesson-planning', label: 'Lesson Planning', icon: BookOpen, roles: ['operator'] },
-  { href: '/lesson-planning', label: 'Lesson Planning', icon: BookOpen, roles: ['teacher_guide'] },
-  { href: '/courses', label: 'Courses', icon: Library, roles: ['operator', 'teacher_guide'], module: 'courses' },
-  { href: '/assignments', label: 'Assignments', icon: ClipboardList, roles: ['operator', 'teacher_guide'], module: 'assignments' },
-  { href: '/quizzes', label: 'Exams & Quizzes', icon: CheckCircle2, roles: ['operator', 'teacher_guide'], module: 'quizzes' },
+  {
+    href: '/teaching',
+    label: 'Teaching',
+    icon: BookOpen,
+    roles: ['operator', 'teacher_guide'],
+    activePrefixes: ['/teaching', '/guide-home', '/lesson-planning', '/courses', '/assignments', '/quizzes'],
+  },
   { href: '/students', label: 'Student Management', icon: Users, roles: ['operator'] },
   { href: '/staff', label: 'Staff', icon: UsersRound, roles: ['operator'] },
   { href: '/scheduling', label: 'Scheduling', icon: Calendar, roles: ['operator'], module: 'scheduling' },
@@ -37,10 +39,13 @@ const navItems: Array<{
   { href: '/parents', label: 'Family Portal', icon: MessageSquare, roles: ['parent'] },
   { href: '/student-home', label: 'Student Home', icon: GraduationCap, roles: ['student'] },
   { href: '/student-routine', label: 'Class Routine', icon: Calendar, roles: ['student'], module: 'scheduling' },
-  { href: '/student-study', label: 'Study', icon: BookOpen, roles: ['student'], module: 'studentStudy' },
-  { href: '/student-homework', label: 'Homework', icon: ClipboardList, roles: ['student'], module: 'studentHomework' },
-  { href: '/student-exams', label: 'Exams', icon: CheckCircle2, roles: ['student'], module: 'studentExams' },
-  { href: '/student-courses', label: 'Courses', icon: Library, roles: ['student'], module: 'studentCourses' },
+  {
+    href: '/student-learning',
+    label: 'Learning',
+    icon: BookOpen,
+    roles: ['student'],
+    activePrefixes: ['/student-learning', '/student-study', '/student-homework', '/student-exams', '/student-courses'],
+  },
 ]
 
 export function Sidebar({ role, moduleVisibility = DEFAULT_MODULE_VISIBILITY }: { role: UserRole; moduleVisibility?: ModuleVisibility }) {
@@ -71,7 +76,8 @@ export function Sidebar({ role, moduleVisibility = DEFAULT_MODULE_VISIBILITY }: 
       <nav className="flex-1 px-3 py-4 space-y-1">
         {visibleNavItems.map((item) => {
           const Icon = item.icon
-          const isActive = pathname === item.href || pathname.startsWith(item.href + '/')
+          const activePrefixes = item.activePrefixes || [item.href]
+          const isActive = activePrefixes.some((prefix) => pathname === prefix || pathname.startsWith(prefix + '/'))
           return (
             <Link
               key={item.href}
