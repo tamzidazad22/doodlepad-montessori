@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
@@ -9,12 +9,50 @@ import { Input } from '@/components/ui/input'
 import Image from 'next/image'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 
+const DEMO_PASSWORD = process.env.NEXT_PUBLIC_DEMO_PASSWORD || 'DoodleDemo2026!'
+
+const DEMO_ACCOUNTS = [
+  { label: 'Operator', email: 'operator@doodlepad.demo', accent: 'var(--role-operator)' },
+  { label: 'Guide', email: 'guide@doodlepad.demo', accent: 'var(--role-guide)' },
+  { label: 'Parent', email: 'parent@doodlepad.demo', accent: 'var(--role-parent)' },
+  { label: 'Student', email: 'student@doodlepad.demo', accent: 'var(--role-student)' },
+]
+
 export default function LoginPage() {
   const router = useRouter()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [showDemo, setShowDemo] = useState(false)
+  const [demoPending, setDemoPending] = useState('')
+
+  // Demo shortcuts stay hidden on the public login page unless explicitly opted in.
+  useEffect(() => {
+    const enabledByEnv = process.env.NEXT_PUBLIC_DEMO_LOGIN === 'true'
+    const enabledByUrl = new URLSearchParams(window.location.search).get('demo') === '1'
+    setShowDemo(enabledByEnv || enabledByUrl)
+  }, [])
+
+  const signInAs = async (demoEmail: string) => {
+    setDemoPending(demoEmail)
+    setError('')
+
+    const supabase = createClient()
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: demoEmail,
+      password: DEMO_PASSWORD,
+    })
+
+    if (error) {
+      setError(error.message)
+      setDemoPending('')
+      return
+    }
+
+    router.push(getRoleHomePath(getUserRole(data.user)))
+    router.refresh()
+  }
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -86,6 +124,30 @@ export default function LoginPage() {
               {loading ? 'Signing in...' : 'Sign In'}
             </Button>
           </form>
+
+          {showDemo && (
+            <div className="mt-6 pt-6 border-t border-[var(--line)]">
+              <p className="text-xs font-medium text-gray-500 mb-3">Sign in to the demo school as</p>
+              <div className="grid grid-cols-2 gap-2">
+                {DEMO_ACCOUNTS.map((account) => (
+                  <button
+                    key={account.email}
+                    type="button"
+                    onClick={() => signInAs(account.email)}
+                    disabled={Boolean(demoPending) || loading}
+                    className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-[var(--bg-soft)] disabled:opacity-50"
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: account.accent }}
+                      aria-hidden
+                    />
+                    {demoPending === account.email ? 'Signing in...' : account.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <p className="mt-6 text-center text-sm text-gray-500">
             Don&apos;t have an account?{' '}
