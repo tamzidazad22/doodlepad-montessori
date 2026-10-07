@@ -25,6 +25,8 @@ export type StudentSchedule = {
   location: string | null
   instructor: string | null
   color: string | null
+  course_id?: string | null
+  grade_level?: string | null
 }
 
 export type StudentLesson = {
@@ -200,7 +202,7 @@ export async function getStudentRoutineData(email?: string | null) {
 
   const { data } = await createAdminClient()
     .from('schedules')
-    .select('id, title, subject, day_of_week, start_time, end_time, location, instructor, color')
+    .select('id, title, subject, day_of_week, start_time, end_time, location, instructor, color, course_id, grade_level')
     .eq('school_id', student.school_id)
     .order('day_of_week')
     .order('start_time')
@@ -227,7 +229,7 @@ export async function getStudentHomeData(email?: string | null) {
   const [scheduleRes, lessonRes, assignmentRes, submissionRes, courseRes, quizRes, quizAttemptRes] = await Promise.all([
     admin
       .from('schedules')
-      .select('id, title, subject, day_of_week, start_time, end_time, location, instructor, color')
+      .select('id, title, subject, day_of_week, start_time, end_time, location, instructor, color, course_id, grade_level')
       .eq('school_id', student.school_id)
       .order('day_of_week')
       .order('start_time'),

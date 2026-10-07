@@ -1,12 +1,12 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Calendar, Plus, Trash2, Clock } from 'lucide-react'
+import { Calendar, Plus, Trash2, Clock, BookOpen } from 'lucide-react'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const COLORS = [
@@ -19,12 +19,39 @@ const COLORS = [
 ]
 const SUBJECTS = ['Math', 'Language Arts', 'Science', 'History', 'Islamic Studies', 'Arabic', 'Quran', 'Art', 'PE', 'Free Play', 'Other']
 
-interface Schedule {
-  id: string; title: string; subject: string; day_of_week: number
-  start_time: string; end_time: string; location: string; instructor: string; color: string
+interface CourseOption {
+  id: string
+  title: string
+  subject: string
+  instructor?: string | null
 }
 
-const emptyForm = { title: '', subject: '', day_of_week: 1, start_time: '09:00', end_time: '10:00', location: '', instructor: '', color: '#10B981' }
+interface Schedule {
+  id: string
+  title: string
+  subject: string
+  day_of_week: number
+  start_time: string
+  end_time: string
+  location: string
+  instructor: string
+  color: string
+  course_id?: string | null
+  grade_level?: string | null
+  courses?: { id: string; title: string; subject: string } | null
+}
+
+const emptyForm = {
+  title: '',
+  subject: '',
+  day_of_week: 1,
+  start_time: '09:00',
+  end_time: '10:00',
+  location: '',
+  instructor: '',
+  color: '#10B981',
+  course_id: '',
+}
 
 function formatTime(t: string) {
   if (!t) return ''
@@ -42,6 +69,7 @@ interface Props { initialSchedules: Schedule[] }
 
 export default function SchedulingClient({ initialSchedules }: Props) {
   const [schedules, setSchedules] = useState<Schedule[]>(initialSchedules)
+  const [courses, setCourses] = useState<CourseOption[]>([])
   const [showModal, setShowModal] = useState(false)
   const [form, setForm] = useState(emptyForm)
   const [saving, setSaving] = useState(false)
@@ -53,10 +81,51 @@ export default function SchedulingClient({ initialSchedules }: Props) {
     setSchedules(data.schedules || [])
   }, [])
 
+  const fetchCourses = useCallback(async () => {
+    try {
+      const res = await fetch('/api/courses')
+      const data = await res.json()
+      if (data.courses) {
+        setCourses(data.courses)
+      }
+    } catch {
+      // safe fallback
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchCourses()
+  }, [fetchCourses])
+
+  const handleCourseSelect = (courseId: string) => {
+    if (courseId === 'none') {
+      setForm((f) => ({ ...f, course_id: '' }))
+      return
+    }
+    const found = courses.find((c) => c.id === courseId)
+    if (found) {
+      setForm((f) => ({
+        ...f,
+        course_id: found.id,
+        title: f.title || found.title,
+        subject: found.subject || f.subject,
+        instructor: found.instructor || f.instructor,
+      }))
+    }
+  }
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
     setSaving(true)
-    await fetch('/api/schedules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) })
+    const payload = {
+      ...form,
+      course_id: form.course_id ? form.course_id : null,
+    }
+    await fetch('/api/schedules', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
     await fetchSchedules()
     setShowModal(false)
     setForm(emptyForm)
@@ -85,7 +154,7 @@ export default function SchedulingClient({ initialSchedules }: Props) {
       <div className="mb-8 flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Scheduling</h1>
-          <p className="text-gray-500 mt-1">Weekly class schedule and calendar management.</p>
+          <p className="text-gray-500 mt-1">Weekly class schedule and course routine management.</p>
         </div>
         <Button onClick={() => openAdd()}><Plus className="h-4 w-4 mr-2" />Add Class</Button>
       </div>
@@ -100,8 +169,12 @@ export default function SchedulingClient({ initialSchedules }: Props) {
         ))}
       </div>
 
-      <div className="flex gap-2 mb-6 flex-wrap">
-        <button onClick={() => setSelectedDay(null)} className={`rounded-[10px] px-4 py-2 text-sm font-medium transition-colors ${selectedDay === null ? 'bg-[var(--navy)] text-white' : 'border border-[var(--line)] bg-white text-[var(--slate)] hover:border-[var(--slate-light)]'}`}>All week</button>
+      {/* Day filter tabs */}
+      <div className="flex gap-2 mb-6">
+        <button onClick={() => setSelectedDay(null)}
+          className={`rounded-[10px] px-4 py-2 text-sm font-medium transition-colors ${selectedDay === null ? 'bg-[var(--navy)] text-white' : 'border border-[var(--line)] bg-white text-[var(--slate)] hover:border-[var(--slate-light)]'}`}>
+          Full Week
+        </button>
         {schoolDays.map(day => (
           <button key={day} onClick={() => setSelectedDay(selectedDay === day ? null : day)}
             className={`rounded-[10px] px-4 py-2 text-sm font-medium transition-colors ${selectedDay === day ? 'bg-[var(--navy)] text-white' : 'border border-[var(--line)] bg-white text-[var(--slate)] hover:border-[var(--slate-light)]'}`}>
@@ -114,7 +187,7 @@ export default function SchedulingClient({ initialSchedules }: Props) {
         {displayDays.map(day => {
           const daySchedules = getSchedulesForDay(day)
           return (
-            <div key={day} className="bg-white rounded-xl border border-gray-100 overflow-hidden">
+            <div key={day} className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-xs">
               <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
                 <h3 className="font-semibold text-gray-900 text-sm">{DAYS[day]}</h3>
                 <button onClick={() => openAdd(day)} className="text-[var(--slate-light)] transition-colors hover:text-[var(--emerald-dark)]"><Plus className="h-4 w-4" /></button>
@@ -126,12 +199,20 @@ export default function SchedulingClient({ initialSchedules }: Props) {
                   daySchedules.map(s => (
                     <div key={s.id} className="rounded-lg p-2.5 relative group" style={{ backgroundColor: s.color + '15', borderLeft: `3px solid ${s.color}` }}>
                       <p className="text-sm font-semibold text-gray-900 pr-5 truncate">{s.title}</p>
-                      {s.subject && <p className="text-xs text-gray-500 truncate">{s.subject}</p>}
-                      <div className="flex items-center gap-1 mt-1">
+                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                        {s.subject && <span className="text-xs text-gray-500 truncate">{s.subject}</span>}
+                        {(s.course_id || s.courses) && (
+                          <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.2 text-[10px] font-semibold bg-purple-100 text-purple-700">
+                            <BookOpen className="h-2.5 w-2.5" />
+                            {s.courses?.title || 'Course'}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1 mt-1.5">
                         <Clock className="h-3 w-3 text-gray-400" />
                         <span className="text-xs text-gray-400">{formatTime(s.start_time)} – {formatTime(s.end_time)}</span>
                       </div>
-                      {s.location && <p className="text-xs text-gray-400">📍 {s.location}</p>}
+                      {s.location && <p className="text-xs text-gray-400 mt-0.5">📍 {s.location}</p>}
                       <button onClick={() => handleDelete(s.id)} className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity text-gray-400 hover:text-red-500"><Trash2 className="h-3.5 w-3.5" /></button>
                     </div>
                   ))
@@ -155,7 +236,26 @@ export default function SchedulingClient({ initialSchedules }: Props) {
         <DialogContent>
           <DialogHeader><DialogTitle>Add Class</DialogTitle></DialogHeader>
           <form onSubmit={handleSave} className="space-y-4">
-            <div><label className="block text-sm font-medium text-gray-700 mb-1">Class Title *</label><Input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="e.g. Morning Math, Quran Circle..." required /></div>
+            {courses.length > 0 && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Link to Course (Optional)</label>
+                <Select value={form.course_id || 'none'} onValueChange={handleCourseSelect}>
+                  <SelectTrigger><SelectValue placeholder="Select a course..." /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No course linked</SelectItem>
+                    {courses.map(c => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.title} ({c.subject})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Class Title *</label>
+              <Input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="e.g. Morning Math, Quran Circle..." required />
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Subject</label>

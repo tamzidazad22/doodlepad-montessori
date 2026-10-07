@@ -2,7 +2,9 @@
   "name": "doodlepad",
   "version": "0.1.0",
   "private": true,
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -28,6 +30,7 @@
     "next": "16.2.6",
     "react": "19.2.4",
     "react-dom": "19.2.4",
+    "stripe": "^23.0.0",
     "tailwind-merge": "^3.6.0"
   },
   "devDependencies": {

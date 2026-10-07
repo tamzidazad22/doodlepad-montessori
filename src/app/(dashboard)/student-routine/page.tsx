@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
-import { CalendarDays, Clock, MapPin, UserRound } from 'lucide-react'
+import Link from 'next/link'
+import { CalendarDays, Clock, MapPin, UserRound, BookOpen } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { createClient } from '@/lib/supabase/server'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
@@ -59,9 +60,20 @@ export default async function StudentRoutinePage() {
                   ) : (
                     <div className="space-y-3">
                       {daySchedules.map((block) => (
-                        <div key={block.id} className="rounded-[10px] border border-[var(--line)] bg-white p-3" style={{ borderLeft: `4px solid ${block.color || 'var(--role-student)'}` }}>
-                          <p className="text-sm font-bold text-[var(--navy)]">{block.title}</p>
-                          {block.subject && <p className="mt-0.5 text-xs font-medium text-[var(--slate)]">{block.subject}</p>}
+                        <div key={block.id} className="rounded-[10px] border border-[var(--line)] bg-white p-3.5 transition-all hover:shadow-xs" style={{ borderLeft: `4px solid ${block.color || 'var(--role-student)'}` }}>
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="text-sm font-bold text-[var(--navy)]">{block.title}</p>
+                              {block.subject && <span className="mt-1 inline-block rounded-md bg-[var(--bg-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--slate)]">{block.subject}</span>}
+                            </div>
+                            <Link
+                              href="/student-courses"
+                              className="inline-flex items-center gap-1 rounded-md bg-purple-50 px-2 py-1 text-xs font-semibold text-purple-700 hover:bg-purple-100"
+                            >
+                              <BookOpen className="h-3 w-3" />
+                              Course
+                            </Link>
+                          </div>
                           <div className="mt-3 space-y-1.5 text-xs font-medium text-[var(--slate-light)]">
                             <p className="flex items-center gap-2"><Clock className="h-3.5 w-3.5" />{formatStudentTime(block.start_time)} - {formatStudentTime(block.end_time)}</p>
                             {block.location && <p className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5" />{block.location}</p>}

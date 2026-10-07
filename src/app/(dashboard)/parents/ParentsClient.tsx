@@ -48,6 +48,8 @@ interface InvoiceRecord {
   due_date: string | null
   status: 'draft' | 'sent' | 'paid' | 'void'
   paid_at: string | null
+  receipt_url?: string | null
+  payment_method?: string | null
   created_at: string
   students?: { first_name: string; last_name: string; grade_level: string | null } | null
 }
@@ -161,6 +163,46 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
     const data = await res.json()
     if (res.ok) {
       setInvoices((current) => current.map((invoice) => invoice.id === id ? data.invoice : invoice))
+    }
+  }
+
+  const [payingInvoiceId, setPayingInvoiceId] = useState<string | null>(null)
+  const [paymentBanner, setPaymentBanner] = useState<string | null>(null)
+
+  const handlePayInvoice = async (invoiceId: string) => {
+    setPayingInvoiceId(invoiceId)
+    setPaymentBanner(null)
+    try {
+      const res = await fetch(`/api/invoices/${invoiceId}/checkout`, {
+        method: 'POST',
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        alert(data.error || 'Failed to start payment checkout.')
+        setPayingInvoiceId(null)
+        return
+      }
+
+      if (data.simulated) {
+        const simRes = await fetch(`/api/invoices/${invoiceId}/simulate-payment`, {
+          method: 'POST',
+        })
+        const simData = await simRes.json()
+        if (simRes.ok && simData.invoice) {
+          setInvoices((current) =>
+            current.map((inv) => (inv.id === invoiceId ? simData.invoice : inv))
+          )
+          setPaymentBanner('Payment completed successfully! Invoice marked as paid.')
+        } else {
+          alert('Could not complete payment simulation.')
+        }
+      } else if (data.url) {
+        window.location.href = data.url
+      }
+    } catch (err: any) {
+      alert(err.message || 'Payment error')
+    } finally {
+      setPayingInvoiceId(null)
     }
   }
 
@@ -708,6 +750,13 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
             </CardContent>
           </Card>
 
+          {paymentBanner && (
+            <div className="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-800">
+              <span>{paymentBanner}</span>
+              <button onClick={() => setPaymentBanner(null)} className="ml-2 font-bold text-emerald-700 hover:text-emerald-900">✕</button>
+            </div>
+          )}
+
           {activeInvoices.length === 0 ? (
             <div className="text-center py-16 bg-white rounded-xl border border-dashed border-gray-200">
               <CreditCard className="h-10 w-10 text-gray-300 mx-auto mb-3" />
@@ -736,10 +785,22 @@ export default function ParentsClient({ viewerRole, initialAnnouncements, initia
                       </div>
                       <p className="text-xl font-black text-[var(--navy)]">{money(invoice.amount, invoice.currency || 'USD')}</p>
                     </div>
-                    {isOperator && (
+                    {isOperator ? (
                       <div className="mt-4 flex flex-wrap gap-2">
                         <Button size="sm" onClick={() => updateInvoiceStatus(invoice.id, 'paid')}>Mark paid</Button>
                         <Button size="sm" variant="outline" onClick={() => updateInvoiceStatus(invoice.id, 'void')}>Void</Button>
+                      </div>
+                    ) : (
+                      <div className="mt-4 flex flex-wrap items-center gap-2">
+                        <Button
+                          size="sm"
+                          className="bg-[var(--emerald-dark)] hover:bg-[#059669] text-white"
+                          onClick={() => handlePayInvoice(invoice.id)}
+                          disabled={payingInvoiceId === invoice.id}
+                        >
+                          <CreditCard className="h-4 w-4 mr-1.5" />
+                          {payingInvoiceId === invoice.id ? 'Processing...' : 'Pay Invoice'}
+                        </Button>
                       </div>
                     )}
                   </CardContent>
