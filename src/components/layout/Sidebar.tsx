@@ -23,6 +23,7 @@ const navItems: Array<{
   activePrefixes?: string[]
 }> = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['operator'] },
+  { href: '/curriculum', label: 'Curriculum', icon: BookOpen, roles: ['operator'] },
   {
     href: '/teaching',
     label: 'Teaching',
