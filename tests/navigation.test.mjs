@@ -1,0 +1,83 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
+import { loadTypescript } from './helpers/load-typescript.mjs'
+const n = loadTypescript(fileURLToPath(new URL('../src/lib/navigation.ts', import.meta.url)))
+const visibility = {
+  scheduling: true,
+  courses: true,
+  assignments: true,
+  quizzes: true,
+  billing: true,
+  forms: true,
+  studentStudy: true,
+  studentHomework: true,
+  studentExams: true,
+  studentCourses: true,
+}
+test('operator has four main sections, with settings separate', () =>
+  assert.deepEqual(
+    n.primaryNavigation('operator').map((l) => l.label),
+    ['Home', 'Teaching', 'People', 'Families'],
+  ))
+test('every existing operator tool maps to one consolidated section', () => {
+  for (const p of [
+    '/classes',
+    '/curriculum',
+    '/teaching',
+    '/lesson-planning',
+    '/courses',
+    '/assignments',
+    '/quizzes',
+    '/scheduling',
+  ])
+    assert.equal(n.navigationSection('operator', p), 'teaching')
+  for (const p of ['/students', '/staff'])
+    assert.equal(n.navigationSection('operator', p), 'people')
+  for (const p of ['/parents', '/forms'])
+    assert.equal(n.navigationSection('operator', p), 'families')
+})
+test('family directory and billing links preserve distinct location and active tab', () => {
+  assert.equal(n.navigationSection('operator', '/parents', 'directory'), 'people')
+  assert.equal(n.workspaceLinkActive('/parents?tab=bills', '/parents', 'bills'), true)
+  assert.equal(n.workspaceLinkActive('/parents', '/parents', 'bills'), false)
+  assert.equal(n.workspaceLinkActive('/parents?tab=directory', '/parents', 'bills'), false)
+})
+test('teacher navigation excludes school administration', () =>
+  assert.deepEqual(
+    n.primaryNavigation('teacher_guide').map((l) => l.label),
+    ['Today', 'My classes', 'Planning', 'Progress'],
+  ))
+test('student tasks and assessments belong under My work', () => {
+  assert.deepEqual(
+    n.primaryNavigation('student').map((l) => l.label),
+    ['Today', 'My learning', 'My work'],
+  )
+  assert.equal(n.navigationSection('student', '/student-homework'), 'work')
+  assert.equal(n.navigationSection('student', '/student-exams'), 'work')
+  assert.equal(n.navigationSection('student', '/student-routine'), 'today')
+})
+test('disabled modules disappear from local tabs and planning tools', () => {
+  const v = { ...visibility, scheduling: false, forms: false, billing: false, quizzes: false }
+  assert.equal(
+    n
+      .workspaceNavigation('operator', '/classes', '', v)
+      .links.some((l) => l.href === '/scheduling'),
+    false,
+  )
+  assert.equal(
+    n
+      .workspaceNavigation('operator', '/teaching', '', v)
+      .secondary.some((l) => l.href === '/quizzes'),
+    false,
+  )
+  assert.deepEqual(
+    n.workspaceNavigation('operator', '/parents', '', v).links.map((l) => l.label),
+    ['Announcements'],
+  )
+})
+test('no future progress placeholder is exposed to operator', () =>
+  assert.equal(
+    n.primaryNavigation('operator').some((l) => l.section === 'progress'),
+    false,
+  ))

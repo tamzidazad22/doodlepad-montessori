@@ -81,21 +81,18 @@ export default function SchedulingClient({ initialSchedules }: Props) {
     setSchedules(data.schedules || [])
   }, [])
 
-  const fetchCourses = useCallback(async () => {
-    try {
-      const res = await fetch('/api/courses')
-      const data = await res.json()
-      if (data.courses) {
-        setCourses(data.courses)
-      }
-    } catch {
-      // safe fallback
-    }
-  }, [])
-
   useEffect(() => {
-    fetchCourses()
-  }, [fetchCourses])
+    const controller = new AbortController()
+    fetch('/api/courses', { signal: controller.signal })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.courses) setCourses(data.courses)
+      })
+      .catch(() => {
+        // Course suggestions are optional; the schedule form still works without them.
+      })
+    return () => controller.abort()
+  }, [])
 
   const handleCourseSelect = (courseId: string) => {
     if (courseId === 'none') {

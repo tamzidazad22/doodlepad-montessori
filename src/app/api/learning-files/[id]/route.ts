@@ -1,0 +1,59 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { workflowAccess } from '@/lib/workflow-access'
+import type { LearningSession, LearningWork } from '@/lib/learning-workflow'
+export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const a = await workflowAccess()
+    if ('error' in a) return NextResponse.json({ error: a.error }, { status: a.status })
+    if (a.role === 'parent')
+      return NextResponse.json({ error: 'This file is not shared with families.' }, { status: 403 })
+    const { id } = await params
+    const { data: file } = await a.db
+      .from('learning_files')
+      .select('*')
+      .eq('id', id)
+      .in('school_id', a.schoolIds)
+      .maybeSingle()
+    if (!file) return NextResponse.json({ error: 'File not found.' }, { status: 404 })
+    let allowed =
+      a.role === 'operator' ||
+      file.uploaded_by === a.user.id ||
+      (a.role === 'teacher_guide' && !file.session_id)
+    if (!allowed) {
+      let query = a.db.from('learning_sessions').select('*').in('school_id', a.schoolIds)
+      if (a.role === 'student') query = query.contains('student_ids', [a.student!.id])
+      else
+        query = query.in(
+          'class_id',
+          a.classes.map((c) => c.id),
+        )
+      const { data: sessions, error } = await query
+      if (error) throw error
+      allowed = ((sessions as LearningSession[]) || []).some((s) =>
+        s.activity_snapshot.resources.some((r) => r.file_id === id),
+      )
+      if (!allowed && a.role === 'teacher_guide') {
+        const { data: work, error: workError } = await a.db
+          .from('learning_work')
+          .select('resources')
+          .in('school_id', a.schoolIds)
+          .in(
+            'session_id',
+            (sessions || []).map((s) => s.id),
+          )
+        if (workError) throw workError
+        allowed = ((work as LearningWork[]) || []).some((w) =>
+          w.resources.some((r) => r.file_id === id),
+        )
+      }
+    }
+    if (!allowed) return NextResponse.json({ error: 'File access denied.' }, { status: 403 })
+    const { data, error } = await a.db.storage
+      .from('learning-resources')
+      .createSignedUrl(file.path, 60, { download: file.name })
+    if (error || !data?.signedUrl) throw new Error('File could not be opened.')
+    return NextResponse.redirect(data.signedUrl)
+  } catch {
+    return NextResponse.json({ error: 'File could not be opened. Try again.' }, { status: 503 })
+  }
+}

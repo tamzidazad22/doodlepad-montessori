@@ -11,7 +11,9 @@ function cleanFields(value: unknown) {
 
 export async function GET() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const role = getUserRole(user)
@@ -49,9 +51,10 @@ export async function GET() {
 
   const forms = (data || []).map((form) => ({
     ...form,
-    form_responses: (form.form_responses || []).filter((response: { parent_email?: string }) => (
-      response.parent_email?.toLowerCase() === user.email?.toLowerCase()
-    )),
+    form_responses: (form.form_responses || []).filter(
+      (response: { parent_email?: string }) =>
+        response.parent_email?.toLowerCase() === user.email?.toLowerCase(),
+    ),
   }))
 
   return NextResponse.json({ forms })
@@ -59,7 +62,9 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const role = getUserRole(user)
@@ -92,13 +97,15 @@ export async function POST(req: NextRequest) {
   }
 
   if (role === 'parent') {
-    if (!user.email) return NextResponse.json({ error: 'Parent email is required.' }, { status: 400 })
+    if (!user.email)
+      return NextResponse.json({ error: 'Parent email is required.' }, { status: 400 })
 
     const formId = String(body.formId || '').trim()
     if (!formId) return NextResponse.json({ error: 'Form is required.' }, { status: 400 })
 
     const schoolIds = await getSchoolIdsForUser(user, role)
-    if (schoolIds.length === 0) return NextResponse.json({ error: 'School not linked' }, { status: 400 })
+    if (schoolIds.length === 0)
+      return NextResponse.json({ error: 'School not linked' }, { status: 400 })
 
     const { data: form } = await admin
       .from('forms')
@@ -110,15 +117,33 @@ export async function POST(req: NextRequest) {
 
     if (!form) return NextResponse.json({ error: 'Form not found.' }, { status: 404 })
 
+    if (body.studentId) {
+      const { data: child } = await admin
+        .from('students')
+        .select('id')
+        .eq('id', body.studentId)
+        .eq('school_id', form.school_id)
+        .ilike('parent_email', user.email.replace(/[\\%_]/g, '\\$&'))
+        .eq('status', 'active')
+        .maybeSingle()
+      if (!child)
+        return NextResponse.json(
+          { error: 'Choose one of your learners in this school.' },
+          { status: 403 },
+        )
+    }
     const { data, error } = await admin
       .from('form_responses')
-      .upsert({
-        form_id: form.id,
-        school_id: form.school_id,
-        student_id: body.studentId || null,
-        parent_email: user.email,
-        answers: body.answers && typeof body.answers === 'object' ? body.answers : {},
-      }, { onConflict: 'form_id,parent_email' })
+      .upsert(
+        {
+          form_id: form.id,
+          school_id: form.school_id,
+          student_id: body.studentId || null,
+          parent_email: user.email,
+          answers: body.answers && typeof body.answers === 'object' ? body.answers : {},
+        },
+        { onConflict: 'form_id,parent_email' },
+      )
       .select('*')
       .single()
 
@@ -131,7 +156,9 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const role = getUserRole(user)

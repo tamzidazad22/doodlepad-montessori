@@ -1,88 +1,40 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getStripe } from '@/lib/stripe'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { getStripe, stripeLiveMode } from '@/lib/stripe'
+import { settlePayment } from '@/lib/settle-payment'
 import type Stripe from 'stripe'
-
-export const dynamic = 'force-dynamic'
-
 export async function POST(req: NextRequest) {
   const stripe = getStripe()
-  if (!stripe) {
-    return NextResponse.json({ error: 'Stripe is not configured' }, { status: 503 })
-  }
-
+  const secret = process.env.STRIPE_WEBHOOK_SECRET
+  if (!stripe || !secret)
+    return NextResponse.json({ error: 'Stripe webhook is not configured.' }, { status: 503 })
   const signature = req.headers.get('stripe-signature')
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET
-
+  if (!signature) return NextResponse.json({ error: 'Signature required.' }, { status: 400 })
   let event: Stripe.Event
-
   try {
-    const rawBody = await req.text()
-
-    if (webhookSecret && signature) {
-      event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret)
-    } else {
-      // In development / testing without webhook secret verification
-      event = JSON.parse(rawBody) as Stripe.Event
-    }
-  } catch (err: any) {
-    console.error('Webhook signature verification failed:', err.message)
-    return NextResponse.json({ error: `Webhook Error: ${err.message}` }, { status: 400 })
+    event = stripe.webhooks.constructEvent(await req.text(), signature, secret)
+  } catch {
+    return NextResponse.json({ error: 'Invalid signature.' }, { status: 400 })
   }
-
-  const admin = createAdminClient()
-
-  switch (event.type) {
-    case 'checkout.session.completed': {
-      const session = event.data.object as Stripe.Checkout.Session
-      const invoiceId = session.metadata?.invoice_id || session.client_reference_id
-
-      if (invoiceId) {
-        const paymentIntentId = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id
-        const paymentMethod = session.payment_method_types?.[0] || 'card'
-
-        await admin
-          .from('invoices')
-          .update({
-            status: 'paid',
-            paid_at: new Date().toISOString(),
-            stripe_checkout_session_id: session.id,
-            stripe_payment_intent_id: paymentIntentId || null,
-            payment_method: paymentMethod,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', invoiceId)
+  if (event.livemode !== stripeLiveMode())
+    return NextResponse.json({ error: 'Wrong payment mode.' }, { status: 400 })
+  if (
+    event.type === 'checkout.session.completed' ||
+    event.type === 'checkout.session.async_payment_succeeded'
+  ) {
+    const session = event.data.object as Stripe.Checkout.Session
+    // Ignore unrelated connected-account checkouts; signed events still require our metadata.
+    if (session.metadata?.invoice_id && session.payment_status === 'paid') {
+      if (!event.account)
+        return NextResponse.json({ error: 'Connected account required.' }, { status: 400 })
+      try {
+        await settlePayment(session, event.account)
+      } catch {
+        return NextResponse.json(
+          { error: 'Payment confirmation could not be saved. Retry delivery.' },
+          { status: 503 },
+        )
       }
-      break
     }
-
-    case 'payment_intent.succeeded': {
-      const paymentIntent = event.data.object as Stripe.PaymentIntent
-      const invoiceId = paymentIntent.metadata?.invoice_id
-
-      if (invoiceId) {
-        // Update receipt URL if available
-        const latestCharge = paymentIntent.latest_charge as any
-        const receiptUrl = typeof latestCharge === 'object' ? latestCharge?.receipt_url : null
-
-        await admin
-          .from('invoices')
-          .update({
-            status: 'paid',
-            paid_at: new Date().toISOString(),
-            stripe_payment_intent_id: paymentIntent.id,
-            receipt_url: receiptUrl || null,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', invoiceId)
-      }
-      break
-    }
-
-    default:
-      // Other events ignored safely
-      break
   }
-
   return NextResponse.json({ received: true })
 }

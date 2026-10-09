@@ -1,0 +1,47 @@
+import 'server-only'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { setupProgress, type SetupData } from './onboarding'
+export async function loadSetup(operatorId: string) {
+  const db = createAdminClient()
+  const { data: school, error } = await db
+    .from('schools')
+    .select('id,name,setup_class_count')
+    .eq('operator_id', operatorId)
+    .maybeSingle()
+  if (error) throw new Error('Setup progress could not be loaded.')
+  const empty: SetupData = {
+    school: null,
+    students: [],
+    guides: [],
+    plans: [],
+    classes: [],
+    activities: [],
+    sessions: [],
+  }
+  if (!school) return { school: null, progress: setupProgress(empty) }
+  const specs = [
+    ['students', 'id,status,student_email,parent_email'],
+    ['staff_members', 'id,status,user_id,role'],
+    ['curriculum_plans', 'id,units'],
+    ['school_classes', 'id,archived,grouping,student_ids,guide_ids,assignments'],
+    ['learning_activities', 'id,archived,plan_id,unit_index,unit_title'],
+    ['learning_sessions', 'class_id,activity_id,status,student_ids,guide_ids'],
+  ] as const
+  const results = await Promise.all(
+    specs.map(([table, fields]) => db.from(table).select(fields).eq('school_id', school.id)),
+  )
+  if (results.some((r) => r.error)) throw new Error('Setup progress could not be loaded.')
+  const [students, guides, plans, classes, activities, sessions] = results.map((r) => r.data || [])
+  return {
+    school,
+    progress: setupProgress({
+      school,
+      students,
+      guides,
+      plans,
+      classes,
+      activities,
+      sessions,
+    } as unknown as SetupData),
+  }
+}

@@ -1,3 +1,5 @@
+import { isStripeConfigured } from '@/lib/stripe'
+import { literalEmail, parentInvoice } from '@/lib/payments'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import ParentsClient from './ParentsClient'
@@ -54,9 +56,16 @@ type InvoiceRecord = {
   students?: { first_name: string; last_name: string; grade_level: string | null } | null
 }
 
-export default async function ParentsPage() {
+export default async function ParentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string; payment?: string }>
+}) {
+  const { tab, payment } = await searchParams
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
   const role = getUserRole(user)
 
   if (role !== 'operator' && role !== 'parent') {
@@ -74,12 +83,24 @@ export default async function ParentsPage() {
 
   if (user) {
     if (role === 'operator') {
-      const { schoolId, moduleVisibility: schoolModuleVisibility } = await getPrimarySchoolContextForUser(user, role)
+      const { schoolId, moduleVisibility: schoolModuleVisibility } =
+        await getPrimarySchoolContextForUser(user, role)
       moduleVisibility = schoolModuleVisibility
       if (schoolId) {
         const [annRes, studRes, invoiceRes] = await Promise.all([
-          supabase.from('announcements').select('*').eq('school_id', schoolId).order('is_pinned', { ascending: false }).order('created_at', { ascending: false }).limit(30),
-          supabase.from('students').select('*').eq('school_id', schoolId).order('last_name').limit(100),
+          supabase
+            .from('announcements')
+            .select('*')
+            .eq('school_id', schoolId)
+            .order('is_pinned', { ascending: false })
+            .order('created_at', { ascending: false })
+            .limit(30),
+          supabase
+            .from('students')
+            .select('*')
+            .eq('school_id', schoolId)
+            .order('last_name')
+            .limit(100),
           createAdminClient()
             .from('invoices')
             .select('*, students(first_name,last_name,grade_level)')
@@ -90,19 +111,29 @@ export default async function ParentsPage() {
         ])
         announcements = annRes.data || []
         students = studRes.data || []
-        invoices = invoiceRes.error ? [] : (invoiceRes.data || []) as InvoiceRecord[]
+        invoices = invoiceRes.error ? [] : ((invoiceRes.data || []) as InvoiceRecord[])
       }
-    } else if (role === 'parent' && user.email) {
+    } else if (role === 'parent' && user.email && user.email_confirmed_at) {
       const admin = createAdminClient()
       const { data: childRecords } = await admin
         .from('students')
         .select('*')
-        .ilike('parent_email', user.email)
+        .ilike('parent_email', literalEmail(user.email))
         .order('last_name')
 
       students = (childRecords || []) as ParentStudent[]
-      const schoolIds = Array.from(new Set(students.map((student) => student.school_id).filter(Boolean)))
+      const schoolIds = Array.from(
+        new Set(students.map((student) => student.school_id).filter(Boolean)),
+      )
       const studentIds = students.map((student) => student.id).filter(Boolean)
+      const { data: payerInvoices } = await admin
+        .from('invoices')
+        .select('*, students(first_name,last_name,grade_level)')
+        .ilike('parent_email', literalEmail(user.email || ''))
+        .neq('status', 'draft')
+        .order('due_date', { ascending: true, nullsFirst: false })
+        .limit(100)
+      invoices = (payerInvoices || []).map(parentInvoice)
 
       if (schoolIds.length > 0) {
         const { data: schoolSettings } = await admin
@@ -134,26 +165,59 @@ export default async function ParentsPage() {
         announcements = parentAnnouncementsRes.data || []
         assignments = assignmentRes.error
           ? []
-          : ((assignmentRes.data || []) as Assignment[]).filter((assignment) => students.some((student) => assignmentMatchesGrade(assignment, student.grade_level)))
+          : ((assignmentRes.data || []) as Assignment[]).filter((assignment) =>
+              students.some((student) => assignmentMatchesGrade(assignment, student.grade_level)),
+            )
       }
 
       if (studentIds.length > 0) {
-        const [attendanceRes, gradesRes, submissionRes, invoiceRes] = await Promise.all([
-          admin.from('attendance').select('*').in('student_id', studentIds).order('date', { ascending: false }).limit(60),
-          admin.from('grades').select('*').in('student_id', studentIds).order('graded_at', { ascending: false }).limit(50),
-          admin.from('assignment_submissions').select('*').in('student_id', studentIds).order('submitted_at', { ascending: false }).limit(50),
-          admin.from('invoices').select('*, students(first_name,last_name,grade_level)').in('student_id', studentIds).neq('status', 'draft').order('due_date', { ascending: true, nullsFirst: false }).limit(50),
+        const [attendanceRes, gradesRes, submissionRes] = await Promise.all([
+          admin
+            .from('attendance')
+            .select('*')
+            .in('student_id', studentIds)
+            .order('date', { ascending: false })
+            .limit(60),
+          admin
+            .from('grades')
+            .select('*')
+            .in('student_id', studentIds)
+            .order('graded_at', { ascending: false })
+            .limit(50),
+          admin
+            .from('assignment_submissions')
+            .select('*')
+            .in('student_id', studentIds)
+            .order('submitted_at', { ascending: false })
+            .limit(50),
         ])
         attendance = (attendanceRes.data || []) as AttendanceRecord[]
         grades = (gradesRes.data || []) as GradeRecord[]
-        submissions = submissionRes.error ? [] : (submissionRes.data || []) as AssignmentSubmission[]
-        invoices = invoiceRes.error ? [] : (invoiceRes.data || []) as InvoiceRecord[]
+        submissions = submissionRes.error
+          ? []
+          : ((submissionRes.data || []) as AssignmentSubmission[])
       }
     }
   }
 
   return (
     <ParentsClient
+      onlinePaymentsConfigured={isStripeConfigured()}
+      paymentNotice={
+        payment === 'returned'
+          ? 'Confirming your payment with Stripe…'
+          : payment === 'cancelled'
+            ? 'Checkout cancelled. Your invoice remains open.'
+            : null
+      }
+      key={tab || 'announcements'}
+      initialActiveTab={
+        role === 'operator' && tab === 'directory'
+          ? 'directory'
+          : role === 'operator' && tab === 'bills' && moduleVisibility.billing
+            ? 'bills'
+            : 'announcements'
+      }
       viewerRole={role}
       initialAnnouncements={announcements}
       initialStudents={students}

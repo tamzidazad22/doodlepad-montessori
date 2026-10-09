@@ -1,0 +1,108 @@
+import { isUuid } from './curriculum'
+import type { CurriculumPlan } from './curriculum'
+export const APPROACHES = {
+  together: 'Together',
+  individual: 'Individual paths',
+  combination: 'Combination',
+  later: 'Decide later',
+} as const
+export type Approach = keyof typeof APPROACHES
+export type LearnerOverride = {
+  student_id: string
+  start_unit: number | null
+  pace: string
+  notes: string
+}
+export type ClassAssignment = {
+  plan_id: string
+  approach: Approach
+  overrides: LearnerOverride[]
+  snapshot?: CurriculumPlan
+}
+export type ClassDraft = {
+  name: string
+  grouping: 'unspecified' | 'same_age' | 'mixed_age'
+  grade_notes: string
+  archived: boolean
+  student_ids: string[]
+  guide_ids: string[]
+  assignments: ClassAssignment[]
+}
+export type SchoolClass = ClassDraft & {
+  id: string
+  version: number
+  updated_at: string
+}
+export type ClassPerson = { id: string; name: string; status: string }
+export function validateClass(value: unknown): ClassDraft {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error('Check the class form.')
+  const b = value as Record<string, unknown>
+  const text = (v: unknown, label: string, max: number) => {
+    if (typeof v !== 'string' || v.trim().length > max)
+      throw new Error(`Check ${label} (maximum ${max} characters).`)
+    return v.trim()
+  }
+  const list = (v: unknown, max: number): unknown[] => {
+    if (!Array.isArray(v) || v.length > max) throw new Error('Too many items or an invalid list.')
+    return v
+  }
+  const ids = (v: unknown) => {
+    const a = list(v, 500)
+    if (!a.every(isUuid) || new Set(a).size !== a.length)
+      throw new Error('Choose each person only once.')
+    return a as string[]
+  }
+  const name = text(b.name, 'class name', 100).replace(/\s+/g, ' ')
+  if (!name) throw new Error('Enter a class name.')
+  if (
+    !['unspecified', 'same_age', 'mixed_age'].includes(String(b.grouping)) ||
+    typeof b.archived !== 'boolean'
+  )
+    throw new Error('Check the class grouping and status.')
+  if (!b.archived && b.grouping === 'unspecified')
+    throw new Error('Choose same-age or mixed-age for this class.')
+  const student_ids = ids(b.student_ids),
+    guide_ids = ids(b.guide_ids)
+  if (!b.archived && !guide_ids.length)
+    throw new Error('Assign at least one guide to an active class.')
+  const assignments = list(b.assignments, 100).map((v) => {
+    if (!v || typeof v !== 'object') throw new Error('Check curriculum assignments.')
+    const a = v as Record<string, unknown>
+    if (!isUuid(a.plan_id) || !Object.hasOwn(APPROACHES, String(a.approach)))
+      throw new Error('Choose a curriculum and learning approach.')
+    const overrides = list(a.overrides, 500).map((v) => {
+      if (!v || typeof v !== 'object') throw new Error('Check individual starting points.')
+      const o = v as Record<string, unknown>
+      if (!isUuid(o.student_id) || !student_ids.includes(o.student_id))
+        throw new Error('Starting points must belong to a student in this class.')
+      if (
+        o.start_unit !== null &&
+        (!Number.isSafeInteger(o.start_unit) ||
+          Number(o.start_unit) < 0 ||
+          Number(o.start_unit) >= 60)
+      )
+        throw new Error('Choose a valid starting unit.')
+      return {
+        student_id: o.student_id,
+        start_unit: o.start_unit as number | null,
+        pace: text(o.pace, 'pace', 300),
+        notes: text(o.notes, 'adaptation notes', 2000),
+      }
+    })
+    if (new Set(overrides.map((o) => o.student_id)).size !== overrides.length)
+      throw new Error('Set one starting point per student and subject.')
+    return { plan_id: a.plan_id, approach: a.approach as Approach, overrides }
+  })
+  if (new Set(assignments.map((a) => a.plan_id)).size !== assignments.length)
+    throw new Error('Assign each curriculum only once.')
+  return {
+    name,
+    grouping: b.grouping as ClassDraft['grouping'],
+    grade_notes: text(b.grade_notes, 'optional grades', 300),
+    archived: b.archived,
+    student_ids,
+    guide_ids,
+    assignments,
+  }
+}

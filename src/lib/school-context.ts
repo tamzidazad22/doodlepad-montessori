@@ -1,4 +1,5 @@
 import type { User } from '@supabase/supabase-js'
+import { literalEmail } from '@/lib/payments'
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { UserRole } from '@/lib/auth/roles'
 import { getSchoolIdForTeachingUser } from '@/lib/staff'
@@ -14,13 +15,14 @@ export async function getSchoolIdsForUser(user: User | null, role: UserRole) {
     return schoolId ? [schoolId] : []
   }
 
-  if (!user.email) return []
+  if (!user.email || !user.email_confirmed_at) return []
 
   const emailColumn = role === 'student' ? 'student_email' : 'parent_email'
   const { data } = await admin
     .from('students')
     .select('school_id')
-    .ilike(emailColumn, user.email)
+    .ilike(emailColumn, literalEmail(user.email))
+    .eq('status', 'active')
 
   return Array.from(new Set((data || []).map((row) => row.school_id).filter(Boolean)))
 }
@@ -64,13 +66,15 @@ export async function getPrimarySchoolContextForUser(user: User | null, role: Us
     }
   }
 
-  if (!user.email) return { schoolId: null, moduleVisibility: normalizeModuleVisibility(null) }
+  if (!user.email || !user.email_confirmed_at)
+    return { schoolId: null, moduleVisibility: normalizeModuleVisibility(null) }
 
   const emailColumn = role === 'student' ? 'student_email' : 'parent_email'
   const { data: student } = await admin
     .from('students')
     .select('school_id, schools(module_visibility)')
-    .ilike(emailColumn, user.email)
+    .ilike(emailColumn, literalEmail(user.email))
+    .eq('status', 'active')
     .limit(1)
     .maybeSingle()
 

@@ -93,28 +93,14 @@ export async function getStudentProfile(email?: string | null) {
   const admin = createAdminClient()
   const normalizedEmail = email.trim().toLowerCase()
 
-  const studentEmailQuery = await admin
+  const { data, error } = await admin
     .from('students')
     .select('id, school_id, first_name, last_name, grade_level, student_email, parent_email')
-    .or(`student_email.ilike.${normalizedEmail},parent_email.ilike.${normalizedEmail}`)
+    .ilike('student_email', normalizedEmail.replace(/[\\%_]/g, '\\$&'))
     .eq('status', 'active')
-    .limit(10)
-
-  let matches = studentEmailQuery.data as StudentProfile[] | null
-
-  if (studentEmailQuery.error) {
-    const { data: fallbackMatches } = await admin
-      .from('students')
-      .select('id, school_id, first_name, last_name, grade_level, parent_email')
-      .ilike('parent_email', normalizedEmail)
-      .eq('status', 'active')
-      .limit(10)
-
-    matches = (fallbackMatches || []).map((match) => ({ ...match, student_email: null })) as StudentProfile[]
-  }
-
-  const student = (matches || []).find((match) => match.student_email?.toLowerCase() === normalizedEmail) || matches?.[0]
-  return student?.school_id ? student : null
+    .maybeSingle()
+  if (error || !data?.school_id) return null
+  return data as StudentProfile
 }
 
 export async function getStudentPortalData(email?: string | null): Promise<StudentPortalData> {

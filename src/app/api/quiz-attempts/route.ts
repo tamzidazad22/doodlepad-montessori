@@ -1,24 +1,11 @@
+import { getStudentProfile as getStudentForUserEmail } from '@/lib/student-portal'
+import { getTeachingLearnerIds } from '@/lib/portal-server'
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { getUserRole } from '@/lib/auth/roles'
 import { getSchoolIdForTeachingUser } from '@/lib/staff'
 import { recordMatchesGrade } from '@/lib/learning'
-
-async function getStudentForUserEmail(email?: string | null) {
-  if (!email) return null
-  const admin = createAdminClient()
-  const normalizedEmail = email.trim().toLowerCase()
-
-  const { data } = await admin
-    .from('students')
-    .select('id, school_id, grade_level, student_email, parent_email')
-    .or(`student_email.ilike.${normalizedEmail},parent_email.ilike.${normalizedEmail}`)
-    .eq('status', 'active')
-    .limit(10)
-
-  return (data || []).find((student) => student.student_email?.toLowerCase() === normalizedEmail) || data?.[0] || null
-}
 
 export async function GET() {
   const supabase = await createClient()
@@ -42,11 +29,14 @@ export async function GET() {
   if (role === 'operator' || role === 'teacher_guide') {
     const schoolId = await getSchoolIdForTeachingUser(user, role)
     if (!schoolId) return NextResponse.json({ attempts: [] })
-    const { data, error } = await admin
+    const learnerIds = await getTeachingLearnerIds(user)
+    let reviewQuery = admin
       .from('quiz_attempts')
       .select('*, students(first_name,last_name,grade_level), quizzes(title,kind,max_score)')
       .eq('school_id', schoolId)
       .order('submitted_at', { ascending: false })
+    if (learnerIds !== null) reviewQuery = reviewQuery.in('student_id', learnerIds)
+    const { data, error } = await reviewQuery
     return NextResponse.json({ attempts: error ? [] : data || [] })
   }
 
@@ -124,7 +114,8 @@ export async function PATCH(req: NextRequest) {
   }
 
   const admin = createAdminClient()
-  const { data, error } = await admin
+  const learnerIds = await getTeachingLearnerIds(user)
+  let reviewQuery = admin
     .from('quiz_attempts')
     .update({
       status,
@@ -137,7 +128,9 @@ export async function PATCH(req: NextRequest) {
     .eq('id', id)
     .eq('school_id', schoolId)
     .select('*, quizzes(title,kind,max_score)')
-    .single()
+
+  if (learnerIds !== null) reviewQuery = reviewQuery.in('student_id', learnerIds)
+  const { data, error } = await reviewQuery.single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
 

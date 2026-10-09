@@ -1,0 +1,75 @@
+import type Stripe from 'stripe'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { getStripe } from '@/lib/stripe'
+import { paymentMatches } from '@/lib/payments'
+export async function settlePayment(session: Stripe.Checkout.Session, accountId: string) {
+  if (process.env.VERCEL_ENV === 'production' && !session.livemode) throw new Error('Test payments cannot settle production invoices')
+  if (session.payment_status !== 'paid') return false
+  const admin = createAdminClient()
+  const { data: checkout, error } = await admin
+    .from('invoice_checkouts')
+    .select('*')
+    .eq('session_id', session.id)
+    .maybeSingle()
+  if (error || !checkout) throw new Error('Checkout not recorded yet') // Retry the signed event if checkout creation is still committing.
+  if (checkout.stripe_account_id !== accountId || checkout.livemode !== session.livemode)
+    throw new Error('Checkout account mismatch')
+  const { data: invoice, error: invoiceError } = await admin
+    .from('invoices')
+    .select('*')
+    .eq('id', checkout.invoice_id)
+    .eq('school_id', checkout.school_id)
+    .single()
+  if (invoiceError || !invoice || !paymentMatches(session, invoice))
+    throw new Error('Invoice payment mismatch')
+  if (invoice.status === 'paid') {
+    if (invoice.stripe_checkout_session_id !== session.id)
+      throw new Error('Invoice was settled by another payment')
+    return true
+  }
+  if (invoice.status !== 'sent') throw new Error('Invoice is no longer payable')
+  const intentId =
+    typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id
+  let receiptUrl: string | null = null
+  if (intentId) {
+    const intent = await getStripe()!.paymentIntents.retrieve(
+      intentId,
+      { expand: ['latest_charge'] },
+      { stripeAccount: accountId },
+    )
+    if (intent.latest_charge && typeof intent.latest_charge !== 'string')
+      receiptUrl = intent.latest_charge.receipt_url
+  }
+  const now = new Date().toISOString()
+  const { data, error: updateError } = await admin
+    .from('invoices')
+    .update({
+      status: 'paid',
+      paid_at: now,
+      updated_at: now,
+      stripe_checkout_session_id: session.id,
+      stripe_payment_intent_id: intentId || null,
+      payment_method: 'stripe',
+      receipt_url: receiptUrl,
+    })
+    .eq('id', invoice.id)
+    .eq('school_id', invoice.school_id)
+    .eq('status', 'sent')
+    .select('id')
+    .maybeSingle()
+  if (updateError) throw new Error('Payment could not be saved')
+  if (!data) {
+    const { data: settled, error: readError } = await admin
+      .from('invoices')
+      .select('status,stripe_checkout_session_id')
+      .eq('id', invoice.id)
+      .single()
+    if (
+      readError ||
+      settled?.status !== 'paid' ||
+      settled.stripe_checkout_session_id !== session.id
+    )
+      throw new Error('Invoice changed during settlement')
+  }
+  return true
+}

@@ -1,9 +1,12 @@
 export type UserRole = 'operator' | 'parent' | 'student' | 'teacher_guide'
 
-type UserLike = {
-  app_metadata?: Record<string, unknown>
-  user_metadata?: Record<string, unknown>
-} | null | undefined
+type UserLike =
+  | {
+      app_metadata?: Record<string, unknown>
+      user_metadata?: Record<string, unknown>
+    }
+  | null
+  | undefined
 
 export function getUserRole(user: UserLike): UserRole {
   const rawRole = user?.app_metadata?.role || user?.user_metadata?.role
@@ -22,7 +25,7 @@ export function getRoleHomePath(role: UserRole) {
     case 'student':
       return '/student-home'
     case 'teacher_guide':
-      return '/teaching'
+      return '/guide-home'
     default:
       return '/dashboard'
   }
@@ -34,9 +37,31 @@ export function canAccessPath(role: UserRole, pathname: string) {
   const allowedPrefixes: Record<UserRole, string[]> = {
     operator: ['/dashboard', '/staff', '/courses', '/quizzes', '/settings'],
     parent: ['/parents', '/forms'],
-    student: ['/student-home', '/student-routine', '/student-learning', '/student-study', '/student-homework', '/student-exams', '/student-courses'],
-    teacher_guide: ['/teaching', '/guide-home', '/lesson-planning', '/assignments', '/courses', '/quizzes'],
+    student: [
+      '/student-home',
+      '/student-routine',
+      '/student-learning',
+      '/student-study',
+      '/student-homework',
+      '/student-exams',
+      '/student-courses',
+      '/student-work',
+    ],
+    teacher_guide: [
+      '/activities',
+      '/sessions',
+      '/teaching',
+      '/guide-home',
+      '/guide-classes',
+      '/guide-progress',
+      '/lesson-planning',
+      '/assignments',
+      '/courses',
+      '/quizzes',
+    ],
   }
 
-  return allowedPrefixes[role].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
+  return allowedPrefixes[role].some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  )
 }

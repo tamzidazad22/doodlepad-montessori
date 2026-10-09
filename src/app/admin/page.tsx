@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from 'react'
 import {
-  Users, Trash2, CheckCircle, KeyRound,
+  Trash2, CheckCircle, KeyRound,
   ShieldOff, Shield, RefreshCw, Search, X, Lock, Eye, EyeOff
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'

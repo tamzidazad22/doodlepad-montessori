@@ -14,12 +14,6 @@ export type StaffMember = {
   updated_at: string | null
 }
 
-function getMetadataSchoolId(user: User | null) {
-  const appSchoolId = user?.app_metadata?.school_id
-  const userSchoolId = user?.user_metadata?.school_id
-  return typeof appSchoolId === 'string' ? appSchoolId : typeof userSchoolId === 'string' ? userSchoolId : null
-}
-
 export async function getSchoolIdForTeachingUser(user: User | null, role: UserRole) {
   if (!user) return null
 
@@ -31,28 +25,27 @@ export async function getSchoolIdForTeachingUser(user: User | null, role: UserRo
   }
 
   if (role === 'teacher_guide') {
-    const metadataSchoolId = getMetadataSchoolId(user)
-    if (metadataSchoolId) return metadataSchoolId
-
     const { data: staffByUser } = await admin
       .from('staff_members')
       .select('school_id')
       .eq('user_id', user.id)
       .eq('status', 'active')
+      .eq('role', 'teacher_guide')
       .maybeSingle()
 
     if (staffByUser?.school_id) return staffByUser.school_id
 
-    if (user.email) {
+    if (user.email && user.email_confirmed_at) {
       const { data: staffByEmail } = await admin
         .from('staff_members')
-        .select('id, school_id, status')
-        .ilike('email', user.email)
+        .select('id, school_id, status, user_id')
+        .eq('email', user.email.trim().toLowerCase())
         .in('status', ['active', 'invited'])
+        .eq('role', 'teacher_guide')
         .maybeSingle()
 
-      if (staffByEmail?.school_id) {
-        if (staffByEmail.status === 'invited') {
+      if (staffByEmail?.school_id && (!staffByEmail.user_id || staffByEmail.user_id === user.id)) {
+        if (staffByEmail.status === 'invited' || !staffByEmail.user_id) {
           await admin
             .from('staff_members')
             .update({ user_id: user.id, status: 'active', updated_at: new Date().toISOString() })

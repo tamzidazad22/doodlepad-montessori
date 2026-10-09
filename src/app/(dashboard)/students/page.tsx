@@ -3,7 +3,11 @@ import StudentsClient from './StudentsClient'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { redirect } from 'next/navigation'
 
-export default async function StudentsPage() {
+export default async function StudentsPage({
+  compact = false,
+}: {
+  compact?: boolean
+} = {}) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   const role = getUserRole(user)
@@ -13,7 +17,7 @@ export default async function StudentsPage() {
   }
 
   let students = []
-  let attendance: Record<string, string> = {}
+  const attendance: Record<string, string> = {}
 
   if (user) {
     const { data: school } = await supabase.from('schools').select('id').eq('operator_id', user.id).single()
@@ -31,5 +35,5 @@ export default async function StudentsPage() {
     }
   }
 
-  return <StudentsClient initialStudents={students} initialAttendance={attendance} />
+  return <StudentsClient compact={compact} initialStudents={students} initialAttendance={attendance} />
 }

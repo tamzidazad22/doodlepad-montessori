@@ -1,3 +1,4 @@
+import { getTeachingLearnerIds } from '@/lib/portal-server'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
@@ -24,11 +25,14 @@ export default async function QuizzesPage() {
   let attempts: QuizAttempt[] = []
   if (schoolId) {
     const admin = createAdminClient()
-    const { data } = await admin
+    const learnerIds = await getTeachingLearnerIds(user)
+    let reviewQuery = admin
       .from('quiz_attempts')
       .select('*, students(first_name,last_name,grade_level), quizzes(title,kind,max_score)')
       .eq('school_id', schoolId)
       .order('submitted_at', { ascending: false })
+    if (learnerIds !== null) reviewQuery = reviewQuery.in('student_id', learnerIds)
+    const { data } = await reviewQuery
     attempts = (data || []) as QuizAttempt[]
   }
 

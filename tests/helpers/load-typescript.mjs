@@ -1,0 +1,81 @@
+import { readFileSync } from 'node:fs'
+import Module from 'node:module'
+import ts from 'typescript'
+export function loadTypescript(path, dependencies = {}) {
+  const mod = new Module(path)
+  mod.filename = path
+  mod.require = (name) => {
+    if (Object.hasOwn(dependencies, name)) return dependencies[name]
+    throw new Error(`Unexpected import ${name}`)
+  }
+  mod._compile(
+    ts.transpileModule(readFileSync(path, 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText,
+    path,
+  )
+  return mod.exports
+}
+export function fakeDatabase(tables) {
+  return {
+    from(table) {
+      let filters = [],
+        patch = null,
+        single = false,
+        optional = false
+      const q = {
+        select() {
+          return q
+        },
+        eq(k, v) {
+          filters.push((r) => r[k] === v)
+          return q
+        },
+        neq(k,v) { filters.push(r=>r[k]!==v); return q },
+        is(k,v) { filters.push(r=>(r[k]??null)===v); return q },
+        ilike(k,v) { const literal=v.replace(/\\([\\%_])/g,'$1').toLowerCase(); filters.push(r=>r[k]?.toLowerCase()===literal); return q },
+        in(k, values) {
+          filters.push((r) => values.includes(r[k]))
+          return q
+        },
+        contains(k, values) {
+          filters.push((r) => values.every((v) => r[k]?.includes(v)))
+          return q
+        },
+        order() {
+          return q
+        },
+        limit() {
+          return q
+        },
+        update(v) {
+          patch = v
+          return q
+        },
+        maybeSingle() {
+          single = true
+          optional = true
+          return q
+        },
+        single() {
+          single = true
+          return q
+        },
+        then(resolve) {
+          const rows = (tables[table] || []).filter((r) => filters.every((f) => f(r)))
+          if (patch) rows.forEach((r) => Object.assign(r, patch))
+          return Promise.resolve(
+            resolve({
+              data: single ? rows[0] || null : rows,
+              error:
+                single && (rows.length > 1 || (!optional && rows.length !== 1))
+                  ? { message: 'Record not found' }
+                  : null,
+            }),
+          )
+        },
+      }
+      return q
+    },
+  }
+}

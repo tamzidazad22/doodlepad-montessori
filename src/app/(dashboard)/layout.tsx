@@ -1,3 +1,5 @@
+import { Suspense } from 'react'
+import { WorkspaceNav } from '@/components/layout/WorkspaceNav'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { Sidebar } from '@/components/layout/Sidebar'
@@ -17,8 +19,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   return (
     <div className="flex h-full min-h-screen bg-[var(--bg)]">
-      <Sidebar role={role} moduleVisibility={moduleVisibility} />
-      <main className="flex-1 ml-60 min-h-screen">
+      <Suspense><Sidebar role={role} moduleVisibility={moduleVisibility} /></Suspense>
+      <main className="min-w-0 flex-1 pt-14 md:ml-60 md:pt-0 min-h-screen">
+        <Suspense><WorkspaceNav role={role} moduleVisibility={moduleVisibility} /></Suspense>
         {children}
       </main>
     </div>

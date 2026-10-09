@@ -1,0 +1,1150 @@
+'use client'
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import type { Subject, CurriculumPlan } from '@/lib/curriculum'
+import type { CatalogJurisdiction, CatalogSubject } from '@/lib/curriculum-catalog'
+import type { SchoolClass, Approach } from '@/lib/classes'
+type Draft = {
+  name: string
+  title: string
+  overview: string
+  goals: string[]
+  units: { title: string; goals: string[]; instructions: string }[]
+}
+const selectClass = 'h-10 rounded-lg border border-[var(--line)] bg-white px-3 text-sm'
+const countries: Record<string, string> = {
+  US: 'United States',
+  CA: 'Canada',
+  AU: 'Australia',
+  GB: 'United Kingdom',
+}
+export default function CurriculumStarter({
+  subjects,
+  plans = [],
+  classes,
+  onSaved,
+  onClassUpdated,
+  compact = false,
+}: {
+  subjects: Subject[]
+  plans?: CurriculumPlan[]
+  classes: SchoolClass[]
+  onSaved: (subjects: Subject[], plans: CurriculumPlan[], notice: string) => void
+  onClassUpdated?: (updatedClass: SchoolClass) => void
+  compact?: boolean
+}) {
+  const [mode, setMode] = useState<'library' | 'custom' | null>(null),
+    [step, setStep] = useState<'subjects' | 'topics'>('subjects')
+  const [classId, setClassId] = useState(classes[0]?.id || '')
+  const [assigningId, setAssigningId] = useState<string | null>(null)
+  const [pendingApproach, setPendingApproach] = useState<Record<string, Approach>>({})
+  const [successNotice, setSuccessNotice] = useState('')
+  const [jurisdictions, setJurisdictions] = useState<CatalogJurisdiction[]>([]),
+    [country, setCountry] = useState('CA'),
+    [jurisdiction, setJurisdiction] = useState('CA-ON'),
+    [grade, setGrade] = useState('4')
+  const [catalog, setCatalog] = useState<CatalogSubject[]>([]),
+    [selected, setSelected] = useState<Record<number, number[]>>({}),
+    [names, setNames] = useState<Record<number, string>>({}),
+    [search, setSearch] = useState('')
+  const [loading, setLoading] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [draft, setDraft] = useState<Draft | null>(null),
+    [requestId, setRequestId] = useState('')
+  const [aiSubject, setAiSubject] = useState(''),
+    [aiLevel, setAiLevel] = useState('Mixed ages, grades 3–5'),
+    [aiGoals, setAiGoals] = useState(''),
+    [bulk, setBulk] = useState(''),
+    [draftSelected, setDraftSelected] = useState<number[]>([])
+
+  async function assignPlan(planId: string, approach: Approach) {
+    const currentClass = classes.find((c) => c.id === classId)
+    if (!currentClass) return
+    setAssigningId(planId)
+    setError('')
+    setSuccessNotice('')
+    try {
+      const existing = currentClass.assignments || []
+      const updatedAssignments = [
+        ...existing.filter((a) => a.plan_id !== planId),
+        { plan_id: planId, approach, overrides: [] },
+      ]
+      const payload = {
+        id: currentClass.id,
+        version: currentClass.version,
+        name: currentClass.name,
+        grouping: currentClass.grouping,
+        grade_notes: currentClass.grade_notes || '',
+        archived: currentClass.archived,
+        student_ids: currentClass.student_ids,
+        guide_ids: currentClass.guide_ids,
+        assignments: updatedAssignments,
+      }
+      const res = await fetch('/api/classes', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Could not assign curriculum to this class.')
+      onClassUpdated?.(data.schoolClass)
+      const planName = plans.find((p) => p.id === planId)?.title || 'Curriculum'
+      setSuccessNotice(`"${planName}" assigned to ${currentClass.name}.`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not assign curriculum.')
+    } finally {
+      setAssigningId(null)
+    }
+  }
+
+  async function removeAssignment(planId: string) {
+    const currentClass = classes.find((c) => c.id === classId)
+    if (!currentClass) return
+    setBusy(true)
+    setError('')
+    setSuccessNotice('')
+    try {
+      const updatedAssignments = (currentClass.assignments || []).filter((a) => a.plan_id !== planId)
+      const payload = {
+        id: currentClass.id,
+        version: currentClass.version,
+        name: currentClass.name,
+        grouping: currentClass.grouping,
+        grade_notes: currentClass.grade_notes || '',
+        archived: currentClass.archived,
+        student_ids: currentClass.student_ids,
+        guide_ids: currentClass.guide_ids,
+        assignments: updatedAssignments,
+      }
+      const res = await fetch('/api/classes', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Could not remove assignment.')
+      onClassUpdated?.(data.schoolClass)
+      setSuccessNotice(`Curriculum assignment removed from ${currentClass.name}.`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not remove assignment.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function updateApproach(planId: string, approach: Approach) {
+    const currentClass = classes.find((c) => c.id === classId)
+    if (!currentClass) return
+    setBusy(true)
+    setError('')
+    try {
+      const updatedAssignments = (currentClass.assignments || []).map((a) =>
+        a.plan_id === planId ? { ...a, approach } : a,
+      )
+      const payload = {
+        id: currentClass.id,
+        version: currentClass.version,
+        name: currentClass.name,
+        grouping: currentClass.grouping,
+        grade_notes: currentClass.grade_notes || '',
+        archived: currentClass.archived,
+        student_ids: currentClass.student_ids,
+        guide_ids: currentClass.guide_ids,
+        assignments: updatedAssignments,
+      }
+      const res = await fetch('/api/classes', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Could not update learning approach.')
+      onClassUpdated?.(data.schoolClass)
+      setSuccessNotice(`Updated learning approach for ${currentClass.name}.`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update learning approach.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  useEffect(() => {
+    if (!mode) return
+    const controller = new AbortController()
+    fetch('/api/curriculum/catalog', { signal: controller.signal })
+      .then(async (r) => {
+        const d = await r.json()
+        if (!r.ok) throw Error(d.error)
+        setJurisdictions(d.jurisdictions)
+      })
+      .catch((e) => {
+        if (e.name !== 'AbortError') setError(e.message || 'Could not load jurisdictions.')
+      })
+    return () => controller.abort()
+  }, [mode])
+  useEffect(() => {
+    if (!mode) return
+    const controller = new AbortController()
+    fetch(
+      `/api/curriculum/catalog?jurisdiction=${encodeURIComponent(jurisdiction)}&grade=${grade}`,
+      { signal: controller.signal },
+    )
+      .then(async (r) => {
+        const d = await r.json()
+        if (!r.ok) throw Error(d.error)
+        setCatalog(d.subjects)
+      })
+      .catch((e) => {
+        if (e.name !== 'AbortError') setError(e.message || 'Could not load subjects.')
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [mode, jurisdiction, grade])
+  const chosen = catalog.filter((s) => Object.hasOwn(selected, s.id)),
+    topicCount = Object.values(selected).reduce((n, ids) => n + ids.length, 0)
+  const filtered = catalog.filter((s) => s.name.toLowerCase().includes(search.toLowerCase()))
+  function start(next: 'library' | 'custom') {
+    setLoading(true)
+    setMode(next)
+    setStep('subjects')
+    setSelected({})
+    setNames({})
+    setSearch('')
+    setDraft(null)
+    setError('')
+  }
+  function changeLevel(next: () => void) {
+    if (
+      chosen.length &&
+      !window.confirm(
+        'Change the library level and clear this unsaved selection? Your saved plans will stay available.',
+      )
+    )
+      return
+    setLoading(true)
+    setError('')
+    setSelected({})
+    setNames({})
+    setStep('subjects')
+    setSearch('')
+    next()
+  }
+  const hasUnsaved = Boolean(mode && (draft || chosen.length))
+  useEffect(() => {
+    if (!hasUnsaved) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    const guard = (event: MouseEvent) => {
+      if (
+        (event.target as Element).closest('a[href]') &&
+        !window.confirm('Leave and discard this unsaved curriculum selection?')
+      ) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    }
+    window.addEventListener('beforeunload', warn)
+    document.addEventListener('click', guard, true)
+    return () => {
+      window.removeEventListener('beforeunload', warn)
+      document.removeEventListener('click', guard, true)
+    }
+  }, [hasUnsaved])
+  function toggleSubject(s: CatalogSubject, checked: boolean) {
+    setSelected((current) => {
+      const next = { ...current }
+      if (checked) next[s.id] = mode === 'library' ? s.blocks.map((_, i) => i) : []
+      else delete next[s.id]
+      return next
+    })
+  }
+  function changeDraft(patch: Partial<Draft>) {
+    setDraft((d) => (d ? { ...d, ...patch } : null))
+    setRequestId(crypto.randomUUID())
+  }
+  async function save() {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const body = draft
+        ? {
+            mode: 'custom',
+            classId,
+            requestId,
+            draft: {
+              ...draft,
+              units: draft.units.filter((_, i) => draftSelected.includes(i)),
+            },
+          }
+        : {
+            classId,
+            jurisdiction,
+            grade,
+            selections: chosen
+              .filter((s) => selected[s.id].length)
+              .map((s) => ({
+                id: s.id,
+                indices: selected[s.id],
+                ...(mode === 'custom' ? { name: names[s.id] || s.name } : {}),
+              })),
+          }
+      const r = await fetch('/api/curriculum/catalog', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+        d = await r.json()
+      if (!r.ok) throw Error(d.error)
+      if (d.assignedClass) {
+        onClassUpdated?.(d.assignedClass)
+      }
+      const className = classes.find((schoolClass) => schoolClass.id === classId)?.name || 'class'
+      onSaved(
+        d.subjects,
+        d.plans,
+        draft
+          ? `Custom curriculum saved for ${className} with ${d.topics} topics.`
+          : `Curriculum saved for ${className} with ${d.topics} topics.`,
+      )
+      setMode(null)
+      setDraft(null)
+      setSelected({})
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save curriculum.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function generate() {
+    setBusy(true)
+    setError('')
+    try {
+      const r = await fetch('/api/curriculum/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            subject: aiSubject,
+            level: aiLevel,
+            goals: aiGoals,
+          }),
+        }),
+        d = await r.json()
+      if (!r.ok) throw Error(d.error)
+      setDraft(d.draft)
+      setDraftSelected(d.draft.units.map((_: unknown, i: number) => i))
+      setRequestId(crypto.randomUUID())
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not create a draft.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const currentClass = classes.find((c) => c.id === classId) || classes[0]
+  const currentAssignments = currentClass?.assignments || []
+  const assignedPlans = currentAssignments
+    .map((a) => {
+      const p = plans.find((plan) => plan.id === a.plan_id) || a.snapshot
+      return { assignment: a, plan: p }
+    })
+    .filter((item) => Boolean(item.plan))
+
+  const assignedPlanIds = new Set(currentAssignments.map((a) => a.plan_id))
+  const unassignedPlans = plans.filter((p) => !assignedPlanIds.has(p.id))
+
+  return (
+    <section
+      aria-label="Choose curriculum"
+      className={`${compact ? 'mb-5' : 'mb-8'} rounded-xl border border-[var(--line)] bg-white p-5 md:p-6`}
+    >
+      {!mode ? (
+        <div className="space-y-6">
+          {!classes.length ? (
+            <div className="rounded-xl border border-dashed border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
+              <p className="font-semibold">Set up a class first.</p>
+              <p className="mt-1 text-xs text-amber-700">
+                You need an active class before assigning subjects and curriculum.
+              </p>
+              <Link
+                className="mt-3 inline-block rounded-lg bg-[var(--navy)] px-3 py-1.5 text-xs font-medium text-white"
+                href="/getting-started?step=class"
+              >
+                Go to class setup →
+              </Link>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--line)] pb-5">
+              <div className="min-w-0">
+                <label
+                  htmlFor="curriculum-class-picker"
+                  className="block text-xs font-semibold uppercase tracking-wider text-[var(--slate)]"
+                >
+                  Selected class
+                </label>
+                <select
+                  id="curriculum-class-picker"
+                  className="mt-1 h-10 min-w-[240px] rounded-lg border border-[var(--line)] bg-white px-3 text-sm font-medium text-[var(--navy)] focus:border-[var(--navy)] focus:outline-none focus:ring-1 focus:ring-[var(--navy)]"
+                  value={classId}
+                  onChange={(e) => {
+                    setClassId(e.target.value)
+                    setSuccessNotice('')
+                    setError('')
+                  }}
+                >
+                  {classes.map((schoolClass) => (
+                    <option key={schoolClass.id} value={schoolClass.id}>
+                      {schoolClass.name} ·{' '}
+                      {schoolClass.grouping === 'mixed_age' ? 'Mixed-age' : 'Same-age'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!classId}
+                  onClick={() => start('library')}
+                >
+                  Browse catalog (76 regions)
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!classId}
+                  onClick={() => start('custom')}
+                >
+                  Build custom outline
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {successNotice && (
+            <p
+              role="status"
+              className="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-800"
+            >
+              {successNotice}
+            </p>
+          )}
+
+          {error && (
+            <p
+              role="alert"
+              className="rounded-lg border border-red-200 bg-red-50 p-3.5 text-sm text-red-700"
+            >
+              {error}
+            </p>
+          )}
+
+          {currentClass && (
+            <>
+              {assignedPlans.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-[var(--navy)]">
+                      Curriculum assigned to {currentClass.name}
+                    </h3>
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                      {assignedPlans.length} assigned
+                    </span>
+                  </div>
+                  <div className="grid gap-3">
+                    {assignedPlans.map(({ assignment, plan }) => (
+                      <div
+                        key={assignment.plan_id}
+                        className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">
+                              ✓
+                            </span>
+                            <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">
+                              {subjects.find((s) => s.id === plan?.subject_id)?.name || 'Subject'}
+                            </span>
+                            <h4 className="break-words font-semibold text-[var(--navy)]">
+                              {plan?.title || 'Subject curriculum'}
+                            </h4>
+                          </div>
+                          <p className="mt-1 pl-7 text-xs text-slate-500">
+                            {plan?.units?.length || 0} units · {plan?.goals?.length || 0} learning goals
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
+                            <span>Approach:</span>
+                            <select
+                              disabled={busy}
+                              className="h-8 rounded-lg border border-[var(--line)] bg-white px-2 text-xs focus:outline-none"
+                              value={assignment.approach}
+                              onChange={(e) =>
+                                updateApproach(assignment.plan_id, e.target.value as Approach)
+                              }
+                            >
+                              <option value="together">Together (whole class)</option>
+                              <option value="individual">Individual paths</option>
+                              <option value="combination">Combination</option>
+                              <option value="later">Decide later</option>
+                            </select>
+                          </label>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={busy}
+                            className="h-8 px-2 text-red-600 hover:bg-red-50 hover:text-red-700"
+                            onClick={() => removeAssignment(assignment.plan_id)}
+                          >
+                            Remove
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {unassignedPlans.length > 0 && (
+                <div className="space-y-3 pt-2">
+                  <h3 className="text-sm font-semibold text-[var(--navy)]">
+                    Available school curricula — 1-click assign to {currentClass.name}
+                  </h3>
+                  <div className="grid gap-3">
+                    {unassignedPlans.map((plan) => (
+                      <div
+                        key={plan.id}
+                        className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--line)] bg-white p-4 shadow-sm transition-colors hover:border-slate-300"
+                      >
+                        <div className="min-w-0">
+                          <span className="mb-1 inline-block rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                            {subjects.find((s) => s.id === plan.subject_id)?.name || 'Subject'}
+                          </span>
+                          <h4 className="break-words font-semibold text-[var(--navy)]">
+                            {plan.title}
+                          </h4>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {plan.units.length} units · {plan.goals.length} learning goals
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <select
+                            className="h-9 rounded-lg border border-[var(--line)] bg-white px-2.5 text-xs focus:outline-none"
+                            value={pendingApproach[plan.id] || 'together'}
+                            onChange={(e) =>
+                              setPendingApproach({
+                                ...pendingApproach,
+                                [plan.id]: e.target.value as Approach,
+                              })
+                            }
+                          >
+                            <option value="together">Learn together</option>
+                            <option value="individual">Individual paths</option>
+                            <option value="combination">Combination</option>
+                            <option value="later">Decide later</option>
+                          </select>
+                          <Button
+                            type="button"
+                            disabled={assigningId === plan.id || busy}
+                            className="h-9 bg-[var(--navy)] px-4 font-medium text-white hover:bg-[var(--navy)]/90"
+                            onClick={() =>
+                              assignPlan(plan.id, pendingApproach[plan.id] || 'together')
+                            }
+                          >
+                            {assigningId === plan.id ? 'Assigning…' : `Assign to ${currentClass.name}`}
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {assignedPlans.length === 0 && unassignedPlans.length === 0 && (
+                <div className="rounded-xl border border-dashed border-[var(--line)] bg-slate-50/50 p-6 text-center">
+                  <h3 className="font-semibold text-[var(--navy)]">No curriculum created yet</h3>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Browse our curriculum catalog or build a custom outline to get started.
+                  </p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-3">
+                    <Button
+                      onClick={() => start('library')}
+                      className="bg-[var(--navy)] text-white hover:bg-[var(--navy)]/90"
+                    >
+                      Browse catalog (76 regions)
+                    </Button>
+                    <Button variant="outline" onClick={() => start('custom')}>
+                      Build custom outline
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="mb-5 flex items-start justify-between gap-4">
+            <div>
+              <p className="mb-1 text-sm text-slate-500">
+                For {classes.find((schoolClass) => schoolClass.id === classId)?.name}
+              </p>
+              <h2 className="text-xl font-semibold">
+                {draft
+                  ? 'Your custom curriculum draft'
+                  : mode === 'library'
+                    ? 'Use Doodlepad curriculum'
+                    : step === 'subjects'
+                      ? '1. Choose your subjects'
+                      : '2. Choose topics'}
+              </h2>
+              {draft && <p className="mt-1 text-sm text-slate-500">Review before saving.</p>}
+            </div>
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() => {
+                if ((draft || chosen.length) && !window.confirm('Close this unsaved selection?'))
+                  return
+                setMode(null)
+                setError('')
+              }}
+            >
+              Close
+            </Button>
+          </div>
+          <fieldset disabled={busy} className="min-w-0 space-y-5">
+            {!draft && (
+              <>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <label className="grid gap-2 text-sm font-medium">
+                    Country
+                    <select
+                      className={selectClass}
+                      value={country}
+                      onChange={(e) =>
+                        changeLevel(() => {
+                          setCountry(e.target.value)
+                          setJurisdiction(
+                            jurisdictions.find((j) => j.country === e.target.value)?.code ||
+                              {
+                                US: 'US-CA',
+                                CA: 'CA-ON',
+                                AU: 'AU-NSW',
+                                GB: 'GB-ENG',
+                              }[e.target.value] ||
+                              '',
+                          )
+                        })
+                      }
+                    >
+                      {Object.entries(countries).map(([code, name]) => (
+                        <option key={code} value={code}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="grid gap-2 text-sm font-medium">
+                    Jurisdiction
+                    <select
+                      className={selectClass}
+                      value={jurisdiction}
+                      onChange={(e) => changeLevel(() => setJurisdiction(e.target.value))}
+                    >
+                      {jurisdictions
+                        .filter((j) => j.country === country)
+                        .map((j) => (
+                          <option key={j.code} value={j.code}>
+                            {j.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  <label className="grid gap-2 text-sm font-medium">
+                    Curriculum level
+                    <select
+                      className={selectClass}
+                      value={grade}
+                      onChange={(e) => changeLevel(() => setGrade(e.target.value))}
+                    >
+                      {['K', ...Array.from({ length: 12 }, (_, i) => String(i + 1))].map((g) => (
+                        <option key={g} value={g}>
+                          {g === 'K' ? 'Kindergarten' : `Grade ${g}`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                {loading ? (
+                  <p role="status" className="py-5 text-sm text-slate-500">
+                    Loading subjects and topics…
+                  </p>
+                ) : step === 'subjects' ? (
+                  <>
+                    <Input
+                      aria-label="Search subjects"
+                      placeholder="Search subjects"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                    />
+                    <div className="flex flex-wrap items-center gap-3 text-sm">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={!filtered.length}
+                        onClick={() =>
+                          setSelected((c) => ({
+                            ...c,
+                            ...Object.fromEntries(
+                              filtered.map((s) => [
+                                s.id,
+                                mode === 'library' ? s.blocks.map((_, i) => i) : [],
+                              ]),
+                            ),
+                          }))
+                        }
+                      >
+                        {search ? 'Select matching subjects' : 'Select all subjects'}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setSelected({})}
+                      >
+                        Clear selection
+                      </Button>
+                      <span className="text-slate-500">{chosen.length} subjects selected</span>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {filtered.map((s) => (
+                        <label
+                          key={s.id}
+                          className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 ${Object.hasOwn(selected, s.id) ? 'border-emerald-400 bg-[var(--emerald-tint)]' : 'border-[var(--line)]'}`}
+                        >
+                          <input
+                            type="checkbox"
+                            className="mt-1 accent-emerald-600"
+                            checked={Object.hasOwn(selected, s.id)}
+                            onChange={(e) => toggleSubject(s, e.target.checked)}
+                          />
+                          <span>
+                            <span className="block text-sm font-semibold">{s.name}</span>
+                            <span className="mt-1 block text-xs text-slate-500">
+                              {s.blocks.length} topics · {s.ready} with lesson text
+                            </span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                    {!filtered.length && (
+                      <p className="text-sm text-slate-500">
+                        No subjects found at this level. Try another level or create a custom
+                        subject below.
+                      </p>
+                    )}
+                    <div className="flex justify-end">
+                      <Button
+                        disabled={!chosen.length}
+                        onClick={() => {
+                          setStep('topics')
+                          setSearch('')
+                        }}
+                      >
+                        Choose topics →
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <Input
+                      aria-label="Search topics"
+                      placeholder="Search across selected subjects"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                    />
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setSelected((c) => ({
+                            ...c,
+                            ...Object.fromEntries(
+                              chosen.map((s) => [
+                                s.id,
+                                [
+                                  ...new Set([
+                                    ...c[s.id],
+                                    ...s.blocks.flatMap((b, i) =>
+                                      `${b.title} ${b.description}`
+                                        .toLowerCase()
+                                        .includes(search.toLowerCase())
+                                        ? [i]
+                                        : [],
+                                    ),
+                                  ]),
+                                ],
+                              ]),
+                            ),
+                          }))
+                        }
+                      >
+                        {search ? 'Select all matching topics' : 'Select all topics'}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          setSelected((c) =>
+                            Object.fromEntries(Object.keys(c).map((id) => [id, []])),
+                          )
+                        }
+                      >
+                        Clear all topics
+                      </Button>
+                      <span className="text-sm text-slate-500" role="status">
+                        {topicCount} topics selected
+                      </span>
+                    </div>
+                    <datalist id="school-subject-names">
+                      {subjects.map((s) => (
+                        <option key={s.id} value={s.name} />
+                      ))}
+                    </datalist>
+                    {chosen.map((s) => {
+                      const visible = s.blocks.flatMap((b, i) =>
+                        `${b.title} ${b.description}`.toLowerCase().includes(search.toLowerCase())
+                          ? [i]
+                          : [],
+                      )
+                      return (
+                        <details
+                          key={s.id}
+                          open
+                          className="rounded-lg border border-[var(--line)] p-4"
+                        >
+                          <summary className="cursor-pointer font-semibold">
+                            {names[s.id] || s.name}{' '}
+                            <span className="font-normal text-slate-500">
+                              · {selected[s.id].length} of {s.blocks.length} topics
+                            </span>
+                          </summary>
+                          {mode === 'custom' && (
+                            <label className="mt-4 grid gap-2 text-sm">
+                              School subject name
+                              <Input
+                                list="school-subject-names"
+                                maxLength={100}
+                                value={names[s.id] ?? s.name}
+                                onChange={(e) =>
+                                  setNames((c) => ({
+                                    ...c,
+                                    [s.id]: e.target.value,
+                                  }))
+                                }
+                              />
+                            </label>
+                          )}
+                          <div className="my-3 flex gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                setSelected((c) => ({
+                                  ...c,
+                                  [s.id]: s.blocks.map((_, i) => i),
+                                }))
+                              }
+                            >
+                              Select whole subject
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setSelected((c) => ({ ...c, [s.id]: [] }))}
+                            >
+                              Clear subject
+                            </Button>
+                          </div>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {visible.map((i) => (
+                              <label
+                                key={i}
+                                className="flex cursor-pointer gap-3 rounded-lg bg-slate-50 p-3"
+                              >
+                                <input
+                                  type="checkbox"
+                                  className="mt-1 accent-emerald-600"
+                                  checked={selected[s.id].includes(i)}
+                                  onChange={(e) =>
+                                    setSelected((c) => ({
+                                      ...c,
+                                      [s.id]: e.target.checked
+                                        ? [...c[s.id], i]
+                                        : c[s.id].filter((x) => x !== i),
+                                    }))
+                                  }
+                                />
+                                <span>
+                                  <span className="text-sm font-medium">{s.blocks[i].title}</span>
+                                  <span className="mt-1 block text-xs leading-5 text-slate-500">
+                                    {s.blocks[i].description}
+                                  </span>
+                                </span>
+                              </label>
+                            ))}
+                          </div>
+                          {!visible.length && (
+                            <p className="text-sm text-slate-500">
+                              No matching topics in this subject.
+                            </p>
+                          )}
+                        </details>
+                      )
+                    })}
+                    <div className="flex items-center justify-between gap-3">
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          setStep('subjects')
+                          setSearch('')
+                        }}
+                      >
+                        ← Subjects
+                      </Button>
+                      <Button disabled={!topicCount} onClick={save}>
+                        Save {topicCount} topics
+                      </Button>
+                    </div>
+                  </>
+                )}
+                {mode === 'custom' && (
+                  <details className="border-t border-[var(--line)] pt-5">
+                    <summary className="cursor-pointer text-sm font-semibold">
+                      Add a custom subject
+                    </summary>
+                    <div className="mt-4 space-y-4">
+                      <label className="grid gap-2 text-sm">
+                        Subject name
+                        <Input
+                          maxLength={100}
+                          value={aiSubject}
+                          onChange={(e) => setAiSubject(e.target.value)}
+                          placeholder="e.g. Local ecology"
+                        />
+                      </label>
+                      <label className="grid gap-2 text-sm">
+                        Learner level
+                        <Input
+                          maxLength={100}
+                          value={aiLevel}
+                          onChange={(e) => setAiLevel(e.target.value)}
+                        />
+                      </label>
+                      <label className="grid gap-2 text-sm">
+                        What should students learn?
+                        <Textarea
+                          maxLength={2000}
+                          value={aiGoals}
+                          onChange={(e) => setAiGoals(e.target.value)}
+                          placeholder="Describe your learning goals"
+                        />
+                      </label>
+                      <div className="flex flex-wrap gap-3">
+                        <Button disabled={!aiSubject.trim() || !aiGoals.trim()} onClick={generate}>
+                          Suggest topics and lessons with AI
+                        </Button>
+                        <Button
+                          variant="outline"
+                          disabled={!aiSubject.trim()}
+                          onClick={() => {
+                            setDraft({
+                              name: aiSubject,
+                              title: aiSubject,
+                              overview: aiGoals,
+                              goals: [],
+                              units: [],
+                            })
+                            setDraftSelected([])
+                            setRequestId(crypto.randomUUID())
+                          }}
+                        >
+                          Write my own topics
+                        </Button>
+                      </div>
+                    </div>
+                  </details>
+                )}
+              </>
+            )}
+            {draft && (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="grid gap-2 text-sm">
+                    Subject
+                    <Input
+                      value={draft.name}
+                      maxLength={100}
+                      onChange={(e) => changeDraft({ name: e.target.value })}
+                    />
+                  </label>
+                  <label className="grid gap-2 text-sm">
+                    Curriculum name
+                    <Input
+                      value={draft.title}
+                      maxLength={160}
+                      onChange={(e) => changeDraft({ title: e.target.value })}
+                    />
+                  </label>
+                </div>
+                <label className="grid gap-2 text-sm">
+                  Overview
+                  <Textarea
+                    value={draft.overview}
+                    maxLength={5000}
+                    onChange={(e) => changeDraft({ overview: e.target.value })}
+                  />
+                </label>
+                <div className="flex flex-wrap gap-3">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setDraftSelected(draft.units.map((_, i) => i))}
+                  >
+                    Select all topics
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setDraftSelected([])}>
+                    Clear topics
+                  </Button>
+                  <span className="text-sm text-slate-500">{draftSelected.length} selected</span>
+                </div>
+                {draft.units.map((u, i) => (
+                  <details key={i} className="rounded-lg border border-[var(--line)] p-4">
+                    <summary className="cursor-pointer">
+                      <label className="inline-flex items-center gap-3">
+                        <input
+                          type="checkbox"
+                          className="accent-emerald-600"
+                          checked={draftSelected.includes(i)}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) =>
+                            setDraftSelected((c) =>
+                              e.target.checked ? [...c, i] : c.filter((n) => n !== i),
+                            )
+                          }
+                        />
+                        {u.title}
+                      </label>
+                    </summary>
+                    <div className="mt-4 space-y-3">
+                      <Input
+                        aria-label={`Topic ${i + 1} title`}
+                        maxLength={160}
+                        value={u.title}
+                        onChange={(e) =>
+                          changeDraft({
+                            units: draft.units.map((x, n) =>
+                              n === i ? { ...x, title: e.target.value } : x,
+                            ),
+                          })
+                        }
+                      />
+                      <Textarea
+                        aria-label={`Topic ${i + 1} lesson instructions`}
+                        maxLength={100000}
+                        rows={8}
+                        value={u.instructions}
+                        onChange={(e) =>
+                          changeDraft({
+                            units: draft.units.map((x, n) =>
+                              n === i ? { ...x, instructions: e.target.value } : x,
+                            ),
+                          })
+                        }
+                      />
+                    </div>
+                  </details>
+                ))}
+                <label className="grid gap-2 text-sm">
+                  Add topics in bulk, one per line
+                  <Textarea
+                    maxLength={2000}
+                    value={bulk}
+                    onChange={(e) => setBulk(e.target.value)}
+                    placeholder={
+                      'Plants in our neighbourhood\nHabitats and ecosystems\nProtecting local wildlife'
+                    }
+                  />
+                </label>
+                <Button
+                  variant="outline"
+                  disabled={!bulk.trim() || draft.units.length >= 60}
+                  onClick={() => {
+                    const titles = bulk
+                      .split('\n')
+                      .map((t) => t.trim())
+                      .filter(Boolean)
+                    if (
+                      titles.some((t) => t.length > 160) ||
+                      draft.units.length + titles.length > 60
+                    ) {
+                      setError('Use up to 60 topics, with titles under 160 characters.')
+                      return
+                    }
+                    const units = titles.map((title) => ({
+                      title,
+                      goals: [],
+                      instructions: `Explore ${title}. Add lesson instructions and materials before scheduling.`,
+                    }))
+                    setDraftSelected((c) => [...c, ...units.map((_, i) => draft.units.length + i)])
+                    changeDraft({ units: [...draft.units, ...units] })
+                    setBulk('')
+                  }}
+                >
+                  Add all listed topics
+                </Button>
+                <div className="flex justify-between gap-3">
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      if (window.confirm('Discard this custom draft and return to the library?'))
+                        setDraft(null)
+                    }}
+                  >
+                    ← Back to subjects
+                  </Button>
+                  <Button disabled={!draftSelected.length} onClick={save}>
+                    Save selected topics
+                  </Button>
+                </div>
+              </>
+            )}
+          </fieldset>
+          {busy && (
+            <p role="status" className="mt-4 text-sm text-slate-500">
+              {draft || step === 'topics' ? 'Saving your curriculum…' : 'Preparing your draft…'}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+              {error}
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  )
+}

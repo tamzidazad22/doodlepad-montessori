@@ -15,6 +15,7 @@ export default function SignupPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [confirmationSent, setConfirmationSent] = useState(false)
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -26,7 +27,10 @@ export default function SignupPage() {
     const { data, error: signupError } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { school_name: schoolName } },
+      options: {
+        data: { school_name: schoolName, role: 'operator' },
+        emailRedirectTo: window.location.origin + '/auth/callback',
+      },
     })
 
     if (signupError) {
@@ -35,20 +39,12 @@ export default function SignupPage() {
       return
     }
 
-    if (data.user) {
-      // Create the school record
-      const { error: schoolError } = await supabase
-        .from('schools')
-        .insert({ name: schoolName, operator_id: data.user.id })
-
-      if (schoolError) {
-        setError('Account created but could not set up school. Please contact support.')
-        setLoading(false)
-        return
-      }
-
-      router.push('/dashboard')
+    if (data.session) {
+      router.push('/getting-started')
       router.refresh()
+    } else {
+      setConfirmationSent(true)
+      setLoading(false)
     }
   }
 
@@ -57,7 +53,7 @@ export default function SignupPage() {
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <div className="inline-flex items-center mb-2">
-            <Image src="/logo.png" alt="Doodlepad" width={180} height={52}  />
+            <Image src="/logo.png" alt="Doodlepad" width={180} height={52} />
           </div>
           <p className="text-[var(--slate)] text-sm">Start your free 90-day pilot</p>
         </div>
@@ -71,9 +67,17 @@ export default function SignupPage() {
             <p className="text-sm text-gray-500">No credit card. No commitment.</p>
           </div>
 
+          {confirmationSent && (
+            <p role="status" className="mb-5 rounded-lg bg-emerald-50 p-4 text-sm text-emerald-900">
+              Check your email to confirm your account, then sign in to set up your school. If you
+              already have an account, sign in instead.
+            </p>
+          )}
           <form onSubmit={handleSignup} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">School / Microschool Name</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                School / Microschool Name
+              </label>
               <Input
                 type="text"
                 placeholder="e.g. Dawahnet Microschool"

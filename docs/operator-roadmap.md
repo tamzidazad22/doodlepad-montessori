@@ -1,52 +1,62 @@
-# Operator roadmap
+# Microschool roadmap — October 8, 2026
 
-Updated October 8, 2026. Product decisions agreed with the founder.
+## Delivered product scope
 
-## 1. Curriculum foundation — first implementation
-- Operator-only Curriculum navigation.
-- Create and rename custom subjects, without grade requirements.
-- Create and edit reusable curriculum plans for each subject.
-- Record source (existing, school-created, blended), reference URL, overview and learning goals.
-- Build an ordered outline of units, goals and reusable resource links.
-- School-scoped access, safe validation and visible save failures.
+All four agreed roadmap stages are implemented. Classes define their composition first; reusable school curriculum defines what can be taught; class curriculum assignments bind that content to a specific class; sessions define when and with whom.
 
-Acceptance: an operator can create Environmental Studies, build a plants curriculum with two units and resource links, save, reload and edit it. Another school's operator cannot read or change it. Guides, students and parents cannot use Operator authoring endpoints.
+1. **Curriculum:** custom subjects, reusable plans, school-created/existing/blended references, goals, ordered units, resource links, school isolation and version protection.
+2. **Classes:** custom names, explicit mixed-age or same-age membership, multiple guides, per-subject learning approach, individual starting points and private adaptations, pinned curriculum snapshots, archive and visible immutable revision history.
+3. **Planning and facilitation:** manually editable unit activities; reusable uploaded teaching files and links; explicit legacy lesson/course reference import with source snapshots; selected students/guides; timezone-aware sessions; atomic teacher/learner conflict detection; rescheduling and session history; Guide Today materials, attendance, observations and completion. Existing AI lesson drafts can be imported explicitly; direct AI generation in the activity editor is optional future work.
+4. **Progress and families:** student text/file submissions linked to sessions; observations tied to selected activity goals; separate completion and understanding; private teacher notes; explicit student feedback; publish/revise/withdraw family updates as snapshots. Editing a draft never silently changes a published update.
 
-## 2. Classes and curriculum assignments — next
-- Custom class names, explicit student memberships and one or more guides.
-- Same-age or mixed-age as descriptive grouping; grades optional.
-- Assign reusable subject curricula to classes.
-- Per class/subject approach: together, individual paths, combination, or decide later.
-- Individual starting points and overrides; age does not determine learning level.
-- Preserve history when students move groups; archive rather than erase classes.
+## Connected portals
 
-## 3. Planning and facilitation
-- Activities within units; manual creation and editing first, optional AI drafts.
-- Shared activities with adaptations; files and resource reuse.
-- Schedule activities for explicit groups/students; teacher and learner conflict checks.
-- Guide Today view: materials, attendance, notes, completion and rescheduling.
-- Migrate existing course/lesson references explicitly; do not silently duplicate or replace existing teaching data.
+- **Operator:** four primary sections (Home, Teaching, People, Families), school-wide classes, activities, sessions, progress and administration. Settings remains separate.
+- **Guide:** active staff membership and explicit class assignment determine access. Guides facilitate assigned classes, review their learners' submissions, record observations and select family updates. They cannot manage school billing/settings or another guide's unassigned classes.
+- **Student:** verified, unique active student-email match; own class curricula, selected sessions, instructions/materials, own work and selected feedback. No class roster, peer submissions, private observations or adaptations.
+- **Parent:** verified parent email links active children; explicitly published learning updates and existing family announcements/forms/invoices. No private observations, draft updates or peer work. Invoice access independently matches its named payer.
 
-## 4. Progress and family visibility
-- Student work and observations linked to sessions and learning goals.
-- Distinguish activity completion from demonstrated understanding.
-- Guide-selected parent updates; private notes stay private.
+Existing courses, lessons, assignments, quizzes, grade-targeted libraries and weekly routines remain available. New session scheduling uses explicit membership. Older weekly routines remain separate and do not participate in new session conflict checks; use Sessions for the connected workflow. Legacy references enter the new flow only when explicitly selected; existing teaching data is not silently copied or replaced.
 
-## Data decisions
-Curriculum defines what to teach. Classes define people. Class curriculum assignments define the learning approach and pace. Sessions define when and with whom. Subject-level curriculum must not bake in a class's grouping or delivery mode.
+## Payments
 
-The first implementation supports source links, not importing publisher content, downloading resources, file uploads, class assignments, AI generation or parent publication. Those controls are not presented as working features.
+Schools connect their own Stripe account through Settings. Parents pay sent invoices through secure Checkout; validated signed webhooks/return confirmation settle invoices. Offline full-payment recording works independently: cash, bank transfer, cheque or other method, date/reference/private note and operator audit. Partial payments and automatic refunds are outside this agreed release.
 
-## Release checks
-Apply `supabase/migrations/20261008_create_curriculum.sql` to a test database first. Run validation tests, SQL isolation tests, lint/type checks and build. Test two school accounts before production rollout. The migration is additive and does not modify existing courses or lessons.
+**External activation remaining:** configure Doodlepad's Stripe Connect platform credentials, OAuth callback and webhook, then perform a real Stripe test-mode connected-account payment. These credentials were unavailable during implementation. See `docs/payments-setup.md`. Live online payments cannot be claimed verified until that activation is completed; offline payments remain available.
 
-## Separate billing blocker
-Before enabling real payments, fix unrestricted simulation, operator school ownership checks, and webhook signature/payment-status verification. This is a release dependency for billing, not part of curriculum authoring.
+## Validation and deployment
 
-## First implementation status
+Tests cover role-safe API projections, school/class isolation, session conflicts and adjacent times, stale versions, immutable snapshots/history, goal validation, student identity, explicit family publication and client database denial. Separate PostgreSQL suites run the actual migrations. TypeScript, targeted lint and a production build are required before rollout.
 
-Implemented locally: Curriculum navigation, custom subjects, reusable plans, source references, goals, ordered units, resource links and edit/save flows. Class assignments remain stage 2.
+Apply only the new `20261008_learning_workflow.sql` migration after the already deployed curriculum/classes/payments migrations. The database has no migration-history table: do not replay older migrations. New workflow tables are private to backend handlers; files use a private storage bucket and freshly authorized download links.
 
-Verified: production build, targeted lint, TypeScript, 10 payload-validation tests and 8 isolated PostgreSQL tests. Database tests cover cross-school reads/writes, same-school subject references, duplicate names, non-owner/anonymous access and stale edit protection. A separate sample-data browser preview verified create, save, reload, edit and unit reordering at desktop/tablet widths. The preview uses a test storage adapter; it is not evidence of production database integration.
+Known boundaries: historical sessions remain on their original class after roster changes; guides must still belong to that class to access its records. Curriculum assignment snapshots intentionally preserve unit identities; remove/re-add an assignment explicitly when adopting a changed outline and review individual starting points. External publisher-content ingestion, automated recurrence/reminders and direct activity AI generation are optional future enhancements, not claimed as delivered.
 
-Deployed October 8, 2026 to https://doodlepad-microschool.vercel.app/curriculum. The additive migration was applied to project dfcikdyctsycrmgieigu. Live operator page verified; authenticated demo-operator create/update checks passed in a transaction with test data rolled back. Existing courses, lessons, invoices and student records are unchanged. The database had no Supabase migration-history table, so only the new SQL migration was applied directly; older migrations were not replayed.
+### Release verification
+
+Deployed October 8, 2026: `dpl_BQ3xaYpQJRUGqe8fJdC4YV6BxPp8`, production https://doodlepad-microschool.vercel.app. The workflow migration and the narrow `20261008_learning_identity_permissions.sql` correction were applied separately. Backend-only student submission verifies auth identity in a fixed-search-path function; client roles cannot execute it or read workflow tables.
+
+107 automated checks passed (79 validation/API tests and 28 PostgreSQL tests), plus TypeScript, targeted lint and local/Vercel production builds. The live database workflow was verified with synthetic operator/guide/student records inside rollback-only transactions, including scheduling, learner submission, separate completion/understanding, family publication and conflict rejection. Isolated browser sample data verified student submission reaching the guide, draft exclusion for parents, explicit publication, private-note exclusion and mobile parent layout. This was not a live four-account browser test. The existing production Chrome session was blocked by another extension's UI, so authenticated production browser verification could not be completed; signed-out production page/API checks passed.
+
+## Operator onboarding journey
+
+`/getting-started` provides seven steps: school name, first student with student/parent emails, accepted guide invitation, class count and composition, curriculum assigned to each target class, unit activity, and first connected session. Each active onboarding class must be same-age or mixed-age and include an active student and guide. Existing records determine readiness; there are no manual completion boxes or duplicated setup data. Operators can leave and resume from Home. Dependencies and failed progress checks remain visible. Billing and other optional tools are separate from essential learning setup.
+
+The journey embeds existing authoring screens. Its final handoff explains Guide Today, student work and explicit family publication. Readiness checks the saved relationships, not whether students/parents have signed in. `/join` gives parents and students their own signup path. Operator signup now enters onboarding after authentication instead of attempting a school insert before email confirmation. `/auth/callback` exchanges confirmation codes and routes by role; login provides a readable expired-link message. School-name setup only writes the authenticated operator's school name. Optional blank student birth dates are normalized, and student save failures are shown rather than silently closing the form.
+
+Email confirmations use the production `/auth/callback` URL, which must be allowed in the Supabase authentication redirect settings. No real confirmation email was sent during automated or sample-data browser testing.
+
+Onboarding deployed October 8, 2026: `dpl_3xTjyw5aBJSth63ic3AZQxa6o6k6`. No migration was required. TypeScript, targeted lint, the production builds, 11 onboarding tests and the 79 existing application tests passed. Production demo-account checks confirmed Operator GET 200 with progress loaded, Guide/Student/Parent redirects to their own homes, and 403 on school setup writes for those three roles. Public parent/student join GET returned 200. The sample-data browser verified saved school names, automatic recognition of existing setup, continuation to the next missing step, inline scheduling controls and mobile layout without horizontal overflow. Native date input automation was unreliable in the in-app browser, so a complete first-session browser submission was not claimed. Existing scheduling API/database checks cover that workflow separately.
+
+Class-first onboarding deployed October 8, 2026: `dpl_4T5oQLGvJnkbXpf6V1NWEAJASLVQ`. The `20261008_class_composition_order.sql` migration stores each school's target class count with a database-enforced range of 1–50. Curriculum library imports now require and update a selected composed class. Targeted logic and database suites, lint, TypeScript and the production build passed; the production browser verified the class-count screen, required composition choices and class dependency before curriculum.
+
+
+## Shared curriculum and bulk topic selection
+
+Curriculum now offers the existing Doodlepad catalogue or a subject-first custom selection. Operators can select all subjects, all topics, whole subjects, or all matching search results in bulk. School names can be customized; original topics and available educational lesson text are copied into editable school plans and activities. Private source videos and interactive runtime components are not copied. Custom subjects support bulk topic entry and optional AI-reviewed drafts; documents remain attached through Activities. Both paths are available during onboarding.
+
+The read-only Academy connection exposes only four curriculum/content tables and never accounts or learner progress. On October 8, 2026 the source contained 76 completed jurisdictions, 64,571 learning blocks and 16,779 ready content records. These counts represent different things: shared content can serve matching blocks in more than one jurisdiction. Missing lesson content is labelled as an outline, never regenerated automatically. UK jurisdictions do not share a fallback across each other.
+
+Apply only `20261008_curriculum_catalog.sql` for this release. It creates backend-only, atomic, school-owner-checked import and daily AI quota functions. Repeated imports preserve prior school edits. `CURRICULUM_DATABASE_URL` must use the dedicated column-restricted reader, not the Academy administrator credential. See `docs/curriculum-data.md`.
+
+Curriculum update deployed October 8, 2026: `dpl_2Z5FJRnuwQbe9DxVGPjeHZ4WSUQm`. Verification passed: 96 application tests, 35 PostgreSQL tests, type checking, targeted lint, local and Vercel production builds. Live production returned 76 jurisdictions and 72 Ontario grade-4 topics; an AI preview returned 8 topics without saving. Guide/Student/Parent received 403 on catalogue reads, imports and generation. Browser checks confirmed select-all subjects, all 24 topics across two subjects, and bulk selection of matching search results.

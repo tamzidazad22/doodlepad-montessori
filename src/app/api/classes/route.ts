@@ -1,0 +1,26 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { getClassesContext } from '@/lib/classes-server'
+import { validateClass } from '@/lib/classes'
+import { isUuid } from '@/lib/curriculum'
+async function save(req: NextRequest, editing: boolean) {
+  const context = await getClassesContext()
+  if ('error' in context) return NextResponse.json({ error: context.error }, { status: context.status })
+  let body, payload
+  try { body = await req.json(); payload = validateClass(body) }
+  catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : 'Check the class form.' }, { status: 400 }) }
+  if (editing && (!isUuid(body.id) || !Number.isSafeInteger(body.version) || body.version < 1)) return NextResponse.json({ error: 'Refresh this class before editing.' }, { status: 400 })
+  const query = editing
+    ? context.db.from('school_classes').update(payload).eq('school_id', context.schoolId).eq('id', body.id).eq('version', body.version)
+    : context.db.from('school_classes').insert({ ...payload, school_id: context.schoolId })
+  const { data, error } = await query.select('id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, version, updated_at').maybeSingle()
+  if (error) {
+    const message = error.code === '23505' ? 'A class with that name already exists. Choose another name.'
+      : error.code === '23514' ? 'Check students, guides and subject assignments. Choose people and curricula from your school, with one curriculum per subject and valid starting units.'
+      : ['42P01', 'PGRST205'].includes(error.code) ? 'Classes are not available yet. Please contact your school administrator.' : 'Your class could not be saved. Please try again.'
+    return NextResponse.json({ error: message }, { status: error.code === '23505' ? 409 : error.code === '23514' ? 400 : 503 })
+  }
+  if (!data) return NextResponse.json({ error: 'This class changed in another window. Copy your edits before refreshing.' }, { status: 409 })
+  return NextResponse.json({ schoolClass: data }, { status: editing ? 200 : 201 })
+}
+export const POST = (req: NextRequest) => save(req, false)
+export const PATCH = (req: NextRequest) => save(req, true)

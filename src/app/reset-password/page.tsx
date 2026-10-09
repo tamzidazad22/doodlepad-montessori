@@ -46,7 +46,7 @@ export default function ResetPasswordPage() {
 
         <div className="bg-white rounded-2xl p-8 shadow-sm border border-[var(--line)]">
           <h1 className="text-xl font-bold text-gray-900 mb-1">Set a new password</h1>
-          <p className="text-sm text-gray-500 mb-6">You'll be logged in automatically after changing your password.</p>
+          <p className="text-sm text-gray-500 mb-6">You&apos;ll be logged in automatically after changing your password.</p>
 
           <form onSubmit={handleReset} className="space-y-4">
             <div>

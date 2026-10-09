@@ -1,3 +1,5 @@
+import { getStudentProfile as getStudentForUserEmail } from '@/lib/student-portal'
+import { getTeachingLearnerIds } from '@/lib/portal-server'
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
@@ -18,21 +20,6 @@ async function attachGradesToSubmissions(admin: ReturnType<typeof createAdminCli
     ...submission,
     grade: gradesBySubmission.get(String(submission.id)) || null,
   }))
-}
-
-async function getStudentForUserEmail(email?: string | null) {
-  if (!email) return null
-  const admin = createAdminClient()
-  const normalizedEmail = email.trim().toLowerCase()
-
-  const { data } = await admin
-    .from('students')
-    .select('id, school_id, grade_level, student_email, parent_email')
-    .or(`student_email.ilike.${normalizedEmail},parent_email.ilike.${normalizedEmail}`)
-    .eq('status', 'active')
-    .limit(10)
-
-  return (data || []).find((student) => student.student_email?.toLowerCase() === normalizedEmail) || data?.[0] || null
 }
 
 export async function GET() {
@@ -60,11 +47,14 @@ export async function GET() {
     const schoolId = await getSchoolIdForTeachingUser(user, role)
     if (!schoolId) return NextResponse.json({ submissions: [] })
 
-    const { data, error } = await admin
+    const learnerIds = await getTeachingLearnerIds(user)
+    let reviewQuery = admin
       .from('assignment_submissions')
       .select('*, students(first_name,last_name,grade_level), assignments(title,subject,due_date)')
       .eq('school_id', schoolId)
       .order('submitted_at', { ascending: false })
+    if (learnerIds !== null) reviewQuery = reviewQuery.in('student_id', learnerIds)
+    const { data, error } = await reviewQuery
 
     return NextResponse.json({ submissions: error ? [] : await attachGradesToSubmissions(admin, data || []) })
   }
@@ -136,7 +126,8 @@ export async function PATCH(req: NextRequest) {
   }
 
   const admin = createAdminClient()
-  const { data, error } = await admin
+  const learnerIds = await getTeachingLearnerIds(user)
+  let reviewQuery = admin
     .from('assignment_submissions')
     .update({
       status,
@@ -147,7 +138,9 @@ export async function PATCH(req: NextRequest) {
     .eq('id', id)
     .eq('school_id', schoolId)
     .select()
-    .single()
+
+  if (learnerIds !== null) reviewQuery = reviewQuery.in('student_id', learnerIds)
+  const { data, error } = await reviewQuery.single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
 

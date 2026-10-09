@@ -3,9 +3,31 @@ import { createClient } from '@/lib/supabase/server'
 
 function cleanStudentPayload(body: Record<string, unknown>) {
   return {
-    ...body,
-    student_email: typeof body.student_email === 'string' && body.student_email.trim() ? body.student_email.trim().toLowerCase() : null,
-    parent_email: typeof body.parent_email === 'string' && body.parent_email.trim() ? body.parent_email.trim().toLowerCase() : null,
+    ...Object.fromEntries(
+      Object.entries(body).filter(([key]) =>
+        [
+          'first_name',
+          'last_name',
+          'grade_level',
+          'parent_name',
+          'parent_phone',
+          'date_of_birth',
+          'enrollment_date',
+          'status',
+          'notes',
+        ].includes(key),
+      ),
+    ),
+    ...(body.date_of_birth === '' ? { date_of_birth: null } : {}),
+    ...(body.enrollment_date === '' ? { enrollment_date: null } : {}),
+    student_email:
+      typeof body.student_email === 'string' && body.student_email.trim()
+        ? body.student_email.trim().toLowerCase()
+        : null,
+    parent_email:
+      typeof body.parent_email === 'string' && body.parent_email.trim()
+        ? body.parent_email.trim().toLowerCase()
+        : null,
   }
 }
 
@@ -21,10 +43,16 @@ function isMissingStudentEmailColumn(error: { message?: string; code?: string } 
 
 export async function GET() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: school } = await supabase.from('schools').select('id').eq('operator_id', user.id).single()
+  const { data: school } = await supabase
+    .from('schools')
+    .select('id')
+    .eq('operator_id', user.id)
+    .single()
   if (!school) return NextResponse.json({ students: [] })
 
   const { data: students } = await supabase
@@ -38,19 +66,21 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: school } = await supabase.from('schools').select('id').eq('operator_id', user.id).single()
+  const { data: school } = await supabase
+    .from('schools')
+    .select('id')
+    .eq('operator_id', user.id)
+    .single()
   if (!school) return NextResponse.json({ error: 'No school found' }, { status: 404 })
 
   const body = await req.json()
   const payload = { ...cleanStudentPayload(body), school_id: school.id }
-  let { data, error } = await supabase
-    .from('students')
-    .insert(payload)
-    .select()
-    .single()
+  let { data, error } = await supabase.from('students').insert(payload).select().single()
 
   if (isMissingStudentEmailColumn(error)) {
     const retry = await supabase
@@ -68,9 +98,17 @@ export async function POST(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
+  const { data: school } = await supabase
+    .from('schools')
+    .select('id')
+    .eq('operator_id', user.id)
+    .single()
+  if (!school) return NextResponse.json({ error: 'No school found' }, { status: 403 })
   const body = await req.json()
   const { id, ...updates } = body
   const payload = cleanStudentPayload(updates)
@@ -79,6 +117,7 @@ export async function PUT(req: NextRequest) {
     .from('students')
     .update(payload)
     .eq('id', id)
+    .eq('school_id', school.id)
     .select()
     .single()
 
@@ -87,6 +126,7 @@ export async function PUT(req: NextRequest) {
       .from('students')
       .update(withoutStudentEmail(payload))
       .eq('id', id)
+      .eq('school_id', school.id)
       .select()
       .single()
     data = retry.data
@@ -99,14 +139,22 @@ export async function PUT(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { searchParams } = new URL(req.url)
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 })
 
-  const { error } = await supabase.from('students').delete().eq('id', id)
+  const { data: school } = await supabase
+    .from('schools')
+    .select('id')
+    .eq('operator_id', user.id)
+    .single()
+  if (!school) return NextResponse.json({ error: 'No school found' }, { status: 403 })
+  const { error } = await supabase.from('students').delete().eq('id', id).eq('school_id', school.id)
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
   return NextResponse.json({ success: true })
 }

@@ -16,7 +16,11 @@ export async function GET(req: NextRequest) {
 
   if (error || !invite) return NextResponse.json({ error: 'Invite not found' }, { status: 404 })
 
-  const { data: school } = await admin.from('schools').select('name').eq('id', invite.school_id).maybeSingle()
+  const { data: school } = await admin
+    .from('schools')
+    .select('name')
+    .eq('id', invite.school_id)
+    .maybeSingle()
 
   return NextResponse.json({
     invite: {
@@ -31,8 +35,11 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user?.email) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user?.email || !user.email_confirmed_at)
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { inviteId } = await req.json()
   if (!inviteId) return NextResponse.json({ error: 'Missing invite' }, { status: 400 })
@@ -45,10 +52,37 @@ export async function POST(req: NextRequest) {
     .neq('status', 'inactive')
     .maybeSingle()
 
-  if (inviteError || !invite) return NextResponse.json({ error: 'Invite not found' }, { status: 404 })
+  if (inviteError || !invite)
+    return NextResponse.json({ error: 'Invite not found' }, { status: 404 })
   if (invite.email.toLowerCase() !== user.email.toLowerCase()) {
-    return NextResponse.json({ error: `This invite is for ${invite.email}. Please sign up with that email.` }, { status: 403 })
+    return NextResponse.json(
+      { error: `This invite is for ${invite.email}. Please sign up with that email.` },
+      { status: 403 },
+    )
   }
+
+  if (invite.user_id && invite.user_id !== user.id)
+    return NextResponse.json(
+      { error: 'This invitation is already linked to another account.' },
+      { status: 403 },
+    )
+  const [owned, memberships] = await Promise.all([
+    admin.from('schools').select('id').eq('operator_id', user.id).limit(1),
+    admin
+      .from('staff_members')
+      .select('id')
+      .eq('user_id', user.id)
+      .eq('status', 'active')
+      .neq('school_id', invite.school_id)
+      .limit(1),
+  ])
+  if (owned.error || memberships.error)
+    return NextResponse.json({ error: 'Account membership could not be checked.' }, { status: 503 })
+  if (owned.data?.length || memberships.data?.length)
+    return NextResponse.json(
+      { error: 'Use a separate guide login for this school.' },
+      { status: 409 },
+    )
 
   const { error: userError } = await admin.auth.admin.updateUserById(user.id, {
     app_metadata: {

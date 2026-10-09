@@ -2,85 +2,137 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { getUserRole } from '@/lib/auth/roles'
-import { createStripeCheckoutSession, isStripeConfigured } from '@/lib/stripe'
-
-export async function POST(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const { id: invoiceId } = await params
-  if (!invoiceId) {
-    return NextResponse.json({ error: 'Invoice ID is required' }, { status: 400 })
-  }
-
+import {
+  createStripeCheckoutSession,
+  getStripe,
+  isStripeConfigured,
+  stripeLiveMode,
+} from '@/lib/stripe'
+import { settlePayment } from '@/lib/settle-payment'
+export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
-  const role = getUserRole(user)
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user.email_confirmed_at)
+    return NextResponse.json(
+      { error: 'Verify your email before paying an invoice.' },
+      { status: 403 },
+    )
   const admin = createAdminClient()
-
-  // Fetch invoice with student and school
-  const { data: invoice, error: invoiceError } = await admin
+  const { data: invoice, error } = await admin
     .from('invoices')
-    .select('*, students(first_name, last_name), schools(name)')
-    .eq('id', invoiceId)
+    .select('*')
+    .eq('id', id)
     .maybeSingle()
-
-  if (invoiceError || !invoice) {
-    return NextResponse.json({ error: 'Invoice not found' }, { status: 404 })
-  }
-
-  // Permission check
-  const isOwnerParent = user.email && invoice.parent_email.toLowerCase() === user.email.toLowerCase()
-  const isSchoolOperator = role === 'operator' // in a production multi-tenant app, also verify school.operator_id === user.id
-
-  if (!isOwnerParent && !isSchoolOperator) {
+  if (error || !invoice) return NextResponse.json({ error: 'Invoice not found.' }, { status: 404 })
+  const role = getUserRole(user)
+  const { data: school } = await admin
+    .from('schools')
+    .select('operator_id')
+    .eq('id', invoice.school_id)
+    .maybeSingle()
+  if (
+    !(role === 'parent' && user.email?.toLowerCase() === invoice.parent_email.toLowerCase()) &&
+    !(role === 'operator' && school?.operator_id === user.id)
+  )
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
-
-  if (invoice.status === 'paid') {
-    return NextResponse.json({ error: 'Invoice is already paid' }, { status: 400 })
-  }
-
-  if (invoice.status === 'void') {
-    return NextResponse.json({ error: 'Cannot pay a voided invoice' }, { status: 400 })
-  }
-
-  const origin = req.nextUrl.origin || 'http://localhost:3000'
-  const studentName = invoice.students ? `${invoice.students.first_name} ${invoice.students.last_name}` : null
-  const schoolName = invoice.schools?.name || 'Microschool'
-
-  const session = await createStripeCheckoutSession({
-    invoice: {
-      id: invoice.id,
-      title: invoice.title,
-      description: invoice.description,
-      amount: invoice.amount,
-      currency: invoice.currency,
-      parent_email: invoice.parent_email,
-      student_name: studentName,
-      school_name: schoolName,
-    },
-    origin,
-  })
-
-  // Store checkout session ID
-  if (session.sessionId) {
-    await admin
+  if (invoice.status !== 'sent')
+    return NextResponse.json({ error: 'This invoice is not open for payment.' }, { status: 409 })
+  if (!isStripeConfigured())
+    return NextResponse.json(
+      { error: 'Online payments are not available yet. Contact your school to arrange payment.' },
+      { status: 503 },
+    )
+  const stripe = getStripe()!
+  const { data: connection, error: connectionError } = await admin
+    .from('school_payment_accounts')
+    .select('*')
+    .eq('school_id', invoice.school_id)
+    .maybeSingle()
+  if (connectionError || !connection || connection.livemode !== stripeLiveMode())
+    return NextResponse.json(
+      { error: 'Your school has not connected Stripe yet. Contact the school to arrange payment.' },
+      { status: 409 },
+    )
+  try {
+    const account = await stripe.accounts.retrieve(connection.stripe_account_id)
+    if (!account.charges_enabled || !account.payouts_enabled)
+      return NextResponse.json(
+        { error: 'Your school must finish its Stripe setup before accepting payments.' },
+        { status: 409 },
+      )
+    if (invoice.stripe_checkout_session_id) {
+      const previous = await stripe.checkout.sessions.retrieve(
+        invoice.stripe_checkout_session_id,
+        {},
+        { stripeAccount: connection.stripe_account_id },
+      )
+      if (previous.payment_status === 'paid') {
+        await settlePayment(previous, connection.stripe_account_id)
+        return NextResponse.json({ paid: true })
+      }
+      if (previous.status === 'complete')
+        return NextResponse.json(
+          { error: 'This payment is processing. Please check back shortly.' },
+          { status: 409 },
+        )
+      if (previous.status === 'open' && previous.url)
+        return NextResponse.json({ url: previous.url })
+    }
+    const session = await createStripeCheckoutSession({
+      invoice,
+      accountId: connection.stripe_account_id,
+      previousSessionId: invoice.stripe_checkout_session_id,
+    })
+    const { error: checkoutError } = await admin.from('invoice_checkouts').upsert(
+      {
+        session_id: session.id,
+        invoice_id: invoice.id,
+        school_id: invoice.school_id,
+        stripe_account_id: connection.stripe_account_id,
+        livemode: session.livemode,
+      },
+      { onConflict: 'session_id', ignoreDuplicates: true },
+    )
+    if (checkoutError) throw new Error('Checkout could not be recorded')
+    const query = admin
       .from('invoices')
-      .update({
-        stripe_checkout_session_id: session.sessionId,
-        updated_at: new Date().toISOString(),
-      })
+      .update({ stripe_checkout_session_id: session.id, updated_at: new Date().toISOString() })
       .eq('id', invoice.id)
+      .eq('school_id', invoice.school_id)
+      .eq('status', 'sent')
+    const guarded = invoice.stripe_checkout_session_id
+      ? query.eq('stripe_checkout_session_id', invoice.stripe_checkout_session_id)
+      : query.is('stripe_checkout_session_id', null)
+    const { data: updated, error: saveError } = await guarded.select('id').maybeSingle()
+    if (saveError) throw new Error('Checkout could not be saved')
+    if (!updated) {
+      const { data: current } = await admin
+        .from('invoices')
+        .select('status,stripe_checkout_session_id')
+        .eq('id', invoice.id)
+        .single()
+      if (current?.status !== 'sent' || current.stripe_checkout_session_id !== session.id) {
+        await stripe.checkout.sessions.expire(
+          session.id,
+          {},
+          { stripeAccount: connection.stripe_account_id },
+        )
+        return NextResponse.json(
+          { error: 'The invoice changed. Refresh before paying.' },
+          { status: 409 },
+        )
+      }
+    }
+    if (!session.url) throw new Error('Checkout URL unavailable')
+    return NextResponse.json({ url: session.url })
+  } catch {
+    return NextResponse.json(
+      { error: 'Could not open secure checkout. Please try again or contact your school.' },
+      { status: 503 },
+    )
   }
-
-  return NextResponse.json({
-    url: session.url,
-    simulated: session.simulated,
-    isStripeConfigured: isStripeConfigured(),
-  })
 }

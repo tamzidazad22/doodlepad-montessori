@@ -4,7 +4,7 @@ Platform for microschool operators: lesson planning, student management, parent 
 
 ## Tech Stack
 
-- **Next.js 15** (App Router, TypeScript)
+- **Next.js 16** (App Router, TypeScript)
 - **Tailwind CSS**
 - **Supabase** — Postgres DB, Auth, Row Level Security
 - **Anthropic Claude API** — AI lesson plan generation

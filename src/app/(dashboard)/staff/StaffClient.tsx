@@ -11,7 +11,13 @@ import type { StaffMember } from '@/lib/staff'
 
 const emptyForm = { name: '', email: '' }
 
-export default function StaffClient({ initialStaff }: { initialStaff: StaffMember[] }) {
+export default function StaffClient({
+  initialStaff,
+  compact = false,
+}: {
+  initialStaff: StaffMember[]
+  compact?: boolean
+}) {
   const [staff, setStaff] = useState(initialStaff)
   const [showModal, setShowModal] = useState(false)
   const [form, setForm] = useState(emptyForm)
@@ -71,30 +77,49 @@ export default function StaffClient({ initialStaff }: { initialStaff: StaffMembe
   }
 
   return (
-    <div className="p-8">
-      <div className="mb-8 flex items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[1.2px] text-[var(--role-operator)]">Operator workspace</p>
-          <h1 className="mt-2 text-3xl font-bold text-[var(--navy)]">Staff</h1>
-          <p className="mt-2 max-w-2xl text-[var(--slate)]">Link teacher/guide accounts to your school so they can plan lessons and publish assignments.</p>
-        </div>
-        <Button onClick={() => setShowModal(true)}><Plus className="mr-2 h-4 w-4" />Add guide</Button>
-      </div>
+    <div className={compact ? 'space-y-4' : 'p-8'}>
+      {!compact && (
+        <>
+          <div className="mb-8 flex items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[1.2px] text-[var(--role-operator)]">Operator workspace</p>
+              <h1 className="mt-2 text-3xl font-bold text-[var(--navy)]">Staff</h1>
+              <p className="mt-2 max-w-2xl text-[var(--slate)]">Link teacher/guide accounts to your school so they can plan lessons and publish assignments.</p>
+            </div>
+            <Button onClick={() => setShowModal(true)}><Plus className="mr-2 h-4 w-4" />Add guide</Button>
+          </div>
 
-      <div className="grid grid-cols-3 gap-4 mb-6">
-        {[
-          { label: 'Total staff', value: staff.length },
-          { label: 'Active guides', value: staff.filter((member) => member.status === 'active').length },
-          { label: 'Invited', value: staff.filter((member) => member.status === 'invited').length },
-        ].map((stat) => (
-          <Card key={stat.label}>
-            <CardContent className="p-4">
-              <p className="mb-1 text-xs text-[var(--slate)]">{stat.label}</p>
-              <p className="text-2xl font-bold text-[var(--navy)]">{stat.value}</p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+          <div className="grid grid-cols-3 gap-4 mb-6">
+            {[
+              { label: 'Total staff', value: staff.length },
+              { label: 'Active guides', value: staff.filter((member) => member.status === 'active').length },
+              { label: 'Invited', value: staff.filter((member) => member.status === 'invited').length },
+            ].map((stat) => (
+              <Card key={stat.label}>
+                <CardContent className="p-4">
+                  <p className="mb-1 text-xs text-[var(--slate)]">{stat.label}</p>
+                  <p className="text-2xl font-bold text-[var(--navy)]">{stat.value}</p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </>
+      )}
+
+      {compact && (
+        <div className="flex items-center justify-between pb-2">
+          <div>
+            <h3 className="font-semibold text-[var(--navy)]">Guides & teachers</h3>
+            <p className="text-xs text-slate-500">
+              {staff.length} guide{staff.length === 1 ? '' : 's'} linked or invited to this school
+            </p>
+          </div>
+          <Button onClick={() => setShowModal(true)} size="sm" className="bg-[var(--navy)] text-white hover:bg-[var(--navy)]/90">
+            <Plus className="mr-1.5 h-4 w-4" />
+            Add guide
+          </Button>
+        </div>
+      )}
 
       {staff.length === 0 ? (
         <Card>

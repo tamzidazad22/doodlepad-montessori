@@ -1,18 +1,3 @@
 export default function DashboardLoading() {
-  return (
-    <div className="p-8 animate-pulse">
-      <div className="h-8 w-56 bg-gray-200 rounded mb-2" />
-      <div className="h-4 w-72 bg-gray-100 rounded mb-8" />
-      <div className="grid grid-cols-4 gap-4 mb-6">
-        {[...Array(4)].map((_, i) => (
-          <div key={i} className="bg-white rounded-xl p-5 h-28 border border-gray-100" />
-        ))}
-      </div>
-      <div className="grid grid-cols-3 gap-4">
-        {[...Array(3)].map((_, i) => (
-          <div key={i} className="bg-white rounded-xl p-5 h-48 border border-gray-100" />
-        ))}
-      </div>
-    </div>
-  )
+  return <div role="status" aria-label="Loading overview" className="mx-auto max-w-4xl animate-pulse space-y-8 p-6 md:p-10"><div className="space-y-3"><div className="h-4 w-48 rounded bg-slate-200" /><div className="h-9 w-40 rounded bg-slate-200" /><div className="h-4 w-56 rounded bg-slate-100" /></div><div className="h-40 rounded-[13px] border border-[var(--line)] bg-white" /><div className="h-44 rounded bg-slate-100" /></div>
 }

@@ -60,7 +60,7 @@ export default function ForgotPasswordPage() {
           ) : (
             <>
               <h1 className="text-xl font-bold text-gray-900 mb-1">Forgot your password?</h1>
-              <p className="text-sm text-gray-500 mb-6">Enter your email and we'll send you a reset link.</p>
+              <p className="text-sm text-gray-500 mb-6">Enter your email and we&apos;ll send you a reset link.</p>
 
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>

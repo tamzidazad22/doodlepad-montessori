@@ -1,113 +1,140 @@
 'use client'
-
-import type { ComponentType } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useSearchParams, useRouter } from 'next/navigation'
 import {
-  LayoutDashboard, BookOpen, Users, Calendar,
-  MessageSquare, LogOut, GraduationCap, UsersRound, Settings, FileText
+  LayoutDashboard,
+  BookOpen,
+  Users,
+  Calendar,
+  MessageSquare,
+  LogOut,
+  Settings,
+  FileText,
+  Menu,
+  X,
+  TrendingUp,
 } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import { createClient } from '@/lib/supabase/client'
-import { useRouter } from 'next/navigation'
 import Image from 'next/image'
+import { createClient } from '@/lib/supabase/client'
 import type { UserRole } from '@/lib/auth/roles'
-import { DEFAULT_MODULE_VISIBILITY, type ModuleKey, type ModuleVisibility } from '@/lib/modules'
-
-const navItems: Array<{
-  href: string
-  label: string
-  icon: ComponentType<{ className?: string }>
-  roles: UserRole[]
-  module?: ModuleKey
-  activePrefixes?: string[]
-}> = [
-  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['operator'] },
-  { href: '/curriculum', label: 'Curriculum', icon: BookOpen, roles: ['operator'] },
-  {
-    href: '/teaching',
-    label: 'Teaching',
-    icon: BookOpen,
-    roles: ['operator', 'teacher_guide'],
-    activePrefixes: ['/teaching', '/guide-home', '/lesson-planning', '/courses', '/assignments', '/quizzes'],
-  },
-  { href: '/students', label: 'Student Management', icon: Users, roles: ['operator'] },
-  { href: '/staff', label: 'Staff', icon: UsersRound, roles: ['operator'] },
-  { href: '/scheduling', label: 'Scheduling', icon: Calendar, roles: ['operator'], module: 'scheduling' },
-  { href: '/parents', label: 'Families & Billing', icon: MessageSquare, roles: ['operator'] },
-  { href: '/forms', label: 'Forms', icon: FileText, roles: ['operator', 'parent'], module: 'forms' },
-  { href: '/settings', label: 'Settings', icon: Settings, roles: ['operator'] },
-  { href: '/parents', label: 'Family Portal', icon: MessageSquare, roles: ['parent'] },
-  { href: '/student-home', label: 'Student Home', icon: GraduationCap, roles: ['student'] },
-  { href: '/student-routine', label: 'Class Routine', icon: Calendar, roles: ['student'], module: 'scheduling' },
-  {
-    href: '/student-learning',
-    label: 'Learning',
-    icon: BookOpen,
-    roles: ['student'],
-    activePrefixes: ['/student-learning', '/student-study', '/student-homework', '/student-exams', '/student-courses'],
-  },
-]
-
-export function Sidebar({ role, moduleVisibility = DEFAULT_MODULE_VISIBILITY }: { role: UserRole; moduleVisibility?: ModuleVisibility }) {
-  const pathname = usePathname()
-  const router = useRouter()
-  const visibleNavItems = navItems.filter((item) => item.roles.includes(role) && (!item.module || moduleVisibility[item.module]))
-  const roleAccent = {
-    operator: 'var(--role-operator)',
-    parent: 'var(--role-parent)',
-    student: 'var(--role-student)',
-    teacher_guide: 'var(--role-guide)',
-  }[role]
-
-  const handleSignOut = async () => {
-    const supabase = createClient()
-    await supabase.auth.signOut()
+import { DEFAULT_MODULE_VISIBILITY, type ModuleVisibility } from '@/lib/modules'
+import { navigationSection, primaryNavigation } from '@/lib/navigation'
+const icons = {
+  home: LayoutDashboard,
+  teaching: BookOpen,
+  people: Users,
+  families: MessageSquare,
+  today: Calendar,
+  classes: Users,
+  planning: BookOpen,
+  progress: TrendingUp,
+  learning: BookOpen,
+  work: FileText,
+  forms: FileText,
+}
+export function Sidebar({
+  role,
+  moduleVisibility = DEFAULT_MODULE_VISIBILITY,
+}: {
+  role: UserRole
+  moduleVisibility?: ModuleVisibility
+}) {
+  const path = usePathname(),
+    tab = useSearchParams().get('tab') || '',
+    router = useRouter()
+  const [open, setOpen] = useState(false)
+  const section = navigationSection(role, path, tab)
+  const signOut = async () => {
+    await createClient().auth.signOut()
     router.push('/login')
   }
-
   return (
-    <aside className="fixed left-0 top-0 z-40 flex h-full w-60 flex-col bg-[var(--navy)]">
-      {/* Logo */}
-      <div className="flex items-center px-4 py-4 border-b border-white/10">
-        <Image src="/logo.png" alt="Doodlepad" width={140} height={40} className="brightness-0 invert" />
-      </div>
-
-      {/* Navigation */}
-      <nav className="flex-1 px-3 py-4 space-y-1">
-        {visibleNavItems.map((item) => {
-          const Icon = item.icon
-          const activePrefixes = item.activePrefixes || [item.href]
-          const isActive = activePrefixes.some((prefix) => pathname === prefix || pathname.startsWith(prefix + '/'))
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                'flex items-center gap-3 rounded-lg border-l-4 px-3 py-2.5 text-sm font-medium transition-colors',
-                isActive
-                  ? 'bg-[var(--emerald)] text-white'
-                  : 'border-transparent text-[var(--slate-light)] hover:bg-white/10 hover:text-white'
-              )}
-              style={isActive ? { borderLeftColor: roleAccent } : undefined}
-            >
-              <Icon className="h-4 w-4 flex-shrink-0" />
-              {item.label}
-            </Link>
-          )
-        })}
-      </nav>
-
-      {/* Bottom actions */}
-      <div className="px-3 pb-4 space-y-1 border-t border-white/10 pt-3">
+    <>
+      <div className="fixed inset-x-0 top-0 z-40 flex h-14 items-center gap-3 border-b border-[var(--line)] bg-white px-4 md:hidden">
         <button
-          onClick={handleSignOut}
-          className="flex w-full items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-white/60 hover:text-white hover:bg-white/10 transition-colors"
+          aria-label="Open navigation"
+          aria-controls="school-navigation"
+          aria-expanded={open}
+          onClick={() => setOpen(true)}
         >
-          <LogOut className="h-4 w-4" />
-          Sign Out
+          <Menu className="h-5 w-5" />
         </button>
+        <span className="font-semibold">Doodlepad</span>
       </div>
-    </aside>
+      {open && (
+        <button
+          aria-label="Close navigation"
+          className="fixed inset-0 z-40 bg-slate-900/40 md:hidden"
+          onClick={() => setOpen(false)}
+        />
+      )}
+      <aside
+        id="school-navigation"
+        aria-label="Main navigation"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') setOpen(false)
+        }}
+        className={`fixed left-0 top-0 z-50 h-dvh w-60 flex-col bg-[var(--navy)] ${open ? 'flex' : 'hidden md:flex'}`}
+      >
+        <div className="flex items-center justify-between border-b border-white/10 px-5 py-6">
+          <Link href={primaryNavigation(role)[0].href} onClick={() => setOpen(false)}>
+            <Image
+              src="/logo.png"
+              alt="Doodlepad"
+              width={140}
+              height={40}
+              className="brightness-0 invert"
+            />
+          </Link>
+          <button
+            aria-label="Close navigation"
+            className="text-white md:hidden"
+            onClick={() => setOpen(false)}
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <nav aria-label="Main sections" className="flex-1 space-y-2 overflow-y-auto px-3 py-6">
+          {primaryNavigation(role)
+            .filter((l) => !l.module || moduleVisibility[l.module])
+            .map((l) => {
+              const Icon = icons[l.section as keyof typeof icons] || BookOpen
+              return (
+                <Link
+                  key={l.href}
+                  href={l.href}
+                  onClick={() => setOpen(false)}
+                  aria-current={section === l.section ? 'page' : undefined}
+                  className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium ${section === l.section ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}
+                >
+                  <Icon className="h-4 w-4" />
+                  {l.label}
+                </Link>
+              )
+            })}
+        </nav>
+        <div className="space-y-1 border-t border-white/10 px-3 py-4">
+          {role === 'operator' && (
+            <Link
+              href="/settings"
+              onClick={() => setOpen(false)}
+              aria-current={section === 'settings' ? 'page' : undefined}
+              className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm ${section === 'settings' ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]' : 'text-slate-400 hover:text-white'}`}
+            >
+              <Settings className="h-4 w-4" />
+              Settings
+            </Link>
+          )}
+          <button
+            onClick={signOut}
+            className="flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm text-slate-400 hover:text-white"
+          >
+            <LogOut className="h-4 w-4" />
+            Sign out
+          </button>
+        </div>
+      </aside>
+    </>
   )
 }

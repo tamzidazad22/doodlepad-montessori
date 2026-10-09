@@ -5,7 +5,11 @@ import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import StaffClient from './StaffClient'
 import type { StaffMember } from '@/lib/staff'
 
-export default async function StaffPage() {
+export default async function StaffPage({
+  compact = false,
+}: {
+  compact?: boolean
+} = {}) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   const role = getUserRole(user)
@@ -24,5 +28,5 @@ export default async function StaffPage() {
     }
   }
 
-  return <StaffClient initialStaff={staff} />
+  return <StaffClient compact={compact} initialStaff={staff} />
 }

@@ -1,0 +1,1064 @@
+'use client'
+import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { ResourceEditor, ResourceLinks } from '@/components/LearningResources'
+import {
+  ATTENDANCE,
+  COMPLETION,
+  UNDERSTANDING,
+  label,
+  zonedInput,
+  zonedIso,
+  type LearningActivity,
+  type LearningSession,
+  type LearningRecord,
+  type LearningWork,
+  type FamilyUpdate,
+  type LearningResource,
+} from '@/lib/learning-workflow'
+import type { SchoolClass } from '@/lib/classes'
+import type { CurriculumPlan } from '@/lib/curriculum'
+type Person = { id: string; first_name?: string; last_name?: string; name?: string; status: string }
+type Legacy = {
+  id: string
+  title: string
+  description?: string
+  objectives?: string[]
+  materials?: string[]
+  introduction?: string
+  main_activity?: string
+  homework?: string
+}
+type Data = {
+  role: string
+  classes: SchoolClass[]
+  plans: CurriculumPlan[]
+  activities: LearningActivity[]
+  sessions: LearningSession[]
+  records: LearningRecord[]
+  work: LearningWork[]
+  updates: FamilyUpdate[]
+  students: Person[]
+  guides: Person[]
+  lessons: Legacy[]
+  courses: Legacy[]
+  files: { id: string; name: string }[]
+  history: {
+    id: number
+    session_id: string
+    version: number
+    recorded_at: string
+    state: LearningSession
+  }[]
+}
+type ActivityForm = {
+  id?: string
+  version: number
+  plan_id: string
+  unit_index: number
+  title: string
+  instructions: string
+  goalText: string
+  materials: string
+  resources: LearningResource[]
+  archived: boolean
+  legacy_type?: 'lesson' | 'course'
+  legacy_id?: string
+}
+type SessionForm = {
+  id?: string
+  version: number
+  class_id: string
+  activity_id: string
+  student_ids: string[]
+  guide_ids: string[]
+  starts_at: string
+  ends_at: string
+  timezone: string
+  status: LearningSession['status']
+  private_notes: string
+  adaptations: Record<string, string>
+}
+const panel = 'rounded-[13px] border border-[var(--line)] bg-white p-5 space-y-4'
+const select = 'w-full rounded-lg border border-[var(--line)] bg-white p-2 text-sm'
+const name = (p: Person | undefined) =>
+  p?.name || [p?.first_name, p?.last_name].filter(Boolean).join(' ') || 'Learner'
+const blankRecord = (session: string, student: string): LearningRecord => ({
+  id: '',
+  session_id: session,
+  student_id: student,
+  attendance: 'unknown',
+  completion: 'not_started',
+  understanding: 'not_observed',
+  goal_refs: [],
+  private_note: '',
+  student_feedback: '',
+  family_update: '',
+  version: 0,
+})
+function stamp(s: LearningSession) {
+  return (
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: s.timezone,
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(new Date(s.starts_at)) +
+    ' · ' +
+    s.timezone
+  )
+}
+export default function LearningWorkspace({
+  mode = 'sessions',
+}: {
+  mode?: 'activities' | 'sessions' | 'today' | 'progress'
+}) {
+  const [data, setData] = useState<Data | null>(null),
+    [error, setError] = useState(''),
+    [notice, setNotice] = useState(''),
+    [busy, setBusy] = useState(false)
+  const [activity, setActivity] = useState<ActivityForm | null>(null),
+    [session, setSession] = useState<SessionForm | null>(null),
+    [record, setRecord] = useState<LearningRecord | null>(null),
+    [showAll, setShowAll] = useState(false),
+    [legacy, setLegacy] = useState('')
+  const [dirty, setDirty] = useState(false)
+  const refresh = useCallback(async () => {
+    const res = await fetch('/api/learning-workspace', { cache: 'no-store' })
+    const body = await res.json()
+    if (!res.ok) throw new Error(body.error || 'Learning could not be loaded.')
+    setData(body)
+  }, [])
+  useEffect(() => {
+    let cancelled = false
+    void fetch('/api/learning-workspace', { cache: 'no-store' })
+      .then(async (r) => {
+        const body = await r.json()
+        if (!r.ok) throw new Error(body.error || 'Learning could not be loaded.')
+        if (!cancelled) setData(body)
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e.message)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+  async function save(payload: Record<string, unknown>) {
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const res = await fetch('/api/learning-workspace', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const body = await res.json()
+      if (!res.ok) throw new Error(body.error || 'Could not save.')
+      await refresh()
+      setDirty(false)
+      setNotice(
+        payload.action === 'publish'
+          ? payload.publish
+            ? 'Family update published.'
+            : 'Family update withdrawn.'
+          : 'Saved.',
+      )
+      return true
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save.')
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  function close() {
+    if (busy || (dirty && !window.confirm('Discard unsaved changes?'))) return
+    setActivity(null)
+    setSession(null)
+    setRecord(null)
+    setDirty(false)
+    setError('')
+  }
+  function editActivity(a?: LearningActivity) {
+    if (dirty && !window.confirm('Discard unsaved changes?')) return
+    const p = data?.plans[0]
+    setActivity(
+      a
+        ? {
+            ...a,
+            goalText: a.goals.join('\n'),
+            legacy_type: a.legacy_type || undefined,
+            legacy_id: a.legacy_id || undefined,
+          }
+        : {
+            version: 0,
+            plan_id: p?.id || '',
+            unit_index: 0,
+            title: '',
+            instructions: '',
+            goalText: p?.units[0]?.goals.join('\n') || '',
+            materials: '',
+            resources: [],
+            archived: false,
+          },
+    )
+    setLegacy('')
+    setSession(null)
+    setRecord(null)
+    setDirty(false)
+  }
+  function available(c: SchoolClass | undefined) {
+    return (
+      data?.activities.filter(
+        (a) =>
+          !a.archived &&
+          c?.assignments.some(
+            (p) =>
+              p.plan_id === a.plan_id && p.snapshot?.units[a.unit_index]?.title === a.unit_title,
+          ),
+      ) || []
+    )
+  }
+  function editSession(s?: LearningSession) {
+    if (dirty && !window.confirm('Discard unsaved changes?')) return
+    const c =
+      data?.classes.find((c) => c.id === s?.class_id) || data?.classes.find((c) => !c.archived)
+    const a = available(c)[0]
+    setSession(
+      s
+        ? {
+            ...s,
+            starts_at: zonedInput(s.starts_at, s.timezone),
+            ends_at: zonedInput(s.ends_at, s.timezone),
+          }
+        : {
+            version: 0,
+            class_id: c?.id || '',
+            activity_id: a?.id || '',
+            student_ids:
+              c?.student_ids.filter((id) =>
+                data?.students.some((p) => p.id === id && p.status === 'active'),
+              ) || [],
+            guide_ids:
+              c?.guide_ids.filter((id) =>
+                data?.guides.some((p) => p.id === id && p.status === 'active'),
+              ) || [],
+            starts_at: '',
+            ends_at: '',
+            timezone: 'America/Toronto',
+            status: 'planned',
+            private_notes: '',
+            adaptations: {},
+          },
+    )
+    setActivity(null)
+    setRecord(null)
+    setDirty(false)
+  }
+  const updateActivity = (patch: Partial<ActivityForm>) => {
+    setActivity((a) => (a ? { ...a, ...patch } : null))
+    setDirty(true)
+  }
+  const updateSession = (patch: Partial<SessionForm>) => {
+    setSession((s) => (s ? { ...s, ...patch } : null))
+    setDirty(true)
+  }
+  const updateRecord = (patch: Partial<LearningRecord>) => {
+    setRecord((r) => (r ? { ...r, ...patch } : null))
+    setDirty(true)
+  }
+  if (!data)
+    return (
+      <div className={panel}>
+        <p
+          role={error ? 'alert' : undefined}
+          className={error ? 'text-sm text-red-700' : 'text-sm text-slate-500'}
+        >
+          {error || 'Loading learning workspace…'}
+        </p>
+        {error && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              setError('')
+              void refresh().catch((e) => setError(e.message))
+            }}
+          >
+            Try again
+          </Button>
+        )}
+      </div>
+    )
+  const sessions =
+    mode === 'today' && !showAll
+      ? data.sessions.filter(
+          (s) =>
+            s.status === 'planned' &&
+            new Intl.DateTimeFormat('en-CA', { timeZone: s.timezone }).format(
+              new Date(s.starts_at),
+            ) === new Intl.DateTimeFormat('en-CA', { timeZone: s.timezone }).format(new Date()),
+        )
+      : data.sessions
+  const cls = data.classes.find((c) => c.id === session?.class_id),
+    plan = data.plans.find((p) => p.id === activity?.plan_id),
+    recordSession = data.sessions.find((s) => s.id === record?.session_id)
+  return (
+    <section className="space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-semibold">
+            {mode === 'activities'
+              ? 'Unit activities'
+              : mode === 'progress'
+                ? 'Observations and family updates'
+                : mode === 'today'
+                  ? 'Today’s sessions'
+                  : 'Learning sessions'}
+          </h2>
+          <p className="mt-1 text-sm text-slate-500">
+            {mode === 'activities'
+              ? 'Create reusable activities inside your curriculum units.'
+              : mode === 'progress'
+                ? 'Record learning evidence, then choose what to share with families.'
+                : 'Activities, people and time, connected to the same learning goals.'}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {mode === 'activities' ? (
+            <Button disabled={busy || !data.plans.length} onClick={() => editActivity()}>
+              Create activity
+            </Button>
+          ) : mode === 'today' ? (
+            <Link href="/sessions" className="text-sm underline">
+              All sessions →
+            </Link>
+          ) : (
+            mode !== 'progress' && (
+              <Button
+                disabled={busy || !data.classes.some((c) => !c.archived)}
+                onClick={() => editSession()}
+              >
+                Schedule activity
+              </Button>
+            )
+          )}
+          {mode === 'today' && (
+            <Button variant="outline" onClick={() => setShowAll(!showAll)}>
+              {showAll ? 'Today only' : 'Show all'}
+            </Button>
+          )}
+        </div>
+      </header>
+      {error && (
+        <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="text-sm text-[var(--emerald-dark)]">
+          {notice}
+        </p>
+      )}
+      {activity && (
+        <form
+          className={panel}
+          onSubmit={async (e) => {
+            e.preventDefault()
+            if (
+              await save({
+                action: 'activity',
+                ...activity,
+                goals: activity.goalText
+                  .split('\n')
+                  .map((x) => x.trim())
+                  .filter(Boolean),
+              })
+            )
+              setActivity(null)
+          }}
+        >
+          <h3 className="font-semibold">{activity.id ? 'Edit activity' : 'New activity'}</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="text-sm">
+              Curriculum
+              <select
+                required
+                className={select}
+                value={activity.plan_id}
+                onChange={(e) => {
+                  const p = data.plans.find((p) => p.id === e.target.value)
+                  updateActivity({
+                    plan_id: e.target.value,
+                    unit_index: 0,
+                    goalText: p?.units[0]?.goals.join('\n') || '',
+                  })
+                }}
+              >
+                <option value="">Choose curriculum</option>
+                {data.plans.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm">
+              Unit
+              <select
+                required
+                className={select}
+                value={activity.unit_index}
+                onChange={(e) =>
+                  updateActivity({
+                    unit_index: Number(e.target.value),
+                    goalText: plan?.units[Number(e.target.value)]?.goals.join('\n') || '',
+                  })
+                }
+              >
+                {plan?.units.map((u, i) => (
+                  <option key={i} value={i}>
+                    {i + 1}. {u.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {!activity.id && (
+            <details className="rounded-lg bg-slate-50 p-3">
+              <summary className="cursor-pointer text-sm font-medium">
+                Use an existing lesson or course
+              </summary>
+              <p className="my-2 text-xs text-slate-500">
+                Creates a reviewed activity reference. The original record is kept.
+              </p>
+              <select
+                aria-label="Existing teaching reference"
+                className={select}
+                value={legacy}
+                onChange={(e) => setLegacy(e.target.value)}
+              >
+                <option value="">Choose a reference</option>
+                {data.lessons.map((l) => (
+                  <option key={l.id} value={'lesson:' + l.id}>
+                    Lesson · {l.title}
+                  </option>
+                ))}
+                {data.courses.map((l) => (
+                  <option key={l.id} value={'course:' + l.id}>
+                    Course · {l.title}
+                  </option>
+                ))}
+              </select>
+              <Button
+                className="mt-2"
+                type="button"
+                variant="outline"
+                disabled={!legacy}
+                onClick={() => {
+                  const [type, id] = legacy.split(':')
+                  const l = (type === 'lesson' ? data.lessons : data.courses).find(
+                    (l) => l.id === id,
+                  )
+                  if (l)
+                    updateActivity({
+                      title: l.title,
+                      instructions: [l.introduction, l.main_activity, l.homework, l.description]
+                        .filter(Boolean)
+                        .join('\n\n'),
+                      materials: l.materials?.join('\n') || '',
+                      goalText: l.objectives?.join('\n') || activity.goalText,
+                      legacy_id: id,
+                      legacy_type: type as 'lesson' | 'course',
+                    })
+                }}
+              >
+                Use reference as draft
+              </Button>
+            </details>
+          )}
+          <label className="block text-sm">
+            Activity title
+            <Input
+              required
+              maxLength={160}
+              value={activity.title}
+              onChange={(e) => updateActivity({ title: e.target.value })}
+            />
+          </label>
+          <label className="block text-sm">
+            Student instructions
+            <Textarea
+              required
+              maxLength={100000}
+              value={activity.instructions}
+              onChange={(e) => updateActivity({ instructions: e.target.value })}
+            />
+          </label>
+          <label className="block text-sm">
+            Learning goals · one per line
+            <Textarea
+              maxLength={50000}
+              value={activity.goalText}
+              onChange={(e) => updateActivity({ goalText: e.target.value })}
+            />
+          </label>
+          <label className="block text-sm">
+            Materials
+            <Textarea
+              maxLength={5000}
+              value={activity.materials}
+              onChange={(e) => updateActivity({ materials: e.target.value })}
+            />
+          </label>
+          <ResourceEditor
+            items={activity.resources}
+            onChange={(resources) => updateActivity({ resources })}
+            files={data.files}
+          />
+          {activity.id && (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={activity.archived}
+                onChange={(e) => updateActivity({ archived: e.target.checked })}
+              />
+              Archive activity
+            </label>
+          )}
+          <div className="flex gap-3">
+            <Button disabled={busy}>{busy ? 'Saving…' : 'Save activity'}</Button>
+            <Button type="button" variant="outline" onClick={close}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
+      {session && (
+        <form
+          className={panel}
+          onSubmit={async (e) => {
+            e.preventDefault()
+            try {
+              if (
+                await save({
+                  action: 'session',
+                  ...session,
+                  starts_at: zonedIso(session.starts_at, session.timezone),
+                  ends_at: zonedIso(session.ends_at, session.timezone),
+                })
+              )
+                setSession(null)
+            } catch (e) {
+              setError(e instanceof Error ? e.message : 'Check the times.')
+            }
+          }}
+        >
+          <h3 className="font-semibold">
+            {session.id ? 'Edit or reschedule session' : 'Schedule activity'}
+          </h3>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="text-sm">
+              Class
+              <select
+                required
+                disabled={Boolean(session.id)}
+                className={select}
+                value={session.class_id}
+                onChange={(e) => {
+                  const c = data.classes.find((c) => c.id === e.target.value)
+                  updateSession({
+                    class_id: e.target.value,
+                    activity_id: available(c)[0]?.id || '',
+                    student_ids:
+                      c?.student_ids.filter((id) =>
+                        data.students.some((p) => p.id === id && p.status === 'active'),
+                      ) || [],
+                    guide_ids:
+                      c?.guide_ids.filter((id) =>
+                        data.guides.some((p) => p.id === id && p.status === 'active'),
+                      ) || [],
+                    adaptations: {},
+                  })
+                }}
+              >
+                <option value="">Choose class</option>
+                {data.classes
+                  .filter((c) => !c.archived)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label className="text-sm">
+              Activity
+              <select
+                required
+                className={select}
+                value={session.activity_id}
+                onChange={(e) => updateSession({ activity_id: e.target.value })}
+              >
+                <option value="">Choose assigned-unit activity</option>
+                {available(cls).map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.unit_title} · {a.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="text-xs text-slate-500">
+            Only activities in the class’s assigned curriculum units appear.{' '}
+            <Link href="/activities" className="underline">
+              Create an activity
+            </Link>{' '}
+            if needed.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="text-sm">
+              Starts
+              <Input
+                required
+                type="datetime-local"
+                value={session.starts_at}
+                onChange={(e) => updateSession({ starts_at: e.target.value })}
+              />
+            </label>
+            <label className="text-sm">
+              Ends
+              <Input
+                required
+                type="datetime-local"
+                value={session.ends_at}
+                onChange={(e) => updateSession({ ends_at: e.target.value })}
+              />
+            </label>
+          </div>
+          <label className="block text-sm">
+            Time zone
+            <Input
+              required
+              value={session.timezone}
+              onChange={(e) => updateSession({ timezone: e.target.value })}
+            />
+          </label>
+          <fieldset>
+            <legend className="mb-2 text-sm font-semibold">Students in this session</legend>
+            <div className="flex flex-wrap gap-4">
+              {data.students
+                .filter((p) => cls?.student_ids.includes(p.id) && p.status === 'active')
+                .map((p) => (
+                  <label className="flex items-center gap-2 text-sm" key={p.id}>
+                    <input
+                      type="checkbox"
+                      checked={session.student_ids.includes(p.id)}
+                      onChange={(e) =>
+                        updateSession({
+                          student_ids: e.target.checked
+                            ? [...session.student_ids, p.id]
+                            : session.student_ids.filter((id) => id !== p.id),
+                          adaptations: Object.fromEntries(
+                            Object.entries(session.adaptations).filter(([id]) => id !== p.id),
+                          ),
+                        })
+                      }
+                    />
+                    {name(p)}
+                  </label>
+                ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend className="mb-2 text-sm font-semibold">Guides</legend>
+            <div className="flex flex-wrap gap-4">
+              {data.guides
+                .filter((p) => cls?.guide_ids.includes(p.id) && p.status === 'active')
+                .map((p) => (
+                  <label className="flex items-center gap-2 text-sm" key={p.id}>
+                    <input
+                      type="checkbox"
+                      checked={session.guide_ids.includes(p.id)}
+                      onChange={(e) =>
+                        updateSession({
+                          guide_ids: e.target.checked
+                            ? [...session.guide_ids, p.id]
+                            : session.guide_ids.filter((id) => id !== p.id),
+                        })
+                      }
+                    />
+                    {name(p)}
+                  </label>
+                ))}
+            </div>
+          </fieldset>
+          <details>
+            <summary className="cursor-pointer text-sm font-semibold">
+              Private adaptations and preparation
+            </summary>
+            <div className="mt-3 space-y-3">
+              {session.student_ids.map((id) => (
+                <label key={id} className="block text-sm">
+                  {name(data.students.find((p) => p.id === id))} · adaptation
+                  <Textarea
+                    maxLength={2000}
+                    value={session.adaptations[id] || ''}
+                    onChange={(e) =>
+                      updateSession({
+                        adaptations: { ...session.adaptations, [id]: e.target.value },
+                      })
+                    }
+                  />
+                </label>
+              ))}
+              <label className="block text-sm">
+                Private session notes
+                <Textarea
+                  maxLength={5000}
+                  value={session.private_notes}
+                  onChange={(e) => updateSession({ private_notes: e.target.value })}
+                />
+              </label>
+            </div>
+          </details>
+          <label className="block text-sm">
+            Session status
+            <select
+              className={select}
+              value={session.status}
+              onChange={(e) => updateSession({ status: e.target.value as SessionForm['status'] })}
+            >
+              {['planned', 'completed', 'cancelled'].map((s) => (
+                <option key={s} value={s}>
+                  {label(s)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="flex gap-3">
+            <Button disabled={busy}>{busy ? 'Saving…' : 'Save session'}</Button>
+            <Button type="button" variant="outline" onClick={close}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
+      {record && recordSession && (
+        <form
+          className={panel}
+          onSubmit={async (e) => {
+            e.preventDefault()
+            if (await save({ action: 'record', ...record })) setRecord(null)
+          }}
+        >
+          <h3 className="font-semibold">
+            {name(data.students.find((p) => p.id === record.student_id))} ·{' '}
+            {recordSession.activity_snapshot.title}
+          </h3>
+          <p className="text-xs text-slate-500">
+            Completion describes participation. Understanding describes observed evidence.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {(
+              [
+                { key: 'attendance', values: ATTENDANCE },
+                { key: 'completion', values: COMPLETION },
+                { key: 'understanding', values: UNDERSTANDING },
+              ] as const
+            ).map((field) => (
+              <label key={field.key} className="text-sm capitalize">
+                {field.key}
+                <select
+                  className={select}
+                  value={record[field.key]}
+                  onChange={(e) => updateRecord({ [field.key]: e.target.value })}
+                >
+                  {field.values.map((s) => (
+                    <option key={s} value={s}>
+                      {label(s)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
+          <fieldset>
+            <legend className="mb-2 text-sm font-semibold">Learning goals observed</legend>
+            {recordSession.activity_snapshot.goals.map((g) => (
+              <label className="mb-2 flex gap-2 text-sm" key={g}>
+                <input
+                  type="checkbox"
+                  checked={record.goal_refs.includes(g)}
+                  onChange={(e) =>
+                    updateRecord({
+                      goal_refs: e.target.checked
+                        ? [...record.goal_refs, g]
+                        : record.goal_refs.filter((x) => x !== g),
+                    })
+                  }
+                />
+                {g}
+              </label>
+            ))}
+          </fieldset>
+          <label className="block text-sm">
+            Private observation
+            <Textarea
+              maxLength={5000}
+              value={record.private_note}
+              onChange={(e) => updateRecord({ private_note: e.target.value })}
+            />
+          </label>
+          <label className="block text-sm">
+            Feedback visible to student
+            <Textarea
+              maxLength={5000}
+              value={record.student_feedback}
+              onChange={(e) => updateRecord({ student_feedback: e.target.value })}
+            />
+          </label>
+          <label className="block text-sm">
+            Family update draft
+            <Textarea
+              maxLength={5000}
+              value={record.family_update}
+              onChange={(e) => updateRecord({ family_update: e.target.value })}
+            />
+          </label>
+          <p className="text-xs text-slate-500">
+            Saving keeps the family update as a draft. Publish it separately after reviewing.
+          </p>
+          <div className="flex gap-3">
+            <Button disabled={busy}>{busy ? 'Saving…' : 'Save observation'}</Button>
+            <Button type="button" variant="outline" onClick={close}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
+      {mode === 'activities' ? (
+        <div className="space-y-3">
+          {!data.plans.length && (
+            <p className="text-sm text-slate-500">
+              Add curriculum units and assign them to a class before creating activities.
+            </p>
+          )}
+          {!data.activities.length && (
+            <p className="text-sm text-slate-500">No unit activities yet.</p>
+          )}
+          {data.activities.map((a) => (
+            <article key={a.id} className={panel}>
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-semibold">
+                    {a.title}
+                    {a.archived ? ' · Archived' : ''}
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {data.plans.find((p) => p.id === a.plan_id)?.title} · {a.unit_title}
+                    {a.legacy_id ? ' · Existing teaching reference' : ''}
+                  </p>
+                </div>
+                <Button variant="outline" onClick={() => editActivity(a)}>
+                  Edit
+                </Button>
+              </div>
+              <p className="whitespace-pre-wrap text-sm text-slate-600">{a.instructions}</p>
+              <ResourceLinks items={a.resources} />
+            </article>
+          ))}
+        </div>
+      ) : (
+        mode !== 'progress' && (
+          <div className="space-y-4">
+            {!sessions.length && (
+              <p className="text-sm text-slate-500">
+                {mode === 'today'
+                  ? 'No sessions scheduled for today.'
+                  : 'No learning sessions yet. Schedule a unit activity to connect learning across the portals.'}
+              </p>
+            )}
+            {sessions.map((s) => (
+              <article key={s.id} className={panel}>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs text-slate-500">
+                      {data.classes.find((c) => c.id === s.class_id)?.name} · {label(s.status)}
+                    </p>
+                    <h3 className="mt-1 font-semibold">{s.activity_snapshot.title}</h3>
+                    <p className="mt-1 text-sm text-slate-500">{stamp(s)}</p>
+                  </div>
+                  <Button variant="outline" onClick={() => editSession(s)}>
+                    Edit / reschedule
+                  </Button>
+                </div>
+                <p className="whitespace-pre-wrap text-sm">{s.activity_snapshot.instructions}</p>
+                {s.activity_snapshot.materials && (
+                  <p className="whitespace-pre-wrap text-sm text-slate-500">
+                    Materials: {s.activity_snapshot.materials}
+                  </p>
+                )}
+                <ResourceLinks items={s.activity_snapshot.resources} />
+                {s.private_notes && (
+                  <p className="text-sm text-slate-500">Private preparation: {s.private_notes}</p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {s.student_ids.map((id) => {
+                    const r = data.records.find((r) => r.session_id === s.id && r.student_id === id)
+                    return (
+                      <Button
+                        key={id}
+                        variant="outline"
+                        disabled={s.status === 'cancelled' || busy}
+                        onClick={() => {
+                          if (dirty && !window.confirm('Discard unsaved changes?')) return
+                          setRecord(r || blankRecord(s.id, id))
+                          setSession(null)
+                          setActivity(null)
+                          setDirty(false)
+                        }}
+                      >
+                        {name(data.students.find((p) => p.id === id))} ·{' '}
+                        {r ? label(r.attendance) : 'Record attendance & progress'}
+                      </Button>
+                    )
+                  })}
+                </div>
+                {data.work
+                  .filter((w) => w.session_id === s.id)
+                  .map((w) => (
+                    <div key={w.id} className="rounded-lg bg-slate-50 p-3 text-sm">
+                      <p className="font-medium">
+                        Student work · {name(data.students.find((p) => p.id === w.student_id))}
+                      </p>
+                      <p className="my-2 whitespace-pre-wrap">{w.response}</p>
+                      <ResourceLinks items={w.resources} />
+                    </div>
+                  ))}
+                <details>
+                  <summary className="cursor-pointer text-xs text-slate-500">
+                    Session history · {data.history.filter((h) => h.session_id === s.id).length}{' '}
+                    revisions
+                  </summary>
+                  <ul className="mt-2 space-y-2 text-xs text-slate-500">
+                    {data.history
+                      .filter((h) => h.session_id === s.id)
+                      .map((h) => (
+                        <li key={h.id}>
+                          Version {h.version} · {stamp(h.state)} · {label(h.state.status)}
+                        </li>
+                      ))}
+                  </ul>
+                </details>
+              </article>
+            ))}
+          </div>
+        )
+      )}
+      {(mode === 'progress' || data.records.length > 0) && (
+        <section className="space-y-3">
+          <h3 className="font-semibold">Learning observations</h3>
+          {!data.records.length && (
+            <p className="text-sm text-slate-500">
+              Open a session to record attendance and learning evidence.{' '}
+              <Link className="underline" href="/sessions">
+                View sessions
+              </Link>
+              .
+            </p>
+          )}
+          {data.records.map((r) => {
+            const s = data.sessions.find((s) => s.id === r.session_id),
+              published = data.updates.find(
+                (u) => u.session_id === r.session_id && u.student_id === r.student_id,
+              )
+            return (
+              <article key={r.id} className={panel}>
+                <h4 className="font-medium">
+                  {name(data.students.find((p) => p.id === r.student_id))} ·{' '}
+                  {s?.activity_snapshot.title}
+                </h4>
+                <p className="text-sm text-slate-500">
+                  {label(r.attendance)} · Activity {label(r.completion)} · Understanding{' '}
+                  {label(r.understanding)}
+                </p>
+                {r.goal_refs.length > 0 && (
+                  <p className="text-sm">Goals: {r.goal_refs.join(' · ')}</p>
+                )}
+                {r.student_feedback && (
+                  <p className="text-sm">Student feedback: {r.student_feedback}</p>
+                )}
+                {r.private_note && (
+                  <p className="text-sm text-slate-500">Private: {r.private_note}</p>
+                )}
+                {r.family_update && <p className="text-sm">Family draft: {r.family_update}</p>}
+                {published && (
+                  <div className="rounded-lg bg-[var(--emerald-tint)] p-3 text-sm">
+                    <p className="font-medium">Shared with family</p>
+                    <p className="mt-1 whitespace-pre-wrap">{published.body}</p>
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      if (dirty && !window.confirm('Discard unsaved changes?')) return
+                      setRecord(r)
+                      setSession(null)
+                      setActivity(null)
+                      setDirty(false)
+                    }}
+                  >
+                    Edit observation
+                  </Button>
+                  <Button
+                    disabled={busy || !r.family_update.trim()}
+                    onClick={() => {
+                      void save({
+                        action: 'publish',
+                        record_id: r.id,
+                        version: r.version,
+                        publish: true,
+                      })
+                    }}
+                  >
+                    {published ? 'Publish revised family update' : 'Publish family update'}
+                  </Button>
+                  {published && (
+                    <Button
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => {
+                        void save({
+                          action: 'publish',
+                          record_id: r.id,
+                          version: r.version,
+                          publish: false,
+                        })
+                      }}
+                    >
+                      Withdraw update
+                    </Button>
+                  )}
+                </div>
+              </article>
+            )
+          })}
+        </section>
+      )}
+    </section>
+  )
+}

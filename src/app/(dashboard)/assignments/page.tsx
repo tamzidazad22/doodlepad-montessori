@@ -1,3 +1,4 @@
+import { getTeachingLearnerIds } from '@/lib/portal-server'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
@@ -25,11 +26,14 @@ export default async function AssignmentsPage() {
 
   if (schoolId) {
     const admin = createAdminClient()
-    const { data } = await admin
+    const learnerIds = await getTeachingLearnerIds(user)
+    let reviewQuery = admin
       .from('assignment_submissions')
       .select('*, students(first_name,last_name,grade_level), assignments(title,subject,due_date)')
       .eq('school_id', schoolId)
       .order('submitted_at', { ascending: false })
+    if (learnerIds !== null) reviewQuery = reviewQuery.in('student_id', learnerIds)
+    const { data } = await reviewQuery
     submissions = (data || []) as AssignmentSubmissionWithGrade[]
 
     const submissionIds = submissions.map((submission) => submission.id)

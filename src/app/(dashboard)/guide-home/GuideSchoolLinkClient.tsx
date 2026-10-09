@@ -41,9 +41,9 @@ export default function GuideSchoolLinkClient() {
           <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--emerald-tint)] text-[var(--emerald-dark)]">
             <Sparkles className="h-5 w-5" />
           </div>
-          <h2 className="text-xl font-black text-[var(--navy)]">Connect to your school</h2>
+          <h2 className="text-xl font-black text-[var(--navy)]">Accept your school invitation</h2>
           <p className="mt-2 text-sm leading-6 text-[var(--slate)]">
-            Enter the school operator&apos;s email. If that operator has a school in Doodlepad, your guide account will connect to it.
+            Your operator must invite this account’s email first. Enter the operator’s email to accept that invitation.
           </p>
 
           <form onSubmit={handleConnect} className="mt-6 space-y-4">

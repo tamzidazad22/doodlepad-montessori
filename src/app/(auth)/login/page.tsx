@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { Suspense, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
@@ -18,21 +18,16 @@ const DEMO_ACCOUNTS = [
   { label: 'Student', email: 'student@doodlepad.demo', accent: 'var(--role-student)' },
 ]
 
-export default function LoginPage() {
+function LoginContent() {
   const router = useRouter()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [showDemo, setShowDemo] = useState(false)
   const [demoPending, setDemoPending] = useState('')
-
-  // Demo shortcuts stay hidden on the public login page unless explicitly opted in.
-  useEffect(() => {
-    const enabledByEnv = process.env.NEXT_PUBLIC_DEMO_LOGIN === 'true'
-    const enabledByUrl = new URLSearchParams(window.location.search).get('demo') === '1'
-    setShowDemo(enabledByEnv || enabledByUrl)
-  }, [])
+  const params = useSearchParams()
+  const showDemo = process.env.NEXT_PUBLIC_DEMO_LOGIN === 'true' || params.get('demo') === '1'
+  const confirmationFailed = params.get('confirmation') === 'failed'
 
   const signInAs = async (demoEmail: string) => {
     setDemoPending(demoEmail)
@@ -87,6 +82,12 @@ export default function LoginPage() {
           <h1 className="text-xl font-bold text-gray-900 mb-1">Welcome back</h1>
           <p className="text-sm text-gray-500 mb-6">Sign in to your Doodlepad account</p>
 
+          {confirmationFailed && (
+            <p role="alert" className="mb-4 rounded-lg bg-amber-50 p-3 text-sm">
+              Your confirmation link could not be completed. Open it in the browser where you signed
+              up, or sign in if your email is already verified.
+            </p>
+          )}
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
@@ -101,7 +102,10 @@ export default function LoginPage() {
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-sm font-medium text-gray-700">Password</label>
-                <Link href="/forgot-password" className="text-xs text-[var(--emerald-dark)] hover:underline">
+                <Link
+                  href="/forgot-password"
+                  className="text-xs text-[var(--emerald-dark)] hover:underline"
+                >
                   Forgot password?
                 </Link>
               </div>
@@ -127,7 +131,9 @@ export default function LoginPage() {
 
           {showDemo && (
             <div className="mt-6 pt-6 border-t border-[var(--line)]">
-              <p className="text-xs font-medium text-gray-500 mb-3">Sign in to the demo school as</p>
+              <p className="text-xs font-medium text-gray-500 mb-3">
+                Sign in to the demo school as
+              </p>
               <div className="grid grid-cols-2 gap-2">
                 {DEMO_ACCOUNTS.map((account) => (
                   <button
@@ -155,8 +161,22 @@ export default function LoginPage() {
               Start your free pilot
             </Link>
           </p>
+          <p className="mt-4 text-center text-sm text-slate-500">
+            Parent or student?{' '}
+            <Link className="underline" href="/join">
+              Join your school
+            </Link>
+          </p>
         </div>
       </div>
     </div>
+  )
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<p className="p-8 text-sm text-slate-500">Loading sign in…</p>}>
+      <LoginContent />
+    </Suspense>
   )
 }
