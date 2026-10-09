@@ -9,7 +9,6 @@ import StudentsPage from '../students/page'
 import StaffPage from '../staff/page'
 import { CurriculumContent } from '../curriculum/page'
 import { ClassesContent } from '../classes/page'
-import LearningWorkspace from '@/components/LearningWorkspace'
 export default async function GettingStarted({
   searchParams,
 }: {
@@ -41,6 +40,9 @@ export default async function GettingStarted({
   }
   const { school, progress } = state
   const step = progress.steps.find((s) => s.id === params.step)
+  if (params.step && !step) {
+    redirect(progress.ready ? '/getting-started' : `/getting-started?step=${progress.next}`)
+  }
   const connectingStudent = step?.id === 'students' && progress.activeStudents > 0 && !step.done
   const curriculumClass = progress.classesNeedingCurriculum[0]
   const missingPortalMessage =
@@ -59,8 +61,8 @@ export default async function GettingStarted({
         </Link>
         <h1 className="mt-4 text-3xl font-semibold text-[var(--navy)]">Get your school ready</h1>
         <p className="mt-2 max-w-2xl text-slate-500">
-          Set up your classes, choose what each will learn, then schedule the first session. Your
-          saved work counts automatically.
+          Set up your classes and choose what each will learn. Your guides can then plan activities
+          and schedule sessions.
         </p>
       </header>
       <section
@@ -70,7 +72,7 @@ export default async function GettingStarted({
         <div className="flex justify-between gap-3 text-sm">
           <span>
             {progress.ready
-              ? 'Your first learning workflow is ready'
+              ? 'Your school setup is ready'
               : `${progress.completed} of ${progress.total} steps ready`}
           </span>
           <span>{Math.round((progress.completed / progress.total) * 100)}%</span>
@@ -179,12 +181,7 @@ export default async function GettingStarted({
                 <CurriculumContent compact />
               ) : step.id === 'class' ? (
                 <ClassesContent compact />
-              ) : (
-                <LearningWorkspace
-                  key={step.id}
-                  mode={step.id === 'activity' ? 'activities' : 'sessions'}
-                />
-              )}
+              ) : null}
             </div>
           )}
           <footer className="mt-6 flex flex-wrap items-center gap-4 border-t border-slate-100 pt-5">
@@ -202,17 +199,25 @@ export default async function GettingStarted({
         </section>
       ) : progress.ready ? (
         <section className="rounded-[13px] border border-emerald-200 bg-white p-6">
-          <h2 className="text-xl font-semibold">Ready for your first session</h2>
+          <h2 className="text-xl font-semibold">Your school is ready</h2>
           <p className="mt-3 text-sm leading-6 text-slate-500">
-            Your guide opens Today to facilitate the session and record progress. Your student sees
-            the activity in My work. Parents see learning updates only after a guide publishes them.
+            Classes and curricula are configured. Your guides can now log in to plan activities,
+            schedule learning sessions, and record student progress.
           </p>
-          <Link
-            className="mt-5 inline-flex rounded-lg bg-[var(--navy)] px-4 py-2.5 text-sm font-medium text-white"
-            href="/sessions"
-          >
-            Open your schedule
-          </Link>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <Link
+              className="inline-flex rounded-lg bg-[var(--navy)] px-4 py-2.5 text-sm font-medium text-white"
+              href="/dashboard"
+            >
+              Go to dashboard
+            </Link>
+            <Link
+              className="inline-flex rounded-lg border border-[var(--line)] bg-white px-4 py-2.5 text-sm font-medium text-[var(--navy)] hover:bg-slate-50"
+              href="/classes"
+            >
+              View classes
+            </Link>
+          </div>
           <p className="mt-5 text-sm text-slate-500">
             Have students and parents{' '}
             <Link className="underline" href="/join">

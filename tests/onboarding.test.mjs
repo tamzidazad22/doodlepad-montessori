@@ -56,7 +56,7 @@ const fixture = () => ({
 })
 test('existing connected school resumes fully ready without duplicating setup', () => {
   assert.equal(setupProgress(fixture()).ready, true)
-  assert.equal(setupProgress(fixture()).completed, 7)
+  assert.equal(setupProgress(fixture()).completed, 5)
 })
 test('class composition must be ready before its curriculum can be chosen', () => {
   const f = fixture()
@@ -67,7 +67,7 @@ test('class composition must be ready before its curriculum can be chosen', () =
   assert.equal(p.waitingGuides, 1)
   assert.equal(p.steps.find((s) => s.id === 'class').done, false)
   assert.deepEqual(p.steps.find((s) => s.id === 'curriculum').missing, ['class'])
-  assert.equal(p.steps.find((s) => s.id === 'session').done, false)
+  assert.equal(p.steps.find((s) => s.id === 'session'), undefined)
 })
 test('class count and composition determine when class and curriculum setup are complete', () => {
   const f = fixture()
@@ -119,26 +119,17 @@ test('student and parent email linkage is required, inactive people do not satis
   f.students[0].status = 'inactive'
   assert.equal(setupProgress(f).ready, false)
 })
-test('unrelated classes, activity plans or session rosters do not satisfy the connected workflow', () => {
-  for (const mutate of [
-    (f) => (f.sessions[0].class_id = 'other'),
-    (f) => (f.sessions[0].student_ids = ['other']),
-    (f) => (f.sessions[0].guide_ids = ['other']),
-    (f) => (f.classes[0].assignments = []),
-    (f) => (f.activities[0].plan_id = 'other'),
-  ]) {
-    const f = fixture()
-    mutate(f)
-    assert.equal(setupProgress(f).steps.find((s) => s.id === 'session').done, false)
-  }
+test('unrelated classes or missing assignments do not satisfy curriculum setup', () => {
+  const f = fixture()
+  f.classes[0].assignments = []
+  assert.equal(setupProgress(f).steps.find((s) => s.id === 'curriculum').done, false)
 })
-test('cancelled sessions, archived classes and changed curriculum units cannot falsely mark ready', () => {
+test('archived classes and missing curriculum units cannot falsely mark ready', () => {
   for (const mutate of [
-    (f) => (f.sessions[0].status = 'cancelled'),
     (f) => (f.classes[0].archived = true),
-    (f) => (f.activities[0].archived = true),
-    (f) => (f.plans[0].units[0].title = 'Changed'),
-    (f) => (f.classes[0].assignments[0].snapshot.units[0].title = 'Other'),
+    (f) => (f.plans[0].units = []),
+    (f) => (f.classes[0].assignments[0].snapshot = { units: [] }),
+    (f) => (f.classes[0].assignments = []),
   ]) {
     const f = fixture()
     mutate(f)

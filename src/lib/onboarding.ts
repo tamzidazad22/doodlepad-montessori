@@ -36,22 +36,6 @@ export const SETUP_STEPS = [
     requires: ['class'],
     action: 'Choose curriculum',
   },
-  {
-    id: 'activity',
-    title: 'Prepare one activity',
-    description:
-      'Choose a curriculum unit and write an activity your students can follow. Add learning goals and materials as needed.',
-    requires: ['curriculum'],
-    action: 'Create activity',
-  },
-  {
-    id: 'session',
-    title: 'Schedule your first session',
-    description:
-      'Choose your class and activity, select the participating students and guides, and set the time and timezone.',
-    requires: ['class', 'activity'],
-    action: 'Schedule activity',
-  },
 ] as const
 export type SetupStepId = (typeof SETUP_STEPS)[number]['id']
 type Student = {
@@ -96,8 +80,8 @@ export type SetupData = {
   guides: Guide[]
   plans: Plan[]
   classes: Class[]
-  activities: Activity[]
-  sessions: Session[]
+  activities?: Activity[]
+  sessions?: Session[]
 }
 export function setupProgress(data: SetupData) {
   const email = (s: string | null) => !!s && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim())
@@ -125,40 +109,12 @@ export function setupProgress(data: SetupData) {
   const classesNeedingCurriculum = composedClasses
     .filter((c) => !teachingClasses.some((ready) => ready.id === c.id))
     .map((c, index) => ({ id: c.id, name: c.name || `Class ${index + 1}` }))
-  const activities = data.activities.filter(
-    (a) =>
-      !a.archived &&
-      plans.some((p) => p.id === a.plan_id && p.units[a.unit_index]?.title === a.unit_title),
-  )
-  const readySessions = data.sessions.filter(
-    (s) =>
-      s.status !== 'cancelled' &&
-      teachingClasses.some(
-        (c) =>
-          c.id === s.class_id &&
-          s.student_ids.some(
-            (id) => students.some((st) => st.id === id) && c.student_ids.includes(id),
-          ) &&
-          s.guide_ids.some((id) => guides.some((g) => g.id === id) && c.guide_ids.includes(id)) &&
-          activities.some(
-            (a) =>
-              a.id === s.activity_id &&
-              c.assignments.some(
-                (p) =>
-                  p.plan_id === a.plan_id &&
-                  p.snapshot?.units[a.unit_index]?.title === a.unit_title,
-              ),
-          ),
-      ),
-  )
   const done: Record<SetupStepId, boolean> = {
     school: !!data.school?.name.trim(),
     students: students.length > 0,
     guides: guides.length > 0,
     class: composedClasses.length >= Math.max(1, data.school?.setup_class_count || 1),
     curriculum: teachingClasses.length >= Math.max(1, data.school?.setup_class_count || 1),
-    activity: activities.length > 0,
-    session: readySessions.length > 0,
   }
   const steps = SETUP_STEPS.map((step) => {
     const connectStudent = step.id === 'students' && activeStudents.length > 0 && !done.students
