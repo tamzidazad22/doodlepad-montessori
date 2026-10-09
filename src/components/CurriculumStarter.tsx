@@ -33,6 +33,7 @@ export default function CurriculumStarter({
   classes,
   onSaved,
   onClassUpdated,
+  onEditPlan,
   compact = false,
 }: {
   subjects: Subject[]
@@ -40,10 +41,12 @@ export default function CurriculumStarter({
   classes: SchoolClass[]
   onSaved: (subjects: Subject[], plans: CurriculumPlan[], notice: string) => void
   onClassUpdated?: (updatedClass: SchoolClass) => void
+  onEditPlan?: (plan: CurriculumPlan) => void
   compact?: boolean
 }) {
   const [mode, setMode] = useState<'library' | 'custom' | null>(null),
-    [step, setStep] = useState<'subjects' | 'topics'>('subjects')
+    [step, setStep] = useState<'subjects' | 'topics'>('subjects'),
+    [expandedPlans, setExpandedPlans] = useState<Record<string, boolean>>({})
   const [classId, setClassId] = useState(
     () =>
       classes.find((schoolClass) => !hasCurriculum(schoolClass, plans))?.id ||
@@ -502,120 +505,180 @@ export default function CurriculumStarter({
           {currentClass && (
             <>
               {assignedPlans.length > 0 && (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-semibold text-[var(--navy)]">
-                      Curriculum assigned to {currentClass.name}
+                      Subjects & learning blocks for {currentClass.name}
                     </h3>
                     <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                      {assignedPlans.length} assigned
+                      {assignedPlans.length} {assignedPlans.length === 1 ? 'subject' : 'subjects'} assigned
                     </span>
                   </div>
-                  <div className="grid gap-3">
-                    {assignedPlans.map(({ assignment, plan }) => (
-                      <div
-                        key={assignment.plan_id}
-                        className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">
-                              ✓
-                            </span>
-                            <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">
-                              {subjects.find((s) => s.id === plan?.subject_id)?.name || 'Subject'}
-                            </span>
-                            <h4 className="break-words font-semibold text-[var(--navy)]">
-                              {plan?.title || 'Subject curriculum'}
-                            </h4>
+                  <div className="space-y-4">
+                    {assignedPlans.map(({ assignment, plan }) => {
+                      const subjectName =
+                        subjects.find((s) => s.id === plan?.subject_id)?.name || 'Subject'
+                      const isExpanded = expandedPlans[assignment.plan_id] !== false
+                      const units = plan?.units || []
+                      return (
+                        <div
+                          key={assignment.plan_id}
+                          className="rounded-xl border border-[var(--line)] bg-white p-5 shadow-xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="rounded bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
+                                  {subjectName}
+                                </span>
+                                <h4 className="text-base font-bold text-[var(--navy)]">
+                                  {plan?.title || 'Subject curriculum'}
+                                </h4>
+                              </div>
+                              <p className="mt-1 text-xs text-slate-500">
+                                {units.length} learning {units.length === 1 ? 'block' : 'blocks'}
+                                {plan?.goals?.length ? ` · ${plan.goals.length} goals` : ''}
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
+                                <span>Approach:</span>
+                                <select
+                                  disabled={busy}
+                                  className="h-8 rounded-lg border border-[var(--line)] bg-white px-2 text-xs focus:outline-none"
+                                  value={assignment.approach}
+                                  onChange={(e) =>
+                                    updateApproach(assignment.plan_id, e.target.value as Approach)
+                                  }
+                                >
+                                  <option value="together">Together (whole class)</option>
+                                  <option value="individual">Individual paths</option>
+                                  <option value="combination">Combination</option>
+                                  <option value="later">Decide later</option>
+                                </select>
+                              </label>
+                              {onEditPlan && plan && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={busy}
+                                  className="h-8 px-2.5 text-xs"
+                                  onClick={() => onEditPlan(plan)}
+                                >
+                                  Edit outline
+                                </Button>
+                              )}
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                disabled={busy}
+                                className="h-8 px-2 text-red-600 hover:bg-red-50 hover:text-red-700"
+                                onClick={() => removeAssignment(assignment.plan_id)}
+                              >
+                                Remove
+                              </Button>
+                            </div>
                           </div>
-                          <p className="mt-1 pl-7 text-xs text-slate-500">
-                            {plan?.units?.length || 0} units · {plan?.goals?.length || 0} learning goals
-                          </p>
+
+                          <div className="pt-4">
+                            <div className="flex items-center justify-between">
+                              <h5 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                Learning Blocks ({units.length})
+                              </h5>
+                              {units.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedPlans((prev) => ({
+                                      ...prev,
+                                      [assignment.plan_id]: !isExpanded,
+                                    }))
+                                  }
+                                  className="text-xs font-medium text-[var(--navy)] hover:underline"
+                                >
+                                  {isExpanded ? 'Hide blocks' : 'Show blocks'}
+                                </button>
+                              )}
+                            </div>
+
+                            {isExpanded && units.length > 0 && (
+                              <div className="mt-3 grid gap-2">
+                                {units.map((unit, unitIdx) => (
+                                  <div
+                                    key={unitIdx}
+                                    className="rounded-lg border border-slate-100 bg-slate-50/70 p-3 text-sm transition-colors hover:border-slate-200"
+                                  >
+                                    <div className="flex items-start justify-between gap-3">
+                                      <div className="font-medium text-[var(--navy)]">
+                                        <span className="mr-2 inline-block rounded bg-white px-1.5 py-0.5 text-xs font-bold text-slate-500 border border-slate-200">
+                                          Block {unitIdx + 1}
+                                        </span>
+                                        {unit.title}
+                                      </div>
+                                      {unit.resources?.length ? (
+                                        <span className="shrink-0 text-xs text-slate-500">
+                                          {unit.resources.length} resource
+                                          {unit.resources.length > 1 ? 's' : ''}
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    {unit.goals && unit.goals.length > 0 && (
+                                      <ul className="mt-2 ml-1 list-inside list-disc space-y-0.5 text-xs text-slate-600">
+                                        {unit.goals.map((g, gIdx) => (
+                                          <li key={gIdx}>{g}</li>
+                                        ))}
+                                      </ul>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {units.length === 0 && (
+                              <p className="mt-2 text-xs italic text-slate-400">
+                                No learning blocks defined in this curriculum outline.
+                              </p>
+                            )}
+                          </div>
                         </div>
-                        <div className="flex items-center gap-3">
-                          <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
-                            <span>Approach:</span>
-                            <select
-                              disabled={busy}
-                              className="h-8 rounded-lg border border-[var(--line)] bg-white px-2 text-xs focus:outline-none"
-                              value={assignment.approach}
-                              onChange={(e) =>
-                                updateApproach(assignment.plan_id, e.target.value as Approach)
-                              }
-                            >
-                              <option value="together">Together (whole class)</option>
-                              <option value="individual">Individual paths</option>
-                              <option value="combination">Combination</option>
-                              <option value="later">Decide later</option>
-                            </select>
-                          </label>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            disabled={busy}
-                            className="h-8 px-2 text-red-600 hover:bg-red-50 hover:text-red-700"
-                            onClick={() => removeAssignment(assignment.plan_id)}
-                          >
-                            Remove
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 </div>
               )}
 
               {unassignedPlans.length > 0 && (
-                <div className="space-y-3 pt-2">
-                  <h3 className="text-sm font-semibold text-[var(--navy)]">
-                    Available school curricula — 1-click assign to {currentClass.name}
-                  </h3>
-                  <div className="grid gap-3">
+                <div className="rounded-xl border border-dashed border-[var(--line)] bg-slate-50/60 p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                      Available from school library ({unassignedPlans.length})
+                    </h4>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
                     {unassignedPlans.map((plan) => (
                       <div
                         key={plan.id}
-                        className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--line)] bg-white p-4 shadow-sm transition-colors hover:border-slate-300"
+                        className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-xs"
                       >
                         <div className="min-w-0">
-                          <span className="mb-1 inline-block rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
-                            {subjects.find((s) => s.id === plan.subject_id)?.name || 'Subject'}
-                          </span>
-                          <h4 className="break-words font-semibold text-[var(--navy)]">
+                          <p className="truncate text-xs font-semibold text-[var(--navy)]">
                             {plan.title}
-                          </h4>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {plan.units.length} units · {plan.goals.length} learning goals
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {subjects.find((s) => s.id === plan.subject_id)?.name || 'Subject'} · {plan.units.length} blocks
                           </p>
                         </div>
-                        <div className="flex items-center gap-3">
-                          <select
-                            className="h-9 rounded-lg border border-[var(--line)] bg-white px-2.5 text-xs focus:outline-none"
-                            value={pendingApproach[plan.id] || 'together'}
-                            onChange={(e) =>
-                              setPendingApproach({
-                                ...pendingApproach,
-                                [plan.id]: e.target.value as Approach,
-                              })
-                            }
-                          >
-                            <option value="together">Learn together</option>
-                            <option value="individual">Individual paths</option>
-                            <option value="combination">Combination</option>
-                            <option value="later">Decide later</option>
-                          </select>
-                          <Button
-                            type="button"
-                            disabled={assigningId === plan.id || busy}
-                            className="h-9 bg-[var(--navy)] px-4 font-medium text-white hover:bg-[var(--navy)]/90"
-                            onClick={() =>
-                              assignPlan(plan.id, pendingApproach[plan.id] || 'together')
-                            }
-                          >
-                            {assigningId === plan.id ? 'Assigning…' : `Assign to ${currentClass.name}`}
-                          </Button>
-                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={assigningId === plan.id || busy}
+                          className="h-7 shrink-0 bg-[var(--navy)] text-xs text-white hover:bg-[var(--navy)]/90"
+                          onClick={() => assignPlan(plan.id, 'together')}
+                        >
+                          {assigningId === plan.id ? 'Adding…' : '+ Add to class'}
+                        </Button>
                       </div>
                     ))}
                   </div>
@@ -624,7 +687,7 @@ export default function CurriculumStarter({
 
               {assignedPlans.length === 0 && unassignedPlans.length === 0 && (
                 <div className="rounded-xl border border-dashed border-[var(--line)] bg-slate-50/50 p-6 text-center">
-                  <h3 className="font-semibold text-[var(--navy)]">No curriculum created yet</h3>
+                  <h3 className="font-semibold text-[var(--navy)]">No curriculum assigned to {currentClass.name} yet</h3>
                   <p className="mt-1 text-sm text-slate-500">
                     Browse our curriculum catalog or build a custom outline to get started.
                   </p>

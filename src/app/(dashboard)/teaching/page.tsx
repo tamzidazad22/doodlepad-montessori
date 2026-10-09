@@ -13,47 +13,39 @@ export default async function TeachingPage() {
   if (role !== 'operator' && role !== 'teacher_guide') redirect(getRoleHomePath(role))
   const { moduleVisibility } = await getPrimarySchoolContextForUser(user, role)
   const tools = [
-    {href:'/activities',title:'Unit activities',description:'Create reusable activities and materials within curriculum units.',visible:true},
-    {href:'/sessions',title:'Learning sessions',description:'Schedule explicit groups and record attendance, observations and family updates.',visible:moduleVisibility.scheduling},
     {
-      href: '/courses',
-      title: 'Existing courses',
-      description: 'Organize learning materials into courses.',
-      visible: moduleVisibility.courses,
+      href: '/activities',
+      title: 'Unit activities',
+      description: 'Create activities, tasks, and learning goals within curriculum units.',
+      visible: true,
     },
     {
-      href: '/assignments',
-      title: 'Assignments',
-      description: 'Set work and review learner submissions.',
-      visible: moduleVisibility.assignments,
-    },
-    {
-      href: '/quizzes',
-      title: 'Assessments',
-      description: 'Create quizzes and review attempts.',
-      visible: moduleVisibility.quizzes,
+      href: '/sessions',
+      title: 'Learning sessions',
+      description: 'Schedule sessions, select learners, take attendance, and record progress.',
+      visible: true,
     },
   ]
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-6 md:p-8">
+    <div className="mx-auto max-w-5xl space-y-6 p-6 md:p-8">
       <header>
         <h1 className="text-2xl font-semibold text-[var(--navy)]">Planning</h1>
         <p className="mt-2 text-sm text-slate-500">
           Prepare lessons, materials and work for your learners.
         </p>
       </header>
-      <div className="divide-y divide-[var(--line)] rounded-[13px] border border-[var(--line)] bg-white px-5">
+      <div className="grid gap-4 sm:grid-cols-2">
         {tools
           .filter((t) => t.visible)
           .map((t) => (
             <Link
               key={t.href}
               href={t.href}
-              className="flex items-center justify-between gap-4 py-5"
+              className="flex min-h-32 items-start justify-between gap-4 rounded-[13px] border border-[var(--line)] bg-white p-5 transition-colors hover:border-slate-300 hover:bg-slate-50"
             >
               <div>
                 <h2 className="font-medium">{t.title}</h2>
-                <p className="mt-1 text-sm text-slate-500">{t.description}</p>
+                <p className="mt-2 text-sm leading-6 text-slate-500">{t.description}</p>
               </div>
               <span aria-hidden="true" className="text-slate-400">
                 →
@@ -61,19 +53,6 @@ export default async function TeachingPage() {
             </Link>
           ))}
       </div>
-      <p className="text-sm text-slate-500">
-        Lessons and courses are shared school resources. Class subject plans live in{' '}
-        {role === 'operator' ? (
-          <Link className="underline" href="/classes">
-            Classes
-          </Link>
-        ) : (
-          <Link className="underline" href="/guide-classes">
-            My classes
-          </Link>
-        )}
-        .
-      </p>
     </div>
   )
 }

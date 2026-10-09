@@ -65,10 +65,9 @@ test('disabled modules disappear from local tabs and planning tools', () => {
       .links.some((l) => l.href === '/scheduling'),
     false,
   )
+  assert.deepEqual(n.workspaceNavigation('operator', '/teaching', '', v).secondary, [])
   assert.equal(
-    n
-      .workspaceNavigation('operator', '/teaching', '', v)
-      .secondary.some((l) => l.href === '/quizzes'),
+    n.workspaceNavigation('teacher_guide', '/teaching', '', v).links.some((l) => l.href === '/quizzes'),
     false,
   )
   assert.deepEqual(

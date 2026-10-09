@@ -6,10 +6,6 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
-  BookOpen,
-  ChevronDown,
-  ExternalLink,
-  Pencil,
   Plus,
   Trash2,
 } from 'lucide-react'
@@ -25,7 +21,6 @@ import {
 } from '@/components/ui/dialog'
 import {
   SOURCE_LABELS,
-  safeResourceUrl,
   validateCurriculum,
   type CurriculumDraft,
   type CurriculumPlan,
@@ -47,13 +42,6 @@ const blank = (subjectId: string): CurriculumDraft => ({
 const fieldClass = 'mb-2 block text-sm font-semibold text-[var(--navy)]'
 const selectClass =
   'h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm text-[var(--navy)]'
-function safeLink(value: string) {
-  try {
-    return safeResourceUrl(value)
-  } catch {
-    return ''
-  }
-}
 
 export default function CurriculumClient({
   initialSubjects,
@@ -71,7 +59,6 @@ export default function CurriculumClient({
   const [classes, setClasses] = useState(initialClasses)
   const [subjects, setSubjects] = useState(initialSubjects)
   const [plans, setPlans] = useState(initialPlans)
-  const [selectedSubject, setSelectedSubject] = useState<string | null>(null)
   const [editor, setEditor] = useState<{
     id?: string
     version?: number
@@ -87,7 +74,6 @@ export default function CurriculumClient({
   } | null>(null)
   const [subjectError, setSubjectError] = useState('')
   const [subjectSaving, setSubjectSaving] = useState(false)
-  const [search, setSearch] = useState('')
 
   useEffect(() => {
     if (!dirty) return
@@ -125,7 +111,7 @@ export default function CurriculumClient({
     setEditor(
       plan
         ? { id: plan.id, version: plan.version, draft: structuredClone(plan) }
-        : { draft: blank(selectedSubject || subjects[0]?.id || '') },
+        : { draft: blank(subjects[0]?.id || '') },
     )
     setDirty(false)
     setError('')
@@ -149,7 +135,6 @@ export default function CurriculumClient({
           (a, b) => a.name.localeCompare(b.name),
         ),
       )
-      setSelectedSubject(data.subject.id)
       setSubjectDialog(null)
       setNotice('Subject saved.')
     } catch (failure) {
@@ -188,7 +173,6 @@ export default function CurriculumClient({
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Could not save this curriculum.')
       setPlans((current) => [data.plan, ...current.filter((plan) => plan.id !== data.plan.id)])
-      setSelectedSubject(data.plan.subject_id)
       setEditor(null)
       setDirty(false)
       setNotice('Curriculum saved.')
@@ -202,35 +186,15 @@ export default function CurriculumClient({
       setSaving(false)
     }
   }
-  const filtered = plans.filter(
-    (plan) =>
-      (!selectedSubject || plan.subject_id === selectedSubject) &&
-      `${plan.title} ${plan.overview} ${plan.source_name}`
-        .toLowerCase()
-        .includes(search.toLowerCase()),
-  )
-  const currentSubject = subjects.find((subject) => subject.id === selectedSubject)
 
   return (
     <div className={compact ? '' : 'mx-auto max-w-7xl p-6 lg:p-8'}>
       {!compact && (
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-bold text-[var(--navy)]">Curriculum</h1>
-            <p className="mt-1 text-sm text-[var(--slate)]">Choose subjects and topics.</p>
-          </div>
-          {!editor && (
-            <Button
-              disabled={Boolean(loadError)}
-              onClick={() => {
-                setSubjectError('')
-                setSubjectDialog({ name: '' })
-              }}
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              Add manually
-            </Button>
-          )}
+        <header className="mb-6">
+          <h1 className="text-3xl font-bold text-[var(--navy)]">Curriculum</h1>
+          <p className="mt-1 text-sm text-[var(--slate)]">
+            Subjects and learning blocks for each class.
+          </p>
         </header>
       )}
       {loadError ? (
@@ -261,6 +225,26 @@ export default function CurriculumClient({
                   current.map((c) => (c.id === updatedClass.id ? updatedClass : c)),
                 )
               }}
+              onEditPlan={(plan) => {
+                setEditor({
+                  id: plan.id,
+                  version: plan.version,
+                  draft: {
+                    subject_id: plan.subject_id,
+                    title: plan.title,
+                    source_type: plan.source_type,
+                    source_name: plan.source_name,
+                    source_url: plan.source_url,
+                    overview: plan.overview,
+                    goals: [...plan.goals],
+                    units: plan.units.map((u) => ({
+                      title: u.title,
+                      goals: [...u.goals],
+                      resources: u.resources.map((r) => ({ ...r })),
+                    })),
+                  },
+                })
+              }}
               onSaved={(nextSubjects, nextPlans, message) => {
                 setSubjects(nextSubjects)
                 setPlans((current) => [
@@ -268,7 +252,6 @@ export default function CurriculumClient({
                   ...current.filter((plan) => !nextPlans.some((next) => next.id === plan.id)),
                 ])
                 setNotice(message)
-                setSelectedSubject(null)
               }}
             />
           )}
@@ -640,180 +623,7 @@ export default function CurriculumClient({
                 </div>
               </form>
             </>
-          ) : compact ? null : subjects.length === 0 ? (
-            <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-dashed border-[var(--line)] bg-white p-5">
-              <div className="flex items-center gap-3">
-                <BookOpen className="h-6 w-6 text-[var(--slate)]" />
-                <p className="font-semibold text-[var(--navy)]">Or start from scratch</p>
-              </div>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setSubjectError('')
-                  setSubjectDialog({ name: '' })
-                }}
-              >
-                Add manually
-              </Button>
-            </section>
-          ) : (
-            <div className="grid items-start gap-7 xl:grid-cols-[220px_minmax(0,1fr)]">
-              <aside
-                aria-label="Curriculum subjects"
-                className="rounded-xl border border-[var(--line)] bg-white p-3"
-              >
-                <h2 className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
-                  Subjects
-                </h2>
-                <button
-                  className={`mb-1 flex w-full justify-between rounded-lg p-3 text-left text-sm ${selectedSubject === null ? 'bg-[var(--emerald-tint)] font-semibold text-[var(--emerald-dark)]' : 'text-[var(--navy)]'}`}
-                  aria-pressed={selectedSubject === null}
-                  onClick={() => setSelectedSubject(null)}
-                >
-                  All subjects<span>{plans.length}</span>
-                </button>
-                {subjects.map((subject) => (
-                  <button
-                    key={subject.id}
-                    aria-pressed={selectedSubject === subject.id}
-                    onClick={() => setSelectedSubject(subject.id)}
-                    className={`flex w-full items-start justify-between gap-2 rounded-lg p-3 text-left text-sm ${selectedSubject === subject.id ? 'bg-[var(--emerald-tint)] font-semibold text-[var(--emerald-dark)]' : 'text-[var(--navy)] hover:bg-[var(--bg)]'}`}
-                  >
-                    <span className="break-words">{subject.name}</span>
-                    <span>{plans.filter((plan) => plan.subject_id === subject.id).length}</span>
-                  </button>
-                ))}
-              </aside>
-              <section className="min-w-0">
-                <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <h2 className="break-words text-xl font-bold text-[var(--navy)]">
-                      {currentSubject?.name || 'All curriculum plans'}
-                    </h2>
-                    {currentSubject && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Rename subject"
-                        onClick={() => {
-                          setSubjectError('')
-                          setSubjectDialog({ ...currentSubject })
-                        }}
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                    )}
-                  </div>
-                  <Button onClick={() => openPlan()}>
-                    <Plus className="mr-2 h-4 w-4" />
-                    Add plan
-                  </Button>
-                </div>
-                <label htmlFor="search-plans" className="sr-only">
-                  Search curriculum plans
-                </label>
-                <Input
-                  id="search-plans"
-                  className="mb-5 bg-white"
-                  type="search"
-                  placeholder="Search curriculum plans"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                />
-                {filtered.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-[var(--line)] bg-white p-10 text-center">
-                    <h3 className="font-semibold text-[var(--navy)]">
-                      {search ? 'No matching curriculum plans' : 'No curriculum plans yet'}
-                    </h3>
-                    <p className="mt-2 text-sm text-[var(--slate)]">
-                      {search
-                        ? 'Try a different search or choose another subject.'
-                        : 'Bring an existing curriculum, create your own, or combine both.'}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    {filtered.map((plan) => (
-                      <article
-                        key={plan.id}
-                        className="rounded-xl border border-[var(--line)] bg-white p-6"
-                      >
-                        <div className="flex items-start justify-between gap-4">
-                          <div className="min-w-0">
-                            <p className="text-xs font-semibold text-[var(--emerald-dark)]">
-                              {subjects.find((subject) => subject.id === plan.subject_id)?.name}
-                            </p>
-                            <h3 className="mt-2 break-words text-lg font-bold text-[var(--navy)]">
-                              {plan.title}
-                            </h3>
-                          </div>
-                          <Button variant="outline" size="sm" onClick={() => openPlan(plan)}>
-                            Open plan
-                          </Button>
-                        </div>
-                        {plan.overview && (
-                          <p className="mt-3 line-clamp-2 break-words text-sm leading-6 text-[var(--slate)]">
-                            {plan.overview}
-                          </p>
-                        )}
-                        <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-[var(--slate)]">
-                          <span>{SOURCE_LABELS[plan.source_type]}</span>
-                          <span>{plan.units.length} units</span>
-                          <span>{plan.goals.length} learning goals</span>
-                          <span>
-                            {plan.units.reduce((total, unit) => total + unit.resources.length, 0)}{' '}
-                            resources
-                          </span>
-                        </div>
-                        {plan.units.length > 0 && (
-                          <details className="group mt-4 border-t border-[var(--line)] pt-3 text-sm">
-                            <summary className="flex cursor-pointer select-none items-center justify-between font-medium text-[var(--navy)] hover:text-black">
-                              <span>View {plan.units.length} units</span>
-                              <ChevronDown className="h-4 w-4 text-[var(--slate)] transition-transform group-open:rotate-180" />
-                            </summary>
-                            <ol className="mt-3 space-y-2 border-t border-slate-100 pt-3">
-                              {plan.units.map((unit, index) => (
-                                <li key={index} className="break-words text-sm text-[var(--slate)]">
-                                  <span className="mr-3 font-semibold text-[var(--navy)]">
-                                    {index + 1}.
-                                  </span>
-                                  {unit.title}
-                                  {unit.resources.length > 0 && (
-                                    <ul className="ml-6 mt-2 space-y-2">
-                                      {unit.resources.map((resource, position) => (
-                                        <li key={position}>
-                                          {safeLink(resource.url) ? (
-                                            <a
-                                              className="inline-flex items-center gap-1 text-[var(--emerald-dark)] underline underline-offset-2"
-                                              href={safeLink(resource.url)}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                            >
-                                              {resource.title}
-                                              <ExternalLink
-                                                aria-hidden="true"
-                                                className="h-3 w-3 shrink-0"
-                                              />
-                                            </a>
-                                          ) : (
-                                            resource.title
-                                          )}
-                                        </li>
-                                      ))}
-                                    </ul>
-                                  )}
-                                </li>
-                              ))}
-                            </ol>
-                          </details>
-                        )}
-                      </article>
-                    ))}
-                  </div>
-                )}
-              </section>
-            </div>
-          )}
+          ) : null}
         </>
       )}
       <Dialog

@@ -89,9 +89,6 @@ export function workspaceNavigation(
   const planning: NavLink[] = [
     { href: '/teaching', label: 'Overview', section: 'planning' },
     { href: '/activities', label: 'Unit activities', section: 'planning' },
-    { href: '/courses', label: 'Courses', section: 'planning', module: 'courses' },
-    { href: '/assignments', label: 'Assignments', section: 'planning', module: 'assignments' },
-    { href: '/quizzes', label: 'Assessments', section: 'planning', module: 'quizzes' },
   ]
   if (role === 'operator') {
     if (section === 'teaching') {
@@ -102,7 +99,6 @@ export function workspaceNavigation(
         { href: '/sessions', label: 'Schedule', section, module: 'scheduling' },
         { href: '/learning-progress', label: 'Progress', section },
       ]
-      if (planningPaths.some((p) => matchesPath(path, p))) secondary = planning
     }
     if (section === 'people')
       links = [
@@ -123,23 +119,7 @@ export function workspaceNavigation(
       { href: '/sessions', label: 'Sessions', section },
     ]
   else if (role === 'student') {
-    if (section === 'today')
-      links = [
-        { href: '/student-home', label: 'Today', section },
-        { href: '/student-routine', label: 'Schedule', section, module: 'scheduling' },
-      ]
-    if (section === 'learning')
-      links = [
-        { href: '/student-learning', label: 'Subjects', section },
-        { href: '/student-study', label: 'Materials', section, module: 'studentStudy' },
-        { href: '/student-courses', label: 'Courses', section, module: 'studentCourses' },
-      ]
-    if (section === 'work')
-      links = [
-        { href: '/student-work', label: 'Overview', section },
-        { href: '/student-homework', label: 'Assignments', section, module: 'studentHomework' },
-        { href: '/student-exams', label: 'Assessments', section, module: 'studentExams' },
-      ]
+    links = []
   }
   const visible = (l: NavLink) => !l.module || visibility[l.module]
   return { links: links.filter(visible), secondary: secondary.filter(visible) }
