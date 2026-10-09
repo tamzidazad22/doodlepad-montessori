@@ -79,15 +79,13 @@ export function text(value: unknown, max: number, required = false) {
     throw new Error(`Enter ${required ? 'nonempty ' : ''}text under ${max} characters.`)
   return value.trim()
 }
-export function ids(value: unknown, allowEmpty = false): string[] {
-  if (
-    !Array.isArray(value) ||
-    value.length > 500 ||
-    (!allowEmpty && !value.length) ||
-    !value.every(isUuid) ||
-    new Set(value).size !== value.length
-  )
-    throw new Error('Choose valid people once each.')
+export function ids(value: unknown, allowEmpty = false, person = 'person'): string[] {
+  if (!Array.isArray(value) || value.length > 500 || !value.every(isUuid))
+    throw new Error(`Choose valid ${person}s for this session.`)
+  if (!allowEmpty && !value.length)
+    throw new Error(`Choose at least one ${person} for this session.`)
+  if (new Set(value).size !== value.length)
+    throw new Error(`Choose each ${person} only once.`)
   return value
 }
 export function strings(value: unknown, max = 50): string[] {
@@ -155,7 +153,7 @@ export function validateSession(value: unknown) {
     throw new Error('Choose a valid timezone.')
   }
   const adaptations = object(b.adaptations)
-  const student_ids = ids(b.student_ids)
+  const student_ids = ids(b.student_ids, false, 'student')
   const clean: Record<string, string> = {}
   for (const [id, note] of Object.entries(adaptations)) {
     if (!student_ids.includes(id)) throw new Error('Adaptations must belong to a session learner.')
@@ -165,7 +163,7 @@ export function validateSession(value: unknown) {
     class_id: b.class_id,
     activity_id: b.activity_id,
     student_ids,
-    guide_ids: ids(b.guide_ids),
+    guide_ids: ids(b.guide_ids, false, 'guide'),
     starts_at: new Date(starts).toISOString(),
     ends_at: new Date(ends).toISOString(),
     timezone,

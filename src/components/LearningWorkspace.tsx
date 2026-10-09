@@ -86,6 +86,10 @@ const panel = 'rounded-[13px] border border-[var(--line)] bg-white p-5 space-y-4
 const select = 'w-full rounded-lg border border-[var(--line)] bg-white p-2 text-sm'
 const name = (p: Person | undefined) =>
   p?.name || [p?.first_name, p?.last_name].filter(Boolean).join(' ') || 'Learner'
+const activeRosterIds = (roster: string[] | undefined, people: Person[] | undefined) =>
+  [...new Set(roster || [])].filter((id) =>
+    people?.some((person) => person.id === id && person.status === 'active'),
+  )
 const blankRecord = (session: string, student: string): LearningRecord => ({
   id: '',
   session_id: session,
@@ -248,14 +252,8 @@ export default function LearningWorkspace({
             version: 0,
             class_id: c?.id || '',
             activity_id: a?.id || '',
-            student_ids:
-              c?.student_ids.filter((id) =>
-                data?.students.some((p) => p.id === id && p.status === 'active'),
-              ) || [],
-            guide_ids:
-              c?.guide_ids.filter((id) =>
-                data?.guides.some((p) => p.id === id && p.status === 'active'),
-              ) || [],
+            student_ids: activeRosterIds(c?.student_ids, data?.students),
+            guide_ids: activeRosterIds(c?.guide_ids, data?.guides),
             starts_at: '',
             ends_at: '',
             timezone: 'America/Toronto',
@@ -274,6 +272,7 @@ export default function LearningWorkspace({
   }
   const updateSession = (patch: Partial<SessionForm>) => {
     setSession((s) => (s ? { ...s, ...patch } : null))
+    setError('')
     setDirty(true)
   }
   const updateRecord = (patch: Partial<LearningRecord>) => {
@@ -313,6 +312,12 @@ export default function LearningWorkspace({
         )
       : data.sessions
   const cls = data.classes.find((c) => c.id === session?.class_id),
+    eligibleStudents = data.students.filter(
+      (person) => cls?.student_ids.includes(person.id) && person.status === 'active',
+    ),
+    eligibleGuides = data.guides.filter(
+      (person) => cls?.guide_ids.includes(person.id) && person.status === 'active',
+    ),
     plan = data.plans.find((p) => p.id === activity?.plan_id),
     recordSession = data.sessions.find((s) => s.id === record?.session_id)
   return (
@@ -551,6 +556,14 @@ export default function LearningWorkspace({
           className={panel}
           onSubmit={async (e) => {
             e.preventDefault()
+            if (!session.student_ids.length) {
+              setError(`Choose at least one student from ${cls?.name || 'this class'}.`)
+              return
+            }
+            if (!session.guide_ids.length) {
+              setError(`Choose at least one guide from ${cls?.name || 'this class'}.`)
+              return
+            }
             try {
               if (
                 await save({
@@ -582,14 +595,8 @@ export default function LearningWorkspace({
                   updateSession({
                     class_id: e.target.value,
                     activity_id: available(c)[0]?.id || '',
-                    student_ids:
-                      c?.student_ids.filter((id) =>
-                        data.students.some((p) => p.id === id && p.status === 'active'),
-                      ) || [],
-                    guide_ids:
-                      c?.guide_ids.filter((id) =>
-                        data.guides.some((p) => p.id === id && p.status === 'active'),
-                      ) || [],
+                    student_ids: activeRosterIds(c?.student_ids, data.students),
+                    guide_ids: activeRosterIds(c?.guide_ids, data.guides),
                     adaptations: {},
                   })
                 }}
@@ -628,6 +635,44 @@ export default function LearningWorkspace({
             </Link>{' '}
             if needed.
           </p>
+          {cls && (
+            <div
+              className={`rounded-lg p-3 text-sm ${
+                eligibleStudents.length &&
+                eligibleGuides.length &&
+                session.student_ids.length &&
+                session.guide_ids.length
+                  ? 'bg-emerald-50 text-[var(--emerald-dark)]'
+                  : 'bg-amber-50 text-amber-900'
+              }`}
+            >
+              {eligibleStudents.length &&
+              eligibleGuides.length &&
+              session.student_ids.length &&
+              session.guide_ids.length ? (
+                <p>
+                  {session.student_ids.length} student
+                  {session.student_ids.length === 1 ? '' : 's'} and {session.guide_ids.length}{' '}
+                  guide{session.guide_ids.length === 1 ? '' : 's'} selected from {cls.name}.
+                </p>
+              ) : eligibleStudents.length && eligibleGuides.length ? (
+                <div className="space-y-1">
+                  {!session.student_ids.length && <p>Select at least one student below.</p>}
+                  {!session.guide_ids.length && <p>Select at least one guide below.</p>}
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  {!eligibleStudents.length && (
+                    <p>{cls.name} has no active students assigned.</p>
+                  )}
+                  {!eligibleGuides.length && <p>{cls.name} has no active guides assigned.</p>}
+                  <Link href="/classes" className="font-medium underline">
+                    Update the class roster before scheduling
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="text-sm">
               Starts
@@ -659,9 +704,7 @@ export default function LearningWorkspace({
           <fieldset>
             <legend className="mb-2 text-sm font-semibold">Students in this session</legend>
             <div className="flex flex-wrap gap-4">
-              {data.students
-                .filter((p) => cls?.student_ids.includes(p.id) && p.status === 'active')
-                .map((p) => (
+              {eligibleStudents.map((p) => (
                   <label className="flex items-center gap-2 text-sm" key={p.id}>
                     <input
                       type="checkbox"
@@ -669,7 +712,7 @@ export default function LearningWorkspace({
                       onChange={(e) =>
                         updateSession({
                           student_ids: e.target.checked
-                            ? [...session.student_ids, p.id]
+                            ? [...new Set([...session.student_ids, p.id])]
                             : session.student_ids.filter((id) => id !== p.id),
                           adaptations: Object.fromEntries(
                             Object.entries(session.adaptations).filter(([id]) => id !== p.id),
@@ -685,9 +728,7 @@ export default function LearningWorkspace({
           <fieldset>
             <legend className="mb-2 text-sm font-semibold">Guides</legend>
             <div className="flex flex-wrap gap-4">
-              {data.guides
-                .filter((p) => cls?.guide_ids.includes(p.id) && p.status === 'active')
-                .map((p) => (
+              {eligibleGuides.map((p) => (
                   <label className="flex items-center gap-2 text-sm" key={p.id}>
                     <input
                       type="checkbox"
@@ -695,7 +736,7 @@ export default function LearningWorkspace({
                       onChange={(e) =>
                         updateSession({
                           guide_ids: e.target.checked
-                            ? [...session.guide_ids, p.id]
+                            ? [...new Set([...session.guide_ids, p.id])]
                             : session.guide_ids.filter((id) => id !== p.id),
                         })
                       }
@@ -749,7 +790,9 @@ export default function LearningWorkspace({
             </select>
           </label>
           <div className="flex gap-3">
-            <Button disabled={busy}>{busy ? 'Saving…' : 'Save session'}</Button>
+            <Button disabled={busy || !session.student_ids.length || !session.guide_ids.length}>
+              {busy ? 'Saving…' : 'Save session'}
+            </Button>
             <Button type="button" variant="outline" onClick={close}>
               Cancel
             </Button>
