@@ -27,6 +27,7 @@ const fixture = () => ({
   classes: [
     {
       id: 'class',
+      name: 'Class 1',
       archived: false,
       grouping: 'mixed_age',
       student_ids: ['learner'],
@@ -75,6 +76,7 @@ test('class count and composition determine when class and curriculum setup are 
   assert.equal(p.steps.find((s) => s.id === 'class').done, false)
   f.classes.push({
     id: 'class-2',
+    name: 'Class 2',
     archived: false,
     grouping: 'same_age',
     student_ids: ['learner'],
@@ -84,6 +86,7 @@ test('class count and composition determine when class and curriculum setup are 
   p = setupProgress(f)
   assert.equal(p.steps.find((s) => s.id === 'class').done, true)
   assert.equal(p.steps.find((s) => s.id === 'curriculum').done, false)
+  assert.deepEqual(p.classesNeedingCurriculum, [{ id: 'class-2', name: 'Class 2' }])
   f.classes[1].assignments = [{ plan_id: 'plan', snapshot: { units: [{ title: 'Seeds' }] } }]
   assert.equal(setupProgress(f).steps.find((s) => s.id === 'curriculum').done, true)
 })

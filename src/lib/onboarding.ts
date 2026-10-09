@@ -69,6 +69,7 @@ type Guide = {
 type Plan = { id: string; units: { title: string }[] }
 type Class = {
   id: string
+  name?: string
   archived: boolean
   grouping: 'unspecified' | 'same_age' | 'mixed_age'
   student_ids: string[]
@@ -121,6 +122,9 @@ export function setupProgress(data: SetupData) {
         plans.some((p) => p.id === a.plan_id) && a.snapshot?.units.some((u) => u.title?.trim()),
     ),
   )
+  const classesNeedingCurriculum = composedClasses
+    .filter((c) => !teachingClasses.some((ready) => ready.id === c.id))
+    .map((c, index) => ({ id: c.id, name: c.name || `Class ${index + 1}` }))
   const activities = data.activities.filter(
     (a) =>
       !a.archived &&
@@ -184,5 +188,6 @@ export function setupProgress(data: SetupData) {
     missingParentEmails: activeStudents.filter((s) => !email(s.parent_email)).length,
     missingEmails: activeStudents.filter((s) => !email(s.student_email) || !email(s.parent_email))
       .length,
+    classesNeedingCurriculum,
   }
 }

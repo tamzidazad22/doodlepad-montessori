@@ -23,7 +23,7 @@ export async function loadSetup(operatorId: string) {
     ['students', 'id,status,student_email,parent_email'],
     ['staff_members', 'id,status,user_id,role'],
     ['curriculum_plans', 'id,units'],
-    ['school_classes', 'id,archived,grouping,student_ids,guide_ids,assignments'],
+    ['school_classes', 'id,name,archived,grouping,student_ids,guide_ids,assignments'],
     ['learning_activities', 'id,archived,plan_id,unit_index,unit_title'],
     ['learning_sessions', 'class_id,activity_id,status,student_ids,guide_ids'],
   ] as const

@@ -42,6 +42,7 @@ export default async function GettingStarted({
   const { school, progress } = state
   const step = progress.steps.find((s) => s.id === params.step)
   const connectingStudent = step?.id === 'students' && progress.activeStudents > 0 && !step.done
+  const curriculumClass = progress.classesNeedingCurriculum[0]
   const missingPortalMessage =
     progress.missingStudentEmails && progress.missingParentEmails
       ? 'Add the missing student login and parent emails below to connect both portals.'
@@ -125,8 +126,9 @@ export default async function GettingStarted({
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">{step.description}</p>
           {params.check === '1' && !step.done && !connectingStudent && (
             <p role="status" className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-              This step is not ready yet. Check the requirements below, save your changes, then
-              check again.
+              {step.id === 'curriculum' && curriculumClass
+                ? `${curriculumClass.name} needs a curriculum. Choose it below, then check progress again.`
+                : 'This step is not ready yet. Check the requirements below, save your changes, then check again.'}
             </p>
           )}
           {step.id === 'students' && (

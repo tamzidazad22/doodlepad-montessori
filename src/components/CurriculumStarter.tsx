@@ -21,6 +21,12 @@ const countries: Record<string, string> = {
   AU: 'Australia',
   GB: 'United Kingdom',
 }
+function hasCurriculum(schoolClass: SchoolClass, plans: CurriculumPlan[]) {
+  return schoolClass.assignments.some((assignment) => {
+    const plan = plans.find((item) => item.id === assignment.plan_id) || assignment.snapshot
+    return plan?.units?.some((unit) => unit.title?.trim())
+  })
+}
 export default function CurriculumStarter({
   subjects,
   plans = [],
@@ -38,7 +44,12 @@ export default function CurriculumStarter({
 }) {
   const [mode, setMode] = useState<'library' | 'custom' | null>(null),
     [step, setStep] = useState<'subjects' | 'topics'>('subjects')
-  const [classId, setClassId] = useState(classes[0]?.id || '')
+  const [classId, setClassId] = useState(
+    () =>
+      classes.find((schoolClass) => !hasCurriculum(schoolClass, plans))?.id ||
+      classes[0]?.id ||
+      '',
+  )
   const [assigningId, setAssigningId] = useState<string | null>(null)
   const [pendingApproach, setPendingApproach] = useState<Record<string, Approach>>({})
   const [successNotice, setSuccessNotice] = useState('')
@@ -91,9 +102,18 @@ export default function CurriculumStarter({
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Could not assign curriculum to this class.')
-      onClassUpdated?.(data.schoolClass)
+      const updatedClass = data.schoolClass as SchoolClass
+      onClassUpdated?.(updatedClass)
       const planName = plans.find((p) => p.id === planId)?.title || 'Curriculum'
-      setSuccessNotice(`"${planName}" assigned to ${currentClass.name}.`)
+      const nextClass = classes
+        .map((schoolClass) => (schoolClass.id === updatedClass.id ? updatedClass : schoolClass))
+        .find((schoolClass) => !hasCurriculum(schoolClass, plans))
+      if (nextClass && nextClass.id !== updatedClass.id) setClassId(nextClass.id)
+      setSuccessNotice(
+        nextClass && nextClass.id !== updatedClass.id
+          ? `"${planName}" assigned to ${currentClass.name}. ${nextClass.name} needs a curriculum next.`
+          : `"${planName}" assigned to ${currentClass.name}.`,
+      )
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not assign curriculum.')
     } finally {
@@ -314,6 +334,15 @@ export default function CurriculumStarter({
           ? `Custom curriculum saved for ${className} with ${d.topics} topics.`
           : `Curriculum saved for ${className} with ${d.topics} topics.`,
       )
+      if (d.assignedClass) {
+        const nextPlans = [...(d.plans || []), ...plans]
+        const nextClass = classes
+          .map((schoolClass) =>
+            schoolClass.id === d.assignedClass.id ? d.assignedClass : schoolClass,
+          )
+          .find((schoolClass) => !hasCurriculum(schoolClass, nextPlans))
+        if (nextClass && nextClass.id !== d.assignedClass.id) setClassId(nextClass.id)
+      }
       setMode(null)
       setDraft(null)
       setSelected({})
@@ -348,6 +377,9 @@ export default function CurriculumStarter({
     }
   }
   const currentClass = classes.find((c) => c.id === classId) || classes[0]
+  const currentClassNeedsCurriculum = Boolean(
+    currentClass && !hasCurriculum(currentClass, plans),
+  )
   const currentAssignments = currentClass?.assignments || []
   const assignedPlans = currentAssignments
     .map((a) => {
@@ -380,7 +412,24 @@ export default function CurriculumStarter({
               </Link>
             </div>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--line)] pb-5">
+            <>
+              {compact && currentClass && currentClassNeedsCurriculum && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-950">
+                  <h3 className="font-semibold">{currentClass.name} needs a curriculum.</h3>
+                  <p className="mt-1 text-sm text-amber-800">
+                    Choose a ready-made curriculum or build your own.
+                  </p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Button type="button" onClick={() => start('library')}>
+                      Use Doodlepad curriculum
+                    </Button>
+                    <Button type="button" variant="outline" onClick={() => start('custom')}>
+                      Build my own
+                    </Button>
+                  </div>
+                </div>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--line)] pb-5">
               <div className="min-w-0">
                 <label
                   htmlFor="curriculum-class-picker"
@@ -406,7 +455,8 @@ export default function CurriculumStarter({
                   ))}
                 </select>
               </div>
-              <div className="flex items-center gap-2">
+              {(!compact || !currentClassNeedsCurriculum) && (
+                <div className="flex items-center gap-2">
                 <Button
                   type="button"
                   variant="outline"
@@ -425,8 +475,10 @@ export default function CurriculumStarter({
                 >
                   Build custom outline
                 </Button>
+                </div>
+              )}
               </div>
-            </div>
+            </>
           )}
 
           {successNotice && (
