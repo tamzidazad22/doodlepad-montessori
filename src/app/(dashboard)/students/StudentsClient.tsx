@@ -130,6 +130,7 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
   const [form, setForm] = useState<FormState>(emptyStudent)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const [deleteError, setDeleteError] = useState('')
   const [savingAttendance, setSavingAttendance] = useState(false)
   const [attendanceSaved, setAttendanceSaved] = useState(false)
   const [expandedStudent, setExpandedStudent] = useState<string | null>(null)
@@ -203,7 +204,13 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
   }
 
   const handleDelete = async (id: string) => {
-    await fetch(`/api/students?id=${id}`, { method: 'DELETE' })
+    const response = await fetch(`/api/students?id=${id}`, { method: 'DELETE' })
+    const data = await response.json()
+    if (!response.ok) {
+      setDeleteError(data.error || 'Could not remove this student.')
+      return
+    }
+    setDeleteError('')
     setStudents((prev) => prev.filter((s) => s.id !== id))
   }
 
@@ -304,6 +311,12 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
             Add student
           </Button>
         </div>
+      )}
+
+      {deleteError && (
+        <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          {deleteError}
+        </p>
       )}
 
       {(compact || activeTab === 'roster') && (

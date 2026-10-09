@@ -154,6 +154,37 @@ export async function DELETE(req: NextRequest) {
     .eq('operator_id', user.id)
     .single()
   if (!school) return NextResponse.json({ error: 'No school found' }, { status: 403 })
+  const { data: classes, error: classError } = await supabase
+    .from('school_classes')
+    .select('id,version,student_ids,assignments')
+    .eq('school_id', school.id)
+    .contains('student_ids', [id])
+  if (classError)
+    return NextResponse.json({ error: 'Class memberships could not be updated.' }, { status: 503 })
+  for (const schoolClass of classes || []) {
+    const assignments = schoolClass.assignments.map(
+      (assignment: { overrides?: { student_id: string }[] }) => ({
+        ...assignment,
+        overrides: (assignment.overrides || []).filter((item) => item.student_id !== id),
+      }),
+    )
+    const { data: updated, error: updateError } = await supabase
+      .from('school_classes')
+      .update({
+        student_ids: schoolClass.student_ids.filter((studentId: string) => studentId !== id),
+        assignments,
+      })
+      .eq('id', schoolClass.id)
+      .eq('school_id', school.id)
+      .eq('version', schoolClass.version)
+      .select('id')
+      .maybeSingle()
+    if (updateError || !updated)
+      return NextResponse.json(
+        { error: 'A class changed while removing this student. Refresh and try again.' },
+        { status: 409 },
+      )
+  }
   const { error } = await supabase.from('students').delete().eq('id', id).eq('school_id', school.id)
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
   return NextResponse.json({ success: true })

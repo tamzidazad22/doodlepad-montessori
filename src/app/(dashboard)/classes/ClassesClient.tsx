@@ -7,6 +7,8 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import {
   APPROACHES,
+  cleanClassRoster,
+  currentPersonIds,
   validateClass,
   type ClassDraft,
   type SchoolClass,
@@ -185,8 +187,8 @@ export default function ClassesClient({
     (schoolClass) =>
       !schoolClass.archived &&
       schoolClass.grouping !== 'unspecified' &&
-      schoolClass.student_ids.length > 0 &&
-      schoolClass.guide_ids.length > 0,
+      currentPersonIds(schoolClass.student_ids, students, true).length > 0 &&
+      currentPersonIds(schoolClass.guide_ids, guides, true).length > 0,
   )
   return (
     <div className={compact ? 'space-y-5' : 'mx-auto max-w-6xl space-y-6 p-4 md:p-8'}>
@@ -618,7 +620,7 @@ export default function ClassesClient({
                       setEditor({
                         id: c.id,
                         version: c.version,
-                        draft: structuredClone(c),
+                        draft: cleanClassRoster(structuredClone(c), students, guides),
                       })
                       setDirty(false)
                       setError('')
@@ -634,9 +636,17 @@ export default function ClassesClient({
                       )}
                     </div>
                     <p className="text-sm text-slate-500">
-                      {c.student_ids.length} students · {c.guide_ids.length} guides ·{' '}
+                      {currentPersonIds(c.student_ids, students, true).length} active students ·{' '}
+                      {currentPersonIds(c.guide_ids, guides, true).length} active guides ·{' '}
                       {c.assignments.length} subjects
                     </p>
+                    {(currentPersonIds(c.student_ids, students).length !== c.student_ids.length ||
+                      currentPersonIds(c.guide_ids, guides).length !== c.guide_ids.length) && (
+                      <p className="text-sm font-medium text-amber-700">
+                        Roster contains a removed student or guide. Open and save this class to
+                        repair it.
+                      </p>
+                    )}
                     <p className="text-sm text-slate-500">
                       {c.grouping === 'mixed_age'
                         ? 'Mixed-age'

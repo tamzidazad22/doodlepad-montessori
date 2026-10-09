@@ -34,6 +34,33 @@ export type SchoolClass = ClassDraft & {
   updated_at: string
 }
 export type ClassPerson = { id: string; name: string; status: string }
+export function currentPersonIds(
+  ids: string[],
+  people: ClassPerson[],
+  activeOnly = false,
+): string[] {
+  return [...new Set(ids)].filter((id) =>
+    people.some((person) => person.id === id && (!activeOnly || person.status === 'active')),
+  )
+}
+export function cleanClassRoster<T extends ClassDraft>(
+  schoolClass: T,
+  students: ClassPerson[],
+  guides: ClassPerson[],
+): T {
+  const student_ids = currentPersonIds(schoolClass.student_ids, students)
+  return {
+    ...schoolClass,
+    student_ids,
+    guide_ids: currentPersonIds(schoolClass.guide_ids, guides),
+    assignments: schoolClass.assignments.map((assignment) => ({
+      ...assignment,
+      overrides: assignment.overrides.filter((override) =>
+        student_ids.includes(override.student_id),
+      ),
+    })),
+  }
+}
 export function validateClass(value: unknown): ClassDraft {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new Error('Check the class form.')

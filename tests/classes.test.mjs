@@ -15,7 +15,7 @@ const asModule = (source) =>
 const curriculum = asModule(
   readFileSync(new URL('../src/lib/curriculum.ts', import.meta.url), 'utf8'),
 )
-const { validateClass } = await import(
+const { cleanClassRoster, currentPersonIds, validateClass } = await import(
   asModule(
     readFileSync(new URL('../src/lib/classes.ts', import.meta.url), 'utf8').replace(
       "'./curriculum'",
@@ -135,4 +135,26 @@ test('reject malformed bodies, unknown approaches and invalid unit indexes', () 
 test('bound text and roster sizes', () => {
   assert.throws(() => validateClass({ ...draft(), name: 'x'.repeat(101) }))
   assert.throws(() => validateClass({ ...draft(), student_ids: Array(501).fill(student) }))
+})
+test('removed people do not count as a ready class and are cleaned from its draft', () => {
+  const removedStudent = '11111111-1111-4111-8111-111111111111'
+  const schoolClass = {
+    ...draft(),
+    student_ids: [removedStudent, student],
+    assignments: [
+      {
+        ...draft().assignments[0],
+        overrides: [
+          { ...draft().assignments[0].overrides[0], student_id: removedStudent },
+          draft().assignments[0].overrides[0],
+        ],
+      },
+    ],
+  }
+  const students = [{ id: student, name: 'Current learner', status: 'active' }]
+  const guides = [{ id: guide, name: 'Current guide', status: 'active' }]
+  assert.deepEqual(currentPersonIds(schoolClass.student_ids, students, true), [student])
+  const cleaned = cleanClassRoster(schoolClass, students, guides)
+  assert.deepEqual(cleaned.student_ids, [student])
+  assert.deepEqual(cleaned.assignments[0].overrides.map((item) => item.student_id), [student])
 })
