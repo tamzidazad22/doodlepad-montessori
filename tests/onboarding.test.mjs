@@ -97,9 +97,22 @@ test('an unspecified age grouping does not complete class composition', () => {
 test('student and parent email linkage is required, inactive people do not satisfy setup', () => {
   const f = fixture()
   f.students[0].parent_email = ''
-  assert.equal(setupProgress(f).missingEmails, 1)
-  assert.equal(setupProgress(f).steps.find((s) => s.id === 'students').done, false)
+  let progress = setupProgress(f)
+  assert.equal(progress.activeStudents, 1)
+  assert.equal(progress.missingEmails, 1)
+  assert.equal(progress.missingStudentEmails, 0)
+  assert.equal(progress.missingParentEmails, 1)
+  assert.equal(progress.steps.find((s) => s.id === 'students').done, false)
+  assert.equal(
+    progress.steps.find((s) => s.id === 'students').title,
+    'Connect student and family emails',
+  )
+  f.students[0].student_email = ''
+  progress = setupProgress(f)
+  assert.equal(progress.missingStudentEmails, 1)
+  assert.equal(progress.missingParentEmails, 1)
   f.students[0].parent_email = 'family@example.test'
+  f.students[0].student_email = 'learner@example.test'
   f.students[0].status = 'inactive'
   assert.equal(setupProgress(f).ready, false)
 })

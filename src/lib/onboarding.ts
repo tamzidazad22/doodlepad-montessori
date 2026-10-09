@@ -100,6 +100,7 @@ export type SetupData = {
 }
 export function setupProgress(data: SetupData) {
   const email = (s: string | null) => !!s && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim())
+  const activeStudents = data.students.filter((s) => s.status === 'active')
   const students = data.students.filter(
     (s) => s.status === 'active' && email(s.student_email) && email(s.parent_email),
   )
@@ -155,11 +156,21 @@ export function setupProgress(data: SetupData) {
     activity: activities.length > 0,
     session: readySessions.length > 0,
   }
-  const steps = SETUP_STEPS.map((step) => ({
-    ...step,
-    done: done[step.id],
-    missing: step.requires.filter((id) => !done[id]),
-  }))
+  const steps = SETUP_STEPS.map((step) => {
+    const connectStudent = step.id === 'students' && activeStudents.length > 0 && !done.students
+    return {
+      ...step,
+      ...(connectStudent
+        ? {
+            title: 'Connect student and family emails',
+            description:
+              'Your student is enrolled. Add the missing portal email information to continue.',
+          }
+        : {}),
+      done: done[step.id],
+      missing: step.requires.filter((id) => !done[id]),
+    }
+  })
   return {
     steps,
     completed: steps.filter((s) => s.done).length,
@@ -168,8 +179,10 @@ export function setupProgress(data: SetupData) {
     next: steps.find((s) => !s.done && s.missing.length === 0)?.id || 'school',
     waitingGuides: data.guides.filter((g) => g.role === 'teacher_guide' && g.status === 'invited')
       .length,
-    missingEmails: data.students.filter(
-      (s) => s.status === 'active' && (!email(s.student_email) || !email(s.parent_email)),
-    ).length,
+    activeStudents: activeStudents.length,
+    missingStudentEmails: activeStudents.filter((s) => !email(s.student_email)).length,
+    missingParentEmails: activeStudents.filter((s) => !email(s.parent_email)).length,
+    missingEmails: activeStudents.filter((s) => !email(s.student_email) || !email(s.parent_email))
+      .length,
   }
 }

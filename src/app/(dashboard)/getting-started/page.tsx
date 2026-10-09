@@ -41,6 +41,13 @@ export default async function GettingStarted({
   }
   const { school, progress } = state
   const step = progress.steps.find((s) => s.id === params.step)
+  const connectingStudent = step?.id === 'students' && progress.activeStudents > 0 && !step.done
+  const missingPortalMessage =
+    progress.missingStudentEmails && progress.missingParentEmails
+      ? 'Add the missing student login and parent emails below to connect both portals.'
+      : progress.missingStudentEmails
+        ? 'Add a student login email below to connect the student portal.'
+        : 'Add a parent email below to connect the family portal.'
   if (params.check === '1' && step?.done)
     redirect(progress.ready ? '/getting-started' : `/getting-started?step=${progress.next}`)
   return (
@@ -116,20 +123,26 @@ export default async function GettingStarted({
           </p>
           <h2 className="mt-2 text-xl font-semibold">{step.title}</h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">{step.description}</p>
-          {params.check === '1' && !step.done && (
+          {params.check === '1' && !step.done && !connectingStudent && (
             <p role="status" className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
               This step is not ready yet. Check the requirements below, save your changes, then
               check again.
             </p>
           )}
           {step.id === 'students' && (
-            <p className="mt-4 text-sm text-slate-500">
-              Use a different email for each student login. Parents can use the same email for
-              siblings. Students and parents sign up with those exact emails and verify them.{' '}
-              {progress.missingEmails > 0
-                ? `${progress.missingEmails} active student record(s) still need a student or parent email.`
-                : ''}
-            </p>
+            connectingStudent ? (
+              <p
+                role="status"
+                className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+              >
+                {missingPortalMessage}
+              </p>
+            ) : (
+              <p className="mt-4 text-sm text-slate-500">
+                Use a different email for each student login. Parents can use the same email for
+                siblings. Students and parents sign up with those exact emails and verify them.
+              </p>
+            )
           )}
           {step.id === 'guides' && (
             <p className="mt-4 text-sm text-slate-500">

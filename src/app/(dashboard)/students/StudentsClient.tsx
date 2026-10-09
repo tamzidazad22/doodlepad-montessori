@@ -106,6 +106,15 @@ function normalizeStudent(student: Student): Student {
   }
 }
 
+const validEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
+
+function missingPortalEmails(student: Student) {
+  return {
+    student: !validEmail(student.student_email),
+    parent: !validEmail(student.parent_email),
+  }
+}
+
 interface Props {
   initialStudents: Student[]
   initialAttendance: Record<string, string>
@@ -177,6 +186,10 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
       if (!response.ok)
         throw new Error(result.error || 'Your student could not be saved. Please try again.')
       await refreshStudents()
+      if (compact) {
+        window.location.assign('/getting-started?step=students&check=1')
+        return
+      }
       setShowAddModal(false)
     } catch (error) {
       setSaveError(
@@ -217,6 +230,10 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
   }
 
   const activeStudents = students.filter((s) => s.status === 'active')
+  const studentsMissingPortalEmails = activeStudents.filter((student) => {
+    const missing = missingPortalEmails(student)
+    return missing.student || missing.parent
+  })
   const presentCount = Object.values(attendance).filter((s) => s === 'present').length
 
   return (
@@ -274,8 +291,12 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
         <div className="flex items-center justify-between pb-2">
           <div>
             <h3 className="font-semibold text-[var(--navy)]">Enrolled students</h3>
-            <p className="text-xs text-slate-500">
-              {activeStudents.length} student{activeStudents.length === 1 ? '' : 's'} in school roster
+            <p
+              className={`text-xs ${studentsMissingPortalEmails.length ? 'font-medium text-amber-700' : 'text-slate-500'}`}
+            >
+              {studentsMissingPortalEmails.length
+                ? `${studentsMissingPortalEmails.length} student${studentsMissingPortalEmails.length === 1 ? '' : 's'} need portal emails`
+                : `${activeStudents.length} student${activeStudents.length === 1 ? '' : 's'} ready`}
             </p>
           </div>
           <Button onClick={openAdd} size="sm" className="bg-[var(--navy)] text-white hover:bg-[var(--navy)]/90">
@@ -311,8 +332,18 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
             </div>
           ) : (
             <div className="space-y-2">
-              {filteredStudents.map((student) => (
-                <Card key={student.id} className="overflow-hidden">
+              {filteredStudents.map((student) => {
+                const missing = missingPortalEmails(student)
+                const missingLabel =
+                  missing.student && missing.parent
+                    ? 'Add login and parent emails'
+                    : missing.student
+                      ? 'Add login email'
+                      : missing.parent
+                        ? 'Add parent email'
+                        : ''
+                return (
+                  <Card key={student.id} className="overflow-hidden">
                   <div className="p-4 flex items-center gap-4">
                     <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-[var(--bg-soft)] text-sm font-bold text-[var(--slate)]">
                       {student.first_name[0]}
@@ -339,14 +370,24 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
                           Login: {student.student_email}
                         </p>
                       )}
+                      {compact && missingLabel && (
+                        <p className="mt-1 text-xs font-medium text-amber-700">{missingLabel}</p>
+                      )}
                     </div>
                     <div className="flex items-center gap-1 flex-shrink-0">
-                      <button
-                        onClick={() => openEdit(student)}
-                        className="p-1.5 text-gray-400 hover:text-gray-600 rounded transition-colors"
-                      >
-                        <Edit2 className="h-4 w-4" />
-                      </button>
+                      {compact && missingLabel ? (
+                        <Button size="sm" variant="outline" onClick={() => openEdit(student)}>
+                          {missingLabel}
+                        </Button>
+                      ) : (
+                        <button
+                          aria-label={`Edit ${student.first_name} ${student.last_name}`}
+                          onClick={() => openEdit(student)}
+                          className="p-1.5 text-gray-400 hover:text-gray-600 rounded transition-colors"
+                        >
+                          <Edit2 className="h-4 w-4" />
+                        </button>
+                      )}
                       <button
                         onClick={() =>
                           setExpandedStudent(expandedStudent === student.id ? null : student.id)
@@ -395,8 +436,9 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
                       </div>
                     </div>
                   )}
-                </Card>
-              ))}
+                  </Card>
+                )
+              })}
             </div>
           )}
         </>
@@ -528,13 +570,14 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Student Login Email
+                Student Login Email{compact ? ' *' : ''}
               </label>
               <Input
                 type="email"
                 value={form.student_email}
                 onChange={(e) => setForm((f) => ({ ...f, student_email: e.target.value }))}
                 placeholder="student@example.com"
+                required={compact}
               />
             </div>
             <div>
@@ -549,11 +592,14 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Parent Email</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Parent Email{compact ? ' *' : ''}
+                </label>
                 <Input
                   type="email"
                   value={form.parent_email}
                   onChange={(e) => setForm((f) => ({ ...f, parent_email: e.target.value }))}
+                  required={compact}
                 />
               </div>
               <div>
