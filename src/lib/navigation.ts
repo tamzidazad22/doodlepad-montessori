@@ -89,7 +89,6 @@ export function workspaceNavigation(
   const planning: NavLink[] = [
     { href: '/teaching', label: 'Overview', section: 'planning' },
     { href: '/activities', label: 'Unit activities', section: 'planning' },
-    { href: '/lesson-planning', label: 'Lessons', section: 'planning' },
     { href: '/courses', label: 'Courses', section: 'planning', module: 'courses' },
     { href: '/assignments', label: 'Assignments', section: 'planning', module: 'assignments' },
     { href: '/quizzes', label: 'Assessments', section: 'planning', module: 'quizzes' },

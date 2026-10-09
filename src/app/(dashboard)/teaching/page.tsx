@@ -16,15 +16,9 @@ export default async function TeachingPage() {
     {href:'/activities',title:'Unit activities',description:'Create reusable activities and materials within curriculum units.',visible:true},
     {href:'/sessions',title:'Learning sessions',description:'Schedule explicit groups and record attendance, observations and family updates.',visible:moduleVisibility.scheduling},
     {
-      href: '/lesson-planning',
-      title: 'Existing lessons',
-      description: 'Prepare activities and materials.',
-      visible: true,
-    },
-    {
       href: '/courses',
       title: 'Existing courses',
-      description: 'Organize existing lessons into courses.',
+      description: 'Organize learning materials into courses.',
       visible: moduleVisibility.courses,
     },
     {
