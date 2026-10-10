@@ -12,35 +12,35 @@ export default async function OnboardingPrompt({ operatorId }: { operatorId: str
       </p>
     )
   const { progress } = state
-  if (progress.ready)
-    return (
-      <Link className="text-sm text-slate-500 underline" href="/getting-started">
-        Review school setup
-      </Link>
-    )
-  const next = progress.steps.find((s) => s.id === progress.next)!
+  if (progress.ready) return null
+  const next = progress.steps.find((s) => s.id === progress.next)
   return (
-    <section className="rounded-[13px] border border-[var(--line)] bg-white p-6">
+    <section className="rounded-xl border border-[var(--line)] bg-white p-6 shadow-xs">
       <div className="flex flex-wrap items-start justify-between gap-5">
         <div>
-          <h2 className="font-semibold text-[var(--navy)]">Get your school ready</h2>
-          <p className="mt-2 text-sm text-slate-500">
-            {progress.completed} of {progress.total} steps ready · Next: {next.title.toLowerCase()}
+          <div className="flex items-center gap-2">
+            <span className="flex h-2 w-2 rounded-full bg-amber-500" />
+            <h2 className="font-semibold text-[var(--navy)]">Finish school setup</h2>
+          </div>
+          <p className="mt-1 text-sm text-[var(--slate)]">
+            {progress.completed} of {progress.total} setup steps complete · Next: {next?.title.toLowerCase() || 'continue'}
           </p>
         </div>
         <Link
           href="/getting-started"
-          className="rounded-lg bg-[var(--navy)] px-4 py-2.5 text-sm font-medium text-white"
+          className="rounded-lg bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[var(--navy)]/90"
         >
           {progress.completed ? 'Continue setup' : 'Start setup'} →
         </Link>
       </div>
-      <progress
-        className="mt-4 h-2 w-full accent-[var(--emerald)]"
-        value={progress.completed}
-        max={progress.total}
-        aria-label="School setup progress"
-      />
+      <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+        <div
+          className="h-full bg-emerald-600 transition-all"
+          style={{
+            width: `${Math.max(5, Math.round((progress.completed / progress.total) * 100))}%`,
+          }}
+        />
+      </div>
     </section>
   )
 }
