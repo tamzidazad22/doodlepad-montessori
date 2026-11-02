@@ -11,6 +11,18 @@ import {
 
 const DEFAULT_TIME_ZONE = 'America/Toronto'
 
+// The school has no time zone setting yet, so use the one its sessions are scheduled in.
+export async function getSchoolTimeZone(admin: SupabaseClient, schoolId: string) {
+  const latest = await admin
+    .from('learning_sessions')
+    .select('timezone')
+    .eq('school_id', schoolId)
+    .order('starts_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  return (latest.data?.timezone as string | undefined) || DEFAULT_TIME_ZONE
+}
+
 /**
  * Loads one school's sessions for the week containing `weekParam` (default: this week).
  * `admin` must be the service-role client: learning tables are not readable by users directly.
@@ -20,15 +32,7 @@ export async function loadSchoolWeek(
   schoolId: string,
   weekParam: string | undefined,
 ) {
-  // The school has no time zone setting yet, so use the one its sessions are scheduled in.
-  const latest = await admin
-    .from('learning_sessions')
-    .select('timezone')
-    .eq('school_id', schoolId)
-    .order('starts_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  const timeZone = (latest.data?.timezone as string | undefined) || DEFAULT_TIME_ZONE
+  const timeZone = await getSchoolTimeZone(admin, schoolId)
   const today = todayIn(timeZone)
   const weekStart = mondayOf(isDateString(weekParam) ? weekParam : today)
 

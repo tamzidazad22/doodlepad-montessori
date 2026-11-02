@@ -99,7 +99,7 @@ export function workspaceNavigation(
     if (section === 'people')
       links = [
         { href: '/students', label: 'Students', section },
-        { href: '/staff', label: 'Guides & staff', section },
+        { href: '/staff', label: 'Guides', section },
         { href: '/parents?tab=directory', label: 'Family contacts', section },
       ]
     if (section === 'families')

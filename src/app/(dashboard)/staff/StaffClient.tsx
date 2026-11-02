@@ -13,9 +13,12 @@ const emptyForm = { name: '', email: '' }
 
 export default function StaffClient({
   initialStaff,
+  classNames = {},
   compact = false,
 }: {
   initialStaff: StaffMember[]
+  // Class names each guide teaches, by staff member id.
+  classNames?: Record<string, string[]>
   compact?: boolean
 }) {
   const [staff, setStaff] = useState(initialStaff)
@@ -24,6 +27,9 @@ export default function StaffClient({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [actionError, setActionError] = useState('')
+  const [removeTarget, setRemoveTarget] = useState<StaffMember | null>(null)
+  const [removing, setRemoving] = useState(false)
 
   const refreshStaff = async () => {
     const res = await fetch('/api/staff')
@@ -56,16 +62,32 @@ export default function StaffClient({
   }
 
   const updateStatus = async (id: string, status: StaffMember['status']) => {
-    await fetch('/api/staff', {
+    setActionError('')
+    const res = await fetch('/api/staff', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, status }),
     })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      setActionError(data.error || 'Could not update this guide. Please try again.')
+      return false
+    }
     setStaff((current) => current.map((member) => member.id === id ? { ...member, status } : member))
+    return true
   }
 
   const deleteStaff = async (id: string) => {
-    await fetch(`/api/staff?id=${id}`, { method: 'DELETE' })
+    setRemoving(true)
+    setActionError('')
+    const res = await fetch(`/api/staff?id=${id}`, { method: 'DELETE' })
+    setRemoving(false)
+    setRemoveTarget(null)
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      setActionError(data.error || 'Could not delete this guide. Please try again.')
+      return
+    }
     setStaff((current) => current.filter((member) => member.id !== id))
   }
 
@@ -77,33 +99,27 @@ export default function StaffClient({
   }
 
   return (
-    <div className={compact ? 'space-y-4' : 'p-8'}>
+    <div className={compact ? 'space-y-4' : 'mx-auto max-w-6xl space-y-6 p-4 md:p-8'}>
       {!compact && (
-        <>
-          <div className="mb-8 flex items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[1.2px] text-[var(--role-operator)]">Operator workspace</p>
-              <h1 className="mt-2 text-3xl font-bold text-[var(--navy)]">Staff</h1>
-              <p className="mt-2 max-w-2xl text-[var(--slate)]">Link teacher/guide accounts to your school so they can plan lessons and publish assignments.</p>
-            </div>
-            <Button onClick={() => setShowModal(true)}><Plus className="mr-2 h-4 w-4" />Add guide</Button>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-[var(--navy)]">Guides</h1>
+            <p className="mt-1 text-sm text-[var(--slate)]">
+              {staff.filter((member) => member.status === 'active').length} active
+              {staff.some((member) => member.status === 'invited') &&
+                ` · ${staff.filter((member) => member.status === 'invited').length} invited`}
+              {staff.some((member) => member.status === 'inactive') &&
+                ` · ${staff.filter((member) => member.status === 'inactive').length} inactive`}
+            </p>
           </div>
+          <Button onClick={() => setShowModal(true)}><Plus className="mr-2 h-4 w-4" />Add guide</Button>
+        </div>
+      )}
 
-          <div className="grid grid-cols-3 gap-4 mb-6">
-            {[
-              { label: 'Total staff', value: staff.length },
-              { label: 'Active guides', value: staff.filter((member) => member.status === 'active').length },
-              { label: 'Invited', value: staff.filter((member) => member.status === 'invited').length },
-            ].map((stat) => (
-              <Card key={stat.label}>
-                <CardContent className="p-4">
-                  <p className="mb-1 text-xs text-[var(--slate)]">{stat.label}</p>
-                  <p className="text-2xl font-bold text-[var(--navy)]">{stat.value}</p>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </>
+      {actionError && (
+        <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          {actionError}
+        </p>
       )}
 
       {compact && (
@@ -145,6 +161,13 @@ export default function StaffClient({
                       <Badge variant={member.status === 'active' ? 'success' : 'secondary'}>{member.status}</Badge>
                     </div>
                     <p className="mt-1 flex items-center gap-2 text-sm text-[var(--slate)]"><Mail className="h-3.5 w-3.5" />{member.email}</p>
+                    {!compact && (
+                      <p className="mt-1 text-sm text-[var(--slate)]">
+                        {classNames[member.id]?.length
+                          ? `Teaches: ${classNames[member.id].join(', ')}`
+                          : 'Not assigned to a class yet'}
+                      </p>
+                    )}
                   </div>
                   <div className="flex items-center gap-2">
                     <Button size="sm" variant="outline" onClick={() => copyInviteLink(member)}>
@@ -153,7 +176,7 @@ export default function StaffClient({
                     </Button>
                     {member.status !== 'active' && <Button size="sm" variant="outline" onClick={() => updateStatus(member.id, 'active')}>Mark active</Button>}
                     {member.status !== 'inactive' && <Button size="sm" variant="outline" onClick={() => updateStatus(member.id, 'inactive')}>Deactivate</Button>}
-                    <button onClick={() => deleteStaff(member.id)} className="rounded-md p-2 text-[var(--slate-light)] transition-colors hover:text-red-500">
+                    <button aria-label={`Delete ${member.name || member.email}`} onClick={() => setRemoveTarget(member)} className="rounded-md p-2 text-[var(--slate-light)] transition-colors hover:text-red-500">
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
@@ -163,6 +186,37 @@ export default function StaffClient({
           ))}
         </div>
       )}
+
+      <Dialog open={Boolean(removeTarget)} onOpenChange={(open) => !open && setRemoveTarget(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Delete {removeTarget?.name || removeTarget?.email}?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm leading-6 text-[var(--slate)]">
+            This removes the guide from your school, and any classes they teach will need a new guide.
+            It can’t be undone. To keep their record and just pause access, deactivate them instead.
+          </p>
+          <div className="flex flex-wrap justify-end gap-3 pt-2">
+            <Button variant="outline" onClick={() => setRemoveTarget(null)} disabled={removing}>Cancel</Button>
+            {removeTarget && removeTarget.status !== 'inactive' && (
+              <Button
+                variant="outline"
+                disabled={removing}
+                onClick={async () => {
+                  const target = removeTarget
+                  setRemoveTarget(null)
+                  await updateStatus(target.id, 'inactive')
+                }}
+              >
+                Deactivate instead
+              </Button>
+            )}
+            <Button variant="destructive" disabled={removing} onClick={() => removeTarget && deleteStaff(removeTarget.id)}>
+              {removing ? 'Deleting…' : 'Delete permanently'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={showModal} onOpenChange={setShowModal}>
         <DialogContent>

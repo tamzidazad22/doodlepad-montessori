@@ -19,14 +19,23 @@ export default async function StaffPage({
   }
 
   let staff: StaffMember[] = []
+  const classNames: Record<string, string[]> = {}
   if (user) {
     const admin = createAdminClient()
     const { data: school } = await admin.from('schools').select('id').eq('operator_id', user.id).maybeSingle()
     if (school) {
       const { data } = await admin.from('staff_members').select('*').eq('school_id', school.id).order('created_at', { ascending: false })
       staff = (data || []) as StaffMember[]
+      const { data: classes } = await admin
+        .from('school_classes')
+        .select('name,guide_ids')
+        .eq('school_id', school.id)
+        .eq('archived', false)
+        .order('name')
+      for (const c of classes || [])
+        for (const id of (c.guide_ids || []) as string[]) (classNames[id] ||= []).push(c.name as string)
     }
   }
 
-  return <StaffClient compact={compact} initialStaff={staff} />
+  return <StaffClient compact={compact} initialStaff={staff} classNames={classNames} />
 }
