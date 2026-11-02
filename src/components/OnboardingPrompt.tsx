@@ -1,7 +1,17 @@
 import Link from 'next/link'
 import { loadSetup } from '@/lib/onboarding-server'
-export default async function OnboardingPrompt({ operatorId }: { operatorId: string }) {
-  const state = await loadSetup(operatorId).catch(() => null)
+
+type SetupState = Awaited<ReturnType<typeof loadSetup>>
+
+// Pass `state` when the caller has already loaded setup progress (null = it failed to load).
+export default async function OnboardingPrompt({
+  operatorId,
+  state: provided,
+}: {
+  operatorId: string
+  state?: SetupState | null
+}) {
+  const state = provided === undefined ? await loadSetup(operatorId).catch(() => null) : provided
   if (!state)
     return (
       <p role="alert" className="text-sm text-slate-500">
