@@ -1,0 +1,74 @@
+import 'server-only'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import {
+  addDays,
+  buildWeek,
+  isDateString,
+  mondayOf,
+  todayIn,
+  type CalendarSession,
+} from '@/lib/week-calendar'
+
+const DEFAULT_TIME_ZONE = 'America/Toronto'
+
+/**
+ * Loads one school's sessions for the week containing `weekParam` (default: this week).
+ * `admin` must be the service-role client: learning tables are not readable by users directly.
+ */
+export async function loadSchoolWeek(
+  admin: SupabaseClient,
+  schoolId: string,
+  weekParam: string | undefined,
+) {
+  // The school has no time zone setting yet, so use the one its sessions are scheduled in.
+  const latest = await admin
+    .from('learning_sessions')
+    .select('timezone')
+    .eq('school_id', schoolId)
+    .order('starts_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  const timeZone = (latest.data?.timezone as string | undefined) || DEFAULT_TIME_ZONE
+  const today = todayIn(timeZone)
+  const weekStart = mondayOf(isDateString(weekParam) ? weekParam : today)
+
+  const sessions = await admin
+    .from('learning_sessions')
+    .select('id,class_id,activity_snapshot,guide_ids,starts_at,ends_at,status')
+    .eq('school_id', schoolId)
+    .in('status', ['planned', 'completed'])
+    // Wide window; buildWeek keeps only sessions on a day of this week in the school's time zone.
+    .gte('starts_at', `${addDays(weekStart, -1)}T00:00:00Z`)
+    .lt('starts_at', `${addDays(weekStart, 8)}T00:00:00Z`)
+    .order('starts_at')
+  const rows = sessions.data ?? []
+  const classIds = [...new Set(rows.map((s) => s.class_id as string))]
+  const guideIds = [...new Set(rows.flatMap((s) => (s.guide_ids ?? []) as string[]))]
+  const [classes, guides] = await Promise.all([
+    classIds.length
+      ? admin.from('school_classes').select('id,name').eq('school_id', schoolId).in('id', classIds)
+      : { data: [], error: null },
+    guideIds.length
+      ? admin.from('staff_members').select('id,name,email').eq('school_id', schoolId).in('id', guideIds)
+      : { data: [], error: null },
+  ])
+  const className = new Map((classes.data ?? []).map((c) => [c.id as string, c.name as string]))
+  const guideName = new Map(
+    (guides.data ?? []).map((g) => [g.id as string, (g.name as string) || (g.email as string)]),
+  )
+  const calendarSessions: CalendarSession[] = rows.map((s) => ({
+    id: s.id as string,
+    className: className.get(s.class_id as string) ?? 'Class',
+    title: (s.activity_snapshot?.title as string) || 'Session',
+    guides: ((s.guide_ids ?? []) as string[]).map((id) => guideName.get(id)).filter(Boolean) as string[],
+    startsAt: s.starts_at as string,
+    endsAt: s.ends_at as string,
+    status: s.status as 'planned' | 'completed',
+  }))
+  return {
+    timeZone,
+    today,
+    week: buildWeek(weekStart, calendarSessions, timeZone),
+    failed: Boolean(sessions.error || classes.error || guides.error),
+  }
+}

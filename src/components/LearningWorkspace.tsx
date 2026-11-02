@@ -1,6 +1,7 @@
 'use client'
-import { useCallback, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -114,11 +115,38 @@ function stamp(s: LearningSession) {
     s.timezone
   )
 }
-export default function LearningWorkspace({
-  mode = 'sessions',
-}: {
-  mode?: 'activities' | 'sessions' | 'today' | 'progress'
-}) {
+type WorkspaceMode = 'activities' | 'sessions' | 'today' | 'progress'
+// `calendar` is an optional server-rendered week view shown above the session list.
+export default function LearningWorkspace(props: { mode?: WorkspaceMode; calendar?: ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <div className={panel}>
+          <p className="text-sm text-slate-500">Loading…</p>
+        </div>
+      }
+    >
+      <Workspace {...props} />
+    </Suspense>
+  )
+}
+// Date and time without the time zone name, for lists. The editor still shows the zone.
+function when(s: LearningSession) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: s.timezone,
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(new Date(s.starts_at))
+}
+function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; calendar?: ReactNode }) {
+  const search = useSearchParams()
+  const urlSession = search.get('session') || ''
+  const classParam = search.get('class') || ''
+  const [picked, setPicked] = useState<{ from: string; id: string } | null>(null),
+    [showPast, setShowPast] = useState(false),
+    [progressClass, setProgressClass] = useState('')
+  // A session opened from the calendar is expanded; clicking a row overrides it until the link changes.
+  const openId = picked && picked.from === urlSession ? picked.id : urlSession
   const [data, setData] = useState<Data | null>(null),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
@@ -311,6 +339,39 @@ export default function LearningWorkspace({
             ) === new Intl.DateTimeFormat('en-CA', { timeZone: s.timezone }).format(new Date()),
         )
       : data.sessions
+  const isOperator = data.role === 'operator'
+  const compact = mode !== 'today'
+  const heading =
+    mode === 'activities'
+      ? isOperator
+        ? 'Activities'
+        : 'Unit activities'
+      : mode === 'progress'
+        ? isOperator
+          ? 'Progress'
+          : 'Observations and family updates'
+        : mode === 'today'
+          ? 'Today’s sessions'
+          : isOperator
+            ? 'Schedule'
+            : 'Learning sessions'
+  const Title = isOperator && mode !== 'today' ? 'h1' : 'h2'
+  const nowMs = new Date().getTime()
+  const startMs = (s: LearningSession) => Date.parse(s.starts_at)
+  const scoped = classParam ? data.sessions.filter((s) => s.class_id === classParam) : data.sessions
+  const upcoming = scoped.filter((s) => Date.parse(s.ends_at) >= nowMs).sort((a, b) => startMs(a) - startMs(b))
+  const past = scoped.filter((s) => Date.parse(s.ends_at) < nowMs).sort((a, b) => startMs(b) - startMs(a))
+  const openSession = data.sessions.find((s) => s.id === openId)
+  const listed = compact
+    ? [
+        ...(openSession && !upcoming.includes(openSession) && !(showPast && past.includes(openSession))
+          ? [openSession]
+          : []),
+        ...upcoming,
+        ...(showPast ? past : []),
+      ]
+    : sessions
+  const classFilterName = data.classes.find((c) => c.id === classParam)?.name
   const cls = data.classes.find((c) => c.id === session?.class_id),
     eligibleStudents = data.students.filter(
       (person) => cls?.student_ids.includes(person.id) && person.status === 'active',
@@ -324,21 +385,23 @@ export default function LearningWorkspace({
     <section className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold">
-            {mode === 'activities'
-              ? 'Unit activities'
-              : mode === 'progress'
-                ? 'Observations and family updates'
-                : mode === 'today'
-                  ? 'Today’s sessions'
-                  : 'Learning sessions'}
-          </h2>
+          <Title
+            className={
+              isOperator && mode !== 'today'
+                ? 'text-2xl font-bold text-[var(--navy)]'
+                : 'text-xl font-semibold'
+            }
+          >
+            {heading}
+          </Title>
           <p className="mt-1 text-sm text-slate-500">
             {mode === 'activities'
               ? 'Create reusable activities inside your curriculum units.'
               : mode === 'progress'
                 ? 'Record learning evidence, then choose what to share with families.'
-                : 'Activities, people and time, connected to the same learning goals.'}
+                : mode === 'today'
+                  ? 'Activities, people and time, connected to the same learning goals.'
+                  : 'Plan sessions, then open one to take attendance and record progress.'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -356,7 +419,7 @@ export default function LearningWorkspace({
                 disabled={busy || !data.classes.some((c) => !c.archived)}
                 onClick={() => editSession()}
               >
-                Schedule activity
+                Schedule a session
               </Button>
             )
           )}
@@ -892,6 +955,7 @@ export default function LearningWorkspace({
           </div>
         </form>
       )}
+      {mode === 'sessions' && calendar}
       {mode === 'activities' ? (
         <div className="space-y-3">
           {!data.plans.length && (
@@ -912,7 +976,7 @@ export default function LearningWorkspace({
                   </h3>
                   <p className="mt-1 text-xs text-slate-500">
                     {data.plans.find((p) => p.id === a.plan_id)?.title} · {a.unit_title}
-                    {a.legacy_id ? ' · Existing teaching reference' : ''}
+                    {a.legacy_id ? ' · Imported from an earlier lesson' : ''}
                   </p>
                 </div>
                 <Button variant="outline" onClick={() => editActivity(a)}>
@@ -927,107 +991,147 @@ export default function LearningWorkspace({
       ) : (
         mode !== 'progress' && (
           <div className="space-y-4">
-            {!sessions.length && (
+            {classFilterName && (
+              <p className="text-sm text-slate-500">
+                Showing sessions for {classFilterName}.{' '}
+                <Link className="underline" href="/sessions">
+                  Show all classes
+                </Link>
+              </p>
+            )}
+            {!listed.length && (
               <p className="text-sm text-slate-500">
                 {mode === 'today'
                   ? 'No sessions scheduled for today.'
-                  : 'No learning sessions yet. Schedule a unit activity to connect learning across the portals.'}
+                  : 'No upcoming sessions. Schedule a unit activity to connect learning across the portals.'}
               </p>
             )}
-            {sessions.map((s) => (
-              <article key={s.id} className={panel}>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="text-xs text-slate-500">
-                      {data.classes.find((c) => c.id === s.class_id)?.name} · {label(s.status)}
-                    </p>
-                    <h3 className="mt-1 font-semibold">{s.activity_snapshot.title}</h3>
-                    <p className="mt-1 text-sm text-slate-500">{stamp(s)}</p>
-                  </div>
-                  <Button variant="outline" onClick={() => editSession(s)}>
-                    Edit / reschedule
-                  </Button>
-                </div>
-                <p className="whitespace-pre-wrap text-sm">{s.activity_snapshot.instructions}</p>
-                {s.activity_snapshot.materials && (
-                  <p className="whitespace-pre-wrap text-sm text-slate-500">
-                    Materials: {s.activity_snapshot.materials}
-                  </p>
-                )}
-                <ResourceLinks items={s.activity_snapshot.resources} />
-                {s.private_notes && (
-                  <p className="text-sm text-slate-500">Private preparation: {s.private_notes}</p>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  {s.student_ids.map((id) => {
-                    const r = data.records.find((r) => r.session_id === s.id && r.student_id === id)
-                    return (
-                      <Button
-                        key={id}
-                        variant="outline"
-                        disabled={s.status === 'cancelled' || busy}
-                        onClick={() => {
-                          if (dirty && !window.confirm('Discard unsaved changes?')) return
-                          setRecord(r || blankRecord(s.id, id))
-                          setSession(null)
-                          setActivity(null)
-                          setDirty(false)
-                        }}
-                      >
-                        {name(data.students.find((p) => p.id === id))} ·{' '}
-                        {r ? label(r.attendance) : 'Record attendance & progress'}
-                      </Button>
-                    )
-                  })}
-                </div>
-                {data.work
-                  .filter((w) => w.session_id === s.id)
-                  .map((w) => (
-                    <div key={w.id} className="rounded-lg bg-slate-50 p-3 text-sm">
-                      <p className="font-medium">
-                        Student work · {name(data.students.find((p) => p.id === w.student_id))}
+            {compact && listed.length > 0 && (
+              <h2 className="text-sm font-semibold text-[var(--navy)]">Upcoming sessions</h2>
+            )}
+            {listed.map((s) => {
+              const open = !compact || openId === s.id
+              const done = Date.parse(s.ends_at) < nowMs
+              return (
+                <article key={s.id} className={panel}>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs text-slate-500">
+                        {data.classes.find((c) => c.id === s.class_id)?.name} ·{' '}
+                        {done && s.status === 'planned' ? 'Past' : label(s.status)}
                       </p>
-                      <p className="my-2 whitespace-pre-wrap">{w.response}</p>
-                      <ResourceLinks items={w.resources} />
+                      <h3 className="mt-1 font-semibold">{s.activity_snapshot.title}</h3>
+                      <p className="mt-1 text-sm text-slate-500">{compact ? when(s) : stamp(s)}</p>
                     </div>
-                  ))}
-                <details>
-                  <summary className="cursor-pointer text-xs text-slate-500">
-                    Session history · {data.history.filter((h) => h.session_id === s.id).length}{' '}
-                    revisions
-                  </summary>
-                  <ul className="mt-2 space-y-2 text-xs text-slate-500">
-                    {data.history
-                      .filter((h) => h.session_id === s.id)
-                      .map((h) => (
-                        <li key={h.id}>
-                          Version {h.version} · {stamp(h.state)} · {label(h.state.status)}
-                        </li>
-                      ))}
-                  </ul>
-                </details>
-              </article>
-            ))}
+                    <div className="flex flex-wrap gap-2">
+                      {open && (
+                        <Button variant="outline" onClick={() => editSession(s)}>
+                          {compact ? 'Edit or reschedule' : 'Edit / reschedule'}
+                        </Button>
+                      )}
+                      {compact && (
+                        <Button
+                          variant="outline"
+                          aria-expanded={open}
+                          onClick={() => setPicked({ from: urlSession, id: open ? '' : s.id })}
+                        >
+                          {open ? 'Hide details' : 'Open'}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  {open && (
+                    <>
+                      <p className="whitespace-pre-wrap text-sm">{s.activity_snapshot.instructions}</p>
+                      {s.activity_snapshot.materials && (
+                        <p className="whitespace-pre-wrap text-sm text-slate-500">
+                          Materials: {s.activity_snapshot.materials}
+                        </p>
+                      )}
+                      <ResourceLinks items={s.activity_snapshot.resources} />
+                      {s.private_notes && (
+                        <p className="text-sm text-slate-500">Private preparation: {s.private_notes}</p>
+                      )}
+                      {s.student_ids.length > 0 && (
+                        <p className="text-xs font-medium text-slate-500">Attendance and progress</p>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        {s.student_ids.map((id) => {
+                          const r = data.records.find((r) => r.session_id === s.id && r.student_id === id)
+                          return (
+                            <Button
+                              key={id}
+                              variant="outline"
+                              disabled={s.status === 'cancelled' || busy}
+                              onClick={() => {
+                                if (dirty && !window.confirm('Discard unsaved changes?')) return
+                                setRecord(r || blankRecord(s.id, id))
+                                setSession(null)
+                                setActivity(null)
+                                setDirty(false)
+                              }}
+                            >
+                              {name(data.students.find((p) => p.id === id))} ·{' '}
+                              {r ? label(r.attendance) : 'Not recorded'}
+                            </Button>
+                          )
+                        })}
+                      </div>
+                      {data.work
+                        .filter((w) => w.session_id === s.id)
+                        .map((w) => (
+                          <div key={w.id} className="rounded-lg bg-slate-50 p-3 text-sm">
+                            <p className="font-medium">
+                              Student work · {name(data.students.find((p) => p.id === w.student_id))}
+                            </p>
+                            <p className="my-2 whitespace-pre-wrap">{w.response}</p>
+                            <ResourceLinks items={w.resources} />
+                          </div>
+                        ))}
+                      {data.history.some((h) => h.session_id === s.id) && (
+                        <details>
+                          <summary className="cursor-pointer text-xs text-slate-500">
+                            Change history · {data.history.filter((h) => h.session_id === s.id).length}{' '}
+                            {data.history.filter((h) => h.session_id === s.id).length === 1
+                              ? 'change'
+                              : 'changes'}
+                          </summary>
+                          <ul className="mt-2 space-y-2 text-xs text-slate-500">
+                            {data.history
+                              .filter((h) => h.session_id === s.id)
+                              .map((h) => (
+                                <li key={h.id}>
+                                  Change {h.version} · {stamp(h.state)} · {label(h.state.status)}
+                                </li>
+                              ))}
+                          </ul>
+                        </details>
+                      )}
+                    </>
+                  )}
+                </article>
+              )
+            })}
+            {compact && past.length > 0 && (
+              <Button variant="outline" onClick={() => setShowPast(!showPast)}>
+                {showPast ? 'Hide past sessions' : `Show past sessions (${past.length})`}
+              </Button>
+            )}
           </div>
         )
       )}
-      {(mode === 'progress' || data.records.length > 0) && (
-        <section className="space-y-3">
-          <h3 className="font-semibold">Learning observations</h3>
-          {!data.records.length && (
-            <p className="text-sm text-slate-500">
-              Open a session to record attendance and learning evidence.{' '}
-              <Link className="underline" href="/sessions">
-                View sessions
-              </Link>
-              .
-            </p>
-          )}
-          {data.records.map((r) => {
-            const s = data.sessions.find((s) => s.id === r.session_id),
-              published = data.updates.find(
-                (u) => u.session_id === r.session_id && u.student_id === r.student_id,
+      {(mode === 'progress' || (mode === 'today' && data.records.length > 0)) &&
+        (() => {
+          const published = (r: LearningRecord) =>
+            data.updates.find((u) => u.session_id === r.session_id && u.student_id === r.student_id)
+          const shown = progressClass
+            ? data.records.filter(
+                (r) => data.sessions.find((s) => s.id === r.session_id)?.class_id === progressClass,
               )
+            : data.records
+          const card = (r: LearningRecord) => {
+            const s = data.sessions.find((s) => s.id === r.session_id),
+              shared = published(r)
             return (
               <article key={r.id} className={panel}>
                 <h4 className="font-medium">
@@ -1048,10 +1152,10 @@ export default function LearningWorkspace({
                   <p className="text-sm text-slate-500">Private: {r.private_note}</p>
                 )}
                 {r.family_update && <p className="text-sm">Family draft: {r.family_update}</p>}
-                {published && (
+                {shared && (
                   <div className="rounded-lg bg-[var(--emerald-tint)] p-3 text-sm">
                     <p className="font-medium">Shared with family</p>
-                    <p className="mt-1 whitespace-pre-wrap">{published.body}</p>
+                    <p className="mt-1 whitespace-pre-wrap">{shared.body}</p>
                   </div>
                 )}
                 <div className="flex flex-wrap gap-2">
@@ -1078,9 +1182,9 @@ export default function LearningWorkspace({
                       })
                     }}
                   >
-                    {published ? 'Publish revised family update' : 'Publish family update'}
+                    {shared ? 'Publish revised family update' : 'Publish family update'}
                   </Button>
-                  {published && (
+                  {shared && (
                     <Button
                       variant="outline"
                       disabled={busy}
@@ -1099,9 +1203,68 @@ export default function LearningWorkspace({
                 </div>
               </article>
             )
-          })}
-        </section>
-      )}
+          }
+          const groups =
+            mode === 'progress'
+              ? [
+                  {
+                    title: 'Ready to share',
+                    items: shown.filter((r) => !published(r) && r.family_update.trim()),
+                  },
+                  {
+                    title: 'Needs a family update',
+                    items: shown.filter((r) => !published(r) && !r.family_update.trim()),
+                  },
+                  { title: 'Shared with families', items: shown.filter((r) => published(r)) },
+                ]
+              : [{ title: 'Learning observations', items: shown }]
+          return (
+            <section className="space-y-5">
+              {mode === 'progress' && data.classes.filter((c) => !c.archived).length > 1 && (
+                <label className="flex items-center gap-2 text-sm">
+                  <span className="text-slate-500">Class</span>
+                  <select
+                    className="rounded-lg border border-[var(--line)] bg-white p-2 text-sm"
+                    value={progressClass}
+                    onChange={(e) => setProgressClass(e.target.value)}
+                  >
+                    <option value="">All classes</option>
+                    {data.classes
+                      .filter((c) => !c.archived)
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
+              {!data.records.length && (
+                <p className="text-sm text-slate-500">
+                  Open a session to record attendance and learning evidence.{' '}
+                  <Link className="underline" href="/sessions">
+                    View sessions
+                  </Link>
+                  .
+                </p>
+              )}
+              {data.records.length > 0 && !shown.length && (
+                <p className="text-sm text-slate-500">No observations for this class yet.</p>
+              )}
+              {groups
+                .filter((g) => g.items.length)
+                .map((g) => (
+                  <div key={g.title} className="space-y-3">
+                    <h3 className="font-semibold">
+                      {g.title}
+                      <span className="ml-2 text-sm font-normal text-slate-500">{g.items.length}</span>
+                    </h3>
+                    {g.items.map(card)}
+                  </div>
+                ))}
+            </section>
+          )
+        })()}
     </section>
   )
 }

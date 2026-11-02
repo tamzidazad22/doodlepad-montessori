@@ -11,7 +11,7 @@ export default async function ActivitiesPage() {
   const role = getUserRole(user)
   if (!['operator', 'teacher_guide'].includes(role)) redirect(getRoleHomePath(role))
   return (
-    <div className="mx-auto max-w-5xl p-6 md:p-8">
+    <div className="mx-auto max-w-6xl p-4 md:p-8">
       <LearningWorkspace mode="activities" />
     </div>
   )

@@ -3,6 +3,7 @@ import { getClassesContext } from '@/lib/classes-server'
 import type { SchoolClass } from '@/lib/classes'
 import type { CurriculumPlan, Subject } from '@/lib/curriculum'
 import ClassesClient from './ClassesClient'
+import { createAdminClient } from '@/lib/supabase/admin'
 export async function ClassesContent({ compact = false }: { compact?: boolean }) {
   const context = await getClassesContext()
   if ('error' in context) {
@@ -21,7 +22,7 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
     )
   }
   const { db, schoolId, setupClassCount } = context
-  const [classes, students, guides, plans, subjects] = await Promise.all([
+  const [classes, students, guides, plans, subjects, upcoming] = await Promise.all([
     db
       .from('school_classes')
       .select(
@@ -48,8 +49,28 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
       .eq('school_id', schoolId)
       .order('title'),
     db.from('curriculum_subjects').select('id, name').eq('school_id', schoolId).order('name'),
+    createAdminClient()
+      .from('learning_sessions')
+      .select('class_id,activity_snapshot,starts_at,timezone')
+      .eq('school_id', schoolId)
+      .eq('status', 'planned')
+      .gte('ends_at', new Date().toISOString())
+      .order('starts_at')
+      .limit(200),
   ])
   const failed = [classes, students, guides, plans, subjects].some((r) => r.error)
+  // The earliest upcoming planned session for each class. This is a convenience, so a failed
+  // lookup just leaves the line out.
+  const nextSessions: Record<string, { startsAt: string; timezone: string; title: string }> = {}
+  for (const s of upcoming.data ?? []) {
+    const id = s.class_id as string
+    if (!nextSessions[id])
+      nextSessions[id] = {
+        startsAt: s.starts_at as string,
+        timezone: s.timezone as string,
+        title: (s.activity_snapshot?.title as string) || 'Session',
+      }
+  }
   return (
     <ClassesClient
       compact={compact}
@@ -67,6 +88,7 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
       }))}
       plans={(plans.data || []) as CurriculumPlan[]}
       subjects={(subjects.data || []) as Subject[]}
+      nextSessions={nextSessions}
       loadError={
         failed
           ? 'We could not load classes and their choices. Reload the page to try again.'

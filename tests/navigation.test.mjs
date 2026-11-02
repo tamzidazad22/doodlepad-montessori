@@ -46,8 +46,24 @@ test('family directory and billing links preserve distinct location and active t
 test('teacher navigation excludes school administration', () =>
   assert.deepEqual(
     n.primaryNavigation('teacher_guide').map((l) => l.label),
-    ['Today', 'My classes', 'Planning', 'Progress'],
+    ['Today', 'My classes', 'Activities', 'Progress'],
   ))
+test('operator teaching tabs go straight to each tool, with no planning hub', () => {
+  const v = visibility
+  assert.deepEqual(
+    n.workspaceNavigation('operator', '/classes', '', v).links.map((l) => [l.label, l.href]),
+    [
+      ['Classes', '/classes'],
+      ['Curriculum', '/curriculum'],
+      ['Activities', '/activities'],
+      ['Schedule', '/sessions'],
+      ['Progress', '/learning-progress'],
+    ],
+  )
+  assert.equal(n.workspaceLinkActive('/activities', '/activities', ''), true)
+  assert.equal(n.workspaceLinkActive('/activities', '/sessions', ''), false)
+  assert.deepEqual(n.workspaceNavigation('teacher_guide', '/activities', '', v).links, [])
+})
 test('student tasks and assessments belong under My work', () => {
   assert.deepEqual(
     n.primaryNavigation('student').map((l) => l.label),

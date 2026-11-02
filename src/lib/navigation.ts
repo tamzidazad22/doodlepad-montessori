@@ -63,7 +63,7 @@ export function primaryNavigation(role: UserRole): NavLink[] {
     return [
       { href: '/guide-home', label: 'Today', section: 'today' },
       { href: '/guide-classes', label: 'My classes', section: 'classes' },
-      { href: '/teaching', label: 'Planning', section: 'planning' },
+      { href: '/activities', label: 'Activities', section: 'planning' },
       { href: '/guide-progress', label: 'Progress', section: 'progress' },
     ]
   if (role === 'student')
@@ -84,18 +84,14 @@ export function workspaceNavigation(
   visibility: ModuleVisibility,
 ): { links: NavLink[]; secondary: NavLink[] } {
   const section = navigationSection(role, path, tab)
-  let links: NavLink[] = [],
-    secondary: NavLink[] = []
-  const planning: NavLink[] = [
-    { href: '/teaching', label: 'Overview', section: 'planning' },
-    { href: '/activities', label: 'Unit activities', section: 'planning' },
-  ]
+  let links: NavLink[] = []
+  const secondary: NavLink[] = []
   if (role === 'operator') {
     if (section === 'teaching') {
       links = [
         { href: '/classes', label: 'Classes', section },
         { href: '/curriculum', label: 'Curriculum', section },
-        { href: '/teaching', label: 'Planning', section },
+        { href: '/activities', label: 'Activities', section },
         { href: '/sessions', label: 'Schedule', section, module: 'scheduling' },
         { href: '/learning-progress', label: 'Progress', section },
       ]
@@ -112,8 +108,7 @@ export function workspaceNavigation(
         { href: '/forms', label: 'Forms', section, module: 'forms' },
         { href: '/parents?tab=bills', label: 'Billing', section, module: 'billing' },
       ]
-  } else if (role === 'teacher_guide' && section === 'planning') links = planning
-  else if (role === 'teacher_guide' && section === 'today')
+  } else if (role === 'teacher_guide' && section === 'today')
     links = [
       { href: '/guide-home', label: 'Today', section },
       { href: '/sessions', label: 'Sessions', section },
@@ -128,6 +123,5 @@ export function workspaceLinkActive(href: string, path: string, tab: string) {
   const [base, query] = href.split('?')
   if (base === '/parents')
     return path === base && tab === (query ? new URLSearchParams(query).get('tab') : '')
-  if (base === '/teaching') return planningPaths.some((p) => matchesPath(path, p))
   return matchesPath(path, base)
 }

@@ -11,7 +11,7 @@ export default async function LearningProgressPage() {
   const role = getUserRole(user)
   if (role !== 'operator') redirect(getRoleHomePath(role))
   return (
-    <div className="mx-auto max-w-5xl p-6 md:p-8">
+    <div className="mx-auto max-w-6xl p-4 md:p-8">
       <LearningWorkspace mode="progress" />
     </div>
   )
