@@ -24,6 +24,7 @@ export default function GuideSignupClient({ inviteId }: { inviteId: string | nul
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [confirmationSent, setConfirmationSent] = useState(false)
 
   useEffect(() => {
     const loadInvite = async () => {
@@ -56,7 +57,7 @@ export default function GuideSignupClient({ inviteId }: { inviteId: string | nul
     setError('')
 
     const supabase = createClient()
-    const { error: signupError } = await supabase.auth.signUp({
+    const { data: signup, error: signupError } = await supabase.auth.signUp({
       email: invite.email,
       password,
       options: {
@@ -64,6 +65,7 @@ export default function GuideSignupClient({ inviteId }: { inviteId: string | nul
           role: 'teacher_guide',
           staff_invite_id: invite.id,
         },
+        emailRedirectTo: window.location.origin + '/auth/callback',
       },
     })
 
@@ -73,9 +75,17 @@ export default function GuideSignupClient({ inviteId }: { inviteId: string | nul
       return
     }
 
+    // With email confirmation on there is no session yet. The confirmation link returns to
+    // /auth/callback, which connects this account to the school and opens the guide home.
+    if (!signup.session) {
+      setConfirmationSent(true)
+      setSubmitting(false)
+      return
+    }
+
     const { error: loginError } = await supabase.auth.signInWithPassword({ email: invite.email, password })
     if (loginError) {
-      setError('Account created. Please check your email if confirmation is required, then sign in.')
+      setError('Account created, but sign-in failed. Please sign in from the login page.')
       setSubmitting(false)
       return
     }
@@ -118,6 +128,16 @@ export default function GuideSignupClient({ inviteId }: { inviteId: string | nul
             <div>
               <h1 className="text-xl font-bold text-[var(--navy)]">Invite unavailable</h1>
               <p className="mt-2 text-sm leading-6 text-[var(--slate)]">{error}</p>
+              <Link href="/login" className="mt-5 inline-block text-sm font-semibold text-[var(--emerald-dark)] hover:underline">Go to sign in</Link>
+            </div>
+          ) : confirmationSent && invite ? (
+            <div role="status">
+              <h1 className="text-xl font-bold text-[var(--navy)]">Check your email</h1>
+              <p className="mt-2 text-sm leading-6 text-[var(--slate)]">
+                We sent a confirmation link to{' '}
+                <span className="font-semibold text-[var(--navy)]">{invite.email}</span>. Open it in
+                this browser to finish joining {invite.schoolName}.
+              </p>
               <Link href="/login" className="mt-5 inline-block text-sm font-semibold text-[var(--emerald-dark)] hover:underline">Go to sign in</Link>
             </div>
           ) : invite ? (

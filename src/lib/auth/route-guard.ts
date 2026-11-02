@@ -1,0 +1,31 @@
+import { canAccessPath, getRoleHomePath, type UserRole } from './roles'
+
+// Pages reachable without signing in. Everything else needs a session.
+const PUBLIC_PATHS = [
+  '/',
+  '/login',
+  '/signup',
+  '/join',
+  '/guide-signup',
+  '/forgot-password',
+  '/reset-password',
+  '/auth/callback',
+]
+
+export function isPublicPath(pathname: string) {
+  return PUBLIC_PATHS.some(
+    (path) => pathname === path || (path !== '/' && pathname.startsWith(`${path}/`)),
+  )
+}
+
+/**
+ * Optimistic page-level check for the proxy. `role` is null for anonymous visitors.
+ * Returns where to redirect, or null to continue. Pages and API routes still do their own
+ * authorization; this only keeps signed-out visitors and wrong-role visitors out early.
+ */
+export function routeDecision(pathname: string, role: UserRole | null) {
+  if (isPublicPath(pathname)) return null
+  if (!role) return '/login'
+  if (!canAccessPath(role, pathname)) return getRoleHomePath(role)
+  return null
+}
