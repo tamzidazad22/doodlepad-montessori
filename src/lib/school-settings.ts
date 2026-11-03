@@ -29,6 +29,8 @@ export type SchoolSettingsInput = {
   time_zone: string
   currency: string
   payment_instructions: string | null
+  /** Tuition charged per child each month, or null when the school does not bill automatically. */
+  monthly_fee: number | null
   contact_email: string | null
   phone: string | null
   address: string | null
@@ -53,6 +55,8 @@ export function normalizeWebsite(value: string) {
   }
 }
 
+const text0 = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
+
 /** Checks the settings form. Anything not listed here is ignored, never written. */
 export function parseSchoolSettings(
   raw: unknown,
@@ -73,6 +77,13 @@ export function parseSchoolSettings(
       ok: false,
       error: `Keep the payment instructions under ${INSTRUCTIONS_MAX} characters.`,
     }
+  const rawFee = typeof input.monthly_fee === 'number' ? String(input.monthly_fee) : text0(input.monthly_fee)
+  let monthlyFee: number | null = null
+  if (rawFee) {
+    monthlyFee = Number(rawFee)
+    if (!/^\d+(\.\d{1,2})?$/.test(rawFee) || !(monthlyFee > 0) || monthlyFee >= 1_000_000)
+      return { ok: false, error: 'Enter the monthly fee as an amount like 450 or 450.50, or leave it empty.' }
+  }
   const text = (key: string) => (typeof input[key] === 'string' ? (input[key] as string).trim() : '')
   const contactEmail = text('contact_email').toLowerCase()
   if (contactEmail && (contactEmail.length > EMAIL_MAX || !EMAIL_PATTERN.test(contactEmail)))
@@ -93,6 +104,7 @@ export function parseSchoolSettings(
       time_zone: input.time_zone,
       currency: input.currency,
       payment_instructions: instructions || null,
+      monthly_fee: monthlyFee,
       contact_email: contactEmail || null,
       phone: phone || null,
       address: address || null,

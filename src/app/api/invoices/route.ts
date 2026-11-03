@@ -159,18 +159,81 @@ export async function PATCH(req: NextRequest) {
   if (getUserRole(user) !== 'operator')
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  const { id, status } = await req.json()
-  if (!id || !['draft', 'sent', 'void'].includes(status)) {
+  const body = await req.json().catch(() => ({}))
+  const { id, status } = body
+  const sendAll = body.send_all_drafts === true
+  const edits = body.edit && typeof body.edit === 'object' ? (body.edit as Record<string, unknown>) : null
+  if (!sendAll && (!id || (!edits && !['draft', 'sent', 'void'].includes(status)))) {
     return NextResponse.json({ error: 'Invalid invoice update' }, { status: 400 })
   }
 
   const admin = createAdminClient()
   const { data: school } = await admin
     .from('schools')
-    .select('id')
+    .select('id,currency')
     .eq('operator_id', user.id)
     .maybeSingle()
   if (!school) return NextResponse.json({ error: 'No school found' }, { status: 404 })
+
+  // The review step: send every draft at once. Drafts with an online checkout stay as they are.
+  if (sendAll) {
+    const now = new Date().toISOString()
+    const { data: sent, error } = await admin
+      .from('invoices')
+      .update({ status: 'sent', sent_at: now, updated_at: now })
+      .eq('school_id', school.id)
+      .eq('status', 'draft')
+      .is('stripe_checkout_session_id', null)
+      .gt('amount', 0)
+      .select('*, students(first_name,last_name,grade_level)')
+    if (error) return NextResponse.json({ error: 'The drafts could not be sent.' }, { status: 500 })
+    return NextResponse.json({ invoices: sent || [] })
+  }
+
+  // Change a draft's wording, amount or due date before it is sent.
+  if (edits) {
+    const title = typeof edits.title === 'string' ? edits.title.trim() : ''
+    const amount = Number(edits.amount)
+    const description =
+      typeof edits.description === 'string' && edits.description.trim() ? edits.description.trim() : null
+    const due = typeof edits.due_date === 'string' && edits.due_date ? edits.due_date : null
+    if (!title || title.length > 200 || (description?.length || 0) > 2000)
+      return NextResponse.json(
+        { error: 'Use a title under 200 characters and a description under 2,000 characters.' },
+        { status: 400 },
+      )
+    if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due))
+      return NextResponse.json({ error: 'Choose a valid due date.' }, { status: 400 })
+    const { data: draft } = await admin
+      .from('invoices')
+      .select('id,currency')
+      .eq('id', id)
+      .eq('school_id', school.id)
+      .eq('status', 'draft')
+      .is('stripe_checkout_session_id', null)
+      .maybeSingle()
+    if (!draft)
+      return NextResponse.json({ error: 'Only drafts can be edited.' }, { status: 409 })
+    try {
+      paymentAmount(amount, String(draft.currency || school.currency || 'USD'))
+    } catch (error) {
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : 'Invalid amount.' },
+        { status: 400 },
+      )
+    }
+    const { data: edited, error } = await admin
+      .from('invoices')
+      .update({ title, description, amount, due_date: due, updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .eq('school_id', school.id)
+      .eq('status', 'draft')
+      .select('*, students(first_name,last_name,grade_level)')
+      .maybeSingle()
+    if (error || !edited)
+      return NextResponse.json({ error: 'The invoice changed. Refresh and try again.' }, { status: 409 })
+    return NextResponse.json({ invoice: edited })
+  }
 
   const protectedMessage =
     'Paid invoices and invoices with a Stripe checkout are protected. Contact the school if a correction is needed.'
