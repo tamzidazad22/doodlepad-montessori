@@ -91,7 +91,8 @@ export default async function ParentsPage({
         await getPrimarySchoolContextForUser(user, role)
       moduleVisibility = schoolModuleVisibility
       if (schoolId) {
-        const [annRes, studRes, invoiceRes] = await Promise.all([
+        const admin = createAdminClient()
+        const [annRes, operatorFamilies, invoiceRes] = await Promise.all([
           supabase
             .from('announcements')
             .select('*')
@@ -99,27 +100,18 @@ export default async function ParentsPage({
             .order('is_pinned', { ascending: false })
             .order('created_at', { ascending: false })
             .limit(30),
-          supabase
-            .from('students')
-            .select('*, families(name,email,phone)')
-            .eq('school_id', schoolId)
-            .order('last_name')
-            .limit(500),
-          createAdminClient()
+          loadFamilyViews(admin, { schoolId }),
+          admin
             .from('invoices')
             .select('*, students(first_name,last_name,grade_level)')
             .eq('school_id', schoolId)
             .order('due_date', { ascending: true, nullsFirst: false })
             .order('created_at', { ascending: false })
-            .limit(100),
+            .limit(500),
         ])
         announcements = annRes.data || []
-        // The invoice form addresses a bill to the child's family, so expose its contact details.
-        students = (studRes.data || []).map(({ families: family, ...student }) => ({
-          ...student,
-          parent_name: family?.name ?? null,
-          parent_email: family?.email ?? null,
-        }))
+        // Invoices are addressed to a family, so the billing form needs the active ones.
+        familyViews = operatorFamilies.filter((family) => family.active)
         invoices = invoiceRes.error ? [] : ((invoiceRes.data || []) as InvoiceRecord[])
       }
     } else if (role === 'parent' && user.email && user.email_confirmed_at) {

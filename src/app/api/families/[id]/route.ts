@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { requireFamilyManager } from '@/lib/auth/operator'
 import { cleanEmail, familyFieldError } from '@/lib/families'
 import { loadFamilyViews } from '@/lib/families-server'
+import { literalEmail } from '@/lib/payments'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -27,6 +28,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const body = await req.json().catch(() => ({}))
   const admin = createAdminClient()
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() }
+  let emailChangedFrom: string | null = null
 
   const next = {
     name: 'name' in body ? body.name : access.family.name,
@@ -44,6 +46,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     if (access.family.user_id)
       return fail('This parent has already joined with that email, so it cannot be changed here.', 409)
     update.email = cleanEmail(body.email)
+    emailChangedFrom = access.family.email
     // An invitation for the old address no longer matches.
     await admin
       .from('invitations')
@@ -69,6 +72,13 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         : 'The family could not be saved.',
       error.code === '23505' ? 409 : 500,
     )
+  // Invoices are matched to a family by email, so they follow it to the new address.
+  if (emailChangedFrom)
+    await admin
+      .from('invoices')
+      .update({ parent_email: update.email })
+      .eq('school_id', access.family.school_id)
+      .ilike('parent_email', literalEmail(emailChangedFrom))
   const [family] = await loadFamilyViews(admin, { familyIds: [id] })
   return NextResponse.json({ family })
 }

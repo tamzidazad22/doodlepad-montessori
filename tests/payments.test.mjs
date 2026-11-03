@@ -49,6 +49,7 @@ function setup(user = parent, change = {}) {
   }
   const settle = load('src/lib/settle-payment.ts', dependencies)
   dependencies['@/lib/settle-payment'] = settle
+  dependencies['@/lib/close-checkout'] = load('src/lib/close-checkout.ts', { ...dependencies, 'server-only': {} })
   return { tables, db, stripe, dependencies, settle }
 }
 test('invoice amounts require supported currency, finite positive exact minor units', () => {
@@ -182,7 +183,8 @@ test('operator cannot change another school invoice, a paid invoice, or an invoi
   for (const patch of [{ school_id: 'other' }, { school_id: 'school', status: 'paid' }, { status: 'sent', stripe_checkout_session_id: 'cs_open' }]) {
     Object.assign(tables.invoices[0], patch)
     const result = await route.PATCH(req)
-    assert.equal(result.status, 409)
+    // Another school's invoice is simply not found; the others are protected.
+    assert.equal(result.status, patch.school_id === 'other' ? 404 : 409)
   }
 })
 function offlineSetup(change = {}) {
