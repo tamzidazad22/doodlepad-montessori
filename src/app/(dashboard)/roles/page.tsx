@@ -57,7 +57,7 @@ const roleWorkspaces = [
     ],
   },
   {
-    title: 'Teacher / Guide',
+    title: 'Teacher',
     subtitle: 'Instruction, materials, and assessment',
     icon: BookOpen,
     accent: 'bg-amber-600',
@@ -95,7 +95,7 @@ export default async function RolesPage() {
           <p className="text-xs font-semibold uppercase tracking-[1.2px] text-[var(--role-operator)]">Microschool roadmap</p>
           <h1 className="mt-2 text-3xl font-black text-gray-900">User Roles</h1>
           <p className="mt-2 max-w-2xl text-gray-500">
-            The platform is organized around four people: the operator, parents, students, and teacher/guide.
+            The platform is organized around four people: the operator, parents, students, and teacher.
           </p>
         </div>
         <Button asChild>
@@ -151,7 +151,7 @@ export default async function RolesPage() {
       <div className="mt-8 rounded-[13px] border border-[var(--role-operator)] bg-white p-6 shadow-[var(--shadow-rest)]" id="organization-settings">
         <h2 className="text-lg font-black text-gray-900">Next build priority</h2>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-600">
-          The next durable product step is role-based access: organization settings for operators, separate parent/student/guide accounts,
+          The next durable product step is role-based access: organization settings for operators, separate parent/student/teacher accounts,
           and dedicated portals for billing, progress, study tasks, exams, courses, and materials.
         </p>
       </div>

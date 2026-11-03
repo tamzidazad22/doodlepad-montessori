@@ -15,18 +15,18 @@ export const SETUP_STEPS = [
     action: 'Add family',
   },
   {
-    id: 'guides',
-    title: 'Connect a guide',
+    id: 'teachers',
+    title: 'Connect a teacher',
     description:
-      'Add a guide, copy their invitation link and share it with them. This step is ready after they accept and connect their account.',
+      'Add a teacher, copy their invitation link and share it with them. This step is ready after they accept and connect their account.',
     requires: ['school'],
-    action: 'Add guide',
+    action: 'Add teacher',
   },
   {
     id: 'class',
     title: 'Set up your classes',
     description: 'Choose how many classes you need and whether each is same-age or mixed-age.',
-    requires: ['families', 'guides'],
+    requires: ['families', 'teachers'],
     action: 'Create class',
   },
   {
@@ -44,7 +44,7 @@ type Student = {
   family_id: string | null
 }
 type Family = { id: string; status: string }
-type Guide = {
+type Teacher = {
   id: string
   status: string
   user_id: string | null
@@ -78,7 +78,7 @@ export type SetupData = {
   school: { name: string; setup_class_count?: number | null } | null
   families?: Family[]
   students: Student[]
-  guides: Guide[]
+  teachers: Teacher[]
   plans: Plan[]
   classes: Class[]
   activities?: Activity[]
@@ -90,7 +90,7 @@ export function setupProgress(data: SetupData) {
   // Only children who belong to an active family count: they are the ones a parent can see.
   const activeStudents = data.students.filter((s) => s.status === 'active')
   const students = activeStudents.filter((s) => s.family_id && familyIds.has(s.family_id))
-  const guides = data.guides.filter(
+  const teachers = data.teachers.filter(
     (g) => g.status === 'active' && g.role === 'teacher_guide' && g.user_id,
   )
   const plans = data.plans.filter((p) => p.units?.some((u) => u.title?.trim()))
@@ -99,7 +99,7 @@ export function setupProgress(data: SetupData) {
       !c.archived &&
       ['same_age', 'mixed_age'].includes(c.grouping) &&
       students.some((s) => c.student_ids.includes(s.id)) &&
-      guides.some((g) => c.guide_ids.includes(g.id)),
+      teachers.some((g) => c.guide_ids.includes(g.id)),
   )
   const teachingClasses = composedClasses.filter((c) =>
     c.assignments.some(
@@ -113,7 +113,7 @@ export function setupProgress(data: SetupData) {
   const done: Record<SetupStepId, boolean> = {
     school: !!data.school?.name.trim(),
     families: students.length > 0,
-    guides: guides.length > 0,
+    teachers: teachers.length > 0,
     class: composedClasses.length >= Math.max(1, data.school?.setup_class_count || 1),
     curriculum: teachingClasses.length >= Math.max(1, data.school?.setup_class_count || 1),
   }
@@ -138,7 +138,7 @@ export function setupProgress(data: SetupData) {
     total: steps.length,
     ready: steps.every((s) => s.done),
     next: steps.find((s) => !s.done && s.missing.length === 0)?.id || 'school',
-    waitingGuides: data.guides.filter((g) => g.role === 'teacher_guide' && g.status === 'invited')
+    waitingTeachers: data.teachers.filter((g) => g.role === 'teacher_guide' && g.status === 'invited')
       .length,
     activeFamilies: activeFamilies.length,
     activeStudents: students.length,

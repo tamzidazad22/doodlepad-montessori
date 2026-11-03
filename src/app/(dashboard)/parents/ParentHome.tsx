@@ -140,7 +140,7 @@ export default async function ParentHome() {
                   <div className="min-w-0">
                     <h2 className="text-lg font-extrabold text-[var(--navy)]">{child.first_name}</h2>
                     <p className="truncate text-sm text-[var(--slate)]">
-                      {[child.grade_level, child.guides.length ? child.guides.join(', ') : null]
+                      {[child.grade_level, child.teachers.length ? child.teachers.join(', ') : null]
                         .filter(Boolean)
                         .join(' · ') ||
                         child.className ||
@@ -177,7 +177,7 @@ export default async function ParentHome() {
                         </span>
                       </>
                     ) : (
-                      <span className="text-[var(--slate)]">Your guide will share updates here.</span>
+                      <span className="text-[var(--slate)]">Your teacher will share updates here.</span>
                     )}
                   </Fact>
                   <Fact name="Attendance">

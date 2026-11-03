@@ -74,7 +74,7 @@ export function timeRange(startIso: string, endIso: string, timeZone: string) {
 
 /**
  * Recent attendance for one child. Sessions where attendance was never recorded ("unknown") are
- * left out, so the count only covers sessions the guide actually marked. Late counts as attended.
+ * left out, so the count only covers sessions the teacher actually marked. Late counts as attended.
  */
 export function attendanceSummary(records: PortalAttendance[], studentId: string, limit = 10) {
   const marked = records

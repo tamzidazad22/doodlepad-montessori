@@ -2,7 +2,7 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/auth/roles'
-import { getGuideWorkspace } from '@/lib/portal-server'
+import { getTeacherWorkspace } from '@/lib/portal-server'
 import { getStudentProfile } from '@/lib/student-portal'
 import { getParentFamilyIds } from '@/lib/families-server'
 import type { SchoolClass } from '@/lib/classes'
@@ -41,9 +41,9 @@ export async function workflowAccess() {
     }
   }
   if (role === 'teacher_guide') {
-    const w = await getGuideWorkspace(user)
+    const w = await getTeacherWorkspace(user)
     if (!w.schoolId)
-      return { error: 'Ask your school to link your guide account.', status: 403 } as const
+      return { error: 'Ask your school to link your teacher account.', status: 403 } as const
     return {
       db,
       user,

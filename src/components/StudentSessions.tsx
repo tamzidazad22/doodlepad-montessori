@@ -79,7 +79,7 @@ export default function StudentSessions({ compact = false }: { compact?: boolean
           : d,
       )
       setEditor(null)
-      setNotice('Your work was submitted to your guide.')
+      setNotice('Your work was submitted to your teacher.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Your work could not be submitted.')
     } finally {
@@ -126,7 +126,7 @@ export default function StudentSessions({ compact = false }: { compact?: boolean
       )}
       {!sessions.length && (
         <p className="text-sm text-slate-500">
-          Your guide’s scheduled learning activities will appear here.
+          Your teacher’s scheduled learning activities will appear here.
         </p>
       )}
       {sessions.map((s) => {
@@ -168,7 +168,7 @@ export default function StudentSessions({ compact = false }: { compact?: boolean
                 </p>
                 {record.student_feedback && (
                   <p className="mt-2 whitespace-pre-wrap">
-                    Guide feedback: {record.student_feedback}
+                    Teacher feedback: {record.student_feedback}
                   </p>
                 )}
               </div>
@@ -216,7 +216,7 @@ export default function StudentSessions({ compact = false }: { compact?: boolean
                   sessionId={s.id}
                 />
                 <div className="flex gap-3">
-                  <Button disabled={busy}>{busy ? 'Submitting…' : 'Submit to guide'}</Button>
+                  <Button disabled={busy}>{busy ? 'Submitting…' : 'Submit to teacher'}</Button>
                   <Button
                     type="button"
                     variant="outline"

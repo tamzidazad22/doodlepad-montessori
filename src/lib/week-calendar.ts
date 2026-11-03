@@ -2,7 +2,7 @@ export type CalendarSession = {
   id: string
   className: string
   title: string
-  guides: string[]
+  teachers: string[]
   startsAt: string
   endsAt: string
   status: 'planned' | 'completed'

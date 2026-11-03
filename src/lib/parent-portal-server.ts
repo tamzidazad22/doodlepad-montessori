@@ -19,7 +19,7 @@ export type PortalChild = {
   last_name: string
   grade_level: string | null
   className: string | null
-  guides: string[]
+  teachers: string[]
 }
 
 export type ParentBase = {
@@ -36,7 +36,7 @@ export type ParentBase = {
 }
 
 /**
- * The signed-in parent and their children, with class and guide names. Anyone else is sent to
+ * The signed-in parent and their children, with class and teacher names. Anyone else is sent to
  * their own home. Every other loader here works only from this child list, so a family never
  * sees another family's records.
  */
@@ -78,11 +78,11 @@ export async function getParentBase(): Promise<ParentBase> {
         .overlaps('student_ids', childIds)
         .eq('archived', false)
     : { data: [] }
-  const guideIds = [...new Set((classes || []).flatMap((c) => (c.guide_ids as string[]) || []))]
-  const { data: guides } = guideIds.length
-    ? await admin.from('staff_members').select('id,name').in('id', guideIds)
+  const teacherIds = [...new Set((classes || []).flatMap((c) => (c.guide_ids as string[]) || []))]
+  const { data: teachers } = teacherIds.length
+    ? await admin.from('staff_members').select('id,name').in('id', teacherIds)
     : { data: [] }
-  const guideName = new Map((guides || []).map((g) => [g.id as string, g.name as string]))
+  const teacherName = new Map((teachers || []).map((g) => [g.id as string, g.name as string]))
 
   const children: PortalChild[] = (kids || []).map((k) => {
     const cls = (classes || []).find((c) => (c.student_ids as string[]).includes(k.id as string))
@@ -93,8 +93,8 @@ export async function getParentBase(): Promise<ParentBase> {
       last_name: k.last_name as string,
       grade_level: (k.grade_level as string | null) ?? null,
       className: (cls?.name as string | undefined) ?? null,
-      guides: ((cls?.guide_ids as string[]) || [])
-        .map((id) => guideName.get(id))
+      teachers: ((cls?.guide_ids as string[]) || [])
+        .map((id) => teacherName.get(id))
         .filter((n): n is string => Boolean(n)),
     }
   })
@@ -150,7 +150,7 @@ export async function loadSessions(
   }))
 }
 
-/** Attendance the guide has recorded for these children, newest sessions first. */
+/** Attendance the teacher has recorded for these children, newest sessions first. */
 export async function loadAttendance(base: ParentBase): Promise<PortalAttendance[]> {
   const ids = base.children.map((c) => c.id)
   if (!ids.length) return []
@@ -177,7 +177,7 @@ export async function loadAttendance(base: ParentBase): Promise<PortalAttendance
     }))
 }
 
-/** Updates the guides chose to share with families. */
+/** Updates the teachers chose to share with families. */
 export async function loadUpdates(base: ParentBase, limit = 30) {
   const ids = base.children.map((c) => c.id)
   if (!ids.length) return []

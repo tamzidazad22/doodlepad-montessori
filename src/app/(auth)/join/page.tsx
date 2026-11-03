@@ -47,7 +47,7 @@ export default async function JoinPage({
         </h1>
         <p className="mt-2 text-sm leading-6 text-[var(--slate)]">
           {state === 'none'
-            ? 'Guides and parents join through a link their school sends them. Ask your school for yours.'
+            ? 'Teachers and parents join through a link their school sends them. Ask your school for yours.'
             : `${PROBLEMS[state as keyof typeof PROBLEMS]} Ask your school for a new link.`}
         </p>
         <div className="mt-6 flex flex-wrap gap-x-4 gap-y-2 text-sm">

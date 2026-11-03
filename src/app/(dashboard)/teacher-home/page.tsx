@@ -4,9 +4,9 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
-import { getGuideWorkspace } from '@/lib/portal-server'
+import { getTeacherWorkspace } from '@/lib/portal-server'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
-export default async function GuideHomePage() {
+export default async function TeacherHomePage() {
   const db = await createClient()
   const {
     data: { user },
@@ -15,7 +15,7 @@ export default async function GuideHomePage() {
   if (getUserRole(user) !== 'teacher_guide') redirect(getRoleHomePath(getUserRole(user)))
   let workspace
   try {
-    workspace = await getGuideWorkspace(user)
+    workspace = await getTeacherWorkspace(user)
   } catch {
     return (
       <p role="alert" className="p-8 text-red-700">
@@ -98,7 +98,7 @@ export default async function GuideHomePage() {
       <section>
         <div className="flex justify-between">
           <h2 className="font-semibold">My classes</h2>
-          <Link href="/guide-classes" className="text-sm text-slate-500">
+          <Link href="/teacher-classes" className="text-sm text-slate-500">
             View plans →
           </Link>
         </div>
@@ -107,7 +107,7 @@ export default async function GuideHomePage() {
             {workspace.classes.map((c) => (
               <li key={c.id}>
                 <Link
-                  href={`/guide-classes#class-${c.id}`}
+                  href={`/teacher-classes#class-${c.id}`}
                   className="flex justify-between gap-4 py-4 text-sm"
                 >
                   <span>{c.name}</span>
@@ -120,7 +120,7 @@ export default async function GuideHomePage() {
           </ul>
         ) : (
           <p className="mt-3 text-sm text-slate-500">
-            No classes assigned yet. Ask your operator to add you as a guide.
+            No classes assigned yet. Ask your operator to add you as a teacher.
           </p>
         )}
       </section>

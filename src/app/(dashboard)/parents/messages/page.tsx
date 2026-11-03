@@ -23,7 +23,7 @@ export default async function ParentMessagesPage({
   return (
     <PortalPage
       title="Messages"
-      subtitle="Updates from your children’s guides and from the school."
+      subtitle="Updates from your children’s teachers and from the school."
     >
       <ChildFilter path="/parents/messages" kids={base.children} selected={selected} />
       <section aria-labelledby="school-heading">
@@ -65,15 +65,15 @@ export default async function ParentMessagesPage({
         )}
       </section>
 
-      <section aria-labelledby="guides-heading" className="mt-10">
-        <h2 id="guides-heading" className="mb-3 text-lg font-extrabold text-[var(--navy)]">
-          From your guides
+      <section aria-labelledby="teachers-heading" className="mt-10">
+        <h2 id="teachers-heading" className="mb-3 text-lg font-extrabold text-[var(--navy)]">
+          From your teachers
         </h2>
         {updates.length === 0 ? (
           <EmptyNote>
             {selected
               ? `No updates for ${nameOf(selected)} yet.`
-              : 'Your guides will share learning updates here.'}
+              : 'Your teachers will share learning updates here.'}
           </EmptyNote>
         ) : (
           <div className="divide-y divide-[var(--line)] overflow-hidden rounded-[13px] border border-[var(--line)] bg-white">

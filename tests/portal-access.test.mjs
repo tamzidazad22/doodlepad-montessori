@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { loadTypescript, fakeDatabase } from './helpers/load-typescript.mjs'
 const path = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
-const { guideLearnerIds, studentClassView } = loadTypescript(path('src/lib/portal-model.ts'))
+const { teacherLearnerIds, studentClassView } = loadTypescript(path('src/lib/portal-model.ts'))
 const studentA = 'student-a',
   studentB = 'student-b'
 const classA = {
@@ -11,7 +11,7 @@ const classA = {
   school_id: 'school-a',
   name: 'Explorers',
   student_ids: [studentA, studentB],
-  guide_ids: ['guide-a'],
+  guide_ids: ['teacher-a'],
   archived: false,
   assignments: [
     {
@@ -23,14 +23,14 @@ const classA = {
         units: [{ title: 'Seeds', goals: [], resources: [] }],
       },
       overrides: [
-        { student_id: studentA, start_unit: 0, pace: 'Weekly', notes: 'Private guide note' },
+        { student_id: studentA, start_unit: 0, pace: 'Weekly', notes: 'Private teacher note' },
         { student_id: studentB, start_unit: 0, pace: 'Daily', notes: 'Other student private note' },
       ],
     },
   ],
 }
 const role = (user) => user?.app_metadata?.role || 'student'
-const guide = { id: 'user-a', app_metadata: { role: 'teacher_guide' } }
+const teacher = { id: 'user-a', app_metadata: { role: 'teacher_guide' } }
 const loadServer = (
   db,
   userSchool = 'school-a',
@@ -42,13 +42,13 @@ const loadServer = (
     '@/lib/auth/roles': { getUserRole: role },
     '@/lib/staff': { getSchoolIdForTeachingUser: async () => userSchool },
     '@/lib/student-portal': { getStudentProfile: async () => student },
-    '@/lib/portal-model': { guideLearnerIds, studentClassView },
+    '@/lib/portal-model': { teacherLearnerIds, studentClassView },
   })
-test('student sees own starting point without roster, guide notes or other learner data', () => {
+test('student sees own starting point without roster, teacher notes or other learner data', () => {
   const view = studentClassView(classA, studentA)
   assert.equal(view.subjects[0].pace, 'Weekly')
   const serialized = JSON.stringify(view)
-  for (const secret of [studentB, 'Private guide note', 'Other student private note', 'guide-a'])
+  for (const secret of [studentB, 'Private teacher note', 'Other student private note', 'teacher-a'])
     assert.equal(serialized.includes(secret), false)
   assert.equal('overrides' in view.subjects[0], false)
 })
@@ -58,14 +58,14 @@ test('archived classes and nonmembers have no student view', () => {
 })
 test('teacher learner scope excludes archived classes and deduplicates shared learners', () =>
   assert.deepEqual(
-    guideLearnerIds([classA, classA, { ...classA, archived: true, student_ids: ['former'] }]),
+    teacherLearnerIds([classA, classA, { ...classA, archived: true, student_ids: ['former'] }]),
     [studentA, studentB],
   ))
-test('teacher class query enforces school, assigned guide and active class', async () => {
+test('teacher class query enforces school, assigned teacher and active class', async () => {
   const db = fakeDatabase({
     staff_members: [
       {
-        id: 'guide-a',
+        id: 'teacher-a',
         school_id: 'school-a',
         user_id: 'user-a',
         status: 'active',
@@ -74,12 +74,12 @@ test('teacher class query enforces school, assigned guide and active class', asy
     ],
     school_classes: [
       classA,
-      { ...classA, id: 'other-guide', guide_ids: ['guide-b'] },
+      { ...classA, id: 'other-teacher', guide_ids: ['teacher-b'] },
       { ...classA, id: 'other-school', school_id: 'school-b' },
       { ...classA, id: 'archived', archived: true },
     ],
   })
-  const w = await loadServer(db).getGuideWorkspace(guide)
+  const w = await loadServer(db).getTeacherWorkspace(teacher)
   assert.deepEqual(
     w.classes.map((c) => c.id),
     ['class-a'],
@@ -89,12 +89,12 @@ test('teacher class query enforces school, assigned guide and active class', asy
 test('unlinked teacher cannot see classes even with a claimed school', async () => {
   const w = await loadServer(
     fakeDatabase({ staff_members: [], school_classes: [classA] }),
-  ).getGuideWorkspace(guide)
+  ).getTeacherWorkspace(teacher)
   assert.deepEqual(w.classes, [])
 })
 test('non-teacher cannot call teacher workspace', async () =>
   await assert.rejects(
-    loadServer(fakeDatabase({})).getGuideWorkspace({ app_metadata: { role: 'student' } }),
+    loadServer(fakeDatabase({})).getTeacherWorkspace({ app_metadata: { role: 'student' } }),
     /Teacher account/,
   ))
 test('student query filters own membership and school before projection', async () => {
@@ -115,7 +115,7 @@ for (const [file, table, key] of [
   ['assignment-submissions', 'assignment_submissions', 'submissions'],
   ['quiz-attempts', 'quiz_attempts', 'attempts'],
 ]) {
-  const setup = (teacherIds = [studentA], viewer = guide) => {
+  const setup = (teacherIds = [studentA], viewer = teacher) => {
     const tables = {
       [table]: [
         { id: 'allowed', student_id: studentA, school_id: 'school-a', status: 'submitted' },
@@ -188,7 +188,7 @@ test('teacher school comes from staff membership rather than editable metadata',
   assert.equal(
     await getSchoolIdForTeachingUser(
       {
-        ...guide,
+        ...teacher,
         user_metadata: { school_id: 'school-b' },
         app_metadata: { role: 'teacher_guide', school_id: 'school-b' },
       },
@@ -213,6 +213,6 @@ test('inactive staff identity cannot retrieve a school', async () => {
   const { getSchoolIdForTeachingUser } = loadTypescript(path('src/lib/staff.ts'), {
     '@/lib/supabase/admin': { createAdminClient: () => db },
   })
-  assert.equal(await getSchoolIdForTeachingUser(guide, 'teacher_guide'), null)
+  assert.equal(await getSchoolIdForTeachingUser(teacher, 'teacher_guide'), null)
 })
 

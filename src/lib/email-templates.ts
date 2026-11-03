@@ -10,7 +10,7 @@ export const escapeHtml = (value: string) =>
 
 const ROLE_COPY = {
   teacher_guide: {
-    label: 'a guide',
+    label: 'a teacher',
     detail:
       'You will plan activities, schedule sessions and record progress for your classes.',
   },

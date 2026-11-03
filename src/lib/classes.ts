@@ -46,13 +46,13 @@ export function currentPersonIds(
 export function cleanClassRoster<T extends ClassDraft>(
   schoolClass: T,
   students: ClassPerson[],
-  guides: ClassPerson[],
+  teachers: ClassPerson[],
 ): T {
   const student_ids = currentPersonIds(schoolClass.student_ids, students)
   return {
     ...schoolClass,
     student_ids,
-    guide_ids: currentPersonIds(schoolClass.guide_ids, guides),
+    guide_ids: currentPersonIds(schoolClass.guide_ids, teachers),
     assignments: schoolClass.assignments.map((assignment) => ({
       ...assignment,
       overrides: assignment.overrides.filter((override) =>
@@ -92,7 +92,7 @@ export function validateClass(value: unknown): ClassDraft {
   const student_ids = ids(b.student_ids),
     guide_ids = ids(b.guide_ids)
   if (!b.archived && !guide_ids.length)
-    throw new Error('Assign at least one guide to an active class.')
+    throw new Error('Assign at least one teacher to an active class.')
   const assignments = list(b.assignments, 100).map((v) => {
     if (!v || typeof v !== 'object') throw new Error('Check curriculum assignments.')
     const a = v as Record<string, unknown>

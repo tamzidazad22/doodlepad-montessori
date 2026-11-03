@@ -144,7 +144,7 @@ export async function acceptInvite(
   if (!user.email || user.email.toLowerCase() !== invite.email.toLowerCase())
     return { ok: false, error: `This invitation is for ${invite.email}.`, status: 403 }
 
-  // Never convert a school owner or a student login into a guide or parent.
+  // Never convert a school owner or a student login into a teacher or parent.
   const [owned, studentAccount] = await Promise.all([
     admin.from('schools').select('id').eq('operator_id', user.id).limit(1),
     admin.from('student_accounts').select('student_id').eq('user_id', user.id).limit(1),
@@ -180,7 +180,7 @@ export async function acceptInvite(
     if (elsewhere.error)
       return { ok: false, error: 'Your account could not be checked.', status: 503 }
     if (elsewhere.data?.length)
-      return { ok: false, error: 'Use a separate guide login for this school.', status: 409 }
+      return { ok: false, error: 'Use a separate teacher login for this school.', status: 409 }
     const { error } = await admin
       .from('staff_members')
       .update({ user_id: user.id, status: 'active', updated_at: new Date().toISOString() })

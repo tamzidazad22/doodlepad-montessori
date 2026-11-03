@@ -4,6 +4,7 @@ import { requireOperatorSchool } from '@/lib/auth/operator'
 import { cleanEmail, familyFieldError } from '@/lib/families'
 import { loadFamilyViews } from '@/lib/families-server'
 import { MAX_CHILDREN_PER_FAMILY, parseChild } from '@/lib/family-input'
+import { draftFirstInvoice } from '@/lib/recurring-billing-server'
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
 
@@ -66,6 +67,9 @@ export async function POST(req: NextRequest) {
       return fail('The children could not be added. Nothing was saved.', 500)
     }
   }
+
+  // The first tuition invoice is drafted for the coming 1st. A failure here never blocks the family.
+  await draftFirstInvoice(admin, access.schoolId, family.id as string).catch(() => 0)
 
   const [view] = await loadFamilyViews(admin, { familyIds: [family.id] })
   return NextResponse.json({ family: view })

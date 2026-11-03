@@ -55,7 +55,7 @@ export default async function GettingStarted({
         </Link>
         <h1 className="mt-4 text-3xl font-semibold text-[var(--navy)]">Get your school ready</h1>
         <p className="mt-2 max-w-2xl text-slate-500">
-          Set up your classes and choose what each will learn. Your guides can then plan activities
+          Set up your classes and choose what each will learn. Your teachers can then plan activities
           and schedule sessions.
         </p>
       </header>
@@ -141,12 +141,12 @@ export default async function GettingStarted({
                 : 'Parents can have several children in one family. You can add or change children later.'}
             </p>
           )}
-          {step.id === 'guides' && (
+          {step.id === 'teachers' && (
             <p className="mt-4 text-sm text-slate-500">
-              {progress.waitingGuides
-                ? `${progress.waitingGuides} guide invitation(s) are awaiting acceptance. `
+              {progress.waitingTeachers
+                ? `${progress.waitingTeachers} teacher invitation(s) are awaiting acceptance. `
                 : ''}
-              Accept the invitation before adding the guide to a class.
+              Accept the invitation before adding the teacher to a class.
             </p>
           )}
           {step.missing.length ? (
@@ -168,7 +168,7 @@ export default async function GettingStarted({
                 <SetupSchool name={school?.name || String(user.user_metadata?.school_name || '')} />
               ) : step.id === 'families' ? (
                 <FamiliesPage compact />
-              ) : step.id === 'guides' ? (
+              ) : step.id === 'teachers' ? (
                 <StaffPage compact />
               ) : step.id === 'curriculum' ? (
                 <CurriculumContent compact />
@@ -194,7 +194,7 @@ export default async function GettingStarted({
         <section className="rounded-[13px] border border-emerald-200 bg-white p-6">
           <h2 className="text-xl font-semibold">Your school is ready</h2>
           <p className="mt-3 text-sm leading-6 text-slate-500">
-            Classes and curricula are configured. Your guides can now log in to plan activities,
+            Classes and curricula are configured. Your teachers can now log in to plan activities,
             schedule learning sessions, and record student progress.
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
@@ -213,7 +213,7 @@ export default async function GettingStarted({
           </div>
           <p className="mt-5 text-sm text-slate-500">
             Invite each parent from <Link className="underline" href="/families">People, Families</Link>{' '}
-            and each guide from <Link className="underline" href="/staff">People, Guides</Link>. They
+            and each teacher from <Link className="underline" href="/staff">People, Teachers</Link>. They
             join with the link you copy. Parents can then set up their children’s logins, or you can
             do it for them.
           </p>

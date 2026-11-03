@@ -52,24 +52,24 @@ export async function loadSchoolWeek(
     .order('starts_at')
   const rows = sessions.data ?? []
   const classIds = [...new Set(rows.map((s) => s.class_id as string))]
-  const guideIds = [...new Set(rows.flatMap((s) => (s.guide_ids ?? []) as string[]))]
-  const [classes, guides] = await Promise.all([
+  const teacherIds = [...new Set(rows.flatMap((s) => (s.guide_ids ?? []) as string[]))]
+  const [classes, teachers] = await Promise.all([
     classIds.length
       ? admin.from('school_classes').select('id,name').eq('school_id', schoolId).in('id', classIds)
       : { data: [], error: null },
-    guideIds.length
-      ? admin.from('staff_members').select('id,name,email').eq('school_id', schoolId).in('id', guideIds)
+    teacherIds.length
+      ? admin.from('staff_members').select('id,name,email').eq('school_id', schoolId).in('id', teacherIds)
       : { data: [], error: null },
   ])
   const className = new Map((classes.data ?? []).map((c) => [c.id as string, c.name as string]))
-  const guideName = new Map(
-    (guides.data ?? []).map((g) => [g.id as string, (g.name as string) || (g.email as string)]),
+  const teacherName = new Map(
+    (teachers.data ?? []).map((g) => [g.id as string, (g.name as string) || (g.email as string)]),
   )
   const calendarSessions: CalendarSession[] = rows.map((s) => ({
     id: s.id as string,
     className: className.get(s.class_id as string) ?? 'Class',
     title: (s.activity_snapshot?.title as string) || 'Session',
-    guides: ((s.guide_ids ?? []) as string[]).map((id) => guideName.get(id)).filter(Boolean) as string[],
+    teachers: ((s.guide_ids ?? []) as string[]).map((id) => teacherName.get(id)).filter(Boolean) as string[],
     startsAt: s.starts_at as string,
     endsAt: s.ends_at as string,
     status: s.status as 'planned' | 'completed',
@@ -78,6 +78,6 @@ export async function loadSchoolWeek(
     timeZone,
     today,
     week: buildWeek(weekStart, calendarSessions, timeZone),
-    failed: Boolean(sessions.error || classes.error || guides.error),
+    failed: Boolean(sessions.error || classes.error || teachers.error),
   }
 }

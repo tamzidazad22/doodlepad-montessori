@@ -21,7 +21,7 @@ export default async function SessionsPage({
   const role = getUserRole(user)
   if (!['operator', 'teacher_guide'].includes(role)) redirect(getRoleHomePath(role))
 
-  // The week view covers the whole school, so only operators get it. Guides keep their own list.
+  // The week view covers the whole school, so only operators get it. Teachers keep their own list.
   let calendar = null
   if (role === 'operator') {
     const { schoolId } = await getPrimarySchoolContextForUser(user, role)

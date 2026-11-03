@@ -135,7 +135,7 @@ export default function QuizzesClient({
     <div className="p-8">
       <div className="mb-8 flex items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[1.2px] text-[var(--role-guide)]">Assessment</p>
+          <p className="text-xs font-semibold uppercase tracking-[1.2px] text-[var(--role-teacher)]">Assessment</p>
           <h1 className="mt-2 text-3xl font-bold text-[var(--navy)]">Exams & Quizzes</h1>
           <p className="mt-2 max-w-2xl text-[var(--slate)]">Publish upcoming quizzes and exams so students and parents can see what is due.</p>
         </div>
@@ -149,7 +149,7 @@ export default function QuizzesClient({
           <CardContent className="p-5">
             <h2 className="font-bold text-[var(--navy)]">School not linked</h2>
             <p className="mt-1 text-sm leading-6 text-[var(--slate)]">
-              Open Guide Home and enter the school operator&apos;s email to connect this guide account to a school.
+              Open Teacher Home and enter the school operator&apos;s email to connect this teacher account to a school.
             </p>
           </CardContent>
         </Card>

@@ -9,7 +9,7 @@ const session = (id, startUtc, endUtc, extra = {}) => ({
   id,
   className: 'Explorers',
   title: 'Reading circle',
-  guides: [],
+  teachers: [],
   startsAt: startUtc,
   endsAt: endUtc,
   status: 'planned',

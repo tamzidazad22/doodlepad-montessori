@@ -99,7 +99,7 @@ export async function GET() {
       activityQuery = activityQuery.in('plan_id', planIds)
       studentQuery = studentQuery.in('id', studentIds)
     }
-    const [plans, activities, students, guides, lessons, courses, files, updates, history] =
+    const [plans, activities, students, teachers, lessons, courses, files, updates, history] =
       await Promise.all([
         planQuery,
         activityQuery,
@@ -136,7 +136,7 @@ export async function GET() {
       plans,
       activities,
       students,
-      guides,
+      teachers,
       lessons,
       courses,
       files,
@@ -151,7 +151,7 @@ export async function GET() {
       plans: plans.data || [],
       activities: activities.data || [],
       students: students.data || [],
-      guides: guides.data || [],
+      teachers: teachers.data || [],
       lessons: lessons.data || [],
       courses: courses.data || [],
       files: files.data || [],

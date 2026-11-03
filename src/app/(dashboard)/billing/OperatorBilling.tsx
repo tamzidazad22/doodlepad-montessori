@@ -97,6 +97,9 @@ export default function OperatorBilling({
   const [offlineInvoice, setOfflineInvoice] = useState<OperatorInvoice | null>(null)
   const [offline, setOffline] = useState(emptyOffline())
   const [offlineError, setOfflineError] = useState('')
+  const [editing, setEditing] = useState<OperatorInvoice | null>(null)
+  const [edit, setEdit] = useState({ title: '', description: '', amount: '', due_date: '' })
+  const [editError, setEditError] = useState('')
 
   const today = dayString()
   const counts = useMemo(() => countByFilter(invoices, today), [invoices, today])
@@ -130,6 +133,58 @@ export default function OperatorBilling({
       setNotice(status === 'sent' ? 'Invoice sent to the family.' : 'Invoice voided.')
     } catch {
       setError('That did not save. Check your connection and try again.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const saveEdit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!editing) return
+    setSaving(true)
+    setEditError('')
+    try {
+      const res = await fetch('/api/invoices', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: editing.id, edit }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.invoice) {
+        setEditError(data.error || 'Could not save the draft.')
+        return
+      }
+      replace(data.invoice)
+      setEditing(null)
+      setNotice('Draft updated.')
+    } catch {
+      setEditError('Could not save the draft. Check your connection and try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const sendAllDrafts = async () => {
+    setBusyId('all')
+    setError('')
+    setNotice('')
+    try {
+      const res = await fetch('/api/invoices', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ send_all_drafts: true }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !Array.isArray(data.invoices)) {
+        setError(data.error || 'The drafts could not be sent. Please try again.')
+        return
+      }
+      const sent = new Map((data.invoices as OperatorInvoice[]).map((i) => [i.id, i]))
+      setInvoices((current) => current.map((i) => sent.get(i.id) ?? i))
+      setNotice(`${sent.size} invoice${sent.size === 1 ? '' : 's'} sent to families.`)
+      setFilter('open')
+    } catch {
+      setError('The drafts could not be sent. Check your connection and try again.')
     } finally {
       setBusyId(null)
     }
@@ -191,7 +246,8 @@ export default function OperatorBilling({
   const emptyText: Record<BillingFilter, string> = {
     open: 'No open invoices. Create one when tuition or fees are due.',
     overdue: 'Nothing is overdue.',
-    draft: 'No drafts. Drafts are invoices you have saved but not sent yet.',
+    draft:
+      'No drafts. Once you set a monthly fee in Settings, tuition drafts appear here before the 1st for you to review.',
     paid: 'Paid invoices appear here.',
     void: 'Voided invoices appear here.',
   }
@@ -293,6 +349,18 @@ export default function OperatorBilling({
         </p>
       )}
 
+      {filter === 'draft' && counts.draft > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[var(--bg-soft)] px-4 py-3">
+          <p className="text-sm text-[var(--slate)]">
+            Review each draft, edit the amount or due date if needed, then send. Families see an
+            invoice only after you send it.
+          </p>
+          <Button size="sm" disabled={busyId === 'all'} onClick={sendAllDrafts}>
+            {busyId === 'all' ? 'Sending…' : `Send all ${counts.draft} drafts`}
+          </Button>
+        </div>
+      )}
+
       {shown.length === 0 ? (
         <div className="rounded-xl border border-dashed border-gray-200 bg-white py-14 text-center">
           <CreditCard className="mx-auto mb-3 h-10 w-10 text-gray-300" />
@@ -387,6 +455,25 @@ export default function OperatorBilling({
                           onClick={() => changeStatus(invoice, 'sent')}
                         >
                           Send to family
+                        </Button>
+                      )}
+                      {invoice.status === 'draft' && !checkoutStarted && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => {
+                            setEditError('')
+                            setEdit({
+                              title: invoice.title,
+                              description: invoice.description ?? '',
+                              amount: String(Number(invoice.amount)),
+                              due_date: invoice.due_date ?? '',
+                            })
+                            setEditing(invoice)
+                          }}
+                        >
+                          Edit
                         </Button>
                       )}
                       {invoice.status === 'sent' && (
@@ -551,6 +638,78 @@ export default function OperatorBilling({
               </Button>
               <Button type="submit" className="flex-1" disabled={saving}>
                 {saving ? 'Saving…' : form.status === 'draft' ? 'Save draft' : 'Send invoice'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(editing)}
+        onOpenChange={(open) => {
+          if (!open && !saving) setEditing(null)
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit draft</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={saveEdit} className="space-y-4">
+            <div>
+              <label className={labelClass}>Title *</label>
+              <Input
+                value={edit.title}
+                maxLength={200}
+                required
+                onChange={(e) => setEdit({ ...edit, title: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className={labelClass}>Amount ({editing?.currency || 'USD'}) *</label>
+                <Input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  required
+                  value={edit.amount}
+                  onChange={(e) => setEdit({ ...edit, amount: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Due date</label>
+                <Input
+                  type="date"
+                  value={edit.due_date}
+                  onChange={(e) => setEdit({ ...edit, due_date: e.target.value })}
+                />
+              </div>
+            </div>
+            <div>
+              <label className={labelClass}>Description</label>
+              <Textarea
+                className="h-28"
+                maxLength={2000}
+                value={edit.description}
+                onChange={(e) => setEdit({ ...edit, description: e.target.value })}
+              />
+            </div>
+            {editError && (
+              <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+                {editError}
+              </p>
+            )}
+            <div className="flex gap-3 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="flex-1"
+                onClick={() => setEditing(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" className="flex-1" disabled={saving}>
+                {saving ? 'Saving…' : 'Save draft'}
               </Button>
             </div>
           </form>

@@ -16,6 +16,7 @@ test('valid settings are trimmed and only known fields are kept', () => {
     time_zone: 'Asia/Dhaka',
     currency: 'GBP',
     payment_instructions: 'Bank transfer\nRef: family name',
+    monthly_fee: null,
     contact_email: null,
     phone: null,
     address: null,
@@ -99,4 +100,13 @@ test('emails show the school logo only when there is one', () => {
   assert.ok(withLogo.includes('<img src="https://cdn.test/a&quot;b.png"'))
   const invite = templates.invitationEmail({ schoolName: 'XYZ', role: 'parent', url: 'https://x.test', email: 'p@x.test', days: 14, logoUrl: 'https://cdn.test/l.png' })
   assert.ok(invite.html.includes('https://cdn.test/l.png'))
+})
+
+test('the monthly fee is optional and must be a positive amount with at most two decimals', () => {
+  const fee = (monthly_fee) => s.parseSchoolSettings({ ...good, monthly_fee })
+  assert.equal(fee(undefined).value.monthly_fee, null)
+  assert.equal(fee('').value.monthly_fee, null)
+  assert.equal(fee('450').value.monthly_fee, 450)
+  assert.equal(fee(450.5).value.monthly_fee, 450.5)
+  for (const bad of ['0', '-5', '12.345', 'abc', '1000000']) assert.equal(fee(bad).ok, false, bad)
 })

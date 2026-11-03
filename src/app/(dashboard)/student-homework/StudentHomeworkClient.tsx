@@ -73,7 +73,7 @@ export default function StudentHomeworkClient({
             <ClipboardList className="mx-auto h-10 w-10 text-[var(--slate-light)]" />
             <h2 className="mt-4 text-lg font-bold text-[var(--navy)]">{student ? 'No homework posted yet' : 'Student record not connected yet'}</h2>
             <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[var(--slate)]">
-              {student ? 'Homework will appear here when your guide adds assignments to lesson plans.' : 'Ask the school operator to connect this login to your student record.'}
+              {student ? 'Homework will appear here when your teacher adds assignments to lesson plans.' : 'Ask the school operator to connect this login to your student record.'}
             </p>
           </CardContent>
         </Card>
@@ -104,7 +104,7 @@ export default function StudentHomeworkClient({
                           <p className="mt-2 text-sm leading-6 text-[var(--slate)]">{submission.response}</p>
                           {submission.feedback && (
                             <div className="mt-4 rounded-[10px] bg-white p-3">
-                              <p className="text-xs font-semibold uppercase tracking-[1px] text-[var(--emerald-dark)]">Guide feedback</p>
+                              <p className="text-xs font-semibold uppercase tracking-[1px] text-[var(--emerald-dark)]">Teacher feedback</p>
                               <p className="mt-1 text-sm leading-6 text-[var(--slate)]">{submission.feedback}</p>
                             </div>
                           )}

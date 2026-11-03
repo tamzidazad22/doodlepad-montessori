@@ -13,9 +13,9 @@ const planA = '55555555-5555-4555-8555-555555555555',
   planB = '66666666-6666-4666-8666-666666666666'
 const studentA = '77777777-7777-4777-8777-777777777777',
   studentB = '88888888-8888-4888-8888-888888888888'
-const guideA = '99999999-9999-4999-8999-999999999999',
-  guideA2 = '99999999-9999-4999-8999-999999999998',
-  guideB = '99999999-9999-4999-8999-999999999997'
+const teacherA = '99999999-9999-4999-8999-999999999999',
+  teacherA2 = '99999999-9999-4999-8999-999999999998',
+  teacherB = '99999999-9999-4999-8999-999999999997'
 await db.exec(`CREATE ROLE authenticated; CREATE ROLE anon; CREATE SCHEMA auth;
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT nullif(current_setting('test.user_id',true),'')::uuid $$;
 CREATE TABLE schools(id uuid PRIMARY KEY,operator_id uuid);
@@ -25,7 +25,7 @@ GRANT USAGE ON SCHEMA auth TO authenticated,anon;
 GRANT SELECT ON schools,students,staff_members TO authenticated;
 INSERT INTO schools VALUES ('${schoolA}','${operatorA}'),('${schoolB}','${operatorB}');
 INSERT INTO students VALUES ('${studentA}','${schoolA}'),('${studentB}','${schoolB}');
-INSERT INTO staff_members VALUES ('${guideA}','${schoolA}','teacher_guide'),('${guideA2}','${schoolA}','teacher_guide'),('${guideB}','${schoolB}','teacher_guide');`)
+INSERT INTO staff_members VALUES ('${teacherA}','${schoolA}','teacher_guide'),('${teacherA2}','${schoolA}','teacher_guide'),('${teacherB}','${schoolB}','teacher_guide');`)
 for (const file of [
   '20261008_create_curriculum.sql',
   '20261008_create_classes.sql',
@@ -53,13 +53,13 @@ async function create({
   school = schoolA,
   name = 'Explorers',
   students = [studentA],
-  guides = [guideA, guideA2],
+  teachers = [teacherA, teacherA2],
   assignments = assignment(),
 } = {}) {
   return (
     await db.query(
       "INSERT INTO school_classes(school_id,name,grouping,student_ids,guide_ids,assignments) VALUES ($1,$2,'mixed_age',$3,$4,$5) RETURNING *",
-      [school, name, students, guides, JSON.stringify(assignments)],
+      [school, name, students, teachers, JSON.stringify(assignments)],
     )
   ).rows[0]
 }
@@ -75,7 +75,7 @@ await test('schools default to one class and reject class counts outside the sup
   )
   await db.exec(`SET ROLE authenticated; SET test.user_id='${operatorA}'`)
 })
-await test('create/reload mixed-age class, two guides, curriculum and override', async () => {
+await test('create/reload mixed-age class, two teachers, curriculum and override', async () => {
   c = await create()
   const loaded = (await db.query('SELECT * FROM school_classes WHERE id=$1', [c.id])).rows[0]
   assert.equal(loaded.name, 'Explorers')
@@ -95,19 +95,19 @@ await test('school isolation for reads and writes', async () => {
   await assert.rejects(create({ name: 'Intrusion', assignments: [] }), /row-level security/)
   await db.exec(`SET test.user_id='${operatorA}'`)
 })
-await test('reject cross-school student, guide and curriculum references', async () => {
+await test('reject cross-school student, teacher and curriculum references', async () => {
   await assert.rejects(
     create({ name: 'Bad students', students: [studentB], assignments: [] }),
     /People must belong/,
   )
-  await assert.rejects(create({ name: 'Bad guides', guides: [guideB] }), /People must belong/)
+  await assert.rejects(create({ name: 'Bad teachers', teachers: [teacherB] }), /People must belong/)
   await assert.rejects(
     create({ name: 'Bad plan', assignments: assignment(planB) }),
     /Invalid curriculum/,
   )
 })
-await test('require guides and unique roster members', async () => {
-  await assert.rejects(create({ name: 'No guide', guides: [] }), /Invalid class roster/)
+await test('require teachers and unique roster members', async () => {
+  await assert.rejects(create({ name: 'No teacher', teachers: [] }), /Invalid class roster/)
   await assert.rejects(
     create({ name: 'Duplicate student', students: [studentA, studentA] }),
     /Invalid class roster/,

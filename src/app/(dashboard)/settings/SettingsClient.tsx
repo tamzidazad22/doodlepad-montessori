@@ -26,6 +26,7 @@ type School = {
   name: string
   time_zone?: string | null
   currency?: string | null
+  monthly_fee?: number | string | null
   payment_instructions?: string | null
   contact_email?: string | null
   phone?: string | null
@@ -78,6 +79,9 @@ export default function SettingsClient({
   const [name, setName] = useState(initialSchool?.name || '')
   const [timeZone, setTimeZone] = useState(initialSchool?.time_zone || DEFAULT_TIME_ZONE)
   const [currency, setCurrency] = useState(initialSchool?.currency || DEFAULT_CURRENCY)
+  const [monthlyFee, setMonthlyFee] = useState(
+    initialSchool?.monthly_fee ? String(Number(initialSchool.monthly_fee)) : '',
+  )
   const [instructions, setInstructions] = useState(initialSchool?.payment_instructions || '')
   const [contactEmail, setContactEmail] = useState(initialSchool?.contact_email || '')
   const [phone, setPhone] = useState(initialSchool?.phone || '')
@@ -121,6 +125,7 @@ export default function SettingsClient({
           name,
           time_zone: timeZone,
           currency,
+          monthly_fee: monthlyFee,
           payment_instructions: instructions,
           contact_email: contactEmail,
           phone,
@@ -274,7 +279,7 @@ export default function SettingsClient({
                   ))}
                 </select>
                 <p className={hintClass}>
-                  Sessions, attendance and “today” follow this time zone, for guides, students and
+                  Sessions, attendance and “today” follow this time zone, for teachers, students and
                   families. Sessions already scheduled keep the time zone they were created in.
                 </p>
                 {browserZone && browserZone !== timeZone && (
@@ -375,6 +380,26 @@ export default function SettingsClient({
                   </p>
                 </div>
                 <div>
+                  <label htmlFor="school-monthly-fee" className={labelClass}>
+                    Monthly fee per child
+                  </label>
+                  <Input
+                    id="school-monthly-fee"
+                    className="max-w-[200px]"
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step="0.01"
+                    placeholder="450.00"
+                    value={monthlyFee}
+                    onChange={(e) => edit(setMonthlyFee)(e.target.value)}
+                  />
+                  <p className={hintClass}>
+                    Doodlepad drafts a tuition invoice for every family before the 1st of each month,
+                    due on the 1st. You review and send each one from Billing. Leave empty to turn this off.
+                  </p>
+                </div>
+                <div>
                   <label htmlFor="school-instructions" className={labelClass}>
                     How families can pay
                   </label>
@@ -401,7 +426,7 @@ export default function SettingsClient({
 
         <Section
           title="Features"
-          description="Hide features your school does not use. They disappear from menus for you, guides, students and families."
+          description="Hide features your school does not use. They disappear from menus for you, teachers, students and families."
         >
           <div className="grid gap-3 md:grid-cols-2">
             {MODULE_SETTINGS.map((item) => {

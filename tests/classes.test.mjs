@@ -24,7 +24,7 @@ const { cleanClassRoster, currentPersonIds, validateClass } = await import(
   )
 )
 const student = '77777777-7777-4777-8777-777777777777',
-  guide = '99999999-9999-4999-8999-999999999999',
+  teacher = '99999999-9999-4999-8999-999999999999',
   plan = '55555555-5555-4555-8555-555555555555'
 const draft = () => ({
   name: ' Explorers ',
@@ -32,7 +32,7 @@ const draft = () => ({
   grade_notes: '',
   archived: false,
   student_ids: [student],
-  guide_ids: [guide],
+  guide_ids: [teacher],
   assignments: [
     {
       plan_id: plan,
@@ -74,7 +74,7 @@ test('all learning approaches supported', () => {
       approach,
     )
 })
-test('active classes require guides; archive may preserve empty group', () => {
+test('active classes require teachers; archive may preserve empty group', () => {
   assert.throws(() => validateClass({ ...draft(), guide_ids: [] }))
   assert.deepEqual(validateClass({ ...draft(), archived: true, guide_ids: [] }).guide_ids, [])
 })
@@ -152,9 +152,9 @@ test('removed people do not count as a ready class and are cleaned from its draf
     ],
   }
   const students = [{ id: student, name: 'Current learner', status: 'active' }]
-  const guides = [{ id: guide, name: 'Current guide', status: 'active' }]
+  const teachers = [{ id: teacher, name: 'Current teacher', status: 'active' }]
   assert.deepEqual(currentPersonIds(schoolClass.student_ids, students, true), [student])
-  const cleaned = cleanClassRoster(schoolClass, students, guides)
+  const cleaned = cleanClassRoster(schoolClass, students, teachers)
   assert.deepEqual(cleaned.student_ids, [student])
   assert.deepEqual(cleaned.assignments[0].overrides.map((item) => item.student_id), [student])
 })

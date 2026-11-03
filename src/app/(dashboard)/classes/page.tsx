@@ -14,7 +14,7 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
         targetCount={1}
         initialClasses={[]}
         students={[]}
-        guides={[]}
+        teachers={[]}
         plans={[]}
         subjects={[]}
         loadError={context.error}
@@ -22,7 +22,7 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
     )
   }
   const { db, schoolId, setupClassCount } = context
-  const [classes, students, guides, plans, subjects, upcoming] = await Promise.all([
+  const [classes, students, teachers, plans, subjects, upcoming] = await Promise.all([
     db
       .from('school_classes')
       .select(
@@ -58,7 +58,7 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
       .order('starts_at')
       .limit(200),
   ])
-  const failed = [classes, students, guides, plans, subjects].some((r) => r.error)
+  const failed = [classes, students, teachers, plans, subjects].some((r) => r.error)
   // The earliest upcoming planned session for each class. This is a convenience, so a failed
   // lookup just leaves the line out.
   const nextSessions: Record<string, { startsAt: string; timezone: string; title: string }> = {}
@@ -81,7 +81,7 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
         name: `${s.first_name} ${s.last_name}`,
         status: s.status,
       }))}
-      guides={(guides.data || []).map((g) => ({
+      teachers={(teachers.data || []).map((g) => ({
         id: g.id,
         name: g.name || g.email,
         status: g.status,

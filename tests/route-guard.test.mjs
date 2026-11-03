@@ -26,7 +26,7 @@ test('public pages need no session, even for signed-in users', () => {
 })
 
 test('anonymous visitors are sent to login for every other page', () => {
-  for (const p of ['/dashboard', '/students', '/guide-home', '/student-home', '/parents', '/admin', '/getting-started', '/settings'])
+  for (const p of ['/dashboard', '/students', '/teacher-home', '/student-home', '/parents', '/admin', '/getting-started', '/settings'])
     assert.equal(guard.routeDecision(p, null), '/login', p)
 })
 
@@ -37,9 +37,9 @@ test('public prefixes do not leak onto look-alike paths', () => {
 
 test('wrong-role visitors are sent to their own home', () => {
   assert.equal(guard.routeDecision('/dashboard', 'parent'), '/parents')
-  assert.equal(guard.routeDecision('/students', 'teacher_guide'), '/guide-home')
+  assert.equal(guard.routeDecision('/students', 'teacher_guide'), '/teacher-home')
   assert.equal(guard.routeDecision('/settings', 'student'), '/student-home')
-  assert.equal(guard.routeDecision('/admin', 'teacher_guide'), '/guide-home')
+  assert.equal(guard.routeDecision('/admin', 'teacher_guide'), '/teacher-home')
   assert.equal(guard.routeDecision('/parents', 'student'), '/student-home')
 })
 
@@ -50,7 +50,7 @@ test('operators can open every page', () => {
 
 test('every navigation link a role sees is reachable by that role', () => {
   const samples = {
-    teacher_guide: ['/guide-home', '/teaching', '/activities', '/sessions', '/guide-classes', '/guide-progress'],
+    teacher_guide: ['/teacher-home', '/teaching', '/activities', '/sessions', '/teacher-classes', '/teacher-progress'],
     student: ['/student-home', '/student-learning', '/student-work'],
     parent: ['/parents', '/forms'],
   }

@@ -13,7 +13,7 @@ export async function loadSetup(operatorId: string) {
     school: null,
     families: [],
     students: [],
-    guides: [],
+    teachers: [],
     plans: [],
     classes: [],
     activities: [],
@@ -33,7 +33,7 @@ export async function loadSetup(operatorId: string) {
     specs.map(([table, fields]) => db.from(table).select(fields).eq('school_id', school.id)),
   )
   if (results.some((r) => r.error)) throw new Error('Setup progress could not be loaded.')
-  const [families, students, guides, plans, classes, activities, sessions] = results.map(
+  const [families, students, teachers, plans, classes, activities, sessions] = results.map(
     (r) => r.data || [],
   )
   return {
@@ -42,7 +42,7 @@ export async function loadSetup(operatorId: string) {
       school,
       families,
       students,
-      guides,
+      teachers,
       plans,
       classes,
       activities,

@@ -75,7 +75,7 @@ export default async function DashboardPage({
         .in('session_id', todaysSessionIds)
     : { data: [], error: null }
 
-  // Attendance can be taken from the Students page or per session by a guide; count both.
+  // Attendance can be taken from the Students page or per session by a teacher; count both.
   const todaysRecords = (records.data ?? []).filter((r) => r.attendance !== 'unknown')
   const attendanceTaken = (legacyAttendance.data?.length ?? 0) > 0 || todaysRecords.length > 0
   const present = new Set(

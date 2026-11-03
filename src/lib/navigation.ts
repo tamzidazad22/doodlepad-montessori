@@ -34,8 +34,8 @@ export function navigationSection(role: UserRole, path: string, tab = '') {
     return path === '/settings' ? 'settings' : 'home'
   }
   if (role === 'teacher_guide') {
-    if (path === '/guide-classes') return 'classes'
-    if (path === '/guide-progress') return 'progress'
+    if (path === '/teacher-classes') return 'classes'
+    if (path === '/teacher-progress') return 'progress'
     return planningPaths.some((p) => matchesPath(path, p)) ? 'planning' : 'today'
   }
   if (role === 'student') {
@@ -65,10 +65,10 @@ export function primaryNavigation(role: UserRole): NavLink[] {
     ]
   if (role === 'teacher_guide')
     return [
-      { href: '/guide-home', label: 'Today', section: 'today' },
-      { href: '/guide-classes', label: 'My classes', section: 'classes' },
+      { href: '/teacher-home', label: 'Today', section: 'today' },
+      { href: '/teacher-classes', label: 'My classes', section: 'classes' },
       { href: '/activities', label: 'Activities', section: 'planning' },
-      { href: '/guide-progress', label: 'Progress', section: 'progress' },
+      { href: '/teacher-progress', label: 'Progress', section: 'progress' },
     ]
   if (role === 'student')
     return [
@@ -108,7 +108,7 @@ export function workspaceNavigation(
       links = [
         { href: '/families', label: 'Families', section },
         { href: '/students', label: 'Students', section },
-        { href: '/staff', label: 'Guides', section },
+        { href: '/staff', label: 'Teachers', section },
       ]
     if (section === 'families')
       links = [
@@ -117,7 +117,7 @@ export function workspaceNavigation(
       ]
   } else if (role === 'teacher_guide' && section === 'today')
     links = [
-      { href: '/guide-home', label: 'Today', section },
+      { href: '/teacher-home', label: 'Today', section },
       { href: '/sessions', label: 'Sessions', section },
     ]
   else if (role === 'student') {
