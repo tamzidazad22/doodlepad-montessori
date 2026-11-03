@@ -97,25 +97,17 @@ test('an unspecified age grouping does not complete class composition', () => {
   assert.equal(p.steps.find((s) => s.id === 'class').done, false)
   assert.equal(p.steps.find((s) => s.id === 'curriculum').done, false)
 })
-test('student and parent email linkage is required, inactive people do not satisfy setup', () => {
+test('a parent email is required, inactive people do not satisfy setup', () => {
   const f = fixture()
   f.students[0].parent_email = ''
-  let progress = setupProgress(f)
+  const progress = setupProgress(f)
   assert.equal(progress.activeStudents, 1)
-  assert.equal(progress.missingEmails, 1)
-  assert.equal(progress.missingStudentEmails, 0)
   assert.equal(progress.missingParentEmails, 1)
   assert.equal(progress.steps.find((s) => s.id === 'students').done, false)
-  assert.equal(
-    progress.steps.find((s) => s.id === 'students').title,
-    'Connect student and family emails',
-  )
+  assert.equal(progress.steps.find((s) => s.id === 'students').title, 'Connect the family portal')
   f.students[0].student_email = ''
-  progress = setupProgress(f)
-  assert.equal(progress.missingStudentEmails, 1)
-  assert.equal(progress.missingParentEmails, 1)
   f.students[0].parent_email = 'family@example.test'
-  f.students[0].student_email = 'learner@example.test'
+  assert.equal(setupProgress(f).steps.find((s) => s.id === 'students').done, true)
   f.students[0].status = 'inactive'
   assert.equal(setupProgress(f).ready, false)
 })
@@ -313,7 +305,6 @@ test('confirmation callback exchanges the code and routes operators into setup, 
     const route = load('src/app/auth/callback/route.ts', {
       'next/server': { NextResponse: { redirect: (url) => String(url) } },
       '@/lib/auth/roles': roles,
-      '@/lib/guide-invite': { linkGuideToInvite: async () => ({ ok: true }) },
       '@/lib/supabase/server': {
         createClient: async () => ({
           auth: {
@@ -334,38 +325,6 @@ test('confirmation callback exchanges the code and routes operators into setup, 
     })
     assert.equal(result, 'https://school.example.test' + expected)
   }
-})
-test('confirmation callback connects an invited guide to their school before opening the guide home', async () => {
-  const linked = []
-  const route = load('src/app/auth/callback/route.ts', {
-    'next/server': { NextResponse: { redirect: (url) => String(url) } },
-    '@/lib/auth/roles': roles,
-    '@/lib/guide-invite': {
-      linkGuideToInvite: async (user, inviteId) => {
-        linked.push([user.id, inviteId])
-        throw new Error('link failed')
-      },
-    },
-    '@/lib/supabase/server': {
-      createClient: async () => ({
-        auth: {
-          exchangeCodeForSession: async () => ({
-            data: {
-              user: { id: 'guide-1', user_metadata: { role: 'teacher_guide', staff_invite_id: 'invite-1' } },
-            },
-            error: null,
-          }),
-        },
-      }),
-    },
-  })
-  const result = await route.GET({
-    url: 'https://school.example.test/auth/callback?code=c',
-    nextUrl: new URL('https://school.example.test/auth/callback?code=c'),
-  })
-  assert.deepEqual(linked, [['guide-1', 'invite-1']])
-  // A failed link never blocks sign-in; the guide home offers the manual connection form.
-  assert.equal(result, 'https://school.example.test/guide-home')
 })
 test('first school creation derives its owner from the session, never the submitted body', async () => {
   let inserted
@@ -449,6 +408,11 @@ test('first student save normalizes optional blank dates rather than failing Pos
       },
     },
     '@/lib/supabase/server': { createClient: async () => db },
+    '@/lib/supabase/admin': { createAdminClient: () => ({}) },
+    '@/lib/invitations': {
+      cleanEmail: (v) => String(v ?? '').trim().toLowerCase(),
+      linkExistingGuardiansToStudent: async () => {},
+    },
   })
   const result = await route.POST({
     json: async () => ({

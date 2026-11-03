@@ -37,7 +37,7 @@ export default async function StudentLearningPage() {
       </header>
       {!w.student ? (
         <p className="text-sm text-slate-500">
-          Ask your school to connect this login email to your student record.
+          Ask your school to connect this login to your student record.
         </p>
       ) : !w.classes.length ? (
         <p className="text-sm text-slate-500">

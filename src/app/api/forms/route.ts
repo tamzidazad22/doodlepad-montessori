@@ -118,14 +118,21 @@ export async function POST(req: NextRequest) {
     if (!form) return NextResponse.json({ error: 'Form not found.' }, { status: 404 })
 
     if (body.studentId) {
-      const { data: child } = await admin
-        .from('students')
-        .select('id')
-        .eq('id', body.studentId)
+      const { data: link } = await admin
+        .from('student_guardians')
+        .select('student_id')
+        .eq('student_id', body.studentId)
+        .eq('user_id', user.id)
         .eq('school_id', form.school_id)
-        .ilike('parent_email', user.email.replace(/[\\%_]/g, '\\$&'))
-        .eq('status', 'active')
         .maybeSingle()
+      const { data: child } = link
+        ? await admin
+            .from('students')
+            .select('id')
+            .eq('id', body.studentId)
+            .eq('status', 'active')
+            .maybeSingle()
+        : { data: null }
       if (!child)
         return NextResponse.json(
           { error: 'Choose one of your learners in this school.' },

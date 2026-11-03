@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Mail, Phone, Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
+import ParentInviteButton from '@/components/ParentInviteButton'
 import { groupFamilies, searchFamilies, type DirectoryStudent } from '@/lib/families'
 
 const initials = (name: string) =>
@@ -102,6 +103,7 @@ export default function FamilyDirectory({ students }: { students: DirectoryStude
                   <span className="text-xs text-[var(--slate-light)]">No phone number</span>
                 )}
               </div>
+              <ParentInviteButton email={family.email} />
             </li>
           ))}
         </ul>
@@ -111,7 +113,7 @@ export default function FamilyDirectory({ students }: { students: DirectoryStude
         <section aria-label="Students without a parent email">
           <h2 className="text-sm font-semibold text-[var(--navy)]">Missing a parent email</h2>
           <p className="mt-0.5 text-sm text-[var(--slate)]">
-            These students can’t be reached or see their family portal until you add one.
+            Their parents can’t be invited to the family portal until you add one.
           </p>
           <ul className="mt-2 divide-y divide-[var(--line)] rounded-[13px] border border-[var(--line)] bg-white">
             {withoutEmail.map((s) => (

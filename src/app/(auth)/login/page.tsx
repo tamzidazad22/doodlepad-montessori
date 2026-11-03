@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import Image from 'next/image'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { loginIdentifierToEmail } from '@/lib/auth/student-login'
 
 // One-click demo sign-in is opt-in per deployment: set NEXT_PUBLIC_DEMO_LOGIN=true and
 // NEXT_PUBLIC_DEMO_PASSWORD. Both are inlined at build time, so redeploy after changing them.
@@ -30,6 +31,9 @@ function LoginContent() {
   const params = useSearchParams()
   const showDemo = process.env.NEXT_PUBLIC_DEMO_LOGIN === 'true' && Boolean(DEMO_PASSWORD)
   const confirmationFailed = params.get('confirmation') === 'failed'
+  // Only follow same-site paths, so a crafted link cannot send people elsewhere after sign-in.
+  const nextParam = params.get('next')
+  const next = nextParam && /^\/(?![/\\])/.test(nextParam) ? nextParam : null
 
   const signInAs = async (demoEmail: string) => {
     if (!DEMO_PASSWORD) return
@@ -58,13 +62,16 @@ function LoginContent() {
     setError('')
 
     const supabase = createClient()
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: loginIdentifierToEmail(email),
+      password,
+    })
 
     if (error) {
       setError(error.message)
       setLoading(false)
     } else {
-      router.push(getRoleHomePath(getUserRole(data.user)))
+      router.push(next ?? getRoleHomePath(getUserRole(data.user)))
       router.refresh()
     }
   }
@@ -93,9 +100,13 @@ function LoginContent() {
           )}
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Email or username
+              </label>
               <Input
-                type="email"
+                type="text"
+                autoComplete="username"
+                autoCapitalize="none"
                 placeholder="you@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}

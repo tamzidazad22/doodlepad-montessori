@@ -1,131 +1,82 @@
-'use client'
-import { useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-export default function JoinPage() {
-  const [role, setRole] = useState<'parent' | 'student'>('parent'),
-    [email, setEmail] = useState(''),
-    [password, setPassword] = useState(''),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
-    [sent, setSent] = useState(false)
-  const router = useRouter()
+import Image from 'next/image'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { createClient } from '@/lib/supabase/server'
+import { findInviteByToken, inviteState } from '@/lib/invitations'
+import JoinForm from './JoinForm'
+
+export const metadata = { title: 'Join your school · Doodlepad' }
+
+const PROBLEMS = {
+  missing: 'This invitation link is not valid.',
+  used: 'This invitation has already been used.',
+  revoked: 'This invitation was replaced by a newer one.',
+  expired: 'This invitation has expired.',
+} as const
+
+function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[var(--bg)] p-5">
-      <section className="w-full max-w-md rounded-[13px] border border-[var(--line)] bg-white p-7">
-        <Link className="text-lg font-semibold text-[var(--navy)]" href="/">
-          Doodlepad
-        </Link>
-        <h1 className="mt-6 text-2xl font-semibold">Join your school</h1>
-        <p className="mt-3 text-sm leading-6 text-slate-500">
-          Use the email your school has recorded for you. Your school controls which student records
-          and learning updates you can see.
+    <main className="flex min-h-screen items-center justify-center bg-[#fbfaf7] p-4">
+      <div className="w-full max-w-md">
+        <div className="mb-8 text-center">
+          <Image src="/logo.png" alt="Doodlepad" width={180} height={52} className="mx-auto" />
+        </div>
+        <section className="rounded-2xl border border-[var(--line)] bg-white p-8 shadow-sm">
+          {children}
+        </section>
+      </div>
+    </main>
+  )
+}
+
+export default async function JoinPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ token?: string }>
+}) {
+  const { token } = await searchParams
+  const admin = createAdminClient()
+  const invite = token ? await findInviteByToken(admin, token) : null
+  const state = token ? inviteState(invite) : 'none'
+
+  if (state !== 'ok' || !invite || !token) {
+    return (
+      <Shell>
+        <h1 className="text-xl font-bold text-[var(--navy)]">
+          {state === 'none' ? 'You need an invitation' : 'This link cannot be used'}
+        </h1>
+        <p className="mt-2 text-sm leading-6 text-[var(--slate)]">
+          {state === 'none'
+            ? 'Guides and parents join through a link their school sends them. Ask your school for yours.'
+            : `${PROBLEMS[state as keyof typeof PROBLEMS]} Ask your school for a new link.`}
         </p>
-        {sent ? (
-          <div role="status" className="mt-6 space-y-4">
-            <p className="text-sm leading-6">
-              Check your email to confirm your account, then sign in. If you already have an
-              account, sign in or reset your password.
-            </p>
-            <Link className="underline" href="/login">
-              Go to sign in →
-            </Link>
-          </div>
-        ) : (
-          <form
-            className="mt-6 space-y-4"
-            onSubmit={async (e) => {
-              e.preventDefault()
-              setBusy(true)
-              setError('')
-              try {
-                const db = createClient()
-                const { data, error } = await db.auth.signUp({
-                  email: email.trim().toLowerCase(),
-                  password,
-                  options: {
-                    data: { role },
-                    emailRedirectTo: window.location.origin + '/auth/callback',
-                  },
-                })
-                if (error) throw error
-                if (data.session) {
-                  router.push(role === 'parent' ? '/parents' : '/student-home')
-                  router.refresh()
-                } else setSent(true)
-              } catch (e) {
-                setError(
-                  e instanceof Error
-                    ? e.message
-                    : 'Your account could not be created. Please try again.',
-                )
-              } finally {
-                setBusy(false)
-              }
-            }}
-          >
-            <label className="block text-sm font-medium" htmlFor="join-role">
-              I am a
-            </label>
-            <select
-              id="join-role"
-              className="w-full rounded-lg border border-[var(--line)] p-2.5 text-sm"
-              value={role}
-              onChange={(e) => setRole(e.target.value as 'parent' | 'student')}
-            >
-              <option value="parent">Parent or guardian</option>
-              <option value="student">Student</option>
-            </select>
-            <label className="block text-sm font-medium" htmlFor="join-email">
-              Email
-            </label>
-            <Input
-              id="join-email"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            <label className="block text-sm font-medium" htmlFor="join-password">
-              Password
-            </label>
-            <Input
-              id="join-password"
-              type="password"
-              minLength={8}
-              autoComplete="new-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            {error && (
-              <p role="alert" className="text-sm text-red-700">
-                {error}
-              </p>
-            )}
-            <Button className="w-full" type="submit" disabled={busy}>
-              {busy ? 'Creating account…' : 'Create account'}
-            </Button>
-          </form>
-        )}
-        <p className="mt-6 text-sm text-slate-500">
-          Already registered?{' '}
-          <Link className="underline" href="/login">
+        <div className="mt-6 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+          <Link className="font-medium text-[var(--navy)] underline" href="/login">
             Sign in
           </Link>
-        </p>
-        <p className="mt-3 text-sm text-slate-500">
-          Guides use their school invitation.{' '}
-          <Link className="underline" href="/signup">
-            School operators start here
+          <Link className="text-[var(--slate)] underline" href="/signup">
+            Start a school
           </Link>
-          .
-        </p>
-      </section>
-    </main>
+        </div>
+      </Shell>
+    )
+  }
+
+  const [{ data: school }, auth] = await Promise.all([
+    admin.from('schools').select('name').eq('id', invite.school_id).maybeSingle(),
+    createClient().then((db) => db.auth.getUser()),
+  ])
+  const signedInEmail = auth.data.user?.email ?? null
+
+  return (
+    <Shell>
+      <JoinForm
+        token={token}
+        email={invite.email}
+        role={invite.role}
+        schoolName={school?.name || 'your school'}
+        signedInEmail={signedInEmail}
+      />
+    </Shell>
   )
 }

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { cleanEmail, linkExistingGuardiansToStudent } from '@/lib/invitations'
 
 function cleanStudentPayload(body: Record<string, unknown>) {
   return {
@@ -103,6 +105,8 @@ export async function POST(req: NextRequest) {
   }
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  // A parent who already joined with this email sees the new child straight away.
+  if (data) await linkExistingGuardiansToStudent(createAdminClient(), data)
   return NextResponse.json({ student: data })
 }
 
@@ -122,6 +126,14 @@ export async function PUT(req: NextRequest) {
   const body = await req.json()
   const { id, ...updates } = body
   const payload = cleanStudentPayload(updates)
+  const { data: before } = 'parent_email' in payload
+    ? await supabase
+        .from('students')
+        .select('parent_email')
+        .eq('id', id)
+        .eq('school_id', school.id)
+        .maybeSingle()
+    : { data: null }
 
   let { data, error } = await supabase
     .from('students')
@@ -144,6 +156,13 @@ export async function PUT(req: NextRequest) {
   }
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  // A different parent email means a different person: drop the old parent's access to this
+  // child, then connect any parent who has already joined with the new address.
+  if (data && before && cleanEmail(before.parent_email) !== cleanEmail(data.parent_email)) {
+    const admin = createAdminClient()
+    await admin.from('student_guardians').delete().eq('student_id', data.id)
+    await linkExistingGuardiansToStudent(admin, data)
+  }
   return NextResponse.json({ student: data })
 }
 
@@ -195,7 +214,15 @@ export async function DELETE(req: NextRequest) {
         { status: 409 },
       )
   }
+  const { data: account } = await createAdminClient()
+    .from('student_accounts')
+    .select('user_id,username')
+    .eq('student_id', id)
+    .eq('school_id', school.id)
+    .maybeSingle()
   const { error } = await supabase.from('students').delete().eq('id', id).eq('school_id', school.id)
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  // A username login exists only for this child, so it goes with the record.
+  if (account?.username) await createAdminClient().auth.admin.deleteUser(account.user_id)
   return NextResponse.json({ success: true })
 }

@@ -6,7 +6,6 @@ const PUBLIC_PATHS = [
   '/login',
   '/signup',
   '/join',
-  '/guide-signup',
   '/forgot-password',
   '/reset-password',
   '/auth/callback',

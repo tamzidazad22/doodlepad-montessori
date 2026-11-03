@@ -88,23 +88,29 @@ function gradeMatchesStudent(lesson: StudentLesson, student: StudentProfile) {
   return lesson.grade_levels.includes(student.grade_level)
 }
 
-export async function getStudentProfile(email?: string | null) {
-  if (!email) return null
+/** The learner record for a signed-in student account, found through the school's link. */
+export async function getStudentProfile(userId?: string | null) {
+  if (!userId) return null
   const admin = createAdminClient()
-  const normalizedEmail = email.trim().toLowerCase()
+  const { data: account, error: accountError } = await admin
+    .from('student_accounts')
+    .select('student_id')
+    .eq('user_id', userId)
+    .maybeSingle()
+  if (accountError || !account) return null
 
   const { data, error } = await admin
     .from('students')
     .select('id, school_id, first_name, last_name, grade_level, student_email, parent_email')
-    .ilike('student_email', normalizedEmail.replace(/[\\%_]/g, '\\$&'))
+    .eq('id', account.student_id)
     .eq('status', 'active')
     .maybeSingle()
   if (error || !data?.school_id) return null
   return data as StudentProfile
 }
 
-export async function getStudentPortalData(email?: string | null): Promise<StudentPortalData> {
-  const student = await getStudentProfile(email)
+export async function getStudentPortalData(userId?: string | null): Promise<StudentPortalData> {
+  const student = await getStudentProfile(userId)
   if (!student) return EMPTY_STUDENT_PORTAL_DATA
 
   const admin = createAdminClient()
@@ -182,8 +188,8 @@ export async function getStudentPortalData(email?: string | null): Promise<Stude
   }
 }
 
-export async function getStudentRoutineData(email?: string | null) {
-  const student = await getStudentProfile(email)
+export async function getStudentRoutineData(userId?: string | null) {
+  const student = await getStudentProfile(userId)
   if (!student) return { student: null, schedules: [] as StudentSchedule[] }
 
   const { data } = await createAdminClient()
@@ -196,8 +202,8 @@ export async function getStudentRoutineData(email?: string | null) {
   return { student, schedules: (data || []) as StudentSchedule[] }
 }
 
-export async function getStudentHomeData(email?: string | null) {
-  const student = await getStudentProfile(email)
+export async function getStudentHomeData(userId?: string | null) {
+  const student = await getStudentProfile(userId)
   if (!student) {
     return {
       student: null,
@@ -274,8 +280,8 @@ export async function getStudentHomeData(email?: string | null) {
   }
 }
 
-export async function getStudentStudyData(email?: string | null) {
-  const student = await getStudentProfile(email)
+export async function getStudentStudyData(userId?: string | null) {
+  const student = await getStudentProfile(userId)
   if (!student) return { student: null, lessons: [] as StudentLesson[] }
 
   const { data } = await createAdminClient()
@@ -288,8 +294,8 @@ export async function getStudentStudyData(email?: string | null) {
   return { student, lessons }
 }
 
-export async function getStudentHomeworkData(email?: string | null) {
-  const student = await getStudentProfile(email)
+export async function getStudentHomeworkData(userId?: string | null) {
+  const student = await getStudentProfile(userId)
   if (!student) return { student: null, lessons: [] as StudentLesson[], assignments: [] as Assignment[], submissions: [] as AssignmentSubmission[] }
 
   const admin = createAdminClient()
@@ -324,8 +330,8 @@ export async function getStudentHomeworkData(email?: string | null) {
   }
 }
 
-export async function getStudentExamData(email?: string | null) {
-  const student = await getStudentProfile(email)
+export async function getStudentExamData(userId?: string | null) {
+  const student = await getStudentProfile(userId)
   if (!student) return { student: null, lessons: [] as StudentLesson[], grades: [] as StudentGrade[], quizzes: [] as Quiz[], quizAttempts: [] as QuizAttempt[] }
 
   const admin = createAdminClient()
@@ -364,8 +370,8 @@ export async function getStudentExamData(email?: string | null) {
   }
 }
 
-export async function getStudentCoursesData(email?: string | null) {
-  const student = await getStudentProfile(email)
+export async function getStudentCoursesData(userId?: string | null) {
+  const student = await getStudentProfile(userId)
   if (!student) return { student: null, lessons: [] as StudentLesson[], courses: [] as Course[] }
 
   const admin = createAdminClient()

@@ -91,9 +91,20 @@ export default function StaffClient({
     setStaff((current) => current.filter((member) => member.id !== id))
   }
 
+  // Each click makes a fresh link and cancels the previous one, so a lost link can be replaced.
   const copyInviteLink = async (member: StaffMember) => {
-    const link = `${window.location.origin}/guide-signup?invite=${member.id}`
-    await navigator.clipboard.writeText(link)
+    setActionError('')
+    const res = await fetch('/api/invitations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'guide', staffId: member.id }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok || !data.path) {
+      setActionError(data.error || 'Could not create an invite link. Please try again.')
+      return
+    }
+    await navigator.clipboard.writeText(`${window.location.origin}${data.path}`)
     setCopiedId(member.id)
     setTimeout(() => setCopiedId(null), 2500)
   }
@@ -232,7 +243,7 @@ export default function StaffClient({
             </div>
             {error && <div className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">{error}</div>}
             <div className="rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-4 text-sm leading-6 text-[var(--slate)]">
-              After adding the guide, copy their invite link from the staff list and send it to them. If this email already has an account, it will be linked as an active guide.
+              After adding the guide, copy their invite link from the list and send it to them. The link works for 14 days, and copying a new one replaces the old one.
             </div>
             <div className="flex gap-3 pt-2">
               <Button type="button" variant="outline" className="flex-1" onClick={() => setShowModal(false)}>Cancel</Button>

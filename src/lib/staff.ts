@@ -34,35 +34,6 @@ export async function getSchoolIdForTeachingUser(user: User | null, role: UserRo
       .maybeSingle()
 
     if (staffByUser?.school_id) return staffByUser.school_id
-
-    if (user.email && user.email_confirmed_at) {
-      const { data: staffByEmail } = await admin
-        .from('staff_members')
-        .select('id, school_id, status, user_id')
-        .eq('email', user.email.trim().toLowerCase())
-        .in('status', ['active', 'invited'])
-        .eq('role', 'teacher_guide')
-        .maybeSingle()
-
-      if (staffByEmail?.school_id && (!staffByEmail.user_id || staffByEmail.user_id === user.id)) {
-        if (staffByEmail.status === 'invited' || !staffByEmail.user_id) {
-          await admin
-            .from('staff_members')
-            .update({ user_id: user.id, status: 'active', updated_at: new Date().toISOString() })
-            .eq('id', staffByEmail.id)
-
-          await admin.auth.admin.updateUserById(user.id, {
-            app_metadata: {
-              ...user.app_metadata,
-              role: 'teacher_guide',
-              school_id: staffByEmail.school_id,
-            },
-          })
-        }
-
-        return staffByEmail.school_id
-      }
-    }
   }
 
   return null
