@@ -313,6 +313,7 @@ test('confirmation callback exchanges the code and routes operators into setup, 
     const route = load('src/app/auth/callback/route.ts', {
       'next/server': { NextResponse: { redirect: (url) => String(url) } },
       '@/lib/auth/roles': roles,
+      '@/lib/guide-invite': { linkGuideToInvite: async () => ({ ok: true }) },
       '@/lib/supabase/server': {
         createClient: async () => ({
           auth: {
@@ -333,6 +334,38 @@ test('confirmation callback exchanges the code and routes operators into setup, 
     })
     assert.equal(result, 'https://school.example.test' + expected)
   }
+})
+test('confirmation callback connects an invited guide to their school before opening the guide home', async () => {
+  const linked = []
+  const route = load('src/app/auth/callback/route.ts', {
+    'next/server': { NextResponse: { redirect: (url) => String(url) } },
+    '@/lib/auth/roles': roles,
+    '@/lib/guide-invite': {
+      linkGuideToInvite: async (user, inviteId) => {
+        linked.push([user.id, inviteId])
+        throw new Error('link failed')
+      },
+    },
+    '@/lib/supabase/server': {
+      createClient: async () => ({
+        auth: {
+          exchangeCodeForSession: async () => ({
+            data: {
+              user: { id: 'guide-1', user_metadata: { role: 'teacher_guide', staff_invite_id: 'invite-1' } },
+            },
+            error: null,
+          }),
+        },
+      }),
+    },
+  })
+  const result = await route.GET({
+    url: 'https://school.example.test/auth/callback?code=c',
+    nextUrl: new URL('https://school.example.test/auth/callback?code=c'),
+  })
+  assert.deepEqual(linked, [['guide-1', 'invite-1']])
+  // A failed link never blocks sign-in; the guide home offers the manual connection form.
+  assert.equal(result, 'https://school.example.test/guide-home')
 })
 test('first school creation derives its owner from the session, never the submitted body', async () => {
   let inserted

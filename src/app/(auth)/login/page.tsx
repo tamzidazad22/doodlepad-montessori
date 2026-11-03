@@ -9,7 +9,9 @@ import { Input } from '@/components/ui/input'
 import Image from 'next/image'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 
-const DEMO_PASSWORD = process.env.NEXT_PUBLIC_DEMO_PASSWORD || 'DoodleDemo2026!'
+// One-click demo sign-in is opt-in per deployment: set NEXT_PUBLIC_DEMO_LOGIN=true and
+// NEXT_PUBLIC_DEMO_PASSWORD. Both are inlined at build time, so redeploy after changing them.
+const DEMO_PASSWORD = process.env.NEXT_PUBLIC_DEMO_PASSWORD
 
 const DEMO_ACCOUNTS = [
   { label: 'Operator', email: 'operator@doodlepad.demo', accent: 'var(--role-operator)' },
@@ -26,10 +28,11 @@ function LoginContent() {
   const [loading, setLoading] = useState(false)
   const [demoPending, setDemoPending] = useState('')
   const params = useSearchParams()
-  const showDemo = process.env.NEXT_PUBLIC_DEMO_LOGIN === 'true' || params.get('demo') === '1'
+  const showDemo = process.env.NEXT_PUBLIC_DEMO_LOGIN === 'true' && Boolean(DEMO_PASSWORD)
   const confirmationFailed = params.get('confirmation') === 'failed'
 
   const signInAs = async (demoEmail: string) => {
+    if (!DEMO_PASSWORD) return
     setDemoPending(demoEmail)
     setError('')
 

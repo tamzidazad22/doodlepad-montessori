@@ -1,9 +1,10 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
+import Link from 'next/link'
 import {
   Trash2, CheckCircle, KeyRound,
-  ShieldOff, Shield, RefreshCw, Search, X, Lock, Eye, EyeOff
+  ShieldOff, Shield, RefreshCw, Search, X, ArrowLeft
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 
@@ -20,12 +21,9 @@ interface UserRecord {
 }
 
 export default function AdminPage() {
-  const [token, setToken] = useState('')
-  const [tokenInput, setTokenInput] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
-  const [loginError, setLoginError] = useState('')
+  const [access, setAccess] = useState<'checking' | 'allowed' | 'signin' | 'denied'>('checking')
   const [users, setUsers] = useState<UserRecord[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [actionLoading, setActionLoading] = useState<string | null>(null)
   const [toast, setToast] = useState('')
@@ -37,33 +35,37 @@ export default function AdminPage() {
     setTimeout(() => setToast(''), 3000)
   }
 
-  const fetchUsers = useCallback(async (t: string) => {
-    setLoading(true)
-    const res = await fetch('/api/admin/users', {
-      headers: { 'x-admin-token': t },
-    })
-    const data = await res.json()
-    if (res.status === 403) {
-      setLoginError('Invalid admin password.')
-      setToken('')
-      setLoading(false)
-      return
+  const applyUsers = useCallback((status: number, data: { users?: UserRecord[] }) => {
+    if (status === 401) setAccess('signin')
+    else if (status === 403) setAccess('denied')
+    else {
+      setAccess('allowed')
+      setUsers(data.users || [])
     }
-    setUsers(data.users || [])
     setLoading(false)
   }, [])
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setLoginError('')
-    setToken(tokenInput)
-    fetchUsers(tokenInput)
+  const fetchUsers = useCallback(
+    () =>
+      fetch('/api/admin/users').then(async (res) =>
+        applyUsers(res.status, res.ok ? await res.json() : {}),
+      ),
+    [applyUsers],
+  )
+
+  useEffect(() => {
+    fetchUsers()
+  }, [fetchUsers])
+
+  const refresh = () => {
+    setLoading(true)
+    fetchUsers()
   }
 
   const apiCall = async (url: string, method: string, body?: object) => {
     const res = await fetch(url, {
       method,
-      headers: { 'Content-Type': 'application/json', 'x-admin-token': token },
+      headers: { 'Content-Type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
     })
     return res.json()
@@ -78,7 +80,7 @@ export default function AdminPage() {
         action === 'reset_password' ? 'Password updated ✓' :
         action === 'ban' ? (value ? 'User banned ✓' : 'User unbanned ✓') : 'Done ✓'
       )
-      fetchUsers(token)
+      refresh()
     } else {
       showToast(`Error: ${data.error}`)
     }
@@ -117,8 +119,8 @@ export default function AdminPage() {
     totalStudents: users.reduce((a, u) => a + u.studentCount, 0),
   }
 
-  // ── Login screen ──
-  if (!token) {
+  // ── Access gate: the signed-in account must be a platform admin ──
+  if (access !== 'allowed') {
     return (
       <div className="min-h-screen bg-gradient-to-br from-[#172033] to-[#243044] flex items-center justify-center p-4">
         <div className="w-full max-w-sm">
@@ -129,37 +131,24 @@ export default function AdminPage() {
             <h1 className="text-white font-bold text-2xl">Admin Panel</h1>
             <p className="text-white/50 text-sm mt-1">Doodlepad Super Admin</p>
           </div>
-          <div className="bg-white rounded-2xl p-8 shadow-2xl">
-            <form onSubmit={handleLogin} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Admin Password</label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    value={tokenInput}
-                    onChange={e => setTokenInput(e.target.value)}
-                    placeholder="Enter admin password"
-                    className="w-full pl-9 pr-10 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0f7b72]"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(v => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                  >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-              </div>
-              {loginError && <p className="text-sm text-red-500">{loginError}</p>}
-              <button
-                type="submit"
-                className="w-full bg-[#172033] text-white py-2.5 rounded-lg font-medium hover:bg-[#243044] transition-colors"
-              >
-                Access Admin Panel
-              </button>
-            </form>
+          <div className="bg-white rounded-2xl p-8 shadow-2xl text-center text-sm text-gray-600">
+            {access === 'checking' && <p role="status">Checking access…</p>}
+            {access === 'signin' && (
+              <p role="alert">
+                Sign in with an admin account to continue.{' '}
+                <Link href="/login" className="font-medium text-[#0f7b72] hover:underline">
+                  Go to sign in
+                </Link>
+              </p>
+            )}
+            {access === 'denied' && (
+              <p role="alert">
+                This account does not have admin access.{' '}
+                <Link href="/dashboard" className="font-medium text-[#0f7b72] hover:underline">
+                  Back to the app
+                </Link>
+              </p>
+            )}
           </div>
         </div>
       </div>
@@ -179,12 +168,12 @@ export default function AdminPage() {
             <p className="text-white/50 text-xs">Super Admin Dashboard</p>
           </div>
         </div>
-        <button
-          onClick={() => { setToken(''); setTokenInput(''); setUsers([]) }}
+        <Link
+          href="/dashboard"
           className="flex items-center gap-2 text-white/60 hover:text-white text-sm transition-colors"
         >
-          <Lock className="h-4 w-4" /> Lock
-        </button>
+          <ArrowLeft className="h-4 w-4" /> Back to app
+        </Link>
       </header>
 
       <div className="p-8 max-w-7xl mx-auto">
@@ -217,7 +206,7 @@ export default function AdminPage() {
                   className="pl-9 pr-4 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0f7b72] w-64"
                 />
               </div>
-              <button onClick={() => fetchUsers(token)} className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100">
+              <button onClick={refresh} className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100">
                 <RefreshCw className="h-4 w-4" />
               </button>
             </div>

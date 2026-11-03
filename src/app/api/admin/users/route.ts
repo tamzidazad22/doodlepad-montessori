@@ -1,15 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { requirePlatformAdmin } from '@/lib/admin-access'
 
-// Independent admin auth — checks a secret token, not Supabase session
-function checkAdminToken(req: NextRequest) {
-  const token = req.headers.get('x-admin-token')
-  return token === process.env.ADMIN_SECRET_TOKEN
-}
+const USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // GET — list all users with their school info
-export async function GET(req: NextRequest) {
-  if (!checkAdminToken(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
+export async function GET() {
+  const access = await requirePlatformAdmin()
+  if ('error' in access) return NextResponse.json({ error: access.error }, { status: access.status })
 
   const adminClient = createAdminClient()
 
@@ -41,11 +39,14 @@ export async function GET(req: NextRequest) {
 
 // DELETE — delete a user
 export async function DELETE(req: NextRequest) {
-  if (!checkAdminToken(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
+  const access = await requirePlatformAdmin()
+  if ('error' in access) return NextResponse.json({ error: access.error }, { status: access.status })
 
   const { searchParams } = new URL(req.url)
   const userId = searchParams.get('id')
-  if (!userId) return NextResponse.json({ error: 'Missing user id' }, { status: 400 })
+  if (!userId || !USER_ID.test(userId)) return NextResponse.json({ error: 'Missing user id' }, { status: 400 })
+  if (userId === access.user.id)
+    return NextResponse.json({ error: 'You cannot delete your own account here.' }, { status: 400 })
 
   const adminClient = createAdminClient()
   const { error } = await adminClient.auth.admin.deleteUser(userId)
@@ -56,28 +57,43 @@ export async function DELETE(req: NextRequest) {
 
 // PATCH — confirm email / reset password / ban
 export async function PATCH(req: NextRequest) {
-  if (!checkAdminToken(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
+  const access = await requirePlatformAdmin()
+  if ('error' in access) return NextResponse.json({ error: access.error }, { status: access.status })
 
-  const body = await req.json()
+  let body: { userId?: unknown; action?: unknown; value?: unknown }
+  try {
+    body = await req.json()
+  } catch {
+    return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
+  }
   const { userId, action, value } = body
+  if (typeof userId !== 'string' || !USER_ID.test(userId))
+    return NextResponse.json({ error: 'Missing user id' }, { status: 400 })
   const adminClient = createAdminClient()
 
   if (action === 'confirm_email') {
     const { error } = await adminClient.auth.admin.updateUserById(userId, { email_confirm: true })
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ success: true })
   }
 
   if (action === 'reset_password') {
+    if (typeof value !== 'string' || value.length < 8 || value.length > 72)
+      return NextResponse.json({ error: 'Password must be 8 to 72 characters.' }, { status: 400 })
     const { error } = await adminClient.auth.admin.updateUserById(userId, { password: value })
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ success: true })
   }
 
   if (action === 'ban') {
+    if (userId === access.user.id)
+      return NextResponse.json({ error: 'You cannot ban your own account.' }, { status: 400 })
     const { error } = await adminClient.auth.admin.updateUserById(userId, {
       ban_duration: value ? '876600h' : 'none',
     })
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ success: true })
   }
 
-  return NextResponse.json({ success: true })
+  return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
 }
