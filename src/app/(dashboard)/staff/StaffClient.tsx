@@ -18,7 +18,7 @@ export default function StaffClient({
   compact = false,
 }: {
   initialStaff: StaffMember[]
-  // Class names each guide teaches, by staff member id.
+  // Class names each teacher teaches, by staff member id.
   classNames?: Record<string, string[]>
   compact?: boolean
 }) {
@@ -70,7 +70,7 @@ export default function StaffClient({
     })
     if (!res.ok) {
       const data = await res.json().catch(() => ({}))
-      setActionError(data.error || 'Could not update this guide. Please try again.')
+      setActionError(data.error || 'Could not update this teacher. Please try again.')
       return false
     }
     setStaff((current) => current.map((member) => member.id === id ? { ...member, status } : member))
@@ -85,7 +85,7 @@ export default function StaffClient({
     setRemoveTarget(null)
     if (!res.ok) {
       const data = await res.json().catch(() => ({}))
-      setActionError(data.error || 'Could not delete this guide. Please try again.')
+      setActionError(data.error || 'Could not delete this teacher. Please try again.')
       return
     }
     setStaff((current) => current.filter((member) => member.id !== id))
@@ -96,7 +96,7 @@ export default function StaffClient({
       {!compact && (
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-[var(--navy)]">Guides</h1>
+            <h1 className="text-2xl font-bold text-[var(--navy)]">Teachers</h1>
             <p className="mt-1 text-sm text-[var(--slate)]">
               {staff.filter((member) => member.status === 'active').length} active
               {staff.some((member) => member.status === 'invited') &&
@@ -105,7 +105,7 @@ export default function StaffClient({
                 ` · ${staff.filter((member) => member.status === 'inactive').length} inactive`}
             </p>
           </div>
-          <Button onClick={() => setShowModal(true)}><Plus className="mr-2 h-4 w-4" />Add guide</Button>
+          <Button onClick={() => setShowModal(true)}><Plus className="mr-2 h-4 w-4" />Add teacher</Button>
         </div>
       )}
 
@@ -118,14 +118,14 @@ export default function StaffClient({
       {compact && (
         <div className="flex items-center justify-between pb-2">
           <div>
-            <h3 className="font-semibold text-[var(--navy)]">Guides & teachers</h3>
+            <h3 className="font-semibold text-[var(--navy)]">Teachers</h3>
             <p className="text-xs text-slate-500">
-              {staff.length} guide{staff.length === 1 ? '' : 's'} linked or invited to this school
+              {staff.length} teacher{staff.length === 1 ? '' : 's'} linked or invited to this school
             </p>
           </div>
           <Button onClick={() => setShowModal(true)} size="sm" className="bg-[var(--navy)] text-white hover:bg-[var(--navy)]/90">
             <Plus className="mr-1.5 h-4 w-4" />
-            Add guide
+            Add teacher
           </Button>
         </div>
       )}
@@ -134,9 +134,9 @@ export default function StaffClient({
         <Card>
           <CardContent className="p-10 text-center">
             <UsersRound className="mx-auto h-10 w-10 text-[var(--slate-light)]" />
-            <h2 className="mt-4 text-lg font-bold text-[var(--navy)]">No guides linked yet</h2>
-            <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[var(--slate)]">Add a teacher or guide by email. If they already have an account, Doodlepad will link it to this school.</p>
-            <Button className="mt-5" onClick={() => setShowModal(true)}><Plus className="mr-2 h-4 w-4" />Add first guide</Button>
+            <h2 className="mt-4 text-lg font-bold text-[var(--navy)]">No teachers linked yet</h2>
+            <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[var(--slate)]">Add a teacher by email. If they already have an account, Doodlepad will link it to this school.</p>
+            <Button className="mt-5" onClick={() => setShowModal(true)}><Plus className="mr-2 h-4 w-4" />Add first teacher</Button>
           </CardContent>
         </Card>
       ) : (
@@ -145,12 +145,12 @@ export default function StaffClient({
             <Card key={member.id}>
               <CardContent className="p-5">
                 <div className="flex items-center gap-4">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-soft)] text-[var(--role-guide)]">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-soft)] text-[var(--role-teacher)]">
                     <UserRoundCheck className="h-5 w-5" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <h2 className="font-bold text-[var(--navy)]">{member.name || 'Guide'}</h2>
+                      <h2 className="font-bold text-[var(--navy)]">{member.name || 'Teacher'}</h2>
                       <Badge variant={member.status === 'active' ? 'success' : 'secondary'}>{member.status}</Badge>
                     </div>
                     <p className="mt-1 flex items-center gap-2 text-sm text-[var(--slate)]"><Mail className="h-3.5 w-3.5" />{member.email}</p>
@@ -164,7 +164,7 @@ export default function StaffClient({
                   </div>
                   <div className="flex items-center gap-2">
                     {member.status === 'invited' && (
-                      <InviteActions target={{ kind: 'guide', staffId: member.id }} />
+                      <InviteActions target={{ kind: 'teacher', staffId: member.id }} />
                     )}
                     {member.status !== 'active' && <Button size="sm" variant="outline" onClick={() => updateStatus(member.id, 'active')}>Mark active</Button>}
                     {member.status !== 'inactive' && <Button size="sm" variant="outline" onClick={() => updateStatus(member.id, 'inactive')}>Deactivate</Button>}
@@ -185,7 +185,7 @@ export default function StaffClient({
             <DialogTitle>Delete {removeTarget?.name || removeTarget?.email}?</DialogTitle>
           </DialogHeader>
           <p className="text-sm leading-6 text-[var(--slate)]">
-            This removes the guide from your school, and any classes they teach will need a new guide.
+            This removes the teacher from your school, and any classes they teach will need a new teacher.
             It can’t be undone. To keep their record and just pause access, deactivate them instead.
           </p>
           <div className="flex flex-wrap justify-end gap-3 pt-2">
@@ -212,23 +212,23 @@ export default function StaffClient({
 
       <Dialog open={showModal} onOpenChange={setShowModal}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Add teacher / guide</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Add teacher</DialogTitle></DialogHeader>
           <form onSubmit={handleSave} className="space-y-4">
             <div>
               <label className="mb-1 block text-sm font-medium text-gray-700">Name</label>
-              <Input value={form.name} onChange={(e) => setForm((current) => ({ ...current, name: e.target.value }))} placeholder="Guide name" />
+              <Input value={form.name} onChange={(e) => setForm((current) => ({ ...current, name: e.target.value }))} placeholder="Teacher name" />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium text-gray-700">Email *</label>
-              <Input type="email" value={form.email} onChange={(e) => setForm((current) => ({ ...current, email: e.target.value }))} placeholder="guide@example.com" required />
+              <Input type="email" value={form.email} onChange={(e) => setForm((current) => ({ ...current, email: e.target.value }))} placeholder="teacher@example.com" required />
             </div>
             {error && <div className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">{error}</div>}
             <div className="rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-4 text-sm leading-6 text-[var(--slate)]">
-              After adding the guide, copy their invite link from the list and send it to them. The link works for 14 days, and copying a new one replaces the old one.
+              After adding the teacher, copy their invite link from the list and send it to them. The link works for 14 days, and copying a new one replaces the old one.
             </div>
             <div className="flex gap-3 pt-2">
               <Button type="button" variant="outline" className="flex-1" onClick={() => setShowModal(false)}>Cancel</Button>
-              <Button type="submit" className="flex-1" disabled={saving}>{saving ? 'Saving...' : 'Add guide'}</Button>
+              <Button type="submit" className="flex-1" disabled={saving}>{saving ? 'Saving...' : 'Add teacher'}</Button>
             </div>
           </form>
         </DialogContent>

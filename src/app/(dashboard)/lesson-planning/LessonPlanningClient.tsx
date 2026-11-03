@@ -92,7 +92,7 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
     <div className="p-8">
       <div className="mb-8 flex items-start justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-[var(--navy)]">Teacher / guide planning</h1>
+          <h1 className="text-2xl font-bold text-[var(--navy)]">Teacher planning</h1>
           <p className="mt-1 text-[var(--slate)]">Instructional planning for subjects, lesson plans, assessments, and teaching materials.</p>
         </div>
         <Button onClick={() => { setShowGenerator(!showGenerator); setGeneratedPlan(null) }}>

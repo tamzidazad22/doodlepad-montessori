@@ -5,8 +5,8 @@ import { getUserRole } from '@/lib/auth/roles'
 import { getSchoolIdForTeachingUser } from '@/lib/staff'
 import { getStudentProfile } from '@/lib/student-portal'
 import type { SchoolClass } from '@/lib/classes'
-import { guideLearnerIds, studentClassView } from '@/lib/portal-model'
-export async function getGuideWorkspace(user: User | null) {
+import { teacherLearnerIds, studentClassView } from '@/lib/portal-model'
+export async function getTeacherWorkspace(user: User | null) {
   if (!user || getUserRole(user) !== 'teacher_guide') throw new Error('Teacher account required.')
   const schoolId = await getSchoolIdForTeachingUser(user, 'teacher_guide')
   if (!schoolId) return { schoolId: null, classes: [] as SchoolClass[], studentIds: [] as string[] }
@@ -32,13 +32,13 @@ export async function getGuideWorkspace(user: User | null) {
     .order('name')
   if (error) throw new Error('We could not load your classes. Try again.')
   const classes = (data || []) as SchoolClass[]
-  return { schoolId, classes, studentIds: guideLearnerIds(classes) }
+  return { schoolId, classes, studentIds: teacherLearnerIds(classes) }
 }
 export async function getTeachingLearnerIds(user: User | null): Promise<string[] | null> {
   if (!user) return []
   if (getUserRole(user) === 'operator') return null
   if (getUserRole(user) !== 'teacher_guide') return []
-  return (await getGuideWorkspace(user)).studentIds
+  return (await getTeacherWorkspace(user)).studentIds
 }
 export async function getStudentClassWorkspace(user: User | null) {
   if (!user || getUserRole(user) !== 'student') throw new Error('Student account required.')

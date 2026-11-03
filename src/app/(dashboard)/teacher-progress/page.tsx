@@ -4,8 +4,8 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
-import { getGuideWorkspace } from '@/lib/portal-server'
-export default async function GuideProgressPage() {
+import { getTeacherWorkspace } from '@/lib/portal-server'
+export default async function TeacherProgressPage() {
   const db = await createClient()
   const {
     data: { user },
@@ -14,7 +14,7 @@ export default async function GuideProgressPage() {
   if (getUserRole(user) !== 'teacher_guide') redirect(getRoleHomePath(getUserRole(user)))
   let w
   try {
-    w = await getGuideWorkspace(user)
+    w = await getTeacherWorkspace(user)
   } catch {
     return (
       <p role="alert" className="p-8 text-red-700">

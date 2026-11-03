@@ -18,7 +18,7 @@ function cleanEmail(email: unknown) {
   return typeof email === 'string' ? email.trim().toLowerCase() : ''
 }
 
-async function syncExistingGuideUser(email: string, schoolId: string) {
+async function syncExistingTeacherUser(email: string, schoolId: string) {
   const admin = createAdminClient()
   const authUser = await findAuthUserByEmail(email)
   if (!authUser) return { userId: null, status: 'invited' as const }
@@ -32,10 +32,10 @@ async function syncExistingGuideUser(email: string, schoolId: string) {
     .eq('status', 'active')
     .neq('school_id', schoolId)
     .limit(1)
-  if (error) return { error: 'Guide membership could not be checked.' }
+  if (error) return { error: 'Teacher membership could not be checked.' }
   if (other?.length)
     return {
-      error: 'This guide is already connected to another school. Use a separate guide login.',
+      error: 'This teacher is already connected to another school. Use a separate teacher login.',
     }
   return { userId: authUser.id, status: 'active' as const }
 }
@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Email is required' }, { status: 400 })
 
   const admin = createAdminClient()
-  const linked = await syncExistingGuideUser(email, schoolId)
+  const linked = await syncExistingTeacherUser(email, schoolId)
   if ('error' in linked) return NextResponse.json({ error: linked.error }, { status: 409 })
 
   const { data, error } = await admin

@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
-import { getGuideWorkspace } from '@/lib/portal-server'
+import { getTeacherWorkspace } from '@/lib/portal-server'
 import { APPROACHES } from '@/lib/classes'
 function safeLink(url: string) {
   try {
@@ -13,7 +13,7 @@ function safeLink(url: string) {
     return ''
   }
 }
-export default async function GuideClassesPage() {
+export default async function TeacherClassesPage() {
   const db = await createClient()
   const {
     data: { user },
@@ -22,7 +22,7 @@ export default async function GuideClassesPage() {
   if (getUserRole(user) !== 'teacher_guide') redirect(getRoleHomePath(getUserRole(user)))
   let w
   try {
-    w = await getGuideWorkspace(user)
+    w = await getTeacherWorkspace(user)
   } catch {
     return (
       <p role="alert" className="p-8 text-red-700">
@@ -52,7 +52,7 @@ export default async function GuideClassesPage() {
       )}
       {!w.classes.length && (
         <p className="text-sm text-slate-500">
-          No classes assigned yet. Your operator can add you as a guide.
+          No classes assigned yet. Your operator can add you as a teacher.
         </p>
       )}
       {w.classes.map((c) => (

@@ -37,7 +37,7 @@ const roleTracks = [
     actions: ['Class routine', 'Study', 'Homework', 'Exams', 'Courses'],
   },
   {
-    title: 'Teacher / Guide',
+    title: 'Teacher',
     description: 'Prepare learning materials and guide daily instruction.',
     icon: BookOpen,
     actions: ['Subjects', 'Lesson plans', 'Quiz/exams', 'Reading materials'],
@@ -91,7 +91,7 @@ export default async function LandingPage() {
               Run learning, families, and operations from one calm workspace.
             </h1>
             <p className="mt-6 max-w-2xl text-lg font-medium leading-8 text-[#172033]/68 sm:text-xl">
-              Doodlepad gives microschool operators, parents, students, and guides a shared place for schedules, lesson plans, progress, messages, and daily school routines.
+              Doodlepad gives microschool operators, parents, students, and teachers a shared place for schedules, lesson plans, progress, messages, and daily school routines.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Link
@@ -115,7 +115,7 @@ export default async function LandingPage() {
               <aside className="hidden bg-[#172033] p-6 text-white lg:block">
                 <Image src="/logo.png" alt="Doodlepad" width={150} height={42} className="brightness-0 invert" />
                 <div className="mt-8 space-y-2 text-sm font-bold text-white/70">
-                  {['Dashboard', 'Guide Planning', 'Student Management', 'Scheduling', 'Family Portal'].map((item, index) => (
+                  {['Dashboard', 'Teacher Planning', 'Student Management', 'Scheduling', 'Family Portal'].map((item, index) => (
                     <div key={item} className={`rounded-xl px-3 py-3 ${index === 0 ? 'bg-[#089e8f] text-white' : 'bg-white/5'}`}>
                       {item}
                     </div>

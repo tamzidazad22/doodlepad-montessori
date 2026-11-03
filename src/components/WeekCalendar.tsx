@@ -12,13 +12,13 @@ const HOUR_HEIGHT = 64
 const MIN_EVENT_HEIGHT = 30
 
 function describe(event: PlacedEvent, weekday: string, day: string) {
-  const guides = event.guides.length ? `, with ${event.guides.join(', ')}` : ''
-  return `${event.className}, ${event.title}, ${weekday} ${day}, ${clockLabel(event.startMin)} to ${clockLabel(event.endMin)}${guides}`
+  const teachers = event.teachers.length ? `, with ${event.teachers.join(', ')}` : ''
+  return `${event.className}, ${event.title}, ${weekday} ${day}, ${clockLabel(event.startMin)} to ${clockLabel(event.endMin)}${teachers}`
 }
 
-function guideLabel(guides: string[]) {
-  if (!guides.length) return ''
-  return guides.length === 1 ? guides[0] : `${guides[0]} +${guides.length - 1}`
+function teacherLabel(teachers: string[]) {
+  if (!teachers.length) return ''
+  return teachers.length === 1 ? teachers[0] : `${teachers[0]} +${teachers.length - 1}`
 }
 
 export default function WeekCalendar({
@@ -147,7 +147,7 @@ export default function WeekCalendar({
                         <p className="mt-0.5 truncate text-[11px] leading-tight text-[var(--slate)]">
                           {e.lanes > 1
                             ? clockLabel(e.startMin)
-                            : `${clockLabel(e.startMin)}–${clockLabel(e.endMin)}${guideLabel(e.guides) ? ` · ${guideLabel(e.guides)}` : ''}`}
+                            : `${clockLabel(e.startMin)}–${clockLabel(e.endMin)}${teacherLabel(e.teachers) ? ` · ${teacherLabel(e.teachers)}` : ''}`}
                         </p>
                       </>
                     )}
@@ -213,7 +213,7 @@ export default function WeekCalendar({
                             <p className="text-xs text-[var(--slate)]">{e.title}</p>
                             <p className="mt-0.5 text-xs text-[var(--slate)]">
                               {clockLabel(e.startMin)}–{clockLabel(e.endMin)}
-                              {guideLabel(e.guides) ? ` · ${guideLabel(e.guides)}` : ''}
+                              {teacherLabel(e.teachers) ? ` · ${teacherLabel(e.teachers)}` : ''}
                             </p>
                           </Link>
                         </li>

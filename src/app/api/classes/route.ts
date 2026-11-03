@@ -15,7 +15,7 @@ async function save(req: NextRequest, editing: boolean) {
   const { data, error } = await query.select('id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, version, updated_at').maybeSingle()
   if (error) {
     const message = error.code === '23505' ? 'A class with that name already exists. Choose another name.'
-      : error.code === '23514' ? 'Check students, guides and subject assignments. Choose people and curricula from your school, with one curriculum per subject and valid starting units.'
+      : error.code === '23514' ? 'Check students, teachers and subject assignments. Choose people and curricula from your school, with one curriculum per subject and valid starting units.'
       : ['42P01', 'PGRST205'].includes(error.code) ? 'Classes are not available yet. Please contact your school administrator.' : 'Your class could not be saved. Please try again.'
     return NextResponse.json({ error: message }, { status: error.code === '23505' ? 409 : error.code === '23514' ? 400 : 503 })
   }

@@ -43,7 +43,7 @@ test('people tabs list families first, and billing links keep their active tab',
     [
       ['Families', '/families'],
       ['Students', '/students'],
-      ['Guides', '/staff'],
+      ['Teachers', '/staff'],
     ],
   )
   assert.equal(n.navigationSection('operator', '/billing', ''), 'billing')

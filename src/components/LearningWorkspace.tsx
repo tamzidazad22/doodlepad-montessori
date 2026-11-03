@@ -45,7 +45,7 @@ type Data = {
   work: LearningWork[]
   updates: FamilyUpdate[]
   students: Person[]
-  guides: Person[]
+  teachers: Person[]
   lessons: Legacy[]
   courses: Legacy[]
   files: { id: string; name: string }[]
@@ -290,7 +290,7 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
             class_id: c?.id || '',
             activity_id: a?.id || '',
             student_ids: activeRosterIds(c?.student_ids, data?.students),
-            guide_ids: activeRosterIds(c?.guide_ids, data?.guides),
+            guide_ids: activeRosterIds(c?.guide_ids, data?.teachers),
             starts_at: '',
             ends_at: '',
             timezone: data?.timeZone || DEFAULT_TIME_ZONE,
@@ -397,7 +397,7 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
     eligibleStudents = data.students.filter(
       (person) => cls?.student_ids.includes(person.id) && person.status === 'active',
     ),
-    eligibleGuides = data.guides.filter(
+    eligibleTeachers = data.teachers.filter(
       (person) => cls?.guide_ids.includes(person.id) && person.status === 'active',
     ),
     plan = data.plans.find((p) => p.id === activity?.plan_id),
@@ -645,7 +645,7 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
               return
             }
             if (!session.guide_ids.length) {
-              setError(`Choose at least one guide from ${cls?.name || 'this class'}.`)
+              setError(`Choose at least one teacher from ${cls?.name || 'this class'}.`)
               return
             }
             try {
@@ -680,7 +680,7 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
                     class_id: e.target.value,
                     activity_id: available(c)[0]?.id || '',
                     student_ids: activeRosterIds(c?.student_ids, data.students),
-                    guide_ids: activeRosterIds(c?.guide_ids, data.guides),
+                    guide_ids: activeRosterIds(c?.guide_ids, data.teachers),
                     adaptations: {},
                   })
                 }}
@@ -723,7 +723,7 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
             <div
               className={`rounded-lg p-3 text-sm ${
                 eligibleStudents.length &&
-                eligibleGuides.length &&
+                eligibleTeachers.length &&
                 session.student_ids.length &&
                 session.guide_ids.length
                   ? 'bg-emerald-50 text-[var(--emerald-dark)]'
@@ -731,25 +731,25 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
               }`}
             >
               {eligibleStudents.length &&
-              eligibleGuides.length &&
+              eligibleTeachers.length &&
               session.student_ids.length &&
               session.guide_ids.length ? (
                 <p>
                   {session.student_ids.length} student
                   {session.student_ids.length === 1 ? '' : 's'} and {session.guide_ids.length}{' '}
-                  guide{session.guide_ids.length === 1 ? '' : 's'} selected from {cls.name}.
+                  teacher{session.guide_ids.length === 1 ? '' : 's'} selected from {cls.name}.
                 </p>
-              ) : eligibleStudents.length && eligibleGuides.length ? (
+              ) : eligibleStudents.length && eligibleTeachers.length ? (
                 <div className="space-y-1">
                   {!session.student_ids.length && <p>Select at least one student below.</p>}
-                  {!session.guide_ids.length && <p>Select at least one guide below.</p>}
+                  {!session.guide_ids.length && <p>Select at least one teacher below.</p>}
                 </div>
               ) : (
                 <div className="space-y-1">
                   {!eligibleStudents.length && (
                     <p>{cls.name} has no active students assigned.</p>
                   )}
-                  {!eligibleGuides.length && <p>{cls.name} has no active guides assigned.</p>}
+                  {!eligibleTeachers.length && <p>{cls.name} has no active teachers assigned.</p>}
                   <Link href="/classes" className="font-medium underline">
                     Update the class roster before scheduling
                   </Link>
@@ -810,9 +810,9 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
             </div>
           </fieldset>
           <fieldset>
-            <legend className="mb-2 text-sm font-semibold">Guides</legend>
+            <legend className="mb-2 text-sm font-semibold">Teachers</legend>
             <div className="flex flex-wrap gap-4">
-              {eligibleGuides.map((p) => (
+              {eligibleTeachers.map((p) => (
                   <label className="flex items-center gap-2 text-sm" key={p.id}>
                     <input
                       type="checkbox"

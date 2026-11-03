@@ -274,7 +274,7 @@ export default function SettingsClient({
                   ))}
                 </select>
                 <p className={hintClass}>
-                  Sessions, attendance and “today” follow this time zone, for guides, students and
+                  Sessions, attendance and “today” follow this time zone, for teachers, students and
                   families. Sessions already scheduled keep the time zone they were created in.
                 </p>
                 {browserZone && browserZone !== timeZone && (
@@ -401,7 +401,7 @@ export default function SettingsClient({
 
         <Section
           title="Features"
-          description="Hide features your school does not use. They disappear from menus for you, guides, students and families."
+          description="Hide features your school does not use. They disappear from menus for you, teachers, students and families."
         >
           <div className="grid gap-3 md:grid-cols-2">
             {MODULE_SETTINGS.map((item) => {

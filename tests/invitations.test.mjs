@@ -88,15 +88,15 @@ const invite = {
   id: 'inv',
   school_id: 'school-a',
   role: 'teacher_guide',
-  email: 'guide@example.test',
+  email: 'teacher@example.test',
   staff_member_id: 'staff-1',
   expires_at: '2030-01-01',
   accepted_at: null,
   revoked_at: null,
 }
-const user = { id: 'u1', email: 'Guide@Example.test', app_metadata: {} }
+const user = { id: 'u1', email: 'Teacher@Example.test', app_metadata: {} }
 
-test('accepting a guide invitation links the staff row and sets the role from the server', async () => {
+test('accepting a teacher invitation links the staff row and sets the role from the server', async () => {
   const writes = []
   const result = await invites.acceptInvite(stubAdmin({ staff_members: { status: 'invited' } }, writes), invite, user)
   assert.deepEqual(result, { ok: true, role: 'teacher_guide' })
@@ -128,7 +128,7 @@ test('school owners and student logins are never converted by an invitation', as
 
 test('accepting a parent invitation joins the family and sets the role from the server', async () => {
   const writes = []
-  const family = { id: 'fam', email: 'guide@example.test', user_id: null, status: 'active' }
+  const family = { id: 'fam', email: 'teacher@example.test', user_id: null, status: 'active' }
   const result = await invites.acceptInvite(
     stubAdmin({ families: family }, writes),
     { ...invite, role: 'parent', staff_member_id: null, family_id: 'fam' },
@@ -141,7 +141,7 @@ test('accepting a parent invitation joins the family and sets the role from the 
 
 test('a family that already has a parent cannot be claimed by someone else', async () => {
   const writes = []
-  const family = { id: 'fam', email: 'guide@example.test', user_id: 'someone-else', status: 'active' }
+  const family = { id: 'fam', email: 'teacher@example.test', user_id: 'someone-else', status: 'active' }
   const result = await invites.acceptInvite(
     stubAdmin({ families: family }, writes),
     { ...invite, role: 'parent', staff_member_id: null, family_id: 'fam' },
@@ -154,7 +154,7 @@ test('a family that already has a parent cannot be claimed by someone else', asy
 
 test('an archived family cannot be joined', async () => {
   const result = await invites.acceptInvite(
-    stubAdmin({ families: { id: 'fam', email: 'guide@example.test', user_id: null, status: 'inactive' } }),
+    stubAdmin({ families: { id: 'fam', email: 'teacher@example.test', user_id: null, status: 'inactive' } }),
     { ...invite, role: 'parent', staff_member_id: null, family_id: 'fam' },
     user,
   )
@@ -239,7 +239,7 @@ test('a link that cannot be rebuilt, or a request for a fresh one, replaces the 
   assert.ok(live.log.updates.some((u) => u.revoked_at))
 })
 
-test('a deactivated guide cannot accept an unused invitation', async () => {
+test('a deactivated teacher cannot accept an unused invitation', async () => {
   const writes = []
   const result = await invites.acceptInvite(
     stubAdmin({ staff_members: { status: 'inactive' } }, writes),

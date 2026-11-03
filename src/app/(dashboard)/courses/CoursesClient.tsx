@@ -77,9 +77,9 @@ export default function CoursesClient({ initialCourses, hasLinkedSchool }: { ini
     <div className="p-8">
       <div className="mb-8 flex items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[1.2px] text-[var(--role-guide)]">Learning program</p>
+          <p className="text-xs font-semibold uppercase tracking-[1.2px] text-[var(--role-teacher)]">Learning program</p>
           <h1 className="mt-2 text-3xl font-bold text-[var(--navy)]">Courses</h1>
-          <p className="mt-2 max-w-2xl text-[var(--slate)]">Organize subjects, grade bands, guides, lessons, assignments, and exams around courses.</p>
+          <p className="mt-2 max-w-2xl text-[var(--slate)]">Organize subjects, grade bands, teachers, lessons, assignments, and exams around courses.</p>
         </div>
         <Button onClick={() => setShowModal(true)} disabled={!hasLinkedSchool}>
           <Plus className="mr-2 h-4 w-4" />New course
@@ -91,7 +91,7 @@ export default function CoursesClient({ initialCourses, hasLinkedSchool }: { ini
           <CardContent className="p-5">
             <h2 className="font-bold text-[var(--navy)]">School not linked</h2>
             <p className="mt-1 text-sm leading-6 text-[var(--slate)]">
-              Open Guide Home and enter the school operator&apos;s email to connect this guide account to a school.
+              Open Teacher Home and enter the school operator&apos;s email to connect this teacher account to a school.
             </p>
           </CardContent>
         </Card>
@@ -115,7 +115,7 @@ export default function CoursesClient({ initialCourses, hasLinkedSchool }: { ini
               <CardContent className="p-5">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex min-w-0 gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-soft)] text-[var(--role-guide)]">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-soft)] text-[var(--role-teacher)]">
                       <GraduationCap className="h-5 w-5" />
                     </div>
                     <div className="min-w-0">
@@ -124,7 +124,7 @@ export default function CoursesClient({ initialCourses, hasLinkedSchool }: { ini
                         <Badge variant="outline">{course.subject}</Badge>
                       </div>
                       <h2 className="mt-2 text-lg font-bold text-[var(--navy)]">{course.title}</h2>
-                      {course.instructor && <p className="mt-1 text-sm font-medium text-[var(--slate-light)]">Guide: {course.instructor}</p>}
+                      {course.instructor && <p className="mt-1 text-sm font-medium text-[var(--slate-light)]">Teacher: {course.instructor}</p>}
                     </div>
                   </div>
                   <button onClick={() => handleDelete(course.id)} className="rounded-md p-1.5 text-[var(--slate-light)] transition-colors hover:text-red-500">
@@ -156,8 +156,8 @@ export default function CoursesClient({ initialCourses, hasLinkedSchool }: { ini
                 </Select>
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">Guide / instructor</label>
-                <Input value={form.instructor} onChange={(e) => setForm((current) => ({ ...current, instructor: e.target.value }))} placeholder="Guide name" />
+                <label className="mb-1 block text-sm font-medium text-gray-700">Teacher / instructor</label>
+                <Input value={form.instructor} onChange={(e) => setForm((current) => ({ ...current, instructor: e.target.value }))} placeholder="Teacher name" />
               </div>
             </div>
             <div>

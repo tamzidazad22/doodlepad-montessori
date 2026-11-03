@@ -9,11 +9,11 @@ const fixture = () => ({
   school: { name: 'Explorers', setup_class_count: 1 },
   families: [{ id: 'family', status: 'active' }],
   students: [{ id: 'learner', status: 'active', family_id: 'family' }],
-  guides: [
+  teachers: [
     {
-      id: 'guide',
+      id: 'teacher',
       status: 'active',
-      user_id: 'guide-user',
+      user_id: 'teacher-user',
       role: 'teacher_guide',
     },
   ],
@@ -25,7 +25,7 @@ const fixture = () => ({
       archived: false,
       grouping: 'mixed_age',
       student_ids: ['learner'],
-      guide_ids: ['guide'],
+      guide_ids: ['teacher'],
       assignments: [{ plan_id: 'plan', snapshot: { units: [{ title: 'Seeds' }] } }],
     },
   ],
@@ -44,7 +44,7 @@ const fixture = () => ({
       activity_id: 'activity',
       status: 'planned',
       student_ids: ['learner'],
-      guide_ids: ['guide'],
+      guide_ids: ['teacher'],
     },
   ],
 })
@@ -54,11 +54,11 @@ test('existing connected school resumes fully ready without duplicating setup', 
 })
 test('class composition must be ready before its curriculum can be chosen', () => {
   const f = fixture()
-  f.guides[0].status = 'invited'
-  f.guides[0].user_id = null
+  f.teachers[0].status = 'invited'
+  f.teachers[0].user_id = null
   const p = setupProgress(f)
   assert.equal(p.ready, false)
-  assert.equal(p.waitingGuides, 1)
+  assert.equal(p.waitingTeachers, 1)
   assert.equal(p.steps.find((s) => s.id === 'class').done, false)
   assert.deepEqual(p.steps.find((s) => s.id === 'curriculum').missing, ['class'])
   assert.equal(p.steps.find((s) => s.id === 'session'), undefined)
@@ -74,7 +74,7 @@ test('class count and composition determine when class and curriculum setup are 
     archived: false,
     grouping: 'same_age',
     student_ids: ['learner'],
-    guide_ids: ['guide'],
+    guide_ids: ['teacher'],
     assignments: [],
   })
   p = setupProgress(f)
@@ -144,7 +144,7 @@ test('setup loader scopes every table to the authenticated operator school', asy
   const fields = {
     families: 'families',
     students: 'students',
-    staff_members: 'guides',
+    staff_members: 'teachers',
     curriculum_plans: 'plans',
     school_classes: 'classes',
     learning_activities: 'activities',

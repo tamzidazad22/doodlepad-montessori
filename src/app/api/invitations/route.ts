@@ -30,10 +30,10 @@ async function markEmailed(admin: SupabaseClient, inviteId: string) {
 }
 
 /**
- * The invitation link for a guide or a parent. Operators only. An unused link is returned again,
+ * The invitation link for a teacher or a parent. Operators only. An unused link is returned again,
  * so copying or re-sending never breaks one already shared; `fresh: true` replaces it with a new
  * link and cancels the old one. With `send: true` the link is also emailed, always and only to the
- * address on the guide or family record. The link is returned either way, so the operator can copy
+ * address on the teacher or family record. The link is returned either way, so the operator can copy
  * it if the email could not be sent.
  */
 export async function POST(req: NextRequest) {
@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
     let staffMemberId: string | undefined
     let familyId: string | undefined
 
-    if (body.kind === 'guide') {
+    if (body.kind === 'teacher') {
       const { data: member } = await admin
         .from('staff_members')
         .select('id,email,status')
@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
         .eq('school_id', access.schoolId)
         .maybeSingle()
       if (!member || member.status === 'inactive')
-        return NextResponse.json({ error: 'Guide not found.' }, { status: 404 })
+        return NextResponse.json({ error: 'Teacher not found.' }, { status: 404 })
       role = 'teacher_guide'
       email = cleanEmail(member.email)
       staffMemberId = member.id

@@ -25,7 +25,7 @@ Use this as the source of truth for product UI decisions.
 --card: #FFFFFF;
 --emerald-tint: rgba(16, 185, 129, 0.13);
 --role-operator: #3B82F6;
---role-guide: #10B981;
+--role-teacher: #10B981;
 --role-parent: #F59E0B;
 --role-student: #8B5CF6;
 --role-student-text: #6D28D9;
@@ -43,7 +43,7 @@ Use this as the source of truth for product UI decisions.
 ## Role Accents
 
 - Operator: blue
-- Teacher / guide: emerald
+- Teacher: emerald
 - Parent: amber
 - Student: violet
 

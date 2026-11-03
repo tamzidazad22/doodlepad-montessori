@@ -163,7 +163,7 @@ export function validateSession(value: unknown) {
     class_id: b.class_id,
     activity_id: b.activity_id,
     student_ids,
-    guide_ids: ids(b.guide_ids, false, 'guide'),
+    guide_ids: ids(b.guide_ids, false, 'teacher'),
     starts_at: new Date(starts).toISOString(),
     ends_at: new Date(ends).toISOString(),
     timezone,
@@ -190,7 +190,7 @@ export function validateRecord(value: unknown) {
     family_update: text(b.family_update, 5000),
   }
 }
-// Adaptations are guide-private; students receive only instructions and explicitly selected feedback.
+// Adaptations are teacher-private; students receive only instructions and explicitly selected feedback.
 export function safeStudentSession(s: LearningSession) {
   return {
     id: s.id,

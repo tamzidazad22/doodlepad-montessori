@@ -22,7 +22,7 @@ export default function JoinForm({ token, email, role, schoolName, signedInEmail
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [needsSignIn, setNeedsSignIn] = useState(false)
-  const roleLabel = role === 'teacher_guide' ? 'a guide' : 'a parent'
+  const roleLabel = role === 'teacher_guide' ? 'a teacher' : 'a parent'
   const signedInAsInvitee = signedInEmail?.toLowerCase() === email.toLowerCase()
   const signedInAsSomeoneElse = Boolean(signedInEmail) && !signedInAsInvitee
 

@@ -32,7 +32,7 @@ export default function ClassesClient({
   targetCount: initialTargetCount,
   compact = false,
   students,
-  guides,
+  teachers,
   plans,
   subjects,
   nextSessions = {},
@@ -42,7 +42,7 @@ export default function ClassesClient({
   targetCount: number
   compact?: boolean
   students: ClassPerson[]
-  guides: ClassPerson[]
+  teachers: ClassPerson[]
   plans: CurriculumPlan[]
   subjects: Subject[]
   nextSessions?: Record<string, { startsAt: string; timezone: string; title: string }>
@@ -189,7 +189,7 @@ export default function ClassesClient({
       !schoolClass.archived &&
       schoolClass.grouping !== 'unspecified' &&
       currentPersonIds(schoolClass.student_ids, students, true).length > 0 &&
-      currentPersonIds(schoolClass.guide_ids, guides, true).length > 0,
+      currentPersonIds(schoolClass.guide_ids, teachers, true).length > 0,
   )
   return (
     <div className={compact ? 'space-y-5' : 'mx-auto max-w-6xl space-y-6 p-4 md:p-8'}>
@@ -335,18 +335,18 @@ export default function ClassesClient({
               {(['student_ids', 'guide_ids'] as const).map((key) => (
                 <section className={panel} key={key}>
                   <h2 className="font-semibold">
-                    {key === 'student_ids' ? 'Students' : 'Guides'}{' '}
+                    {key === 'student_ids' ? 'Students' : 'Teachers'}{' '}
                     <span className="text-slate-500">({d[key].length})</span>
                   </h2>
                   {key === 'guide_ids' && (
                     <p className="text-sm text-slate-500">
                       {compact
-                        ? 'Assign one or more guides.'
-                        : 'Assign one or more guides. Invited guides can be selected.'}
+                        ? 'Assign one or more teachers.'
+                        : 'Assign one or more teachers. Invited teachers can be selected.'}
                     </p>
                   )}
                   <div className="max-h-72 space-y-2 overflow-auto">
-                    {(key === 'student_ids' ? students : guides)
+                    {(key === 'student_ids' ? students : teachers)
                       .filter((person) => !compact || person.status === 'active')
                       .map((p) => (
                         <label key={p.id} className="flex items-center gap-2 text-sm">
@@ -379,12 +379,12 @@ export default function ClassesClient({
                         </label>
                       ))}
                   </div>
-                  {!(key === 'student_ids' ? students : guides).filter(
+                  {!(key === 'student_ids' ? students : teachers).filter(
                     (person) => !compact || person.status === 'active',
                   ).length && (
                     <p className="text-sm text-slate-500">
                       Add{' '}
-                      {key === 'student_ids' ? 'students in Student Management' : 'guides in Staff'}{' '}
+                      {key === 'student_ids' ? 'students in Student Management' : 'teachers in Staff'}{' '}
                       first.
                     </p>
                   )}
@@ -627,7 +627,7 @@ export default function ClassesClient({
                       setEditor({
                         id: c.id,
                         version: c.version,
-                        draft: cleanClassRoster(structuredClone(c), students, guides),
+                        draft: cleanClassRoster(structuredClone(c), students, teachers),
                       })
                       setDirty(false)
                       setError('')
@@ -656,11 +656,11 @@ export default function ClassesClient({
                       {c.grade_notes && ` · ${c.grade_notes}`}
                     </p>
                     <p className="text-sm text-slate-500">
-                      {currentPersonIds(c.guide_ids, guides, true).length
-                        ? `Guides: ${currentPersonIds(c.guide_ids, guides, true)
-                            .map((id) => guides.find((g) => g.id === id)?.name)
+                      {currentPersonIds(c.guide_ids, teachers, true).length
+                        ? `Teachers: ${currentPersonIds(c.guide_ids, teachers, true)
+                            .map((id) => teachers.find((g) => g.id === id)?.name)
                             .join(', ')}`
-                        : 'No guide assigned'}
+                        : 'No teacher assigned'}
                     </p>
                     {c.assignments.length > 0 && (
                       <p className="flex flex-wrap gap-1.5">
@@ -682,9 +682,9 @@ export default function ClassesClient({
                       </p>
                     )}
                     {(currentPersonIds(c.student_ids, students).length !== c.student_ids.length ||
-                      currentPersonIds(c.guide_ids, guides).length !== c.guide_ids.length) && (
+                      currentPersonIds(c.guide_ids, teachers).length !== c.guide_ids.length) && (
                       <p className="text-sm font-medium text-amber-700">
-                        Roster contains a removed student or guide. Open and save this class to
+                        Roster contains a removed student or teacher. Open and save this class to
                         repair it.
                       </p>
                     )}
@@ -720,7 +720,7 @@ export default function ClassesClient({
                   ? 'No matching classes.'
                   : compact
                     ? 'Create your first class and choose its composition.'
-                    : 'Create your first class to choose its students, guides and curriculum.'}
+                    : 'Create your first class to choose its students, teachers and curriculum.'}
               </p>
             )}
         </>

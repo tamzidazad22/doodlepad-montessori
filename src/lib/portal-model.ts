@@ -1,5 +1,5 @@
 import type { SchoolClass } from './classes'
-export function guideLearnerIds(classes: Pick<SchoolClass, 'student_ids' | 'archived'>[]) {
+export function teacherLearnerIds(classes: Pick<SchoolClass, 'student_ids' | 'archived'>[]) {
   return [...new Set(classes.filter((c) => !c.archived).flatMap((c) => c.student_ids))]
 }
 export function studentClassView(c: SchoolClass, studentId: string) {

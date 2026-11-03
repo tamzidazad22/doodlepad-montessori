@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Link as LinkIcon, Mail } from 'lucide-react'
 
-type Target = { kind: 'guide'; staffId: string } | { kind: 'parent'; familyId: string }
+type Target = { kind: 'teacher'; staffId: string } | { kind: 'parent'; familyId: string }
 
 const small =
   'inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg)] disabled:opacity-50'

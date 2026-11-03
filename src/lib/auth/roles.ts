@@ -24,7 +24,7 @@ export function getRoleHomePath(role: UserRole) {
     case 'student':
       return '/student-home'
     case 'teacher_guide':
-      return '/guide-home'
+      return '/teacher-home'
     default:
       return '/dashboard'
   }
@@ -50,9 +50,9 @@ export function canAccessPath(role: UserRole, pathname: string) {
       '/activities',
       '/sessions',
       '/teaching',
-      '/guide-home',
-      '/guide-classes',
-      '/guide-progress',
+      '/teacher-home',
+      '/teacher-classes',
+      '/teacher-progress',
       '/lesson-planning',
       '/assignments',
       '/courses',

@@ -116,7 +116,7 @@ function LoginContent() {
             </Link>
           </p>
           <p className="mt-4 text-center text-sm text-slate-500">
-            Guides and parents join with the link their school sends them. Students sign in with the
+            Teachers and parents join with the link their school sends them. Students sign in with the
             username a parent or the school set up.
           </p>
         </div>
