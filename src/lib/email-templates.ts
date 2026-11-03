@@ -1,0 +1,61 @@
+// Plain, brand-consistent email bodies. Kept free of server-only imports so tests can load them.
+
+export const escapeHtml = (value: string) =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+
+const ROLE_COPY = {
+  teacher_guide: {
+    label: 'a guide',
+    detail:
+      'You will plan activities, schedule sessions and record progress for your classes.',
+  },
+  parent: {
+    label: 'a parent',
+    detail:
+      'You will see your children’s learning updates, school announcements and bills, and can set up each child’s login.',
+  },
+} as const
+
+export function invitationEmail(input: {
+  schoolName: string
+  role: 'teacher_guide' | 'parent'
+  url: string
+  email: string
+  days: number
+}) {
+  const { label, detail } = ROLE_COPY[input.role]
+  const school = input.schoolName.trim() || 'Your school'
+  const subject = `${school} invited you to Doodlepad`
+  const expiry = `This link works for ${input.days} days and only with ${input.email}.`
+  const text = [
+    `${school} has invited you to join Doodlepad as ${label}.`,
+    '',
+    detail,
+    '',
+    `Accept the invitation: ${input.url}`,
+    '',
+    expiry,
+    'If you were not expecting this, you can ignore this email.',
+  ].join('\n')
+  const html = `<!doctype html>
+<html lang="en"><body style="margin:0;background:#fbfaf7;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#0f172a">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #e5e7eb;border-radius:16px">
+<tr><td style="padding:32px">
+<p style="margin:0 0 20px;font-size:18px;font-weight:700;color:#0b1f3a">Doodlepad</p>
+<h1 style="margin:0 0 12px;font-size:20px;line-height:28px;color:#0b1f3a">${escapeHtml(school)} invited you to join as ${label}</h1>
+<p style="margin:0 0 24px;font-size:15px;line-height:24px;color:#475569">${escapeHtml(detail)}</p>
+<p style="margin:0 0 24px"><a href="${escapeHtml(input.url)}" style="display:inline-block;background:#0b1f3a;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:10px">Accept invitation</a></p>
+<p style="margin:0 0 8px;font-size:13px;line-height:20px;color:#64748b">${escapeHtml(expiry)}</p>
+<p style="margin:0;font-size:13px;line-height:20px;color:#64748b">If the button does not work, copy this link into your browser:<br><span style="word-break:break-all">${escapeHtml(input.url)}</span></p>
+<p style="margin:20px 0 0;font-size:13px;line-height:20px;color:#94a3b8">If you were not expecting this, you can ignore this email.</p>
+</td></tr></table>
+</td></tr></table>
+</body></html>`
+  return { subject, html, text }
+}

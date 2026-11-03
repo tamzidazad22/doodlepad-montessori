@@ -1,11 +1,26 @@
 import 'server-only'
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 
 export const INVITE_DAYS = 14
 
 export function newInviteToken() {
   return randomBytes(32).toString('base64url')
+}
+
+function inviteSecret() {
+  const secret = process.env.INVITE_TOKEN_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!secret) throw new Error('Invitations are not configured on this server.')
+  return secret
+}
+
+/**
+ * The secret part of an invitation link, derived from the invitation's id and a server secret.
+ * Only its hash is stored, so a database leak does not expose links, yet the server can rebuild
+ * the same link whenever the operator asks for it again.
+ */
+export function tokenForInvite(id: string) {
+  return createHmac('sha256', inviteSecret()).update(`doodlepad-invite:${id}`).digest('base64url')
 }
 
 export function hashInviteToken(token: string) {
@@ -51,18 +66,46 @@ export async function findInviteByToken(admin: SupabaseClient, token: string) {
   return (data as InviteRow | null) ?? null
 }
 
-/** Replaces any open invitation for the same person with a fresh link. */
-export async function createInvite(
+type InviteTarget = {
+  schoolId: string
+  role: 'teacher_guide' | 'parent'
+  email: string
+  staffMemberId?: string
+  familyId?: string
+  createdBy: string
+}
+
+/**
+ * The link for a person's invitation. If an unused, unexpired invitation already exists its link is
+ * returned again, so copying or re-sending never breaks a link that was already shared. A new link
+ * is made only when there is none, or when `fresh` is set to replace (and cancel) the current one.
+ */
+export async function getOrCreateInvite(
   admin: SupabaseClient,
-  input: {
-    schoolId: string
-    role: 'teacher_guide' | 'parent'
-    email: string
-    staffMemberId?: string
-    familyId?: string
-    createdBy: string
-  },
+  input: InviteTarget,
+  options: { fresh?: boolean } = {},
 ) {
+  const key = input.familyId
+    ? { column: 'family_id', value: input.familyId }
+    : { column: 'staff_member_id', value: input.staffMemberId ?? '' }
+  const { data: open } = await admin
+    .from('invitations')
+    .select('id,token_hash')
+    .eq('school_id', input.schoolId)
+    .eq('role', input.role)
+    .eq(key.column, key.value)
+    .is('accepted_at', null)
+    .is('revoked_at', null)
+    .gt('expires_at', new Date().toISOString())
+    .order('created_at', { ascending: false })
+    .limit(1)
+  const existing = open?.[0]
+  if (existing && !options.fresh) {
+    const token = tokenForInvite(existing.id)
+    // Links made before links could be rebuilt cannot be recovered, so they are replaced.
+    if (hashInviteToken(token) === existing.token_hash)
+      return { token, reused: true, id: existing.id as string }
+  }
   await admin
     .from('invitations')
     .update({ revoked_at: new Date().toISOString() })
@@ -71,8 +114,10 @@ export async function createInvite(
     .ilike('email', likeLiteral(input.email))
     .is('accepted_at', null)
     .is('revoked_at', null)
-  const token = newInviteToken()
+  const id = randomUUID()
+  const token = tokenForInvite(id)
   const { error } = await admin.from('invitations').insert({
+    id,
     school_id: input.schoolId,
     role: input.role,
     email: input.email,
@@ -83,7 +128,7 @@ export async function createInvite(
     created_by: input.createdBy,
   })
   if (error) throw new Error('The invitation could not be created.')
-  return token
+  return { token, reused: false, id }
 }
 
 export type AcceptResult =
@@ -116,6 +161,15 @@ export async function acceptInvite(
   if (invite.role === 'teacher_guide') {
     if (!invite.staff_member_id)
       return { ok: false, error: 'This invitation is no longer valid.', status: 410 }
+    const { data: member, error: memberError } = await admin
+      .from('staff_members')
+      .select('status')
+      .eq('id', invite.staff_member_id)
+      .eq('school_id', invite.school_id)
+      .maybeSingle()
+    if (memberError) return { ok: false, error: 'The invitation could not be accepted.', status: 500 }
+    if (!member || member.status === 'inactive')
+      return { ok: false, error: 'This invitation is no longer valid. Ask your school for a new one.', status: 410 }
     const elsewhere = await admin
       .from('staff_members')
       .select('id')
