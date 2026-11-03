@@ -1,0 +1,72 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { requireOperatorSchool } from '@/lib/auth/operator'
+import { cleanEmail, familyFieldError } from '@/lib/families'
+import { loadFamilyViews } from '@/lib/families-server'
+import { MAX_CHILDREN_PER_FAMILY, parseChild } from '@/lib/family-input'
+
+const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
+
+/** Every family at the operator's school. */
+export async function GET() {
+  const access = await requireOperatorSchool()
+  if ('error' in access) return fail(access.error, access.status)
+  try {
+    return NextResponse.json({
+      families: await loadFamilyViews(createAdminClient(), { schoolId: access.schoolId }),
+    })
+  } catch {
+    return fail('Families could not be loaded.', 503)
+  }
+}
+
+/** Creates a family: the parent, and optionally their children. */
+export async function POST(req: NextRequest) {
+  const access = await requireOperatorSchool()
+  if ('error' in access) return fail(access.error, access.status)
+  const body = await req.json().catch(() => ({}))
+  const invalid = familyFieldError(body)
+  if (invalid) return fail(invalid, 400)
+
+  const rawChildren: unknown[] = Array.isArray(body.children) ? body.children : []
+  if (rawChildren.length > MAX_CHILDREN_PER_FAMILY)
+    return fail(`A family can have up to ${MAX_CHILDREN_PER_FAMILY} children.`, 400)
+  const children = []
+  for (const raw of rawChildren) {
+    const parsed = parseChild(raw)
+    if ('error' in parsed) return fail(parsed.error, 400)
+    children.push(parsed.child)
+  }
+
+  const admin = createAdminClient()
+  const { data: family, error } = await admin
+    .from('families')
+    .insert({
+      school_id: access.schoolId,
+      name: String(body.name).trim(),
+      email: cleanEmail(body.email),
+      phone: typeof body.phone === 'string' && body.phone.trim() ? body.phone.trim() : null,
+    })
+    .select('id')
+    .single()
+  if (error || !family)
+    return fail(
+      error?.code === '23505'
+        ? 'A family with this email already exists at your school.'
+        : 'The family could not be created.',
+      error?.code === '23505' ? 409 : 500,
+    )
+
+  if (children.length) {
+    const { error: childError } = await admin
+      .from('students')
+      .insert(children.map((c) => ({ ...c, school_id: access.schoolId, family_id: family.id, status: 'active' })))
+    if (childError) {
+      await admin.from('families').delete().eq('id', family.id)
+      return fail('The children could not be added. Nothing was saved.', 500)
+    }
+  }
+
+  const [view] = await loadFamilyViews(admin, { familyIds: [family.id] })
+  return NextResponse.json({ family: view })
+}

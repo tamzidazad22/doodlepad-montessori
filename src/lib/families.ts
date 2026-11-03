@@ -1,67 +1,134 @@
-export type DirectoryStudent = {
+// Pure family logic shared by server loaders, screens and tests.
+
+export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+export const GRADE_OPTIONS = ['Pre-K', 'K', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th']
+
+export type FamilyRow = {
   id: string
+  school_id: string
+  name: string
+  email: string
+  phone: string | null
+  user_id: string | null
+  status: 'active' | 'inactive'
+}
+
+export type ChildRow = {
+  id: string
+  family_id: string | null
   first_name: string
   last_name: string
   grade_level: string | null
-  parent_name: string | null
-  parent_email: string | null
-  parent_phone?: string | null
-  status?: string | null
+  date_of_birth: string | null
+  status: string | null
 }
 
-export type Family = {
-  email: string
+export type FamilyChild = {
+  id: string
+  first_name: string
+  last_name: string
+  grade_level: string
+  date_of_birth: string
+  active: boolean
+  /** Username of the child's own login, or null when they do not have one. */
+  username: string | null
+}
+
+export type FamilyView = {
+  id: string
   name: string
+  email: string
   phone: string
-  children: { id: string; name: string; grade: string }[]
+  active: boolean
+  /** The parent has accepted the invitation and can sign in. */
+  joined: boolean
+  /** An invitation link is out and still usable. */
+  invited: boolean
+  children: FamilyChild[]
 }
 
 const clean = (value: string | null | undefined) => (value ?? '').trim()
 
-/**
- * Groups active students into families by parent email, so siblings share one entry.
- * Active students with no parent email are returned separately so the school can fix them.
- */
-export function groupFamilies(students: DirectoryStudent[]) {
-  const byEmail = new Map<string, Family>()
-  const withoutEmail: DirectoryStudent[] = []
-  for (const s of students) {
-    if (s.status && s.status !== 'active') continue
-    const email = clean(s.parent_email).toLowerCase()
-    if (!email) {
-      withoutEmail.push(s)
-      continue
-    }
-    let family = byEmail.get(email)
-    if (!family) {
-      family = { email, name: '', phone: '', children: [] }
-      byEmail.set(email, family)
-    }
-    // Siblings may be entered with slightly different details; keep the first one filled in.
-    family.name ||= clean(s.parent_name)
-    family.phone ||= clean(s.parent_phone)
-    family.children.push({
-      id: s.id,
-      name: `${clean(s.first_name)} ${clean(s.last_name)}`.trim(),
-      grade: clean(s.grade_level),
-    })
-  }
-  const label = (f: Family) => (f.name || f.email).toLowerCase()
-  const families = [...byEmail.values()]
-    .map((f) => ({ ...f, children: [...f.children].sort((a, b) => a.name.localeCompare(b.name)) }))
-    .sort((a, b) => label(a).localeCompare(label(b)))
-  withoutEmail.sort((a, b) => `${a.first_name} ${a.last_name}`.localeCompare(`${b.first_name} ${b.last_name}`))
-  return { families, withoutEmail }
+export const childName = (c: { first_name: string; last_name: string }) =>
+  `${clean(c.first_name)} ${clean(c.last_name)}`.trim()
+
+export function cleanEmail(value: unknown) {
+  return typeof value === 'string' ? value.trim().toLowerCase() : ''
 }
 
-export function searchFamilies(families: Family[], query: string) {
+/** Validates the fields a family is created or edited with. Returns an error message or null. */
+export function familyFieldError(input: { name?: unknown; email?: unknown; phone?: unknown }) {
+  if (typeof input.name !== 'string' || !input.name.trim()) return 'Enter the parent’s name.'
+  if (input.name.trim().length > 120) return 'The parent’s name is too long.'
+  if (!EMAIL_PATTERN.test(cleanEmail(input.email))) return 'Enter a valid parent email.'
+  if (typeof input.phone === 'string' && input.phone.trim().length > 40)
+    return 'The phone number is too long.'
+  return null
+}
+
+export function childFieldError(input: { first_name?: unknown; last_name?: unknown }) {
+  if (typeof input.first_name !== 'string' || !input.first_name.trim())
+    return 'Enter the child’s first name.'
+  if (typeof input.last_name !== 'string' || !input.last_name.trim())
+    return 'Enter the child’s last name.'
+  if (input.first_name.trim().length > 80 || input.last_name.trim().length > 80)
+    return 'A name is too long.'
+  return null
+}
+
+/** Combines the four tables a family screen needs into one list, sorted by parent name. */
+export function buildFamilyViews(input: {
+  families: FamilyRow[]
+  children: ChildRow[]
+  usernames: Record<string, string>
+  invitedFamilyIds: Set<string>
+}): FamilyView[] {
+  const kids = new Map<string, FamilyChild[]>()
+  for (const c of input.children) {
+    if (!c.family_id) continue
+    const list = kids.get(c.family_id) ?? []
+    list.push({
+      id: c.id,
+      first_name: clean(c.first_name),
+      last_name: clean(c.last_name),
+      grade_level: clean(c.grade_level),
+      date_of_birth: clean(c.date_of_birth),
+      active: (c.status ?? 'active') === 'active',
+      username: input.usernames[c.id] ?? null,
+    })
+    kids.set(c.family_id, list)
+  }
+  return input.families
+    .map((f) => ({
+      id: f.id,
+      name: clean(f.name),
+      email: clean(f.email).toLowerCase(),
+      phone: clean(f.phone),
+      active: f.status === 'active',
+      joined: Boolean(f.user_id),
+      invited: !f.user_id && input.invitedFamilyIds.has(f.id),
+      children: (kids.get(f.id) ?? []).sort(
+        (a, b) =>
+          Number(b.active) - Number(a.active) || childName(a).localeCompare(childName(b)),
+      ),
+    }))
+    .sort((a, b) => (a.name || a.email).toLowerCase().localeCompare((b.name || b.email).toLowerCase()))
+}
+
+export function searchFamilies(families: FamilyView[], query: string) {
   const q = query.trim().toLowerCase()
   if (!q) return families
+  const digits = q.replace(/\D/g, '')
   return families.filter(
     (f) =>
       f.name.toLowerCase().includes(q) ||
       f.email.includes(q) ||
-      f.phone.replace(/\D/g, '').includes(q.replace(/\D/g, '') || '\u0000') ||
-      f.children.some((c) => c.name.toLowerCase().includes(q)),
+      (digits.length > 0 && f.phone.replace(/\D/g, '').includes(digits)) ||
+      f.children.some((c) => childName(c).toLowerCase().includes(q)),
   )
+}
+
+export function activeChildren(family: FamilyView) {
+  return family.children.filter((c) => c.active)
 }

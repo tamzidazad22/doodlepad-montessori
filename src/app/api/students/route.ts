@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { cleanEmail, linkExistingGuardiansToStudent } from '@/lib/invitations'
 
 function cleanStudentPayload(body: Record<string, unknown>) {
   return {
@@ -11,8 +10,6 @@ function cleanStudentPayload(body: Record<string, unknown>) {
           'first_name',
           'last_name',
           'grade_level',
-          'parent_name',
-          'parent_phone',
           'date_of_birth',
           'enrollment_date',
           'status',
@@ -22,17 +19,19 @@ function cleanStudentPayload(body: Record<string, unknown>) {
     ),
     ...(body.date_of_birth === '' ? { date_of_birth: null } : {}),
     ...(body.enrollment_date === '' ? { enrollment_date: null } : {}),
-    // Emails are only touched when the request includes them, so a status-only update
-    // (for example deactivating a student) cannot clear them.
-    ...('parent_email' in body
-      ? {
-          parent_email:
-            typeof body.parent_email === 'string' && body.parent_email.trim()
-              ? body.parent_email.trim().toLowerCase()
-              : null,
-        }
-      : {}),
   }
+}
+
+/** The family must belong to the operator's school, or the child could be attached to another school. */
+async function familyInSchool(familyId: unknown, schoolId: string) {
+  if (typeof familyId !== 'string') return false
+  const { data } = await createAdminClient()
+    .from('families')
+    .select('id')
+    .eq('id', familyId)
+    .eq('school_id', schoolId)
+    .maybeSingle()
+  return Boolean(data)
 }
 
 export async function GET() {
@@ -73,13 +72,12 @@ export async function POST(req: NextRequest) {
   if (!school) return NextResponse.json({ error: 'No school found' }, { status: 404 })
 
   const body = await req.json()
-  const payload = { ...cleanStudentPayload(body), school_id: school.id }
+  if (!(await familyInSchool(body.family_id, school.id)))
+    return NextResponse.json({ error: 'Choose a family for this student.' }, { status: 400 })
+  const payload = { ...cleanStudentPayload(body), school_id: school.id, family_id: body.family_id }
   const { data, error } = await supabase.from('students').insert(payload).select().single()
 
-
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
-  // A parent who already joined with this email sees the new child straight away.
-  if (data) await linkExistingGuardiansToStudent(createAdminClient(), data)
   return NextResponse.json({ student: data })
 }
 
@@ -98,15 +96,12 @@ export async function PUT(req: NextRequest) {
   if (!school) return NextResponse.json({ error: 'No school found' }, { status: 403 })
   const body = await req.json()
   const { id, ...updates } = body
-  const payload = cleanStudentPayload(updates)
-  const { data: before } = 'parent_email' in payload
-    ? await supabase
-        .from('students')
-        .select('parent_email')
-        .eq('id', id)
-        .eq('school_id', school.id)
-        .maybeSingle()
-    : { data: null }
+  const payload: Record<string, unknown> = cleanStudentPayload(updates)
+  if ('family_id' in updates) {
+    if (!(await familyInSchool(updates.family_id, school.id)))
+      return NextResponse.json({ error: 'Choose a family for this student.' }, { status: 400 })
+    payload.family_id = updates.family_id
+  }
 
   const { data, error } = await supabase
     .from('students')
@@ -116,15 +111,7 @@ export async function PUT(req: NextRequest) {
     .select()
     .single()
 
-
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
-  // A different parent email means a different person: drop the old parent's access to this
-  // child, then connect any parent who has already joined with the new address.
-  if (data && before && cleanEmail(before.parent_email) !== cleanEmail(data.parent_email)) {
-    const admin = createAdminClient()
-    await admin.from('student_guardians').delete().eq('student_id', data.id)
-    await linkExistingGuardiansToStudent(admin, data)
-  }
   return NextResponse.json({ student: data })
 }
 

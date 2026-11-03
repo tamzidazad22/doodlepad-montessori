@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getUserRole, getRoleHomePath } from '@/lib/auth/roles'
 import { loadSetup } from '@/lib/onboarding-server'
 import SetupSchool from '@/components/SetupSchool'
-import StudentsPage from '../students/page'
+import FamiliesPage from '../families/page'
 import StaffPage from '../staff/page'
 import { CurriculumContent } from '../curriculum/page'
 import { ClassesContent } from '../classes/page'
@@ -43,9 +43,8 @@ export default async function GettingStarted({
   if (params.step && !step) {
     redirect(progress.ready ? '/getting-started' : `/getting-started?step=${progress.next}`)
   }
-  const connectingStudent = step?.id === 'students' && progress.activeStudents > 0 && !step.done
+  const needsChild = step?.id === 'families' && progress.activeFamilies > 0 && !step.done
   const curriculumClass = progress.classesNeedingCurriculum[0]
-  const missingPortalMessage = 'Add a parent email below to connect the family portal.'
   if (params.check === '1' && step?.done)
     redirect(progress.ready ? '/getting-started' : `/getting-started?step=${progress.next}`)
   return (
@@ -121,27 +120,26 @@ export default async function GettingStarted({
           </p>
           <h2 className="mt-2 text-xl font-semibold">{step.title}</h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">{step.description}</p>
-          {params.check === '1' && !step.done && !connectingStudent && (
+          {params.check === '1' && !step.done && !needsChild && (
             <p role="status" className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
               {step.id === 'curriculum' && curriculumClass
                 ? `${curriculumClass.name} needs a curriculum. Choose it below, then check progress again.`
                 : 'This step is not ready yet. Check the requirements below, save your changes, then check again.'}
             </p>
           )}
-          {step.id === 'students' && (
-            connectingStudent ? (
-              <p
-                role="status"
-                className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
-              >
-                {missingPortalMessage}
-              </p>
-            ) : (
-              <p className="mt-4 text-sm text-slate-500">
-                Parents can use the same email for siblings. After adding a student, send the parent
-                an invitation link from Family contacts. A parent can then set up each child’s login.
-              </p>
-            )
+          {step.id === 'families' && (
+            <p
+              role={needsChild ? 'status' : undefined}
+              className={
+                needsChild
+                  ? 'mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900'
+                  : 'mt-4 text-sm text-slate-500'
+              }
+            >
+              {needsChild
+                ? 'Open the family below and use “Add a child”.'
+                : 'Parents can have several children in one family. You can add or change children later.'}
+            </p>
           )}
           {step.id === 'guides' && (
             <p className="mt-4 text-sm text-slate-500">
@@ -168,8 +166,8 @@ export default async function GettingStarted({
             <div className="mt-6 border-t border-slate-100 pt-6 [&>div]:p-0">
               {step.id === 'school' ? (
                 <SetupSchool name={school?.name || String(user.user_metadata?.school_name || '')} />
-              ) : step.id === 'students' ? (
-                <StudentsPage compact />
+              ) : step.id === 'families' ? (
+                <FamiliesPage compact />
               ) : step.id === 'guides' ? (
                 <StaffPage compact />
               ) : step.id === 'curriculum' ? (
@@ -214,13 +212,10 @@ export default async function GettingStarted({
             </Link>
           </div>
           <p className="mt-5 text-sm text-slate-500">
-            Have students and parents{' '}
-            <Link className="underline" href="/join">
-              create their own accounts
-            </Link>{' '}
-            using the emails on their student record, choose the matching role, and verify their
-            email. Guides use their invitation link. Ask each person to sign in to confirm their
-            portal is connected; setup checks saved records, not whether everyone has signed in.
+            Invite each parent from <Link className="underline" href="/families">People, Families</Link>{' '}
+            and each guide from <Link className="underline" href="/staff">People, Guides</Link>. They
+            join with the link you copy. Parents can then set up their children’s logins, or you can
+            do it for them.
           </p>
         </section>
       ) : null}

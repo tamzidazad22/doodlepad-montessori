@@ -30,6 +30,7 @@ export async function POST(req: NextRequest) {
 
   const session = await (await createClient()).auth.getUser()
   let user = session.data.user
+  let createdHere = false
 
   if (user) {
     if (user.email?.toLowerCase() !== invite.email.toLowerCase())
@@ -61,9 +62,12 @@ export async function POST(req: NextRequest) {
         { status: 400 },
       )
     user = created.data.user
+    createdHere = true
   }
 
   const result = await acceptInvite(admin, invite, user)
+  // An account made only for this invitation should not outlive a failed attempt.
+  if (!result.ok && createdHere) await admin.auth.admin.deleteUser(user.id)
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
   return NextResponse.json({ ok: true, role: result.role, email: invite.email })
 }

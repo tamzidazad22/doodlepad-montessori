@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/auth/roles'
 import { getGuideWorkspace } from '@/lib/portal-server'
 import { getStudentProfile } from '@/lib/student-portal'
+import { getParentFamilyIds } from '@/lib/families-server'
 import type { SchoolClass } from '@/lib/classes'
 export async function workflowAccess() {
   const auth = await createClient()
@@ -67,19 +68,12 @@ export async function workflowAccess() {
       student,
     }
   }
-  const { data: links, error: linkError } = await db
-    .from('student_guardians')
-    .select('student_id')
-    .eq('user_id', user.id)
-  if (linkError) throw new Error('Family learners could not be loaded.')
-  const { data: children, error } = links?.length
+  const familyIds = await getParentFamilyIds(db, user.id)
+  const { data: children, error } = familyIds.length
     ? await db
         .from('students')
         .select('id,school_id,first_name,last_name')
-        .in(
-          'id',
-          links.map((l) => l.student_id as string),
-        )
+        .in('family_id', familyIds)
         .eq('status', 'active')
     : { data: [], error: null }
   if (error) throw new Error('Family learners could not be loaded.')

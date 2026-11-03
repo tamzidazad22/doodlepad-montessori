@@ -1,9 +1,8 @@
 'use client'
 
-import StudentLoginPanel from '@/components/StudentLoginPanel'
 import FamilyLearningUpdates from '@/components/FamilyLearningUpdates'
-import FamilyDirectory from '@/components/FamilyDirectory'
-import type { DirectoryStudent } from '@/lib/families'
+import FamilyManager from '@/components/FamilyManager'
+import type { FamilyView } from '@/lib/families'
 import { useState, useCallback, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -118,7 +117,7 @@ type AudienceType = 'all' | 'parents' | 'students'
 type FormState = { title: string; body: string; audience: AudienceType; is_pinned: boolean }
 const emptyForm: FormState = { title: '', body: '', audience: 'all', is_pinned: false }
 const NO_STUDENT = 'no-student'
-type ActiveTab = 'announcements' | 'directory' | 'progress' | 'homework' | 'bills'
+type ActiveTab = 'announcements' | 'progress' | 'homework' | 'bills'
 type InvoiceFormState = {
   student_id: string
   parent_email: string
@@ -145,6 +144,7 @@ interface Props {
   viewerRole: UserRole
   initialAnnouncements: Announcement[]
   initialStudents: Student[]
+  initialFamilies: FamilyView[]
   initialAttendance: AttendanceRecord[]
   initialGrades: GradeRecord[]
   initialAssignments: AssignmentRecord[]
@@ -160,6 +160,7 @@ export default function ParentsClient({
   viewerRole,
   initialAnnouncements,
   initialStudents,
+  initialFamilies,
   initialAttendance,
   initialGrades,
   initialAssignments,
@@ -170,6 +171,7 @@ export default function ParentsClient({
   const isOperator = viewerRole === 'operator'
   const [announcements, setAnnouncements] = useState<Announcement[]>(initialAnnouncements)
   const [students] = useState<Student[]>(initialStudents)
+  const [families, setFamilies] = useState<FamilyView[]>(initialFamilies)
   const [attendance] = useState<AttendanceRecord[]>(initialAttendance)
   const [grades] = useState<GradeRecord[]>(initialGrades)
   const [assignments] = useState<AssignmentRecord[]>(initialAssignments)
@@ -410,6 +412,32 @@ export default function ParentsClient({
         )}
 
         <FamilyLearningUpdates />
+
+        {families.length > 0 && (
+          <section aria-label="Your family" className="mb-6 space-y-4">
+            {families.map((family) => (
+              <Card key={family.id}>
+                <CardContent className="space-y-3 p-5">
+                  <div>
+                    <h2 className="text-lg font-black text-[var(--navy)]">
+                      {families.length > 1 ? `${family.name}’s family` : 'Your family'}
+                    </h2>
+                    <p className="text-sm text-[var(--slate)]">
+                      Add or update your children, and set up each child’s own login.
+                    </p>
+                  </div>
+                  <FamilyManager
+                    family={family}
+                    actor="parent"
+                    onChange={(next) =>
+                      setFamilies((current) => current.map((f) => (f.id === next.id ? next : f)))
+                    }
+                  />
+                </CardContent>
+              </Card>
+            ))}
+          </section>
+        )}
 
         {importantAnnouncements.length > 0 && (
           <Card className="mb-6 border-amber-200 bg-amber-50">
@@ -823,19 +851,13 @@ export default function ParentsClient({
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">
-            {activeTab === 'directory'
-              ? 'Family contacts'
-              : activeTab === 'bills'
-                ? 'Billing'
-                : 'Announcements'}
+            {activeTab === 'bills' ? 'Billing' : 'Announcements'}
           </h1>
           <p className="text-gray-500 mt-1">
             {isOperator
-              ? activeTab === 'directory'
-                ? 'Contact details for your enrolled families, grouped by parent.'
-                : activeTab === 'bills'
-                  ? 'Manage family invoices and balances.'
-                  : 'Share updates with your school community.'
+              ? activeTab === 'bills'
+                ? 'Manage family invoices and balances.'
+                : 'Share updates with your school community.'
               : 'View school updates, student progress, and family billing.'}
           </p>
         </div>
@@ -920,8 +942,6 @@ export default function ParentsClient({
           </div>
         ))}
 
-      {activeTab === 'directory' && <FamilyDirectory students={students as unknown as DirectoryStudent[]} />}
-
       {activeTab === 'progress' &&
         (students.length === 0 ? (
           <div className="text-center py-16 bg-white rounded-xl border border-dashed border-gray-200">
@@ -997,11 +1017,6 @@ export default function ParentsClient({
                         ))
                       )}
                     </div>
-                    {!isOperator && (
-                      <div className="mt-5">
-                        <StudentLoginPanel studentId={student.id} name={student.first_name} />
-                      </div>
-                    )}
                   </CardContent>
                 </Card>
               )

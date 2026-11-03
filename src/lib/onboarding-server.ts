@@ -11,6 +11,7 @@ export async function loadSetup(operatorId: string) {
   if (error) throw new Error('Setup progress could not be loaded.')
   const empty: SetupData = {
     school: null,
+    families: [],
     students: [],
     guides: [],
     plans: [],
@@ -20,7 +21,8 @@ export async function loadSetup(operatorId: string) {
   }
   if (!school) return { school: null, progress: setupProgress(empty) }
   const specs = [
-    ['students', 'id,status,parent_email'],
+    ['families', 'id,status'],
+    ['students', 'id,status,family_id'],
     ['staff_members', 'id,status,user_id,role'],
     ['curriculum_plans', 'id,units'],
     ['school_classes', 'id,name,archived,grouping,student_ids,guide_ids,assignments'],
@@ -31,11 +33,14 @@ export async function loadSetup(operatorId: string) {
     specs.map(([table, fields]) => db.from(table).select(fields).eq('school_id', school.id)),
   )
   if (results.some((r) => r.error)) throw new Error('Setup progress could not be loaded.')
-  const [students, guides, plans, classes, activities, sessions] = results.map((r) => r.data || [])
+  const [families, students, guides, plans, classes, activities, sessions] = results.map(
+    (r) => r.data || [],
+  )
   return {
     school,
     progress: setupProgress({
       school,
+      families,
       students,
       guides,
       plans,

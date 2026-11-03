@@ -26,6 +26,7 @@ export type InviteRow = {
   role: 'teacher_guide' | 'parent'
   email: string
   staff_member_id: string | null
+  family_id: string | null
   expires_at: string
   accepted_at: string | null
   revoked_at: string | null
@@ -44,7 +45,7 @@ export function inviteState(invite: InviteRow | null, now = new Date()): InviteS
 export async function findInviteByToken(admin: SupabaseClient, token: string) {
   const { data } = await admin
     .from('invitations')
-    .select('id,school_id,role,email,staff_member_id,expires_at,accepted_at,revoked_at')
+    .select('id,school_id,role,email,staff_member_id,family_id,expires_at,accepted_at,revoked_at')
     .eq('token_hash', hashInviteToken(token))
     .maybeSingle()
   return (data as InviteRow | null) ?? null
@@ -58,6 +59,7 @@ export async function createInvite(
     role: 'teacher_guide' | 'parent'
     email: string
     staffMemberId?: string
+    familyId?: string
     createdBy: string
   },
 ) {
@@ -75,59 +77,13 @@ export async function createInvite(
     role: input.role,
     email: input.email,
     staff_member_id: input.staffMemberId ?? null,
+    family_id: input.familyId ?? null,
     token_hash: hashInviteToken(token),
     expires_at: new Date(Date.now() + INVITE_DAYS * 86_400_000).toISOString(),
     created_by: input.createdBy,
   })
   if (error) throw new Error('The invitation could not be created.')
   return token
-}
-
-/** Links a parent account to every active child at the school whose parent email matches. */
-export async function linkGuardianToChildren(
-  admin: SupabaseClient,
-  input: { userId: string; schoolId: string; email: string },
-) {
-  const { data: children, error } = await admin
-    .from('students')
-    .select('id')
-    .eq('school_id', input.schoolId)
-    .eq('status', 'active')
-    .ilike('parent_email', likeLiteral(input.email))
-  if (error) throw new Error('Children could not be loaded.')
-  if (!children?.length) return 0
-  const { error: linkError } = await admin.from('student_guardians').upsert(
-    children.map((c) => ({ student_id: c.id, user_id: input.userId, school_id: input.schoolId })),
-    { onConflict: 'student_id,user_id' },
-  )
-  if (linkError) throw new Error('Children could not be linked.')
-  return children.length
-}
-
-/** When a child is added or its parent email changes, connect parents who already joined. */
-export async function linkExistingGuardiansToStudent(
-  admin: SupabaseClient,
-  student: { id: string; school_id: string; parent_email?: string | null },
-) {
-  const email = cleanEmail(student.parent_email)
-  if (!email) return
-  const { data: accepted } = await admin
-    .from('invitations')
-    .select('accepted_user_id')
-    .eq('school_id', student.school_id)
-    .eq('role', 'parent')
-    .not('accepted_user_id', 'is', null)
-    .ilike('email', likeLiteral(email))
-  const users = [...new Set((accepted ?? []).map((r) => r.accepted_user_id as string))]
-  if (!users.length) return
-  await admin.from('student_guardians').upsert(
-    users.map((userId) => ({
-      student_id: student.id,
-      user_id: userId,
-      school_id: student.school_id,
-    })),
-    { onConflict: 'student_id,user_id' },
-  )
 }
 
 export type AcceptResult =
@@ -178,11 +134,26 @@ export async function acceptInvite(
       .eq('school_id', invite.school_id)
     if (error) return { ok: false, error: 'The invitation could not be accepted.', status: 500 }
   } else {
-    await linkGuardianToChildren(admin, {
-      userId: user.id,
-      schoolId: invite.school_id,
-      email: invite.email,
-    })
+    if (!invite.family_id)
+      return { ok: false, error: 'This invitation is no longer valid.', status: 410 }
+    const { data: family, error: familyError } = await admin
+      .from('families')
+      .select('id,email,user_id,status')
+      .eq('id', invite.family_id)
+      .eq('school_id', invite.school_id)
+      .maybeSingle()
+    if (familyError) return { ok: false, error: 'The invitation could not be accepted.', status: 500 }
+    if (!family || family.status !== 'active')
+      return { ok: false, error: 'This family is no longer active at the school.', status: 410 }
+    if (family.user_id && family.user_id !== user.id)
+      return { ok: false, error: 'Someone has already joined this family.', status: 409 }
+    if (family.email.toLowerCase() !== invite.email.toLowerCase())
+      return { ok: false, error: 'This invitation is out of date. Ask your school for a new one.', status: 410 }
+    const { error } = await admin
+      .from('families')
+      .update({ user_id: user.id, updated_at: new Date().toISOString() })
+      .eq('id', family.id)
+    if (error) return { ok: false, error: 'The invitation could not be accepted.', status: 500 }
   }
 
   const { error: roleError } = await admin.auth.admin.updateUserById(user.id, {
