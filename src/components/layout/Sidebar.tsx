@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useSearchParams, useRouter } from 'next/navigation'
 import {
@@ -21,6 +21,7 @@ import { createClient } from '@/lib/supabase/client'
 import type { UserRole } from '@/lib/auth/roles'
 import { DEFAULT_MODULE_VISIBILITY, type ModuleVisibility } from '@/lib/modules'
 import { navigationSection, primaryNavigation } from '@/lib/navigation'
+import { PARENT_AREA_PATHS, badgeText, type Badges, type SeenArea } from '@/lib/badges'
 const icons = {
   home: LayoutDashboard,
   teaching: BookOpen,
@@ -49,6 +50,33 @@ export function Sidebar({
     tab = useSearchParams().get('tab') || '',
     router = useRouter()
   const [open, setOpen] = useState(false)
+  const [badges, setBadges] = useState<Badges>({})
+  // Unread counts follow the page: opening Messages or Billing as a parent clears that badge.
+  useEffect(() => {
+    let current = true
+    const area = (Object.keys(PARENT_AREA_PATHS) as SeenArea[]).find(
+      (key) => role === 'parent' && path === PARENT_AREA_PATHS[key],
+    )
+    const load = async () => {
+      try {
+        if (area)
+          await fetch('/api/portal/seen', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ area }),
+          })
+        const res = await fetch('/api/portal/badges', { cache: 'no-store' })
+        const data = await res.json().catch(() => ({}))
+        if (current && res.ok) setBadges(data.badges ?? {})
+      } catch {
+        // Badges are a convenience; the navigation works without them.
+      }
+    }
+    void load()
+    return () => {
+      current = false
+    }
+  }, [path, role])
   const section = navigationSection(role, path, tab)
   const signOut = async () => {
     await createClient().auth.signOut()
@@ -115,6 +143,14 @@ export function Sidebar({
                 >
                   <Icon className="h-4 w-4" />
                   {l.label}
+                  {(badges[l.section] ?? 0) > 0 && (
+                    <span
+                      className="ml-auto min-w-5 rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-center text-[11px] font-bold leading-none text-white"
+                      aria-label={`${badges[l.section]} ${role === 'operator' ? 'to review' : 'new'}`}
+                    >
+                      {badgeText(badges[l.section] ?? 0)}
+                    </span>
+                  )}
                 </Link>
               )
             })}

@@ -1,9 +1,17 @@
 import { timingSafeEqual } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { emailConfigured } from '@/lib/email'
+import { reminderDue } from '@/lib/invoice-reminders'
+import { emailInvoices } from '@/lib/invoice-mail-server'
 import { isGenerationDay, nextBillingPeriod, schoolToday } from '@/lib/recurring-billing'
 import { createDraftInvoices } from '@/lib/recurring-billing-server'
 import { DEFAULT_TIME_ZONE, isValidTimeZone } from '@/lib/school-settings'
+import { siteOrigin } from '@/lib/site-origin'
+
+export const maxDuration = 60
+/** Emails sent per run. The rest go out on the next daily run, which keeps this inside the time limit. */
+const EMAIL_BUDGET = 60
 
 function authorized(req: NextRequest) {
   const secret = process.env.CRON_SECRET
@@ -14,29 +22,55 @@ function authorized(req: NextRequest) {
 }
 
 /**
- * Runs daily (see vercel.json). From the 25th of each month, in each school's own time zone, it
- * drafts next month's tuition invoices. Drafts are never sent from here; the operator reviews them.
+ * Runs daily (see vercel.json). For each school, in its own time zone:
+ * - from the 25th, drafts next month's tuition invoices (never sent from here);
+ * - emails a reminder for open invoices that are due soon or overdue, once each.
  */
 export async function GET(req: NextRequest) {
   if (!authorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const admin = createAdminClient()
   const { data: schools, error } = await admin
     .from('schools')
-    .select('id,time_zone')
-    .not('monthly_fee', 'is', null)
+    .select('id,time_zone,monthly_fee,invoice_reminders')
   if (error) return NextResponse.json({ error: 'Schools could not be loaded.' }, { status: 503 })
 
-  let created = 0
+  const origin = siteOrigin(req.nextUrl.origin)
+  let drafted = 0
+  let reminded = 0
   let failed = 0
+  let budget = emailConfigured() ? EMAIL_BUDGET : 0
   for (const school of schools ?? []) {
     try {
       const zone = isValidTimeZone(school.time_zone) ? school.time_zone : DEFAULT_TIME_ZONE
       const today = schoolToday(zone)
-      if (!isGenerationDay(today)) continue
-      created += await createDraftInvoices(admin, school.id as string, nextBillingPeriod(today))
+      if (school.monthly_fee && isGenerationDay(today))
+        drafted += await createDraftInvoices(admin, school.id as string, nextBillingPeriod(today))
+
+      if (school.invoice_reminders === false || budget <= 0) continue
+      const { data: open } = await admin
+        .from('invoices')
+        .select('id,due_date,sent_at,due_reminder_at,overdue_reminder_at')
+        .eq('school_id', school.id)
+        .eq('status', 'sent')
+        .not('due_date', 'is', null)
+        .order('due_date')
+        .limit(500)
+      const groups = { due_soon: [] as string[], overdue: [] as string[] }
+      for (const invoice of open ?? []) {
+        const kind = reminderDue(invoice, today)
+        if (kind) groups[kind].push(invoice.id as string)
+      }
+      for (const kind of ['overdue', 'due_soon'] as const) {
+        const ids = groups[kind].slice(0, budget)
+        if (!ids.length) continue
+        const result = await emailInvoices(admin, school.id as string, ids, kind, origin)
+        reminded += result.sent
+        failed += result.failed
+        budget -= ids.length
+      }
     } catch {
       failed += 1
     }
   }
-  return NextResponse.json({ created, failed })
+  return NextResponse.json({ drafted, reminded, failed })
 }

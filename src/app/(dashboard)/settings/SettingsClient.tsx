@@ -27,6 +27,7 @@ type School = {
   time_zone?: string | null
   currency?: string | null
   monthly_fee?: number | string | null
+  invoice_reminders?: boolean | null
   payment_instructions?: string | null
   contact_email?: string | null
   phone?: string | null
@@ -82,6 +83,7 @@ export default function SettingsClient({
   const [monthlyFee, setMonthlyFee] = useState(
     initialSchool?.monthly_fee ? String(Number(initialSchool.monthly_fee)) : '',
   )
+  const [reminders, setReminders] = useState(initialSchool?.invoice_reminders !== false)
   const [instructions, setInstructions] = useState(initialSchool?.payment_instructions || '')
   const [contactEmail, setContactEmail] = useState(initialSchool?.contact_email || '')
   const [phone, setPhone] = useState(initialSchool?.phone || '')
@@ -126,6 +128,7 @@ export default function SettingsClient({
           time_zone: timeZone,
           currency,
           monthly_fee: monthlyFee,
+          invoice_reminders: reminders,
           payment_instructions: instructions,
           contact_email: contactEmail,
           phone,
@@ -398,6 +401,23 @@ export default function SettingsClient({
                     Doodlepad drafts a tuition invoice for every family before the 1st of each month,
                     due on the 1st. You review and send each one from Billing. Leave empty to turn this off.
                   </p>
+                </div>
+                <div>
+                  <label className="flex items-start gap-3 text-sm font-medium text-[var(--navy)]">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4"
+                      checked={reminders}
+                      onChange={(e) => edit(setReminders)(e.target.checked)}
+                    />
+                    <span>
+                      Email reminders for unpaid invoices
+                      <span className={`${hintClass} block font-normal`}>
+                        Families get one email a few days before the due date and one a few days
+                        after it. Each invoice is also emailed when you send it.
+                      </span>
+                    </span>
+                  </label>
                 </div>
                 <div>
                   <label htmlFor="school-instructions" className={labelClass}>
