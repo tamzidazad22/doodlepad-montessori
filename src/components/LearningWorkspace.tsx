@@ -116,6 +116,8 @@ function stamp(s: LearningSession) {
   )
 }
 type WorkspaceMode = 'activities' | 'sessions' | 'today' | 'progress'
+// Activities can number in the hundreds (imported lessons), so the list loads a page at a time.
+const ACTIVITY_PAGE = 20
 // `calendar` is an optional server-rendered week view shown above the session list.
 export default function LearningWorkspace(props: { mode?: WorkspaceMode; calendar?: ReactNode }) {
   return (
@@ -144,7 +146,12 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
   const classParam = search.get('class') || ''
   const [picked, setPicked] = useState<{ from: string; id: string } | null>(null),
     [showPast, setShowPast] = useState(false),
-    [progressClass, setProgressClass] = useState('')
+    [progressClass, setProgressClass] = useState(''),
+    [activityQuery, setActivityQuery] = useState(''),
+    [activityPlan, setActivityPlan] = useState(''),
+    [activityOpen, setActivityOpen] = useState<string | null>(null),
+    [activityLimit, setActivityLimit] = useState(ACTIVITY_PAGE),
+    [showArchivedActivities, setShowArchivedActivities] = useState(false)
   // A session opened from the calendar is expanded; clicking a row overrides it until the link changes.
   const openId = picked && picked.from === urlSession ? picked.id : urlSession
   const [data, setData] = useState<Data | null>(null),
@@ -372,6 +379,18 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
       ]
     : sessions
   const classFilterName = data.classes.find((c) => c.id === classParam)?.name
+  const activityText = activityQuery.trim().toLowerCase()
+  const archivedActivityCount = data.activities.filter((a) => a.archived).length
+  const shownActivities = data.activities.filter(
+    (a) =>
+      (showArchivedActivities || !a.archived) &&
+      (!activityPlan || a.plan_id === activityPlan) &&
+      (!activityText ||
+        `${a.title} ${a.unit_title} ${data.plans.find((p) => p.id === a.plan_id)?.title ?? ''}`
+          .toLowerCase()
+          .includes(activityText)),
+  )
+  const visibleActivities = shownActivities.slice(0, activityLimit)
   const cls = data.classes.find((c) => c.id === session?.class_id),
     eligibleStudents = data.students.filter(
       (person) => cls?.student_ids.includes(person.id) && person.status === 'active',
@@ -957,7 +976,7 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
       )}
       {mode === 'sessions' && calendar}
       {mode === 'activities' ? (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {!data.plans.length && (
             <p className="text-sm text-slate-500">
               Add curriculum units and assign them to a class before creating activities.
@@ -966,27 +985,106 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
           {!data.activities.length && (
             <p className="text-sm text-slate-500">No unit activities yet.</p>
           )}
-          {data.activities.map((a) => (
-            <article key={a.id} className={panel}>
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h3 className="font-semibold">
-                    {a.title}
-                    {a.archived ? ' · Archived' : ''}
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-500">
-                    {data.plans.find((p) => p.id === a.plan_id)?.title} · {a.unit_title}
-                    {a.legacy_id ? ' · Imported from an earlier lesson' : ''}
-                  </p>
+          {data.activities.length > 0 && (
+            <div className="flex flex-wrap items-center gap-3">
+              <Input
+                aria-label="Search activities"
+                placeholder="Search activities"
+                className="max-w-xs"
+                value={activityQuery}
+                onChange={(e) => {
+                  setActivityQuery(e.target.value)
+                  setActivityLimit(ACTIVITY_PAGE)
+                }}
+              />
+              {data.plans.length > 1 && (
+                <select
+                  aria-label="Filter by curriculum"
+                  className="h-10 max-w-64 rounded-lg border border-[var(--line)] bg-white px-3 text-sm"
+                  value={activityPlan}
+                  onChange={(e) => {
+                    setActivityPlan(e.target.value)
+                    setActivityLimit(ACTIVITY_PAGE)
+                  }}
+                >
+                  <option value="">All curriculum</option>
+                  {data.plans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {archivedActivityCount > 0 && (
+                <label className="flex items-center gap-2 text-sm text-slate-500">
+                  <input
+                    type="checkbox"
+                    checked={showArchivedActivities}
+                    onChange={(e) => {
+                      setShowArchivedActivities(e.target.checked)
+                      setActivityLimit(ACTIVITY_PAGE)
+                    }}
+                  />
+                  Show archived ({archivedActivityCount})
+                </label>
+              )}
+              <p className="text-sm text-slate-500 sm:ml-auto">
+                {shownActivities.length} {shownActivities.length === 1 ? 'activity' : 'activities'}
+              </p>
+            </div>
+          )}
+          {data.activities.length > 0 && !shownActivities.length && (
+            <p className="text-sm text-slate-500">No activities match your search.</p>
+          )}
+          {visibleActivities.map((a) => {
+            const open = activityOpen === a.id
+            const full = a.instructions.replace(/\s+/g, ' ').trim()
+            const preview = full.slice(0, 320)
+            return (
+              <article key={a.id} className={panel}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="font-semibold">
+                      {a.title}
+                      {a.archived ? ' · Archived' : ''}
+                    </h3>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {data.plans.find((p) => p.id === a.plan_id)?.title} · {a.unit_title}
+                      {a.legacy_id ? ' · Imported from an earlier lesson' : ''}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <Button variant="outline" onClick={() => editActivity(a)}>
+                      Edit
+                    </Button>
+                  </div>
                 </div>
-                <Button variant="outline" onClick={() => editActivity(a)}>
-                  Edit
-                </Button>
-              </div>
-              <p className="whitespace-pre-wrap text-sm text-slate-600">{a.instructions}</p>
-              <ResourceLinks items={a.resources} />
-            </article>
-          ))}
+                {open ? (
+                  <>
+                    <p className="whitespace-pre-wrap text-sm text-slate-600">{a.instructions}</p>
+                    <ResourceLinks items={a.resources} />
+                  </>
+                ) : (
+                  preview && <p className="line-clamp-2 text-sm text-slate-600">{preview}</p>
+                )}
+                {(open || full.length > 160 || a.resources.length > 0) && (
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    className="text-sm font-medium text-[var(--navy)] underline underline-offset-2"
+                    onClick={() => setActivityOpen(open ? null : a.id)}
+                  >
+                    {open ? 'Show less' : 'Show details'}
+                  </button>
+                )}
+              </article>
+            )
+          })}
+          {shownActivities.length > visibleActivities.length && (
+            <Button variant="outline" onClick={() => setActivityLimit((n) => n + ACTIVITY_PAGE)}>
+              Show more ({shownActivities.length - visibleActivities.length} left)
+            </Button>
+          )}
         </div>
       ) : (
         mode !== 'progress' && (

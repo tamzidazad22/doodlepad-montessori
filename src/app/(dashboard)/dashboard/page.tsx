@@ -98,6 +98,7 @@ export default async function DashboardPage({
       ? new Intl.NumberFormat('en-CA', {
           style: 'currency',
           currency: [...currencies][0],
+          currencyDisplay: 'narrowSymbol',
           maximumFractionDigits: 0,
         }).format(unpaidTotal)
       : `${unpaid.length} invoice${unpaid.length === 1 ? '' : 's'}`
