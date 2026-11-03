@@ -1,7 +1,7 @@
 import 'server-only'
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { getParentFamilyIds } from '@/lib/families-server'
-import { isExpired } from '@/lib/announcements'
+import { classFilter, isExpired } from '@/lib/announcements'
 import { literalEmail } from '@/lib/payments'
 import type { Badges, SeenArea } from '@/lib/badges'
 
@@ -38,6 +38,11 @@ async function parentBadges(admin: SupabaseClient, user: User): Promise<Badges> 
   const schoolIds = [...new Set((families ?? []).map((f) => f.school_id as string))]
   const childIds = (kids ?? []).map((k) => k.id as string)
 
+  const { data: classRows } = childIds.length
+    ? await admin.from('school_classes').select('id').overlaps('student_ids', childIds).eq('archived', false)
+    : { data: [] }
+  const classIds = (classRows ?? []).map((c) => c.id as string)
+
   const [announcements, updates, invoices] = await Promise.all([
     schoolIds.length
       ? admin
@@ -45,6 +50,7 @@ async function parentBadges(admin: SupabaseClient, user: User): Promise<Badges> 
           .select('*')
           .in('school_id', schoolIds)
           .in('audience', ['all', 'parents'])
+          .or(classFilter(classIds))
           .gt('created_at', messagesSince)
           .limit(100)
       : { data: [] },

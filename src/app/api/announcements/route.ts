@@ -1,4 +1,5 @@
 import { after, NextRequest, NextResponse } from 'next/server'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireOperatorSchool } from '@/lib/auth/operator'
 import { parseAnnouncement } from '@/lib/announcements'
@@ -11,6 +12,23 @@ const MAX_RECIPIENTS = 200
 const SEND_GAP_MS = 600
 
 const siteOrigin = (req: NextRequest) => siteOriginOf(req.nextUrl.origin)
+
+const allFamilies = (admin: SupabaseClient, schoolId: string) =>
+  admin.from('families').select('email').eq('school_id', schoolId).eq('status', 'active')
+
+/** The active families of the active children in a class. */
+async function classFamilies(admin: SupabaseClient, schoolId: string, studentIds: string[]) {
+  if (!studentIds.length) return { data: [] as { email: string }[] }
+  const { data: kids } = await admin
+    .from('students')
+    .select('family_id')
+    .eq('school_id', schoolId)
+    .eq('status', 'active')
+    .in('id', studentIds)
+  const familyIds = [...new Set((kids ?? []).map((k) => k.family_id as string | null).filter(Boolean))] as string[]
+  if (!familyIds.length) return { data: [] as { email: string }[] }
+  return admin.from('families').select('email').eq('school_id', schoolId).eq('status', 'active').in('id', familyIds)
+}
 
 export async function GET() {
   const access = await requireOperatorSchool()
@@ -36,6 +54,19 @@ export async function POST(req: NextRequest) {
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 })
 
   const admin = createAdminClient()
+  // A class announcement needs a current class at this school, and goes only to its families.
+  let schoolClass: { name: string; student_ids: string[] } | null = null
+  if (parsed.value.class_id) {
+    const { data: found } = await admin
+      .from('school_classes')
+      .select('name,student_ids')
+      .eq('id', parsed.value.class_id)
+      .eq('school_id', access.schoolId)
+      .eq('archived', false)
+      .maybeSingle()
+    if (!found) return NextResponse.json({ error: 'Choose a class from your school.' }, { status: 400 })
+    schoolClass = { name: found.name as string, student_ids: (found.student_ids as string[]) ?? [] }
+  }
   const { data, error } = await admin
     .from('announcements')
     .insert({ ...parsed.value, school_id: access.schoolId })
@@ -49,13 +80,14 @@ export async function POST(req: NextRequest) {
   if (!emailConfigured()) return NextResponse.json({ announcement: data, emailed: 0, emailNote: 'Email is not set up yet, so families were not emailed.' })
 
   const [{ data: families }, school] = await Promise.all([
-    admin.from('families').select('email').eq('school_id', access.schoolId).eq('status', 'active'),
+    schoolClass ? classFamilies(admin, access.schoolId, schoolClass.student_ids) : allFamilies(admin, access.schoolId),
     getSchoolProfile(admin, access.schoolId),
   ])
   const recipients = [...new Set((families || []).map((f) => String(f.email).toLowerCase()))].slice(0, MAX_RECIPIENTS)
   const message = announcementEmail({
     schoolName: school.name,
     logoUrl: school.logoUrl,
+    className: schoolClass?.name,
     title: parsed.value.title ?? '',
     body: parsed.value.body ?? '',
     url: `${siteOrigin(req)}/parents`,

@@ -76,3 +76,30 @@ test('form responses are named by family and unanswered families are listed', ()
   assert.deepEqual(published.pending_families, ['Omar Ali'])
   assert.deepEqual(draft.pending_families, [])
 })
+
+const classId = '11111111-1111-4111-8111-111111111111'
+
+test('an announcement can be for one class, and then goes to parents', () => {
+  const r = a.parseAnnouncement({ title: 'Trip', body: 'Pack lunch', class_id: classId, audience: 'all' }, { now })
+  assert.deepEqual(r.value, { title: 'Trip', body: 'Pack lunch', audience: 'parents', class_id: classId })
+  assert.equal(a.parseAnnouncement({ title: 'Trip', body: 'x', class_id: '' }, { now }).value.class_id, undefined)
+  assert.equal(a.parseAnnouncement({ title: 'Trip', body: 'x', class_id: null }, { now }).value.class_id, undefined)
+})
+
+test('a class must be a real id and cannot be for students alone', () => {
+  assert.equal(a.parseAnnouncement({ title: 'x', body: 'x', class_id: 'abc' }, { now }).ok, false)
+  assert.equal(a.parseAnnouncement({ title: 'x', body: 'x', class_id: 5 }, { now }).ok, false)
+  assert.equal(a.parseAnnouncement({ title: 'x', body: 'x', class_id: classId, audience: 'students' }, { now }).ok, false)
+})
+
+test('the class of a posted announcement cannot be changed by an update', () => {
+  assert.deepEqual(a.parseAnnouncement({ class_id: classId, is_pinned: true }, { partial: true, now }).value, { is_pinned: true })
+})
+
+test('families see school-wide announcements and those for their own classes only', () => {
+  assert.equal(a.visibleToClasses({ class_id: null }, []), true)
+  assert.equal(a.visibleToClasses({}, ['x']), true)
+  assert.equal(a.visibleToClasses({ class_id: classId }, [classId]), true)
+  assert.equal(a.visibleToClasses({ class_id: classId }, ['other']), false)
+  assert.equal(a.visibleToClasses({ class_id: classId }, []), false)
+})

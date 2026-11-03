@@ -25,6 +25,7 @@ interface Announcement {
   audience: 'all' | 'parents' | 'students'
   is_pinned: boolean
   expires_at?: string | null
+  class_id?: string | null
   created_at: string
 }
 const AUDIENCE_OPTIONS = [
@@ -33,10 +34,13 @@ const AUDIENCE_OPTIONS = [
   { value: 'students', label: 'Students Only' },
 ]
 type AudienceType = 'all' | 'parents' | 'students'
+const WHOLE_SCHOOL = 'school'
 type FormState = {
   title: string
   body: string
   audience: AudienceType
+  /** 'school' for everyone, or the id of the one class this is for */
+  class_id: string
   is_pinned: boolean
   /** yyyy-mm-dd, empty for no end date */
   ends_on: string
@@ -47,6 +51,7 @@ const emptyForm: FormState = {
   title: '',
   body: '',
   audience: 'all',
+  class_id: WHOLE_SCHOOL,
   is_pinned: false,
   ends_on: '',
   notify: false,
@@ -59,10 +64,11 @@ const localDate = (iso: string) => {
 const endOfDayIso = (day: string) => new Date(`${day}T23:59:59`).toISOString()
 interface Props {
   initialAnnouncements: Announcement[]
+  classes: { id: string; name: string }[]
 }
 
 /** The school's announcements: write, edit, pin, set an end date, and optionally email families. */
-export default function ParentsClient({ initialAnnouncements }: Props) {
+export default function ParentsClient({ initialAnnouncements, classes }: Props) {
   const [announcements, setAnnouncements] = useState<Announcement[]>(initialAnnouncements)
   const [showModal, setShowModal] = useState(false)
   const [form, setForm] = useState<FormState>(emptyForm)
@@ -87,6 +93,7 @@ export default function ParentsClient({ initialAnnouncements }: Props) {
             title: ann.title,
             body: ann.body,
             audience: ann.audience,
+            class_id: ann.class_id ?? WHOLE_SCHOOL,
             is_pinned: ann.is_pinned,
             ends_on: ann.expires_at ? localDate(ann.expires_at) : '',
             notify: false,
@@ -118,9 +125,11 @@ export default function ParentsClient({ initialAnnouncements }: Props) {
     e.preventDefault()
     setSaving(true)
     setAnnouncementError('')
-    const { ends_on, notify, ...fields } = form
+    const { ends_on, notify, class_id, ...fields } = form
     // Only send an end date when one is set or is being cleared, so the field stays optional.
     const body: Record<string, unknown> = { ...fields }
+    // The class is chosen when posting and cannot be changed afterwards.
+    if (!editingId && class_id !== WHOLE_SCHOOL) body.class_id = class_id
     if (ends_on) body.expires_at = endOfDayIso(ends_on)
     else if (editingId) body.expires_at = null
     setSentNote('')
@@ -200,9 +209,15 @@ export default function ParentsClient({ initialAnnouncements }: Props) {
                       )}
                       <h3 className="font-semibold text-gray-900">{ann.title}</h3>
                       {ann.is_pinned && <Badge variant="warning">Important</Badge>}
-                      <Badge variant={audienceColors[ann.audience]} className="text-xs">
-                        {AUDIENCE_OPTIONS.find((o) => o.value === ann.audience)?.label}
-                      </Badge>
+                      {ann.class_id ? (
+                        <Badge variant="secondary" className="text-xs">
+                          {classes.find((c) => c.id === ann.class_id)?.name ?? 'A class'} · parents
+                        </Badge>
+                      ) : (
+                        <Badge variant={audienceColors[ann.audience]} className="text-xs">
+                          {AUDIENCE_OPTIONS.find((o) => o.value === ann.audience)?.label}
+                        </Badge>
+                      )}
                       {isExpired(ann) && <Badge variant="secondary">Ended</Badge>}
                     </div>
                     <p className="text-sm text-gray-600 leading-relaxed mb-2 whitespace-pre-line">
@@ -269,21 +284,25 @@ export default function ParentsClient({ initialAnnouncements }: Props) {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Send To</label>
-                <Select
-                  value={form.audience}
-                  onValueChange={(v) => setForm((f) => ({ ...f, audience: v as AudienceType }))}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {AUDIENCE_OPTIONS.map((o) => (
-                      <SelectItem key={o.value} value={o.value}>
-                        {o.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                {form.class_id === WHOLE_SCHOOL ? (
+                  <Select
+                    value={form.audience}
+                    onValueChange={(v) => setForm((f) => ({ ...f, audience: v as AudienceType }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {AUDIENCE_OPTIONS.map((o) => (
+                        <SelectItem key={o.value} value={o.value}>
+                          {o.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <p className="flex h-10 items-center text-sm text-gray-600">Parents of the class</p>
+                )}
               </div>
               <div className="flex items-end pb-0.5">
                 <label className="flex items-center gap-2 cursor-pointer">
@@ -297,6 +316,36 @@ export default function ParentsClient({ initialAnnouncements }: Props) {
                 </label>
               </div>
             </div>
+            {(classes.length > 0 || form.class_id !== WHOLE_SCHOOL) && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">For</label>
+                {editingId ? (
+                  <p className="text-sm text-gray-600">
+                    {form.class_id === WHOLE_SCHOOL
+                      ? 'The whole school'
+                      : (classes.find((c) => c.id === form.class_id)?.name ?? 'One class')}
+                    . Who it is for cannot be changed after posting.
+                  </p>
+                ) : (
+                  <Select
+                    value={form.class_id}
+                    onValueChange={(v) => setForm((f) => ({ ...f, class_id: v }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={WHOLE_SCHOOL}>The whole school</SelectItem>
+                      {classes.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+            )}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Stop showing after (optional)

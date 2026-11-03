@@ -33,11 +33,15 @@ export function announcementEmail(input: {
   body: string
   url: string
   logoUrl?: string | null
+  /** Set when the announcement is for one class. */
+  className?: string
 }) {
   const school = input.schoolName.trim() || 'Your school'
   const subject = `${school}: ${input.title}`
   const text = [
-    `${school} posted an update on Doodlepad.`,
+    input.className
+      ? `${school} posted an update for ${input.className} on Doodlepad.`
+      : `${school} posted an update on Doodlepad.`,
     '',
     input.title,
     '',
@@ -50,7 +54,7 @@ export function announcementEmail(input: {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #e5e7eb;border-radius:16px">
 <tr><td style="padding:32px">
-${logoBlock(input.logoUrl, school)}<p style="margin:0 0 4px;font-size:13px;color:#64748b">${escapeHtml(school)}</p>
+${logoBlock(input.logoUrl, school)}<p style="margin:0 0 4px;font-size:13px;color:#64748b">${escapeHtml(school)}${input.className ? ` · ${escapeHtml(input.className)}` : ''}</p>
 <h1 style="margin:0 0 16px;font-size:20px;line-height:28px;color:#0b1f3a">${escapeHtml(input.title)}</h1>
 <p style="margin:0 0 24px;font-size:15px;line-height:24px;color:#334155;white-space:pre-line">${escapeHtml(input.body)}</p>
 <p style="margin:0"><a href="${escapeHtml(input.url)}" style="display:inline-block;background:#0b1f3a;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:10px">Open Doodlepad</a></p>

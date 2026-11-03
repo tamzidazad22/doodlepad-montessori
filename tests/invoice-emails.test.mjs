@@ -131,3 +131,11 @@ test('a reminder also stamps the last-reminder time that limits manual reminders
   await mod.emailInvoices(db(rowsOf(), updates), 's', ['a'], 'due_soon', 'https://app.test')
   assert.deepEqual(Object.keys(updates[0].patch).sort(), ['due_reminder_at', 'last_reminder_at'])
 })
+
+test('a class announcement email names the class, and a school one does not', () => {
+  const input = { schoolName: 'XYZ', title: 'Trip', body: 'Pack lunch', url: 'https://app.test/parents' }
+  const forClass = templates.announcementEmail({ ...input, className: 'Explorers <3' })
+  assert.ok(forClass.text.includes('for Explorers <3'))
+  assert.ok(forClass.html.includes('Explorers &lt;3'))
+  assert.ok(!templates.announcementEmail(input).text.includes(' for '))
+})
