@@ -1,0 +1,227 @@
+import 'server-only'
+import { redirect } from 'next/navigation'
+import type { SupabaseClient, User } from '@supabase/supabase-js'
+import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { getParentFamilyIds } from '@/lib/families-server'
+import { normalizeModuleVisibility, type ModuleVisibility } from '@/lib/modules'
+import { literalEmail, parentInvoice } from '@/lib/payments'
+import { isExpired } from '@/lib/announcements'
+import { safeFamilyUpdate, type FamilyUpdate } from '@/lib/learning-workflow'
+import type { PortalAttendance, PortalInvoice, PortalSession } from '@/lib/parent-view'
+
+export type PortalChild = {
+  id: string
+  school_id: string
+  first_name: string
+  last_name: string
+  grade_level: string | null
+  className: string | null
+  guides: string[]
+}
+
+export type ParentBase = {
+  user: User
+  admin: SupabaseClient
+  children: PortalChild[]
+  schoolIds: string[]
+  schoolName: string
+  moduleVisibility: ModuleVisibility
+}
+
+/**
+ * The signed-in parent and their children, with class and guide names. Anyone else is sent to
+ * their own home. Every other loader here works only from this child list, so a family never
+ * sees another family's records.
+ */
+export async function getParentBase(): Promise<ParentBase> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
+  const role = getUserRole(user)
+  if (role !== 'parent') redirect(role === 'operator' ? '/parents' : getRoleHomePath(role))
+
+  const admin = createAdminClient()
+  const familyIds = user.email_confirmed_at ? await getParentFamilyIds(admin, user.id) : []
+
+  const { data: families } = familyIds.length
+    ? await admin.from('families').select('school_id').in('id', familyIds)
+    : { data: [] }
+  const { data: kids } = familyIds.length
+    ? await admin
+        .from('students')
+        .select('id,school_id,first_name,last_name,grade_level')
+        .in('family_id', familyIds)
+        .eq('status', 'active')
+        .order('first_name')
+    : { data: [] }
+  const schoolIds = [
+    ...new Set([
+      ...(families || []).map((f) => f.school_id as string),
+      ...(kids || []).map((k) => k.school_id as string),
+    ]),
+  ]
+
+  const childIds = (kids || []).map((k) => k.id as string)
+  const { data: classes } = childIds.length
+    ? await admin
+        .from('school_classes')
+        .select('name,student_ids,guide_ids')
+        .overlaps('student_ids', childIds)
+        .eq('archived', false)
+    : { data: [] }
+  const guideIds = [...new Set((classes || []).flatMap((c) => (c.guide_ids as string[]) || []))]
+  const { data: guides } = guideIds.length
+    ? await admin.from('staff_members').select('id,name').in('id', guideIds)
+    : { data: [] }
+  const guideName = new Map((guides || []).map((g) => [g.id as string, g.name as string]))
+
+  const children: PortalChild[] = (kids || []).map((k) => {
+    const cls = (classes || []).find((c) => (c.student_ids as string[]).includes(k.id as string))
+    return {
+      id: k.id as string,
+      school_id: k.school_id as string,
+      first_name: k.first_name as string,
+      last_name: k.last_name as string,
+      grade_level: (k.grade_level as string | null) ?? null,
+      className: (cls?.name as string | undefined) ?? null,
+      guides: ((cls?.guide_ids as string[]) || [])
+        .map((id) => guideName.get(id))
+        .filter((n): n is string => Boolean(n)),
+    }
+  })
+
+  const { data: school } = schoolIds.length
+    ? await admin.from('schools').select('name,module_visibility').eq('id', schoolIds[0]).maybeSingle()
+    : { data: null }
+
+  return {
+    user,
+    admin,
+    children,
+    schoolIds,
+    schoolName: (school?.name as string | undefined) ?? '',
+    moduleVisibility: normalizeModuleVisibility(school?.module_visibility),
+  }
+}
+
+/** Sessions that touch these children, trimmed to what a family may see (no private notes). */
+export async function loadSessions(
+  base: ParentBase,
+  window: { from: Date; to: Date },
+): Promise<PortalSession[]> {
+  const ids = base.children.map((c) => c.id)
+  if (!ids.length) return []
+  const { data, error } = await base.admin
+    .from('learning_sessions')
+    .select('id,class_id,student_ids,starts_at,ends_at,timezone,status,activity_snapshot')
+    .overlaps('student_ids', ids)
+    .gte('ends_at', window.from.toISOString())
+    .lte('starts_at', window.to.toISOString())
+    .order('starts_at')
+    .limit(300)
+  if (error) return []
+  const classIds = [...new Set((data || []).map((s) => s.class_id as string))]
+  const { data: classes } = classIds.length
+    ? await base.admin.from('school_classes').select('id,name').in('id', classIds)
+    : { data: [] }
+  const className = new Map((classes || []).map((c) => [c.id as string, c.name as string]))
+  return (data || []).map((s) => ({
+    id: s.id as string,
+    student_ids: (s.student_ids as string[]).filter((id) => ids.includes(id)),
+    starts_at: s.starts_at as string,
+    ends_at: s.ends_at as string,
+    timezone: s.timezone as string,
+    status: s.status as PortalSession['status'],
+    title: ((s.activity_snapshot as { title?: string } | null)?.title as string) || 'Session',
+    class_name: className.get(s.class_id as string) ?? '',
+  }))
+}
+
+/** Attendance the guide has recorded for these children, newest sessions first. */
+export async function loadAttendance(base: ParentBase): Promise<PortalAttendance[]> {
+  const ids = base.children.map((c) => c.id)
+  if (!ids.length) return []
+  const { data: records, error } = await base.admin
+    .from('learning_records')
+    .select('student_id,session_id,attendance')
+    .in('student_id', ids)
+    .neq('attendance', 'unknown')
+    .limit(500)
+  if (error || !records?.length) return []
+  const sessionIds = [...new Set(records.map((r) => r.session_id as string))]
+  const { data: sessions } = await base.admin
+    .from('learning_sessions')
+    .select('id,starts_at')
+    .in('id', sessionIds)
+  const startsAt = new Map((sessions || []).map((s) => [s.id as string, s.starts_at as string]))
+  return records
+    .filter((r) => startsAt.has(r.session_id as string))
+    .map((r) => ({
+      student_id: r.student_id as string,
+      session_id: r.session_id as string,
+      attendance: r.attendance as PortalAttendance['attendance'],
+      starts_at: startsAt.get(r.session_id as string) as string,
+    }))
+}
+
+/** Updates the guides chose to share with families. */
+export async function loadUpdates(base: ParentBase, limit = 30) {
+  const ids = base.children.map((c) => c.id)
+  if (!ids.length) return []
+  const { data, error } = await base.admin
+    .from('family_learning_updates')
+    .select('*')
+    .in('student_id', ids)
+    .order('published_at', { ascending: false })
+    .limit(limit)
+  if (error) return []
+  return ((data || []) as FamilyUpdate[]).map(safeFamilyUpdate)
+}
+
+/** Published forms this family has not answered yet. */
+export async function countUnansweredForms(base: ParentBase) {
+  if (!base.schoolIds.length || !base.user.email) return 0
+  const { data: forms } = await base.admin
+    .from('forms')
+    .select('id')
+    .in('school_id', base.schoolIds)
+    .eq('status', 'published')
+  if (!forms?.length) return 0
+  const { data: answered } = await base.admin
+    .from('form_responses')
+    .select('form_id')
+    .in('form_id', forms.map((f) => f.id as string))
+    .ilike('parent_email', literalEmail(base.user.email))
+  const done = new Set((answered || []).map((r) => r.form_id as string))
+  return forms.filter((f) => !done.has(f.id as string)).length
+}
+
+/** The family's invoices, without drafts and without the school's private payment notes. */
+export async function loadInvoices(base: ParentBase, limit = 100) {
+  if (!base.user.email) return []
+  const { data } = await base.admin
+    .from('invoices')
+    .select('*, students(first_name,last_name,grade_level)')
+    .ilike('parent_email', literalEmail(base.user.email))
+    .neq('status', 'draft')
+    .order('due_date', { ascending: true, nullsFirst: false })
+    .limit(limit)
+  return (data || []).map(parentInvoice) as Array<PortalInvoice & Record<string, unknown>>
+}
+
+export async function loadAnnouncements(base: ParentBase, limit = 30) {
+  if (!base.schoolIds.length) return []
+  const { data } = await base.admin
+    .from('announcements')
+    .select('*')
+    .in('school_id', base.schoolIds)
+    .in('audience', ['all', 'parents'])
+    .order('is_pinned', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(limit)
+  return (data || []).filter((a) => !isExpired(a))
+}

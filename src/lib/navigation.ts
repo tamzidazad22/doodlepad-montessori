@@ -46,7 +46,12 @@ export function navigationSection(role: UserRole, path: string, tab = '') {
       ? 'learning'
       : 'today'
   }
-  return path === '/forms' ? 'forms' : 'families'
+  if (path === '/forms') return 'forms'
+  if (path === '/parents/schedule') return 'schedule'
+  if (path === '/parents/messages') return 'messages'
+  if (path === '/parents/billing') return 'billing'
+  if (path === '/parents/family') return 'family'
+  return 'home'
 }
 export function primaryNavigation(role: UserRole): NavLink[] {
   if (role === 'operator')
@@ -70,8 +75,12 @@ export function primaryNavigation(role: UserRole): NavLink[] {
       { href: '/student-work', label: 'My work', section: 'work' },
     ]
   return [
-    { href: '/parents', label: 'Family portal', section: 'families' },
+    { href: '/parents', label: 'Home', section: 'home' },
+    { href: '/parents/schedule', label: 'Schedule', section: 'schedule' },
+    { href: '/parents/messages', label: 'Messages', section: 'messages' },
     { href: '/forms', label: 'Forms', section: 'forms', module: 'forms' },
+    { href: '/parents/billing', label: 'Billing', section: 'billing', module: 'billing' },
+    { href: '/parents/family', label: 'My family', section: 'family' },
   ]
 }
 export function workspaceNavigation(

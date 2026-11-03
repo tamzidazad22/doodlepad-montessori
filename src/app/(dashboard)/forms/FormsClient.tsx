@@ -237,7 +237,17 @@ export default function FormsClient({ viewerRole, initialForms }: FormsClientPro
                   </div>
                 ) : completed ? (
                   <div className="mt-5 rounded-[10px] bg-[var(--emerald-tint)] p-4 text-sm text-[var(--emerald-dark)]">
-                    Submitted. Your school can review this form from their operator account.
+                    <p className="font-semibold">
+                      Submitted{responses[0] ? ` on ${new Date(responses[0].submitted_at).toLocaleDateString()}` : ''}. Your school can see your answers.
+                    </p>
+                    <dl className="mt-3 space-y-2 text-[var(--navy)]">
+                      {fields.map((field) => (
+                        <div key={field}>
+                          <dt className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--slate)]">{field}</dt>
+                          <dd className="whitespace-pre-line">{responses[0]?.answers?.[field] || '—'}</dd>
+                        </div>
+                      ))}
+                    </dl>
                   </div>
                 ) : (
                   <div className="mt-5 space-y-4">

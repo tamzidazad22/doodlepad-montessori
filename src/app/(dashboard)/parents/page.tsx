@@ -1,48 +1,12 @@
-import { isStripeConfigured } from '@/lib/stripe'
-import { literalEmail, parentInvoice } from '@/lib/payments'
+import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import ParentsClient from './ParentsClient'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
-import { redirect } from 'next/navigation'
-import { assignmentMatchesGrade } from '@/lib/assignments'
-import type { Assignment, AssignmentSubmission } from '@/lib/assignments'
-import { normalizeModuleVisibility } from '@/lib/modules'
-import { isExpired } from '@/lib/announcements'
-import { getPrimarySchoolContextForUser, getSchoolIdsForUser } from '@/lib/school-context'
-import { getParentFamilyIds, loadFamilyViews } from '@/lib/families-server'
+import { getPrimarySchoolContextForUser } from '@/lib/school-context'
+import { loadFamilyViews } from '@/lib/families-server'
 import type { FamilyView } from '@/lib/families'
-
-type ParentStudent = {
-  id: string
-  school_id?: string
-  first_name: string
-  last_name: string
-  grade_level: string | null
-  parent_name: string | null
-  parent_email: string | null
-}
-
-type AttendanceRecord = {
-  id: string
-  student_id: string
-  status: 'present' | 'absent' | 'late' | 'excused'
-  date: string
-}
-
-type GradeRecord = {
-  id: string
-  student_id: string
-  assignment_id: string | null
-  assignment_submission_id: string | null
-  quiz_id: string | null
-  quiz_attempt_id: string | null
-  subject: string
-  score: number | null
-  max_score: number | null
-  letter_grade: string | null
-  graded_at: string
-}
+import ParentsClient from './ParentsClient'
+import ParentHome from './ParentHome'
 
 type InvoiceRecord = {
   id: string
@@ -59,179 +23,60 @@ type InvoiceRecord = {
   students?: { first_name: string; last_name: string; grade_level: string | null } | null
 }
 
+/** Parents see their family home; the school sees announcements and billing. */
 export default async function ParentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; payment?: string }>
+  searchParams: Promise<{ tab?: string }>
 }) {
-  const { tab, payment } = await searchParams
+  const { tab } = await searchParams
   const supabase = await createClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
   const role = getUserRole(user)
 
-  if (role !== 'operator' && role !== 'parent') {
-    redirect(getRoleHomePath(role))
-  }
+  if (role !== 'operator' && role !== 'parent') redirect(getRoleHomePath(role))
+  if (role === 'parent') return <ParentHome />
+  if (!user) redirect('/login')
 
-  let announcements = []
-  let students: ParentStudent[] = []
-  let familyViews: FamilyView[] = []
-  let attendance: AttendanceRecord[] = []
-  let grades: GradeRecord[] = []
-  let assignments: Assignment[] = []
-  let submissions: AssignmentSubmission[] = []
+  const { schoolId, moduleVisibility } = await getPrimarySchoolContextForUser(user, role)
+  let announcements: unknown[] = []
   let invoices: InvoiceRecord[] = []
-  let moduleVisibility = normalizeModuleVisibility(null)
+  let families: FamilyView[] = []
 
-  if (user) {
-    if (role === 'operator') {
-      const { schoolId, moduleVisibility: schoolModuleVisibility } =
-        await getPrimarySchoolContextForUser(user, role)
-      moduleVisibility = schoolModuleVisibility
-      if (schoolId) {
-        const admin = createAdminClient()
-        const [annRes, operatorFamilies, invoiceRes] = await Promise.all([
-          supabase
-            .from('announcements')
-            .select('*')
-            .eq('school_id', schoolId)
-            .order('is_pinned', { ascending: false })
-            .order('created_at', { ascending: false })
-            .limit(30),
-          loadFamilyViews(admin, { schoolId }),
-          admin
-            .from('invoices')
-            .select('*, students(first_name,last_name,grade_level)')
-            .eq('school_id', schoolId)
-            .order('due_date', { ascending: true, nullsFirst: false })
-            .order('created_at', { ascending: false })
-            .limit(500),
-        ])
-        announcements = annRes.data || []
-        // Invoices are addressed to a family, so the billing form needs the active ones.
-        familyViews = operatorFamilies.filter((family) => family.active)
-        invoices = invoiceRes.error ? [] : ((invoiceRes.data || []) as InvoiceRecord[])
-      }
-    } else if (role === 'parent' && user.email && user.email_confirmed_at) {
-      const admin = createAdminClient()
-      const familyIds = await getParentFamilyIds(admin, user.id)
-      familyViews = await loadFamilyViews(admin, { familyIds })
-      const { data: childRecords } = familyIds.length
-        ? await admin
-            .from('students')
-            .select('*')
-            .in('family_id', familyIds)
-            .eq('status', 'active')
-            .order('last_name')
-        : { data: [] }
-
-      students = (childRecords || []) as ParentStudent[]
-      // The school comes from the family, so a parent whose children are not added yet still
-      // sees their school's announcements.
-      const schoolIds = await getSchoolIdsForUser(user, role)
-      const studentIds = students.map((student) => student.id).filter(Boolean)
-      const { data: payerInvoices } = await admin
+  if (schoolId) {
+    const admin = createAdminClient()
+    const [annRes, operatorFamilies, invoiceRes] = await Promise.all([
+      admin
+        .from('announcements')
+        .select('*')
+        .eq('school_id', schoolId)
+        .order('is_pinned', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(30),
+      loadFamilyViews(admin, { schoolId }),
+      admin
         .from('invoices')
         .select('*, students(first_name,last_name,grade_level)')
-        .ilike('parent_email', literalEmail(user.email || ''))
-        .neq('status', 'draft')
+        .eq('school_id', schoolId)
         .order('due_date', { ascending: true, nullsFirst: false })
-        .limit(100)
-      invoices = (payerInvoices || []).map(parentInvoice)
-
-      if (schoolIds.length > 0) {
-        const { data: schoolSettings } = await admin
-          .from('schools')
-          .select('module_visibility')
-          .eq('id', schoolIds[0])
-          .maybeSingle()
-        moduleVisibility = normalizeModuleVisibility(schoolSettings?.module_visibility)
-
-        const [parentAnnouncementsRes, assignmentRes] = await Promise.all([
-          admin
-            .from('announcements')
-            .select('*')
-            .in('school_id', schoolIds)
-            .in('audience', ['all', 'parents'])
-            .order('is_pinned', { ascending: false })
-            .order('created_at', { ascending: false })
-            .limit(30),
-          admin
-            .from('assignments')
-            .select('*')
-            .in('school_id', schoolIds)
-            .eq('status', 'published')
-            .order('due_date', { ascending: true, nullsFirst: false })
-            .order('created_at', { ascending: false })
-            .limit(50),
-        ])
-
-        announcements = (parentAnnouncementsRes.data || []).filter((a) => !isExpired(a))
-        assignments = assignmentRes.error
-          ? []
-          : ((assignmentRes.data || []) as Assignment[]).filter((assignment) =>
-              students.some((student) => assignmentMatchesGrade(assignment, student.grade_level)),
-            )
-      }
-
-      if (studentIds.length > 0) {
-        const [attendanceRes, gradesRes, submissionRes] = await Promise.all([
-          admin
-            .from('attendance')
-            .select('*')
-            .in('student_id', studentIds)
-            .order('date', { ascending: false })
-            .limit(60),
-          admin
-            .from('grades')
-            .select('*')
-            .in('student_id', studentIds)
-            .order('graded_at', { ascending: false })
-            .limit(50),
-          admin
-            .from('assignment_submissions')
-            .select('*')
-            .in('student_id', studentIds)
-            .order('submitted_at', { ascending: false })
-            .limit(50),
-        ])
-        attendance = (attendanceRes.data || []) as AttendanceRecord[]
-        grades = (gradesRes.data || []) as GradeRecord[]
-        submissions = submissionRes.error
-          ? []
-          : ((submissionRes.data || []) as AssignmentSubmission[])
-      }
-    }
+        .order('created_at', { ascending: false })
+        .limit(500),
+    ])
+    announcements = annRes.data || []
+    // Invoices are addressed to a family, so the billing form needs the active ones.
+    families = operatorFamilies.filter((family) => family.active)
+    invoices = invoiceRes.error ? [] : ((invoiceRes.data || []) as InvoiceRecord[])
   }
 
   return (
     <ParentsClient
-      onlinePaymentsConfigured={isStripeConfigured()}
-      paymentNotice={
-        payment === 'returned'
-          ? 'Confirming your payment with Stripe…'
-          : payment === 'cancelled'
-            ? 'Checkout cancelled. Your invoice remains open.'
-            : null
-      }
       key={tab || 'announcements'}
-      initialActiveTab={
-        role === 'operator' && tab === 'bills' && moduleVisibility.billing
-          ? 'bills'
-          : 'announcements'
-      }
-      viewerRole={role}
-      initialAnnouncements={announcements}
-      initialStudents={students}
-      initialFamilies={familyViews}
-      initialAttendance={attendance}
-      initialGrades={grades}
-      initialAssignments={assignments}
-      initialSubmissions={submissions}
+      initialActiveTab={tab === 'bills' && moduleVisibility.billing ? 'bills' : 'announcements'}
+      initialAnnouncements={announcements as never}
+      initialFamilies={families}
       initialInvoices={invoices}
-      moduleVisibility={moduleVisibility}
     />
   )
 }
