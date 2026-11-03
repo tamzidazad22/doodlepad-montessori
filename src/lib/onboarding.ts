@@ -10,7 +10,7 @@ export const SETUP_STEPS = [
     id: 'students',
     title: 'Add your first student',
     description:
-      'Add a learner with their student login email and parent email. These connect the student and family portals.',
+      'Add a learner with a parent email. The parent email connects the family portal, and a student login can be added afterwards.',
     requires: ['school'],
     action: 'Add student',
   },
@@ -41,7 +41,6 @@ export type SetupStepId = (typeof SETUP_STEPS)[number]['id']
 type Student = {
   id: string
   status: string
-  student_email: string | null
   parent_email: string | null
 }
 type Guide = {
@@ -87,7 +86,7 @@ export function setupProgress(data: SetupData) {
   const email = (s: string | null) => !!s && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim())
   const activeStudents = data.students.filter((s) => s.status === 'active')
   const students = data.students.filter(
-    (s) => s.status === 'active' && email(s.student_email) && email(s.parent_email),
+    (s) => s.status === 'active' && email(s.parent_email),
   )
   const guides = data.guides.filter(
     (g) => g.status === 'active' && g.role === 'teacher_guide' && g.user_id,
@@ -122,7 +121,7 @@ export function setupProgress(data: SetupData) {
       ...step,
       ...(connectStudent
         ? {
-            title: 'Connect student and family emails',
+            title: 'Connect the family portal',
             description:
               'Your student is enrolled. Add the missing portal email information to continue.',
           }
@@ -140,10 +139,7 @@ export function setupProgress(data: SetupData) {
     waitingGuides: data.guides.filter((g) => g.role === 'teacher_guide' && g.status === 'invited')
       .length,
     activeStudents: activeStudents.length,
-    missingStudentEmails: activeStudents.filter((s) => !email(s.student_email)).length,
     missingParentEmails: activeStudents.filter((s) => !email(s.parent_email)).length,
-    missingEmails: activeStudents.filter((s) => !email(s.student_email) || !email(s.parent_email))
-      .length,
     classesNeedingCurriculum,
   }
 }

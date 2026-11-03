@@ -1,12 +1,13 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import { getUserRole } from '@/lib/auth/roles'
 export async function getClassesContext() {
   const db = await createClient()
   const {
     data: { user },
   } = await db.auth.getUser()
   if (!user) return { error: 'Sign in to manage classes.', status: 401 } as const
-  if ((user.app_metadata?.role || user.user_metadata?.role) !== 'operator')
+  if (getUserRole(user) !== 'operator')
     return {
       error: 'Only school operators can manage classes.',
       status: 403,

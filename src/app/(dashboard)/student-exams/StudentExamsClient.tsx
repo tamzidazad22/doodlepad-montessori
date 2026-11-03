@@ -74,7 +74,7 @@ export default function StudentExamsClient({
           <CardContent className="p-8 text-center">
             <CheckCircle2 className="mx-auto h-10 w-10 text-[var(--slate-light)]" />
             <h2 className="mt-4 text-lg font-bold text-[var(--navy)]">Student record not connected yet</h2>
-            <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[var(--slate)]">Ask the school operator to connect this login email to your student record.</p>
+            <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[var(--slate)]">Ask the school operator to connect this login to your student record.</p>
           </CardContent>
         </Card>
       ) : (

@@ -20,7 +20,7 @@ export async function loadSetup(operatorId: string) {
   }
   if (!school) return { school: null, progress: setupProgress(empty) }
   const specs = [
-    ['students', 'id,status,student_email,parent_email'],
+    ['students', 'id,status,parent_email'],
     ['staff_members', 'id,status,user_id,role'],
     ['curriculum_plans', 'id,units'],
     ['school_classes', 'id,name,archived,grouping,student_ids,guide_ids,assignments'],

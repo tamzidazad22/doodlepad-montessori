@@ -3,13 +3,12 @@ export type UserRole = 'operator' | 'parent' | 'student' | 'teacher_guide'
 type UserLike =
   | {
       app_metadata?: Record<string, unknown>
-      user_metadata?: Record<string, unknown>
     }
   | null
   | undefined
 
 export function getUserRole(user: UserLike): UserRole {
-  const rawRole = user?.app_metadata?.role || user?.user_metadata?.role
+  const rawRole = user?.app_metadata?.role
 
   if (rawRole === 'parent' || rawRole === 'student' || rawRole === 'teacher_guide') {
     return rawRole

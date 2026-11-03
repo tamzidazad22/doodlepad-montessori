@@ -13,7 +13,7 @@ export default async function StudentHomePage() {
   if (!user) redirect('/login')
   if (getUserRole(user) !== 'student') redirect(getRoleHomePath(getUserRole(user)))
   const [data, { moduleVisibility: v }] = await Promise.all([
-    getStudentHomeData(user.email),
+    getStudentHomeData(user.id),
     getPrimarySchoolContextForUser(user, 'student'),
   ])
   const work = [
@@ -46,7 +46,7 @@ export default async function StudentHomePage() {
       <StudentSessions compact />
       {!data.student ? (
         <p className="text-sm text-slate-500">
-          Ask your school to connect this login email to your student record.
+          Ask your school to connect this login to your student record.
         </p>
       ) : (
         <>

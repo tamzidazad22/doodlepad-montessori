@@ -45,12 +45,7 @@ export default async function GettingStarted({
   }
   const connectingStudent = step?.id === 'students' && progress.activeStudents > 0 && !step.done
   const curriculumClass = progress.classesNeedingCurriculum[0]
-  const missingPortalMessage =
-    progress.missingStudentEmails && progress.missingParentEmails
-      ? 'Add the missing student login and parent emails below to connect both portals.'
-      : progress.missingStudentEmails
-        ? 'Add a student login email below to connect the student portal.'
-        : 'Add a parent email below to connect the family portal.'
+  const missingPortalMessage = 'Add a parent email below to connect the family portal.'
   if (params.check === '1' && step?.done)
     redirect(progress.ready ? '/getting-started' : `/getting-started?step=${progress.next}`)
   return (
@@ -143,8 +138,8 @@ export default async function GettingStarted({
               </p>
             ) : (
               <p className="mt-4 text-sm text-slate-500">
-                Use a different email for each student login. Parents can use the same email for
-                siblings. Students and parents sign up with those exact emails and verify them.
+                Parents can use the same email for siblings. After adding a student, send the parent
+                an invitation link from Family contacts. A parent can then set up each child’s login.
               </p>
             )
           )}

@@ -16,7 +16,7 @@ export async function GET() {
   const admin = createAdminClient()
 
   if (role === 'student') {
-    const student = await getStudentForUserEmail(user.email)
+    const student = await getStudentForUserEmail(user.id)
     if (!student) return NextResponse.json({ attempts: [] })
     const { data, error } = await admin
       .from('quiz_attempts')
@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   if (getUserRole(user) !== 'student') return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  const student = await getStudentForUserEmail(user.email)
+  const student = await getStudentForUserEmail(user.id)
   if (!student) return NextResponse.json({ error: 'Student record not connected' }, { status: 404 })
 
   const { quizId, answers } = await req.json()

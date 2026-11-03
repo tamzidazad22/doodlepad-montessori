@@ -115,11 +115,20 @@ export default async function ParentsPage({
       }
     } else if (role === 'parent' && user.email && user.email_confirmed_at) {
       const admin = createAdminClient()
-      const { data: childRecords } = await admin
-        .from('students')
-        .select('*')
-        .ilike('parent_email', literalEmail(user.email))
-        .order('last_name')
+      const { data: guardianLinks } = await admin
+        .from('student_guardians')
+        .select('student_id')
+        .eq('user_id', user.id)
+      const { data: childRecords } = guardianLinks?.length
+        ? await admin
+            .from('students')
+            .select('*')
+            .in(
+              'id',
+              guardianLinks.map((l) => l.student_id as string),
+            )
+            .order('last_name')
+        : { data: [] }
 
       students = (childRecords || []) as ParentStudent[]
       const schoolIds = Array.from(

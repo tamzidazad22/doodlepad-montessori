@@ -42,7 +42,7 @@ export async function getTeachingLearnerIds(user: User | null): Promise<string[]
 }
 export async function getStudentClassWorkspace(user: User | null) {
   if (!user || getUserRole(user) !== 'student') throw new Error('Student account required.')
-  const student = await getStudentProfile(user.email)
+  const student = await getStudentProfile(user.id)
   if (!student) return { student: null, classes: [] }
   const { data, error } = await createAdminClient()
     .from('school_classes')

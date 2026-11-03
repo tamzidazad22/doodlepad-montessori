@@ -1,0 +1,106 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { requireStudentManager } from '@/lib/auth/operator'
+import {
+  isValidUsername,
+  normalizeUsername,
+  suggestUsername,
+  usernameToEmail,
+} from '@/lib/auth/student-login'
+
+type Params = { params: Promise<{ id: string }> }
+
+const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
+
+/** Whether the child has a login, and the username if so. */
+export async function GET(_req: NextRequest, { params }: Params) {
+  const { id } = await params
+  const access = await requireStudentManager(id)
+  if ('error' in access) return fail(access.error, access.status)
+  const { data } = await createAdminClient()
+    .from('student_accounts')
+    .select('username')
+    .eq('student_id', id)
+    .maybeSingle()
+  return NextResponse.json({
+    hasLogin: Boolean(data),
+    username: data?.username ?? null,
+    suggestion: suggestUsername(access.firstName),
+  })
+}
+
+/** Creates the student's login, or sets a new password if one already exists. */
+export async function POST(req: NextRequest, { params }: Params) {
+  const { id } = await params
+  const access = await requireStudentManager(id)
+  if ('error' in access) return fail(access.error, access.status)
+  const body = await req.json().catch(() => ({}))
+  const password = typeof body.password === 'string' ? body.password : ''
+  if (password.length < 8) return fail('Choose a password of at least 8 characters.', 400)
+
+  const admin = createAdminClient()
+  const { data: existing, error: lookupError } = await admin
+    .from('student_accounts')
+    .select('user_id,username')
+    .eq('student_id', id)
+    .maybeSingle()
+  if (lookupError) return fail('The login could not be checked.', 503)
+
+  if (existing) {
+    const { error } = await admin.auth.admin.updateUserById(existing.user_id, { password })
+    if (error) return fail('The password could not be changed.', 500)
+    return NextResponse.json({ username: existing.username, updated: true })
+  }
+
+  const username = normalizeUsername(body.username)
+  if (!isValidUsername(username))
+    return fail(
+      'Usernames are 3 to 30 characters: lowercase letters, numbers, dots, dashes or underscores.',
+      400,
+    )
+  const { data: taken } = await admin
+    .from('student_accounts')
+    .select('student_id')
+    .eq('username', username)
+    .maybeSingle()
+  if (taken) return fail('That username is taken. Try another.', 409)
+
+  const created = await admin.auth.admin.createUser({
+    email: usernameToEmail(username),
+    password,
+    email_confirm: true,
+    app_metadata: { role: 'student' },
+  })
+  if (created.error || !created.data.user) return fail('That username is taken. Try another.', 409)
+
+  const { error } = await admin.from('student_accounts').insert({
+    student_id: id,
+    user_id: created.data.user.id,
+    school_id: access.schoolId,
+    username,
+    created_by: access.user.id,
+  })
+  if (error) {
+    await admin.auth.admin.deleteUser(created.data.user.id)
+    return fail('The login could not be created. Try again.', 500)
+  }
+  return NextResponse.json({ username, created: true })
+}
+
+/** Removes the student's login. The student record and its history stay. */
+export async function DELETE(_req: NextRequest, { params }: Params) {
+  const { id } = await params
+  const access = await requireStudentManager(id)
+  if ('error' in access) return fail(access.error, access.status)
+  const admin = createAdminClient()
+  const { data: existing } = await admin
+    .from('student_accounts')
+    .select('user_id')
+    .eq('student_id', id)
+    .maybeSingle()
+  if (!existing) return NextResponse.json({ removed: false })
+  await admin.from('student_accounts').delete().eq('student_id', id)
+  const { error } = await admin.auth.admin.deleteUser(existing.user_id)
+  if (error) return fail('The login could not be removed.', 500)
+  return NextResponse.json({ removed: true })
+}

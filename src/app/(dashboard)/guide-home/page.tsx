@@ -6,7 +6,6 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getGuideWorkspace } from '@/lib/portal-server'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
-import GuideSchoolLinkClient from './GuideSchoolLinkClient'
 export default async function GuideHomePage() {
   const db = await createClient()
   const {
@@ -26,8 +25,12 @@ export default async function GuideHomePage() {
   }
   if (!workspace.schoolId)
     return (
-      <div className="p-8">
-        <GuideSchoolLinkClient />
+      <div className="mx-auto max-w-xl space-y-3 p-8">
+        <h1 className="text-2xl font-bold text-[var(--navy)]">Waiting for your school</h1>
+        <p className="text-sm leading-6 text-[var(--slate)]">
+          This account is not connected to a school yet. Ask your school operator for a fresh
+          invitation link and open it while signed in with this email.
+        </p>
       </div>
     )
   const { moduleVisibility } = await getPrimarySchoolContextForUser(user, 'teacher_guide')

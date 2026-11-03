@@ -1,5 +1,6 @@
 'use client'
 
+import StudentLoginPanel from '@/components/StudentLoginPanel'
 import FamilyLearningUpdates from '@/components/FamilyLearningUpdates'
 import FamilyDirectory from '@/components/FamilyDirectory'
 import type { DirectoryStudent } from '@/lib/families'
@@ -996,6 +997,11 @@ export default function ParentsClient({
                         ))
                       )}
                     </div>
+                    {!isOperator && (
+                      <div className="mt-5">
+                        <StudentLoginPanel studentId={student.id} name={student.first_name} />
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
               )

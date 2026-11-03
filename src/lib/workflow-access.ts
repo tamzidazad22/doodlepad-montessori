@@ -4,7 +4,6 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/auth/roles'
 import { getGuideWorkspace } from '@/lib/portal-server'
 import { getStudentProfile } from '@/lib/student-portal'
-import { literalEmail } from '@/lib/payments'
 import type { SchoolClass } from '@/lib/classes'
 export async function workflowAccess() {
   const auth = await createClient()
@@ -55,7 +54,7 @@ export async function workflowAccess() {
     }
   }
   if (role === 'student') {
-    const student = await getStudentProfile(user.email)
+    const student = await getStudentProfile(user.id)
     if (!student)
       return { error: 'Ask your school to link your student login.', status: 403 } as const
     return {
@@ -68,11 +67,21 @@ export async function workflowAccess() {
       student,
     }
   }
-  const { data: children, error } = await db
-    .from('students')
-    .select('id,school_id,first_name,last_name')
-    .ilike('parent_email', literalEmail(user.email || ''))
-    .eq('status', 'active')
+  const { data: links, error: linkError } = await db
+    .from('student_guardians')
+    .select('student_id')
+    .eq('user_id', user.id)
+  if (linkError) throw new Error('Family learners could not be loaded.')
+  const { data: children, error } = links?.length
+    ? await db
+        .from('students')
+        .select('id,school_id,first_name,last_name')
+        .in(
+          'id',
+          links.map((l) => l.student_id as string),
+        )
+        .eq('status', 'active')
+    : { data: [], error: null }
   if (error) throw new Error('Family learners could not be loaded.')
   return {
     db,

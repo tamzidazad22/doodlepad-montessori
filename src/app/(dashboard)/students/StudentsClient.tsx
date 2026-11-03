@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import StudentLoginPanel from '@/components/StudentLoginPanel'
 import {
   Users,
   Plus,
@@ -38,7 +39,6 @@ interface Student {
   first_name: string
   last_name: string
   grade_level: string
-  student_email: string
   parent_name: string
   parent_email: string
   parent_phone: string
@@ -53,7 +53,6 @@ type FormState = {
   last_name: string
   grade_level: string
   parent_name: string
-  student_email: string
   parent_email: string
   parent_phone: string
   date_of_birth: string
@@ -66,7 +65,6 @@ const emptyStudent: FormState = {
   last_name: '',
   grade_level: '',
   parent_name: '',
-  student_email: '',
   parent_email: '',
   parent_phone: '',
   date_of_birth: '',
@@ -80,7 +78,6 @@ function normalizeStudent(student: Student): Student {
     first_name: student.first_name ?? '',
     last_name: student.last_name ?? '',
     grade_level: student.grade_level ?? '',
-    student_email: student.student_email ?? '',
     parent_name: student.parent_name ?? '',
     parent_email: student.parent_email ?? '',
     parent_phone: student.parent_phone ?? '',
@@ -94,10 +91,7 @@ function normalizeStudent(student: Student): Student {
 const validEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
 
 function missingPortalEmails(student: Student) {
-  return {
-    student: !validEmail(student.student_email),
-    parent: !validEmail(student.parent_email),
-  }
+  return { parent: !validEmail(student.parent_email) }
 }
 
 const fullName = (s: Pick<Student, 'first_name' | 'last_name'>) => `${s.first_name} ${s.last_name}`.trim()
@@ -152,7 +146,7 @@ export default function StudentsClient({
   const inactiveCount = students.length - activeStudents.length
   const studentsMissingPortalEmails = activeStudents.filter((student) => {
     const missing = missingPortalEmails(student)
-    return missing.student || missing.parent
+    return missing.parent
   })
   const presentCount = activeStudents.filter((s) =>
     ['present', 'late'].includes(attendance[s.id] ?? ''),
@@ -179,7 +173,6 @@ export default function StudentsClient({
       first_name: student.first_name,
       last_name: student.last_name,
       grade_level: student.grade_level,
-      student_email: student.student_email,
       parent_name: student.parent_name,
       parent_email: student.parent_email,
       parent_phone: student.parent_phone,
@@ -443,14 +436,7 @@ export default function StudentsClient({
             <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-[13px] border border-[var(--line)] bg-white">
               {filteredStudents.map((student) => {
                 const missing = missingPortalEmails(student)
-                const missingLabel =
-                  missing.student && missing.parent
-                    ? 'Add login and parent emails'
-                    : missing.student
-                      ? 'Add login email'
-                      : missing.parent
-                        ? 'Add parent email'
-                        : ''
+                const missingLabel = missing.parent ? 'Add parent email' : ''
                 const inactive = student.status === 'inactive'
                 const inClasses = classNames(student.id)
                 const open = expandedStudent === student.id
@@ -529,8 +515,7 @@ export default function StudentsClient({
                     {open && (
                       <dl className="grid gap-4 border-t border-[var(--line)] bg-[var(--bg)] px-4 py-3 text-sm sm:grid-cols-3">
                         {[
-                          ['Student login email', student.student_email],
-                          ['Parent email', student.parent_email],
+                                    ['Parent email', student.parent_email],
                           ['Parent phone', student.parent_phone],
                           ['Date of birth', student.date_of_birth],
                         ].map(([term, value]) => (
@@ -677,16 +662,9 @@ export default function StudentsClient({
                 />
               </div>
             </div>
-            <div>
-              <label className={label}>Student login email{compact ? ' *' : ''}</label>
-              <Input
-                type="email"
-                value={form.student_email}
-                onChange={(e) => setForm((f) => ({ ...f, student_email: e.target.value }))}
-                placeholder="student@example.com"
-                required={compact}
-              />
-            </div>
+            {editStudent && !compact && (
+              <StudentLoginPanel studentId={editStudent.id} name={editStudent.first_name} />
+            )}
             <fieldset className="space-y-3 rounded-lg border border-[var(--line)] p-3">
               <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-[var(--slate)]">
                 Family
