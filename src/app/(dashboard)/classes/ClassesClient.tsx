@@ -1,5 +1,4 @@
 'use client'
-import ClassHistory from '@/components/ClassHistory'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
@@ -704,11 +703,10 @@ export default function ClassesClient({
                       </p>
                     )}
                   </button>
-                  <div className="flex flex-wrap items-start gap-3">
-                    <ClassHistory id={c.id} students={students} guides={guides} />
-                    <Link href={`/sessions?class=${c.id}`} className="text-sm underline">
-                      Sessions →
-                    </Link>
+                  <div>
+                    <Button asChild size="sm" variant="outline">
+                      <Link href={`/sessions?class=${c.id}`}>View schedule</Link>
+                    </Button>
                   </div>
                 </article>
               ))}
