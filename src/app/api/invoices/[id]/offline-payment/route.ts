@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { operatorPayments } from '@/lib/payment-access'
-import { getStripe } from '@/lib/stripe'
-import { settlePayment } from '@/lib/settle-payment'
+import { closeCheckout } from '@/lib/close-checkout'
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const access = await operatorPayments()
   if ('error' in access)
@@ -47,56 +46,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       { status: 409 },
     )
   if (invoice.stripe_checkout_session_id) {
-    const stripe = getStripe()
-    if (!stripe)
-      return NextResponse.json(
-        {
-          error:
-            'Stripe checkout must be checked before recording an offline payment. Please contact support.',
-        },
-        { status: 409 },
-      )
-    const { data: checkout } = await admin
-      .from('invoice_checkouts')
-      .select('stripe_account_id')
-      .eq('session_id', invoice.stripe_checkout_session_id)
-      .eq('invoice_id', id)
-      .eq('school_id', school.id)
-      .maybeSingle()
-    if (!checkout)
-      return NextResponse.json(
-        { error: 'Checkout record needs review before recording this payment.' },
-        { status: 409 },
-      )
-    try {
-      const options = { stripeAccount: checkout.stripe_account_id }
-      const session = await stripe.checkout.sessions.retrieve(
-        invoice.stripe_checkout_session_id,
-        {},
-        options,
-      )
-      if (session.payment_status === 'paid') {
-        await settlePayment(session, checkout.stripe_account_id)
-        return NextResponse.json(
-          { error: 'Stripe has already received this payment. Refresh the invoice.' },
-          { status: 409 },
-        )
-      }
-      if (session.status === 'complete')
-        return NextResponse.json(
-          {
-            error:
-              'A Stripe payment is processing. Wait for confirmation before recording another payment.',
-          },
-          { status: 409 },
-        )
-      if (session.status === 'open') await stripe.checkout.sessions.expire(session.id, {}, options)
-    } catch {
-      return NextResponse.json(
-        { error: 'Could not close the Stripe checkout safely. Refresh and try again.' },
-        { status: 409 },
-      )
-    }
+    const closed = await closeCheckout(admin, invoice, school.id, 'record')
+    if (!closed.ok) return NextResponse.json({ error: closed.error }, { status: closed.status })
   }
   const query = admin
     .from('invoices')

@@ -2,6 +2,7 @@
 
 import FamilyLearningUpdates from '@/components/FamilyLearningUpdates'
 import FamilyManager from '@/components/FamilyManager'
+import OperatorBilling from './OperatorBilling'
 import type { FamilyView } from '@/lib/families'
 import { useState, useCallback, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
@@ -26,9 +27,7 @@ import {
   Bell,
   CreditCard,
   TrendingUp,
-  FileText,
   ClipboardList,
-  CalendarDays,
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import type { UserRole } from '@/lib/auth/roles'
@@ -107,7 +106,11 @@ interface InvoiceRecord {
   payment_note?: string | null
   payment_method?: string | null
   created_at: string
-  students?: { first_name: string; last_name: string; grade_level: string | null } | null
+  students?: {
+    first_name: string
+    last_name: string
+    grade_level: string | null
+  } | null
 }
 
 const AUDIENCE_OPTIONS = [
@@ -140,27 +143,7 @@ const localDate = (iso: string) => {
 }
 /** An announcement ends at the close of the chosen day, in the operator's own time zone. */
 const endOfDayIso = (day: string) => new Date(`${day}T23:59:59`).toISOString()
-const NO_STUDENT = 'no-student'
 type ActiveTab = 'announcements' | 'progress' | 'homework' | 'bills'
-type InvoiceFormState = {
-  student_id: string
-  parent_email: string
-  title: string
-  description: string
-  amount: string
-  due_date: string
-  status: 'sent' | 'draft'
-}
-const emptyInvoiceForm: InvoiceFormState = {
-  student_id: NO_STUDENT,
-  parent_email: '',
-  title: '',
-  description: '',
-  amount: '',
-  due_date: '',
-  status: 'sent',
-}
-
 interface Props {
   onlinePaymentsConfigured?: boolean
   paymentNotice?: string | null
@@ -202,45 +185,8 @@ export default function ParentsClient({
   const [submissions] = useState<AssignmentSubmissionRecord[]>(initialSubmissions)
   const [invoices, setInvoices] = useState<InvoiceRecord[]>(initialInvoices)
   const [showModal, setShowModal] = useState(false)
-  const [showInvoiceModal, setShowInvoiceModal] = useState(false)
-  const [offlineInvoice, setOfflineInvoice] = useState<InvoiceRecord | null>(null)
-  const [offlineForm, setOfflineForm] = useState({
-    method: 'bank_transfer',
-    date: new Date().toISOString().slice(0, 10),
-    reference: '',
-    note: '',
-  })
-  const [offlineSaving, setOfflineSaving] = useState(false)
-  const [offlineError, setOfflineError] = useState('')
-  async function recordOfflinePayment(event: React.FormEvent) {
-    event.preventDefault()
-    if (!offlineInvoice) return
-    setOfflineSaving(true)
-    setOfflineError('')
-    try {
-      const response = await fetch(`/api/invoices/${offlineInvoice.id}/offline-payment`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(offlineForm),
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Could not record payment.')
-      setInvoices((current) =>
-        current.map((invoice) => (invoice.id === data.invoice.id ? data.invoice : invoice)),
-      )
-      setOfflineInvoice(null)
-      setPaymentBanner('Offline payment recorded. The invoice is now paid.')
-    } catch (error) {
-      setOfflineError(error instanceof Error ? error.message : 'Could not record payment.')
-    } finally {
-      setOfflineSaving(false)
-    }
-  }
   const [form, setForm] = useState<FormState>(emptyForm)
-  const [invoiceForm, setInvoiceForm] = useState<InvoiceFormState>(emptyInvoiceForm)
   const [saving, setSaving] = useState(false)
-  const [invoiceSaving, setInvoiceSaving] = useState(false)
-  const [invoiceError, setInvoiceError] = useState('')
   const [activeTab] = useState<ActiveTab>(initialActiveTab)
 
   const fetchAnnouncements = useCallback(async () => {
@@ -281,7 +227,10 @@ export default function ParentsClient({
     if (!res.ok || !data.announcement) return data.error || 'That did not save. Please try again.'
     await fetchAnnouncements()
     if (data.emailNote) setSentNote(data.emailNote)
-    else if (data.emailed) setSentNote(`Announcement posted. Emailing ${data.emailed} ${data.emailed === 1 ? 'family' : 'families'}.`)
+    else if (data.emailed)
+      setSentNote(
+        `Announcement posted. Emailing ${data.emailed} ${data.emailed === 1 ? 'family' : 'families'}.`,
+      )
     else setSentNote('')
     return ''
   }
@@ -308,68 +257,15 @@ export default function ParentsClient({
   }
 
   const togglePin = async (ann: Announcement) => {
-    const error = await saveAnnouncement(ann.id, { is_pinned: !ann.is_pinned }).catch(
-      () => 'That did not save. Check your connection and try again.',
-    )
+    const error = await saveAnnouncement(ann.id, {
+      is_pinned: !ann.is_pinned,
+    }).catch(() => 'That did not save. Check your connection and try again.')
     if (error) alert(error)
   }
 
   const handleDelete = async (id: string) => {
     await fetch(`/api/announcements?id=${id}`, { method: 'DELETE' })
     setAnnouncements((prev) => prev.filter((a) => a.id !== id))
-  }
-
-  const fetchInvoices = useCallback(async () => {
-    const res = await fetch('/api/invoices')
-    const data = await res.json()
-    setInvoices(data.invoices || [])
-  }, [])
-
-  const handleInvoiceStudentChange = (studentId: string) => {
-    const selectedStudent = students.find((student) => student.id === studentId)
-    setInvoiceForm((current) => ({
-      ...current,
-      student_id: studentId,
-      parent_email: selectedStudent?.parent_email || current.parent_email,
-    }))
-  }
-
-  const handleInvoiceSave = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setInvoiceSaving(true)
-    setInvoiceError('')
-    const res = await fetch('/api/invoices', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...invoiceForm,
-        student_id: invoiceForm.student_id === NO_STUDENT ? null : invoiceForm.student_id,
-      }),
-    })
-    const data = await res.json()
-    if (!res.ok) {
-      setInvoiceError(data.error || 'Could not save invoice.')
-      setInvoiceSaving(false)
-      return
-    }
-    await fetchInvoices()
-    setInvoiceForm(emptyInvoiceForm)
-    setShowInvoiceModal(false)
-    setInvoiceSaving(false)
-  }
-
-  const updateInvoiceStatus = async (id: string, status: InvoiceRecord['status']) => {
-    const res = await fetch('/api/invoices', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, status }),
-    })
-    const data = await res.json()
-    if (res.ok) {
-      setInvoices((current) =>
-        current.map((invoice) => (invoice.id === id ? data.invoice : invoice)),
-      )
-    }
   }
 
   const [payingInvoiceId, setPayingInvoiceId] = useState<string | null>(null)
@@ -639,7 +535,9 @@ export default function ParentsClient({
                         </div>
                         <p className="mt-2 text-sm leading-6 text-[var(--slate)]">{ann.body}</p>
                         <p className="mt-2 text-xs text-[var(--slate-light)]">
-                          {formatDistanceToNow(new Date(ann.created_at), { addSuffix: true })}
+                          {formatDistanceToNow(new Date(ann.created_at), {
+                            addSuffix: true,
+                          })}
                         </p>
                       </article>
                     ))}
@@ -921,575 +819,102 @@ export default function ParentsClient({
     )
   }
 
+  if (activeTab === 'bills' && moduleVisibility.billing)
+    return <OperatorBilling initialInvoices={invoices} families={families} />
+
   return (
     <div className="mx-auto max-w-6xl p-4 md:p-8">
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">
-            {activeTab === 'bills' ? 'Billing' : 'Announcements'}
-          </h1>
-          <p className="text-gray-500 mt-1">
-            {isOperator
-              ? activeTab === 'bills'
-                ? 'Manage family invoices and balances.'
-                : 'Share updates with your school community.'
-              : 'View school updates, student progress, and family billing.'}
-          </p>
+          <h1 className="text-2xl font-bold text-gray-900">Announcements</h1>
+          <p className="text-gray-500 mt-1">Share updates with your school community.</p>
         </div>
-        {isOperator && activeTab === 'announcements' && (
-          <Button onClick={() => openAnnouncement(null)}>
-            <Plus className="h-4 w-4 mr-2" />
-            New Announcement
-          </Button>
-        )}
-        {isOperator && activeTab === 'bills' && moduleVisibility.billing && (
-          <Button
-            onClick={() => {
-              setInvoiceForm(emptyInvoiceForm)
-              setShowInvoiceModal(true)
-            }}
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            New invoice
-          </Button>
-        )}
+        <Button onClick={() => openAnnouncement(null)}>
+          <Plus className="h-4 w-4 mr-2" />
+          New Announcement
+        </Button>
       </div>
 
-      {isOperator && sentNote && activeTab === 'announcements' && (
-        <p role="status" className="mb-4 rounded-lg bg-[var(--emerald-tint)] px-4 py-3 text-sm text-[var(--emerald-dark)]">
+      {sentNote && (
+        <p
+          role="status"
+          className="mb-4 rounded-lg bg-[var(--emerald-tint)] px-4 py-3 text-sm text-[var(--emerald-dark)]"
+        >
           {sentNote}
         </p>
       )}
 
-      {activeTab === 'announcements' &&
-        (announcements.length === 0 ? (
-          <div className="text-center py-16 bg-white rounded-xl border border-dashed border-gray-200">
-            <MessageSquare className="h-10 w-10 text-gray-300 mx-auto mb-3" />
-            <p className="text-gray-500 font-medium">No announcements yet</p>
-            <p className="text-gray-400 text-sm mt-1">
-              {isOperator
-                ? 'Send updates to parents and students.'
-                : 'School announcements will appear here.'}
-            </p>
-            {isOperator && (
-              <Button className="mt-4" onClick={() => openAnnouncement(null)}>
-                <Plus className="h-4 w-4 mr-2" />
-                Create First Announcement
-              </Button>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {announcements.map((ann) => (
-              <Card
-                key={ann.id}
-                className={ann.is_pinned ? 'border-[var(--emerald)] bg-[var(--emerald-tint)]' : ''}
-              >
-                <CardContent className="p-5">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap mb-1">
-                        {ann.is_pinned && (
-                          <Pin className="h-3.5 w-3.5 flex-shrink-0 text-[var(--emerald-dark)]" />
-                        )}
-                        <h3 className="font-semibold text-gray-900">{ann.title}</h3>
-                        {ann.is_pinned && <Badge variant="warning">Important</Badge>}
-                        <Badge variant={audienceColors[ann.audience]} className="text-xs">
-                          {AUDIENCE_OPTIONS.find((o) => o.value === ann.audience)?.label}
-                        </Badge>
-                        {isExpired(ann) && <Badge variant="secondary">Ended</Badge>}
-                      </div>
-                      <p className="text-sm text-gray-600 leading-relaxed mb-2 whitespace-pre-line">
-                        {ann.body}
-                      </p>
-                      <p className="text-xs text-gray-400">
-                        {formatDistanceToNow(new Date(ann.created_at), { addSuffix: true })}
-                        {ann.expires_at && !isExpired(ann)
-                          ? ` · ends ${new Date(ann.expires_at).toLocaleDateString()}`
-                          : ''}
-                      </p>
-                    </div>
-                    {isOperator && (
-                      <div className="flex flex-shrink-0 items-center gap-1">
-                        <Button variant="outline" size="sm" onClick={() => togglePin(ann)}>
-                          {ann.is_pinned ? 'Unpin' : 'Pin'}
-                        </Button>
-                        <Button variant="outline" size="sm" onClick={() => openAnnouncement(ann)}>
-                          Edit
-                        </Button>
-                        <button
-                          aria-label={`Delete ${ann.title}`}
-                          onClick={() => handleDelete(ann.id)}
-                          className="text-gray-400 hover:text-red-500 transition-colors p-1"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        ))}
-
-      {activeTab === 'progress' &&
-        (students.length === 0 ? (
-          <div className="text-center py-16 bg-white rounded-xl border border-dashed border-gray-200">
-            <TrendingUp className="h-10 w-10 text-gray-300 mx-auto mb-3" />
-            <p className="text-gray-500 font-medium">No student progress connected yet</p>
-            <p className="text-gray-400 text-sm mt-1">
-              Progress appears here once the school connects your student record.
-            </p>
-          </div>
-        ) : (
-          <div className="grid gap-4 lg:grid-cols-2">
-            {students.map((student) => {
-              const studentGrades = grades.filter((grade) => grade.student_id === student.id)
-              const studentAttendance = attendance.filter(
-                (record) => record.student_id === student.id,
-              )
-              const studentPresent = studentAttendance.filter(
-                (record) => record.status === 'present',
-              ).length
-              const studentAttendanceRate =
-                studentAttendance.length > 0
-                  ? Math.round((studentPresent / studentAttendance.length) * 100)
-                  : null
-
-              return (
-                <Card key={student.id}>
-                  <CardContent className="p-5">
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <h3 className="font-bold text-gray-900">
-                          {student.first_name} {student.last_name}
-                        </h3>
-                        <p className="text-sm text-gray-500">
-                          {student.grade_level || 'Grade not set'}
-                        </p>
-                      </div>
-                      <Badge variant="secondary">
-                        {studentAttendanceRate === null
-                          ? 'No attendance yet'
-                          : `${studentAttendanceRate}% attendance`}
-                      </Badge>
-                    </div>
-                    <div className="mt-5 space-y-3">
-                      {studentGrades.length === 0 ? (
-                        <p className="rounded-xl bg-gray-50 p-4 text-sm text-gray-500">
-                          No grades or progress notes posted yet.
-                        </p>
-                      ) : (
-                        studentGrades.slice(0, 3).map((grade) => (
-                          <div
-                            key={grade.id}
-                            className="flex items-center justify-between rounded-xl border border-gray-100 p-3"
-                          >
-                            <div>
-                              <div className="flex flex-wrap items-center gap-2">
-                                <p className="font-medium text-gray-900">{grade.subject}</p>
-                                {grade.assignment_submission_id && (
-                                  <Badge variant="secondary">Assignment</Badge>
-                                )}
-                                {grade.quiz_attempt_id && <Badge variant="secondary">Quiz</Badge>}
-                              </div>
-                              <p className="text-xs text-gray-500">
-                                {new Date(grade.graded_at).toLocaleDateString()}
-                              </p>
-                            </div>
-                            <p className="font-bold text-gray-900">
-                              {grade.letter_grade ||
-                                (grade.score !== null
-                                  ? `${grade.score}/${grade.max_score || 100}`
-                                  : 'Posted')}
-                            </p>
-                          </div>
-                        ))
+      {announcements.length === 0 ? (
+        <div className="text-center py-16 bg-white rounded-xl border border-dashed border-gray-200">
+          <MessageSquare className="h-10 w-10 text-gray-300 mx-auto mb-3" />
+          <p className="text-gray-500 font-medium">No announcements yet</p>
+          <p className="text-gray-400 text-sm mt-1">
+            {isOperator
+              ? 'Send updates to parents and students.'
+              : 'School announcements will appear here.'}
+          </p>
+          {isOperator && (
+            <Button className="mt-4" onClick={() => openAnnouncement(null)}>
+              <Plus className="h-4 w-4 mr-2" />
+              Create First Announcement
+            </Button>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {announcements.map((ann) => (
+            <Card
+              key={ann.id}
+              className={ann.is_pinned ? 'border-[var(--emerald)] bg-[var(--emerald-tint)]' : ''}
+            >
+              <CardContent className="p-5">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap mb-1">
+                      {ann.is_pinned && (
+                        <Pin className="h-3.5 w-3.5 flex-shrink-0 text-[var(--emerald-dark)]" />
                       )}
+                      <h3 className="font-semibold text-gray-900">{ann.title}</h3>
+                      {ann.is_pinned && <Badge variant="warning">Important</Badge>}
+                      <Badge variant={audienceColors[ann.audience]} className="text-xs">
+                        {AUDIENCE_OPTIONS.find((o) => o.value === ann.audience)?.label}
+                      </Badge>
+                      {isExpired(ann) && <Badge variant="secondary">Ended</Badge>}
                     </div>
-                  </CardContent>
-                </Card>
-              )
-            })}
-          </div>
-        ))}
-
-      {activeTab === 'homework' &&
-        (assignments.length === 0 ? (
-          <div className="text-center py-16 bg-white rounded-xl border border-dashed border-gray-200">
-            <ClipboardList className="h-10 w-10 text-gray-300 mx-auto mb-3" />
-            <p className="text-gray-500 font-medium">No homework posted yet</p>
-            <p className="text-gray-400 text-sm mt-1">
-              Assignments from the school will appear here.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {assignments.map((assignment) => {
-              const relatedSubmissions = submissions.filter(
-                (submission) => submission.assignment_id === assignment.id,
-              )
-              return (
-                <Card key={assignment.id}>
-                  <CardContent className="p-5">
-                    <div className="flex items-start gap-4">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-soft)] text-[var(--role-parent)]">
-                        <ClipboardList className="h-5 w-5" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant="secondary">{assignment.subject}</Badge>
-                          {assignment.due_date && (
-                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--slate-light)]">
-                              <CalendarDays className="h-3.5 w-3.5" />
-                              Due {new Date(assignment.due_date).toLocaleDateString()}
-                            </span>
-                          )}
-                        </div>
-                        <h3 className="mt-2 font-bold text-gray-900">{assignment.title}</h3>
-                        <p className="mt-2 text-sm leading-6 text-gray-600">
-                          {assignment.instructions}
-                        </p>
-                        <p className="mt-3 text-xs font-semibold text-[var(--slate-light)]">
-                          {assignment.grade_levels?.length
-                            ? assignment.grade_levels.join(', ')
-                            : 'All grades'}
-                        </p>
-
-                        <div className="mt-4 rounded-[10px] border border-[var(--line)] bg-[var(--bg-soft)] p-3">
-                          {relatedSubmissions.length === 0 ? (
-                            <p className="text-sm text-[var(--slate)]">Not submitted yet.</p>
-                          ) : (
-                            <div className="space-y-3">
-                              {relatedSubmissions.map((submission) => {
-                                const student = students.find(
-                                  (item) => item.id === submission.student_id,
-                                )
-                                return (
-                                  <div key={submission.id} className="rounded-[10px] bg-white p-3">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <p className="text-sm font-semibold text-[var(--navy)]">
-                                        {student
-                                          ? `${student.first_name} ${student.last_name}`
-                                          : 'Student'}
-                                      </p>
-                                      <Badge
-                                        variant={
-                                          submission.status === 'reviewed'
-                                            ? 'success'
-                                            : submission.status === 'returned'
-                                              ? 'destructive'
-                                              : 'secondary'
-                                        }
-                                      >
-                                        {submission.status}
-                                      </Badge>
-                                    </div>
-                                    <p className="mt-2 text-sm leading-6 text-[var(--slate)]">
-                                      {submission.response}
-                                    </p>
-                                    {submission.feedback && (
-                                      <div className="mt-3 rounded-lg border border-[var(--line)] p-3">
-                                        <p className="text-xs font-semibold uppercase tracking-[1px] text-[var(--emerald-dark)]">
-                                          Guide feedback
-                                        </p>
-                                        <p className="mt-1 text-sm leading-6 text-[var(--slate)]">
-                                          {submission.feedback}
-                                        </p>
-                                      </div>
-                                    )}
-                                  </div>
-                                )
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              )
-            })}
-          </div>
-        ))}
-
-      {activeTab === 'bills' && (
-        <div className="space-y-4">
-          <Card>
-            <CardContent className="p-5">
-              <div className="flex items-start gap-4">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
-                  <CreditCard className="h-5 w-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-3">
-                    <h3 className="font-bold text-gray-900">
-                      {isOperator ? 'Open invoice balance' : 'Current balance'}
-                    </h3>
-                    <span className="text-xl font-black text-gray-900">
-                      {money(outstandingBalance)}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-sm text-gray-500">
-                    {activeInvoices.length === 0
-                      ? 'No bills are due right now.'
-                      : `${activeInvoices.length} invoice${activeInvoices.length === 1 ? '' : 's'} currently open.`}
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {paymentBanner && (
-            <div className="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-800">
-              <span>{paymentBanner}</span>
-              <button
-                onClick={() => setPaymentBanner(null)}
-                className="ml-2 font-bold text-emerald-700 hover:text-emerald-900"
-              >
-                ✕
-              </button>
-            </div>
-          )}
-
-          {activeInvoices.length === 0 ? (
-            <div className="text-center py-16 bg-white rounded-xl border border-dashed border-gray-200">
-              <CreditCard className="h-10 w-10 text-gray-300 mx-auto mb-3" />
-              <p className="text-gray-500 font-medium">
-                {isOperator ? 'No open invoices' : 'No bills due'}
-              </p>
-              <p className="text-gray-400 text-sm mt-1">
-                {isOperator
-                  ? 'Create an invoice for a family when tuition or fees are due.'
-                  : 'Bills from the school will appear here.'}
-              </p>
-              {isOperator && (
-                <Button className="mt-4" onClick={() => setShowInvoiceModal(true)}>
-                  <Plus className="h-4 w-4 mr-2" />
-                  Create invoice
-                </Button>
-              )}
-            </div>
-          ) : (
-            <div className="grid gap-3 lg:grid-cols-2">
-              {activeInvoices.map((invoice) => (
-                <Card key={invoice.id}>
-                  <CardContent className="p-5">
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant="warning">{invoice.status}</Badge>
-                          {invoice.due_date && (
-                            <span className="text-xs font-semibold text-[var(--slate-light)]">
-                              Due {new Date(invoice.due_date).toLocaleDateString()}
-                            </span>
-                          )}
-                        </div>
-                        <h3 className="mt-2 font-bold text-[var(--navy)]">{invoice.title}</h3>
-                        <p className="mt-1 text-sm text-[var(--slate)]">
-                          {invoice.students
-                            ? `${invoice.students.first_name} ${invoice.students.last_name}`
-                            : invoice.parent_email}
-                        </p>
-                        {invoice.description && (
-                          <p className="mt-3 text-sm leading-6 text-[var(--slate)]">
-                            {invoice.description}
-                          </p>
-                        )}
-                      </div>
-                      <p className="text-xl font-black text-[var(--navy)]">
-                        {money(invoice.amount, invoice.currency || 'USD')}
-                      </p>
-                    </div>
-                    {isOperator ? (
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        <Button
-                          size="sm"
-                          onClick={() => {
-                            setOfflineError('')
-                            setOfflineForm({
-                              method: 'bank_transfer',
-                              date: new Date().toISOString().slice(0, 10),
-                              reference: '',
-                              note: '',
-                            })
-                            setOfflineInvoice(invoice)
-                          }}
-                        >
-                          Record offline payment
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={Boolean(invoice.stripe_checkout_session_id)}
-                          onClick={() => updateInvoiceStatus(invoice.id, 'void')}
-                        >
-                          Void
-                        </Button>
-                        {invoice.stripe_checkout_session_id && (
-                          <p className="w-full text-xs text-[var(--slate)]">
-                            Stripe checkout started. Recording an offline payment will first close
-                            any unpaid checkout.
-                          </p>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="mt-4 flex flex-wrap items-center gap-2">
-                        <Button
-                          size="sm"
-                          className="bg-[var(--emerald-dark)] hover:bg-[#059669] text-white"
-                          onClick={() => handlePayInvoice(invoice.id)}
-                          disabled={payingInvoiceId === invoice.id}
-                        >
-                          <CreditCard className="h-4 w-4 mr-1.5" />
-                          {payingInvoiceId === invoice.id ? 'Processing...' : 'Pay Invoice'}
-                        </Button>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
-
-          <Card>
-            <CardContent className="p-5">
-              <div className="flex items-start gap-4">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-600">
-                  <FileText className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-gray-900">Payment history</h3>
-                  {paidInvoices.length === 0 ? (
-                    <p className="mt-1 text-sm text-gray-500">
-                      Paid invoices and receipts will appear here.
+                    <p className="text-sm text-gray-600 leading-relaxed mb-2 whitespace-pre-line">
+                      {ann.body}
                     </p>
-                  ) : (
-                    <div className="mt-3 space-y-2">
-                      {paidInvoices.slice(0, 5).map((invoice) => (
-                        <div
-                          key={invoice.id}
-                          className="flex items-center justify-between gap-3 rounded-lg bg-[var(--bg-soft)] p-3"
-                        >
-                          <div>
-                            <p className="text-sm font-semibold text-[var(--navy)]">
-                              {invoice.title}
-                            </p>
-                            <p className="text-xs text-[var(--slate-light)]">
-                              {invoice.payment_method?.startsWith('offline_')
-                                ? `Offline · ${invoice.payment_method.slice(8).replaceAll('_', ' ')} · `
-                                : invoice.payment_method === 'stripe'
-                                  ? 'Stripe · '
-                                  : ''}
-                              {invoice.paid_at
-                                ? new Date(invoice.paid_at).toLocaleDateString()
-                                : 'Paid'}
-                              {invoice.payment_reference ? ` · ${invoice.payment_reference}` : ''}
-                            </p>
-                            {invoice.payment_note && (
-                              <p className="mt-1 text-xs text-[var(--slate)]">
-                                {invoice.payment_note}
-                              </p>
-                            )}
-                            {invoice.receipt_url && (
-                              <a
-                                href={invoice.receipt_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-xs font-semibold underline"
-                              >
-                                View receipt
-                              </a>
-                            )}
-                          </div>
-                          <span className="font-bold text-[var(--navy)]">
-                            {money(invoice.amount, invoice.currency || 'USD')}
-                          </span>
-                        </div>
-                      ))}
+                    <p className="text-xs text-gray-400">
+                      {formatDistanceToNow(new Date(ann.created_at), {
+                        addSuffix: true,
+                      })}
+                      {ann.expires_at && !isExpired(ann)
+                        ? ` · ends ${new Date(ann.expires_at).toLocaleDateString()}`
+                        : ''}
+                    </p>
+                  </div>
+                  {isOperator && (
+                    <div className="flex flex-shrink-0 items-center gap-1">
+                      <Button variant="outline" size="sm" onClick={() => togglePin(ann)}>
+                        {ann.is_pinned ? 'Unpin' : 'Pin'}
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => openAnnouncement(ann)}>
+                        Edit
+                      </Button>
+                      <button
+                        aria-label={`Delete ${ann.title}`}
+                        onClick={() => handleDelete(ann.id)}
+                        className="text-gray-400 hover:text-red-500 transition-colors p-1"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     </div>
                   )}
                 </div>
-              </div>
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
+          ))}
         </div>
-      )}
-
-      {isOperator && (
-        <Dialog
-          open={Boolean(offlineInvoice)}
-          onOpenChange={(open) => {
-            if (!open && !offlineSaving) setOfflineInvoice(null)
-          }}
-        >
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Record offline payment</DialogTitle>
-            </DialogHeader>
-            <form onSubmit={recordOfflinePayment} className="space-y-4 mt-4">
-              <p className="text-sm text-[var(--slate)]">
-                Record the full payment of{' '}
-                {offlineInvoice
-                  ? money(offlineInvoice.amount, offlineInvoice.currency || 'USD')
-                  : ''}{' '}
-                for {offlineInvoice?.title}. Use this only after the school has received the money.
-              </p>
-              <label className="block text-sm font-medium">
-                Payment method
-                <select
-                  className="mt-1 block w-full rounded-lg border border-[var(--line)] bg-white p-2"
-                  value={offlineForm.method}
-                  onChange={(e) => setOfflineForm({ ...offlineForm, method: e.target.value })}
-                >
-                  <option value="bank_transfer">Bank transfer</option>
-                  <option value="cash">Cash</option>
-                  <option value="cheque">Cheque</option>
-                  <option value="other">Other</option>
-                </select>
-              </label>
-              <label className="block text-sm font-medium">
-                Payment date
-                <Input
-                  className="mt-1"
-                  type="date"
-                  required
-                  max={new Date().toISOString().slice(0, 10)}
-                  value={offlineForm.date}
-                  onChange={(e) => setOfflineForm({ ...offlineForm, date: e.target.value })}
-                />
-              </label>
-              <label className="block text-sm font-medium">
-                Reference (optional)
-                <Input
-                  className="mt-1"
-                  maxLength={200}
-                  placeholder="Transfer reference or cheque number"
-                  value={offlineForm.reference}
-                  onChange={(e) => setOfflineForm({ ...offlineForm, reference: e.target.value })}
-                />
-              </label>
-              <label className="block text-sm font-medium">
-                Internal note (optional)
-                <Textarea
-                  className="mt-1"
-                  maxLength={1000}
-                  value={offlineForm.note}
-                  onChange={(e) => setOfflineForm({ ...offlineForm, note: e.target.value })}
-                />
-              </label>
-              {offlineError && (
-                <p role="alert" className="text-sm text-red-700">
-                  {offlineError}
-                </p>
-              )}
-              <Button type="submit" disabled={offlineSaving}>
-                {offlineSaving ? 'Recording…' : 'Record payment'}
-              </Button>
-            </form>
-          </DialogContent>
-        </Dialog>
       )}
 
       {isOperator && (
@@ -1589,139 +1014,6 @@ export default function ParentsClient({
                 </Button>
                 <Button type="submit" className="flex-1" disabled={saving}>
                   {saving ? 'Saving...' : editingId ? 'Save changes' : 'Send Announcement'}
-                </Button>
-              </div>
-            </form>
-          </DialogContent>
-        </Dialog>
-      )}
-
-      {isOperator && (
-        <Dialog open={showInvoiceModal} onOpenChange={setShowInvoiceModal}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>New Invoice</DialogTitle>
-            </DialogHeader>
-            <form onSubmit={handleInvoiceSave} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Student / family
-                </label>
-                <Select value={invoiceForm.student_id} onValueChange={handleInvoiceStudentChange}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NO_STUDENT}>No student selected</SelectItem>
-                    {students
-                      .filter((student) => student.parent_email)
-                      .map((student) => (
-                        <SelectItem key={student.id} value={student.id}>
-                          {student.first_name} {student.last_name} · {student.parent_email}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Parent email *
-                </label>
-                <Input
-                  value={invoiceForm.parent_email}
-                  onChange={(e) =>
-                    setInvoiceForm((current) => ({ ...current, parent_email: e.target.value }))
-                  }
-                  placeholder="parent@email.com"
-                  required
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Title *</label>
-                  <Input
-                    value={invoiceForm.title}
-                    onChange={(e) =>
-                      setInvoiceForm((current) => ({ ...current, title: e.target.value }))
-                    }
-                    placeholder="Monthly tuition"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Amount *</label>
-                  <Input
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    value={invoiceForm.amount}
-                    onChange={(e) =>
-                      setInvoiceForm((current) => ({ ...current, amount: e.target.value }))
-                    }
-                    placeholder="500.00"
-                    required
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Due date</label>
-                  <Input
-                    type="date"
-                    value={invoiceForm.due_date}
-                    onChange={(e) =>
-                      setInvoiceForm((current) => ({ ...current, due_date: e.target.value }))
-                    }
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
-                  <Select
-                    value={invoiceForm.status}
-                    onValueChange={(value) =>
-                      setInvoiceForm((current) => ({
-                        ...current,
-                        status: value as InvoiceFormState['status'],
-                      }))
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="sent">Send to parent</SelectItem>
-                      <SelectItem value="draft">Save draft</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
-                <Textarea
-                  value={invoiceForm.description}
-                  onChange={(e) =>
-                    setInvoiceForm((current) => ({ ...current, description: e.target.value }))
-                  }
-                  placeholder="Optional invoice details..."
-                  className="h-24"
-                />
-              </div>
-              {invoiceError && (
-                <div className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
-                  {invoiceError}
-                </div>
-              )}
-              <div className="flex gap-3 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="flex-1"
-                  onClick={() => setShowInvoiceModal(false)}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" className="flex-1" disabled={invoiceSaving}>
-                  {invoiceSaving ? 'Saving...' : 'Save invoice'}
                 </Button>
               </div>
             </form>

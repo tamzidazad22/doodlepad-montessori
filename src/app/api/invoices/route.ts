@@ -3,8 +3,9 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { getUserRole } from '@/lib/auth/roles'
 import { literalEmail, paymentAmount, parentInvoice } from '@/lib/payments'
+import { closeCheckout } from '@/lib/close-checkout'
 
-function cleanInvoicePayload(body: Record<string, unknown>, schoolId: string) {
+function cleanInvoicePayload(body: Record<string, unknown>, schoolId: string, parentEmail: string) {
   const amount =
     body.amount === '' || body.amount === null || body.amount === undefined
       ? 0
@@ -12,8 +13,7 @@ function cleanInvoicePayload(body: Record<string, unknown>, schoolId: string) {
   return {
     school_id: schoolId,
     student_id: typeof body.student_id === 'string' && body.student_id ? body.student_id : null,
-    parent_email:
-      typeof body.parent_email === 'string' ? body.parent_email.trim().toLowerCase() : '',
+    parent_email: parentEmail,
     title: typeof body.title === 'string' ? body.title.trim() : '',
     description:
       typeof body.description === 'string' && body.description.trim()
@@ -88,11 +88,20 @@ export async function POST(req: NextRequest) {
     .maybeSingle()
   if (!school) return NextResponse.json({ error: 'No school found' }, { status: 404 })
 
-  const body = await req.json()
-  const payload = cleanInvoicePayload(body, school.id)
-  if (!payload.title || !payload.parent_email || payload.amount <= 0) {
+  const body = await req.json().catch(() => ({}))
+  // An invoice is for a family; its address is the family's email, never typed in by hand.
+  const { data: family } = await admin
+    .from('families')
+    .select('id,email,status')
+    .eq('id', typeof body.family_id === 'string' ? body.family_id : '')
+    .eq('school_id', school.id)
+    .maybeSingle()
+  if (!family || family.status !== 'active')
+    return NextResponse.json({ error: 'Choose a family to bill.' }, { status: 400 })
+  const payload = cleanInvoicePayload(body, school.id, String(family.email).toLowerCase())
+  if (!payload.title || payload.amount <= 0) {
     return NextResponse.json(
-      { error: 'Title, parent email, and positive amount are required' },
+      { error: 'Title and a positive amount are required' },
       { status: 400 },
     )
   }
@@ -105,27 +114,22 @@ export async function POST(req: NextRequest) {
       { status: 400 },
     )
   }
-  if (
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.parent_email) ||
-    payload.title.length > 200 ||
-    (payload.description?.length || 0) > 2000
-  )
+  if (payload.title.length > 200 || (payload.description?.length || 0) > 2000)
     return NextResponse.json(
-      {
-        error:
-          'Enter a valid email, a title under 200 characters, and a description under 2,000 characters.',
-      },
+      { error: 'Use a title under 200 characters and a description under 2,000 characters.' },
       { status: 400 },
     )
 
   if (payload.student_id) {
     const { data: student } = await admin
       .from('students')
-      .select('id, parent_email')
+      .select('id')
       .eq('id', payload.student_id)
       .eq('school_id', school.id)
+      .eq('family_id', family.id)
       .maybeSingle()
-    if (!student) return NextResponse.json({ error: 'Student not found' }, { status: 404 })
+    if (!student)
+      return NextResponse.json({ error: 'That child is not in this family.' }, { status: 404 })
   }
 
   const { data, error } = await admin
@@ -159,6 +163,26 @@ export async function PATCH(req: NextRequest) {
     .maybeSingle()
   if (!school) return NextResponse.json({ error: 'No school found' }, { status: 404 })
 
+  const protectedMessage =
+    'Paid invoices and invoices with a Stripe checkout are protected. Contact the school if a correction is needed.'
+  const { data: current } = await admin
+    .from('invoices')
+    .select('id,status,stripe_checkout_session_id')
+    .eq('id', id)
+    .eq('school_id', school.id)
+    .maybeSingle()
+  if (!current) return NextResponse.json({ error: 'Invoice not found.' }, { status: 404 })
+  if (!['draft', 'sent'].includes(current.status))
+    return NextResponse.json({ error: protectedMessage }, { status: 409 })
+
+  // A family may have started paying online. Voiding ends that checkout first (or reports that
+  // they already paid); any other change stays blocked while a checkout exists.
+  if (current.stripe_checkout_session_id) {
+    if (status !== 'void') return NextResponse.json({ error: protectedMessage }, { status: 409 })
+    const closed = await closeCheckout(admin, current, school.id, 'cancel')
+    if (!closed.ok) return NextResponse.json({ error: closed.error }, { status: closed.status })
+  }
+
   const update = {
     status,
     paid_at: null,
@@ -166,22 +190,22 @@ export async function PATCH(req: NextRequest) {
     updated_at: new Date().toISOString(),
   }
 
-  const { data, error } = await admin
+  const query = admin
     .from('invoices')
     .update(update)
     .eq('id', id)
     .eq('school_id', school.id)
-    .is('stripe_checkout_session_id', null)
-    .in('status', ['draft', 'sent'])
+    .eq('status', current.status)
+  const guarded = current.stripe_checkout_session_id
+    ? query.eq('stripe_checkout_session_id', current.stripe_checkout_session_id)
+    : query.is('stripe_checkout_session_id', null)
+  const { data, error } = await guarded
     .select('*, students(first_name,last_name,grade_level)')
-    .single()
+    .maybeSingle()
 
   if (error || !data)
     return NextResponse.json(
-      {
-        error:
-          'Paid invoices and invoices with a Stripe checkout are protected. Contact the school if a correction is needed.',
-      },
+      { error: 'The invoice changed. Refresh and try again.' },
       { status: 409 },
     )
   return NextResponse.json({ invoice: data })
