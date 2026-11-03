@@ -100,7 +100,7 @@ export default async function ParentsPage({
             .select('*')
             .eq('school_id', schoolId)
             .order('last_name')
-            .limit(100),
+            .limit(500),
           createAdminClient()
             .from('invoices')
             .select('*, students(first_name,last_name,grade_level)')

@@ -20,14 +20,24 @@ function cleanStudentPayload(body: Record<string, unknown>) {
     ),
     ...(body.date_of_birth === '' ? { date_of_birth: null } : {}),
     ...(body.enrollment_date === '' ? { enrollment_date: null } : {}),
-    student_email:
-      typeof body.student_email === 'string' && body.student_email.trim()
-        ? body.student_email.trim().toLowerCase()
-        : null,
-    parent_email:
-      typeof body.parent_email === 'string' && body.parent_email.trim()
-        ? body.parent_email.trim().toLowerCase()
-        : null,
+    // Emails are only touched when the request includes them, so a status-only update
+    // (for example deactivating a student) cannot clear them.
+    ...('student_email' in body
+      ? {
+          student_email:
+            typeof body.student_email === 'string' && body.student_email.trim()
+              ? body.student_email.trim().toLowerCase()
+              : null,
+        }
+      : {}),
+    ...('parent_email' in body
+      ? {
+          parent_email:
+            typeof body.parent_email === 'string' && body.parent_email.trim()
+              ? body.parent_email.trim().toLowerCase()
+              : null,
+        }
+      : {}),
   }
 }
 

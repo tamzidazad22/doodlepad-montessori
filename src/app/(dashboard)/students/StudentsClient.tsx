@@ -3,7 +3,6 @@
 import { useState, useCallback } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
@@ -22,30 +21,16 @@ import {
   XCircle,
   Clock,
   AlertCircle,
-  Trash2,
-  Edit2,
   ChevronDown,
   ChevronUp,
 } from 'lucide-react'
 
 const GRADE_OPTIONS = ['Pre-K', 'K', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th']
 const ATTENDANCE_STATUSES = [
-  {
-    value: 'present',
-    label: 'Present',
-    icon: CheckCircle2,
-    color: 'text-green-600',
-    bg: 'bg-green-50',
-  },
-  { value: 'absent', label: 'Absent', icon: XCircle, color: 'text-red-500', bg: 'bg-red-50' },
-  { value: 'late', label: 'Late', icon: Clock, color: 'text-amber-600', bg: 'bg-amber-50' },
-  {
-    value: 'excused',
-    label: 'Excused',
-    icon: AlertCircle,
-    color: 'text-blue-500',
-    bg: 'bg-blue-50',
-  },
+  { value: 'present', label: 'Present', icon: CheckCircle2, color: 'text-green-700', bg: 'bg-green-50' },
+  { value: 'absent', label: 'Absent', icon: XCircle, color: 'text-red-600', bg: 'bg-red-50' },
+  { value: 'late', label: 'Late', icon: Clock, color: 'text-amber-700', bg: 'bg-amber-50' },
+  { value: 'excused', label: 'Excused', icon: AlertCircle, color: 'text-blue-600', bg: 'bg-blue-50' },
 ]
 
 interface Student {
@@ -115,27 +100,44 @@ function missingPortalEmails(student: Student) {
   }
 }
 
+const fullName = (s: Pick<Student, 'first_name' | 'last_name'>) => `${s.first_name} ${s.last_name}`.trim()
+const label = 'mb-1 block text-sm font-medium text-[var(--navy)]'
+
 interface Props {
   initialStudents: Student[]
   initialAttendance: Record<string, string>
+  // The school's calendar day (YYYY-MM-DD), so attendance is saved against the right date.
+  today: string
+  classes?: { id: string; name: string; student_ids: string[] }[]
   compact?: boolean
 }
 
-export default function StudentsClient({ initialStudents, initialAttendance, compact = false }: Props) {
+export default function StudentsClient({
+  initialStudents,
+  initialAttendance,
+  today,
+  classes = [],
+  compact = false,
+}: Props) {
   const [students, setStudents] = useState<Student[]>(() => initialStudents.map(normalizeStudent))
   const [attendance, setAttendance] = useState<Record<string, string>>(initialAttendance)
   const [search, setSearch] = useState('')
+  const [classFilter, setClassFilter] = useState('')
+  const [showInactive, setShowInactive] = useState(false)
   const [showAddModal, setShowAddModal] = useState(false)
   const [editStudent, setEditStudent] = useState<Student | null>(null)
   const [form, setForm] = useState<FormState>(emptyStudent)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
-  const [deleteError, setDeleteError] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [notice, setNotice] = useState<{ text: string; undo?: () => void } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<Student | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [savingAttendance, setSavingAttendance] = useState(false)
   const [attendanceSaved, setAttendanceSaved] = useState(false)
+  const [attendanceError, setAttendanceError] = useState('')
   const [expandedStudent, setExpandedStudent] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<'roster' | 'attendance'>('roster')
-  const today = new Date().toISOString().split('T')[0]
 
   const refreshStudents = useCallback(async () => {
     const res = await fetch('/api/students')
@@ -143,10 +145,25 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
     setStudents((data.students || []).map(normalizeStudent))
   }, [])
 
+  const classNames = (studentId: string) =>
+    classes.filter((c) => c.student_ids.includes(studentId)).map((c) => c.name)
+
+  const activeStudents = students.filter((s) => s.status === 'active')
+  const inactiveCount = students.length - activeStudents.length
+  const studentsMissingPortalEmails = activeStudents.filter((student) => {
+    const missing = missingPortalEmails(student)
+    return missing.student || missing.parent
+  })
+  const presentCount = activeStudents.filter((s) =>
+    ['present', 'late'].includes(attendance[s.id] ?? ''),
+  ).length
+
+  const q = search.toLowerCase()
   const filteredStudents = students.filter(
     (s) =>
-      `${s.first_name} ${s.last_name}`.toLowerCase().includes(search.toLowerCase()) ||
-      s.grade_level?.toLowerCase().includes(search.toLowerCase()),
+      (showInactive || s.status === 'active') &&
+      (!classFilter || classes.find((c) => c.id === classFilter)?.student_ids.includes(s.id)) &&
+      (fullName(s).toLowerCase().includes(q) || s.grade_level.toLowerCase().includes(q)),
   )
 
   const openAdd = () => {
@@ -157,6 +174,7 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
   }
   const openEdit = (s: Student) => {
     const student = normalizeStudent(s)
+    setSaveError('')
     setForm({
       first_name: student.first_name,
       last_name: student.last_name,
@@ -183,7 +201,7 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(editStudent ? { id: editStudent.id, ...form } : form),
       })
-      const result = await response.json()
+      const result = await response.json().catch(() => ({}))
       if (!response.ok)
         throw new Error(result.error || 'Your student could not be saved. Please try again.')
       await refreshStudents()
@@ -203,15 +221,48 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
     }
   }
 
-  const handleDelete = async (id: string) => {
-    const response = await fetch(`/api/students?id=${id}`, { method: 'DELETE' })
-    const data = await response.json()
-    if (!response.ok) {
-      setDeleteError(data.error || 'Could not remove this student.')
-      return
+  // Deactivating keeps the student's records and class history but removes them from active lists,
+  // portals and attendance. It can be undone.
+  const setStatus = async (student: Student, status: 'active' | 'inactive') => {
+    setActionError('')
+    setNotice(null)
+    try {
+      const response = await fetch('/api/students', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: student.id, status }),
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Could not update this student.')
+      setStudents((prev) => prev.map((s) => (s.id === student.id ? { ...s, status } : s)))
+      setNotice(
+        status === 'inactive'
+          ? { text: `${fullName(student)} is now inactive.`, undo: () => void setStatus(student, 'active') }
+          : { text: `${fullName(student)} is active again.` },
+      )
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not update this student.')
     }
-    setDeleteError('')
-    setStudents((prev) => prev.filter((s) => s.id !== id))
+  }
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
+    setActionError('')
+    try {
+      const response = await fetch(`/api/students?id=${deleteTarget.id}`, { method: 'DELETE' })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.error || 'Could not delete this student.')
+      setStudents((prev) => prev.filter((s) => s.id !== deleteTarget.id))
+      setNotice({ text: `${fullName(deleteTarget)} was deleted.` })
+      setDeleteTarget(null)
+      setShowAddModal(false)
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not delete this student.')
+      setDeleteTarget(null)
+    } finally {
+      setDeleting(false)
+    }
   }
 
   const handleAttendanceChange = (studentId: string, status: string) => {
@@ -219,75 +270,78 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
     setAttendanceSaved(false)
   }
 
-  const saveAttendance = async () => {
-    setSavingAttendance(true)
-    const records = Object.entries(attendance).map(([student_id, status]) => ({
-      student_id,
-      date: today,
-      status,
+  const markAllPresent = () => {
+    setAttendance((prev) => ({
+      ...prev,
+      ...Object.fromEntries(activeStudents.filter((s) => !prev[s.id]).map((s) => [s.id, 'present'])),
     }))
-    await fetch('/api/attendance', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ records }),
-    })
-    setSavingAttendance(false)
-    setAttendanceSaved(true)
-    setTimeout(() => setAttendanceSaved(false), 3000)
+    setAttendanceSaved(false)
   }
 
-  const activeStudents = students.filter((s) => s.status === 'active')
-  const studentsMissingPortalEmails = activeStudents.filter((student) => {
-    const missing = missingPortalEmails(student)
-    return missing.student || missing.parent
+  const saveAttendance = async () => {
+    setSavingAttendance(true)
+    setAttendanceError('')
+    try {
+      const records = Object.entries(attendance).map(([student_id, status]) => ({
+        student_id,
+        date: today,
+        status,
+      }))
+      const res = await fetch('/api/attendance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ records }),
+      })
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        throw new Error(body.error || 'Attendance could not be saved. Please try again.')
+      }
+      setAttendanceSaved(true)
+      setTimeout(() => setAttendanceSaved(false), 3000)
+    } catch (error) {
+      setAttendanceError(
+        error instanceof Error ? error.message : 'Attendance could not be saved. Please try again.',
+      )
+    } finally {
+      setSavingAttendance(false)
+    }
+  }
+
+  const rosterShown = compact || activeTab === 'roster'
+  const todayLabel = new Date(`${today}T12:00:00`).toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
   })
-  const presentCount = Object.values(attendance).filter((s) => s === 'present').length
 
   return (
-    <div className={compact ? 'space-y-4' : 'p-8'}>
+    <div className={compact ? 'space-y-4' : 'mx-auto max-w-6xl space-y-6 p-4 md:p-8'}>
       {!compact && (
         <>
-          <div className="mb-8 flex items-start justify-between">
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">Student Management</h1>
-              <p className="text-gray-500 mt-1">
-                Operator tools for roster, family details, and attendance. {activeStudents.length}{' '}
-                active students enrolled.
+              <h1 className="text-2xl font-bold text-[var(--navy)]">Students</h1>
+              <p className="mt-1 text-sm text-[var(--slate)]">
+                {activeStudents.length} active
+                {Object.keys(attendance).length > 0 && ` · ${presentCount} present today`}
+                {inactiveCount > 0 && ` · ${inactiveCount} inactive`}
               </p>
             </div>
             <Button onClick={openAdd}>
-              <Plus className="h-4 w-4 mr-2" />
-              Add Student
+              <Plus className="mr-2 h-4 w-4" />
+              Add student
             </Button>
           </div>
 
-          <div className="grid grid-cols-3 gap-4 mb-6">
-            {[
-              { label: 'Total Active', value: activeStudents.length, color: 'text-gray-900' },
-              { label: 'Present Today', value: presentCount, color: 'text-green-600' },
-              {
-                label: 'Absent Today',
-                value: Object.values(attendance).filter((s) => s === 'absent').length,
-                color: 'text-red-500',
-              },
-            ].map((stat) => (
-              <Card key={stat.label}>
-                <CardContent className="p-4">
-                  <p className="text-xs text-gray-500 mb-1">{stat.label}</p>
-                  <p className={`text-2xl font-bold ${stat.color}`}>{stat.value}</p>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-
-          <div className="flex border-b border-gray-200 mb-6">
+          <div className="flex border-b border-[var(--line)]">
             {(['roster', 'attendance'] as const).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`-mb-px border-b-2 px-5 py-2.5 text-sm font-medium capitalize transition-colors ${activeTab === tab ? 'border-[var(--emerald)] text-[var(--emerald-dark)]' : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'}`}
+                aria-pressed={activeTab === tab}
+                className={`-mb-px border-b-2 px-5 py-2.5 text-sm font-medium transition-colors ${activeTab === tab ? 'border-[var(--emerald)] text-[var(--emerald-dark)]' : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'}`}
               >
-                {tab === 'roster' ? 'Roster' : "Today's Attendance"}
+                {tab === 'roster' ? 'Roster' : 'Attendance'}
               </button>
             ))}
           </div>
@@ -307,44 +361,86 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
             </p>
           </div>
           <Button onClick={openAdd} size="sm" className="bg-[var(--navy)] text-white hover:bg-[var(--navy)]/90">
-            <Plus className="h-4 w-4 mr-1.5" />
+            <Plus className="mr-1.5 h-4 w-4" />
             Add student
           </Button>
         </div>
       )}
 
-      {deleteError && (
-        <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
-          {deleteError}
+      {actionError && (
+        <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          {actionError}
+        </p>
+      )}
+      {notice && (
+        <p
+          role="status"
+          className="flex flex-wrap items-center gap-3 rounded-lg bg-[var(--bg-soft)] px-4 py-2.5 text-sm text-[var(--navy)]"
+        >
+          {notice.text}
+          {notice.undo && (
+            <button className="font-semibold underline" onClick={notice.undo}>
+              Undo
+            </button>
+          )}
         </p>
       )}
 
-      {(compact || activeTab === 'roster') && (
+      {rosterShown && (
         <>
-          <div className="mb-4 relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-            <Input
-              placeholder="Search students..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9"
-            />
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative min-w-52 flex-1 sm:max-w-sm">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--slate-light)]" aria-hidden />
+              <Input
+                aria-label="Search students"
+                placeholder="Search students"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+            {!compact && classes.length > 1 && (
+              <select
+                aria-label="Filter by class"
+                value={classFilter}
+                onChange={(e) => setClassFilter(e.target.value)}
+                className="h-10 rounded-lg border border-[var(--line)] bg-white px-3 text-sm"
+              >
+                <option value="">All classes</option>
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {inactiveCount > 0 && (
+              <label className="flex items-center gap-2 text-sm text-[var(--slate)]">
+                <input
+                  type="checkbox"
+                  checked={showInactive}
+                  onChange={(e) => setShowInactive(e.target.checked)}
+                />
+                Show inactive ({inactiveCount})
+              </label>
+            )}
           </div>
+
           {filteredStudents.length === 0 ? (
-            <div className="text-center py-16 bg-white rounded-xl border border-dashed border-gray-200">
-              <Users className="h-10 w-10 text-gray-300 mx-auto mb-3" />
-              <p className="text-gray-500 font-medium">
-                {search ? 'No students found' : 'No students enrolled yet'}
+            <div className="rounded-[13px] border border-dashed border-[var(--line)] bg-white py-14 text-center">
+              <Users className="mx-auto mb-3 h-10 w-10 text-[var(--slate-light)]" aria-hidden />
+              <p className="font-medium text-[var(--navy)]">
+                {search || classFilter ? 'No students found' : 'No students enrolled yet'}
               </p>
-              {!search && (
+              {!search && !classFilter && (
                 <Button className="mt-4" onClick={openAdd}>
-                  <Plus className="h-4 w-4 mr-2" />
-                  Add First Student
+                  <Plus className="mr-2 h-4 w-4" />
+                  Add your first student
                 </Button>
               )}
             </div>
           ) : (
-            <div className="space-y-2">
+            <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-[13px] border border-[var(--line)] bg-white">
               {filteredStudents.map((student) => {
                 const missing = missingPortalEmails(student)
                 const missingLabel =
@@ -355,169 +451,178 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
                       : missing.parent
                         ? 'Add parent email'
                         : ''
+                const inactive = student.status === 'inactive'
+                const inClasses = classNames(student.id)
+                const open = expandedStudent === student.id
                 return (
-                  <Card key={student.id} className="overflow-hidden">
-                  <div className="p-4 flex items-center gap-4">
-                    <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-[var(--bg-soft)] text-sm font-bold text-[var(--slate)]">
-                      {student.first_name[0]}
-                      {student.last_name[0]}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <p className="font-semibold text-gray-900">
-                          {student.first_name} {student.last_name}
-                        </p>
-                        <Badge
-                          variant={student.status === 'active' ? 'success' : 'secondary'}
-                          className="text-xs"
-                        >
-                          {student.status}
-                        </Badge>
-                      </div>
-                      <p className="text-sm text-gray-500">
-                        {student.grade_level || 'No grade'}{' '}
-                        {student.parent_name && `• Parent: ${student.parent_name}`}
-                      </p>
-                      {student.student_email && (
-                        <p className="text-xs text-[var(--slate-light)]">
-                          Login: {student.student_email}
-                        </p>
-                      )}
-                      {compact && missingLabel && (
-                        <p className="mt-1 text-xs font-medium text-amber-700">{missingLabel}</p>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1 flex-shrink-0">
-                      {compact && missingLabel ? (
-                        <Button size="sm" variant="outline" onClick={() => openEdit(student)}>
-                          {missingLabel}
-                        </Button>
-                      ) : (
-                        <button
-                          aria-label={`Edit ${student.first_name} ${student.last_name}`}
-                          onClick={() => openEdit(student)}
-                          className="p-1.5 text-gray-400 hover:text-gray-600 rounded transition-colors"
-                        >
-                          <Edit2 className="h-4 w-4" />
-                        </button>
-                      )}
-                      <button
-                        onClick={() =>
-                          setExpandedStudent(expandedStudent === student.id ? null : student.id)
-                        }
-                        className="p-1.5 text-gray-400 hover:text-gray-600 rounded transition-colors"
+                  <li key={student.id} className={inactive ? 'bg-[var(--bg)]' : ''}>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 sm:flex-nowrap">
+                      <div
+                        aria-hidden
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--bg-soft)] text-sm font-bold text-[var(--slate)]"
                       >
-                        {expandedStudent === student.id ? (
-                          <ChevronUp className="h-4 w-4" />
-                        ) : (
-                          <ChevronDown className="h-4 w-4" />
+                        {student.first_name[0]}
+                        {student.last_name[0]}
+                      </div>
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        onClick={() => setExpandedStudent(open ? null : student.id)}
+                        className="min-w-0 flex-1 basis-56 text-left"
+                      >
+                        <span className="flex items-center gap-2">
+                          <span className={`truncate font-semibold ${inactive ? 'text-[var(--slate)]' : 'text-[var(--navy)]'}`}>
+                            {fullName(student)}
+                          </span>
+                          {inactive && (
+                            <Badge variant="secondary" className="text-xs">
+                              Inactive
+                            </Badge>
+                          )}
+                          {open ? (
+                            <ChevronUp className="h-4 w-4 shrink-0 text-[var(--slate-light)]" aria-hidden />
+                          ) : (
+                            <ChevronDown className="h-4 w-4 shrink-0 text-[var(--slate-light)]" aria-hidden />
+                          )}
+                        </span>
+                        <span className="mt-0.5 block truncate text-sm text-[var(--slate)]">
+                          {[
+                            student.grade_level || 'No grade',
+                            inClasses.length ? inClasses.join(', ') : null,
+                            student.parent_name ? `Parent: ${student.parent_name}` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                        {!compact && !inactive && (missing.student || missing.parent) && (
+                          <span className="mt-1.5 flex flex-wrap gap-1.5">
+                            {missing.student && (
+                              <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
+                                No login email
+                              </span>
+                            )}
+                            {missing.parent && (
+                              <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
+                                No parent email
+                              </span>
+                            )}
+                          </span>
                         )}
                       </button>
-                      <button
-                        onClick={() => handleDelete(student.id)}
-                        className="p-1.5 text-gray-400 hover:text-red-500 rounded transition-colors"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <div className="flex shrink-0 items-center gap-2">
+                        {compact && missingLabel ? (
+                          <Button size="sm" variant="outline" onClick={() => openEdit(student)}>
+                            {missingLabel}
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            aria-label={`Edit ${fullName(student)}`}
+                            onClick={() => openEdit(student)}
+                          >
+                            Edit
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setStatus(student, inactive ? 'active' : 'inactive')}
+                        >
+                          {inactive ? 'Reactivate' : 'Deactivate'}
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                  {expandedStudent === student.id && (
-                    <div className="border-t border-gray-100 px-4 py-3 bg-gray-50/50">
-                      <div className="grid grid-cols-3 gap-4 text-sm">
-                        <div>
-                          <p className="text-xs text-gray-400 mb-0.5">Student Login Email</p>
-                          <p className="text-gray-700">{student.student_email || '—'}</p>
-                        </div>
-                        <div>
-                          <p className="text-xs text-gray-400 mb-0.5">Parent Email</p>
-                          <p className="text-gray-700">{student.parent_email || '—'}</p>
-                        </div>
-                        <div>
-                          <p className="text-xs text-gray-400 mb-0.5">Parent Phone</p>
-                          <p className="text-gray-700">{student.parent_phone || '—'}</p>
-                        </div>
-                        <div>
-                          <p className="text-xs text-gray-400 mb-0.5">Date of Birth</p>
-                          <p className="text-gray-700">{student.date_of_birth || '—'}</p>
-                        </div>
+                    {open && (
+                      <dl className="grid gap-4 border-t border-[var(--line)] bg-[var(--bg)] px-4 py-3 text-sm sm:grid-cols-3">
+                        {[
+                          ['Student login email', student.student_email],
+                          ['Parent email', student.parent_email],
+                          ['Parent phone', student.parent_phone],
+                          ['Date of birth', student.date_of_birth],
+                        ].map(([term, value]) => (
+                          <div key={term}>
+                            <dt className="mb-0.5 text-xs text-[var(--slate)]">{term}</dt>
+                            <dd className="break-words text-[var(--navy)]">{value || '—'}</dd>
+                          </div>
+                        ))}
                         {student.notes && (
-                          <div className="col-span-3">
-                            <p className="text-xs text-gray-400 mb-0.5">Notes</p>
-                            <p className="text-gray-700">{student.notes}</p>
+                          <div className="sm:col-span-3">
+                            <dt className="mb-0.5 text-xs text-[var(--slate)]">Notes</dt>
+                            <dd className="whitespace-pre-wrap text-[var(--navy)]">{student.notes}</dd>
                           </div>
                         )}
-                      </div>
-                    </div>
-                  )}
-                  </Card>
+                      </dl>
+                    )}
+                  </li>
                 )
               })}
-            </div>
+            </ul>
           )}
         </>
       )}
 
       {!compact && activeTab === 'attendance' && (
-        <div>
-          <div className="flex items-center justify-between mb-4">
-            <p className="text-sm text-gray-500">
-              Mark attendance for{' '}
-              <span className="font-medium text-gray-700">
-                {new Date(today).toLocaleDateString('en-US', {
-                  weekday: 'long',
-                  month: 'long',
-                  day: 'numeric',
-                })}
-              </span>
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-[var(--slate)]">
+              Attendance for <span className="font-medium text-[var(--navy)]">{todayLabel}</span>
             </p>
             <div className="flex items-center gap-3">
               {attendanceSaved && (
-                <span className="text-sm text-green-600 font-medium">✓ Saved</span>
+                <span role="status" className="text-sm font-medium text-green-700">
+                  Saved
+                </span>
               )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={markAllPresent}
+                disabled={!activeStudents.some((s) => !attendance[s.id])}
+              >
+                Mark all present
+              </Button>
               <Button onClick={saveAttendance} disabled={savingAttendance} size="sm">
-                {savingAttendance ? 'Saving...' : 'Save Attendance'}
+                {savingAttendance ? 'Saving…' : 'Save attendance'}
               </Button>
             </div>
           </div>
+          {attendanceError && (
+            <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+              {attendanceError}
+            </p>
+          )}
           {activeStudents.length === 0 ? (
-            <div className="text-center py-12 bg-white rounded-xl border border-dashed border-gray-200">
-              <p className="text-gray-500">No active students to mark attendance for.</p>
+            <div className="rounded-[13px] border border-dashed border-[var(--line)] bg-white py-12 text-center">
+              <p className="text-[var(--slate)]">No active students to mark attendance for.</p>
             </div>
           ) : (
-            <div className="space-y-2">
+            <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-[13px] border border-[var(--line)] bg-white">
               {activeStudents.map((student) => {
                 const currentStatus = attendance[student.id] || ''
                 return (
-                  <div
-                    key={student.id}
-                    className="bg-white rounded-xl border border-gray-100 p-4 flex items-center gap-4"
-                  >
-                    <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-[var(--bg-soft)] text-sm font-bold text-[var(--slate)]">
-                      {student.first_name[0]}
-                      {student.last_name[0]}
+                  <li key={student.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+                    <div className="min-w-0 flex-1 basis-40">
+                      <p className="truncate font-medium text-[var(--navy)]">{fullName(student)}</p>
+                      <p className="text-xs text-[var(--slate)]">{student.grade_level || 'No grade'}</p>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-gray-900">
-                        {student.first_name} {student.last_name}
-                      </p>
-                      <p className="text-xs text-gray-400">{student.grade_level || 'No grade'}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {ATTENDANCE_STATUSES.map(({ value, label, icon: Icon, color, bg }) => (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {ATTENDANCE_STATUSES.map(({ value, label: text, icon: Icon, color, bg }) => (
                         <button
                           key={value}
+                          aria-pressed={currentStatus === value}
                           onClick={() => handleAttendanceChange(student.id, value)}
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all border ${currentStatus === value ? `${bg} ${color} border-current` : 'bg-white text-gray-400 border-gray-200 hover:border-gray-300'}`}
+                          className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${currentStatus === value ? `${bg} ${color} border-current` : 'border-[var(--line)] bg-white text-[var(--slate)] hover:border-[var(--slate-light)]'}`}
                         >
-                          <Icon className="h-3.5 w-3.5" />
-                          {label}
+                          <Icon className="h-3.5 w-3.5" aria-hidden />
+                          {text}
                         </button>
                       ))}
                     </div>
-                  </div>
+                  </li>
                 )
               })}
-            </div>
+            </ul>
           )}
         </div>
       )}
@@ -525,7 +630,7 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
       <Dialog open={showAddModal} onOpenChange={setShowAddModal}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>{editStudent ? 'Edit Student' : 'Add New Student'}</DialogTitle>
+            <DialogTitle>{editStudent ? 'Edit student' : 'Add student'}</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSave} className="space-y-4">
             {saveError && (
@@ -535,7 +640,7 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
             )}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">First Name *</label>
+                <label className={label}>First name *</label>
                 <Input
                   value={form.first_name}
                   onChange={(e) => setForm((f) => ({ ...f, first_name: e.target.value }))}
@@ -543,7 +648,7 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Last Name *</label>
+                <label className={label}>Last name *</label>
                 <Input
                   value={form.last_name}
                   onChange={(e) => setForm((f) => ({ ...f, last_name: e.target.value }))}
@@ -553,7 +658,7 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Grade Level</label>
+                <label className={label}>Grade</label>
                 <Select
                   value={form.grade_level}
                   onValueChange={(v) => setForm((f) => ({ ...f, grade_level: v }))}
@@ -571,9 +676,7 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
                 </Select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Date of Birth
-                </label>
+                <label className={label}>Date of birth</label>
                 <Input
                   type="date"
                   value={form.date_of_birth}
@@ -582,9 +685,7 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
               </div>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Student Login Email{compact ? ' *' : ''}
-              </label>
+              <label className={label}>Student login email{compact ? ' *' : ''}</label>
               <Input
                 type="email"
                 value={form.student_email}
@@ -593,39 +694,40 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
                 required={compact}
               />
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Parent / Guardian Name
-              </label>
-              <Input
-                value={form.parent_name}
-                onChange={(e) => setForm((f) => ({ ...f, parent_name: e.target.value }))}
-                placeholder="Parent full name"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
+            <fieldset className="space-y-3 rounded-lg border border-[var(--line)] p-3">
+              <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-[var(--slate)]">
+                Family
+              </legend>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Parent Email{compact ? ' *' : ''}
-                </label>
+                <label className={label}>Parent or guardian name</label>
                 <Input
-                  type="email"
-                  value={form.parent_email}
-                  onChange={(e) => setForm((f) => ({ ...f, parent_email: e.target.value }))}
-                  required={compact}
+                  value={form.parent_name}
+                  onChange={(e) => setForm((f) => ({ ...f, parent_name: e.target.value }))}
+                  placeholder="Full name"
                 />
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Parent Phone</label>
-                <Input
-                  type="tel"
-                  value={form.parent_phone}
-                  onChange={(e) => setForm((f) => ({ ...f, parent_phone: e.target.value }))}
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className={label}>Parent email{compact ? ' *' : ''}</label>
+                  <Input
+                    type="email"
+                    value={form.parent_email}
+                    onChange={(e) => setForm((f) => ({ ...f, parent_email: e.target.value }))}
+                    required={compact}
+                  />
+                </div>
+                <div>
+                  <label className={label}>Parent phone</label>
+                  <Input
+                    type="tel"
+                    value={form.parent_phone}
+                    onChange={(e) => setForm((f) => ({ ...f, parent_phone: e.target.value }))}
+                  />
+                </div>
               </div>
-            </div>
+            </fieldset>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
+              <label className={label}>Notes</label>
               <Textarea
                 value={form.notes}
                 onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
@@ -633,20 +735,63 @@ export default function StudentsClient({ initialStudents, initialAttendance, com
                 className="h-20"
               />
             </div>
-            <div className="flex gap-3 pt-2">
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              {editStudent && (
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(editStudent)}
+                  className="mr-auto text-sm font-medium text-red-600 hover:underline"
+                >
+                  Delete student…
+                </button>
+              )}
               <Button
                 type="button"
                 variant="outline"
-                className="flex-1"
+                className={editStudent ? '' : 'flex-1'}
                 onClick={() => setShowAddModal(false)}
               >
                 Cancel
               </Button>
-              <Button type="submit" className="flex-1" disabled={saving}>
-                {saving ? 'Saving...' : editStudent ? 'Save Changes' : 'Add Student'}
+              <Button type="submit" className={editStudent ? '' : 'flex-1'} disabled={saving}>
+                {saving ? 'Saving…' : editStudent ? 'Save changes' : 'Add student'}
               </Button>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Delete {deleteTarget ? fullName(deleteTarget) : 'student'}?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm leading-6 text-[var(--slate)]">
+            This permanently deletes the student and their attendance records, and removes them from
+            every class. It can’t be undone. To keep their history, deactivate them instead.
+          </p>
+          <div className="flex flex-wrap justify-end gap-3 pt-2">
+            <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={deleting}>
+              Cancel
+            </Button>
+            {deleteTarget?.status === 'active' && (
+              <Button
+                variant="outline"
+                disabled={deleting}
+                onClick={() => {
+                  const target = deleteTarget
+                  setDeleteTarget(null)
+                  setShowAddModal(false)
+                  void setStatus(target, 'inactive')
+                }}
+              >
+                Deactivate instead
+              </Button>
+            )}
+            <Button variant="destructive" onClick={confirmDelete} disabled={deleting}>
+              {deleting ? 'Deleting…' : 'Delete permanently'}
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

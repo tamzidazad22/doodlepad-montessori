@@ -1,6 +1,8 @@
 'use client'
 
 import FamilyLearningUpdates from '@/components/FamilyLearningUpdates'
+import FamilyDirectory from '@/components/FamilyDirectory'
+import type { DirectoryStudent } from '@/lib/families'
 import { useState, useCallback, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -363,7 +365,6 @@ export default function ParentsClient({
     }
   }
 
-  const parentsList = students.filter((s) => s.parent_email)
   const audienceColors: Record<string, 'default' | 'secondary' | 'outline'> = {
     all: 'default',
     parents: 'secondary',
@@ -817,8 +818,8 @@ export default function ParentsClient({
   }
 
   return (
-    <div className="p-8">
-      <div className="mb-8 flex items-start justify-between">
+    <div className="mx-auto max-w-6xl p-4 md:p-8">
+      <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">
             {activeTab === 'directory'
@@ -830,7 +831,7 @@ export default function ParentsClient({
           <p className="text-gray-500 mt-1">
             {isOperator
               ? activeTab === 'directory'
-                ? 'Contact details for your enrolled families.'
+                ? 'Contact details for your enrolled families, grouped by parent.'
                 : activeTab === 'bills'
                   ? 'Manage family invoices and balances.'
                   : 'Share updates with your school community.'
@@ -918,39 +919,7 @@ export default function ParentsClient({
           </div>
         ))}
 
-      {activeTab === 'directory' &&
-        (parentsList.length === 0 ? (
-          <div className="text-center py-16 bg-white rounded-xl border border-dashed border-gray-200">
-            <Users className="h-10 w-10 text-gray-300 mx-auto mb-3" />
-            <p className="text-gray-500 font-medium">No parent contact info yet</p>
-            <p className="text-gray-400 text-sm mt-1">Add parent emails when enrolling students.</p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {parentsList.map((s) => (
-              <div
-                key={s.id}
-                className="bg-white rounded-xl border border-gray-100 p-4 flex items-center gap-4"
-              >
-                <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-[var(--bg-soft)] text-sm font-bold text-[var(--slate)]">
-                  {s.parent_name?.[0] || s.first_name[0]}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium text-gray-900">{s.parent_name || 'Parent'}</p>
-                  <p className="text-sm text-gray-500">
-                    Parent of {s.first_name} {s.last_name} · {s.grade_level || 'No grade'}
-                  </p>
-                </div>
-                <a
-                  href={`mailto:${s.parent_email}`}
-                  className="max-w-[200px] truncate text-sm font-medium text-[var(--emerald-dark)] hover:underline"
-                >
-                  {s.parent_email}
-                </a>
-              </div>
-            ))}
-          </div>
-        ))}
+      {activeTab === 'directory' && <FamilyDirectory students={students as unknown as DirectoryStudent[]} />}
 
       {activeTab === 'progress' &&
         (students.length === 0 ? (

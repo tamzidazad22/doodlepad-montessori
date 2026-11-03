@@ -1,6 +1,9 @@
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import StudentsClient from './StudentsClient'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { getSchoolTimeZone } from '@/lib/school-week'
+import { todayIn } from '@/lib/week-calendar'
 import { redirect } from 'next/navigation'
 
 export default async function StudentsPage({
@@ -17,23 +20,44 @@ export default async function StudentsPage({
   }
 
   let students = []
+  let classes: { id: string; name: string; student_ids: string[] }[] = []
   const attendance: Record<string, string> = {}
+  // "Today" is the school's calendar day, not the server's (UTC) day.
+  let today = todayIn('America/Toronto')
 
   if (user) {
     const { data: school } = await supabase.from('schools').select('id').eq('operator_id', user.id).single()
     if (school) {
-      const { data: studentData } = await supabase
-        .from('students').select('*').eq('school_id', school.id).order('last_name')
-      students = studentData || []
-
-      const today = new Date().toISOString().split('T')[0]
-      const { data: attData } = await supabase
-        .from('attendance').select('student_id, status').eq('date', today)
-      if (attData) {
-        attData.forEach(r => { attendance[r.student_id] = r.status })
-      }
+      today = todayIn(await getSchoolTimeZone(createAdminClient(), school.id))
+      const [studentData, classData, attData] = await Promise.all([
+        supabase.from('students').select('*').eq('school_id', school.id).order('last_name'),
+        supabase
+          .from('school_classes')
+          .select('id,name,student_ids')
+          .eq('school_id', school.id)
+          .eq('archived', false)
+          .order('name'),
+        supabase
+          .from('attendance')
+          .select('student_id, status')
+          .eq('school_id', school.id)
+          .eq('date', today),
+      ])
+      students = studentData.data || []
+      classes = (classData.data || []) as typeof classes
+      attData.data?.forEach((r) => {
+        attendance[r.student_id] = r.status
+      })
     }
   }
 
-  return <StudentsClient compact={compact} initialStudents={students} initialAttendance={attendance} />
+  return (
+    <StudentsClient
+      compact={compact}
+      today={today}
+      classes={classes}
+      initialStudents={students}
+      initialAttendance={attendance}
+    />
+  )
 }
