@@ -1,53 +1,75 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { requireOperatorSchool } from '@/lib/auth/operator'
+import { parseAnnouncement } from '@/lib/announcements'
 
 export async function GET() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const access = await requireOperatorSchool()
+  if ('error' in access) return NextResponse.json({ error: access.error }, { status: access.status })
 
-  const { data: school } = await supabase.from('schools').select('id').eq('operator_id', user.id).single()
-  if (!school) return NextResponse.json({ announcements: [] })
-
-  const { data } = await supabase
+  const { data, error } = await createAdminClient()
     .from('announcements')
     .select('*')
-    .eq('school_id', school.id)
+    .eq('school_id', access.schoolId)
     .order('is_pinned', { ascending: false })
     .order('created_at', { ascending: false })
-
+    .limit(100)
+  if (error) return NextResponse.json({ error: 'Announcements could not be loaded.' }, { status: 503 })
   return NextResponse.json({ announcements: data || [] })
 }
 
 export async function POST(req: NextRequest) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const access = await requireOperatorSchool()
+  if ('error' in access) return NextResponse.json({ error: access.error }, { status: access.status })
 
-  const { data: school } = await supabase.from('schools').select('id').eq('operator_id', user.id).single()
-  if (!school) return NextResponse.json({ error: 'No school found' }, { status: 404 })
+  const parsed = parseAnnouncement(await req.json().catch(() => null))
+  if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 })
 
-  const body = await req.json()
-  const { data, error } = await supabase
+  const { data, error } = await createAdminClient()
     .from('announcements')
-    .insert({ ...body, school_id: school.id })
+    .insert({ ...parsed.value, school_id: access.schoolId })
     .select()
     .single()
+  if (error) return NextResponse.json({ error: 'The announcement could not be saved.' }, { status: 500 })
+  return NextResponse.json({ announcement: data })
+}
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+/** Edit an announcement, pin or unpin it, or set or clear its end date. */
+export async function PATCH(req: NextRequest) {
+  const access = await requireOperatorSchool()
+  if ('error' in access) return NextResponse.json({ error: access.error }, { status: access.status })
+
+  const id = new URL(req.url).searchParams.get('id')
+  if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 })
+  const parsed = parseAnnouncement(await req.json().catch(() => null), { partial: true })
+  if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 })
+  if (Object.keys(parsed.value).length === 0)
+    return NextResponse.json({ error: 'Nothing to change.' }, { status: 400 })
+
+  const { data, error } = await createAdminClient()
+    .from('announcements')
+    .update(parsed.value)
+    .eq('id', id)
+    .eq('school_id', access.schoolId)
+    .select()
+    .maybeSingle()
+  if (error) return NextResponse.json({ error: 'The announcement could not be saved.' }, { status: 500 })
+  if (!data) return NextResponse.json({ error: 'Announcement not found.' }, { status: 404 })
   return NextResponse.json({ announcement: data })
 }
 
 export async function DELETE(req: NextRequest) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const access = await requireOperatorSchool()
+  if ('error' in access) return NextResponse.json({ error: access.error }, { status: access.status })
 
-  const { searchParams } = new URL(req.url)
-  const id = searchParams.get('id')
+  const id = new URL(req.url).searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 })
 
-  const { error } = await supabase.from('announcements').delete().eq('id', id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  const { error } = await createAdminClient()
+    .from('announcements')
+    .delete()
+    .eq('id', id)
+    .eq('school_id', access.schoolId)
+  if (error) return NextResponse.json({ error: 'The announcement could not be deleted.' }, { status: 500 })
   return NextResponse.json({ success: true })
 }

@@ -8,6 +8,7 @@ import { redirect } from 'next/navigation'
 import { assignmentMatchesGrade } from '@/lib/assignments'
 import type { Assignment, AssignmentSubmission } from '@/lib/assignments'
 import { normalizeModuleVisibility } from '@/lib/modules'
+import { isExpired } from '@/lib/announcements'
 import { getPrimarySchoolContextForUser, getSchoolIdsForUser } from '@/lib/school-context'
 import { getParentFamilyIds, loadFamilyViews } from '@/lib/families-server'
 import type { FamilyView } from '@/lib/families'
@@ -175,7 +176,7 @@ export default async function ParentsPage({
             .limit(50),
         ])
 
-        announcements = parentAnnouncementsRes.data || []
+        announcements = (parentAnnouncementsRes.data || []).filter((a) => !isExpired(a))
         assignments = assignmentRes.error
           ? []
           : ((assignmentRes.data || []) as Assignment[]).filter((assignment) =>

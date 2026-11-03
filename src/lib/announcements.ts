@@ -1,0 +1,63 @@
+export const AUDIENCES = ['all', 'parents', 'students'] as const
+export type Audience = (typeof AUDIENCES)[number]
+
+export const TITLE_MAX = 120
+export const BODY_MAX = 2000
+
+export type AnnouncementInput = {
+  title?: string
+  body?: string
+  audience?: Audience
+  is_pinned?: boolean
+  /** ISO timestamp, or null to clear an expiry. Left out when the request did not mention it. */
+  expires_at?: string | null
+}
+
+type Parsed = { ok: true; value: AnnouncementInput } | { ok: false; error: string }
+
+/**
+ * Checks an announcement request and keeps only the fields we allow, so a request cannot set
+ * other columns (school, dates, ids). With `partial`, missing fields are left out for an update.
+ */
+export function parseAnnouncement(raw: unknown, { partial = false, now = new Date() } = {}): Parsed {
+  if (!raw || typeof raw !== 'object') return { ok: false, error: 'Send the announcement details.' }
+  const input = raw as Record<string, unknown>
+  const value: AnnouncementInput = {}
+
+  if (!partial || 'title' in input) {
+    const title = typeof input.title === 'string' ? input.title.trim() : ''
+    if (!title) return { ok: false, error: 'Add a title.' }
+    if (title.length > TITLE_MAX) return { ok: false, error: `Keep the title under ${TITLE_MAX} characters.` }
+    value.title = title
+  }
+  if (!partial || 'body' in input) {
+    const body = typeof input.body === 'string' ? input.body.trim() : ''
+    if (!body) return { ok: false, error: 'Write a message.' }
+    if (body.length > BODY_MAX) return { ok: false, error: `Keep the message under ${BODY_MAX} characters.` }
+    value.body = body
+  }
+  if ('audience' in input || !partial) {
+    const audience = input.audience === undefined && !partial ? 'all' : input.audience
+    if (!AUDIENCES.includes(audience as Audience)) return { ok: false, error: 'Choose who this is for.' }
+    value.audience = audience as Audience
+  }
+  if ('is_pinned' in input) {
+    if (typeof input.is_pinned !== 'boolean') return { ok: false, error: 'Important must be on or off.' }
+    value.is_pinned = input.is_pinned
+  }
+  if ('expires_at' in input) {
+    if (input.expires_at === null || input.expires_at === '') value.expires_at = null
+    else {
+      const when = typeof input.expires_at === 'string' ? new Date(input.expires_at) : null
+      if (!when || Number.isNaN(when.getTime())) return { ok: false, error: 'Choose a valid end date.' }
+      if (when <= now) return { ok: false, error: 'The end date must be in the future.' }
+      value.expires_at = when.toISOString()
+    }
+  }
+  return { ok: true, value }
+}
+
+/** True once an announcement has passed its end date. */
+export function isExpired(a: { expires_at?: string | null }, now = new Date()) {
+  return Boolean(a.expires_at) && new Date(a.expires_at as string) <= now
+}
