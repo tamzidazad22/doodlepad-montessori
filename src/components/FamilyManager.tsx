@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import ParentInviteButton from '@/components/ParentInviteButton'
+import InviteActions from '@/components/InviteActions'
 import StudentLoginPanel from '@/components/StudentLoginPanel'
 import { GRADE_OPTIONS, childName, type FamilyChild, type FamilyView } from '@/lib/families'
 
@@ -164,7 +164,9 @@ export default function FamilyManager({
           </p>
         </div>
         <div className="flex flex-wrap items-start gap-2">
-          {actor === 'operator' && !family.joined && <ParentInviteButton familyId={family.id} label={family.invited ? 'Copy new invite link' : 'Copy invite link'} />}
+          {actor === 'operator' && !family.joined && (
+            <InviteActions target={{ kind: 'parent', familyId: family.id }} email={family.email} invited={family.invited} />
+          )}
           <Button variant="outline" size="sm" onClick={openFamilyEdit}>
             Edit {actor === 'parent' ? 'my details' : 'parent'}
           </Button>

@@ -1,7 +1,8 @@
 'use client'
 
+import InviteActions from '@/components/InviteActions'
 import { useState } from 'react'
-import { Check, Copy, Mail, Plus, Trash2, UserRoundCheck, UsersRound } from 'lucide-react'
+import { Mail, Plus, Trash2, UserRoundCheck, UsersRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
@@ -26,7 +27,6 @@ export default function StaffClient({
   const [form, setForm] = useState(emptyForm)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [copiedId, setCopiedId] = useState<string | null>(null)
   const [actionError, setActionError] = useState('')
   const [removeTarget, setRemoveTarget] = useState<StaffMember | null>(null)
   const [removing, setRemoving] = useState(false)
@@ -89,24 +89,6 @@ export default function StaffClient({
       return
     }
     setStaff((current) => current.filter((member) => member.id !== id))
-  }
-
-  // Each click makes a fresh link and cancels the previous one, so a lost link can be replaced.
-  const copyInviteLink = async (member: StaffMember) => {
-    setActionError('')
-    const res = await fetch('/api/invitations', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'guide', staffId: member.id }),
-    })
-    const data = await res.json().catch(() => ({}))
-    if (!res.ok || !data.path) {
-      setActionError(data.error || 'Could not create an invite link. Please try again.')
-      return
-    }
-    await navigator.clipboard.writeText(`${window.location.origin}${data.path}`)
-    setCopiedId(member.id)
-    setTimeout(() => setCopiedId(null), 2500)
   }
 
   return (
@@ -181,10 +163,9 @@ export default function StaffClient({
                     )}
                   </div>
                   <div className="flex items-center gap-2">
-                    <Button size="sm" variant="outline" onClick={() => copyInviteLink(member)}>
-                      {copiedId === member.id ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
-                      {copiedId === member.id ? 'Copied' : 'Invite link'}
-                    </Button>
+                    {member.status === 'invited' && (
+                      <InviteActions target={{ kind: 'guide', staffId: member.id }} email={member.email} />
+                    )}
                     {member.status !== 'active' && <Button size="sm" variant="outline" onClick={() => updateStatus(member.id, 'active')}>Mark active</Button>}
                     {member.status !== 'inactive' && <Button size="sm" variant="outline" onClick={() => updateStatus(member.id, 'inactive')}>Deactivate</Button>}
                     <button aria-label={`Delete ${member.name || member.email}`} onClick={() => setRemoveTarget(member)} className="rounded-md p-2 text-[var(--slate-light)] transition-colors hover:text-red-500">
