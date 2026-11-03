@@ -16,7 +16,7 @@ All four agreed roadmap stages are implemented. Classes define their composition
 - **Student:** verified, unique active student-email match; own class curricula, selected sessions, instructions/materials, own work and selected feedback. No class roster, peer submissions, private observations or adaptations.
 - **Parent:** verified parent email links active children; explicitly published learning updates and existing family announcements/forms/invoices. No private observations, draft updates or peer work. Invoice access independently matches its named payer.
 
-Existing courses, lessons, assignments, quizzes, grade-targeted libraries and weekly routines remain available. New session scheduling uses explicit membership. Older weekly routines remain separate and do not participate in new session conflict checks; use Sessions for the connected workflow. Legacy references enter the new flow only when explicitly selected; existing teaching data is not silently copied or replaced.
+Existing courses, lessons, grade-targeted libraries and weekly routines remain available. Homework (assignments) and exams (quizzes) were removed in November 2026 and will return rebuilt on the class and session workflow; their old database tables are left in place, unused. New session scheduling uses explicit membership. Older weekly routines remain separate and do not participate in new session conflict checks; use Sessions for the connected workflow. Legacy references enter the new flow only when explicitly selected; existing teaching data is not silently copied or replaced.
 
 ## Payments
 
