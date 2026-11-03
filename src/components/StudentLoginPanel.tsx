@@ -144,15 +144,9 @@ export default function StudentLoginPanel({ studentId, name }: { studentId: stri
       {state.hasLogin ? (
         <>
           <p className="mt-1 text-sm text-[var(--slate)]">
-            {state.username ? (
-              <>
-                Signs in with username <strong>{state.username}</strong>.
-              </>
-            ) : (
-              'Signs in with their own email address.'
-            )}
+            Signs in with username <strong>{state.username}</strong>.
           </p>
-          {state.username && !editing && (
+          {!editing && (
             <div className="mt-3 flex gap-2">
               <Button variant="outline" onClick={() => setEditing(true)}>
                 Change password
@@ -162,7 +156,7 @@ export default function StudentLoginPanel({ studentId, name }: { studentId: stri
               </Button>
             </div>
           )}
-          {state.username && editing && form}
+          {editing && form}
         </>
       ) : editing ? (
         form

@@ -39,7 +39,6 @@ interface Student {
   first_name: string
   last_name: string
   grade_level: string
-  student_email: string
   parent_name: string
   parent_email: string
   parent_phone: string
@@ -54,7 +53,6 @@ type FormState = {
   last_name: string
   grade_level: string
   parent_name: string
-  student_email: string
   parent_email: string
   parent_phone: string
   date_of_birth: string
@@ -67,7 +65,6 @@ const emptyStudent: FormState = {
   last_name: '',
   grade_level: '',
   parent_name: '',
-  student_email: '',
   parent_email: '',
   parent_phone: '',
   date_of_birth: '',
@@ -81,7 +78,6 @@ function normalizeStudent(student: Student): Student {
     first_name: student.first_name ?? '',
     last_name: student.last_name ?? '',
     grade_level: student.grade_level ?? '',
-    student_email: student.student_email ?? '',
     parent_name: student.parent_name ?? '',
     parent_email: student.parent_email ?? '',
     parent_phone: student.parent_phone ?? '',
@@ -177,7 +173,6 @@ export default function StudentsClient({
       first_name: student.first_name,
       last_name: student.last_name,
       grade_level: student.grade_level,
-      student_email: student.student_email,
       parent_name: student.parent_name,
       parent_email: student.parent_email,
       parent_phone: student.parent_phone,

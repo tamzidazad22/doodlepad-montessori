@@ -41,7 +41,6 @@ export type SetupStepId = (typeof SETUP_STEPS)[number]['id']
 type Student = {
   id: string
   status: string
-  student_email: string | null
   parent_email: string | null
 }
 type Guide = {

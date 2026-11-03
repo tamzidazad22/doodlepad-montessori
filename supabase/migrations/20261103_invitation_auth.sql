@@ -32,34 +32,13 @@ CREATE TABLE IF NOT EXISTS student_guardians (
 ALTER TABLE student_guardians ENABLE ROW LEVEL SECURITY;
 CREATE INDEX IF NOT EXISTS student_guardians_user_idx ON student_guardians (user_id);
 
--- A student's own login. New accounts use a username; accounts that existed before this change
--- were matched by email and keep working with username left empty.
+-- A student's own login: a username and password set up by a parent or the school.
 CREATE TABLE IF NOT EXISTS student_accounts (
   student_id UUID PRIMARY KEY REFERENCES students(id) ON DELETE CASCADE,
   user_id UUID NOT NULL UNIQUE,
   school_id UUID NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
-  username TEXT UNIQUE,
+  username TEXT NOT NULL UNIQUE,
   created_by UUID,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 ALTER TABLE student_accounts ENABLE ROW LEVEL SECURITY;
-
--- Keep existing accounts working: link confirmed parents and students that were matched by email.
-INSERT INTO student_guardians (student_id, user_id, school_id)
-SELECT s.id, u.id, s.school_id
-FROM students s
-JOIN auth.users u ON lower(u.email) = lower(s.parent_email)
-WHERE s.parent_email IS NOT NULL
-  AND u.email_confirmed_at IS NOT NULL
-  AND coalesce(u.raw_app_meta_data ->> 'role', u.raw_user_meta_data ->> 'role') = 'parent'
-ON CONFLICT DO NOTHING;
-
-INSERT INTO student_accounts (student_id, user_id, school_id)
-SELECT DISTINCT ON (s.id) s.id, u.id, s.school_id
-FROM students s
-JOIN auth.users u ON lower(u.email) = lower(s.student_email)
-WHERE s.student_email IS NOT NULL
-  AND u.email_confirmed_at IS NOT NULL
-  AND coalesce(u.raw_app_meta_data ->> 'role', u.raw_user_meta_data ->> 'role') = 'student'
-ORDER BY s.id, u.created_at
-ON CONFLICT DO NOTHING;

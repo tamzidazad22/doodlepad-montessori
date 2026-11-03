@@ -11,7 +11,6 @@ export type StudentProfile = {
   first_name: string
   last_name: string
   grade_level: string | null
-  student_email: string | null
   parent_email: string | null
 }
 
@@ -101,7 +100,7 @@ export async function getStudentProfile(userId?: string | null) {
 
   const { data, error } = await admin
     .from('students')
-    .select('id, school_id, first_name, last_name, grade_level, student_email, parent_email')
+    .select('id, school_id, first_name, last_name, grade_level, parent_email')
     .eq('id', account.student_id)
     .eq('status', 'active')
     .maybeSingle()

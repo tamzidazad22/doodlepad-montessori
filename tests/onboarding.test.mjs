@@ -11,7 +11,6 @@ const fixture = () => ({
     {
       id: 'learner',
       status: 'active',
-      student_email: 'learner@example.test',
       parent_email: 'family@example.test',
     },
   ],
@@ -105,7 +104,6 @@ test('a parent email is required, inactive people do not satisfy setup', () => {
   assert.equal(progress.missingParentEmails, 1)
   assert.equal(progress.steps.find((s) => s.id === 'students').done, false)
   assert.equal(progress.steps.find((s) => s.id === 'students').title, 'Connect the family portal')
-  f.students[0].student_email = ''
   f.students[0].parent_email = 'family@example.test'
   assert.equal(setupProgress(f).steps.find((s) => s.id === 'students').done, true)
   f.students[0].status = 'inactive'
@@ -419,7 +417,6 @@ test('first student save normalizes optional blank dates rather than failing Pos
       first_name: 'Sample',
       last_name: 'Learner',
       date_of_birth: '',
-      student_email: ' Student@Example.test ',
       parent_email: 'parent@example.test',
       school_id: 'foreign',
     }),
@@ -427,5 +424,5 @@ test('first student save normalizes optional blank dates rather than failing Pos
   assert.equal(result.status, 200)
   assert.equal(inserted.date_of_birth, null)
   assert.equal(inserted.school_id, 'own')
-  assert.equal(inserted.student_email, 'student@example.test')
+  assert.equal(inserted.parent_email, 'parent@example.test')
 })

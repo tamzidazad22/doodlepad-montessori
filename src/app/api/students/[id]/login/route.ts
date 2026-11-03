@@ -47,8 +47,6 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (lookupError) return fail('The login could not be checked.', 503)
 
   if (existing) {
-    if (!existing.username)
-      return fail('This student signs in with their own email, so it is managed there.', 409)
     const { error } = await admin.auth.admin.updateUserById(existing.user_id, { password })
     if (error) return fail('The password could not be changed.', 500)
     return NextResponse.json({ username: existing.username, updated: true })
@@ -97,12 +95,10 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   const admin = createAdminClient()
   const { data: existing } = await admin
     .from('student_accounts')
-    .select('user_id,username')
+    .select('user_id')
     .eq('student_id', id)
     .maybeSingle()
   if (!existing) return NextResponse.json({ removed: false })
-  if (!existing.username)
-    return fail('This student signs in with their own email, so it is managed there.', 409)
   await admin.from('student_accounts').delete().eq('student_id', id)
   const { error } = await admin.auth.admin.deleteUser(existing.user_id)
   if (error) return fail('The login could not be removed.', 500)
