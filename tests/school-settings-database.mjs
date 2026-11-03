@@ -5,10 +5,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 const { PGlite } = await import(process.env.PGLITE_MODULE || '@electric-sql/pglite')
-const sql = readFileSync(
-  fileURLToPath(new URL('../supabase/migrations/20261107_school_settings.sql', import.meta.url)),
-  'utf8',
-)
+const migration = (name) =>
+  readFileSync(fileURLToPath(new URL(`../supabase/migrations/${name}`, import.meta.url)), 'utf8')
+const sql = migration('20261107_school_settings.sql')
+const profileSql = migration('20261108_school_profile.sql')
 
 async function database() {
   const db = new PGlite()
@@ -45,4 +45,17 @@ test('it can be applied twice, and rejects unsupported currencies and oversized 
   await assert.rejects(db.exec(`UPDATE schools SET currency = 'JPY'`))
   await assert.rejects(db.exec(`UPDATE schools SET payment_instructions = repeat('x', 1001)`))
   await db.exec(`UPDATE schools SET currency = 'EUR', payment_instructions = repeat('x', 1000)`)
+})
+
+test('the school profile migration adds optional contact fields with length limits', async () => {
+  const db = await database()
+  await db.exec(sql)
+  await db.exec(profileSql)
+  await db.exec(profileSql)
+  await db.exec(`INSERT INTO schools (name) VALUES ('ok')`)
+  const { rows } = await db.query('SELECT contact_email, phone, address, website, logo_path FROM schools')
+  assert.deepEqual(rows[0], { contact_email: null, phone: null, address: null, website: null, logo_path: null })
+  await assert.rejects(db.exec(`UPDATE schools SET phone = repeat('1', 41)`))
+  await assert.rejects(db.exec(`UPDATE schools SET address = repeat('x', 301)`))
+  await db.exec(`UPDATE schools SET contact_email = 'a@b.co', phone = '555', address = 'x', website = 'https://b.co', logo_path = 'id/logo.png'`)
 })

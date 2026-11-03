@@ -29,12 +29,29 @@ export async function PUT(req: NextRequest) {
   const update = (payload: Record<string, unknown>) =>
     admin.from('schools').update(payload).eq('operator_id', user.id).select().single()
 
-  let { data, error } = await update({ ...parsed.value, module_visibility })
+  // Newest columns first, then older ones, so saving keeps working until every settings
+  // migration has been applied. `pendingUpdate` tells the page something was left out.
+  const v = parsed.value
+  const tiers: Record<string, unknown>[] = [
+    { ...v, module_visibility },
+    {
+      name: v.name,
+      time_zone: v.time_zone,
+      currency: v.currency,
+      payment_instructions: v.payment_instructions,
+      module_visibility,
+    },
+    { name: v.name, module_visibility },
+  ]
+  let data: unknown = null
+  let error: { code?: string } | null = null
   let pendingUpdate = false
-  if (error && MISSING_COLUMN.has(error.code)) {
-    // Still save the name and features, and say the rest needs a database update.
-    ;({ data, error } = await update({ name: parsed.value.name, module_visibility }))
-    pendingUpdate = true
+  for (const [index, payload] of tiers.entries()) {
+    ;({ data, error } = await update(payload))
+    if (!error || !MISSING_COLUMN.has(error.code ?? '')) {
+      pendingUpdate = index > 0
+      break
+    }
   }
   if (error) return NextResponse.json({ error: 'Your settings could not be saved.' }, { status: 500 })
   return NextResponse.json({ school: data, pendingUpdate })

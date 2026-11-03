@@ -4,6 +4,11 @@ export const DEFAULT_TIME_ZONE = 'America/Toronto'
 export const DEFAULT_CURRENCY = 'USD'
 export const NAME_MAX = 120
 export const INSTRUCTIONS_MAX = 1000
+export const PHONE_MAX = 40
+export const ADDRESS_MAX = 300
+export const WEBSITE_MAX = 200
+export const EMAIL_MAX = 254
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export function isValidTimeZone(value: unknown): value is string {
   if (typeof value !== 'string' || !value.trim()) return false
@@ -24,6 +29,28 @@ export type SchoolSettingsInput = {
   time_zone: string
   currency: string
   payment_instructions: string | null
+  contact_email: string | null
+  phone: string | null
+  address: string | null
+  website: string | null
+}
+
+/** Public address of the school's logo in storage, or null when it has none. */
+export function schoolLogoUrl(path: string | null | undefined, base = process.env.NEXT_PUBLIC_SUPABASE_URL) {
+  return path && base ? `${base.replace(/\/+$/, '')}/storage/v1/object/public/school-logos/${path}` : null
+}
+
+/** Adds https:// to a bare address like "school.org". Returns null if it is not a web address. */
+export function normalizeWebsite(value: string) {
+  const text = value.trim()
+  if (!text) return ''
+  const withScheme = /^https?:\/\//i.test(text) ? text : `https://${text}`
+  try {
+    const url = new URL(withScheme)
+    return ['http:', 'https:'].includes(url.protocol) && url.hostname.includes('.') ? url.toString().replace(/\/$/, '') : null
+  } catch {
+    return null
+  }
 }
 
 /** Checks the settings form. Anything not listed here is ignored, never written. */
@@ -46,6 +73,19 @@ export function parseSchoolSettings(
       ok: false,
       error: `Keep the payment instructions under ${INSTRUCTIONS_MAX} characters.`,
     }
+  const text = (key: string) => (typeof input[key] === 'string' ? (input[key] as string).trim() : '')
+  const contactEmail = text('contact_email').toLowerCase()
+  if (contactEmail && (contactEmail.length > EMAIL_MAX || !EMAIL_PATTERN.test(contactEmail)))
+    return { ok: false, error: 'Enter a valid contact email, or leave it empty.' }
+  const phone = text('phone')
+  if (phone.length > PHONE_MAX)
+    return { ok: false, error: `Keep the phone number under ${PHONE_MAX} characters.` }
+  const address = text('address')
+  if (address.length > ADDRESS_MAX)
+    return { ok: false, error: `Keep the address under ${ADDRESS_MAX} characters.` }
+  const website = normalizeWebsite(text('website'))
+  if (website === null || website.length > WEBSITE_MAX)
+    return { ok: false, error: 'Enter a valid website address, like school.org, or leave it empty.' }
   return {
     ok: true,
     value: {
@@ -53,6 +93,10 @@ export function parseSchoolSettings(
       time_zone: input.time_zone,
       currency: input.currency,
       payment_instructions: instructions || null,
+      contact_email: contactEmail || null,
+      phone: phone || null,
+      address: address || null,
+      website: website || null,
     },
   }
 }

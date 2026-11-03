@@ -3,6 +3,7 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import { CheckCircle2 } from 'lucide-react'
+import AccountSettings from '@/components/AccountSettings'
 import SchoolPayments from '@/components/SchoolPayments'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -13,8 +14,11 @@ import { PAYMENT_CURRENCIES } from '@/lib/payments'
 import {
   DEFAULT_CURRENCY,
   DEFAULT_TIME_ZONE,
+  ADDRESS_MAX,
   INSTRUCTIONS_MAX,
   NAME_MAX,
+  PHONE_MAX,
+  schoolLogoUrl,
 } from '@/lib/school-settings'
 
 type School = {
@@ -23,6 +27,11 @@ type School = {
   time_zone?: string | null
   currency?: string | null
   payment_instructions?: string | null
+  contact_email?: string | null
+  phone?: string | null
+  address?: string | null
+  website?: string | null
+  logo_path?: string | null
   module_visibility?: Record<string, unknown> | null
 } | null
 
@@ -58,12 +67,25 @@ function Section({
   )
 }
 
-export default function SettingsClient({ initialSchool }: { initialSchool: School }) {
+export default function SettingsClient({
+  initialSchool,
+  email,
+}: {
+  initialSchool: School
+  email: string
+}) {
   const router = useRouter()
   const [name, setName] = useState(initialSchool?.name || '')
   const [timeZone, setTimeZone] = useState(initialSchool?.time_zone || DEFAULT_TIME_ZONE)
   const [currency, setCurrency] = useState(initialSchool?.currency || DEFAULT_CURRENCY)
   const [instructions, setInstructions] = useState(initialSchool?.payment_instructions || '')
+  const [contactEmail, setContactEmail] = useState(initialSchool?.contact_email || '')
+  const [phone, setPhone] = useState(initialSchool?.phone || '')
+  const [address, setAddress] = useState(initialSchool?.address || '')
+  const [website, setWebsite] = useState(initialSchool?.website || '')
+  const [logoUrl, setLogoUrl] = useState(schoolLogoUrl(initialSchool?.logo_path))
+  const [logoBusy, setLogoBusy] = useState(false)
+  const [logoError, setLogoError] = useState('')
   const [moduleVisibility, setModuleVisibility] = useState<ModuleVisibility>(
     normalizeModuleVisibility(initialSchool?.module_visibility),
   )
@@ -100,6 +122,10 @@ export default function SettingsClient({ initialSchool }: { initialSchool: Schoo
           time_zone: timeZone,
           currency,
           payment_instructions: instructions,
+          contact_email: contactEmail,
+          phone,
+          address,
+          website,
           module_visibility: moduleVisibility,
         }),
       })
@@ -116,6 +142,40 @@ export default function SettingsClient({ initialSchool }: { initialSchool: Schoo
       setError('Your settings could not be saved. Check your connection and try again.')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const uploadLogo = async (file: File | undefined) => {
+    if (!file) return
+    setLogoBusy(true)
+    setLogoError('')
+    try {
+      const body = new FormData()
+      body.append('file', file)
+      const res = await fetch('/api/settings/logo', { method: 'POST', body })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) return setLogoError(data.error || 'The logo could not be uploaded. Try again.')
+      setLogoUrl(data.logoUrl)
+      router.refresh()
+    } catch {
+      setLogoError('The logo could not be uploaded. Check your connection and try again.')
+    } finally {
+      setLogoBusy(false)
+    }
+  }
+
+  const removeLogo = async () => {
+    setLogoBusy(true)
+    setLogoError('')
+    try {
+      const res = await fetch('/api/settings/logo', { method: 'DELETE' })
+      if (!res.ok) return setLogoError('The logo could not be removed. Try again.')
+      setLogoUrl(null)
+      router.refresh()
+    } catch {
+      setLogoError('The logo could not be removed. Check your connection and try again.')
+    } finally {
+      setLogoBusy(false)
     }
   }
 
@@ -146,6 +206,58 @@ export default function SettingsClient({ initialSchool }: { initialSchool: Schoo
                 />
               </div>
               <div>
+                <p className={labelClass}>Logo</p>
+                <div className="flex flex-wrap items-center gap-4">
+                  <div className="flex h-16 w-28 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--bg-soft)]">
+                    {logoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={logoUrl}
+                        alt="School logo"
+                        className="max-h-14 max-w-24 object-contain"
+                      />
+                    ) : (
+                      <span className="text-xs text-[var(--slate)]">No logo</span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label
+                      className={`inline-flex h-10 cursor-pointer items-center rounded-[10px] border border-[var(--line)] bg-white px-4 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] ${logoBusy ? 'pointer-events-none opacity-60' : ''}`}
+                    >
+                      {logoBusy ? 'Working…' : logoUrl ? 'Replace logo' : 'Upload logo'}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="sr-only"
+                        disabled={logoBusy}
+                        onChange={(e) => {
+                          void uploadLogo(e.target.files?.[0])
+                          e.target.value = ''
+                        }}
+                      />
+                    </label>
+                    {logoUrl && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={logoBusy}
+                        onClick={removeLogo}
+                      >
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                <p className={hintClass}>
+                  PNG, JPEG or WebP under 1 MB. Shown to families and in emails. Saved right away.
+                </p>
+                {logoError && (
+                  <p role="alert" className="mt-1 text-xs text-red-700">
+                    {logoError}
+                  </p>
+                )}
+              </div>
+              <div>
                 <label htmlFor="school-zone" className={labelClass}>
                   Time zone
                 </label>
@@ -174,6 +286,62 @@ export default function SettingsClient({ initialSchool }: { initialSchool: Schoo
                     Use this device’s time zone ({browserZone.replaceAll('_', ' ')})
                   </button>
                 )}
+              </div>
+              <div className="border-t border-[var(--line)] pt-5">
+                <p className="text-sm font-semibold text-[var(--navy)]">Contact details</p>
+                <p className={hintClass}>
+                  Families see these on their Billing page, and replies to Doodlepad emails go to
+                  the contact email.
+                </p>
+                <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="school-email" className={labelClass}>
+                      Contact email
+                    </label>
+                    <Input
+                      id="school-email"
+                      type="email"
+                      value={contactEmail}
+                      onChange={(e) => edit(setContactEmail)(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="school-phone" className={labelClass}>
+                      Phone
+                    </label>
+                    <Input
+                      id="school-phone"
+                      type="tel"
+                      maxLength={PHONE_MAX}
+                      value={phone}
+                      onChange={(e) => edit(setPhone)(e.target.value)}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="school-address" className={labelClass}>
+                      Address
+                    </label>
+                    <Textarea
+                      id="school-address"
+                      className="h-20"
+                      maxLength={ADDRESS_MAX}
+                      value={address}
+                      onChange={(e) => edit(setAddress)(e.target.value)}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="school-website" className={labelClass}>
+                      Website
+                    </label>
+                    <Input
+                      id="school-website"
+                      inputMode="url"
+                      placeholder="school.org"
+                      value={website}
+                      onChange={(e) => edit(setWebsite)(e.target.value)}
+                    />
+                  </div>
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -286,13 +454,22 @@ export default function SettingsClient({ initialSchool }: { initialSchool: Schoo
           >
             <CheckCircle2 className="h-4 w-4" />
             {pending
-              ? 'Saved your school name and features. Time zone, currency and payment instructions will save once the latest database update is applied.'
+              ? 'Saved the parts that could be saved. The rest will save once the latest database update is applied.'
               : 'Settings saved.'}
           </p>
         )}
         <Button onClick={save} disabled={saving || !name.trim()}>
           {saving ? 'Saving…' : 'Save settings'}
         </Button>
+      </div>
+
+      <div className="mt-10">
+        <Section
+          title="Account"
+          description="Your own sign-in details. These are separate from the school’s settings above and save on their own."
+        >
+          <AccountSettings email={email} />
+        </Section>
       </div>
     </div>
   )

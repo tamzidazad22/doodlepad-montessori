@@ -20,6 +20,7 @@ export default async function ParentBillingPage({
         initialInvoices={invoices}
         onlinePaymentsConfigured={isStripeConfigured()}
         paymentInstructions={base.paymentInstructions}
+        contact={{ email: base.school.contactEmail, phone: base.school.phone }}
         notice={
           payment === 'returned'
             ? 'Confirming your payment with Stripe…'

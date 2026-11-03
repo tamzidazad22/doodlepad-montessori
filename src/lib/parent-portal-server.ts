@@ -8,6 +8,7 @@ import { getParentFamilyIds } from '@/lib/families-server'
 import { normalizeModuleVisibility, type ModuleVisibility } from '@/lib/modules'
 import { literalEmail, parentInvoice } from '@/lib/payments'
 import { isExpired } from '@/lib/announcements'
+import { getSchoolProfile, type SchoolProfile } from '@/lib/school-profile'
 import { safeFamilyUpdate, type FamilyUpdate } from '@/lib/learning-workflow'
 import type { PortalAttendance, PortalInvoice, PortalSession } from '@/lib/parent-view'
 
@@ -27,6 +28,8 @@ export type ParentBase = {
   children: PortalChild[]
   schoolIds: string[]
   schoolName: string
+  /** Name, logo, contact details and payment instructions the family should see. */
+  school: SchoolProfile
   /** How the school asks families to pay when online payment is not available. */
   paymentInstructions: string | null
   moduleVisibility: ModuleVisibility
@@ -100,18 +103,16 @@ export async function getParentBase(): Promise<ParentBase> {
     ? await admin.from('schools').select('name,module_visibility').eq('id', schoolIds[0]).maybeSingle()
     : { data: null }
 
-  // Read apart from the main query so the page still works before the settings migration.
-  const { data: payment } = schoolIds.length
-    ? await admin.from('schools').select('payment_instructions').eq('id', schoolIds[0]).maybeSingle()
-    : { data: null }
+  const profile = await getSchoolProfile(admin, schoolIds[0] ?? '')
 
   return {
     user,
     admin,
     children,
     schoolIds,
-    schoolName: (school?.name as string | undefined) ?? '',
-    paymentInstructions: (payment?.payment_instructions as string | null | undefined) ?? null,
+    schoolName: profile.name || ((school?.name as string | undefined) ?? ''),
+    school: profile,
+    paymentInstructions: profile.paymentInstructions,
     moduleVisibility: normalizeModuleVisibility(school?.module_visibility),
   }
 }

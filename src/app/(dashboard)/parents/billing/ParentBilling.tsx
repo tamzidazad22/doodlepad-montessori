@@ -27,11 +27,13 @@ export default function ParentBilling({
   initialInvoices,
   onlinePaymentsConfigured,
   paymentInstructions,
+  contact,
   notice,
 }: {
   initialInvoices: ParentInvoice[]
   onlinePaymentsConfigured: boolean
   paymentInstructions: string | null
+  contact: { email: string | null; phone: string | null }
   notice: string | null
 }) {
   const [invoices, setInvoices] = useState(initialInvoices)
@@ -165,6 +167,8 @@ export default function ParentBilling({
                     {!onlinePaymentsConfigured && !paymentInstructions && (
                       <p className="rounded-lg bg-[var(--bg-soft)] px-3.5 py-2.5 text-sm text-[var(--slate)]">
                         Online payment isn’t available yet. Contact your school to arrange payment.
+                        {[contact.email, contact.phone].filter(Boolean).length > 0 &&
+                          ` ${[contact.email, contact.phone].filter(Boolean).join(' · ')}`}
                       </p>
                     )}
                   </div>

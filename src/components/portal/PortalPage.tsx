@@ -4,15 +4,26 @@ import type { ReactNode } from 'react'
 export function PortalPage({
   title,
   subtitle,
+  school,
   children,
 }: {
   title: string
   subtitle?: string
+  /** When given, the school's logo and name lead the page. */
+  school?: { name: string; logoUrl: string | null }
   children: ReactNode
 }) {
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 md:px-10 md:py-11">
-      <p className="text-xs font-bold uppercase tracking-[0.12em] text-amber-800">Family portal</p>
+      <div className="flex items-center gap-3">
+        {school?.logoUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={school.logoUrl} alt="" className="h-9 w-auto max-w-[140px] object-contain" />
+        )}
+        <p className="text-xs font-bold uppercase tracking-[0.12em] text-amber-800">
+          {school?.name ? `${school.name} · Family portal` : 'Family portal'}
+        </p>
+      </div>
       <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight text-[var(--navy)] md:text-3xl">
         {title}
       </h1>
