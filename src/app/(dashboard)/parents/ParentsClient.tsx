@@ -1,7 +1,5 @@
 'use client'
 
-import type { FamilyView } from '@/lib/families'
-import OperatorBilling, { type OperatorInvoice } from './OperatorBilling'
 import { useState, useCallback } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -59,26 +57,16 @@ const localDate = (iso: string) => {
 }
 /** An announcement ends at the close of the chosen day, in the operator's own time zone. */
 const endOfDayIso = (day: string) => new Date(`${day}T23:59:59`).toISOString()
-type ActiveTab = 'announcements' | 'bills'
 interface Props {
-  initialActiveTab?: ActiveTab
   initialAnnouncements: Announcement[]
-  initialFamilies: FamilyView[]
-  initialInvoices: OperatorInvoice[]
 }
 
-/** The school's side of /parents: announcements, and billing under ?tab=bills. */
-export default function ParentsClient({
-  initialActiveTab = 'announcements',
-  initialAnnouncements,
-  initialFamilies,
-  initialInvoices,
-}: Props) {
+/** The school's announcements: write, edit, pin, set an end date, and optionally email families. */
+export default function ParentsClient({ initialAnnouncements }: Props) {
   const [announcements, setAnnouncements] = useState<Announcement[]>(initialAnnouncements)
   const [showModal, setShowModal] = useState(false)
   const [form, setForm] = useState<FormState>(emptyForm)
   const [saving, setSaving] = useState(false)
-  const [activeTab] = useState<ActiveTab>(initialActiveTab)
 
   const fetchAnnouncements = useCallback(async () => {
     const res = await fetch('/api/announcements')
@@ -164,9 +152,6 @@ export default function ParentsClient({
     parents: 'secondary',
     students: 'outline',
   }
-  if (activeTab === 'bills')
-    return <OperatorBilling initialInvoices={initialInvoices} families={initialFamilies} />
-
   return (
     <div className="mx-auto max-w-6xl p-4 md:p-8">
       <div className="mb-6 flex items-start justify-between gap-4">

@@ -26,10 +26,14 @@ const money = (amount: number | string, currency = 'USD') =>
 export default function ParentBilling({
   initialInvoices,
   onlinePaymentsConfigured,
+  paymentInstructions,
+  contact,
   notice,
 }: {
   initialInvoices: ParentInvoice[]
   onlinePaymentsConfigured: boolean
+  paymentInstructions: string | null
+  contact: { email: string | null; phone: string | null }
   notice: string | null
 }) {
   const [invoices, setInvoices] = useState(initialInvoices)
@@ -136,7 +140,9 @@ export default function ParentBilling({
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
                       <h3 className="font-bold text-[var(--navy)]">{invoice.title}</h3>
-                      <p className={`mt-0.5 text-sm ${late ? 'font-semibold text-red-700' : 'text-[var(--slate)]'}`}>
+                      <p
+                        className={`mt-0.5 text-sm ${late ? 'font-semibold text-red-700' : 'text-[var(--slate)]'}`}
+                      >
                         {invoice.due_date
                           ? `${late ? 'Was due' : 'Due'} ${new Date(`${invoice.due_date}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}`
                           : 'No due date'}
@@ -153,13 +159,16 @@ export default function ParentBilling({
                     </p>
                   </div>
                   <div className="mt-4">
-                    {onlinePaymentsConfigured ? (
+                    {onlinePaymentsConfigured && (
                       <Button disabled={paying !== null} onClick={() => pay(invoice.id)}>
                         {paying === invoice.id ? 'Opening checkout…' : 'Pay online'}
                       </Button>
-                    ) : (
+                    )}
+                    {!onlinePaymentsConfigured && !paymentInstructions && (
                       <p className="rounded-lg bg-[var(--bg-soft)] px-3.5 py-2.5 text-sm text-[var(--slate)]">
                         Online payment isn’t available yet. Contact your school to arrange payment.
+                        {[contact.email, contact.phone].filter(Boolean).length > 0 &&
+                          ` ${[contact.email, contact.phone].filter(Boolean).join(' · ')}`}
                       </p>
                     )}
                   </div>
@@ -169,6 +178,17 @@ export default function ParentBilling({
           </div>
         )}
       </section>
+
+      {paymentInstructions && open.length > 0 && (
+        <section aria-label="How to pay">
+          <h2 className="mb-3 text-lg font-extrabold text-[var(--navy)]">
+            {onlinePaymentsConfigured ? 'Other ways to pay' : 'How to pay'}
+          </h2>
+          <p className="whitespace-pre-line rounded-[13px] border border-[var(--line)] bg-white px-5 py-4 text-sm leading-6 text-[var(--navy)]">
+            {paymentInstructions}
+          </p>
+        </section>
+      )}
 
       <section>
         <h2 className="mb-3 text-lg font-extrabold text-[var(--navy)]">Payment history</h2>
@@ -181,7 +201,8 @@ export default function ParentBilling({
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-[var(--navy)]">{invoice.title}</p>
                   <p className="text-xs text-[var(--slate)]">
-                    Paid {invoice.paid_at ? new Date(invoice.paid_at).toLocaleDateString('en-GB') : ''}
+                    Paid{' '}
+                    {invoice.paid_at ? new Date(invoice.paid_at).toLocaleDateString('en-GB') : ''}
                     {invoice.payment_method?.startsWith('offline_')
                       ? ` · ${invoice.payment_method.slice(8).replaceAll('_', ' ')}`
                       : invoice.payment_method === 'stripe'

@@ -16,5 +16,5 @@ export default async function SettingsPage() {
   const admin = createAdminClient()
   const { data: school } = await admin.from('schools').select('*').eq('operator_id', user!.id).maybeSingle()
 
-  return <SettingsClient initialSchool={school} />
+  return <SettingsClient initialSchool={school} email={user!.email ?? ''} />
 }

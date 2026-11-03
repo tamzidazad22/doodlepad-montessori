@@ -109,7 +109,7 @@ export default async function DashboardPage({
     {
       count: overdue,
       label: overdue === 1 ? 'Overdue invoice' : 'Overdue invoices',
-      href: '/parents?tab=bills',
+      href: '/billing',
       visible: v.billing,
       failed: Boolean(invoices.error),
     },
@@ -137,7 +137,7 @@ export default async function DashboardPage({
       ? [
           {
             key: 'unpaid',
-            href: '/parents?tab=bills',
+            href: '/billing',
             text: `${unpaidLabel} unpaid${overdue ? ` · ${overdue} overdue` : ''}`,
           },
         ]

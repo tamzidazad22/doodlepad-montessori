@@ -4,6 +4,7 @@ import StudentsClient from './StudentsClient'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getSchoolTimeZone } from '@/lib/school-week'
 import { todayIn } from '@/lib/week-calendar'
+import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
 import { redirect } from 'next/navigation'
 
 export default async function StudentsPage() {
@@ -20,7 +21,7 @@ export default async function StudentsPage() {
   let classes: { id: string; name: string; student_ids: string[] }[] = []
   const attendance: Record<string, string> = {}
   // "Today" is the school's calendar day, not the server's (UTC) day.
-  let today = todayIn('America/Toronto')
+  let today = todayIn(DEFAULT_TIME_ZONE)
 
   if (user) {
     const { data: school } = await supabase.from('schools').select('id').eq('operator_id', user.id).single()

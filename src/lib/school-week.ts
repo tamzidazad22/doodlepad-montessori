@@ -8,11 +8,16 @@ import {
   todayIn,
   type CalendarSession,
 } from '@/lib/week-calendar'
+import { DEFAULT_TIME_ZONE, isValidTimeZone } from '@/lib/school-settings'
 
-const DEFAULT_TIME_ZONE = 'America/Toronto'
-
-// The school has no time zone setting yet, so use the one its sessions are scheduled in.
+/**
+ * The time zone the school works in: its setting, or (until the settings migration is applied)
+ * the zone its latest session was scheduled in, or the default.
+ */
 export async function getSchoolTimeZone(admin: SupabaseClient, schoolId: string) {
+  const school = await admin.from('schools').select('time_zone').eq('id', schoolId).maybeSingle()
+  const configured = school.data?.time_zone
+  if (isValidTimeZone(configured)) return configured
   const latest = await admin
     .from('learning_sessions')
     .select('timezone')
@@ -20,7 +25,7 @@ export async function getSchoolTimeZone(admin: SupabaseClient, schoolId: string)
     .order('starts_at', { ascending: false })
     .limit(1)
     .maybeSingle()
-  return (latest.data?.timezone as string | undefined) || DEFAULT_TIME_ZONE
+  return isValidTimeZone(latest.data?.timezone) ? (latest.data?.timezone as string) : DEFAULT_TIME_ZONE
 }
 
 /**

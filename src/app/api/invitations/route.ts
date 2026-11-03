@@ -5,6 +5,7 @@ import { requireOperatorSchool } from '@/lib/auth/operator'
 import { cleanEmail, getOrCreateInvite, INVITE_DAYS } from '@/lib/invitations'
 import { sendEmail } from '@/lib/email'
 import { invitationEmail } from '@/lib/email-templates'
+import { getSchoolProfile } from '@/lib/school-profile'
 
 const COOLDOWN_SECONDS = 60
 
@@ -92,19 +93,16 @@ export async function POST(req: NextRequest) {
         { status: 429 },
       )
 
-    const { data: school } = await admin
-      .from('schools')
-      .select('name')
-      .eq('id', access.schoolId)
-      .maybeSingle()
+    const school = await getSchoolProfile(admin, access.schoolId)
     const message = invitationEmail({
-      schoolName: school?.name ?? '',
+      schoolName: school.name,
+      logoUrl: school.logoUrl,
       role,
       url: `${siteOrigin(req)}${path}`,
       email,
       days: INVITE_DAYS,
     })
-    const result = await sendEmail({ to: email, ...message })
+    const result = await sendEmail({ to: email, replyTo: school.contactEmail, ...message })
     if (result.sent) await markEmailed(admin, invite.id)
     return NextResponse.json(
       result.sent

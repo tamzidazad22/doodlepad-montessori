@@ -4,6 +4,7 @@ import { requireOperatorSchool } from '@/lib/auth/operator'
 import { parseAnnouncement } from '@/lib/announcements'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { announcementEmail } from '@/lib/email-templates'
+import { getSchoolProfile } from '@/lib/school-profile'
 
 const MAX_RECIPIENTS = 200
 const SEND_GAP_MS = 600
@@ -49,13 +50,14 @@ export async function POST(req: NextRequest) {
   if (!wantsEmail) return NextResponse.json({ announcement: data })
   if (!emailConfigured()) return NextResponse.json({ announcement: data, emailed: 0, emailNote: 'Email is not set up yet, so families were not emailed.' })
 
-  const [{ data: families }, { data: school }] = await Promise.all([
+  const [{ data: families }, school] = await Promise.all([
     admin.from('families').select('email').eq('school_id', access.schoolId).eq('status', 'active'),
-    admin.from('schools').select('name').eq('id', access.schoolId).maybeSingle(),
+    getSchoolProfile(admin, access.schoolId),
   ])
   const recipients = [...new Set((families || []).map((f) => String(f.email).toLowerCase()))].slice(0, MAX_RECIPIENTS)
   const message = announcementEmail({
-    schoolName: school?.name ?? '',
+    schoolName: school.name,
+    logoUrl: school.logoUrl,
     title: parsed.value.title ?? '',
     body: parsed.value.body ?? '',
     url: `${siteOrigin(req)}/parents`,
@@ -64,7 +66,7 @@ export async function POST(req: NextRequest) {
   after(async () => {
     let failed = 0
     for (const to of recipients) {
-      const result = await sendEmail({ to, ...message })
+      const result = await sendEmail({ to, replyTo: school.contactEmail, ...message })
       if (!result.sent) failed += 1
       await new Promise((resolve) => setTimeout(resolve, SEND_GAP_MS))
     }

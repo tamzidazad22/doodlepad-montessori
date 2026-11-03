@@ -73,6 +73,7 @@ export default async function ParentHome() {
 
   return (
     <PortalPage
+      school={{ name: base.school.name, logoUrl: base.school.logoUrl }}
       title={greeting(now.getHours())}
       subtitle={now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
     >

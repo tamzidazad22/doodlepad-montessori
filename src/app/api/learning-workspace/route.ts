@@ -16,6 +16,8 @@ import {
   type FamilyUpdate,
 } from '@/lib/learning-workflow'
 import { isUuid } from '@/lib/curriculum'
+import { getSchoolTimeZone } from '@/lib/school-week'
+import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
 export async function GET() {
   try {
     const a = await workflowAccess()
@@ -49,6 +51,7 @@ export async function GET() {
     if (role === 'student') sessionQuery = sessionQuery.contains('student_ids', [a.student!.id])
     const sessionsRes = await sessionQuery
     if (sessionsRes.error) throw sessionsRes.error
+    const timeZone = schoolIds[0] ? await getSchoolTimeZone(db, schoolIds[0]) : DEFAULT_TIME_ZONE
     const sessions = (sessionsRes.data || []) as LearningSession[],
       sessionIds = sessions.map((s) => s.id)
     let recordQuery = db
@@ -70,6 +73,7 @@ export async function GET() {
     if (role === 'student')
       return NextResponse.json({
         role,
+        timeZone,
         sessions: sessions.map(safeStudentSession),
         records: ((recordRes.data || []) as LearningRecord[]).map(studentRecord),
         work: workRes.data || [],
@@ -142,6 +146,7 @@ export async function GET() {
       if (result.error) throw result.error
     return NextResponse.json({
       role,
+      timeZone,
       classes,
       plans: plans.data || [],
       activities: activities.data || [],

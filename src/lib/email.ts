@@ -16,6 +16,8 @@ export async function sendEmail(input: {
   subject: string
   html: string
   text: string
+  /** Where replies go: the school's contact email. Falls back to EMAIL_REPLY_TO. */
+  replyTo?: string | null
 }): Promise<SendResult> {
   const key = process.env.RESEND_API_KEY
   const from = process.env.EMAIL_FROM
@@ -32,7 +34,9 @@ export async function sendEmail(input: {
         subject: input.subject,
         html: input.html,
         text: input.text,
-        ...(process.env.EMAIL_REPLY_TO ? { reply_to: process.env.EMAIL_REPLY_TO } : {}),
+        ...((input.replyTo || process.env.EMAIL_REPLY_TO)
+          ? { reply_to: input.replyTo || process.env.EMAIL_REPLY_TO }
+          : {}),
       }),
       signal: AbortSignal.timeout(10_000),
     })
