@@ -123,8 +123,17 @@ type FormState = {
   is_pinned: boolean
   /** yyyy-mm-dd, empty for no end date */
   ends_on: string
+  /** also email the families when this is first posted */
+  notify: boolean
 }
-const emptyForm: FormState = { title: '', body: '', audience: 'all', is_pinned: false, ends_on: '' }
+const emptyForm: FormState = {
+  title: '',
+  body: '',
+  audience: 'all',
+  is_pinned: false,
+  ends_on: '',
+  notify: false,
+}
 const localDate = (iso: string) => {
   const d = new Date(iso)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -242,6 +251,7 @@ export default function ParentsClient({
 
   const [editingId, setEditingId] = useState<string | null>(null)
   const [announcementError, setAnnouncementError] = useState('')
+  const [sentNote, setSentNote] = useState('')
 
   const openAnnouncement = (ann: Announcement | null) => {
     setAnnouncementError('')
@@ -254,6 +264,7 @@ export default function ParentsClient({
             audience: ann.audience,
             is_pinned: ann.is_pinned,
             ends_on: ann.expires_at ? localDate(ann.expires_at) : '',
+            notify: false,
           }
         : emptyForm,
     )
@@ -269,6 +280,9 @@ export default function ParentsClient({
     const data = await res.json().catch(() => ({}))
     if (!res.ok || !data.announcement) return data.error || 'That did not save. Please try again.'
     await fetchAnnouncements()
+    if (data.emailNote) setSentNote(data.emailNote)
+    else if (data.emailed) setSentNote(`Announcement posted. Emailing ${data.emailed} ${data.emailed === 1 ? 'family' : 'families'}.`)
+    else setSentNote('')
     return ''
   }
 
@@ -276,11 +290,14 @@ export default function ParentsClient({
     e.preventDefault()
     setSaving(true)
     setAnnouncementError('')
-    const { ends_on, ...fields } = form
+    const { ends_on, notify, ...fields } = form
     // Only send an end date when one is set or is being cleared, so the field stays optional.
     const body: Record<string, unknown> = { ...fields }
     if (ends_on) body.expires_at = endOfDayIso(ends_on)
     else if (editingId) body.expires_at = null
+    setSentNote('')
+    // Emails go out only when an announcement is first posted, never when it is edited.
+    if (!editingId && notify) body.notify = true
     const error = await saveAnnouncement(editingId, body).catch(
       () => 'That did not save. Check your connection and try again.',
     )
@@ -938,6 +955,12 @@ export default function ParentsClient({
         )}
       </div>
 
+      {isOperator && sentNote && activeTab === 'announcements' && (
+        <p role="status" className="mb-4 rounded-lg bg-[var(--emerald-tint)] px-4 py-3 text-sm text-[var(--emerald-dark)]">
+          {sentNote}
+        </p>
+      )}
+
       {activeTab === 'announcements' &&
         (announcements.length === 0 ? (
           <div className="text-center py-16 bg-white rounded-xl border border-dashed border-gray-200">
@@ -1539,6 +1562,17 @@ export default function ParentsClient({
                   onChange={(e) => setForm((f) => ({ ...f, ends_on: e.target.value }))}
                 />
               </div>
+              {!editingId && form.audience !== 'students' && (
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={form.notify}
+                    onChange={(e) => setForm((f) => ({ ...f, notify: e.target.checked }))}
+                    className="h-4 w-4 rounded accent-[var(--emerald)]"
+                  />
+                  <span className="text-sm font-medium text-gray-700">Also email families</span>
+                </label>
+              )}
               {announcementError && (
                 <p role="alert" className="text-sm text-red-700">
                   {announcementError}

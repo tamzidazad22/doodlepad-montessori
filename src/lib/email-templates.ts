@@ -21,6 +21,38 @@ const ROLE_COPY = {
   },
 } as const
 
+export function announcementEmail(input: {
+  schoolName: string
+  title: string
+  body: string
+  url: string
+}) {
+  const school = input.schoolName.trim() || 'Your school'
+  const subject = `${school}: ${input.title}`
+  const text = [
+    `${school} posted an update on Doodlepad.`,
+    '',
+    input.title,
+    '',
+    input.body,
+    '',
+    `Read it on Doodlepad: ${input.url}`,
+  ].join('\n')
+  const html = `<!doctype html>
+<html lang="en"><body style="margin:0;background:#fbfaf7;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#0f172a">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #e5e7eb;border-radius:16px">
+<tr><td style="padding:32px">
+<p style="margin:0 0 4px;font-size:13px;color:#64748b">${escapeHtml(school)}</p>
+<h1 style="margin:0 0 16px;font-size:20px;line-height:28px;color:#0b1f3a">${escapeHtml(input.title)}</h1>
+<p style="margin:0 0 24px;font-size:15px;line-height:24px;color:#334155;white-space:pre-line">${escapeHtml(input.body)}</p>
+<p style="margin:0"><a href="${escapeHtml(input.url)}" style="display:inline-block;background:#0b1f3a;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:10px">Open Doodlepad</a></p>
+</td></tr></table>
+</td></tr></table>
+</body></html>`
+  return { subject, html, text }
+}
+
 export function invitationEmail(input: {
   schoolName: string
   role: 'teacher_guide' | 'parent'

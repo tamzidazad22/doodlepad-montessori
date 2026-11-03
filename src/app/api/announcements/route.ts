@@ -1,7 +1,17 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireOperatorSchool } from '@/lib/auth/operator'
 import { parseAnnouncement } from '@/lib/announcements'
+import { emailConfigured, sendEmail } from '@/lib/email'
+import { announcementEmail } from '@/lib/email-templates'
+
+const MAX_RECIPIENTS = 200
+const SEND_GAP_MS = 600
+
+/** Where email links point. Set NEXT_PUBLIC_SITE_URL in production; the request origin is the fallback. */
+function siteOrigin(req: NextRequest) {
+  return process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') || req.nextUrl.origin
+}
 
 export async function GET() {
   const access = await requireOperatorSchool()
@@ -22,16 +32,45 @@ export async function POST(req: NextRequest) {
   const access = await requireOperatorSchool()
   if ('error' in access) return NextResponse.json({ error: access.error }, { status: access.status })
 
-  const parsed = parseAnnouncement(await req.json().catch(() => null))
+  const raw = await req.json().catch(() => null)
+  const parsed = parseAnnouncement(raw)
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 })
 
-  const { data, error } = await createAdminClient()
+  const admin = createAdminClient()
+  const { data, error } = await admin
     .from('announcements')
     .insert({ ...parsed.value, school_id: access.schoolId })
     .select()
     .single()
   if (error) return NextResponse.json({ error: 'The announcement could not be saved.' }, { status: 500 })
-  return NextResponse.json({ announcement: data })
+
+  // Optional email copy. Only for announcements parents can see; students have no email.
+  const wantsEmail = (raw as { notify?: unknown }).notify === true && parsed.value.audience !== 'students'
+  if (!wantsEmail) return NextResponse.json({ announcement: data })
+  if (!emailConfigured()) return NextResponse.json({ announcement: data, emailed: 0, emailNote: 'Email is not set up yet, so families were not emailed.' })
+
+  const [{ data: families }, { data: school }] = await Promise.all([
+    admin.from('families').select('email').eq('school_id', access.schoolId).eq('status', 'active'),
+    admin.from('schools').select('name').eq('id', access.schoolId).maybeSingle(),
+  ])
+  const recipients = [...new Set((families || []).map((f) => String(f.email).toLowerCase()))].slice(0, MAX_RECIPIENTS)
+  const message = announcementEmail({
+    schoolName: school?.name ?? '',
+    title: parsed.value.title ?? '',
+    body: parsed.value.body ?? '',
+    url: `${siteOrigin(req)}/parents`,
+  })
+  // Sent after the response, a little apart, to stay under the email service's rate limit.
+  after(async () => {
+    let failed = 0
+    for (const to of recipients) {
+      const result = await sendEmail({ to, ...message })
+      if (!result.sent) failed += 1
+      await new Promise((resolve) => setTimeout(resolve, SEND_GAP_MS))
+    }
+    if (failed) console.error(`Announcement ${data.id}: ${failed} of ${recipients.length} emails failed.`)
+  })
+  return NextResponse.json({ announcement: data, emailed: recipients.length })
 }
 
 /** Edit an announcement, pin or unpin it, or set or clear its end date. */
