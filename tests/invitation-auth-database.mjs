@@ -15,7 +15,7 @@ INSERT INTO students(id,school_id,parent_name,parent_email,parent_phone) VALUES
  ('${C2}','${S}',NULL,'sara@example.test',NULL),
  ('${C3}','${S}',NULL,NULL,NULL),
  ('${C4}','${S2}','Sara Hossain','sara@example.test',NULL);`)
-const first = await readFile(new URL('../supabase/migrations/20261103_invitation_auth.sql', import.meta.url), 'utf8')
+const first = await readFile(new URL('../supabase/migrations/20261103_invitations_and_student_accounts.sql', import.meta.url), 'utf8')
 const second = await readFile(new URL('../supabase/migrations/20261104_families.sql', import.meta.url), 'utf8')
 await db.exec(first)
 await db.exec(second)
