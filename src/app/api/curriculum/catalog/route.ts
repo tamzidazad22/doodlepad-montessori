@@ -131,7 +131,7 @@ export async function POST(req: NextRequest) {
       .eq('id', targetClass.id)
       .eq('school_id', c.schoolId)
       .eq('version', targetClass.version)
-      .select('id,name,version')
+      .select('id,name,grouping,grade_notes,archived,student_ids,guide_ids,assignments,version,updated_at')
       .maybeSingle()
     if (assignmentError)
       return NextResponse.json(

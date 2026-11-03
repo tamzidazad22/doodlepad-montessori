@@ -222,7 +222,7 @@ export default function CurriculumClient({
               plans={plans}
               onClassUpdated={(updatedClass) => {
                 setClasses((current) =>
-                  current.map((c) => (c.id === updatedClass.id ? updatedClass : c)),
+                  current.map((c) => (c.id === updatedClass.id ? { ...c, ...updatedClass } : c)),
                 )
               }}
               onEditPlan={(plan) => {
