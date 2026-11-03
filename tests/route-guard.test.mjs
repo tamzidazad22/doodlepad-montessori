@@ -9,13 +9,9 @@ const nav = loadTypescript(path('navigation.ts'))
 const visibility = {
   scheduling: true,
   courses: true,
-  assignments: true,
-  quizzes: true,
   billing: true,
   forms: true,
   studentStudy: true,
-  studentHomework: true,
-  studentExams: true,
   studentCourses: true,
 }
 

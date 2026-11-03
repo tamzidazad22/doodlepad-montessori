@@ -10,8 +10,6 @@ const teachingPaths = [
   '/teaching',
   '/lesson-planning',
   '/courses',
-  '/assignments',
-  '/quizzes',
   '/scheduling',
 ]
 const planningPaths = [
@@ -19,8 +17,6 @@ const planningPaths = [
   '/teaching',
   '/lesson-planning',
   '/courses',
-  '/assignments',
-  '/quizzes',
 ]
 export const matchesPath = (path: string, prefix: string) =>
   path === prefix || path.startsWith(prefix + '/')
@@ -39,7 +35,7 @@ export function navigationSection(role: UserRole, path: string, tab = '') {
     return planningPaths.some((p) => matchesPath(path, p)) ? 'planning' : 'today'
   }
   if (role === 'student') {
-    if (['/student-work', '/student-homework', '/student-exams'].some((p) => matchesPath(path, p)))
+    if (matchesPath(path, '/student-work'))
       return 'work'
     return ['/student-learning', '/student-study', '/student-courses'].some((p) =>
       matchesPath(path, p),

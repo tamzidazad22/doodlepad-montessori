@@ -6,13 +6,9 @@ const n = loadTypescript(fileURLToPath(new URL('../src/lib/navigation.ts', impor
 const visibility = {
   scheduling: true,
   courses: true,
-  assignments: true,
-  quizzes: true,
   billing: true,
   forms: true,
   studentStudy: true,
-  studentHomework: true,
-  studentExams: true,
   studentCourses: true,
 }
 test('operator has five main sections, with settings separate', () =>
@@ -27,8 +23,6 @@ test('every existing operator tool maps to one consolidated section', () => {
     '/teaching',
     '/lesson-planning',
     '/courses',
-    '/assignments',
-    '/quizzes',
     '/scheduling',
   ])
     assert.equal(n.navigationSection('operator', p), 'teaching')
@@ -70,17 +64,16 @@ test('operator teaching tabs go straight to each tool, with no planning hub', ()
   assert.equal(n.workspaceLinkActive('/activities', '/sessions', ''), false)
   assert.deepEqual(n.workspaceNavigation('teacher_guide', '/activities', '', v).links, [])
 })
-test('student tasks and assessments belong under My work', () => {
+test('student work belongs under My work', () => {
   assert.deepEqual(
     n.primaryNavigation('student').map((l) => l.label),
     ['Today', 'My learning', 'My work'],
   )
-  assert.equal(n.navigationSection('student', '/student-homework'), 'work')
-  assert.equal(n.navigationSection('student', '/student-exams'), 'work')
+  assert.equal(n.navigationSection('student', '/student-work'), 'work')
   assert.equal(n.navigationSection('student', '/student-routine'), 'today')
 })
 test('disabled modules disappear from local tabs and planning tools', () => {
-  const v = { ...visibility, scheduling: false, forms: false, billing: false, quizzes: false }
+  const v = { ...visibility, scheduling: false, forms: false, billing: false }
   assert.equal(
     n
       .workspaceNavigation('operator', '/classes', '', v)
@@ -88,10 +81,6 @@ test('disabled modules disappear from local tabs and planning tools', () => {
     false,
   )
   assert.deepEqual(n.workspaceNavigation('operator', '/teaching', '', v).secondary, [])
-  assert.equal(
-    n.workspaceNavigation('teacher_guide', '/teaching', '', v).links.some((l) => l.href === '/quizzes'),
-    false,
-  )
   assert.deepEqual(
     n.workspaceNavigation('operator', '/parents', '', v).links.map((l) => l.label),
     ['Announcements'],
