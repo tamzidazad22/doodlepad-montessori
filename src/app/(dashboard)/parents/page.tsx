@@ -8,7 +8,7 @@ import { redirect } from 'next/navigation'
 import { assignmentMatchesGrade } from '@/lib/assignments'
 import type { Assignment, AssignmentSubmission } from '@/lib/assignments'
 import { normalizeModuleVisibility } from '@/lib/modules'
-import { getPrimarySchoolContextForUser } from '@/lib/school-context'
+import { getPrimarySchoolContextForUser, getSchoolIdsForUser } from '@/lib/school-context'
 import { getParentFamilyIds, loadFamilyViews } from '@/lib/families-server'
 import type { FamilyView } from '@/lib/families'
 
@@ -135,9 +135,9 @@ export default async function ParentsPage({
         : { data: [] }
 
       students = (childRecords || []) as ParentStudent[]
-      const schoolIds = Array.from(
-        new Set(students.map((student) => student.school_id).filter(Boolean)),
-      )
+      // The school comes from the family, so a parent whose children are not added yet still
+      // sees their school's announcements.
+      const schoolIds = await getSchoolIdsForUser(user, role)
       const studentIds = students.map((student) => student.id).filter(Boolean)
       const { data: payerInvoices } = await admin
         .from('invoices')

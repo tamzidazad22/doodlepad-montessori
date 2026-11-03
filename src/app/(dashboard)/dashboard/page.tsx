@@ -123,7 +123,6 @@ export default async function DashboardPage({
   ].filter((t) => t.visible)
   const pending = attention.filter((t) => !t.failed && t.count > 0)
   const failed = attention.some((t) => t.failed) || Boolean(students.error)
-  const setupIncomplete = Boolean(setup && !setup.progress.ready)
 
   const facts = [
     {
@@ -163,14 +162,6 @@ export default async function DashboardPage({
             ))}
           </p>
         </div>
-        {v.scheduling && !setupIncomplete && (
-          <Link
-            href="/sessions"
-            className="inline-flex items-center rounded-lg bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--navy-hover)]"
-          >
-            Schedule a session
-          </Link>
-        )}
       </header>
 
       <OnboardingPrompt operatorId={user.id} state={setup} />
