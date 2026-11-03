@@ -5,14 +5,12 @@ import { parseAnnouncement } from '@/lib/announcements'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { announcementEmail } from '@/lib/email-templates'
 import { getSchoolProfile } from '@/lib/school-profile'
+import { siteOrigin as siteOriginOf } from '@/lib/site-origin'
 
 const MAX_RECIPIENTS = 200
 const SEND_GAP_MS = 600
 
-/** Where email links point. Set NEXT_PUBLIC_SITE_URL in production; the request origin is the fallback. */
-function siteOrigin(req: NextRequest) {
-  return process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') || req.nextUrl.origin
-}
+const siteOrigin = (req: NextRequest) => siteOriginOf(req.nextUrl.origin)
 
 export async function GET() {
   const access = await requireOperatorSchool()

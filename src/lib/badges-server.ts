@@ -1,0 +1,90 @@
+import 'server-only'
+import type { SupabaseClient, User } from '@supabase/supabase-js'
+import { getParentFamilyIds } from '@/lib/families-server'
+import { isExpired } from '@/lib/announcements'
+import { literalEmail } from '@/lib/payments'
+import type { Badges, SeenArea } from '@/lib/badges'
+
+/** When this person last opened an area. Before they ever did, only things newer than their account count. */
+async function seenAt(admin: SupabaseClient, user: User, area: SeenArea) {
+  const { data } = await admin
+    .from('portal_seen')
+    .select('seen_at')
+    .eq('user_id', user.id)
+    .eq('area', area)
+    .maybeSingle()
+  return (data?.seen_at as string | undefined) ?? user.created_at
+}
+
+export async function markSeen(admin: SupabaseClient, user: User, area: SeenArea) {
+  await admin
+    .from('portal_seen')
+    .upsert({ user_id: user.id, area, seen_at: new Date().toISOString() }, { onConflict: 'user_id,area' })
+}
+
+const countOf = (result: { count: number | null; error: unknown }) => (result.error ? 0 : (result.count ?? 0))
+
+/** What is new for a parent since they last looked: messages (announcements and updates) and invoices. */
+async function parentBadges(admin: SupabaseClient, user: User): Promise<Badges> {
+  if (!user.email_confirmed_at || !user.email) return {}
+  const familyIds = await getParentFamilyIds(admin, user.id)
+  if (!familyIds.length) return {}
+  const [{ data: families }, { data: kids }, messagesSince, billingSince] = await Promise.all([
+    admin.from('families').select('school_id').in('id', familyIds),
+    admin.from('students').select('id').in('family_id', familyIds).eq('status', 'active'),
+    seenAt(admin, user, 'messages'),
+    seenAt(admin, user, 'billing'),
+  ])
+  const schoolIds = [...new Set((families ?? []).map((f) => f.school_id as string))]
+  const childIds = (kids ?? []).map((k) => k.id as string)
+
+  const [announcements, updates, invoices] = await Promise.all([
+    schoolIds.length
+      ? admin
+          .from('announcements')
+          .select('*')
+          .in('school_id', schoolIds)
+          .in('audience', ['all', 'parents'])
+          .gt('created_at', messagesSince)
+          .limit(100)
+      : { data: [] },
+    childIds.length
+      ? admin
+          .from('family_learning_updates')
+          .select('id', { count: 'exact', head: true })
+          .in('student_id', childIds)
+          .gt('published_at', messagesSince)
+      : { count: 0, error: null },
+    admin
+      .from('invoices')
+      .select('id', { count: 'exact', head: true })
+      .ilike('parent_email', literalEmail(user.email))
+      .eq('status', 'sent')
+      .gt('sent_at', billingSince),
+  ])
+  const newAnnouncements = ((announcements.data ?? []) as Array<{ expires_at?: string | null }>).filter(
+    (a) => !isExpired(a),
+  ).length
+  return {
+    messages: newAnnouncements + countOf(updates as { count: number | null; error: unknown }),
+    billing: countOf(invoices),
+  }
+}
+
+/** Operators see how many tuition drafts are waiting for review. */
+async function operatorBadges(admin: SupabaseClient, user: User): Promise<Badges> {
+  const { data: school } = await admin.from('schools').select('id').eq('operator_id', user.id).maybeSingle()
+  if (!school) return {}
+  const drafts = await admin
+    .from('invoices')
+    .select('id', { count: 'exact', head: true })
+    .eq('school_id', school.id)
+    .eq('status', 'draft')
+  return { billing: countOf(drafts) }
+}
+
+export async function loadBadges(admin: SupabaseClient, user: User, role: string): Promise<Badges> {
+  if (role === 'parent') return parentBadges(admin, user)
+  if (role === 'operator') return operatorBadges(admin, user)
+  return {}
+}

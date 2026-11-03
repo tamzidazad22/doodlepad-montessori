@@ -31,6 +31,8 @@ export type SchoolSettingsInput = {
   payment_instructions: string | null
   /** Tuition charged per child each month, or null when the school does not bill automatically. */
   monthly_fee: number | null
+  /** Email families automatically when an invoice is due soon or overdue. */
+  invoice_reminders: boolean
   contact_email: string | null
   phone: string | null
   address: string | null
@@ -105,6 +107,7 @@ export function parseSchoolSettings(
       currency: input.currency,
       payment_instructions: instructions || null,
       monthly_fee: monthlyFee,
+      invoice_reminders: input.invoice_reminders !== false,
       contact_email: contactEmail || null,
       phone: phone || null,
       address: address || null,

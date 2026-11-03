@@ -1,9 +1,12 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { getUserRole } from '@/lib/auth/roles'
 import { literalEmail, paymentAmount, parentInvoice } from '@/lib/payments'
 import { closeCheckout } from '@/lib/close-checkout'
+import { emailConfigured } from '@/lib/email'
+import { emailInvoices } from '@/lib/invoice-mail-server'
+import { siteOrigin } from '@/lib/site-origin'
 
 function cleanInvoicePayload(body: Record<string, unknown>, schoolId: string, parentEmail: string) {
   const amount =
@@ -147,7 +150,13 @@ export async function POST(req: NextRequest) {
     .select('*, students(first_name,last_name,grade_level)')
     .single()
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
-  return NextResponse.json({ invoice: data })
+  // A sent invoice is emailed to the family after the response.
+  const emailing = data.status === 'sent' && emailConfigured()
+  if (emailing) {
+    const origin = siteOrigin(req.nextUrl.origin)
+    after(() => emailInvoices(admin, school.id, [data.id], 'new', origin))
+  }
+  return NextResponse.json({ invoice: data, emailing })
 }
 
 export async function PATCH(req: NextRequest) {
@@ -187,7 +196,13 @@ export async function PATCH(req: NextRequest) {
       .gt('amount', 0)
       .select('*, students(first_name,last_name,grade_level)')
     if (error) return NextResponse.json({ error: 'The drafts could not be sent.' }, { status: 500 })
-    return NextResponse.json({ invoices: sent || [] })
+    const emailing = Boolean(sent?.length) && emailConfigured()
+    if (emailing) {
+      const origin = siteOrigin(req.nextUrl.origin)
+      const ids = (sent || []).map((i) => i.id as string)
+      after(() => emailInvoices(admin, school.id, ids, 'new', origin))
+    }
+    return NextResponse.json({ invoices: sent || [], emailing })
   }
 
   // Change a draft's wording, amount or due date before it is sent.
@@ -280,5 +295,12 @@ export async function PATCH(req: NextRequest) {
       { error: 'The invoice changed. Refresh and try again.' },
       { status: 409 },
     )
-  return NextResponse.json({ invoice: data })
+  // Sending a draft emails the family after the response. Re-sending is not offered, so this
+  // cannot email the same invoice twice.
+  const emailing = status === 'sent' && current.status === 'draft' && emailConfigured()
+  if (emailing) {
+    const origin = siteOrigin(req.nextUrl.origin)
+    after(() => emailInvoices(admin, school.id, [data.id], 'new', origin))
+  }
+  return NextResponse.json({ invoice: data, emailing })
 }

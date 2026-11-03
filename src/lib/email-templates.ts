@@ -99,3 +99,64 @@ ${logoBlock(input.logoUrl, school)}<p style="margin:0 0 20px;font-size:18px;font
 </body></html>`
   return { subject, html, text }
 }
+
+export type InvoiceEmailKind = 'new' | 'due_soon' | 'overdue' | 'reminder'
+
+const dueLabel = (due: string | null) =>
+  due
+    ? new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' }).format(
+        new Date(`${due}T12:00:00Z`),
+      )
+    : null
+
+/** The email a family gets about an invoice: new, due soon, overdue, or a plain reminder. */
+export function invoiceEmail(input: {
+  kind: InvoiceEmailKind
+  schoolName: string
+  title: string
+  amount: number
+  currency: string
+  dueDate: string | null
+  url: string
+  logoUrl?: string | null
+}) {
+  const school = input.schoolName.trim() || 'Your school'
+  const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: input.currency }).format(
+    input.amount,
+  )
+  const due = dueLabel(input.dueDate)
+  const headline = {
+    new: `New invoice from ${school}`,
+    due_soon: `Reminder: ${input.title} is due soon`,
+    overdue: `${input.title} is overdue`,
+    reminder: `Reminder: ${input.title}`,
+  }[input.kind]
+  const intro = {
+    new: `${school} sent you an invoice.`,
+    due_soon: `This is a reminder that an invoice from ${school} is due soon.`,
+    overdue: `An invoice from ${school} is past its due date. If you have already paid, thank you, and please ignore this.`,
+    reminder: `This is a reminder about an invoice from ${school}.`,
+  }[input.kind]
+  const subject = input.kind === 'new' ? `${school}: new invoice, ${input.title}` : headline
+  const lines = [`${input.title}`, `Amount: ${money}`, ...(due ? [`Due: ${due}`] : [])]
+  const text = [intro, '', ...lines, '', `View and pay: ${input.url}`].join('\n')
+  const rows = lines
+    .slice(1)
+    .map((line) => `<p style="margin:0 0 4px;font-size:15px;line-height:24px;color:#334155">${escapeHtml(line)}</p>`)
+    .join('\n')
+  const html = `<!doctype html>
+<html lang="en"><body style="margin:0;background:#fbfaf7;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#0f172a">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #e5e7eb;border-radius:16px">
+<tr><td style="padding:32px">
+${logoBlock(input.logoUrl, school)}<p style="margin:0 0 4px;font-size:13px;color:#64748b">${escapeHtml(school)}</p>
+<h1 style="margin:0 0 12px;font-size:20px;line-height:28px;color:#0b1f3a">${escapeHtml(headline)}</h1>
+<p style="margin:0 0 20px;font-size:15px;line-height:24px;color:#475569">${escapeHtml(intro)}</p>
+<p style="margin:0 0 8px;font-size:16px;font-weight:700;color:#0b1f3a">${escapeHtml(input.title)}</p>
+${rows}
+<p style="margin:24px 0 0"><a href="${escapeHtml(input.url)}" style="display:inline-block;background:#0b1f3a;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:10px">View invoice</a></p>
+</td></tr></table>
+</td></tr></table>
+</body></html>`
+  return { subject, html, text }
+}

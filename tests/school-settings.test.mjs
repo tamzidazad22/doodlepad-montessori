@@ -17,6 +17,7 @@ test('valid settings are trimmed and only known fields are kept', () => {
     currency: 'GBP',
     payment_instructions: 'Bank transfer\nRef: family name',
     monthly_fee: null,
+    invoice_reminders: true,
     contact_email: null,
     phone: null,
     address: null,
@@ -109,4 +110,9 @@ test('the monthly fee is optional and must be a positive amount with at most two
   assert.equal(fee('450').value.monthly_fee, 450)
   assert.equal(fee(450.5).value.monthly_fee, 450.5)
   for (const bad of ['0', '-5', '12.345', 'abc', '1000000']) assert.equal(fee(bad).ok, false, bad)
+})
+
+test('invoice reminders are on unless switched off', () => {
+  assert.equal(s.parseSchoolSettings(good).value.invoice_reminders, true)
+  assert.equal(s.parseSchoolSettings({ ...good, invoice_reminders: false }).value.invoice_reminders, false)
 })

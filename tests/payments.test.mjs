@@ -177,7 +177,12 @@ test('OAuth invalid and expired states cannot exchange authorization code', asyn
 })
 test('operator cannot change another school invoice, a paid invoice, or an invoice with checkout', async () => {
   const { dependencies, tables } = setup({ ...parent, id: 'owner', role: 'operator' })
-  const route = load('src/app/api/invoices/route.ts', dependencies)
+  const route = load('src/app/api/invoices/route.ts', {
+    ...dependencies,
+    '@/lib/email': { emailConfigured: () => false },
+    '@/lib/invoice-mail-server': { emailInvoices: async () => ({ sent: 0, failed: 0 }) },
+    '@/lib/site-origin': { siteOrigin: (origin) => origin },
+  })
   const req = { json: async () => ({ id: 'invoice', status: 'void' }) }
   // fakeDatabase returns null without an error for conditional updates; the API must reject null results.
   for (const patch of [{ school_id: 'other' }, { school_id: 'school', status: 'paid' }, { status: 'sent', stripe_checkout_session_id: 'cs_open' }]) {

@@ -6,14 +6,11 @@ import { cleanEmail, getOrCreateInvite, INVITE_DAYS } from '@/lib/invitations'
 import { sendEmail } from '@/lib/email'
 import { invitationEmail } from '@/lib/email-templates'
 import { getSchoolProfile } from '@/lib/school-profile'
+import { siteOrigin as siteOriginOf } from '@/lib/site-origin'
 
 const COOLDOWN_SECONDS = 60
 
-/** Where invitation links point. Set NEXT_PUBLIC_SITE_URL in production; the request origin is the fallback. */
-function siteOrigin(req: NextRequest) {
-  const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, '')
-  return configured || req.nextUrl.origin
-}
+const siteOrigin = (req: NextRequest) => siteOriginOf(req.nextUrl.origin)
 
 /**
  * Stops the same person being emailed repeatedly, whether by double clicks or by mistake. Needs the

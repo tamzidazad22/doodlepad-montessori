@@ -34,6 +34,7 @@ export type OperatorInvoice = {
   status: 'draft' | 'sent' | 'paid' | 'void'
   paid_at: string | null
   stripe_checkout_session_id?: string | null
+  last_reminder_at?: string | null
   payment_reference?: string | null
   payment_note?: string | null
   payment_method?: string | null
@@ -130,9 +131,33 @@ export default function OperatorBilling({
         return
       }
       replace(data.invoice)
-      setNotice(status === 'sent' ? 'Invoice sent to the family.' : 'Invoice voided.')
+      setNotice(
+        status === 'sent'
+          ? `Invoice sent to the family${data.emailing ? ' and emailed to them' : ''}.`
+          : 'Invoice voided.',
+      )
     } catch {
       setError('That did not save. Check your connection and try again.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const remind = async (invoice: OperatorInvoice) => {
+    setBusyId(invoice.id)
+    setError('')
+    setNotice('')
+    try {
+      const res = await fetch(`/api/invoices/${invoice.id}/remind`, { method: 'POST' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setError(data.error || 'The reminder could not be sent. Please try again.')
+        return
+      }
+      replace({ ...invoice, last_reminder_at: data.reminded_at })
+      setNotice(`Reminder emailed to ${familyByEmail.get(invoice.parent_email.toLowerCase()) ?? invoice.parent_email}.`)
+    } catch {
+      setError('The reminder could not be sent. Check your connection and try again.')
     } finally {
       setBusyId(null)
     }
@@ -181,7 +206,9 @@ export default function OperatorBilling({
       }
       const sent = new Map((data.invoices as OperatorInvoice[]).map((i) => [i.id, i]))
       setInvoices((current) => current.map((i) => sent.get(i.id) ?? i))
-      setNotice(`${sent.size} invoice${sent.size === 1 ? '' : 's'} sent to families.`)
+      setNotice(
+        `${sent.size} invoice${sent.size === 1 ? '' : 's'} sent to families${data.emailing ? ' and emailed to them' : ''}.`,
+      )
       setFilter('open')
     } catch {
       setError('The drafts could not be sent. Check your connection and try again.')
@@ -207,7 +234,11 @@ export default function OperatorBilling({
       }
       setInvoices((current) => [data.invoice, ...current])
       setFilter(form.status === 'draft' ? 'draft' : 'open')
-      setNotice(form.status === 'draft' ? 'Draft saved.' : 'Invoice sent to the family.')
+      setNotice(
+        form.status === 'draft'
+          ? 'Draft saved.'
+          : `Invoice sent to the family${data.emailing ? ' and emailed to them' : ''}.`,
+      )
       setForm(emptyForm)
       setShowForm(false)
     } catch {
@@ -489,6 +520,16 @@ export default function OperatorBilling({
                           Record payment
                         </Button>
                       )}
+                      {invoice.status === 'sent' && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => remind(invoice)}
+                        >
+                          Send reminder
+                        </Button>
+                      )}
                       <Button
                         size="sm"
                         variant="outline"
@@ -497,6 +538,11 @@ export default function OperatorBilling({
                       >
                         {checkoutStarted ? 'Cancel checkout and void' : 'Void'}
                       </Button>
+                      {invoice.status === 'sent' && invoice.last_reminder_at && (
+                        <p className="w-full text-xs text-[var(--slate)]">
+                          Last reminded {new Date(invoice.last_reminder_at).toLocaleDateString()}
+                        </p>
+                      )}
                       {checkoutStarted && (
                         <p className="w-full text-xs text-[var(--slate)]">
                           The family started paying online. Voiding or recording a payment first
