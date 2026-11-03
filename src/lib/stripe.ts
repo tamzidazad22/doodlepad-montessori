@@ -75,8 +75,8 @@ export async function createStripeCheckoutSession({
           quantity: 1,
         },
       ],
-      success_url: `${origin}/parents?payment=returned&invoice_id=${invoice.id}&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${origin}/parents?payment=cancelled`,
+      success_url: `${origin}/parents/billing?payment=returned&invoice_id=${invoice.id}&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${origin}/parents/billing?payment=cancelled`,
     },
     {
       stripeAccount: accountId,

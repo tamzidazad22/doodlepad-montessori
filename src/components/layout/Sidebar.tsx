@@ -14,6 +14,7 @@ import {
   Menu,
   X,
   TrendingUp,
+  CreditCard,
 } from 'lucide-react'
 import Image from 'next/image'
 import { createClient } from '@/lib/supabase/client'
@@ -32,6 +33,10 @@ const icons = {
   learning: BookOpen,
   work: FileText,
   forms: FileText,
+  schedule: Calendar,
+  messages: MessageSquare,
+  billing: CreditCard,
+  family: Users,
 }
 export function Sidebar({
   role,
