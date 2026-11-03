@@ -21,7 +21,7 @@ import { createClient } from '@/lib/supabase/client'
 import type { UserRole } from '@/lib/auth/roles'
 import { DEFAULT_MODULE_VISIBILITY, type ModuleVisibility } from '@/lib/modules'
 import { navigationSection, primaryNavigation } from '@/lib/navigation'
-import { PARENT_AREA_PATHS, badgeText, type Badges, type SeenArea } from '@/lib/badges'
+import { areaForPath, badgeText, type Badges } from '@/lib/badges'
 const icons = {
   home: LayoutDashboard,
   teaching: BookOpen,
@@ -51,12 +51,10 @@ export function Sidebar({
     router = useRouter()
   const [open, setOpen] = useState(false)
   const [badges, setBadges] = useState<Badges>({})
-  // Unread counts follow the page: opening Messages or Billing as a parent clears that badge.
+  // Unread counts follow the page: opening Messages or Billing clears that badge.
   useEffect(() => {
     let current = true
-    const area = (Object.keys(PARENT_AREA_PATHS) as SeenArea[]).find(
-      (key) => role === 'parent' && path === PARENT_AREA_PATHS[key],
-    )
+    const area = areaForPath(role, path)
     const load = async () => {
       try {
         if (area)
@@ -165,6 +163,17 @@ export function Sidebar({
             >
               <Settings className="h-4 w-4" />
               Settings
+            </Link>
+          )}
+          {role === 'teacher_guide' && (
+            <Link
+              href="/teacher-account"
+              onClick={() => setOpen(false)}
+              aria-current={section === 'account' ? 'page' : undefined}
+              className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm ${section === 'account' ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]' : 'text-slate-400 hover:text-white'}`}
+            >
+              <Settings className="h-4 w-4" />
+              Account
             </Link>
           )}
           <button

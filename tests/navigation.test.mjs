@@ -46,7 +46,7 @@ test('people tabs list families first, and billing links keep their active tab',
 test('teacher navigation excludes school administration', () =>
   assert.deepEqual(
     n.primaryNavigation('teacher_guide').map((l) => l.label),
-    ['Today', 'My classes', 'Activities', 'Progress'],
+    ['Today', 'My classes', 'Activities', 'Progress', 'Messages'],
   ))
 test('operator teaching tabs go straight to each tool, with no planning hub', () => {
   const v = visibility

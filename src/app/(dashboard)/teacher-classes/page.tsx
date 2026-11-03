@@ -42,7 +42,7 @@ export default async function TeacherClassesPage() {
       <header>
         <h1 className="text-2xl font-semibold">My classes</h1>
         <p className="mt-2 text-sm text-slate-500">
-          Learners and subject plans for the classes you guide.
+          Learners and subject plans for the classes you teach.
         </p>
       </header>
       {error && (
@@ -61,15 +61,41 @@ export default async function TeacherClassesPage() {
           key={c.id}
           className="scroll-mt-6 space-y-4 rounded-[13px] border border-[var(--line)] bg-white p-5"
         >
-          <h2 className="text-lg font-semibold">{c.name}</h2><div className="flex gap-4 text-sm"><Link className="underline" href="/activities">Plan unit activities</Link><Link className="underline" href="/sessions">Schedule and facilitate</Link></div>
-          <p className="text-sm text-slate-500">
-            {c.student_ids
-              .map((id) => {
+          <h2 className="text-lg font-semibold">{c.name}</h2>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <Link className="underline" href="/activities">
+              Plan unit activities
+            </Link>
+            <Link className="underline" href="/sessions">
+              Schedule and facilitate
+            </Link>
+            <Link className="underline" href="/teacher-messages">
+              Message families
+            </Link>
+          </div>
+          {c.student_ids.length ? (
+            <ul className="flex flex-wrap gap-2 text-sm">
+              {c.student_ids.map((id) => {
                 const s = students?.find((s) => s.id === id)
-                return s ? `${s.first_name} ${s.last_name}` : 'Learner'
-              })
-              .join(', ') || 'No learners added yet'}
-          </p>
+                return s ? (
+                  <li key={id}>
+                    <Link
+                      href={`/teacher-learners/${id}`}
+                      className="rounded-full border border-[var(--line)] bg-white px-3 py-1 hover:bg-[var(--bg-soft)]"
+                    >
+                      {s.first_name} {s.last_name}
+                    </Link>
+                  </li>
+                ) : (
+                  <li key={id} className="px-3 py-1 text-slate-500">
+                    Learner
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <p className="text-sm text-slate-500">No learners added yet</p>
+          )}
           {!c.assignments.length && (
             <p className="text-sm text-slate-500">No subject plans assigned yet.</p>
           )}

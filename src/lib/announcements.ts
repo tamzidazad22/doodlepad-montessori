@@ -86,3 +86,12 @@ export function visibleToClasses(a: { class_id?: string | null }, classIds: stri
  */
 export const classFilter = (classIds: string[]) =>
   classIds.length ? `class_id.is.null,class_id.in.(${classIds.join(',')})` : 'class_id.is.null'
+
+/**
+ * PostgREST filter for what a teacher sees: announcements for everyone, plus those for the
+ * classes they teach. The ids come from our own database, never from a request.
+ */
+export const teacherFilter = (classIds: string[]) =>
+  classIds.length
+    ? `and(class_id.is.null,audience.eq.all),class_id.in.(${classIds.join(',')})`
+    : 'and(class_id.is.null,audience.eq.all)'

@@ -1,8 +1,8 @@
 import { after, NextRequest, NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { requireOperatorSchool } from '@/lib/auth/operator'
-import { parseAnnouncement } from '@/lib/announcements'
+import { requireAnnouncer } from '@/lib/auth/operator'
+import { parseAnnouncement, teacherFilter } from '@/lib/announcements'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { announcementEmail } from '@/lib/email-templates'
 import { getSchoolProfile } from '@/lib/school-profile'
@@ -31,13 +31,13 @@ async function classFamilies(admin: SupabaseClient, schoolId: string, studentIds
 }
 
 export async function GET() {
-  const access = await requireOperatorSchool()
+  const access = await requireAnnouncer()
   if ('error' in access) return NextResponse.json({ error: access.error }, { status: access.status })
 
-  const { data, error } = await createAdminClient()
-    .from('announcements')
-    .select('*')
-    .eq('school_id', access.schoolId)
+  let query = createAdminClient().from('announcements').select('*').eq('school_id', access.schoolId)
+  // A teacher sees announcements for everyone and those for their own classes.
+  if (access.classIds) query = query.or(teacherFilter(access.classIds))
+  const { data, error } = await query
     .order('is_pinned', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(100)
@@ -46,12 +46,15 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const access = await requireOperatorSchool()
+  const access = await requireAnnouncer()
   if ('error' in access) return NextResponse.json({ error: access.error }, { status: access.status })
 
   const raw = await req.json().catch(() => null)
   const parsed = parseAnnouncement(raw)
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 })
+  // Teachers post only to one of their own classes, never to the whole school.
+  if (access.classIds && (!parsed.value.class_id || !access.classIds.includes(parsed.value.class_id)))
+    return NextResponse.json({ error: 'Choose one of your own classes.' }, { status: 403 })
 
   const admin = createAdminClient()
   // A class announcement needs a current class at this school, and goes only to its families.
@@ -107,7 +110,7 @@ export async function POST(req: NextRequest) {
 
 /** Edit an announcement, pin or unpin it, or set or clear its end date. */
 export async function PATCH(req: NextRequest) {
-  const access = await requireOperatorSchool()
+  const access = await requireAnnouncer()
   if ('error' in access) return NextResponse.json({ error: access.error }, { status: access.status })
 
   const id = new URL(req.url).searchParams.get('id')
@@ -117,30 +120,33 @@ export async function PATCH(req: NextRequest) {
   if (Object.keys(parsed.value).length === 0)
     return NextResponse.json({ error: 'Nothing to change.' }, { status: 400 })
 
-  const { data, error } = await createAdminClient()
+  // A teacher can change only announcements for their own classes.
+  let update = createAdminClient()
     .from('announcements')
     .update(parsed.value)
     .eq('id', id)
     .eq('school_id', access.schoolId)
-    .select()
-    .maybeSingle()
+  if (access.classIds) update = update.in('class_id', access.classIds)
+  const { data, error } = await update.select().maybeSingle()
   if (error) return NextResponse.json({ error: 'The announcement could not be saved.' }, { status: 500 })
   if (!data) return NextResponse.json({ error: 'Announcement not found.' }, { status: 404 })
   return NextResponse.json({ announcement: data })
 }
 
 export async function DELETE(req: NextRequest) {
-  const access = await requireOperatorSchool()
+  const access = await requireAnnouncer()
   if ('error' in access) return NextResponse.json({ error: access.error }, { status: access.status })
 
   const id = new URL(req.url).searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 })
 
-  const { error } = await createAdminClient()
+  let remove = createAdminClient()
     .from('announcements')
     .delete()
     .eq('id', id)
     .eq('school_id', access.schoolId)
+  if (access.classIds) remove = remove.in('class_id', access.classIds)
+  const { error } = await remove
   if (error) return NextResponse.json({ error: 'The announcement could not be deleted.' }, { status: 500 })
   return NextResponse.json({ success: true })
 }

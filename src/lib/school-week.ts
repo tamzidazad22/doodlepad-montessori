@@ -36,16 +36,20 @@ export async function loadSchoolWeek(
   admin: SupabaseClient,
   schoolId: string,
   weekParam: string | undefined,
+  /** Limit the week to these classes, for a teacher. Leave out for the whole school. */
+  onlyClassIds?: string[],
 ) {
   const timeZone = await getSchoolTimeZone(admin, schoolId)
   const today = todayIn(timeZone)
   const weekStart = mondayOf(isDateString(weekParam) ? weekParam : today)
 
-  const sessions = await admin
+  let query = admin
     .from('learning_sessions')
     .select('id,class_id,activity_snapshot,guide_ids,starts_at,ends_at,status')
     .eq('school_id', schoolId)
     .in('status', ['planned', 'completed'])
+  if (onlyClassIds) query = query.in('class_id', onlyClassIds)
+  const sessions = await query
     // Wide window; buildWeek keeps only sessions on a day of this week in the school's time zone.
     .gte('starts_at', `${addDays(weekStart, -1)}T00:00:00Z`)
     .lt('starts_at', `${addDays(weekStart, 8)}T00:00:00Z`)
