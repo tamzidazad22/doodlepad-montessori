@@ -79,3 +79,11 @@ test('parent navigation has a section for each page', () => {
   assert.deepEqual(links.map((l) => l.label), ['Home', 'Schedule', 'Messages', 'Forms', 'Billing', 'My family'])
   for (const l of links) assert.equal(nav.navigationSection('parent', l.href, ''), l.section, l.href)
 })
+
+test('the child filter only accepts a child of this family', () => {
+  const kids = [{ id: 'maya' }, { id: 'leo' }]
+  assert.equal(v.pickChild('leo', kids), 'leo')
+  assert.equal(v.pickChild('someone-elses-child', kids), null)
+  assert.equal(v.pickChild(undefined, kids), null)
+  assert.equal(v.pickChild('', kids), null)
+})

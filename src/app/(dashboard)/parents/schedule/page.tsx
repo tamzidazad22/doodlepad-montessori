@@ -1,12 +1,19 @@
 import { PortalPage, EmptyNote, childColor } from '@/components/portal/PortalPage'
+import { ChildFilter } from '@/components/portal/ChildFilter'
 import { getParentBase, loadSessions } from '@/lib/parent-portal-server'
-import { timeRange } from '@/lib/parent-view'
+import { pickChild, timeRange } from '@/lib/parent-view'
 
 const dayKey = (iso: string, timeZone: string) =>
   new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(iso))
 
-export default async function ParentSchedulePage() {
+export default async function ParentSchedulePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ child?: string }>
+}) {
+  const { child: childParam } = await searchParams
   const base = await getParentBase()
+  const selected = pickChild(childParam, base.children)
   const now = new Date()
   const sessions = await loadSessions(base, {
     from: now,
@@ -14,6 +21,7 @@ export default async function ParentSchedulePage() {
   })
   const days = new Map<string, typeof sessions>()
   for (const session of sessions) {
+    if (selected && !session.student_ids.includes(selected)) continue
     const key = dayKey(session.starts_at, session.timezone)
     days.set(key, [...(days.get(key) ?? []), session])
   }
@@ -21,6 +29,7 @@ export default async function ParentSchedulePage() {
 
   return (
     <PortalPage title="Schedule" subtitle="Your children’s sessions for the next two weeks.">
+      <ChildFilter path="/parents/schedule" kids={base.children} selected={selected} />
       {days.size === 0 ? (
         <EmptyNote>
           {base.children.length === 0
@@ -45,35 +54,37 @@ export default async function ParentSchedulePage() {
                 </div>
                 <ul className="min-w-0 flex-1 space-y-3">
                   {items.map((session) =>
-                    session.student_ids.map((id) => {
-                      const index = base.children.findIndex((c) => c.id === id)
-                      const child = base.children[index]
-                      if (!child) return null
-                      const cancelled = session.status === 'cancelled'
-                      return (
-                        <li key={`${session.id}-${id}`} className="flex gap-3">
-                          <span
-                            className="w-1 shrink-0 self-stretch rounded"
-                            style={{ background: childColor(index) }}
-                          />
-                          <div className={cancelled ? 'opacity-60' : ''}>
-                            <p className="text-sm font-semibold text-[var(--navy)]">
-                              {session.title}
-                              {cancelled && (
-                                <span className="ml-2 rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-xs font-bold text-[var(--slate)]">
-                                  Cancelled
-                                </span>
-                              )}
-                            </p>
-                            <p className="text-xs text-[var(--slate)]">
-                              {child.first_name} ·{' '}
-                              {timeRange(session.starts_at, session.ends_at, session.timezone)}
-                              {session.class_name ? ` · ${session.class_name}` : ''}
-                            </p>
-                          </div>
-                        </li>
-                      )
-                    }),
+                    session.student_ids
+                      .filter((id) => !selected || id === selected)
+                      .map((id) => {
+                        const index = base.children.findIndex((c) => c.id === id)
+                        const child = base.children[index]
+                        if (!child) return null
+                        const cancelled = session.status === 'cancelled'
+                        return (
+                          <li key={`${session.id}-${id}`} className="flex gap-3">
+                            <span
+                              className="w-1 shrink-0 self-stretch rounded"
+                              style={{ background: childColor(index) }}
+                            />
+                            <div className={cancelled ? 'opacity-60' : ''}>
+                              <p className="text-sm font-semibold text-[var(--navy)]">
+                                {session.title}
+                                {cancelled && (
+                                  <span className="ml-2 rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-xs font-bold text-[var(--slate)]">
+                                    Cancelled
+                                  </span>
+                                )}
+                              </p>
+                              <p className="text-xs text-[var(--slate)]">
+                                {child.first_name} ·{' '}
+                                {timeRange(session.starts_at, session.ends_at, session.timezone)}
+                                {session.class_name ? ` · ${session.class_name}` : ''}
+                              </p>
+                            </div>
+                          </li>
+                        )
+                      }),
                   )}
                 </ul>
               </section>

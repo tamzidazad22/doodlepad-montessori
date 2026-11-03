@@ -154,3 +154,8 @@ export function attentionItems(input: {
   }
   return items
 }
+
+/** The chosen child's id if it belongs to this family, otherwise null (show everyone). */
+export function pickChild(value: string | undefined, children: { id: string }[]) {
+  return value && children.some((c) => c.id === value) ? value : null
+}
