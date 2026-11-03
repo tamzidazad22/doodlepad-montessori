@@ -165,7 +165,7 @@ export default function FamilyManager({
         </div>
         <div className="flex flex-wrap items-start gap-2">
           {actor === 'operator' && !family.joined && (
-            <InviteActions target={{ kind: 'parent', familyId: family.id }} email={family.email} invited={family.invited} />
+            <InviteActions target={{ kind: 'parent', familyId: family.id }} invited={family.invited} />
           )}
           <Button variant="outline" size="sm" onClick={openFamilyEdit}>
             Edit {actor === 'parent' ? 'my details' : 'parent'}

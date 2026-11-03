@@ -164,7 +164,7 @@ export default function StaffClient({
                   </div>
                   <div className="flex items-center gap-2">
                     {member.status === 'invited' && (
-                      <InviteActions target={{ kind: 'guide', staffId: member.id }} email={member.email} />
+                      <InviteActions target={{ kind: 'guide', staffId: member.id }} />
                     )}
                     {member.status !== 'active' && <Button size="sm" variant="outline" onClick={() => updateStatus(member.id, 'active')}>Mark active</Button>}
                     {member.status !== 'inactive' && <Button size="sm" variant="outline" onClick={() => updateStatus(member.id, 'inactive')}>Deactivate</Button>}
