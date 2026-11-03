@@ -12,7 +12,7 @@ CREATE TABLE public.staff_members(id uuid PRIMARY KEY);
 CREATE TABLE public.students(id uuid PRIMARY KEY, school_id uuid);
 INSERT INTO schools VALUES ('${S}');
 INSERT INTO students VALUES ('${C1}','${S}'),('${C2}','${S}');`)
-const sql = await readFile(new URL('../supabase/migrations/20261103_invitation_auth.sql', import.meta.url), 'utf8')
+const sql = await readFile(new URL('../supabase/migrations/20261103_invitations_and_student_accounts.sql', import.meta.url), 'utf8')
 await db.exec(sql)
 await db.exec(sql)
 await test('migration is repeatable and starts empty', async () => {
