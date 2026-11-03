@@ -10,6 +10,7 @@ import type { LearnerOverride } from '@/lib/classes'
 export type LearnerProfile = {
   id: string
   name: string
+  firstName: string
   gradeLevel: string | null
   age: number | null
   timeZone: string
@@ -29,6 +30,10 @@ export type LearnerProfile = {
     completion: string
     understanding: string
     privateNote: string
+    /** What the teacher wrote for the student to read. */
+    studentFeedback: string
+    /** The update the teacher published to the family, or null if none has been shared. */
+    sharedWithFamily: { title: string; body: string; publishedAt: string } | null
   }>
 }
 
@@ -77,15 +82,25 @@ export async function loadLearnerProfile(user: User | null, studentId: string): 
       .limit(200),
   ])
   const sessions = sessionsRes.data ?? []
-  const { data: records } = sessions.length
-    ? await admin
-        .from('learning_records')
-        .select('session_id,attendance,completion,understanding,private_note')
-        .eq('school_id', schoolId)
-        .eq('student_id', studentId)
-        .in('session_id', sessions.map((s) => s.id as string))
-    : { data: [] }
+  const sessionIds = sessions.map((s) => s.id as string)
+  const [{ data: records }, { data: updates }] = sessions.length
+    ? await Promise.all([
+        admin
+          .from('learning_records')
+          .select('session_id,attendance,completion,understanding,private_note,student_feedback')
+          .eq('school_id', schoolId)
+          .eq('student_id', studentId)
+          .in('session_id', sessionIds),
+        admin
+          .from('family_learning_updates')
+          .select('session_id,title,body,published_at')
+          .eq('school_id', schoolId)
+          .eq('student_id', studentId)
+          .in('session_id', sessionIds),
+      ])
+    : [{ data: [] }, { data: [] }]
   const recordOf = new Map((records ?? []).map((r) => [r.session_id as string, r]))
+  const updateOf = new Map((updates ?? []).map((u) => [u.session_id as string, u]))
   const className = new Map(classes.map((c) => [c.id, c.name]))
 
   const family = familyRes.data
@@ -97,6 +112,7 @@ export async function loadLearnerProfile(user: User | null, studentId: string): 
   return {
     id: student.id as string,
     name: `${student.first_name} ${student.last_name}`.trim(),
+    firstName: String(student.first_name),
     gradeLevel: (student.grade_level as string | null) ?? null,
     age: ageFromBirthDate(student.date_of_birth as string | null, todayIn(timeZone)),
     timeZone,
@@ -120,6 +136,7 @@ export async function loadLearnerProfile(user: User | null, studentId: string): 
     ),
     sessions: sessions.slice(0, SESSION_LIMIT).map((s) => {
       const r = recordOf.get(s.id as string)
+      const u = updateOf.get(s.id as string)
       return {
         id: s.id as string,
         title: ((s.activity_snapshot as { title?: string } | null)?.title as string) || 'Session',
@@ -129,6 +146,14 @@ export async function loadLearnerProfile(user: User | null, studentId: string): 
         completion: (r?.completion as string) ?? 'not_started',
         understanding: (r?.understanding as string) ?? 'not_observed',
         privateNote: (r?.private_note as string) ?? '',
+        studentFeedback: (r?.student_feedback as string) ?? '',
+        sharedWithFamily: u
+          ? {
+              title: String(u.title),
+              body: String(u.body),
+              publishedAt: String(u.published_at),
+            }
+          : null,
       }
     }),
   }

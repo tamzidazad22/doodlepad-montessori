@@ -155,8 +155,26 @@ export default async function TeacherLearnerPage({ params }: { params: Promise<{
                   {recordLabel(s.attendance)} · {recordLabel(s.completion)} ·{' '}
                   {recordLabel(s.understanding)}
                 </p>
+                {s.studentFeedback && (
+                  <p className="mt-2 whitespace-pre-wrap">
+                    <span className="font-medium">Feedback to {profile.firstName}:</span>{' '}
+                    {s.studentFeedback}
+                  </p>
+                )}
+                {s.sharedWithFamily && (
+                  <div className="mt-2 rounded-lg bg-[var(--emerald-tint)] px-3 py-2">
+                    <p className="font-medium">
+                      Shared with family
+                      <span className="font-normal text-[var(--slate)]">
+                        {' '}
+                        · {when(s.sharedWithFamily.publishedAt)}
+                      </span>
+                    </p>
+                    <p className="mt-1 whitespace-pre-wrap">{s.sharedWithFamily.body}</p>
+                  </div>
+                )}
                 {s.privateNote && (
-                  <p className="mt-1 whitespace-pre-wrap rounded-lg bg-[var(--bg-soft)] px-3 py-2">
+                  <p className="mt-2 whitespace-pre-wrap rounded-lg bg-[var(--bg-soft)] px-3 py-2">
                     <span className="font-medium">Private note:</span> {s.privateNote}
                   </p>
                 )}
@@ -165,7 +183,8 @@ export default async function TeacherLearnerPage({ params }: { params: Promise<{
           </ul>
         )}
         <p className="mt-3 text-xs text-[var(--slate)]">
-          Private notes are never shown to families or students.
+          Feedback is what the student reads and shared updates are what the family reads. Private
+          notes are never shown to either.
         </p>
       </section>
     </div>

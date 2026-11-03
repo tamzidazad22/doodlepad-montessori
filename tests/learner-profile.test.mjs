@@ -44,7 +44,11 @@ const world = () => ({
     { id: 'n3', school_id: 's', class_id: 'other-class', student_ids: [mine], activity_snapshot: { title: 'Not mine' }, starts_at: '2026-11-03T14:00:00Z', status: 'planned' },
   ],
   learning_records: [
-    { session_id: 'n1', student_id: mine, school_id: 's', attendance: 'present', completion: 'completed', understanding: 'secure', private_note: 'Great focus' },
+    { session_id: 'n1', student_id: mine, school_id: 's', attendance: 'present', completion: 'completed', understanding: 'secure', private_note: 'Great focus', student_feedback: 'Well done on fractions' },
+  ],
+  family_learning_updates: [
+    { session_id: 'n1', student_id: mine, school_id: 's', title: 'Fractions', body: 'Ava enjoyed fractions today.', published_at: '2026-11-02T20:00:00Z' },
+    { session_id: 'n1', student_id: notMine, school_id: 's', title: 'Other', body: 'Someone else update', published_at: '2026-11-02T20:00:00Z' },
   ],
 })
 function load(tables, workspace) {
@@ -127,6 +131,26 @@ test('only sessions from their own classes that were not cancelled, with the lea
   assert.equal(profile.sessions[0].privateNote, 'Great focus')
   assert.deepEqual(profile.attendance, { present: 1, late: 0, absent: 0, excused: 0, marked: 1 })
   assert.equal(profile.age, 8)
+})
+
+test('each session shows the feedback for the student and the update shared with the family', async () => {
+  const { mod } = load(world(), workspace)
+  const profile = await mod.loadLearnerProfile({ id: 'u' }, mine)
+  assert.equal(profile.firstName, 'Ava')
+  const [session] = profile.sessions
+  assert.equal(session.studentFeedback, 'Well done on fractions')
+  assert.equal(session.sharedWithFamily.body, 'Ava enjoyed fractions today.')
+  assert.ok(!JSON.stringify(profile).includes('Someone else update'))
+})
+
+test('a session without feedback or a shared update shows neither', async () => {
+  const tables = world()
+  tables.learning_records[0].student_feedback = ''
+  tables.family_learning_updates = []
+  const { mod } = load(tables, workspace)
+  const [session] = (await mod.loadLearnerProfile({ id: 'u' }, mine)).sessions
+  assert.equal(session.studentFeedback, '')
+  assert.equal(session.sharedWithFamily, null)
 })
 
 test('the individual plan shows the starting unit, pace and notes', async () => {
