@@ -36,7 +36,6 @@ export default async function SessionsPage({
             prevHref={`/sessions?week=${addDays(week.start, -7)}`}
             nextHref={`/sessions?week=${addDays(week.start, 7)}`}
             todayHref="/sessions"
-            scheduleHref="/sessions"
           />
           {failed && (
             <p role="alert" className="text-sm text-red-700">

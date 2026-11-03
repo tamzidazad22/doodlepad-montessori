@@ -13,7 +13,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import StudentLoginPanel from '@/components/StudentLoginPanel'
+import Link from 'next/link'
+import { GRADE_OPTIONS } from '@/lib/families'
 import {
   Users,
   Plus,
@@ -26,7 +27,6 @@ import {
   ChevronUp,
 } from 'lucide-react'
 
-const GRADE_OPTIONS = ['Pre-K', 'K', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th']
 const ATTENDANCE_STATUSES = [
   { value: 'present', label: 'Present', icon: CheckCircle2, color: 'text-green-700', bg: 'bg-green-50' },
   { value: 'absent', label: 'Absent', icon: XCircle, color: 'text-red-600', bg: 'bg-red-50' },
@@ -39,9 +39,7 @@ interface Student {
   first_name: string
   last_name: string
   grade_level: string
-  parent_name: string
-  parent_email: string
-  parent_phone: string
+  family_id: string | null
   date_of_birth: string
   enrollment_date: string
   status: 'active' | 'inactive'
@@ -52,9 +50,7 @@ type FormState = {
   first_name: string
   last_name: string
   grade_level: string
-  parent_name: string
-  parent_email: string
-  parent_phone: string
+  family_id: string
   date_of_birth: string
   notes: string
   status: 'active' | 'inactive'
@@ -64,9 +60,7 @@ const emptyStudent: FormState = {
   first_name: '',
   last_name: '',
   grade_level: '',
-  parent_name: '',
-  parent_email: '',
-  parent_phone: '',
+  family_id: '',
   date_of_birth: '',
   notes: '',
   status: 'active',
@@ -78,20 +72,12 @@ function normalizeStudent(student: Student): Student {
     first_name: student.first_name ?? '',
     last_name: student.last_name ?? '',
     grade_level: student.grade_level ?? '',
-    parent_name: student.parent_name ?? '',
-    parent_email: student.parent_email ?? '',
-    parent_phone: student.parent_phone ?? '',
+    family_id: student.family_id ?? null,
     date_of_birth: student.date_of_birth ?? '',
     enrollment_date: student.enrollment_date ?? '',
     notes: student.notes ?? '',
     status: student.status ?? 'active',
   }
-}
-
-const validEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
-
-function missingPortalEmails(student: Student) {
-  return { parent: !validEmail(student.parent_email) }
 }
 
 const fullName = (s: Pick<Student, 'first_name' | 'last_name'>) => `${s.first_name} ${s.last_name}`.trim()
@@ -103,7 +89,8 @@ interface Props {
   // The school's calendar day (YYYY-MM-DD), so attendance is saved against the right date.
   today: string
   classes?: { id: string; name: string; student_ids: string[] }[]
-  compact?: boolean
+  // Every child belongs to a family, so adding a student means choosing one.
+  families?: { id: string; name: string }[]
 }
 
 export default function StudentsClient({
@@ -111,7 +98,7 @@ export default function StudentsClient({
   initialAttendance,
   today,
   classes = [],
-  compact = false,
+  families = [],
 }: Props) {
   const [students, setStudents] = useState<Student[]>(() => initialStudents.map(normalizeStudent))
   const [attendance, setAttendance] = useState<Record<string, string>>(initialAttendance)
@@ -144,10 +131,7 @@ export default function StudentsClient({
 
   const activeStudents = students.filter((s) => s.status === 'active')
   const inactiveCount = students.length - activeStudents.length
-  const studentsMissingPortalEmails = activeStudents.filter((student) => {
-    const missing = missingPortalEmails(student)
-    return missing.parent
-  })
+  const familyName = (id: string | null) => families.find((f) => f.id === id)?.name ?? ''
   const presentCount = activeStudents.filter((s) =>
     ['present', 'late'].includes(attendance[s.id] ?? ''),
   ).length
@@ -173,9 +157,7 @@ export default function StudentsClient({
       first_name: student.first_name,
       last_name: student.last_name,
       grade_level: student.grade_level,
-      parent_name: student.parent_name,
-      parent_email: student.parent_email,
-      parent_phone: student.parent_phone,
+      family_id: student.family_id ?? '',
       date_of_birth: student.date_of_birth,
       notes: student.notes,
       status: student.status,
@@ -198,10 +180,6 @@ export default function StudentsClient({
       if (!response.ok)
         throw new Error(result.error || 'Your student could not be saved. Please try again.')
       await refreshStudents()
-      if (compact) {
-        window.location.assign('/getting-started?step=students&check=1')
-        return
-      }
       setShowAddModal(false)
     } catch (error) {
       setSaveError(
@@ -300,7 +278,7 @@ export default function StudentsClient({
     }
   }
 
-  const rosterShown = compact || activeTab === 'roster'
+  const rosterShown = activeTab === 'roster'
   const todayLabel = new Date(`${today}T12:00:00`).toLocaleDateString('en-US', {
     weekday: 'long',
     month: 'long',
@@ -308,8 +286,8 @@ export default function StudentsClient({
   })
 
   return (
-    <div className={compact ? 'space-y-4' : 'mx-auto max-w-6xl space-y-6 p-4 md:p-8'}>
-      {!compact && (
+    <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
+      {(
         <>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -339,25 +317,6 @@ export default function StudentsClient({
             ))}
           </div>
         </>
-      )}
-
-      {compact && (
-        <div className="flex items-center justify-between pb-2">
-          <div>
-            <h3 className="font-semibold text-[var(--navy)]">Enrolled students</h3>
-            <p
-              className={`text-xs ${studentsMissingPortalEmails.length ? 'font-medium text-amber-700' : 'text-slate-500'}`}
-            >
-              {studentsMissingPortalEmails.length
-                ? `${studentsMissingPortalEmails.length} student${studentsMissingPortalEmails.length === 1 ? '' : 's'} need portal emails`
-                : `${activeStudents.length} student${activeStudents.length === 1 ? '' : 's'} ready`}
-            </p>
-          </div>
-          <Button onClick={openAdd} size="sm" className="bg-[var(--navy)] text-white hover:bg-[var(--navy)]/90">
-            <Plus className="mr-1.5 h-4 w-4" />
-            Add student
-          </Button>
-        </div>
       )}
 
       {actionError && (
@@ -392,7 +351,7 @@ export default function StudentsClient({
                 className="pl-9"
               />
             </div>
-            {!compact && classes.length > 1 && (
+            {classes.length > 1 && (
               <select
                 aria-label="Filter by class"
                 value={classFilter}
@@ -435,8 +394,7 @@ export default function StudentsClient({
           ) : (
             <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-[13px] border border-[var(--line)] bg-white">
               {filteredStudents.map((student) => {
-                const missing = missingPortalEmails(student)
-                const missingLabel = missing.parent ? 'Add parent email' : ''
+                const family = familyName(student.family_id)
                 const inactive = student.status === 'inactive'
                 const inClasses = classNames(student.id)
                 const open = expandedStudent === student.id
@@ -475,34 +433,28 @@ export default function StudentsClient({
                           {[
                             student.grade_level || 'No grade',
                             inClasses.length ? inClasses.join(', ') : null,
-                            student.parent_name ? `Parent: ${student.parent_name}` : null,
+                            family ? `Family: ${family}` : null,
                           ]
                             .filter(Boolean)
                             .join(' · ')}
                         </span>
-                        {!compact && !inactive && missing.parent && (
+                        {!inactive && !student.family_id && (
                           <span className="mt-1.5 flex flex-wrap gap-1.5">
                             <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
-                              No parent email
+                              No family
                             </span>
                           </span>
                         )}
                       </button>
                       <div className="flex shrink-0 items-center gap-2">
-                        {compact && missingLabel ? (
-                          <Button size="sm" variant="outline" onClick={() => openEdit(student)}>
-                            {missingLabel}
-                          </Button>
-                        ) : (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            aria-label={`Edit ${fullName(student)}`}
-                            onClick={() => openEdit(student)}
-                          >
-                            Edit
-                          </Button>
-                        )}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          aria-label={`Edit ${fullName(student)}`}
+                          onClick={() => openEdit(student)}
+                        >
+                          Edit
+                        </Button>
                         <Button
                           size="sm"
                           variant="ghost"
@@ -515,8 +467,7 @@ export default function StudentsClient({
                     {open && (
                       <dl className="grid gap-4 border-t border-[var(--line)] bg-[var(--bg)] px-4 py-3 text-sm sm:grid-cols-3">
                         {[
-                                    ['Parent email', student.parent_email],
-                          ['Parent phone', student.parent_phone],
+                          ['Family', family],
                           ['Date of birth', student.date_of_birth],
                         ].map(([term, value]) => (
                           <div key={term}>
@@ -540,7 +491,7 @@ export default function StudentsClient({
         </>
       )}
 
-      {!compact && activeTab === 'attendance' && (
+      {activeTab === 'attendance' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-[var(--slate)]">
@@ -662,41 +613,34 @@ export default function StudentsClient({
                 />
               </div>
             </div>
-            {editStudent && !compact && (
-              <StudentLoginPanel studentId={editStudent.id} name={editStudent.first_name} />
-            )}
-            <fieldset className="space-y-3 rounded-lg border border-[var(--line)] p-3">
-              <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-[var(--slate)]">
-                Family
-              </legend>
-              <div>
-                <label className={label}>Parent or guardian name</label>
-                <Input
-                  value={form.parent_name}
-                  onChange={(e) => setForm((f) => ({ ...f, parent_name: e.target.value }))}
-                  placeholder="Full name"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className={label}>Parent email{compact ? ' *' : ''}</label>
-                  <Input
-                    type="email"
-                    value={form.parent_email}
-                    onChange={(e) => setForm((f) => ({ ...f, parent_email: e.target.value }))}
-                    required={compact}
-                  />
-                </div>
-                <div>
-                  <label className={label}>Parent phone</label>
-                  <Input
-                    type="tel"
-                    value={form.parent_phone}
-                    onChange={(e) => setForm((f) => ({ ...f, parent_phone: e.target.value }))}
-                  />
-                </div>
-              </div>
-            </fieldset>
+            <div>
+              <label className={label}>Family *</label>
+              {families.length === 0 ? (
+                <p className="rounded-lg bg-[var(--bg)] px-3 py-2 text-sm text-[var(--slate)]">
+                  Add a family first.{' '}
+                  <Link className="font-medium text-[var(--navy)] underline" href="/families">
+                    Go to Families
+                  </Link>
+                </p>
+              ) : (
+                <select
+                  required
+                  value={form.family_id}
+                  onChange={(e) => setForm((f) => ({ ...f, family_id: e.target.value }))}
+                  className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm"
+                >
+                  <option value="">Choose a family</option>
+                  {families.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <p className="mt-1 text-xs text-[var(--slate)]">
+                To change a child&apos;s login or the parent&apos;s details, open the family under People, Families.
+              </p>
+            </div>
             <div>
               <label className={label}>Notes</label>
               <Textarea

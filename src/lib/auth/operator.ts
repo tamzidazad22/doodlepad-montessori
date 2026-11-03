@@ -6,6 +6,16 @@ import { getUserRole } from '@/lib/auth/roles'
 
 type Failure = { error: string; status: number }
 
+export type FamilyRecord = {
+  id: string
+  school_id: string
+  name: string
+  email: string
+  phone: string | null
+  user_id: string | null
+  status: 'active' | 'inactive'
+}
+
 /** The signed-in operator and their school, for routes only operators may call. */
 export async function requireOperatorSchool(): Promise<
   { user: User; schoolId: string } | Failure
@@ -27,11 +37,11 @@ export async function requireOperatorSchool(): Promise<
 }
 
 /**
- * Who may manage a student's login: the school's operator, or a parent linked to that child.
- * Returns the student's school when allowed.
+ * Who may manage a family: the operator of its school, or the parent who joined it.
+ * `actor` tells the route which of the two is calling, because parents may do less.
  */
-export async function requireStudentManager(studentId: string): Promise<
-  { user: User; schoolId: string; firstName: string } | Failure
+export async function requireFamilyManager(familyId: string): Promise<
+  { user: User; actor: 'operator' | 'parent'; family: FamilyRecord } | Failure
 > {
   const db = await createClient()
   const {
@@ -39,31 +49,49 @@ export async function requireStudentManager(studentId: string): Promise<
   } = await db.auth.getUser()
   if (!user) return { error: 'Sign in to continue.', status: 401 }
   const admin = createAdminClient()
-  const { data: student, error } = await admin
-    .from('students')
-    .select('id,school_id,first_name,status')
-    .eq('id', studentId)
+  const { data: family, error } = await admin
+    .from('families')
+    .select('id,school_id,name,email,phone,user_id,status')
+    .eq('id', familyId)
     .maybeSingle()
-  if (error) return { error: 'The student could not be loaded.', status: 503 }
-  if (!student) return { error: 'Student not found.', status: 404 }
+  if (error) return { error: 'The family could not be loaded.', status: 503 }
+  if (!family) return { error: 'Family not found.', status: 404 }
   const role = getUserRole(user)
   if (role === 'operator') {
     const { data: school } = await admin
       .from('schools')
       .select('id')
-      .eq('id', student.school_id)
+      .eq('id', family.school_id)
       .eq('operator_id', user.id)
       .maybeSingle()
-    if (school) return { user, schoolId: student.school_id as string, firstName: student.first_name }
-  } else if (role === 'parent') {
-    const { data: link } = await admin
-      .from('student_guardians')
-      .select('student_id')
-      .eq('student_id', studentId)
-      .eq('user_id', user.id)
-      .maybeSingle()
-    if (link && student.status === 'active')
-      return { user, schoolId: student.school_id as string, firstName: student.first_name }
+    if (school) return { user, actor: 'operator', family: family as FamilyRecord }
+  } else if (role === 'parent' && family.user_id === user.id && family.status === 'active') {
+    return { user, actor: 'parent', family: family as FamilyRecord }
   }
-  return { error: 'You cannot manage this student.', status: 403 }
+  return { error: 'You cannot manage this family.', status: 403 }
+}
+
+/** Manager of the family a child belongs to. Returns the child's school and first name too. */
+export async function requireStudentManager(studentId: string): Promise<
+  | { user: User; schoolId: string; firstName: string; familyId: string }
+  | Failure
+> {
+  const admin = createAdminClient()
+  const { data: student, error } = await admin
+    .from('students')
+    .select('id,school_id,first_name,family_id,status')
+    .eq('id', studentId)
+    .maybeSingle()
+  if (error) return { error: 'The student could not be loaded.', status: 503 }
+  if (!student || !student.family_id) return { error: 'Student not found.', status: 404 }
+  const access = await requireFamilyManager(student.family_id as string)
+  if ('error' in access) return access
+  if (access.actor === 'parent' && student.status !== 'active')
+    return { error: 'You cannot manage this student.', status: 403 }
+  return {
+    user: access.user,
+    schoolId: student.school_id as string,
+    firstName: student.first_name as string,
+    familyId: student.family_id as string,
+  }
 }

@@ -6,11 +6,7 @@ import { getSchoolTimeZone } from '@/lib/school-week'
 import { todayIn } from '@/lib/week-calendar'
 import { redirect } from 'next/navigation'
 
-export default async function StudentsPage({
-  compact = false,
-}: {
-  compact?: boolean
-} = {}) {
+export default async function StudentsPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   const role = getUserRole(user)
@@ -20,6 +16,7 @@ export default async function StudentsPage({
   }
 
   let students = []
+  let families: { id: string; name: string }[] = []
   let classes: { id: string; name: string; student_ids: string[] }[] = []
   const attendance: Record<string, string> = {}
   // "Today" is the school's calendar day, not the server's (UTC) day.
@@ -29,7 +26,7 @@ export default async function StudentsPage({
     const { data: school } = await supabase.from('schools').select('id').eq('operator_id', user.id).single()
     if (school) {
       today = todayIn(await getSchoolTimeZone(createAdminClient(), school.id))
-      const [studentData, classData, attData] = await Promise.all([
+      const [studentData, classData, attData, familyData] = await Promise.all([
         supabase.from('students').select('*').eq('school_id', school.id).order('last_name'),
         supabase
           .from('school_classes')
@@ -42,7 +39,14 @@ export default async function StudentsPage({
           .select('student_id, status')
           .eq('school_id', school.id)
           .eq('date', today),
+        supabase
+          .from('families')
+          .select('id,name')
+          .eq('school_id', school.id)
+          .eq('status', 'active')
+          .order('name'),
       ])
+      families = (familyData.data || []) as typeof families
       students = studentData.data || []
       classes = (classData.data || []) as typeof classes
       attData.data?.forEach((r) => {
@@ -53,7 +57,7 @@ export default async function StudentsPage({
 
   return (
     <StudentsClient
-      compact={compact}
+      families={families}
       today={today}
       classes={classes}
       initialStudents={students}

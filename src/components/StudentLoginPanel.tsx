@@ -12,7 +12,15 @@ type State =
  * Sets up, resets or removes a student's own login. Students sign in with a username and password,
  * so a child without an email address can still use their portal.
  */
-export default function StudentLoginPanel({ studentId, name }: { studentId: string; name: string }) {
+export default function StudentLoginPanel({
+  studentId,
+  name,
+  onChanged,
+}: {
+  studentId: string
+  name: string
+  onChanged?: () => void
+}) {
   const [state, setState] = useState<State>({ status: 'loading' })
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -65,6 +73,7 @@ export default function StudentLoginPanel({ studentId, name }: { studentId: stri
       setEditing(false)
       setMessage(data.updated ? 'Password changed.' : 'Login created.')
       await load()
+      onChanged?.()
     } finally {
       setBusy(false)
     }
@@ -83,6 +92,7 @@ export default function StudentLoginPanel({ studentId, name }: { studentId: stri
     }
     setMessage('Login removed.')
     await load()
+    onChanged?.()
   }
 
   if (state.status === 'loading') return <p className="text-sm text-[var(--slate)]">Loading login…</p>

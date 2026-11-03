@@ -1,0 +1,291 @@
+'use client'
+import { useMemo, useState } from 'react'
+import { Plus, Search, Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import FamilyManager, { ChildFields, emptyChild, initials, type ChildForm } from '@/components/FamilyManager'
+import { activeChildren, searchFamilies, type FamilyView } from '@/lib/families'
+
+const label = 'mb-1 block text-sm font-medium text-[var(--navy)]'
+
+/**
+ * The school's families. Adding a parent creates a family, and children are added to it. In
+ * onboarding (`compact`) the same screen shows only the add form and a short list.
+ */
+export default function FamiliesClient({
+  initialFamilies,
+  compact = false,
+}: {
+  initialFamilies: FamilyView[]
+  compact?: boolean
+}) {
+  const [families, setFamilies] = useState(initialFamilies)
+  const [query, setQuery] = useState('')
+  const [open, setOpen] = useState<string | null>(null)
+  const [showInactive, setShowInactive] = useState(false)
+  const [adding, setAdding] = useState(initialFamilies.length === 0 && compact)
+  const [form, setForm] = useState({ name: '', email: '', phone: '' })
+  const [kids, setKids] = useState<ChildForm[]>([emptyChild()])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const inactiveCount = families.filter((f) => !f.active).length
+  const shown = useMemo(
+    () => searchFamilies(families.filter((f) => showInactive || f.active), query),
+    [families, query, showInactive],
+  )
+  const childCount = families.filter((f) => f.active).reduce((n, f) => n + activeChildren(f).length, 0)
+
+  const replace = (family: FamilyView) =>
+    setFamilies((current) => current.map((f) => (f.id === family.id ? family : f)))
+
+  const startAdd = () => {
+    setForm({ name: '', email: '', phone: '' })
+    setKids([emptyChild()])
+    setError('')
+    setAdding(true)
+  }
+
+  const setKid = (index: number, next: ChildForm) =>
+    setKids((current) => current.map((k, i) => (i === index ? next : k)))
+
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      const lastName = form.name.trim().split(/\s+/).slice(-1)[0] ?? ''
+      const children = kids
+        .filter((k) => k.first_name.trim() || k.last_name.trim())
+        .map((k) => ({ ...k, last_name: k.last_name.trim() || lastName }))
+      const res = await fetch('/api/families', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...form, children }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.family) {
+        setError(data.error || 'The family could not be saved. Please try again.')
+        return
+      }
+      setFamilies((current) => [...current, data.family].sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email)))
+      setOpen(data.family.id)
+      setAdding(false)
+    } catch {
+      setError('The family could not be saved. Check your connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const archive = async (family: FamilyView, status: 'active' | 'inactive') => {
+    if (status === 'inactive' && !window.confirm(`Archive ${family.name}’s family? Their children become inactive and the parent loses access. You can restore them later.`)) return
+    const res = await fetch(`/api/families/${family.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (res.ok && data.family) replace(data.family)
+    else setError(data.error || 'That did not save. Please try again.')
+  }
+
+  const addForm = (
+    <form onSubmit={create} className="space-y-5">
+      <fieldset className="space-y-3">
+        <legend className="text-sm font-semibold text-[var(--navy)]">Parent or guardian</legend>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label className={label}>Name</label>
+            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+          </div>
+          <div>
+            <label className={label}>Email</label>
+            <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+          </div>
+          <div>
+            <label className={label}>Phone (optional)</label>
+            <Input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+          </div>
+        </div>
+        <p className="text-xs text-[var(--slate)]">
+          The email is where the parent’s invitation goes. They use it to sign in.
+        </p>
+      </fieldset>
+      <fieldset className="space-y-3">
+        <legend className="text-sm font-semibold text-[var(--navy)]">Children</legend>
+        {kids.map((kid, i) => (
+          <div key={i} className="rounded-lg border border-[var(--line)] p-3">
+            <ChildFields form={kid} onChange={(next) => setKid(i, next)} />
+            {kids.length > 1 && (
+              <button
+                type="button"
+                className="mt-2 inline-flex items-center gap-1 text-xs text-[var(--slate)] hover:text-red-600"
+                onClick={() => setKids((current) => current.filter((_, j) => j !== i))}
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden /> Remove this child
+              </button>
+            )}
+          </div>
+        ))}
+        {kids.length < 12 && (
+          <Button type="button" variant="outline" size="sm" onClick={() => setKids((c) => [...c, emptyChild(form.name.trim().split(/\s+/).slice(-1)[0] ?? '')])}>
+            <Plus className="mr-1 h-4 w-4" aria-hidden /> Add another child
+          </Button>
+        )}
+        <p className="text-xs text-[var(--slate)]">You can add or change children later.</p>
+      </fieldset>
+      {error && (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      )}
+      <Button type="submit" disabled={busy}>
+        {busy ? 'Saving…' : 'Save family'}
+      </Button>
+    </form>
+  )
+
+  return (
+    <div className={compact ? 'space-y-5' : 'mx-auto max-w-6xl space-y-6 p-4 md:p-8'}>
+      {!compact && (
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-[var(--navy)]">Families</h1>
+            <p className="mt-1 text-sm text-[var(--slate)]">
+              {families.filter((f) => f.active).length}{' '}
+              {families.filter((f) => f.active).length === 1 ? 'family' : 'families'} · {childCount}{' '}
+              {childCount === 1 ? 'child' : 'children'}
+            </p>
+          </div>
+          <Button onClick={startAdd}>
+            <Plus className="mr-2 h-4 w-4" aria-hidden /> Add family
+          </Button>
+        </header>
+      )}
+
+      {compact && families.length > 0 && !adding && (
+        <Button variant="outline" onClick={startAdd}>
+          <Plus className="mr-2 h-4 w-4" aria-hidden /> Add another family
+        </Button>
+      )}
+      {compact && adding && <div className="rounded-[13px] border border-[var(--line)] bg-white p-5">{addForm}</div>}
+
+      {families.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative w-full sm:max-w-sm">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--slate-light)]" aria-hidden />
+            <Input
+              aria-label="Search families"
+              placeholder="Search by parent, child, email or phone"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+          {inactiveCount > 0 && (
+            <label className="flex items-center gap-2 text-sm text-[var(--slate)]">
+              <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
+              Show archived ({inactiveCount})
+            </label>
+          )}
+        </div>
+      )}
+
+      {families.length === 0 && !adding ? (
+        <div className="rounded-[13px] border border-dashed border-[var(--line)] bg-white py-14 text-center">
+          <p className="font-medium text-[var(--navy)]">No families yet</p>
+          <p className="mt-1 text-sm text-[var(--slate)]">
+            Add a parent, then their children. You can invite the parent once the family exists.
+          </p>
+          <Button className="mt-4" onClick={startAdd}>
+            <Plus className="mr-2 h-4 w-4" aria-hidden /> Add your first family
+          </Button>
+        </div>
+      ) : shown.length === 0 ? (
+        <p className="py-8 text-center text-sm text-[var(--slate)]">No families match “{query}”.</p>
+      ) : (
+        <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-[13px] border border-[var(--line)] bg-white">
+          {shown.map((family) => {
+            const isOpen = open === family.id
+            const kidsNow = activeChildren(family)
+            return (
+              <li key={family.id} className={family.active ? '' : 'bg-[var(--bg)]'}>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5">
+                  <div
+                    aria-hidden
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--bg-soft)] text-sm font-bold text-[var(--slate)]"
+                  >
+                    {initials(family.name || family.email)}
+                  </div>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpen(isOpen ? null : family.id)}
+                    className="min-w-0 flex-1 basis-48 text-left"
+                  >
+                    <p className="truncate font-semibold text-[var(--navy)]">
+                      {family.name}
+                      {!family.active && ' · Archived'}
+                    </p>
+                    <p className="truncate text-sm text-[var(--slate)]">
+                      {kidsNow.length
+                        ? kidsNow.map((c) => `${c.first_name}${c.grade_level ? ` (${c.grade_level})` : ''}`).join(', ')
+                        : 'No children yet'}
+                    </p>
+                  </button>
+                  <span
+                    className={`rounded-md px-2 py-0.5 text-xs font-medium ${
+                      family.joined
+                        ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
+                        : family.invited
+                          ? 'bg-amber-50 text-amber-800'
+                          : 'bg-[var(--bg-soft)] text-[var(--slate)]'
+                    }`}
+                  >
+                    {family.joined ? 'Joined' : family.invited ? 'Invite sent' : 'Not invited'}
+                  </span>
+                  <Button variant="outline" size="sm" onClick={() => setOpen(isOpen ? null : family.id)}>
+                    {isOpen ? 'Close' : 'Manage'}
+                  </Button>
+                </div>
+                {isOpen && (
+                  <div className="space-y-4 border-t border-[var(--line)] bg-[var(--bg)] px-4 py-4">
+                    <FamilyManager family={family} actor="operator" onChange={replace} />
+                    <div className="border-t border-[var(--line)] pt-3">
+                      <button
+                        type="button"
+                        className="text-sm text-[var(--slate)] underline underline-offset-2 hover:text-[var(--navy)]"
+                        onClick={() => archive(family, family.active ? 'inactive' : 'active')}
+                      >
+                        {family.active ? 'Archive this family' : 'Restore this family'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      {error && !adding && (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      )}
+
+      {!compact && (
+        <Dialog open={adding} onOpenChange={setAdding}>
+          <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Add family</DialogTitle>
+            </DialogHeader>
+            {addForm}
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
+  )
+}

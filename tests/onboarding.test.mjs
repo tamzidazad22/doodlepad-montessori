@@ -7,13 +7,8 @@ const onboarding = load('src/lib/onboarding.ts'),
   { setupProgress } = onboarding
 const fixture = () => ({
   school: { name: 'Explorers', setup_class_count: 1 },
-  students: [
-    {
-      id: 'learner',
-      status: 'active',
-      parent_email: 'family@example.test',
-    },
-  ],
+  families: [{ id: 'family', status: 'active' }],
+  students: [{ id: 'learner', status: 'active', family_id: 'family' }],
   guides: [
     {
       id: 'guide',
@@ -96,16 +91,21 @@ test('an unspecified age grouping does not complete class composition', () => {
   assert.equal(p.steps.find((s) => s.id === 'class').done, false)
   assert.equal(p.steps.find((s) => s.id === 'curriculum').done, false)
 })
-test('a parent email is required, inactive people do not satisfy setup', () => {
+test('a family with a child is required, and archived families or inactive children do not count', () => {
   const f = fixture()
-  f.students[0].parent_email = ''
-  const progress = setupProgress(f)
-  assert.equal(progress.activeStudents, 1)
-  assert.equal(progress.missingParentEmails, 1)
-  assert.equal(progress.steps.find((s) => s.id === 'students').done, false)
-  assert.equal(progress.steps.find((s) => s.id === 'students').title, 'Connect the family portal')
-  f.students[0].parent_email = 'family@example.test'
-  assert.equal(setupProgress(f).steps.find((s) => s.id === 'students').done, true)
+  f.students = []
+  let progress = setupProgress(f)
+  assert.equal(progress.activeFamilies, 1)
+  assert.equal(progress.steps.find((s) => s.id === 'families').done, false)
+  assert.equal(progress.steps.find((s) => s.id === 'families').title, 'Add a child to a family')
+  f.students = [{ id: 'learner', status: 'active', family_id: 'family' }]
+  assert.equal(setupProgress(f).steps.find((s) => s.id === 'families').done, true)
+  f.students = [{ id: 'learner', status: 'active', family_id: null }]
+  assert.equal(setupProgress(f).steps.find((s) => s.id === 'families').done, false)
+  f.students = [{ id: 'learner', status: 'active', family_id: 'family' }]
+  f.families[0].status = 'inactive'
+  assert.equal(setupProgress(f).steps.find((s) => s.id === 'families').done, false)
+  f.families[0].status = 'active'
   f.students[0].status = 'inactive'
   assert.equal(setupProgress(f).ready, false)
 })
@@ -133,6 +133,7 @@ test('setup loader scopes every table to the authenticated operator school', asy
         { id: 'own', operator_id: 'owner', name: 'Own' },
         { id: 'foreign', operator_id: 'other', name: 'Foreign' },
       ],
+      families: [],
       students: [],
       staff_members: [],
       curriculum_plans: [],
@@ -141,6 +142,7 @@ test('setup loader scopes every table to the authenticated operator school', asy
       learning_sessions: [],
     }
   const fields = {
+    families: 'families',
     students: 'students',
     staff_members: 'guides',
     curriculum_plans: 'plans',
@@ -406,10 +408,18 @@ test('first student save normalizes optional blank dates rather than failing Pos
       },
     },
     '@/lib/supabase/server': { createClient: async () => db },
-    '@/lib/supabase/admin': { createAdminClient: () => ({}) },
-    '@/lib/invitations': {
-      cleanEmail: (v) => String(v ?? '').trim().toLowerCase(),
-      linkExistingGuardiansToStudent: async () => {},
+    '@/lib/supabase/admin': {
+      createAdminClient: () => ({
+        from: () => ({
+          select() {
+            return this
+          },
+          eq() {
+            return this
+          },
+          maybeSingle: async () => ({ data: { id: 'fam' } }),
+        }),
+      }),
     },
   })
   const result = await route.POST({
@@ -417,12 +427,12 @@ test('first student save normalizes optional blank dates rather than failing Pos
       first_name: 'Sample',
       last_name: 'Learner',
       date_of_birth: '',
-      parent_email: 'parent@example.test',
+      family_id: 'fam',
       school_id: 'foreign',
     }),
   })
   assert.equal(result.status, 200)
   assert.equal(inserted.date_of_birth, null)
   assert.equal(inserted.school_id, 'own')
-  assert.equal(inserted.parent_email, 'parent@example.test')
+  assert.equal(inserted.family_id, 'fam')
 })

@@ -3,8 +3,6 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { requireOperatorSchool } from '@/lib/auth/operator'
 import { cleanEmail, createInvite } from '@/lib/invitations'
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
 /** Creates a fresh invitation link for a guide or a parent. Operators only. */
 export async function POST(req: NextRequest) {
   const access = await requireOperatorSchool()
@@ -33,24 +31,21 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.kind === 'parent') {
-      const email = cleanEmail(body.email)
-      if (!EMAIL.test(email))
-        return NextResponse.json({ error: 'Enter a valid parent email.' }, { status: 400 })
-      const { count } = await admin
-        .from('students')
-        .select('id', { count: 'exact', head: true })
+      const { data: family } = await admin
+        .from('families')
+        .select('id,email,user_id,status')
+        .eq('id', body.familyId)
         .eq('school_id', access.schoolId)
-        .eq('status', 'active')
-        .ilike('parent_email', email.replace(/[\\%_]/g, '\\$&'))
-      if (!count)
-        return NextResponse.json(
-          { error: 'No active student lists this parent email.' },
-          { status: 404 },
-        )
+        .maybeSingle()
+      if (!family || family.status !== 'active')
+        return NextResponse.json({ error: 'Family not found.' }, { status: 404 })
+      if (family.user_id)
+        return NextResponse.json({ error: 'This parent has already joined.' }, { status: 409 })
       const token = await createInvite(admin, {
         schoolId: access.schoolId,
         role: 'parent',
-        email,
+        email: cleanEmail(family.email),
+        familyId: family.id,
         createdBy: access.user.id,
       })
       return NextResponse.json({ path: `/join?token=${token}` })

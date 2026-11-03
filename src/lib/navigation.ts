@@ -27,10 +27,7 @@ export const matchesPath = (path: string, prefix: string) =>
 export function navigationSection(role: UserRole, path: string, tab = '') {
   if (role === 'operator') {
     if (teachingPaths.some((p) => matchesPath(path, p))) return 'teaching'
-    if (
-      ['/people', '/students', '/staff'].some((p) => matchesPath(path, p)) ||
-      (path === '/parents' && tab === 'directory')
-    )
+    if (['/people', '/families', '/students', '/staff'].some((p) => matchesPath(path, p)))
       return 'people'
     if (path === '/parents' || path === '/forms') return 'families'
     return path === '/settings' ? 'settings' : 'home'
@@ -56,8 +53,8 @@ export function primaryNavigation(role: UserRole): NavLink[] {
     return [
       { href: '/dashboard', label: 'Home', section: 'home' },
       { href: '/classes', label: 'Teaching', section: 'teaching' },
-      { href: '/students', label: 'People', section: 'people' },
-      { href: '/parents', label: 'Families', section: 'families' },
+      { href: '/families', label: 'People', section: 'people' },
+      { href: '/parents', label: 'Parents', section: 'families' },
     ]
   if (role === 'teacher_guide')
     return [
@@ -98,9 +95,9 @@ export function workspaceNavigation(
     }
     if (section === 'people')
       links = [
+        { href: '/families', label: 'Families', section },
         { href: '/students', label: 'Students', section },
         { href: '/staff', label: 'Guides', section },
-        { href: '/parents?tab=directory', label: 'Family contacts', section },
       ]
     if (section === 'families')
       links = [

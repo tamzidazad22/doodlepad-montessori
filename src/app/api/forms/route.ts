@@ -1,3 +1,4 @@
+import { getParentFamilyIds } from '@/lib/families-server'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -118,18 +119,14 @@ export async function POST(req: NextRequest) {
     if (!form) return NextResponse.json({ error: 'Form not found.' }, { status: 404 })
 
     if (body.studentId) {
-      const { data: link } = await admin
-        .from('student_guardians')
-        .select('student_id')
-        .eq('student_id', body.studentId)
-        .eq('user_id', user.id)
-        .eq('school_id', form.school_id)
-        .maybeSingle()
-      const { data: child } = link
+      const familyIds = await getParentFamilyIds(admin, user.id)
+      const { data: child } = familyIds.length
         ? await admin
             .from('students')
             .select('id')
             .eq('id', body.studentId)
+            .eq('school_id', form.school_id)
+            .in('family_id', familyIds)
             .eq('status', 'active')
             .maybeSingle()
         : { data: null }

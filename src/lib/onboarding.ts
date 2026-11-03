@@ -7,12 +7,12 @@ export const SETUP_STEPS = [
     action: 'Save school name',
   },
   {
-    id: 'students',
-    title: 'Add your first student',
+    id: 'families',
+    title: 'Add your first family',
     description:
-      'Add a learner with a parent email. The parent email connects the family portal, and a student login can be added afterwards.',
+      'Add a parent and their children. Once the family exists you can send the parent an invitation, and set up logins for the children.',
     requires: ['school'],
-    action: 'Add student',
+    action: 'Add family',
   },
   {
     id: 'guides',
@@ -26,7 +26,7 @@ export const SETUP_STEPS = [
     id: 'class',
     title: 'Set up your classes',
     description: 'Choose how many classes you need and whether each is same-age or mixed-age.',
-    requires: ['students', 'guides'],
+    requires: ['families', 'guides'],
     action: 'Create class',
   },
   {
@@ -41,8 +41,9 @@ export type SetupStepId = (typeof SETUP_STEPS)[number]['id']
 type Student = {
   id: string
   status: string
-  parent_email: string | null
+  family_id: string | null
 }
+type Family = { id: string; status: string }
 type Guide = {
   id: string
   status: string
@@ -75,6 +76,7 @@ type Session = {
 }
 export type SetupData = {
   school: { name: string; setup_class_count?: number | null } | null
+  families?: Family[]
   students: Student[]
   guides: Guide[]
   plans: Plan[]
@@ -83,11 +85,11 @@ export type SetupData = {
   sessions?: Session[]
 }
 export function setupProgress(data: SetupData) {
-  const email = (s: string | null) => !!s && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim())
+  const activeFamilies = (data.families ?? []).filter((f) => f.status === 'active')
+  const familyIds = new Set(activeFamilies.map((f) => f.id))
+  // Only children who belong to an active family count: they are the ones a parent can see.
   const activeStudents = data.students.filter((s) => s.status === 'active')
-  const students = data.students.filter(
-    (s) => s.status === 'active' && email(s.parent_email),
-  )
+  const students = activeStudents.filter((s) => s.family_id && familyIds.has(s.family_id))
   const guides = data.guides.filter(
     (g) => g.status === 'active' && g.role === 'teacher_guide' && g.user_id,
   )
@@ -110,20 +112,20 @@ export function setupProgress(data: SetupData) {
     .map((c, index) => ({ id: c.id, name: c.name || `Class ${index + 1}` }))
   const done: Record<SetupStepId, boolean> = {
     school: !!data.school?.name.trim(),
-    students: students.length > 0,
+    families: students.length > 0,
     guides: guides.length > 0,
     class: composedClasses.length >= Math.max(1, data.school?.setup_class_count || 1),
     curriculum: teachingClasses.length >= Math.max(1, data.school?.setup_class_count || 1),
   }
   const steps = SETUP_STEPS.map((step) => {
-    const connectStudent = step.id === 'students' && activeStudents.length > 0 && !done.students
+    const needsChild = step.id === 'families' && activeFamilies.length > 0 && !done.families
     return {
       ...step,
-      ...(connectStudent
+      ...(needsChild
         ? {
-            title: 'Connect the family portal',
+            title: 'Add a child to a family',
             description:
-              'Your student is enrolled. Add the missing portal email information to continue.',
+              'Your family is added. Add at least one child to it to continue.',
           }
         : {}),
       done: done[step.id],
@@ -138,8 +140,8 @@ export function setupProgress(data: SetupData) {
     next: steps.find((s) => !s.done && s.missing.length === 0)?.id || 'school',
     waitingGuides: data.guides.filter((g) => g.role === 'teacher_guide' && g.status === 'invited')
       .length,
-    activeStudents: activeStudents.length,
-    missingParentEmails: activeStudents.filter((s) => !email(s.parent_email)).length,
+    activeFamilies: activeFamilies.length,
+    activeStudents: students.length,
     classesNeedingCurriculum,
   }
 }

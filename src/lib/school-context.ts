@@ -23,10 +23,10 @@ export async function getSchoolIdsForUser(user: User | null, role: UserRole) {
   }
 
   const { data } = await admin
-    .from('student_guardians')
-    .select('school_id, students!inner(status)')
+    .from('families')
+    .select('school_id')
     .eq('user_id', user.id)
-    .eq('students.status', 'active')
+    .eq('status', 'active')
   return Array.from(new Set((data || []).map((row) => row.school_id).filter(Boolean)))
 }
 

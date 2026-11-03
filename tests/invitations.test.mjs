@@ -70,6 +70,7 @@ const stubAdmin = (tables, writes = []) => ({
         writes.push([table, 'upsert', rows])
         return q
       },
+      maybeSingle: async () => ({ data: Array.isArray(tables[table]) ? tables[table][0] ?? null : tables[table] ?? null, error: null }),
       then: (resolve) => resolve({ data: tables[table] ?? [], error: null }),
     }
     return q
@@ -125,15 +126,38 @@ test('school owners and student logins are never converted by an invitation', as
   }
 })
 
-test('accepting a parent invitation links every matching child', async () => {
+test('accepting a parent invitation joins the family and sets the role from the server', async () => {
   const writes = []
+  const family = { id: 'fam', email: 'guide@example.test', user_id: null, status: 'active' }
   const result = await invites.acceptInvite(
-    stubAdmin({ students: [{ id: 'c1' }, { id: 'c2' }] }, writes),
-    { ...invite, role: 'parent', staff_member_id: null },
+    stubAdmin({ families: family }, writes),
+    { ...invite, role: 'parent', staff_member_id: null, family_id: 'fam' },
     user,
   )
-  assert.equal(result.ok, true)
-  const links = writes.find((w) => w[0] === 'student_guardians')[2]
-  assert.deepEqual(links.map((l) => l.student_id), ['c1', 'c2'])
-  assert.ok(links.every((l) => l.user_id === 'u1' && l.school_id === 'school-a'))
+  assert.deepEqual(result, { ok: true, role: 'parent' })
+  assert.ok(writes.some((w) => w[0] === 'families' && w[2].user_id === 'u1'))
+  assert.ok(writes.some((w) => w[0] === 'auth' && w[2].app_metadata.role === 'parent'))
+})
+
+test('a family that already has a parent cannot be claimed by someone else', async () => {
+  const writes = []
+  const family = { id: 'fam', email: 'guide@example.test', user_id: 'someone-else', status: 'active' }
+  const result = await invites.acceptInvite(
+    stubAdmin({ families: family }, writes),
+    { ...invite, role: 'parent', staff_member_id: null, family_id: 'fam' },
+    user,
+  )
+  assert.equal(result.ok, false)
+  assert.equal(result.status, 409)
+  assert.equal(writes.length, 0)
+})
+
+test('an archived family cannot be joined', async () => {
+  const result = await invites.acceptInvite(
+    stubAdmin({ families: { id: 'fam', email: 'guide@example.test', user_id: null, status: 'inactive' } }),
+    { ...invite, role: 'parent', staff_member_id: null, family_id: 'fam' },
+    user,
+  )
+  assert.equal(result.ok, false)
+  assert.equal(result.status, 410)
 })

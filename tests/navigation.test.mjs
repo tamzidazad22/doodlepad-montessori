@@ -18,7 +18,7 @@ const visibility = {
 test('operator has four main sections, with settings separate', () =>
   assert.deepEqual(
     n.primaryNavigation('operator').map((l) => l.label),
-    ['Home', 'Teaching', 'People', 'Families'],
+    ['Home', 'Teaching', 'People', 'Parents'],
   ))
 test('every existing operator tool maps to one consolidated section', () => {
   for (const p of [
@@ -32,16 +32,22 @@ test('every existing operator tool maps to one consolidated section', () => {
     '/scheduling',
   ])
     assert.equal(n.navigationSection('operator', p), 'teaching')
-  for (const p of ['/students', '/staff'])
+  for (const p of ['/families', '/students', '/staff'])
     assert.equal(n.navigationSection('operator', p), 'people')
   for (const p of ['/parents', '/forms'])
     assert.equal(n.navigationSection('operator', p), 'families')
 })
-test('family directory and billing links preserve distinct location and active tab', () => {
-  assert.equal(n.navigationSection('operator', '/parents', 'directory'), 'people')
+test('people tabs list families first, and billing links keep their active tab', () => {
+  assert.deepEqual(
+    n.workspaceNavigation('operator', '/families', '', visibility).links.map((l) => [l.label, l.href]),
+    [
+      ['Families', '/families'],
+      ['Students', '/students'],
+      ['Guides', '/staff'],
+    ],
+  )
   assert.equal(n.workspaceLinkActive('/parents?tab=bills', '/parents', 'bills'), true)
   assert.equal(n.workspaceLinkActive('/parents', '/parents', 'bills'), false)
-  assert.equal(n.workspaceLinkActive('/parents?tab=directory', '/parents', 'bills'), false)
 })
 test('teacher navigation excludes school administration', () =>
   assert.deepEqual(

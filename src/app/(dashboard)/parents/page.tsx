@@ -8,7 +8,9 @@ import { redirect } from 'next/navigation'
 import { assignmentMatchesGrade } from '@/lib/assignments'
 import type { Assignment, AssignmentSubmission } from '@/lib/assignments'
 import { normalizeModuleVisibility } from '@/lib/modules'
-import { getPrimarySchoolContextForUser } from '@/lib/school-context'
+import { getPrimarySchoolContextForUser, getSchoolIdsForUser } from '@/lib/school-context'
+import { getParentFamilyIds, loadFamilyViews } from '@/lib/families-server'
+import type { FamilyView } from '@/lib/families'
 
 type ParentStudent = {
   id: string
@@ -74,6 +76,7 @@ export default async function ParentsPage({
 
   let announcements = []
   let students: ParentStudent[] = []
+  let familyViews: FamilyView[] = []
   let attendance: AttendanceRecord[] = []
   let grades: GradeRecord[] = []
   let assignments: Assignment[] = []
@@ -97,7 +100,7 @@ export default async function ParentsPage({
             .limit(30),
           supabase
             .from('students')
-            .select('*')
+            .select('*, families(name,email,phone)')
             .eq('school_id', schoolId)
             .order('last_name')
             .limit(500),
@@ -110,30 +113,31 @@ export default async function ParentsPage({
             .limit(100),
         ])
         announcements = annRes.data || []
-        students = studRes.data || []
+        // The invoice form addresses a bill to the child's family, so expose its contact details.
+        students = (studRes.data || []).map(({ families: family, ...student }) => ({
+          ...student,
+          parent_name: family?.name ?? null,
+          parent_email: family?.email ?? null,
+        }))
         invoices = invoiceRes.error ? [] : ((invoiceRes.data || []) as InvoiceRecord[])
       }
     } else if (role === 'parent' && user.email && user.email_confirmed_at) {
       const admin = createAdminClient()
-      const { data: guardianLinks } = await admin
-        .from('student_guardians')
-        .select('student_id')
-        .eq('user_id', user.id)
-      const { data: childRecords } = guardianLinks?.length
+      const familyIds = await getParentFamilyIds(admin, user.id)
+      familyViews = await loadFamilyViews(admin, { familyIds })
+      const { data: childRecords } = familyIds.length
         ? await admin
             .from('students')
             .select('*')
-            .in(
-              'id',
-              guardianLinks.map((l) => l.student_id as string),
-            )
+            .in('family_id', familyIds)
+            .eq('status', 'active')
             .order('last_name')
         : { data: [] }
 
       students = (childRecords || []) as ParentStudent[]
-      const schoolIds = Array.from(
-        new Set(students.map((student) => student.school_id).filter(Boolean)),
-      )
+      // The school comes from the family, so a parent whose children are not added yet still
+      // sees their school's announcements.
+      const schoolIds = await getSchoolIdsForUser(user, role)
       const studentIds = students.map((student) => student.id).filter(Boolean)
       const { data: payerInvoices } = await admin
         .from('invoices')
@@ -221,15 +225,14 @@ export default async function ParentsPage({
       }
       key={tab || 'announcements'}
       initialActiveTab={
-        role === 'operator' && tab === 'directory'
-          ? 'directory'
-          : role === 'operator' && tab === 'bills' && moduleVisibility.billing
-            ? 'bills'
-            : 'announcements'
+        role === 'operator' && tab === 'bills' && moduleVisibility.billing
+          ? 'bills'
+          : 'announcements'
       }
       viewerRole={role}
       initialAnnouncements={announcements}
       initialStudents={students}
+      initialFamilies={familyViews}
       initialAttendance={attendance}
       initialGrades={grades}
       initialAssignments={assignments}

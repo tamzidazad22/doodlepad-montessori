@@ -34,7 +34,8 @@ export default function WeekCalendar({
   prevHref: string
   nextHref: string
   todayHref: string
-  scheduleHref: string
+  /** Where to send the operator to add a session. Leave out on the page where sessions are added. */
+  scheduleHref?: string
 }) {
   const hours = Array.from(
     { length: week.endHour - week.startHour },
@@ -159,12 +160,14 @@ export default function WeekCalendar({
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <div className="pointer-events-auto rounded-xl bg-white/90 px-5 py-4 text-center">
                 <p className="text-sm font-medium text-[var(--navy)]">No sessions this week</p>
-                <Link
-                  href={scheduleHref}
-                  className="mt-1 inline-block text-xs font-semibold text-[var(--navy)] underline underline-offset-2"
-                >
-                  Schedule a session
-                </Link>
+                {scheduleHref && (
+                  <Link
+                    href={scheduleHref}
+                    className="mt-1 inline-block text-xs font-semibold text-[var(--navy)] underline underline-offset-2"
+                  >
+                    Schedule a session
+                  </Link>
+                )}
               </div>
             </div>
           )}
@@ -176,12 +179,14 @@ export default function WeekCalendar({
         {total === 0 ? (
           <div className="px-4 py-8 text-center">
             <p className="text-sm font-medium text-[var(--navy)]">No sessions this week</p>
-            <Link
-              href={scheduleHref}
-              className="mt-1 inline-block text-xs font-semibold text-[var(--navy)] underline underline-offset-2"
-            >
-              Schedule a session
-            </Link>
+            {scheduleHref && (
+              <Link
+                href={scheduleHref}
+                className="mt-1 inline-block text-xs font-semibold text-[var(--navy)] underline underline-offset-2"
+              >
+                Schedule a session
+              </Link>
+            )}
           </div>
         ) : (
           <ul className="divide-y divide-[var(--line)]">
