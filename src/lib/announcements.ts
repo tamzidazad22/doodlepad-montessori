@@ -11,7 +11,11 @@ export type AnnouncementInput = {
   is_pinned?: boolean
   /** ISO timestamp, or null to clear an expiry. Left out when the request did not mention it. */
   expires_at?: string | null
+  /** The one class this is for. Set when posting and never changed. Null or missing means the whole school. */
+  class_id?: string | null
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 type Parsed = { ok: true; value: AnnouncementInput } | { ok: false; error: string }
 
@@ -41,6 +45,15 @@ export function parseAnnouncement(raw: unknown, { partial = false, now = new Dat
     if (!AUDIENCES.includes(audience as Audience)) return { ok: false, error: 'Choose who this is for.' }
     value.audience = audience as Audience
   }
+  // A class is chosen only when posting. A class announcement is for the families of its children.
+  if (!partial && input.class_id !== undefined && input.class_id !== null && input.class_id !== '') {
+    if (typeof input.class_id !== 'string' || !UUID.test(input.class_id))
+      return { ok: false, error: 'Choose a class from the list.' }
+    if (value.audience === 'students')
+      return { ok: false, error: 'Class announcements go to families, not to students alone.' }
+    value.class_id = input.class_id
+    value.audience = 'parents'
+  }
   if ('is_pinned' in input) {
     if (typeof input.is_pinned !== 'boolean') return { ok: false, error: 'Important must be on or off.' }
     value.is_pinned = input.is_pinned
@@ -61,3 +74,15 @@ export function parseAnnouncement(raw: unknown, { partial = false, now = new Dat
 export function isExpired(a: { expires_at?: string | null }, now = new Date()) {
   return Boolean(a.expires_at) && new Date(a.expires_at as string) <= now
 }
+
+/** True when a family with children in these classes should see the announcement. */
+export function visibleToClasses(a: { class_id?: string | null }, classIds: string[]) {
+  return !a.class_id || classIds.includes(a.class_id)
+}
+
+/**
+ * PostgREST filter for school-wide announcements plus those for the given classes. The ids come
+ * from our own database, never from a request.
+ */
+export const classFilter = (classIds: string[]) =>
+  classIds.length ? `class_id.is.null,class_id.in.(${classIds.join(',')})` : 'class_id.is.null'

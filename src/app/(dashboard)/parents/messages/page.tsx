@@ -3,6 +3,7 @@ import { ChildFilter } from '@/components/portal/ChildFilter'
 import { pickChild } from '@/lib/parent-view'
 import { getParentBase, loadAnnouncements, loadUpdates } from '@/lib/parent-portal-server'
 import { label } from '@/lib/learning-workflow'
+import { visibleToClasses } from '@/lib/announcements'
 
 export default async function ParentMessagesPage({
   searchParams,
@@ -12,10 +13,20 @@ export default async function ParentMessagesPage({
   const { child: childParam } = await searchParams
   const base = await getParentBase()
   const selected = pickChild(childParam, base.children)
-  const [allUpdates, announcements] = await Promise.all([
+  const [allUpdates, allAnnouncements] = await Promise.all([
     loadUpdates(base),
     loadAnnouncements(base),
   ])
+  // With a child chosen, class announcements show only for that child's classes.
+  const className = new Map(base.classes.map((c) => [c.id, c.name]))
+  const announcements = selected
+    ? allAnnouncements.filter((a) =>
+        visibleToClasses(
+          a,
+          base.classes.filter((c) => c.studentIds.includes(selected)).map((c) => c.id),
+        ),
+      )
+    : allAnnouncements
   const updates = selected ? allUpdates.filter((u) => u.student_id === selected) : allUpdates
   const nameOf = (id: string) =>
     base.children.find((c) => c.id === id)?.first_name ?? 'Your learner'
@@ -32,7 +43,7 @@ export default async function ParentMessagesPage({
         </h2>
         {selected && (
           <p className="-mt-1 mb-3 text-xs text-[var(--slate)]">
-            Announcements go to every family.
+            Showing school announcements and those for this child’s class.
           </p>
         )}
         {announcements.length === 0 ? (
@@ -43,6 +54,11 @@ export default async function ParentMessagesPage({
               <article key={a.id} className={`px-5 py-4 ${a.is_pinned ? 'bg-amber-50' : ''}`}>
                 <h3 className="text-sm font-bold text-[var(--navy)]">
                   {a.title}
+                  {a.class_id && className.get(a.class_id as string) && (
+                    <span className="ml-2 rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-xs font-bold text-[var(--slate)]">
+                      {className.get(a.class_id as string)}
+                    </span>
+                  )}
                   {a.is_pinned && (
                     <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
                       Important

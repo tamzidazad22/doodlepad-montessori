@@ -7,7 +7,7 @@ import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getParentFamilyIds } from '@/lib/families-server'
 import { normalizeModuleVisibility, type ModuleVisibility } from '@/lib/modules'
 import { literalEmail, parentInvoice } from '@/lib/payments'
-import { isExpired } from '@/lib/announcements'
+import { classFilter, isExpired } from '@/lib/announcements'
 import { getSchoolProfile, type SchoolProfile } from '@/lib/school-profile'
 import { safeFamilyUpdate, type FamilyUpdate } from '@/lib/learning-workflow'
 import type { PortalAttendance, PortalInvoice, PortalSession } from '@/lib/parent-view'
@@ -33,6 +33,8 @@ export type ParentBase = {
   /** How the school asks families to pay when online payment is not available. */
   paymentInstructions: string | null
   moduleVisibility: ModuleVisibility
+  /** The current classes their children are in, for class announcements. */
+  classes: Array<{ id: string; name: string; studentIds: string[] }>
 }
 
 /**
@@ -74,7 +76,7 @@ export async function getParentBase(): Promise<ParentBase> {
   const { data: classes } = childIds.length
     ? await admin
         .from('school_classes')
-        .select('name,student_ids,guide_ids')
+        .select('id,name,student_ids,guide_ids')
         .overlaps('student_ids', childIds)
         .eq('archived', false)
     : { data: [] }
@@ -114,6 +116,11 @@ export async function getParentBase(): Promise<ParentBase> {
     school: profile,
     paymentInstructions: profile.paymentInstructions,
     moduleVisibility: normalizeModuleVisibility(school?.module_visibility),
+    classes: (classes || []).map((c) => ({
+      id: c.id as string,
+      name: c.name as string,
+      studentIds: ((c.student_ids as string[]) || []).filter((id) => childIds.includes(id)),
+    })),
   }
 }
 
@@ -229,6 +236,7 @@ export async function loadAnnouncements(base: ParentBase, limit = 30) {
     .select('*')
     .in('school_id', base.schoolIds)
     .in('audience', ['all', 'parents'])
+    .or(classFilter(base.classes.map((c) => c.id)))
     .order('is_pinned', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(limit)

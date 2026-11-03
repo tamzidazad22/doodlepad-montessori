@@ -27,6 +27,7 @@ export default async function ParentsPage({
 
   const { schoolId } = await getPrimarySchoolContextForUser(user, role)
   let announcements: unknown[] = []
+  let classes: { id: string; name: string }[] = []
 
   if (schoolId) {
     const { data } = await createAdminClient()
@@ -37,7 +38,14 @@ export default async function ParentsPage({
       .order('created_at', { ascending: false })
       .limit(30)
     announcements = data || []
+    const { data: classRows } = await createAdminClient()
+      .from('school_classes')
+      .select('id,name')
+      .eq('school_id', schoolId)
+      .eq('archived', false)
+      .order('name')
+    classes = (classRows || []) as { id: string; name: string }[]
   }
 
-  return <ParentsClient initialAnnouncements={announcements as never} />
+  return <ParentsClient initialAnnouncements={announcements as never} classes={classes} />
 }
