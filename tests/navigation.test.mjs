@@ -18,7 +18,7 @@ const visibility = {
 test('operator has four main sections, with settings separate', () =>
   assert.deepEqual(
     n.primaryNavigation('operator').map((l) => l.label),
-    ['Home', 'Teaching', 'People', 'Parents'],
+    ['Home', 'Teaching', 'People', 'Communicate'],
   ))
 test('every existing operator tool maps to one consolidated section', () => {
   for (const p of [

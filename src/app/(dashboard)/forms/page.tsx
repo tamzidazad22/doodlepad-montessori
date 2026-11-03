@@ -5,6 +5,7 @@ import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getPrimarySchoolIdForUser, getSchoolIdsForUser } from '@/lib/school-context'
 import FormsClient from './FormsClient'
 import type { SchoolForm } from '@/lib/forms'
+import { loadSchoolForms } from '@/lib/forms-server'
 
 export default async function FormsPage() {
   const supabase = await createClient()
@@ -21,15 +22,7 @@ export default async function FormsPage() {
   if (user && role === 'operator') {
     const schoolId = await getPrimarySchoolIdForUser(user, role)
 
-    if (schoolId) {
-      const { data } = await admin
-        .from('forms')
-        .select('*, form_responses(*)')
-        .eq('school_id', schoolId)
-        .order('created_at', { ascending: false })
-
-      forms = (data || []) as SchoolForm[]
-    }
+    if (schoolId) forms = await loadSchoolForms(admin, schoolId)
   }
 
   if (user?.email && role === 'parent') {

@@ -31,6 +31,7 @@ export default function FormsClient({ viewerRole, initialForms }: FormsClientPro
   const [fieldsText, setFieldsText] = useState('Student name\nEmergency contact\nSignature')
   const [status, setStatus] = useState<'draft' | 'published'>('published')
   const [activeAnswers, setActiveAnswers] = useState<Record<string, Record<string, string>>>({})
+  const [viewing, setViewing] = useState<SchoolForm | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const isOperator = viewerRole === 'operator'
@@ -223,8 +224,16 @@ export default function FormsClient({ viewerRole, initialForms }: FormsClientPro
                 </div>
 
                 {isOperator ? (
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {fields.map((field) => <Badge key={field} variant="outline">{field}</Badge>)}
+                  <div className="mt-4 space-y-3">
+                    <div className="flex flex-wrap gap-2">
+                      {fields.map((field) => <Badge key={field} variant="outline">{field}</Badge>)}
+                    </div>
+                    {form.status === 'published' && (
+                      <Button variant="outline" size="sm" onClick={() => setViewing(form)}>
+                        View responses
+                        {(form.pending_families?.length ?? 0) > 0 && ` · ${form.pending_families?.length} waiting`}
+                      </Button>
+                    )}
                   </div>
                 ) : completed ? (
                   <div className="mt-5 rounded-[10px] bg-[var(--emerald-tint)] p-4 text-sm text-[var(--emerald-dark)]">
@@ -250,6 +259,47 @@ export default function FormsClient({ viewerRole, initialForms }: FormsClientPro
           )
         })}
       </div>
+
+      <Dialog open={Boolean(viewing)} onOpenChange={(next) => !next && setViewing(null)}>
+        <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{viewing?.title}</DialogTitle>
+            <DialogDescription>
+              {viewing?.form_responses?.length ?? 0} response{viewing?.form_responses?.length === 1 ? '' : 's'}
+              {(viewing?.pending_families?.length ?? 0) > 0 && ` · ${viewing?.pending_families?.length} waiting`}
+            </DialogDescription>
+          </DialogHeader>
+          {viewing && (
+            <div className="space-y-4">
+              {(viewing.form_responses || []).length === 0 && (
+                <p className="rounded-lg bg-[var(--bg)] px-4 py-3 text-sm text-[var(--slate)]">No one has answered yet.</p>
+              )}
+              {(viewing.form_responses || []).map((response) => (
+                <div key={response.id} className="rounded-[13px] border border-[var(--line)] p-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <p className="font-semibold text-[var(--navy)]">{response.responder_name || response.parent_email}</p>
+                    <p className="text-xs text-[var(--slate)]">Submitted {new Date(response.submitted_at).toLocaleDateString()}</p>
+                  </div>
+                  <dl className="mt-3 space-y-2">
+                    {getFormFields(viewing).map((field) => (
+                      <div key={field}>
+                        <dt className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--slate)]">{field}</dt>
+                        <dd className="whitespace-pre-line text-sm text-[var(--navy)]">{response.answers?.[field] || '—'}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
+              {(viewing.pending_families?.length ?? 0) > 0 && (
+                <div>
+                  <p className="mb-1 text-sm font-semibold text-[var(--navy)]">Not answered yet</p>
+                  <p className="text-sm text-[var(--slate)]">{viewing.pending_families?.join(', ')}</p>
+                </div>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-2xl">

@@ -32,6 +32,7 @@ import {
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import type { UserRole } from '@/lib/auth/roles'
+import { BODY_MAX, TITLE_MAX, isExpired } from '@/lib/announcements'
 import { DEFAULT_MODULE_VISIBILITY, type ModuleVisibility } from '@/lib/modules'
 
 interface Announcement {
@@ -40,6 +41,7 @@ interface Announcement {
   body: string
   audience: 'all' | 'parents' | 'students'
   is_pinned: boolean
+  expires_at?: string | null
   created_at: string
 }
 interface Student {
@@ -114,8 +116,30 @@ const AUDIENCE_OPTIONS = [
   { value: 'students', label: 'Students Only' },
 ]
 type AudienceType = 'all' | 'parents' | 'students'
-type FormState = { title: string; body: string; audience: AudienceType; is_pinned: boolean }
-const emptyForm: FormState = { title: '', body: '', audience: 'all', is_pinned: false }
+type FormState = {
+  title: string
+  body: string
+  audience: AudienceType
+  is_pinned: boolean
+  /** yyyy-mm-dd, empty for no end date */
+  ends_on: string
+  /** also email the families when this is first posted */
+  notify: boolean
+}
+const emptyForm: FormState = {
+  title: '',
+  body: '',
+  audience: 'all',
+  is_pinned: false,
+  ends_on: '',
+  notify: false,
+}
+const localDate = (iso: string) => {
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+/** An announcement ends at the close of the chosen day, in the operator's own time zone. */
+const endOfDayIso = (day: string) => new Date(`${day}T23:59:59`).toISOString()
 const NO_STUDENT = 'no-student'
 type ActiveTab = 'announcements' | 'progress' | 'homework' | 'bills'
 type InvoiceFormState = {
@@ -225,18 +249,69 @@ export default function ParentsClient({
     setAnnouncements(data.announcements || [])
   }, [])
 
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [announcementError, setAnnouncementError] = useState('')
+  const [sentNote, setSentNote] = useState('')
+
+  const openAnnouncement = (ann: Announcement | null) => {
+    setAnnouncementError('')
+    setEditingId(ann?.id ?? null)
+    setForm(
+      ann
+        ? {
+            title: ann.title,
+            body: ann.body,
+            audience: ann.audience,
+            is_pinned: ann.is_pinned,
+            ends_on: ann.expires_at ? localDate(ann.expires_at) : '',
+            notify: false,
+          }
+        : emptyForm,
+    )
+    setShowModal(true)
+  }
+
+  const saveAnnouncement = async (id: string | null, body: Record<string, unknown>) => {
+    const res = await fetch(id ? `/api/announcements?id=${id}` : '/api/announcements', {
+      method: id ? 'PATCH' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok || !data.announcement) return data.error || 'That did not save. Please try again.'
+    await fetchAnnouncements()
+    if (data.emailNote) setSentNote(data.emailNote)
+    else if (data.emailed) setSentNote(`Announcement posted. Emailing ${data.emailed} ${data.emailed === 1 ? 'family' : 'families'}.`)
+    else setSentNote('')
+    return ''
+  }
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
     setSaving(true)
-    await fetch('/api/announcements', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(form),
-    })
-    await fetchAnnouncements()
+    setAnnouncementError('')
+    const { ends_on, notify, ...fields } = form
+    // Only send an end date when one is set or is being cleared, so the field stays optional.
+    const body: Record<string, unknown> = { ...fields }
+    if (ends_on) body.expires_at = endOfDayIso(ends_on)
+    else if (editingId) body.expires_at = null
+    setSentNote('')
+    // Emails go out only when an announcement is first posted, never when it is edited.
+    if (!editingId && notify) body.notify = true
+    const error = await saveAnnouncement(editingId, body).catch(
+      () => 'That did not save. Check your connection and try again.',
+    )
+    setSaving(false)
+    if (error) return setAnnouncementError(error)
     setShowModal(false)
     setForm(emptyForm)
-    setSaving(false)
+  }
+
+  const togglePin = async (ann: Announcement) => {
+    const error = await saveAnnouncement(ann.id, { is_pinned: !ann.is_pinned }).catch(
+      () => 'That did not save. Check your connection and try again.',
+    )
+    if (error) alert(error)
   }
 
   const handleDelete = async (id: string) => {
@@ -862,12 +937,7 @@ export default function ParentsClient({
           </p>
         </div>
         {isOperator && activeTab === 'announcements' && (
-          <Button
-            onClick={() => {
-              setForm(emptyForm)
-              setShowModal(true)
-            }}
-          >
+          <Button onClick={() => openAnnouncement(null)}>
             <Plus className="h-4 w-4 mr-2" />
             New Announcement
           </Button>
@@ -885,6 +955,12 @@ export default function ParentsClient({
         )}
       </div>
 
+      {isOperator && sentNote && activeTab === 'announcements' && (
+        <p role="status" className="mb-4 rounded-lg bg-[var(--emerald-tint)] px-4 py-3 text-sm text-[var(--emerald-dark)]">
+          {sentNote}
+        </p>
+      )}
+
       {activeTab === 'announcements' &&
         (announcements.length === 0 ? (
           <div className="text-center py-16 bg-white rounded-xl border border-dashed border-gray-200">
@@ -896,7 +972,7 @@ export default function ParentsClient({
                 : 'School announcements will appear here.'}
             </p>
             {isOperator && (
-              <Button className="mt-4" onClick={() => setShowModal(true)}>
+              <Button className="mt-4" onClick={() => openAnnouncement(null)}>
                 <Plus className="h-4 w-4 mr-2" />
                 Create First Announcement
               </Button>
@@ -921,19 +997,34 @@ export default function ParentsClient({
                         <Badge variant={audienceColors[ann.audience]} className="text-xs">
                           {AUDIENCE_OPTIONS.find((o) => o.value === ann.audience)?.label}
                         </Badge>
+                        {isExpired(ann) && <Badge variant="secondary">Ended</Badge>}
                       </div>
-                      <p className="text-sm text-gray-600 leading-relaxed mb-2">{ann.body}</p>
+                      <p className="text-sm text-gray-600 leading-relaxed mb-2 whitespace-pre-line">
+                        {ann.body}
+                      </p>
                       <p className="text-xs text-gray-400">
                         {formatDistanceToNow(new Date(ann.created_at), { addSuffix: true })}
+                        {ann.expires_at && !isExpired(ann)
+                          ? ` · ends ${new Date(ann.expires_at).toLocaleDateString()}`
+                          : ''}
                       </p>
                     </div>
                     {isOperator && (
-                      <button
-                        onClick={() => handleDelete(ann.id)}
-                        className="text-gray-400 hover:text-red-500 transition-colors p-1 flex-shrink-0"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <div className="flex flex-shrink-0 items-center gap-1">
+                        <Button variant="outline" size="sm" onClick={() => togglePin(ann)}>
+                          {ann.is_pinned ? 'Unpin' : 'Pin'}
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={() => openAnnouncement(ann)}>
+                          Edit
+                        </Button>
+                        <button
+                          aria-label={`Delete ${ann.title}`}
+                          onClick={() => handleDelete(ann.id)}
+                          className="text-gray-400 hover:text-red-500 transition-colors p-1"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     )}
                   </div>
                 </CardContent>
@@ -1405,7 +1496,7 @@ export default function ParentsClient({
         <Dialog open={showModal} onOpenChange={setShowModal}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>New Announcement</DialogTitle>
+              <DialogTitle>{editingId ? 'Edit announcement' : 'New Announcement'}</DialogTitle>
             </DialogHeader>
             <form onSubmit={handleSave} className="space-y-4">
               <div>
@@ -1414,6 +1505,7 @@ export default function ParentsClient({
                   value={form.title}
                   onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
                   placeholder="e.g. No school Friday, Field trip reminder..."
+                  maxLength={TITLE_MAX}
                   required
                 />
               </div>
@@ -1424,6 +1516,7 @@ export default function ParentsClient({
                   onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))}
                   placeholder="Write your announcement here..."
                   className="h-28"
+                  maxLength={BODY_MAX}
                   required
                 />
               </div>
@@ -1458,6 +1551,33 @@ export default function ParentsClient({
                   </label>
                 </div>
               </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Stop showing after (optional)
+                </label>
+                <Input
+                  type="date"
+                  value={form.ends_on}
+                  min={localDate(new Date().toISOString())}
+                  onChange={(e) => setForm((f) => ({ ...f, ends_on: e.target.value }))}
+                />
+              </div>
+              {!editingId && form.audience !== 'students' && (
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={form.notify}
+                    onChange={(e) => setForm((f) => ({ ...f, notify: e.target.checked }))}
+                    className="h-4 w-4 rounded accent-[var(--emerald)]"
+                  />
+                  <span className="text-sm font-medium text-gray-700">Also email families</span>
+                </label>
+              )}
+              {announcementError && (
+                <p role="alert" className="text-sm text-red-700">
+                  {announcementError}
+                </p>
+              )}
               <div className="flex gap-3 pt-2">
                 <Button
                   type="button"
@@ -1468,7 +1588,7 @@ export default function ParentsClient({
                   Cancel
                 </Button>
                 <Button type="submit" className="flex-1" disabled={saving}>
-                  {saving ? 'Sending...' : 'Send Announcement'}
+                  {saving ? 'Saving...' : editingId ? 'Save changes' : 'Send Announcement'}
                 </Button>
               </div>
             </form>

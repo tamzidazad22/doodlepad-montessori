@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/auth/roles'
+import { loadSchoolForms } from '@/lib/forms-server'
 import { getPrimarySchoolIdForUser, getSchoolIdsForUser } from '@/lib/school-context'
 
 function cleanFields(value: unknown) {
@@ -28,14 +29,7 @@ export async function GET() {
     const schoolId = await getPrimarySchoolIdForUser(user, role)
     if (!schoolId) return NextResponse.json({ forms: [] })
 
-    const { data, error } = await admin
-      .from('forms')
-      .select('*, form_responses(*)')
-      .eq('school_id', schoolId)
-      .order('created_at', { ascending: false })
-
-    if (error) return NextResponse.json({ forms: [] })
-    return NextResponse.json({ forms: data || [] })
+    return NextResponse.json({ forms: await loadSchoolForms(admin, schoolId) })
   }
 
   const schoolIds = await getSchoolIdsForUser(user, role)

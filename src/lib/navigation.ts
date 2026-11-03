@@ -54,7 +54,7 @@ export function primaryNavigation(role: UserRole): NavLink[] {
       { href: '/dashboard', label: 'Home', section: 'home' },
       { href: '/classes', label: 'Teaching', section: 'teaching' },
       { href: '/families', label: 'People', section: 'people' },
-      { href: '/parents', label: 'Parents', section: 'families' },
+      { href: '/parents', label: 'Communicate', section: 'families' },
     ]
   if (role === 'teacher_guide')
     return [
