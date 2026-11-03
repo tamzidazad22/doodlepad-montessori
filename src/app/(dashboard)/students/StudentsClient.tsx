@@ -494,18 +494,11 @@ export default function StudentsClient({
                             .filter(Boolean)
                             .join(' · ')}
                         </span>
-                        {!compact && !inactive && (missing.student || missing.parent) && (
+                        {!compact && !inactive && missing.parent && (
                           <span className="mt-1.5 flex flex-wrap gap-1.5">
-                            {missing.student && (
-                              <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
-                                No login email
-                              </span>
-                            )}
-                            {missing.parent && (
-                              <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
-                                No parent email
-                              </span>
-                            )}
+                            <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
+                              No parent email
+                            </span>
                           </span>
                         )}
                       </button>
