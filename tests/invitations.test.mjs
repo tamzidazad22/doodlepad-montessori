@@ -98,7 +98,7 @@ const user = { id: 'u1', email: 'Guide@Example.test', app_metadata: {} }
 
 test('accepting a guide invitation links the staff row and sets the role from the server', async () => {
   const writes = []
-  const result = await invites.acceptInvite(stubAdmin({}, writes), invite, user)
+  const result = await invites.acceptInvite(stubAdmin({ staff_members: { status: 'invited' } }, writes), invite, user)
   assert.deepEqual(result, { ok: true, role: 'teacher_guide' })
   assert.ok(writes.some((w) => w[0] === 'staff_members' && w[2].user_id === 'u1'))
   assert.ok(writes.some((w) => w[0] === 'auth' && w[2].app_metadata.role === 'teacher_guide'))
@@ -160,4 +160,95 @@ test('an archived family cannot be joined', async () => {
   )
   assert.equal(result.ok, false)
   assert.equal(result.status, 410)
+})
+
+process.env.INVITE_TOKEN_SECRET = 'test-secret'
+// A small invitations table: select returns the rows given, insert and update are recorded.
+const inviteDb = (open) => {
+  const log = { inserts: [], updates: [] }
+  return {
+    log,
+    from: () => {
+      const q = {
+        select: () => q,
+        eq: () => q,
+        is: () => q,
+        gt: () => q,
+        ilike: () => q,
+        order: () => q,
+        limit: async () => ({ data: open }),
+        update: (patch) => {
+          log.updates.push(patch)
+          return q
+        },
+        insert: async (row) => {
+          log.inserts.push(row)
+          return { error: null }
+        },
+        then: (resolve) => resolve({ data: null, error: null }),
+      }
+      return q
+    },
+  }
+}
+const target = { schoolId: 's', role: 'parent', email: 'p@example.test', familyId: 'fam', createdBy: 'op' }
+
+test('an invitation link is rebuilt from its id and a server secret, never stored', () => {
+  const a = invites.tokenForInvite('11111111-1111-4111-8111-111111111111')
+  assert.equal(a, invites.tokenForInvite('11111111-1111-4111-8111-111111111111'))
+  assert.notEqual(a, invites.tokenForInvite('22222222-2222-4222-8222-222222222222'))
+  assert.ok(a.length >= 40)
+  process.env.INVITE_TOKEN_SECRET = 'other-secret'
+  assert.notEqual(a, invites.tokenForInvite('11111111-1111-4111-8111-111111111111'))
+  process.env.INVITE_TOKEN_SECRET = 'test-secret'
+})
+
+test('asking for a link again returns the same one and changes nothing', async () => {
+  const id = '33333333-3333-4333-8333-333333333333'
+  const token = invites.tokenForInvite(id)
+  const db = inviteDb([{ id, token_hash: invites.hashInviteToken(token) }])
+  const result = await invites.getOrCreateInvite(db, target)
+  assert.deepEqual(result, { token, reused: true, id })
+  assert.equal(db.log.inserts.length, 0)
+  assert.equal(db.log.updates.length, 0)
+})
+
+test('with no open invitation a new one is created whose link matches its stored hash', async () => {
+  const db = inviteDb([])
+  const result = await invites.getOrCreateInvite(db, target)
+  assert.equal(result.reused, false)
+  assert.equal(db.log.inserts.length, 1)
+  const row = db.log.inserts[0]
+  assert.equal(row.id, result.id)
+  assert.equal(row.token_hash, invites.hashInviteToken(result.token))
+  assert.equal(result.token, invites.tokenForInvite(result.id))
+  assert.equal(row.family_id, 'fam')
+})
+
+test('a link that cannot be rebuilt, or a request for a fresh one, replaces the old invitation', async () => {
+  const id = '44444444-4444-4444-8444-444444444444'
+  const legacy = inviteDb([{ id, token_hash: invites.hashInviteToken('a-random-legacy-token') }])
+  const a = await invites.getOrCreateInvite(legacy, target)
+  assert.equal(a.reused, false)
+  assert.ok(legacy.log.updates.some((u) => u.revoked_at))
+  const token = invites.tokenForInvite(id)
+  const live = inviteDb([{ id, token_hash: invites.hashInviteToken(token) }])
+  const b = await invites.getOrCreateInvite(live, target, { fresh: true })
+  assert.equal(b.reused, false)
+  assert.notEqual(b.token, token)
+  assert.ok(live.log.updates.some((u) => u.revoked_at))
+})
+
+test('a deactivated guide cannot accept an unused invitation', async () => {
+  const writes = []
+  const result = await invites.acceptInvite(
+    stubAdmin({ staff_members: { status: 'inactive' } }, writes),
+    invite,
+    user,
+  )
+  assert.equal(result.ok, false)
+  assert.equal(result.status, 410)
+  assert.equal(writes.length, 0)
+  const missing = await invites.acceptInvite(stubAdmin({ staff_members: null }, []), invite, user)
+  assert.equal(missing.ok, false)
 })

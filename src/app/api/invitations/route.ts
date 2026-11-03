@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireOperatorSchool } from '@/lib/auth/operator'
-import { cleanEmail, createInvite, INVITE_DAYS } from '@/lib/invitations'
+import { cleanEmail, getOrCreateInvite, INVITE_DAYS } from '@/lib/invitations'
 import { sendEmail } from '@/lib/email'
 import { invitationEmail } from '@/lib/email-templates'
 
@@ -14,26 +14,26 @@ function siteOrigin(req: NextRequest) {
   return configured || req.nextUrl.origin
 }
 
-/** Stops the same person being emailed repeatedly, whether by double clicks or by mistake. */
-async function sentRecently(
-  admin: SupabaseClient,
-  input: { schoolId: string; role: string; email: string },
-) {
-  const { data } = await admin
-    .from('invitations')
-    .select('id')
-    .eq('school_id', input.schoolId)
-    .eq('role', input.role)
-    .ilike('email', input.email.replace(/[\\%_]/g, '\\$&'))
-    .gt('created_at', new Date(Date.now() - COOLDOWN_SECONDS * 1000).toISOString())
-    .limit(1)
-  return Boolean(data?.length)
+/**
+ * Stops the same person being emailed repeatedly, whether by double clicks or by mistake. Needs the
+ * invitations.emailed_at column; until that migration is applied the check is skipped.
+ */
+async function emailedRecently(admin: SupabaseClient, inviteId: string) {
+  const { data, error } = await admin.from('invitations').select('emailed_at').eq('id', inviteId).maybeSingle()
+  if (error || !data?.emailed_at) return false
+  return Date.now() - new Date(data.emailed_at as string).getTime() < COOLDOWN_SECONDS * 1000
+}
+
+async function markEmailed(admin: SupabaseClient, inviteId: string) {
+  await admin.from('invitations').update({ emailed_at: new Date().toISOString() }).eq('id', inviteId)
 }
 
 /**
- * Creates a fresh invitation link for a guide or a parent. Operators only. With `send: true` the
- * link is also emailed, always and only to the address on the guide or family record. The link is
- * returned either way, so the operator can copy it if the email could not be sent.
+ * The invitation link for a guide or a parent. Operators only. An unused link is returned again,
+ * so copying or re-sending never breaks one already shared; `fresh: true` replaces it with a new
+ * link and cancels the old one. With `send: true` the link is also emailed, always and only to the
+ * address on the guide or family record. The link is returned either way, so the operator can copy
+ * it if the email could not be sent.
  */
 export async function POST(req: NextRequest) {
   const access = await requireOperatorSchool()
@@ -78,22 +78,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unknown invitation type.' }, { status: 400 })
     }
 
-    if (send && (await sentRecently(admin, { schoolId: access.schoolId, role, email })))
+    const invite = await getOrCreateInvite(
+      admin,
+      { schoolId: access.schoolId, role, email, staffMemberId, familyId, createdBy: access.user.id },
+      { fresh: body.fresh === true },
+    )
+    const path = `/join?token=${invite.token}`
+    if (!send) return NextResponse.json({ path, reused: invite.reused })
+
+    if (await emailedRecently(admin, invite.id))
       return NextResponse.json(
-        { error: 'An invitation was just created for this person. Wait a minute, or copy the link.' },
+        { error: 'This invitation was just emailed. Wait a minute before sending it again.' },
         { status: 429 },
       )
-
-    const token = await createInvite(admin, {
-      schoolId: access.schoolId,
-      role,
-      email,
-      staffMemberId,
-      familyId,
-      createdBy: access.user.id,
-    })
-    const path = `/join?token=${token}`
-    if (!send) return NextResponse.json({ path })
 
     const { data: school } = await admin
       .from('schools')
@@ -108,10 +105,11 @@ export async function POST(req: NextRequest) {
       days: INVITE_DAYS,
     })
     const result = await sendEmail({ to: email, ...message })
+    if (result.sent) await markEmailed(admin, invite.id)
     return NextResponse.json(
       result.sent
-        ? { path, emailed: true, to: email }
-        : { path, emailed: false, to: email, reason: result.reason, emailError: result.message },
+        ? { path, reused: invite.reused, emailed: true, to: email }
+        : { path, reused: invite.reused, emailed: false, to: email, reason: result.reason, emailError: result.message },
     )
   } catch (e) {
     return NextResponse.json(
