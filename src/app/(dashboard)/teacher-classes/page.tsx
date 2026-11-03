@@ -73,14 +73,29 @@ export default async function TeacherClassesPage() {
               Message families
             </Link>
           </div>
-          <p className="text-sm text-slate-500">
-            {c.student_ids
-              .map((id) => {
+          {c.student_ids.length ? (
+            <ul className="flex flex-wrap gap-2 text-sm">
+              {c.student_ids.map((id) => {
                 const s = students?.find((s) => s.id === id)
-                return s ? `${s.first_name} ${s.last_name}` : 'Learner'
-              })
-              .join(', ') || 'No learners added yet'}
-          </p>
+                return s ? (
+                  <li key={id}>
+                    <Link
+                      href={`/teacher-learners/${id}`}
+                      className="rounded-full border border-[var(--line)] bg-white px-3 py-1 hover:bg-[var(--bg-soft)]"
+                    >
+                      {s.first_name} {s.last_name}
+                    </Link>
+                  </li>
+                ) : (
+                  <li key={id} className="px-3 py-1 text-slate-500">
+                    Learner
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <p className="text-sm text-slate-500">No learners added yet</p>
+          )}
           {!c.assignments.length && (
             <p className="text-sm text-slate-500">No subject plans assigned yet.</p>
           )}

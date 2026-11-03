@@ -60,7 +60,15 @@ export default async function TeacherProgressPage() {
             return (
               <li key={g.id} className="flex justify-between gap-4 py-4 text-sm">
                 <div>
-                  <p className="font-medium">{s ? `${s.first_name} ${s.last_name}` : 'Learner'}</p>
+                  <p className="font-medium">
+                    {s ? (
+                      <Link className="underline-offset-4 hover:underline" href={`/teacher-learners/${s.id}`}>
+                        {s.first_name} {s.last_name}
+                      </Link>
+                    ) : (
+                      'Learner'
+                    )}
+                  </p>
                   <p className="mt-1 text-slate-500">
                     {g.subject} · {g.graded_at}
                   </p>

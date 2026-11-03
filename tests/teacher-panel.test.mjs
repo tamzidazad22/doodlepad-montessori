@@ -111,3 +111,10 @@ test('an operator is not limited to particular classes', async () => {
   await route.DELETE({ url })
   assert.deepEqual(calls.filters, [])
 })
+
+test('learner profiles are open to teachers only and sit under My classes', () => {
+  assert.equal(roles.canAccessPath('teacher_guide', '/teacher-learners/abc'), true)
+  for (const role of ['parent', 'student'])
+    assert.equal(roles.canAccessPath(role, '/teacher-learners/abc'), false, role)
+  assert.equal(nav.navigationSection('teacher_guide', '/teacher-learners/abc'), 'classes')
+})

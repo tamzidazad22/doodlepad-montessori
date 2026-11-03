@@ -30,7 +30,7 @@ export function navigationSection(role: UserRole, path: string, tab = '') {
     return path === '/settings' ? 'settings' : 'home'
   }
   if (role === 'teacher_guide') {
-    if (path === '/teacher-classes') return 'classes'
+    if (path === '/teacher-classes' || matchesPath(path, '/teacher-learners')) return 'classes'
     if (path === '/teacher-progress') return 'progress'
     if (path === '/teacher-messages') return 'messages'
     if (path === '/teacher-account') return 'account'
