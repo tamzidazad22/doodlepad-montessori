@@ -36,6 +36,7 @@ export default function ClassesClient({
   guides,
   plans,
   subjects,
+  nextSessions = {},
   loadError,
 }: {
   initialClasses: SchoolClass[]
@@ -45,6 +46,7 @@ export default function ClassesClient({
   guides: ClassPerson[]
   plans: CurriculumPlan[]
   subjects: Subject[]
+  nextSessions?: Record<string, { startsAt: string; timezone: string; title: string }>
   loadError?: string
 }) {
   const [classes, setClasses] = useState(initialClasses)
@@ -222,7 +224,7 @@ export default function ClassesClient({
           {notice}
         </p>
       )}
-      {!editor && !loadError && (
+      {compact && !editor && !loadError && (
         <section className={panel} aria-label="Class setup">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <label className="space-y-2">
@@ -588,23 +590,29 @@ export default function ClassesClient({
         </form>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-4">
-            <Input
-              aria-label="Search classes"
-              placeholder="Search classes"
-              className="max-w-sm"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={archived}
-                onChange={(e) => setArchived(e.target.checked)}
-              />
-              Show archived
-            </label>
-          </div>
+          {(classes.length > 6 || classes.some((c) => c.archived)) && (
+            <div className="flex flex-wrap items-center gap-4">
+              {classes.length > 6 && (
+                <Input
+                  aria-label="Search classes"
+                  placeholder="Search classes"
+                  className="max-w-sm"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              )}
+              {classes.some((c) => c.archived) && (
+                <label className="flex items-center gap-2 text-sm text-slate-500">
+                  <input
+                    type="checkbox"
+                    checked={archived}
+                    onChange={(e) => setArchived(e.target.checked)}
+                  />
+                  Show archived
+                </label>
+              )}
+            </div>
+          )}
           <div className="grid gap-4 md:grid-cols-2">
             {classes
               .filter(
@@ -636,18 +644,11 @@ export default function ClassesClient({
                       )}
                     </div>
                     <p className="text-sm text-slate-500">
-                      {currentPersonIds(c.student_ids, students, true).length} active students ·{' '}
-                      {currentPersonIds(c.guide_ids, guides, true).length} active guides ·{' '}
-                      {c.assignments.length} subjects
-                    </p>
-                    {(currentPersonIds(c.student_ids, students).length !== c.student_ids.length ||
-                      currentPersonIds(c.guide_ids, guides).length !== c.guide_ids.length) && (
-                      <p className="text-sm font-medium text-amber-700">
-                        Roster contains a removed student or guide. Open and save this class to
-                        repair it.
-                      </p>
-                    )}
-                    <p className="text-sm text-slate-500">
+                      {currentPersonIds(c.student_ids, students, true).length}{' '}
+                      {currentPersonIds(c.student_ids, students, true).length === 1
+                        ? 'student'
+                        : 'students'}{' '}
+                      ·{' '}
                       {c.grouping === 'mixed_age'
                         ? 'Mixed-age'
                         : c.grouping === 'same_age'
@@ -655,11 +656,58 @@ export default function ClassesClient({
                           : 'Age grouping not specified'}
                       {c.grade_notes && ` · ${c.grade_notes}`}
                     </p>
+                    <p className="text-sm text-slate-500">
+                      {currentPersonIds(c.guide_ids, guides, true).length
+                        ? `Guides: ${currentPersonIds(c.guide_ids, guides, true)
+                            .map((id) => guides.find((g) => g.id === id)?.name)
+                            .join(', ')}`
+                        : 'No guide assigned'}
+                    </p>
+                    {c.assignments.length > 0 && (
+                      <p className="flex flex-wrap gap-1.5">
+                        {c.assignments.map((a) => {
+                          const plan = plans.find((p) => p.id === a.plan_id)
+                          const label =
+                            subjects.find((subject) => subject.id === plan?.subject_id)?.name ||
+                            plan?.title ||
+                            'Subject'
+                          return (
+                            <span
+                              key={a.plan_id}
+                              className="rounded-md bg-[var(--bg-soft)] px-2 py-0.5 text-xs text-[var(--slate)]"
+                            >
+                              {label}
+                            </span>
+                          )
+                        })}
+                      </p>
+                    )}
+                    {(currentPersonIds(c.student_ids, students).length !== c.student_ids.length ||
+                      currentPersonIds(c.guide_ids, guides).length !== c.guide_ids.length) && (
+                      <p className="text-sm font-medium text-amber-700">
+                        Roster contains a removed student or guide. Open and save this class to
+                        repair it.
+                      </p>
+                    )}
+                    {nextSessions[c.id] && !c.archived && (
+                      <p className="text-sm text-[var(--navy)]">
+                        Next:{' '}
+                        {new Intl.DateTimeFormat('en-CA', {
+                          timeZone: nextSessions[c.id].timezone,
+                          weekday: 'short',
+                          month: 'short',
+                          day: 'numeric',
+                          hour: 'numeric',
+                          minute: '2-digit',
+                        }).format(new Date(nextSessions[c.id].startsAt))}{' '}
+                        · {nextSessions[c.id].title}
+                      </p>
+                    )}
                   </button>
                   <div className="flex flex-wrap items-start gap-3">
                     <ClassHistory id={c.id} students={students} guides={guides} />
-                    <Link href="/sessions" className="text-sm underline">
-                      Class sessions →
+                    <Link href={`/sessions?class=${c.id}`} className="text-sm underline">
+                      Sessions →
                     </Link>
                   </div>
                 </article>

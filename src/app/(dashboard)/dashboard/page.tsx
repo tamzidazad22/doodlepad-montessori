@@ -8,17 +8,8 @@ import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { redirect } from 'next/navigation'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { loadSetup } from '@/lib/onboarding-server'
-import {
-  addDays,
-  buildWeek,
-  isDateString,
-  localDateTime,
-  mondayOf,
-  todayIn,
-  type CalendarSession,
-} from '@/lib/week-calendar'
-
-const DEFAULT_TIME_ZONE = 'America/Toronto'
+import { loadSchoolWeek } from '@/lib/school-week'
+import { addDays, localDateTime } from '@/lib/week-calendar'
 
 export default async function DashboardPage({
   searchParams,
@@ -44,56 +35,26 @@ export default async function DashboardPage({
   const { week: weekParam } = await searchParams
   const admin = createAdminClient()
 
-  const [school, latestSession, students, setup, submissions, quizzes, invoices] =
-    await Promise.all([
-      db.from('schools').select('name').eq('id', schoolId).single(),
-      admin
-        .from('learning_sessions')
-        .select('timezone')
-        .eq('school_id', schoolId)
-        .order('starts_at', { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-      db
-        .from('students')
-        .select('id', { count: 'exact', head: true })
-        .eq('school_id', schoolId)
-        .eq('status', 'active'),
-      loadSetup(user.id).catch(() => null),
-      db
-        .from('assignment_submissions')
-        .select('id', { count: 'exact', head: true })
-        .eq('school_id', schoolId)
-        .eq('status', 'submitted'),
-      db
-        .from('quiz_attempts')
-        .select('id', { count: 'exact', head: true })
-        .eq('school_id', schoolId)
-        .eq('status', 'submitted'),
-      db
-        .from('invoices')
-        .select('amount,currency,due_date')
-        .eq('school_id', schoolId)
-        .eq('status', 'sent')
-        .limit(1000),
-    ])
-
-  // The school has no time zone setting yet, so use the one its sessions are scheduled in.
-  const timeZone = latestSession.data?.timezone || DEFAULT_TIME_ZONE
-  const today = todayIn(timeZone)
-  const weekStart = mondayOf(isDateString(weekParam) ? weekParam : today)
-
-  const [sessions, todaysSessions, legacyAttendance] = await Promise.all([
-    admin
-      .from('learning_sessions')
-      .select('id,class_id,activity_snapshot,guide_ids,starts_at,ends_at,status')
+  const [school, schoolWeek, students, setup, invoices] = await Promise.all([
+    db.from('schools').select('name').eq('id', schoolId).single(),
+    loadSchoolWeek(admin, schoolId, weekParam),
+    db
+      .from('students')
+      .select('id', { count: 'exact', head: true })
       .eq('school_id', schoolId)
-      .in('status', ['planned', 'completed'])
-      // Wide window; buildWeek keeps only sessions on a day of this week in the school's time zone.
-      .gte('starts_at', `${addDays(weekStart, -1)}T00:00:00Z`)
-      .lt('starts_at', `${addDays(weekStart, 8)}T00:00:00Z`)
-      .order('starts_at'),
-    // Attendance figures are always for today, whichever week the calendar is showing.
+      .eq('status', 'active'),
+    loadSetup(user.id).catch(() => null),
+    db
+      .from('invoices')
+      .select('amount,currency,due_date')
+      .eq('school_id', schoolId)
+      .eq('status', 'sent')
+      .limit(1000),
+  ])
+  const { week, today, timeZone } = schoolWeek
+
+  // Attendance figures are always for today, whichever week the calendar is showing.
+  const [todaysSessions, legacyAttendance] = await Promise.all([
     admin
       .from('learning_sessions')
       .select('id,starts_at')
@@ -103,43 +64,16 @@ export default async function DashboardPage({
       .lt('starts_at', `${addDays(today, 2)}T00:00:00Z`),
     db.from('attendance').select('student_id,status').eq('school_id', schoolId).eq('date', today),
   ])
-
-  const sessionRows = sessions.data ?? []
-  const classIds = [...new Set(sessionRows.map((s) => s.class_id as string))]
-  const guideIds = [...new Set(sessionRows.flatMap((s) => (s.guide_ids ?? []) as string[]))]
   const todaysSessionIds = (todaysSessions.data ?? [])
     .filter((s) => localDateTime(s.starts_at as string, timeZone).date === today)
     .map((s) => s.id as string)
-  const [classes, guides, records] = await Promise.all([
-    classIds.length
-      ? admin.from('school_classes').select('id,name').eq('school_id', schoolId).in('id', classIds)
-      : { data: [], error: null },
-    guideIds.length
-      ? admin.from('staff_members').select('id,name,email').eq('school_id', schoolId).in('id', guideIds)
-      : { data: [], error: null },
-    todaysSessionIds.length
-      ? admin
-          .from('learning_records')
-          .select('student_id,attendance,session_id')
-          .eq('school_id', schoolId)
-          .in('session_id', todaysSessionIds)
-      : { data: [], error: null },
-  ])
-
-  const className = new Map((classes.data ?? []).map((c) => [c.id as string, c.name as string]))
-  const guideName = new Map(
-    (guides.data ?? []).map((g) => [g.id as string, (g.name as string) || (g.email as string)]),
-  )
-  const calendarSessions: CalendarSession[] = sessionRows.map((s) => ({
-    id: s.id as string,
-    className: className.get(s.class_id as string) ?? 'Class',
-    title: (s.activity_snapshot?.title as string) || 'Session',
-    guides: ((s.guide_ids ?? []) as string[]).map((id) => guideName.get(id)).filter(Boolean) as string[],
-    startsAt: s.starts_at as string,
-    endsAt: s.ends_at as string,
-    status: s.status as 'planned' | 'completed',
-  }))
-  const week = buildWeek(weekStart, calendarSessions, timeZone)
+  const records = todaysSessionIds.length
+    ? await admin
+        .from('learning_records')
+        .select('student_id,attendance,session_id')
+        .eq('school_id', schoolId)
+        .in('session_id', todaysSessionIds)
+    : { data: [], error: null }
 
   // Attendance can be taken from the Students page or per session by a guide; count both.
   const todaysRecords = (records.data ?? []).filter((r) => r.attendance !== 'unknown')
@@ -168,21 +102,9 @@ export default async function DashboardPage({
         }).format(unpaidTotal)
       : `${unpaid.length} invoice${unpaid.length === 1 ? '' : 's'}`
 
+  // Review of submitted work is not listed here yet: the older assignment and quiz reviews no
+  // longer have a screen to open, and the newer student submissions are reviewed under Progress.
   const attention = [
-    {
-      count: submissions.count ?? 0,
-      label: 'Assignment submissions to review',
-      href: '/activities',
-      visible: v.assignments,
-      failed: Boolean(submissions.error),
-    },
-    {
-      count: quizzes.count ?? 0,
-      label: 'Assessment attempts to review',
-      href: '/activities',
-      visible: v.quizzes,
-      failed: Boolean(quizzes.error),
-    },
     {
       count: overdue,
       label: overdue === 1 ? 'Overdue invoice' : 'Overdue invoices',
@@ -192,7 +114,7 @@ export default async function DashboardPage({
     },
     {
       count: todayWeekday < 5 && activeStudents > 0 && !attendanceTaken ? 1 : 0,
-      label: "Attendance not taken today",
+      label: 'Attendance not taken today',
       href: '/students',
       visible: true,
       failed: false,
@@ -262,7 +184,7 @@ export default async function DashboardPage({
           scheduleHref="/sessions"
         />
       )}
-      {v.scheduling && (sessions.error || classes.error) && (
+      {v.scheduling && schoolWeek.failed && (
         <p role="alert" className="text-sm text-red-700">
           Some sessions could not be loaded. Refresh to try again.
         </p>

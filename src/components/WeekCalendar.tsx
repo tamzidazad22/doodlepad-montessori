@@ -128,7 +128,7 @@ export default function WeekCalendar({
                 return (
                   <Link
                     key={e.id}
-                    href="/sessions"
+                    href={`/sessions?session=${e.id}`}
                     aria-label={describe(e, d.weekday, d.day)}
                     title={describe(e, d.weekday, d.day)}
                     className={`absolute overflow-hidden rounded-md border border-[var(--line)] border-l-[3px] px-2 py-1 transition-colors hover:bg-white ${e.status === 'completed' ? 'border-l-[var(--slate-light)] bg-[var(--bg)] text-[var(--slate)]' : 'border-l-[var(--navy)] bg-[var(--bg-soft)] text-[var(--navy)]'}`}
@@ -201,7 +201,7 @@ export default function WeekCalendar({
                       .map((e) => (
                         <li key={e.id}>
                           <Link
-                            href="/sessions"
+                            href={`/sessions?session=${e.id}`}
                             className={`block rounded-lg border border-[var(--line)] border-l-[3px] px-3 py-2 ${e.status === 'completed' ? 'border-l-[var(--slate-light)] bg-[var(--bg)] text-[var(--slate)]' : 'border-l-[var(--navy)] bg-[var(--bg-soft)] text-[var(--navy)]'}`}
                           >
                             <p className="text-sm font-semibold">{e.className}</p>
