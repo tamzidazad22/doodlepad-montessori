@@ -27,6 +27,8 @@ export type ParentBase = {
   children: PortalChild[]
   schoolIds: string[]
   schoolName: string
+  /** How the school asks families to pay when online payment is not available. */
+  paymentInstructions: string | null
   moduleVisibility: ModuleVisibility
 }
 
@@ -98,12 +100,18 @@ export async function getParentBase(): Promise<ParentBase> {
     ? await admin.from('schools').select('name,module_visibility').eq('id', schoolIds[0]).maybeSingle()
     : { data: null }
 
+  // Read apart from the main query so the page still works before the settings migration.
+  const { data: payment } = schoolIds.length
+    ? await admin.from('schools').select('payment_instructions').eq('id', schoolIds[0]).maybeSingle()
+    : { data: null }
+
   return {
     user,
     admin,
     children,
     schoolIds,
     schoolName: (school?.name as string | undefined) ?? '',
+    paymentInstructions: (payment?.payment_instructions as string | null | undefined) ?? null,
     moduleVisibility: normalizeModuleVisibility(school?.module_visibility),
   }
 }

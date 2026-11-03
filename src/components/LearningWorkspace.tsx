@@ -1,4 +1,5 @@
 'use client'
+import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
 import { Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
@@ -35,6 +36,7 @@ type Legacy = {
 }
 type Data = {
   role: string
+  timeZone?: string
   classes: SchoolClass[]
   plans: CurriculumPlan[]
   activities: LearningActivity[]
@@ -291,7 +293,7 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
             guide_ids: activeRosterIds(c?.guide_ids, data?.guides),
             starts_at: '',
             ends_at: '',
-            timezone: 'America/Toronto',
+            timezone: data?.timeZone || DEFAULT_TIME_ZONE,
             status: 'planned',
             private_notes: '',
             adaptations: {},

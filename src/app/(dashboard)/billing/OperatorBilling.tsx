@@ -79,9 +79,11 @@ const emptyOffline = () => ({
 export default function OperatorBilling({
   initialInvoices,
   families,
+  defaultCurrency = 'USD',
 }: {
   initialInvoices: OperatorInvoice[]
   families: FamilyView[]
+  defaultCurrency?: string
 }) {
   const [invoices, setInvoices] = useState(initialInvoices)
   const [filter, setFilter] = useState<BillingFilter>('open')
@@ -204,7 +206,11 @@ export default function OperatorBilling({
         <Button
           disabled={families.length === 0}
           onClick={() => {
-            setForm({ ...emptyForm, family_id: families.length === 1 ? families[0].id : '' })
+            setForm({
+              ...emptyForm,
+              currency: defaultCurrency,
+              family_id: families.length === 1 ? families[0].id : '',
+            })
             setFormError('')
             setShowForm(true)
           }}
@@ -320,11 +326,13 @@ export default function OperatorBilling({
                             {invoice.status === 'sent' ? 'open' : invoice.status}
                           </Badge>
                         )}
-                        {invoice.due_date && invoice.status !== 'paid' && invoice.status !== 'void' && (
-                          <span className="text-xs font-semibold text-[var(--slate-light)]">
-                            Due {new Date(`${invoice.due_date}T12:00:00`).toLocaleDateString()}
-                          </span>
-                        )}
+                        {invoice.due_date &&
+                          invoice.status !== 'paid' &&
+                          invoice.status !== 'void' && (
+                            <span className="text-xs font-semibold text-[var(--slate-light)]">
+                              Due {new Date(`${invoice.due_date}T12:00:00`).toLocaleDateString()}
+                            </span>
+                          )}
                       </div>
                       <h3 className="mt-2 font-bold text-[var(--navy)]">{invoice.title}</h3>
                       <p className="mt-1 text-sm text-[var(--slate)]">
@@ -346,8 +354,7 @@ export default function OperatorBilling({
 
                   {invoice.status === 'paid' && (
                     <p className="mt-3 text-xs text-[var(--slate)]">
-                      Paid{' '}
-                      {invoice.paid_at ? new Date(invoice.paid_at).toLocaleDateString() : ''}
+                      Paid {invoice.paid_at ? new Date(invoice.paid_at).toLocaleDateString() : ''}
                       {invoice.payment_method?.startsWith('offline_')
                         ? ` · ${invoice.payment_method.slice(8).replaceAll('_', ' ')}`
                         : invoice.payment_method === 'stripe'
@@ -374,7 +381,11 @@ export default function OperatorBilling({
                   {(invoice.status === 'draft' || invoice.status === 'sent') && (
                     <div className="mt-4 flex flex-wrap gap-2">
                       {invoice.status === 'draft' && (
-                        <Button size="sm" disabled={busy} onClick={() => changeStatus(invoice, 'sent')}>
+                        <Button
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => changeStatus(invoice, 'sent')}
+                        >
                           Send to family
                         </Button>
                       )}
@@ -401,8 +412,8 @@ export default function OperatorBilling({
                       </Button>
                       {checkoutStarted && (
                         <p className="w-full text-xs text-[var(--slate)]">
-                          The family started paying online. Voiding or recording a payment first ends
-                          that checkout, unless they have already paid.
+                          The family started paying online. Voiding or recording a payment first
+                          ends that checkout, unless they have already paid.
                         </p>
                       )}
                     </div>
@@ -530,7 +541,12 @@ export default function OperatorBilling({
               </p>
             )}
             <div className="flex gap-3 pt-2">
-              <Button type="button" variant="outline" className="flex-1" onClick={() => setShowForm(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                className="flex-1"
+                onClick={() => setShowForm(false)}
+              >
                 Cancel
               </Button>
               <Button type="submit" className="flex-1" disabled={saving}>

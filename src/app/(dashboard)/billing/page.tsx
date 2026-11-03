@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { loadFamilyViews } from '@/lib/families-server'
+import { DEFAULT_CURRENCY, isSupportedCurrency } from '@/lib/school-settings'
 import OperatorBilling, { type OperatorInvoice } from './OperatorBilling'
 
 /** The school's billing: every invoice by status, totals, and payments. Operators only. */
@@ -20,10 +21,11 @@ export default async function BillingPage() {
   if (!moduleVisibility.billing) redirect('/dashboard')
 
   let invoices: OperatorInvoice[] = []
+  let defaultCurrency = DEFAULT_CURRENCY
   let families: Awaited<ReturnType<typeof loadFamilyViews>> = []
   if (schoolId) {
     const admin = createAdminClient()
-    const [invoiceRes, allFamilies] = await Promise.all([
+    const [invoiceRes, allFamilies, settings] = await Promise.all([
       admin
         .from('invoices')
         .select('*, students(first_name,last_name,grade_level)')
@@ -32,11 +34,19 @@ export default async function BillingPage() {
         .order('created_at', { ascending: false })
         .limit(500),
       loadFamilyViews(admin, { schoolId }),
+      admin.from('schools').select('currency').eq('id', schoolId).maybeSingle(),
     ])
+    if (isSupportedCurrency(settings.data?.currency)) defaultCurrency = settings.data.currency
     invoices = invoiceRes.error ? [] : ((invoiceRes.data || []) as OperatorInvoice[])
     // Invoices are addressed to a family, so the form needs the active ones.
     families = allFamilies.filter((family) => family.active)
   }
 
-  return <OperatorBilling initialInvoices={invoices} families={families} />
+  return (
+    <OperatorBilling
+      initialInvoices={invoices}
+      families={families}
+      defaultCurrency={defaultCurrency}
+    />
+  )
 }

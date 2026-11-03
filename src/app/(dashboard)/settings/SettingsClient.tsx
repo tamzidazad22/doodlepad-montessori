@@ -1,250 +1,299 @@
 'use client'
 
+import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useRouter } from 'next/navigation'
+import { CheckCircle2 } from 'lucide-react'
 import SchoolPayments from '@/components/SchoolPayments'
-import { useState } from 'react'
-import { Building2, CheckCircle2, Settings } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
 import { MODULE_SETTINGS, normalizeModuleVisibility, type ModuleVisibility } from '@/lib/modules'
-
-const GRADES = [
-  'Pre-K',
-  'K',
-  '1st',
-  '2nd',
-  '3rd',
-  '4th',
-  '5th',
-  '6th',
-  '7th',
-  '8th',
-  '9th',
-  '10th',
-  '11th',
-  '12th',
-]
+import { PAYMENT_CURRENCIES } from '@/lib/payments'
+import {
+  DEFAULT_CURRENCY,
+  DEFAULT_TIME_ZONE,
+  INSTRUCTIONS_MAX,
+  NAME_MAX,
+} from '@/lib/school-settings'
 
 type School = {
   id: string
   name: string
-  philosophy: string | null
-  grade_levels: string[] | null
+  time_zone?: string | null
+  currency?: string | null
+  payment_instructions?: string | null
   module_visibility?: Record<string, unknown> | null
-  created_at: string
 } | null
 
+const fieldClass = 'h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm'
+const labelClass = 'mb-1 block text-sm font-medium text-[var(--navy)]'
+const hintClass = 'mt-1 text-xs text-[var(--slate)]'
+
+/** Every IANA time zone the browser knows, with the school's current one always included. */
+function timeZoneOptions(current: string) {
+  const supported = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] })
+    .supportedValuesOf
+  const all = supported ? supported('timeZone') : []
+  return all.includes(current) ? all : [current, ...all]
+}
+
+function Section({
+  title,
+  description,
+  children,
+}: {
+  title: string
+  description?: string
+  children: React.ReactNode
+}) {
+  return (
+    <section className="mt-8 first:mt-0">
+      <h2 className="text-lg font-bold text-[var(--navy)]">{title}</h2>
+      {description && (
+        <p className="mt-1 max-w-2xl text-sm leading-6 text-[var(--slate)]">{description}</p>
+      )}
+      <div className="mt-4">{children}</div>
+    </section>
+  )
+}
+
 export default function SettingsClient({ initialSchool }: { initialSchool: School }) {
-  const [school, setSchool] = useState(initialSchool)
+  const router = useRouter()
   const [name, setName] = useState(initialSchool?.name || '')
-  const [philosophy, setPhilosophy] = useState(initialSchool?.philosophy || 'classical')
-  const [gradeLevels, setGradeLevels] = useState<string[]>(initialSchool?.grade_levels || [])
+  const [timeZone, setTimeZone] = useState(initialSchool?.time_zone || DEFAULT_TIME_ZONE)
+  const [currency, setCurrency] = useState(initialSchool?.currency || DEFAULT_CURRENCY)
+  const [instructions, setInstructions] = useState(initialSchool?.payment_instructions || '')
   const [moduleVisibility, setModuleVisibility] = useState<ModuleVisibility>(
     normalizeModuleVisibility(initialSchool?.module_visibility),
   )
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
+  const [pending, setPending] = useState(false)
+  // The device's own time zone, read after hydration so the server and browser markup agree.
+  const browserZone = useSyncExternalStore(
+    () => () => {},
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone || '',
+    () => '',
+  )
+  const zones = useMemo(() => timeZoneOptions(timeZone), [timeZone])
 
-  const toggleGrade = (grade: string) => {
-    setGradeLevels((current) =>
-      current.includes(grade) ? current.filter((item) => item !== grade) : [...current, grade],
-    )
-  }
+  const edit =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      set(value)
+      setSaved(false)
+    }
 
-  const toggleModule = (key: keyof ModuleVisibility) => {
-    setModuleVisibility((current) => ({ ...current, [key]: !current[key] }))
-  }
-
-  const saveSettings = async () => {
+  const save = async () => {
     setSaving(true)
     setSaved(false)
     setError('')
-    const res = await fetch('/api/settings', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name,
-        philosophy,
-        grade_levels: gradeLevels,
-        module_visibility: moduleVisibility,
-      }),
-    })
-    const data = await res.json()
-    if (!res.ok) {
-      setError(data.error || 'Could not save settings.')
+    setPending(false)
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name,
+          time_zone: timeZone,
+          currency,
+          payment_instructions: instructions,
+          module_visibility: moduleVisibility,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setError(data.error || 'Your settings could not be saved. Please try again.')
+        return
+      }
+      setSaved(true)
+      setPending(Boolean(data.pendingUpdate))
+      // Refresh the server-rendered menu so hidden features disappear straight away.
+      router.refresh()
+    } catch {
+      setError('Your settings could not be saved. Check your connection and try again.')
+    } finally {
       setSaving(false)
-      return
     }
-    setSchool(data.school)
-    setSaved(true)
-    setSaving(false)
-  }
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault()
-    await saveSettings()
   }
 
   return (
-    <div className="p-8">
-      <div className="mb-8">
-        <p className="text-xs font-semibold uppercase tracking-[1.2px] text-[var(--role-operator)]">
-          Operator workspace
-        </p>
-        <h1 className="mt-2 text-3xl font-bold text-[var(--navy)]">Organization Settings</h1>
-        <p className="mt-2 max-w-2xl text-[var(--slate)]">
-          Manage the school profile, learning philosophy, and grade levels used across Doodlepad.
-        </p>
-      </div>
+    <div className="mx-auto max-w-3xl p-4 md:p-8">
+      <p className="text-xs font-semibold uppercase tracking-[1.2px] text-[var(--role-operator)]">
+        Operator workspace
+      </p>
+      <h1 className="mt-2 text-3xl font-bold text-[var(--navy)]">Settings</h1>
+      <p className="mt-2 text-[var(--slate)]">
+        Your school’s details, how families pay, and which features you use.
+      </p>
 
-      <SchoolPayments />
-
-      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-        <Card>
-          <CardContent className="p-6">
-            <form onSubmit={handleSave} className="space-y-5">
+      <div className="mt-8">
+        <Section title="School">
+          <Card>
+            <CardContent className="space-y-5 p-6">
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">
+                <label htmlFor="school-name" className={labelClass}>
                   School name *
                 </label>
                 <Input
+                  id="school-name"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="School name"
+                  maxLength={NAME_MAX}
                   required
+                  onChange={(e) => edit(setName)(e.target.value)}
                 />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">
-                  Learning philosophy
+                <label htmlFor="school-zone" className={labelClass}>
+                  Time zone
                 </label>
-                <Select value={philosophy} onValueChange={setPhilosophy}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="classical">Classical</SelectItem>
-                    <SelectItem value="montessori">Montessori</SelectItem>
-                    <SelectItem value="charlotte_mason">Charlotte Mason</SelectItem>
-                    <SelectItem value="project_based">Project-based</SelectItem>
-                    <SelectItem value="islamic">Islamic</SelectItem>
-                    <SelectItem value="custom">Custom</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <label className="mb-2 block text-sm font-medium text-gray-700">
-                  Grade levels served
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {GRADES.map((grade) => (
-                    <button
-                      key={grade}
-                      type="button"
-                      onClick={() => toggleGrade(grade)}
-                      className={`rounded-full border px-3 py-1 text-sm font-medium transition-colors ${gradeLevels.includes(grade) ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'border-[var(--line)] bg-white text-[var(--slate)] hover:border-[var(--emerald)]'}`}
-                    >
-                      {grade}
-                    </button>
+                <select
+                  id="school-zone"
+                  className={fieldClass}
+                  value={timeZone}
+                  onChange={(e) => edit(setTimeZone)(e.target.value)}
+                >
+                  {zones.map((zone) => (
+                    <option key={zone} value={zone}>
+                      {zone.replaceAll('_', ' ')}
+                    </option>
                   ))}
-                </div>
-              </div>
-              {error && (
-                <div className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
-                  {error}
-                </div>
-              )}
-              {saved && (
-                <div className="flex items-center gap-2 rounded-lg border border-green-100 bg-green-50 px-4 py-3 text-sm text-green-700">
-                  <CheckCircle2 className="h-4 w-4" />
-                  Settings saved.
-                </div>
-              )}
-              <Button type="submit" disabled={saving}>
-                {saving ? 'Saving...' : 'Save settings'}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--bg-soft)] text-[var(--role-operator)]">
-              <Building2 className="h-6 w-6" />
-            </div>
-            <h2 className="mt-4 text-lg font-bold text-[var(--navy)]">
-              {school?.name || 'School profile'}
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-[var(--slate)]">
-              These settings drive course grade targeting and give the operator dashboard a proper
-              school identity.
-            </p>
-            <div className="mt-5 space-y-3">
-              <div className="flex items-center justify-between rounded-[10px] bg-[var(--bg-soft)] p-3">
-                <span className="text-sm font-medium text-[var(--slate)]">Philosophy</span>
-                <Badge variant="secondary">{philosophy.replaceAll('_', ' ')}</Badge>
-              </div>
-              <div className="rounded-[10px] bg-[var(--bg-soft)] p-3">
-                <div className="mb-2 flex items-center gap-2 text-sm font-medium text-[var(--slate)]">
-                  <Settings className="h-4 w-4" />
-                  Grades
-                </div>
-                <p className="text-sm text-[var(--navy)]">
-                  {gradeLevels.length ? gradeLevels.join(', ') : 'All grades / not specified'}
+                </select>
+                <p className={hintClass}>
+                  Sessions, attendance and “today” follow this time zone, for guides, students and
+                  families. Sessions already scheduled keep the time zone they were created in.
                 </p>
+                {browserZone && browserZone !== timeZone && (
+                  <button
+                    type="button"
+                    className="mt-1 text-xs font-semibold text-[var(--navy)] underline"
+                    onClick={() => edit(setTimeZone)(browserZone)}
+                  >
+                    Use this device’s time zone ({browserZone.replaceAll('_', ' ')})
+                  </button>
+                )}
               </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </Section>
+
+        <Section
+          title="Payments"
+          description="Invoices default to your currency. Families see your payment instructions next to their open invoices."
+        >
+          <div className="space-y-4">
+            <Card>
+              <CardContent className="space-y-5 p-6">
+                <div>
+                  <label htmlFor="school-currency" className={labelClass}>
+                    Currency
+                  </label>
+                  <select
+                    id="school-currency"
+                    className={`${fieldClass} max-w-[200px]`}
+                    value={currency}
+                    onChange={(e) => edit(setCurrency)(e.target.value)}
+                  >
+                    {PAYMENT_CURRENCIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                  <p className={hintClass}>
+                    You can still pick another currency on a single invoice.
+                  </p>
+                </div>
+                <div>
+                  <label htmlFor="school-instructions" className={labelClass}>
+                    How families can pay
+                  </label>
+                  <Textarea
+                    id="school-instructions"
+                    className="h-28"
+                    maxLength={INSTRUCTIONS_MAX}
+                    placeholder={
+                      'Bank transfer to XYZ Kindergarten\nAccount 12345678, sort code 00-00-00\nUse your family name as the reference'
+                    }
+                    value={instructions}
+                    onChange={(e) => edit(setInstructions)(e.target.value)}
+                  />
+                  <p className={hintClass}>
+                    Shown on the family’s Billing page. Leave empty if you only take online
+                    payments.
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+            <SchoolPayments />
+          </div>
+        </Section>
+
+        <Section
+          title="Features"
+          description="Hide features your school does not use. They disappear from menus for you, guides, students and families."
+        >
+          <div className="grid gap-3 md:grid-cols-2">
+            {MODULE_SETTINGS.map((item) => {
+              const on = moduleVisibility[item.key]
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  role="switch"
+                  aria-checked={on}
+                  onClick={() => {
+                    setModuleVisibility((current) => ({
+                      ...current,
+                      [item.key]: !current[item.key],
+                    }))
+                    setSaved(false)
+                  }}
+                  className={`rounded-xl border p-4 text-left transition-colors ${on ? 'border-[var(--emerald)] bg-[var(--emerald-tint)]' : 'border-[var(--line)] bg-white'}`}
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="font-bold text-[var(--navy)]">{item.label}</p>
+                      <p className="mt-1 text-sm leading-6 text-[var(--slate)]">
+                        {item.description}
+                      </p>
+                    </div>
+                    <span
+                      className={`mt-0.5 rounded-full px-2.5 py-1 text-xs font-bold ${on ? 'bg-white text-[var(--emerald-dark)]' : 'bg-[var(--bg-soft)] text-[var(--slate)]'}`}
+                    >
+                      {on ? 'On' : 'Hidden'}
+                    </span>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </Section>
       </div>
 
-      <Card className="mt-6">
-        <CardContent className="p-6">
-          <div className="mb-5">
-            <h2 className="text-lg font-bold text-[var(--navy)]">Portal visibility</h2>
-            <p className="mt-1 max-w-2xl text-sm leading-6 text-[var(--slate)]">
-              Keep Doodlepad simple by hiding modules your school does not use. Hidden modules
-              disappear from role navigation and parent/student views.
-            </p>
-          </div>
-          <div className="grid gap-3 md:grid-cols-2">
-            {MODULE_SETTINGS.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => toggleModule(item.key)}
-                className={`rounded-xl border p-4 text-left transition-colors ${moduleVisibility[item.key] ? 'border-[var(--emerald)] bg-[var(--emerald-tint)]' : 'border-[var(--line)] bg-white'}`}
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="font-bold text-[var(--navy)]">{item.label}</p>
-                    <p className="mt-1 text-sm leading-6 text-[var(--slate)]">{item.description}</p>
-                  </div>
-                  <span
-                    className={`mt-0.5 rounded-full px-2.5 py-1 text-xs font-bold ${moduleVisibility[item.key] ? 'bg-white text-[var(--emerald-dark)]' : 'bg-[var(--bg-soft)] text-[var(--slate)]'}`}
-                  >
-                    {moduleVisibility[item.key] ? 'On' : 'Hidden'}
-                  </span>
-                </div>
-              </button>
-            ))}
-          </div>
-          <div className="mt-5">
-            <Button onClick={saveSettings} disabled={saving}>
-              {saving ? 'Saving...' : 'Save visibility'}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+      <div className="mt-8 space-y-3 border-t border-[var(--line)] pt-6">
+        {error && (
+          <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+            {error}
+          </p>
+        )}
+        {saved && (
+          <p
+            role="status"
+            className="flex items-center gap-2 rounded-lg bg-[var(--emerald-tint)] px-4 py-3 text-sm text-[var(--emerald-dark)]"
+          >
+            <CheckCircle2 className="h-4 w-4" />
+            {pending
+              ? 'Saved your school name and features. Time zone, currency and payment instructions will save once the latest database update is applied.'
+              : 'Settings saved.'}
+          </p>
+        )}
+        <Button onClick={save} disabled={saving || !name.trim()}>
+          {saving ? 'Saving…' : 'Save settings'}
+        </Button>
+      </div>
     </div>
   )
 }

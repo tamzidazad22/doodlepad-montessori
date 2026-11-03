@@ -99,6 +99,15 @@ export async function POST(req: NextRequest) {
   if (!family || family.status !== 'active')
     return NextResponse.json({ error: 'Choose a family to bill.' }, { status: 400 })
   const payload = cleanInvoicePayload(body, school.id, String(family.email).toLowerCase())
+  if (!(typeof body.currency === 'string' && body.currency.trim())) {
+    // No currency chosen: use the school's own. (Quietly stays USD until the setting exists.)
+    const { data: settings } = await admin
+      .from('schools')
+      .select('currency')
+      .eq('id', school.id)
+      .maybeSingle()
+    if (settings?.currency) payload.currency = String(settings.currency).toUpperCase()
+  }
   if (!payload.title || payload.amount <= 0) {
     return NextResponse.json(
       { error: 'Title and a positive amount are required' },
