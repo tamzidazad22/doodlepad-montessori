@@ -1,7 +1,8 @@
 import 'server-only'
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { getParentFamilyIds } from '@/lib/families-server'
-import { classFilter, isExpired } from '@/lib/announcements'
+import { classFilter, isExpired, teacherFilter } from '@/lib/announcements'
+import { getTeacherWorkspace } from '@/lib/portal-server'
 import { literalEmail } from '@/lib/payments'
 import type { Badges, SeenArea } from '@/lib/badges'
 
@@ -89,7 +90,25 @@ async function operatorBadges(admin: SupabaseClient, user: User): Promise<Badges
   return { billing: countOf(drafts) }
 }
 
+/** Teachers see how many announcements are new for everyone or for their classes. */
+async function teacherBadges(admin: SupabaseClient, user: User): Promise<Badges> {
+  const w = await getTeacherWorkspace(user)
+  if (!w.schoolId) return {}
+  const since = await seenAt(admin, user, 'messages')
+  const { data } = await admin
+    .from('announcements')
+    .select('*')
+    .eq('school_id', w.schoolId)
+    .or(teacherFilter(w.classes.map((c) => c.id)))
+    .gt('created_at', since)
+    .limit(100)
+  return {
+    messages: ((data ?? []) as Array<{ expires_at?: string | null }>).filter((a) => !isExpired(a)).length,
+  }
+}
+
 export async function loadBadges(admin: SupabaseClient, user: User, role: string): Promise<Badges> {
+  if (role === 'teacher_guide') return teacherBadges(admin, user)
   if (role === 'parent') return parentBadges(admin, user)
   if (role === 'operator') return operatorBadges(admin, user)
   return {}

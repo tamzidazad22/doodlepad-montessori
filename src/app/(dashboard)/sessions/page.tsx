@@ -6,6 +6,7 @@ import { getUserRole, getRoleHomePath } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { loadSchoolWeek } from '@/lib/school-week'
 import { addDays } from '@/lib/week-calendar'
+import { getTeacherWorkspace } from '@/lib/portal-server'
 import { redirect } from 'next/navigation'
 
 export default async function SessionsPage({
@@ -21,13 +22,30 @@ export default async function SessionsPage({
   const role = getUserRole(user)
   if (!['operator', 'teacher_guide'].includes(role)) redirect(getRoleHomePath(role))
 
-  // The week view covers the whole school, so only operators get it. Teachers keep their own list.
+  // Operators see the whole school's week; teachers see only the classes they teach.
   let calendar = null
-  if (role === 'operator') {
-    const { schoolId } = await getPrimarySchoolContextForUser(user, role)
+  {
+    let schoolId: string | null = null
+    let onlyClassIds: string[] | undefined
+    if (role === 'operator') {
+      schoolId = (await getPrimarySchoolContextForUser(user, role)).schoolId
+    } else {
+      try {
+        const w = await getTeacherWorkspace(user)
+        schoolId = w.schoolId
+        onlyClassIds = w.classes.map((c) => c.id)
+      } catch {
+        schoolId = null
+      }
+    }
     if (schoolId) {
       const { week: weekParam } = await searchParams
-      const { week, today, failed } = await loadSchoolWeek(createAdminClient(), schoolId, weekParam)
+      const { week, today, failed } = await loadSchoolWeek(
+        createAdminClient(),
+        schoolId,
+        weekParam,
+        onlyClassIds,
+      )
       calendar = (
         <>
           <WeekCalendar

@@ -65,10 +65,15 @@ const endOfDayIso = (day: string) => new Date(`${day}T23:59:59`).toISOString()
 interface Props {
   initialAnnouncements: Announcement[]
   classes: { id: string; name: string }[]
+  /** 'class' is for a teacher: they post only to their own classes and edit only those posts. */
+  scope?: 'school' | 'class'
 }
 
 /** The school's announcements: write, edit, pin, set an end date, and optionally email families. */
-export default function ParentsClient({ initialAnnouncements, classes }: Props) {
+export default function ParentsClient({ initialAnnouncements, classes, scope = 'school' }: Props) {
+  const classOnly = scope === 'class'
+  /** The operator manages everything; a teacher manages only posts for their own classes. */
+  const canManage = (ann: Announcement) => !classOnly || Boolean(ann.class_id)
   const [announcements, setAnnouncements] = useState<Announcement[]>(initialAnnouncements)
   const [showModal, setShowModal] = useState(false)
   const [form, setForm] = useState<FormState>(emptyForm)
@@ -98,7 +103,7 @@ export default function ParentsClient({ initialAnnouncements, classes }: Props) 
             ends_on: ann.expires_at ? localDate(ann.expires_at) : '',
             notify: false,
           }
-        : emptyForm,
+        : { ...emptyForm, class_id: classOnly ? (classes[0]?.id ?? WHOLE_SCHOOL) : WHOLE_SCHOOL },
     )
     setShowModal(true)
   }
@@ -165,10 +170,16 @@ export default function ParentsClient({ initialAnnouncements, classes }: Props) 
     <div className="mx-auto max-w-6xl p-4 md:p-8">
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Announcements</h1>
-          <p className="text-gray-500 mt-1">Share updates with your school community.</p>
+          <h1 className="text-2xl font-bold text-gray-900">
+            {classOnly ? 'Messages' : 'Announcements'}
+          </h1>
+          <p className="text-gray-500 mt-1">
+            {classOnly
+              ? 'School announcements, and updates you send to the families of your classes.'
+              : 'Share updates with your school community.'}
+          </p>
         </div>
-        <Button onClick={() => openAnnouncement(null)}>
+        <Button disabled={classOnly && classes.length === 0} onClick={() => openAnnouncement(null)}>
           <Plus className="h-4 w-4 mr-2" />
           New Announcement
         </Button>
@@ -187,11 +198,19 @@ export default function ParentsClient({ initialAnnouncements, classes }: Props) 
         <div className="text-center py-16 bg-white rounded-xl border border-dashed border-gray-200">
           <MessageSquare className="h-10 w-10 text-gray-300 mx-auto mb-3" />
           <p className="text-gray-500 font-medium">No announcements yet</p>
-          <p className="text-gray-400 text-sm mt-1">Send updates to parents and students.</p>
-          <Button className="mt-4" onClick={() => openAnnouncement(null)}>
-            <Plus className="h-4 w-4 mr-2" />
-            Create First Announcement
-          </Button>
+          <p className="text-gray-400 text-sm mt-1">
+            {classOnly
+              ? classes.length
+                ? 'Send an update to the families of one of your classes.'
+                : 'You can message families once you are assigned to a class.'
+              : 'Send updates to parents and students.'}
+          </p>
+          {(!classOnly || classes.length > 0) && (
+            <Button className="mt-4" onClick={() => openAnnouncement(null)}>
+              <Plus className="h-4 w-4 mr-2" />
+              Create First Announcement
+            </Button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
@@ -232,6 +251,7 @@ export default function ParentsClient({ initialAnnouncements, classes }: Props) 
                         : ''}
                     </p>
                   </div>
+                  {canManage(ann) && (
                   <div className="flex flex-shrink-0 items-center gap-1">
                     <Button variant="outline" size="sm" onClick={() => togglePin(ann)}>
                       {ann.is_pinned ? 'Unpin' : 'Pin'}
@@ -247,6 +267,7 @@ export default function ParentsClient({ initialAnnouncements, classes }: Props) 
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -335,7 +356,7 @@ export default function ParentsClient({ initialAnnouncements, classes }: Props) 
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={WHOLE_SCHOOL}>The whole school</SelectItem>
+                      {!classOnly && <SelectItem value={WHOLE_SCHOOL}>The whole school</SelectItem>}
                       {classes.map((c) => (
                         <SelectItem key={c.id} value={c.id}>
                           {c.name}

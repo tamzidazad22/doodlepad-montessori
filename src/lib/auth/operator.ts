@@ -3,6 +3,7 @@ import type { User } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/auth/roles'
+import { getTeacherWorkspace } from '@/lib/portal-server'
 
 type Failure = { error: string; status: number }
 
@@ -94,4 +95,30 @@ export async function requireStudentManager(studentId: string): Promise<
     firstName: student.first_name as string,
     familyId: student.family_id as string,
   }
+}
+
+/**
+ * Who may post announcements: the operator (anywhere in the school) or a teacher (only to their own
+ * classes). `classIds` is null for an operator, who is not limited to particular classes.
+ */
+export async function requireAnnouncer(): Promise<
+  { user: User; schoolId: string; role: 'operator' | 'teacher_guide'; classIds: string[] | null } | Failure
+> {
+  const db = await createClient()
+  const {
+    data: { user },
+  } = await db.auth.getUser()
+  if (!user) return { error: 'Sign in to continue.', status: 401 }
+  if (getUserRole(user) === 'teacher_guide') {
+    try {
+      const w = await getTeacherWorkspace(user)
+      if (!w.schoolId) return { error: 'Ask your school to link your teacher account.', status: 403 }
+      return { user, schoolId: w.schoolId, role: 'teacher_guide', classIds: w.classes.map((c) => c.id) }
+    } catch {
+      return { error: 'Your classes could not be loaded.', status: 503 }
+    }
+  }
+  const operator = await requireOperatorSchool()
+  if ('error' in operator) return operator
+  return { user: operator.user, schoolId: operator.schoolId, role: 'operator', classIds: null }
 }

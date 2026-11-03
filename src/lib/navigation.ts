@@ -32,6 +32,8 @@ export function navigationSection(role: UserRole, path: string, tab = '') {
   if (role === 'teacher_guide') {
     if (path === '/teacher-classes') return 'classes'
     if (path === '/teacher-progress') return 'progress'
+    if (path === '/teacher-messages') return 'messages'
+    if (path === '/teacher-account') return 'account'
     return planningPaths.some((p) => matchesPath(path, p)) ? 'planning' : 'today'
   }
   if (role === 'student') {
@@ -65,6 +67,7 @@ export function primaryNavigation(role: UserRole): NavLink[] {
       { href: '/teacher-classes', label: 'My classes', section: 'classes' },
       { href: '/activities', label: 'Activities', section: 'planning' },
       { href: '/teacher-progress', label: 'Progress', section: 'progress' },
+      { href: '/teacher-messages', label: 'Messages', section: 'messages' },
     ]
   if (role === 'student')
     return [
