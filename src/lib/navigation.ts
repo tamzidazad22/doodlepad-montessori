@@ -29,6 +29,7 @@ export function navigationSection(role: UserRole, path: string, tab = '') {
     if (teachingPaths.some((p) => matchesPath(path, p))) return 'teaching'
     if (['/people', '/families', '/students', '/staff'].some((p) => matchesPath(path, p)))
       return 'people'
+    if (path === '/billing') return 'billing'
     if (path === '/parents' || path === '/forms') return 'families'
     return path === '/settings' ? 'settings' : 'home'
   }
@@ -60,6 +61,7 @@ export function primaryNavigation(role: UserRole): NavLink[] {
       { href: '/classes', label: 'Teaching', section: 'teaching' },
       { href: '/families', label: 'People', section: 'people' },
       { href: '/parents', label: 'Communicate', section: 'families' },
+      { href: '/billing', label: 'Billing', section: 'billing', module: 'billing' },
     ]
   if (role === 'teacher_guide')
     return [
@@ -112,7 +114,6 @@ export function workspaceNavigation(
       links = [
         { href: '/parents', label: 'Announcements', section },
         { href: '/forms', label: 'Forms', section, module: 'forms' },
-        { href: '/parents?tab=bills', label: 'Billing', section, module: 'billing' },
       ]
   } else if (role === 'teacher_guide' && section === 'today')
     links = [

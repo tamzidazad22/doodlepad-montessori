@@ -15,10 +15,10 @@ const visibility = {
   studentExams: true,
   studentCourses: true,
 }
-test('operator has four main sections, with settings separate', () =>
+test('operator has five main sections, with settings separate', () =>
   assert.deepEqual(
     n.primaryNavigation('operator').map((l) => l.label),
-    ['Home', 'Teaching', 'People', 'Communicate'],
+    ['Home', 'Teaching', 'People', 'Communicate', 'Billing'],
   ))
 test('every existing operator tool maps to one consolidated section', () => {
   for (const p of [
@@ -46,8 +46,8 @@ test('people tabs list families first, and billing links keep their active tab',
       ['Guides', '/staff'],
     ],
   )
-  assert.equal(n.workspaceLinkActive('/parents?tab=bills', '/parents', 'bills'), true)
-  assert.equal(n.workspaceLinkActive('/parents', '/parents', 'bills'), false)
+  assert.equal(n.navigationSection('operator', '/billing', ''), 'billing')
+  assert.equal(n.navigationSection('operator', '/parents', ''), 'families')
 })
 test('teacher navigation excludes school administration', () =>
   assert.deepEqual(
