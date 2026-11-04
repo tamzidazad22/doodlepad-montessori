@@ -1,6 +1,8 @@
 import StudentSessions from '@/components/StudentSessions'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { loadStudentWorkspace } from '@/lib/student-workspace-server'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getStudentProfile } from '@/lib/student-portal'
 export default async function StudentWorkPage() {
@@ -11,15 +13,29 @@ export default async function StudentWorkPage() {
   if (!user) redirect('/login')
   if (getUserRole(user) !== 'student') redirect(getRoleHomePath(getUserRole(user)))
   const student = await getStudentProfile(user.id)
+  let sessions = null
+  let loadFailed = false
+  if (student) {
+    try {
+      sessions = await loadStudentWorkspace(createAdminClient(), student)
+    } catch {
+      loadFailed = true
+    }
+  }
   return (
     <div className="mx-auto max-w-4xl space-y-8 p-6 md:p-8">
       <header>
         <h1 className="text-2xl font-semibold">My work</h1>
         <p className="mt-2 text-sm text-slate-500">
-          Work to finish and feedback from your teacher.
+          What to finish, what you have sent, and feedback from your teacher.
         </p>
       </header>
-      <StudentSessions />
+      {loadFailed && (
+        <p role="alert" className="text-sm text-red-700">
+          Your sessions could not be loaded. Refresh to try again.
+        </p>
+      )}
+      {sessions && <StudentSessions initial={sessions} />}
       {!student && (
         <p className="text-sm text-slate-500">
           Ask your school to connect this login to your student record.

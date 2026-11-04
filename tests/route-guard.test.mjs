@@ -62,3 +62,8 @@ test('every navigation link a role sees is reachable by that role', () => {
     }
   }
 })
+
+test('retired student pages send students home instead of a dead link', () => {
+  for (const p of ['/student-routine', '/student-study', '/student-courses'])
+    assert.equal(guard.routeDecision(p, 'student'), '/student-home', p)
+})

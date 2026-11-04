@@ -1,4 +1,6 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { isExpired } from '@/lib/announcements'
 
 export type StudentProfile = {
   id: string
@@ -28,4 +30,18 @@ export async function getStudentProfile(userId?: string | null) {
     .maybeSingle()
   if (error || !data?.school_id) return null
   return data as StudentProfile
+}
+
+/** Announcements a student sees: school-wide ones for everyone or for students. Class notes go to families. */
+export async function loadStudentAnnouncements(admin: SupabaseClient, schoolId: string, limit = 30) {
+  const { data } = await admin
+    .from('announcements')
+    .select('*')
+    .eq('school_id', schoolId)
+    .in('audience', ['all', 'students'])
+    .is('class_id', null)
+    .order('is_pinned', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(limit)
+  return (data || []).filter((a) => !isExpired(a))
 }

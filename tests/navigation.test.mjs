@@ -67,7 +67,7 @@ test('operator teaching tabs go straight to each tool, with no planning hub', ()
 test('student work belongs under My work', () => {
   assert.deepEqual(
     n.primaryNavigation('student').map((l) => l.label),
-    ['Today', 'My learning', 'My work'],
+    ['Today', 'My learning', 'My work', 'Messages'],
   )
   assert.equal(n.navigationSection('student', '/student-work'), 'work')
   assert.equal(n.navigationSection('student', '/student-routine'), 'today')

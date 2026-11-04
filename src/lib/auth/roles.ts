@@ -38,11 +38,10 @@ export function canAccessPath(role: UserRole, pathname: string) {
     parent: ['/parents', '/forms'],
     student: [
       '/student-home',
-      '/student-routine',
       '/student-learning',
-      '/student-study',
-      '/student-courses',
       '/student-work',
+      '/student-messages',
+      '/student-account',
     ],
     teacher_guide: [
       '/activities',

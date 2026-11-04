@@ -6,6 +6,7 @@ import Image from 'next/image'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { isStudentLoginEmail } from '@/lib/auth/student-login'
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
@@ -17,6 +18,13 @@ export default function ForgotPasswordPage() {
     e.preventDefault()
     setLoading(true)
     setError('')
+
+    // A student's private address has no mailbox, so a link would never arrive.
+    if (isStudentLoginEmail(email.trim())) {
+      setError('Students cannot reset a password by email. Ask a parent or your school to set a new one.')
+      setLoading(false)
+      return
+    }
 
     const supabase = createClient()
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
@@ -84,6 +92,11 @@ export default function ForgotPasswordPage() {
                   {loading ? 'Sending...' : 'Send Reset Link'}
                 </Button>
               </form>
+
+              <p className="mt-4 text-center text-sm text-slate-500">
+                Students sign in with a username. To reset a student password, ask a parent or your
+                school.
+              </p>
 
               <p className="mt-6 text-center text-sm text-gray-500">
                 Remember your password?{' '}
