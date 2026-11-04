@@ -73,7 +73,7 @@ function LoginContent() {
                 type="text"
                 autoComplete="username"
                 autoCapitalize="none"
-                placeholder="you@example.com"
+                placeholder="Email or username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required

@@ -54,3 +54,10 @@ test('students reach their own Account page, and it is not open to other roles',
   assert.equal(roles.canAccessPath('parent', '/student-account'), false)
   assert.equal(roles.canAccessPath('teacher_guide', '/student-account'), false)
 })
+
+test('a student private address is recognised so password reset can explain instead of emailing', () => {
+  const login = loadTypescript(file('src/lib/auth/student-login.ts'))
+  assert.equal(login.isStudentLoginEmail(login.usernameToEmail('Sam123')), true)
+  assert.equal(login.isStudentLoginEmail('parent@example.com'), false)
+  assert.equal(login.loginIdentifierToEmail('sam123'), 'sam123@students.doodlepad.invalid')
+})

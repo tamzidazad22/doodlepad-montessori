@@ -1,5 +1,4 @@
 import { redirect } from 'next/navigation'
-import AccountSettings from '@/components/AccountSettings'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
@@ -32,7 +31,7 @@ export default async function StudentAccountPage() {
       username = (account.data?.username as string | undefined) ?? null
       classNames = workspace.classes.map((c) => c.name)
     } catch {
-      // The password form below still works if the school details cannot be loaded.
+      // Sign-in details below still show if the school details cannot be loaded.
     }
   }
   const usesUsername = isStudentLoginEmail(user.email)
@@ -41,7 +40,7 @@ export default async function StudentAccountPage() {
     <div className="mx-auto max-w-2xl space-y-8 p-6 md:p-8">
       <header>
         <h1 className="text-2xl font-semibold">Account</h1>
-        <p className="mt-2 text-sm text-slate-500">Your details and password.</p>
+        <p className="mt-2 text-sm text-slate-500">Your details and how you sign in.</p>
       </header>
       {student && (
         <section className="rounded-[13px] border border-[var(--line)] bg-white p-5">
@@ -61,13 +60,15 @@ export default async function StudentAccountPage() {
           </p>
         </section>
       )}
-      <section>
-        <h2 className="mb-3 font-semibold">Sign-in</h2>
-        <AccountSettings
-          email={user.email ?? ''}
-          signInLabel={usesUsername ? (username ?? undefined) : undefined}
-          allowEmailChange={!usesUsername}
-        />
+      <section className="rounded-[13px] border border-[var(--line)] bg-white p-5">
+        <h2 className="font-semibold">Sign-in</h2>
+        <dl className="mt-3 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[8rem_1fr]">
+          <dt className="text-slate-500">{usesUsername ? 'Username' : 'Email'}</dt>
+          <dd>{usesUsername ? (username ?? 'Not set') : user.email}</dd>
+        </dl>
+        <p className="mt-4 text-xs text-slate-500">
+          A parent or your school sets your password. Ask them if you need a new one.
+        </p>
       </section>
     </div>
   )
