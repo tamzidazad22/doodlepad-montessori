@@ -1,0 +1,49 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
+import { loadTypescript, fakeDatabase } from './helpers/load-typescript.mjs'
+const file = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
+const announcements = loadTypescript(file('src/lib/announcements.ts'))
+const badges = loadTypescript(file('src/lib/badges.ts'))
+const roles = loadTypescript(file('src/lib/auth/roles.ts'))
+const nav = loadTypescript(file('src/lib/navigation.ts'))
+const portal = loadTypescript(file('src/lib/student-portal.ts'), {
+  '@/lib/supabase/admin': {},
+  '@/lib/announcements': announcements,
+})
+
+const future = new Date(Date.now() + 86400000).toISOString()
+const past = new Date(Date.now() - 86400000).toISOString()
+const row = (id, over = {}) => ({
+  id,
+  school_id: 's1',
+  audience: 'all',
+  class_id: null,
+  expires_at: null,
+  ...over,
+})
+
+test('students see school-wide notes for everyone or students, not family or class notes', async () => {
+  const db = fakeDatabase({
+    announcements: [
+      row('all'),
+      row('students', { audience: 'students' }),
+      row('parents', { audience: 'parents' }),
+      row('class', { audience: 'parents', class_id: 'c1' }),
+      row('expired', { expires_at: past }),
+      row('live', { expires_at: future }),
+      row('other-school', { school_id: 's2' }),
+    ],
+  })
+  const ids = (await portal.loadStudentAnnouncements(db, 's1')).map((a) => a.id).sort()
+  assert.deepEqual(ids, ['all', 'live', 'students'])
+})
+
+test('students have a Messages page that they can open and that clears its badge', () => {
+  assert.ok(nav.primaryNavigation('student').some((l) => l.href === '/student-messages'))
+  assert.equal(nav.navigationSection('student', '/student-messages'), 'messages')
+  assert.equal(roles.canAccessPath('student', '/student-messages'), true)
+  assert.equal(roles.canAccessPath('parent', '/student-messages'), false)
+  assert.equal(badges.areaForPath('student', '/student-messages'), 'messages')
+  assert.equal(badges.areaForPath('student', '/student-work'), null)
+})
