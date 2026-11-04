@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { workflowAccess, checkResourceFiles } from '@/lib/workflow-access'
 import {
-  safeStudentSession,
-  studentRecord,
   safeFamilyUpdate,
   validateActivity,
   validateSession,
@@ -12,10 +10,10 @@ import {
   text,
   resources,
   type LearningSession,
-  type LearningRecord,
   type FamilyUpdate,
 } from '@/lib/learning-workflow'
 import { isUuid } from '@/lib/curriculum'
+import { loadStudentWorkspace } from '@/lib/student-workspace-server'
 import { getSchoolTimeZone } from '@/lib/school-week'
 import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
 export async function GET() {
@@ -38,6 +36,7 @@ export async function GET() {
         updates: ((data || []) as FamilyUpdate[]).map(safeFamilyUpdate),
       })
     }
+    if (role === 'student') return NextResponse.json({ role, ...(await loadStudentWorkspace(db, a.student!)) })
     let sessionQuery = db
       .from('learning_sessions')
       .select('*')
@@ -48,36 +47,23 @@ export async function GET() {
         'class_id',
         classes.map((c) => c.id),
       )
-    if (role === 'student') sessionQuery = sessionQuery.contains('student_ids', [a.student!.id])
     const sessionsRes = await sessionQuery
     if (sessionsRes.error) throw sessionsRes.error
     const timeZone = schoolIds[0] ? await getSchoolTimeZone(db, schoolIds[0]) : DEFAULT_TIME_ZONE
     const sessions = (sessionsRes.data || []) as LearningSession[],
       sessionIds = sessions.map((s) => s.id)
-    let recordQuery = db
+    const recordQuery = db
       .from('learning_records')
       .select('*')
       .in('school_id', schoolIds)
       .in('session_id', sessionIds)
-    let workQuery = db
+    const workQuery = db
       .from('learning_work')
       .select('*')
       .in('school_id', schoolIds)
       .in('session_id', sessionIds)
-    if (role === 'student') {
-      recordQuery = recordQuery.eq('student_id', a.student!.id)
-      workQuery = workQuery.eq('student_id', a.student!.id)
-    }
     const [recordRes, workRes] = await Promise.all([recordQuery, workQuery])
     if (recordRes.error || workRes.error) throw new Error('Learner records could not be loaded.')
-    if (role === 'student')
-      return NextResponse.json({
-        role,
-        timeZone,
-        sessions: sessions.map(safeStudentSession),
-        records: ((recordRes.data || []) as LearningRecord[]).map(studentRecord),
-        work: workRes.data || [],
-      })
     const planIds = [...new Set(classes.flatMap((c) => c.assignments.map((p) => p.plan_id)))]
     let planQuery = db
       .from('curriculum_plans')

@@ -61,3 +61,34 @@ test('a student private address is recognised so password reset can explain inst
   assert.equal(login.isStudentLoginEmail('parent@example.com'), false)
   assert.equal(login.loginIdentifierToEmail('sam123'), 'sam123@students.doodlepad.invalid')
 })
+
+test('student work is sorted into to do, submitted and reviewed', () => {
+  const { groupStudentWork, isOverdue } = loadTypescript(file('src/lib/student-work.ts'))
+  const at = (id, day, status = 'planned') => ({
+    id,
+    status,
+    starts_at: `2026-11-${day}T09:00:00Z`,
+    ends_at: `2026-11-${day}T10:00:00Z`,
+  })
+  const sessions = [
+    at('late', '10'),
+    at('early', '02'),
+    at('sent', '03'),
+    at('sent-later', '05'),
+    at('done', '04'),
+    at('done-later', '06'),
+    at('gone', '07', 'cancelled'),
+  ]
+  const g = groupStudentWork(
+    sessions,
+    [{ session_id: 'done' }, { session_id: 'done-later' }, { session_id: 'sent' }],
+    [{ session_id: 'sent' }, { session_id: 'sent-later' }],
+  )
+  assert.deepEqual(g.todo.map((s) => s.id), ['early', 'late'])
+  assert.deepEqual(g.submitted.map((s) => s.id), ['sent-later'])
+  // A teacher record wins over a submission, and newest comes first.
+  assert.deepEqual(g.reviewed.map((s) => s.id), ['done-later', 'done', 'sent'])
+  const now = Date.parse('2026-11-04T00:00:00Z')
+  assert.equal(isOverdue(at('early', '02'), now), true)
+  assert.equal(isOverdue(at('late', '10'), now), false)
+})
