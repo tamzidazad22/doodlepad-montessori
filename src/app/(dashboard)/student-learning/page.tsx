@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
@@ -117,13 +116,6 @@ export default async function StudentLearningPage() {
           </section>
         ))
       )}
-      <p className="text-sm text-slate-500">
-        Looking for something your teacher shared earlier?{' '}
-        <Link href="/student-study" className="underline">
-          Open materials
-        </Link>
-        .
-      </p>
     </div>
   )
 }

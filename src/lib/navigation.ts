@@ -39,11 +39,7 @@ export function navigationSection(role: UserRole, path: string, tab = '') {
   if (role === 'student') {
     if (matchesPath(path, '/student-work'))
       return 'work'
-    return ['/student-learning', '/student-study', '/student-courses'].some((p) =>
-      matchesPath(path, p),
-    )
-      ? 'learning'
-      : 'today'
+    return matchesPath(path, '/student-learning') ? 'learning' : 'today'
   }
   if (path === '/forms') return 'forms'
   if (path === '/parents/schedule') return 'schedule'
