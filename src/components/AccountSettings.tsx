@@ -25,7 +25,17 @@ function Message({ notice }: { notice: Notice }) {
 }
 
 /** Sign-in details for the person using the account: change the password or the email. */
-export default function AccountSettings({ email }: { email: string }) {
+export default function AccountSettings({
+  email,
+  signInLabel,
+  allowEmailChange = true,
+}: {
+  email: string
+  /** What to show as the sign-in name when it is not the email, such as a student's username. */
+  signInLabel?: string
+  /** Students sign in with a username that has no mailbox, so they cannot change an email. */
+  allowEmailChange?: boolean
+}) {
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -110,9 +120,10 @@ export default function AccountSettings({ email }: { email: string }) {
       <Card>
         <CardContent className="space-y-4 p-6">
           <div>
-            <p className={labelClass}>Sign-in email</p>
-            <p className="text-sm text-[var(--slate)]">{email}</p>
+            <p className={labelClass}>{signInLabel ? 'Username' : 'Sign-in email'}</p>
+            <p className="text-sm text-[var(--slate)]">{signInLabel ?? email}</p>
           </div>
+          {allowEmailChange && (
           <form onSubmit={changeEmail} className="space-y-3">
             <div className="max-w-sm">
               <label htmlFor="account-new-email" className={labelClass}>
@@ -131,6 +142,7 @@ export default function AccountSettings({ email }: { email: string }) {
               {emailBusy ? 'Sending…' : 'Change email'}
             </Button>
           </form>
+          )}
         </CardContent>
       </Card>
 

@@ -47,3 +47,10 @@ test('students have a Messages page that they can open and that clears its badge
   assert.equal(badges.areaForPath('student', '/student-messages'), 'messages')
   assert.equal(badges.areaForPath('student', '/student-work'), null)
 })
+
+test('students reach their own Account page, and it is not open to other roles', () => {
+  assert.equal(nav.navigationSection('student', '/student-account'), 'account')
+  assert.equal(roles.canAccessPath('student', '/student-account'), true)
+  assert.equal(roles.canAccessPath('parent', '/student-account'), false)
+  assert.equal(roles.canAccessPath('teacher_guide', '/student-account'), false)
+})

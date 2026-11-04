@@ -40,6 +40,7 @@ export function navigationSection(role: UserRole, path: string, tab = '') {
     if (matchesPath(path, '/student-work'))
       return 'work'
     if (path === '/student-messages') return 'messages'
+    if (path === '/student-account') return 'account'
     return matchesPath(path, '/student-learning') ? 'learning' : 'today'
   }
   if (path === '/forms') return 'forms'

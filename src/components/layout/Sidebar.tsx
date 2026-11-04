@@ -165,9 +165,9 @@ export function Sidebar({
               Settings
             </Link>
           )}
-          {role === 'teacher_guide' && (
+          {(role === 'teacher_guide' || role === 'student') && (
             <Link
-              href="/teacher-account"
+              href={role === 'student' ? '/student-account' : '/teacher-account'}
               onClick={() => setOpen(false)}
               aria-current={section === 'account' ? 'page' : undefined}
               className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm ${section === 'account' ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]' : 'text-slate-400 hover:text-white'}`}
