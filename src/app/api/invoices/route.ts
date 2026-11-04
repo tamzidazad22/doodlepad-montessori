@@ -254,11 +254,14 @@ export async function PATCH(req: NextRequest) {
     'Paid invoices and invoices with a Stripe checkout are protected. Contact the school if a correction is needed.'
   const { data: current } = await admin
     .from('invoices')
-    .select('id,status,stripe_checkout_session_id')
+    .select('id,status,amount,stripe_checkout_session_id')
     .eq('id', id)
     .eq('school_id', school.id)
     .maybeSingle()
   if (!current) return NextResponse.json({ error: 'Invoice not found.' }, { status: 404 })
+  // A draft made with no school fee set starts at 0: the operator fills in the amount first.
+  if (status === 'sent' && current.status === 'draft' && !(Number(current.amount) > 0))
+    return NextResponse.json({ error: 'Set the amount before sending this invoice.' }, { status: 400 })
   if (!['draft', 'sent'].includes(current.status))
     return NextResponse.json({ error: protectedMessage }, { status: 409 })
 

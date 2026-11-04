@@ -104,6 +104,7 @@ export default function OperatorBilling({
 
   const today = dayString()
   const counts = useMemo(() => countByFilter(invoices, today), [invoices, today])
+  const sendable = invoices.filter((i) => i.status === 'draft' && Number(i.amount) > 0).length
   const totals = useMemo(() => summarize(invoices, today), [invoices, today])
   const shown = invoices.filter((invoice) => matchesFilter(invoice, filter, today))
   const familyByEmail = useMemo(
@@ -384,10 +385,10 @@ export default function OperatorBilling({
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[var(--bg-soft)] px-4 py-3">
           <p className="text-sm text-[var(--slate)]">
             Review each draft, edit the amount or due date if needed, then send. Families see an
-            invoice only after you send it.
+            invoice only after you send it. Drafts with no amount are skipped until you set one.
           </p>
-          <Button size="sm" disabled={busyId === 'all'} onClick={sendAllDrafts}>
-            {busyId === 'all' ? 'Sending…' : `Send all ${counts.draft} drafts`}
+          <Button size="sm" disabled={busyId === 'all' || sendable === 0} onClick={sendAllDrafts}>
+            {busyId === 'all' ? 'Sending…' : `Send all ${sendable} ready ${sendable === 1 ? 'draft' : 'drafts'}`}
           </Button>
         </div>
       )}
@@ -446,9 +447,14 @@ export default function OperatorBilling({
                         </p>
                       )}
                     </div>
-                    <p className="text-xl font-black text-[var(--navy)]">
-                      {money(invoice.amount, invoice.currency || 'USD')}
-                    </p>
+                    <div className="text-right">
+                      <p className="text-xl font-black text-[var(--navy)]">
+                        {money(invoice.amount, invoice.currency || 'USD')}
+                      </p>
+                      {invoice.status === 'draft' && !(Number(invoice.amount) > 0) && (
+                        <p className="mt-1 text-xs font-semibold text-amber-800">Amount needed</p>
+                      )}
+                    </div>
                   </div>
 
                   {invoice.status === 'paid' && (
@@ -482,7 +488,7 @@ export default function OperatorBilling({
                       {invoice.status === 'draft' && (
                         <Button
                           size="sm"
-                          disabled={busy}
+                          disabled={busy || !(Number(invoice.amount) > 0)}
                           onClick={() => changeStatus(invoice, 'sent')}
                         >
                           Send to family

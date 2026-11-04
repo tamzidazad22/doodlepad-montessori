@@ -19,8 +19,9 @@ export async function createDraftInvoices(
     .select('monthly_fee,currency')
     .eq('id', schoolId)
     .maybeSingle()
-  // A missing column means the migration has not run yet: nothing to bill.
-  if (schoolError || !school?.monthly_fee) return 0
+  // A missing column means the migration has not run yet: nothing to bill. A school with no fee
+  // still gets drafts, at 0, for the operator to fill in.
+  if (schoolError || !school) return 0
 
   let families = admin
     .from('families')
@@ -46,7 +47,7 @@ export async function createDraftInvoices(
     if (billed.has(family.id as string)) continue
     const draft = buildDraftInvoice(
       (children ?? []).filter((c) => c.family_id === family.id),
-      Number(school.monthly_fee),
+      Number(school.monthly_fee ?? 0),
       String(school.currency || 'USD').toUpperCase(),
       period,
     )

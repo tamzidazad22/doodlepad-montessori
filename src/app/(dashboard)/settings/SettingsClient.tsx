@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { MODULE_SETTINGS, normalizeModuleVisibility, type ModuleVisibility } from '@/lib/modules'
 import { PAYMENT_CURRENCIES } from '@/lib/payments'
+import { GENERATE_FROM_DAY, GENERATION_DAYS } from '@/lib/recurring-billing'
 import {
   DEFAULT_CURRENCY,
   DEFAULT_TIME_ZONE,
@@ -28,6 +29,7 @@ type School = {
   currency?: string | null
   monthly_fee?: number | string | null
   invoice_reminders?: boolean | null
+  invoice_generation_day?: number | null
   payment_instructions?: string | null
   contact_email?: string | null
   phone?: string | null
@@ -83,6 +85,9 @@ export default function SettingsClient({
   const [monthlyFee, setMonthlyFee] = useState(
     initialSchool?.monthly_fee ? String(Number(initialSchool.monthly_fee)) : '',
   )
+  const [generationDay, setGenerationDay] = useState(
+    String(initialSchool?.invoice_generation_day || GENERATE_FROM_DAY),
+  )
   const [reminders, setReminders] = useState(initialSchool?.invoice_reminders !== false)
   const [instructions, setInstructions] = useState(initialSchool?.payment_instructions || '')
   const [contactEmail, setContactEmail] = useState(initialSchool?.contact_email || '')
@@ -129,6 +134,7 @@ export default function SettingsClient({
           currency,
           monthly_fee: monthlyFee,
           invoice_reminders: reminders,
+          invoice_generation_day: generationDay,
           payment_instructions: instructions,
           contact_email: contactEmail,
           phone,
@@ -399,7 +405,32 @@ export default function SettingsClient({
                   />
                   <p className={hintClass}>
                     Doodlepad drafts a tuition invoice for every family before the 1st of each month,
-                    due on the 1st. You review and send each one from Billing. Leave empty to turn this off.
+                    due on the 1st. You review and send each one from Billing. If you leave this empty,
+                    drafts start at 0 and you set each amount before sending.
+                  </p>
+                </div>
+                <div>
+                  <label htmlFor="school-generation-day" className={labelClass}>
+                    Prepare next month&apos;s invoices on day
+                  </label>
+                  <select
+                    id="school-generation-day"
+                    className={`${fieldClass} max-w-[200px]`}
+                    value={generationDay}
+                    onChange={(e) => edit(setGenerationDay)(e.target.value)}
+                  >
+                    {Array.from(
+                      { length: GENERATION_DAYS.max - GENERATION_DAYS.min + 1 },
+                      (_, i) => i + GENERATION_DAYS.min,
+                    ).map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                  <p className={hintClass}>
+                    From this day of each month, drafts for the next month are created for every
+                    family. Choose a day early enough to review them before the 1st.
                   </p>
                 </div>
                 <div>

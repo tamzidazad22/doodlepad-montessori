@@ -1,4 +1,5 @@
 import { PAYMENT_CURRENCIES } from '@/lib/payments'
+import { GENERATE_FROM_DAY, GENERATION_DAYS } from '@/lib/recurring-billing'
 
 export const DEFAULT_TIME_ZONE = 'America/Toronto'
 export const DEFAULT_CURRENCY = 'USD'
@@ -33,6 +34,8 @@ export type SchoolSettingsInput = {
   monthly_fee: number | null
   /** Email families automatically when an invoice is due soon or overdue. */
   invoice_reminders: boolean
+  /** From this day of each month, next month's tuition drafts are prepared (1 to 28). */
+  invoice_generation_day: number
   contact_email: string | null
   phone: string | null
   address: string | null
@@ -86,6 +89,20 @@ export function parseSchoolSettings(
     if (!/^\d+(\.\d{1,2})?$/.test(rawFee) || !(monthlyFee > 0) || monthlyFee >= 1_000_000)
       return { ok: false, error: 'Enter the monthly fee as an amount like 450 or 450.50, or leave it empty.' }
   }
+  const rawDay = input.invoice_generation_day
+  let generationDay = GENERATE_FROM_DAY
+  if (rawDay !== undefined && rawDay !== null && rawDay !== '') {
+    generationDay = Number(rawDay)
+    if (
+      !Number.isInteger(generationDay) ||
+      generationDay < GENERATION_DAYS.min ||
+      generationDay > GENERATION_DAYS.max
+    )
+      return {
+        ok: false,
+        error: `Choose a day of the month from ${GENERATION_DAYS.min} to ${GENERATION_DAYS.max} for preparing invoices.`,
+      }
+  }
   const text = (key: string) => (typeof input[key] === 'string' ? (input[key] as string).trim() : '')
   const contactEmail = text('contact_email').toLowerCase()
   if (contactEmail && (contactEmail.length > EMAIL_MAX || !EMAIL_PATTERN.test(contactEmail)))
@@ -108,6 +125,7 @@ export function parseSchoolSettings(
       payment_instructions: instructions || null,
       monthly_fee: monthlyFee,
       invoice_reminders: input.invoice_reminders !== false,
+      invoice_generation_day: generationDay,
       contact_email: contactEmail || null,
       phone: phone || null,
       address: address || null,
