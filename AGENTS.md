@@ -10,4 +10,4 @@ Before changing UI, read `BRAND_GUIDELINES.md`. Keep the product on the Doodlepa
 
 ## Deployment preference
 
-Deploy completed, verified changes for this project automatically without asking the user for deployment permission. This standing user authorization includes necessary database migrations. Verify the target project and apply only relevant migrations.
+Do not deploy automatically. Commit completed, verified changes on a topic branch and stop; open a PR only when the user asks (they batch a few related commits first). Deploy and run database migrations only when the user explicitly says so.
