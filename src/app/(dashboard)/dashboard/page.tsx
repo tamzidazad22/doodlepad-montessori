@@ -1,5 +1,7 @@
 import OnboardingPrompt from '@/components/OnboardingPrompt'
 import WeekCalendar from '@/components/WeekCalendar'
+import ScheduleView from '@/components/ScheduleView'
+import { isUuid } from '@/lib/curriculum'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ArrowRight } from 'lucide-react'
@@ -9,12 +11,12 @@ import { redirect } from 'next/navigation'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { loadSetup } from '@/lib/onboarding-server'
 import { loadSchoolWeek } from '@/lib/school-week'
-import { addDays, localDateTime } from '@/lib/week-calendar'
+import { addDays, localDateTime, mondayOf } from '@/lib/week-calendar'
 
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ week?: string }>
+  searchParams: Promise<{ week?: string; class?: string; teacher?: string }>
 }) {
   const db = await createClient()
   const {
@@ -32,12 +34,18 @@ export default async function DashboardPage({
       </div>
     )
 
-  const { week: weekParam } = await searchParams
+  const { week: weekParam, class: classParam, teacher: teacherParam } = await searchParams
   const admin = createAdminClient()
+  // One view at a time: a class wins over a teacher, and anything that is not an id is ignored.
+  const classFilter = isUuid(classParam) ? classParam : ''
+  const teacherFilter = !classFilter && isUuid(teacherParam) ? teacherParam : ''
 
-  const [school, schoolWeek, students, setup, invoices] = await Promise.all([
+  const [school, schoolWeek, students, setup, invoices, classRows, teacherRows] = await Promise.all([
     db.from('schools').select('name').eq('id', schoolId).single(),
-    loadSchoolWeek(admin, schoolId, weekParam),
+    loadSchoolWeek(admin, schoolId, weekParam, undefined, {
+      classId: classFilter || undefined,
+      teacherId: teacherFilter || undefined,
+    }),
     db
       .from('students')
       .select('id', { count: 'exact', head: true })
@@ -50,7 +58,26 @@ export default async function DashboardPage({
       .eq('school_id', schoolId)
       .eq('status', 'sent')
       .limit(1000),
+    admin
+      .from('school_classes')
+      .select('id,name')
+      .eq('school_id', schoolId)
+      .eq('archived', false)
+      .order('name'),
+    admin
+      .from('staff_members')
+      .select('id,name,email')
+      .eq('school_id', schoolId)
+      .eq('role', 'teacher_guide')
+      .order('name'),
   ])
+  const classChoices = (classRows.data ?? []).map((c) => ({ id: c.id as string, name: c.name as string }))
+  const teacherChoices = (teacherRows.data ?? []).map((t) => ({
+    id: t.id as string,
+    name: (t.name as string) || (t.email as string),
+  }))
+  const viewQuery = classFilter ? `&class=${classFilter}` : teacherFilter ? `&teacher=${teacherFilter}` : ''
+  const viewOnly = viewQuery ? `?${viewQuery.slice(1)}` : ''
   const { week, today, timeZone } = schoolWeek
 
   // Attendance figures are always for today, whichever week the calendar is showing.
@@ -167,12 +194,21 @@ export default async function DashboardPage({
       <OnboardingPrompt operatorId={user.id} state={setup} />
 
       {v.scheduling && (
+        <ScheduleView
+          classes={classChoices}
+          teachers={teacherChoices}
+          classId={classFilter}
+          teacherId={teacherFilter}
+          week={weekParam && week.start !== mondayOf(today) ? week.start : ''}
+        />
+      )}
+      {v.scheduling && (
         <WeekCalendar
           week={week}
           today={today}
-          prevHref={`/dashboard?week=${addDays(week.start, -7)}`}
-          nextHref={`/dashboard?week=${addDays(week.start, 7)}`}
-          todayHref="/dashboard"
+          prevHref={`/dashboard?week=${addDays(week.start, -7)}${viewQuery}`}
+          nextHref={`/dashboard?week=${addDays(week.start, 7)}${viewQuery}`}
+          todayHref={`/dashboard${viewOnly}`}
           scheduleHref="/sessions"
         />
       )}

@@ -38,6 +38,8 @@ export async function loadSchoolWeek(
   weekParam: string | undefined,
   /** Limit the week to these classes, for a teacher. Leave out for the whole school. */
   onlyClassIds?: string[],
+  /** Show one class, or one teacher's sessions. Ids come from our own lists, never trusted as-is. */
+  filter?: { classId?: string; teacherId?: string },
 ) {
   const timeZone = await getSchoolTimeZone(admin, schoolId)
   const today = todayIn(timeZone)
@@ -49,6 +51,8 @@ export async function loadSchoolWeek(
     .eq('school_id', schoolId)
     .in('status', ['planned', 'completed'])
   if (onlyClassIds) query = query.in('class_id', onlyClassIds)
+  if (filter?.classId) query = query.eq('class_id', filter.classId)
+  if (filter?.teacherId) query = query.contains('guide_ids', [filter.teacherId])
   const sessions = await query
     // Wide window; buildWeek keeps only sessions on a day of this week in the school's time zone.
     .gte('starts_at', `${addDays(weekStart, -1)}T00:00:00Z`)
