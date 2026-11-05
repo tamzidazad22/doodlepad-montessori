@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { BrandLogo } from '@/components/BrandLogo'
+import Image from 'next/image'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { loginIdentifierToEmail } from '@/lib/auth/student-login'
 
@@ -48,7 +48,7 @@ function LoginContent() {
         {/* Logo */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center mb-2">
-            <BrandLogo size="lg" />
+            <Image src="/logo.png" alt="Doodlepad" width={200} height={58} />
           </div>
           <p className="text-gray-500 text-sm">Operating System for Microschools</p>
         </div>

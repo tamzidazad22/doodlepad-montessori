@@ -1,5 +1,5 @@
+import Image from 'next/image'
 import Link from 'next/link'
-import { BrandLogo } from '@/components/BrandLogo'
 import {
   ArrowRight,
   Bell,
@@ -63,7 +63,7 @@ export default async function LandingPage() {
       <header className="sticky top-0 z-30 border-b border-[#172033]/10 bg-[#fbfaf7]/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
           <Link href="/" className="flex items-center" aria-label="Doodlepad home">
-            <BrandLogo size="md" />
+            <Image src="/logo.png" alt="Doodlepad" width={168} height={48} priority />
           </Link>
           <nav className="hidden items-center gap-7 text-sm font-semibold text-[#172033]/70 md:flex">
             <a href="#platform" className="hover:text-[#0f7b72]">Platform</a>
@@ -113,7 +113,7 @@ export default async function LandingPage() {
           <div className="relative mt-12 rounded-[2rem] border border-white/35 bg-white shadow-2xl shadow-[#172033]/18 lg:mt-16">
             <div className="grid gap-0 overflow-hidden rounded-[2rem] lg:grid-cols-[260px_1fr]">
               <aside className="hidden bg-[#172033] p-6 text-white lg:block">
-                <BrandLogo size="sm" inverted />
+                <Image src="/logo.png" alt="Doodlepad" width={150} height={42} className="brightness-0 invert" />
                 <div className="mt-8 space-y-2 text-sm font-bold text-white/70">
                   {['Dashboard', 'Teacher Planning', 'Student Management', 'Scheduling', 'Family Portal'].map((item, index) => (
                     <div key={item} className={`rounded-xl px-3 py-3 ${index === 0 ? 'bg-[#089e8f] text-white' : 'bg-white/5'}`}>

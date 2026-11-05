@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { BrandLogo } from '@/components/BrandLogo'
+import Image from 'next/image'
 
 export default function SignupPage() {
   const router = useRouter()
@@ -53,7 +53,7 @@ export default function SignupPage() {
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <div className="inline-flex items-center mb-2">
-            <BrandLogo size="lg" />
+            <Image src="/logo.png" alt="Doodlepad" width={180} height={52} />
           </div>
           <p className="text-[var(--slate)] text-sm">Start your free 90-day pilot</p>
         </div>
