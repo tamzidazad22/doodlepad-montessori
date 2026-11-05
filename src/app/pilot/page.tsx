@@ -26,8 +26,8 @@ const expectations = [
   },
   {
     icon: Check,
-    title: 'Six months at the pilot rate',
-    copy: 'A flat $49/month for the first six months. We agree on your standard plan together before the pilot ends.',
+    title: 'Three months at the pilot rate',
+    copy: 'A flat $49/month for the first three months. We agree on your standard plan together before the pilot ends.',
   },
 ]
 
@@ -67,7 +67,7 @@ export default function PilotPage() {
               <span className="text-base font-semibold text-[#64748B]">/month</span>
             </div>
             <p className="mt-1 text-sm font-medium text-[#0E9E72]">
-              Flat pilot rate for your first 6 months
+              Flat pilot rate for your first 3 months
             </p>
             <ul className="mt-5 space-y-2.5">
               {included.map((item) => (

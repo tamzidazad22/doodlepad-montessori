@@ -43,14 +43,13 @@ function LoginContent() {
   }
 
   return (
-    <div className="min-h-screen bg-[#fbfaf7] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         {/* Logo */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center mb-2">
             <Logo height={40} />
           </div>
-          <p className="text-gray-500 text-sm">Operating System for Microschools</p>
         </div>
 
         {/* Card */}
@@ -110,14 +109,10 @@ function LoginContent() {
           </form>
 
           <p className="mt-6 text-center text-sm text-gray-500">
-            Don&apos;t have an account?{' '}
-            <Link href="/signup" className="text-[var(--emerald-dark)] font-medium hover:underline">
-              Start your free pilot
+            New school?{' '}
+            <Link href="/pilot" className="text-[var(--emerald-dark)] font-medium hover:underline">
+              Request a pilot
             </Link>
-          </p>
-          <p className="mt-4 text-center text-sm text-slate-500">
-            Teachers and parents join with the link their school sends them. Students sign in with the
-            username a parent or the school set up.
           </p>
         </div>
       </div>

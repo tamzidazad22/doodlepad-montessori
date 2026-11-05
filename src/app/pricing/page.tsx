@@ -30,7 +30,7 @@ const faqs = [
   { question: 'Are payment-processing fees included?', answer: 'No. Your subscription covers the Doodlepad Microschools platform. Payment-processing fees for online payments are separate and are charged by the payment provider. Offline payment tracking is included in every plan.' },
   { question: 'What happens when enrollment exceeds 50?', answer: 'When you reach 51 active students, move to Growing Microschool at $199/month or $1,990/year. It covers 51–200 students and includes the same complete platform. There is no need to negotiate a custom price for schools with up to 200 students.' },
   { question: 'Can I cancel?', answer: 'Yes. Cancel before your next renewal to stop future charges. Your access continues through the end of your paid month or year. Payments for the current billing period are not refunded on a prorated basis.' },
-  { question: 'What happens after the six-month pilot?', answer: 'The $49/month founding rate lasts for six months. Before it ends, we will confirm your regular plan and billing choice with you: Microschool at $99/month or $990/year for up to 50 active students, or Growing Microschool at $199/month or $1,990/year for 51–200. You can choose to continue or cancel.' },
+  { question: 'What happens after the three-month pilot?', answer: 'The $49/month founding rate lasts for three months. Before it ends, we will confirm your regular plan and billing choice with you: Microschool at $99/month or $990/year for up to 50 active students, or Growing Microschool at $199/month or $1,990/year for 51–200. You can choose to continue or cancel.' },
 ]
 
 export default function PricingPage() {
@@ -53,7 +53,7 @@ export default function PricingPage() {
               <p className={styles.enrollment}>{plan.enrollment}</p>
               <p className={styles.price}><strong>${plan.monthly}</strong><span>/month</span></p>
               <p className={styles.annualPrice}>or <strong>${plan.annual}/year</strong><span>2 months free</span></p>
-              <Link href="/signup" className={plan.standard ? styles.primaryButton : styles.secondaryButton}>Set up your school<ArrowRight size={16} aria-hidden="true" /><span className={styles.srOnly}> with {plan.name}</span></Link>
+              <Link href="/pilot" className={plan.standard ? styles.primaryButton : styles.secondaryButton}>Talk to us<ArrowRight size={16} aria-hidden="true" /><span className={styles.srOnly}> about {plan.name}</span></Link>
               <ul className={styles.planHighlights}><li><Check size={15} aria-hidden="true" /> Complete core platform</li><li><Check size={15} aria-hidden="true" /> Staff and parent accounts included</li><li><Check size={15} aria-hidden="true" /> No per-module fees</li></ul>
             </article>
           ))}
@@ -63,7 +63,7 @@ export default function PricingPage() {
 
       <section className={styles.pilotCallout} aria-labelledby="pilot-title">
         <div><p className={styles.eyebrow}>LET’S BUILD YOUR SCHOOL DAY TOGETHER</p><h2 id="pilot-title">Join the founding pilot.</h2><p>Hands-on setup and a check-in every two weeks. Help shape Doodlepad around the way your school works.</p><p className={styles.pilotCapacity}>Up to 50 students · 3 operators · 5 teachers</p></div>
-        <div className={styles.pilotPrice}><p><strong>$49</strong><span>/month</span></p><span>Flat rate for six months</span><Link href="/pilot" className={styles.lightButton}>Start your pilot<ArrowRight size={16} aria-hidden="true" /></Link></div>
+        <div className={styles.pilotPrice}><p><strong>$49</strong><span>/month</span></p><span>Flat rate for three months</span><Link href="/pilot" className={styles.lightButton}>Start your pilot<ArrowRight size={16} aria-hidden="true" /></Link></div>
       </section>
 
       <section className={styles.comparison} aria-labelledby="included-title">
