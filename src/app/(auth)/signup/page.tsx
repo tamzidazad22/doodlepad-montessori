@@ -55,16 +55,16 @@ export default function SignupPage() {
           <div className="inline-flex items-center mb-2">
             <Logo height={40} />
           </div>
-          <p className="text-[var(--slate)] text-sm">Start your free 90-day pilot</p>
+          <p className="text-[var(--slate)] text-sm">Set up your Doodlepad Microschool</p>
         </div>
 
         <div className="bg-white rounded-2xl p-8 shadow-sm border border-[var(--line)]">
           <div className="mb-6">
             <div className="inline-flex items-center gap-2 bg-[var(--emerald-tint)] text-[var(--emerald-dark)] text-xs font-semibold px-3 py-1 rounded-full mb-3">
-              Founding Operator Pilot — Free for 90 days
+              Your whole school, in one place
             </div>
             <h1 className="text-xl font-bold text-gray-900 mb-1">Create your account</h1>
-            <p className="text-sm text-gray-500">No credit card. No commitment.</p>
+            <p className="text-sm text-gray-500">Create your account, then set up your school. <Link href="/pricing" className="underline">View pricing</Link></p>
           </div>
 
           {confirmationSent && (
@@ -115,7 +115,7 @@ export default function SignupPage() {
             )}
 
             <Button type="submit" className="w-full" size="lg" disabled={loading}>
-              {loading ? 'Setting up your school...' : 'Start Free Pilot'}
+              {loading ? 'Setting up your school...' : 'Create school account'}
             </Button>
           </form>
 

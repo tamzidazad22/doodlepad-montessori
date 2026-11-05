@@ -1,119 +1,58 @@
 import Link from 'next/link'
-import {
-  ArrowRight,
-  CalendarDays,
-  CreditCard,
-  LineChart,
-  MessageSquare,
-} from 'lucide-react'
-import { Logo } from '@/components/brand/Logo'
+import { ArrowRight, CalendarDays, Check, CreditCard, LineChart, MessageSquare } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
+import { PublicFooter, PublicHeader } from '@/components/marketing/PublicChrome'
+import { HeroPreview } from '@/components/marketing/HeroPreview'
+import styles from '@/components/marketing/marketing.module.css'
 
 const essentials = [
-  {
-    label: 'Billing',
-    icon: CreditCard,
-    copy: 'Invoice families, track payments, and send reminders before late fees apply.',
-  },
-  {
-    label: 'Communication',
-    icon: MessageSquare,
-    copy: 'Message families and post school updates in one shared place.',
-  },
-  {
-    label: 'Progress',
-    icon: LineChart,
-    copy: 'Track each student and share clear progress with their parents.',
-  },
-  {
-    label: 'Scheduling',
-    icon: CalendarDays,
-    copy: 'Plan the weekly routine and keep classes predictable for everyone.',
-  },
+  { label: 'Billing', icon: CreditCard, copy: 'Keep invoices, payments and reminders together. Spend less time chasing what’s due.' },
+  { label: 'Communication', icon: MessageSquare, copy: 'Share announcements and class updates in one place, so families stay in the loop.' },
+  { label: 'Progress', icon: LineChart, copy: 'See each student’s growth and share meaningful progress with their parents.' },
+  { label: 'Scheduling', icon: CalendarDays, copy: 'Give your school week a rhythm, with classes, sessions and attendance connected.' },
 ]
 
 export default async function LandingPage() {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  const primaryHref = user ? '/dashboard' : '/pilot'
-  const primaryLabel = user ? 'Open dashboard' : 'Start your pilot'
+  const { data: { user } } = await supabase.auth.getUser()
 
   return (
-    <main className="flex min-h-screen flex-col bg-[#F8FAFC] text-[#0F172A]">
-      <header className="border-b border-[#E2E8F0]">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4 sm:px-6">
-          <Link href="/" aria-label="Doodlepad Microschools home">
-            <Logo height={32} />
-          </Link>
-          <Link
-            href={user ? '/dashboard' : '/login'}
-            className="text-sm font-semibold text-[#64748B] transition hover:text-[#0F172A]"
-          >
-            {user ? 'Go to portal' : 'Sign in'}
-          </Link>
-        </div>
-      </header>
-
-      <section className="flex flex-1 items-center px-5 py-16 sm:px-6 sm:py-24">
-        <div className="mx-auto w-full max-w-5xl">
-          <div className="mx-auto max-w-2xl text-center">
-            <span className="inline-flex items-center rounded-full bg-[rgba(16,185,129,0.13)] px-3.5 py-1.5 text-xs font-bold uppercase tracking-wide text-[#0E9E72]">
-              Built for microschool operators
-            </span>
-            <h1 className="mt-6 text-4xl font-extrabold leading-[1.08] tracking-tight sm:text-5xl">
-              Run your whole microschool from one simple place.
-            </h1>
-            <p className="mx-auto mt-5 max-w-xl text-lg leading-8 text-[#64748B]">
-              Billing, family messages, progress, and scheduling — together, so a
-              small team can run a real school without juggling separate tools.
-            </p>
-            <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <Link
-                href={primaryHref}
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#0F172A] px-7 text-sm font-bold text-white transition hover:bg-[#1B2A4A] sm:w-auto"
-              >
-                {primaryLabel}
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-              {!user && (
-                <Link
-                  href="/login"
-                  className="inline-flex h-12 w-full items-center justify-center rounded-full border border-[#E2E8F0] bg-white px-7 text-sm font-bold text-[#0F172A] transition hover:border-[#CBD5E1] sm:w-auto"
-                >
-                  Sign in
-                </Link>
-              )}
+    <main className={styles.publicPage}>
+      <PublicHeader signedIn={!!user} />
+      <section className={styles.hero} aria-labelledby="hero-title">
+        <div className={styles.heroInner}>
+          <div className={styles.heroCopy}>
+            <p className={styles.eyebrow}><span /> BUILT FOR SMALL SCHOOLS</p>
+            <h1 id="hero-title">Your whole<br />microschool.<br /><span>One calmer day.</span></h1>
+            <p className={styles.heroDescription}>Billing, family updates, progress and scheduling — together, so you can give your time to the people who matter.</p>
+            <div className={styles.actions}>
+              <Link href={user ? '/dashboard' : '/pilot'} className={styles.primaryButton}>{user ? 'Open dashboard' : 'Start your pilot'}<ArrowRight size={16} aria-hidden="true" /></Link>
+              <Link href="/pricing" className={styles.textButton}>Explore pricing<ArrowRight size={15} aria-hidden="true" /></Link>
             </div>
+            <p className={styles.heroNote}><Check size={14} aria-hidden="true" /> Hands-on setup. A real partner for your school.</p>
           </div>
-
-          <div className="mx-auto mt-14 grid max-w-4xl gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {essentials.map(({ label, icon: Icon, copy }) => (
-              <div
-                key={label}
-                className="rounded-[13px] border border-[#E2E8F0] bg-white p-5 text-left"
-              >
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F1F5F9]">
-                  <Icon className="h-5 w-5 text-[#64748B]" />
-                </div>
-                <h2 className="mt-4 text-base font-bold text-[#0F172A]">{label}</h2>
-                <p className="mt-1.5 text-sm leading-6 text-[#64748B]">{copy}</p>
-              </div>
-            ))}
-          </div>
+          <HeroPreview />
         </div>
       </section>
 
-      <footer className="bg-[#0F172A] px-5 py-8 sm:px-6">
-        <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-4 sm:flex-row">
-          <Logo variant="reversed" height={26} />
-          <p className="text-xs text-white/60">
-            © {new Date().getFullYear()} Doodlepad Microschools
-          </p>
+      <section id="essentials" className={styles.essentials} aria-labelledby="essentials-title">
+        <div className={styles.sectionIntro}><p className={styles.eyebrow}>LESS JUGGLING. MORE CONNECTION.</p><h2 id="essentials-title">The everyday essentials.<br />Finally working together.</h2><p>A shared home for the work behind a great school day.</p></div>
+        <div className={styles.essentialsGrid}>
+          {essentials.map(({ label, icon: Icon, copy }, i) => (
+            <article key={label} className={styles.essential}>
+              <div className={styles.essentialTop}><Icon size={22} strokeWidth={1.5} aria-hidden="true" /><span>0{i + 1}</span></div>
+              <h3>{label}</h3><p>{copy}</p>
+            </article>
+          ))}
         </div>
-      </footer>
+        <div className={styles.rolesNote}><span className={styles.roleDots}><i /><i /><i /><i /></span><p>One platform. A clear view for every operator, guide, student and parent.</p></div>
+      </section>
+
+      <section className={styles.pricingTeaser} aria-labelledby="pricing-teaser-title">
+        <div><p className={styles.eyebrow}>ROOM FOR YOUR SCHOOL TO GROW</p><h2 id="pricing-teaser-title">Simple pricing for small schools.</h2><p>Start with a hands-on founding pilot, then choose one straightforward plan based on enrollment. Every plan includes the complete Doodlepad Microschools platform.</p></div>
+        <div className={styles.teaserActions}><Link href="/pricing" className={styles.primaryButton}>View pricing<ArrowRight size={16} aria-hidden="true" /></Link><Link href="/pilot" className={styles.textButton}>Start your pilot<ArrowRight size={15} aria-hidden="true" /></Link></div>
+      </section>
+      <PublicFooter />
     </main>
   )
 }

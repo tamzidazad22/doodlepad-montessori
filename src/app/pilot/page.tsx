@@ -10,7 +10,7 @@ export const metadata = {
 const included = [
   'Up to 3 operator accounts',
   'Up to 5 teachers',
-  'Under 50 student & family accounts',
+  'Up to 50 students, with parent accounts included',
 ]
 
 const expectations = [
