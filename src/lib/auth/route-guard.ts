@@ -11,6 +11,7 @@ const PUBLIC_PATHS = [
   '/auth/callback',
   // Public pilot-request (lead capture) page — not self-serve signup.
   '/pilot',
+  '/pricing',
   // Admin has its own internal sign-in gate and the /api/admin/* routes
   // enforce platform-admin, so let the page render instead of bouncing to /login.
   '/admin',

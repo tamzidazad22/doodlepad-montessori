@@ -1,8 +1,13 @@
 import type { Metadata } from 'next'
-import { Plus_Jakarta_Sans } from 'next/font/google'
+import localFont from 'next/font/local'
 import './globals.css'
 
-const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-jakarta' })
+const jakarta = localFont({
+  src: './fonts/PlusJakartaSans-Variable.ttf',
+  weight: '200 800',
+  display: 'swap',
+  variable: '--font-jakarta',
+})
 
 export const metadata: Metadata = {
   title: 'Doodlepad Microschools',

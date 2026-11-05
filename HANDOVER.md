@@ -60,12 +60,17 @@ Credential *values* are not written here — they live in the files/services not
 - **#25** Sign-out button on all three admin headers.
 - Migrations **20261113** (invoice_generation_day) and **20261114** (pilot_requests) applied to prod.
 
-## Pilot pricing (confirmed by Tamzid)
+## Pricing (confirmed by Tamzid)
 - Pilot = **flat $49/month for 6 months**; includes 3 operator accounts, 5 teachers, under 50
   student/family accounts; done-for-you setup; bi-weekly check-ins. This is on the `/pilot` page.
-- **Post-pilot pricing is NOT decided.** Research suggestion was flat tiers (~$59 Core / ~$99 Growth)
-  over per-student (competitors: D2L quote-only/enterprise, JupiterEd ~$500/yr, Montessori Compass
-  $2/student/mo). Nothing is on the page until Tamzid locks numbers.
+- **Regular pricing is now confirmed:** Microschool $99/month or $990/year for up to 50 active
+  students; Growing Microschool $199/month or $1,990/year for 51–200. Both include the complete
+  core platform. Processing fees are separate. Pilot capacity is now up to 50 students.
+- Landing + public pricing implementation is on `feat/public-pricing-product-hero`, in the
+  isolated writable checkout `/Users/tamzidazad/Claude/Projects/Doodlepad/microschool-marketing`.
+  See `docs/landing-pricing-handoff.md` for exact changes and verification. It is **not live**:
+  push/deploy failed on network restrictions, and visual QA is still required. Tamzid explicitly
+  requested commit, push and deployment for this change after verification.
 
 ## Does the landing showcase match what's built? (feature readiness)
 The landing promises **Billing, Communication, Progress, Scheduling**. All four are genuinely
@@ -97,7 +102,8 @@ payments per school; (2) decide whether real 2-way messaging is required and bui
 (3) end-to-end QA of all four pillars across operator/teacher/parent/student before the pilot.
 
 ## Open items
-1. **Post-pilot pricing** — get numbers from Tamzid, add to `/pilot`.
+1. **Landing + pricing release** — complete desktop/mobile visual QA, push the topic branch,
+   open the PR and deploy the verified changes. See `docs/landing-pricing-handoff.md`.
 2. **Security cleanup** — revoke the Vercel deploy token used this session; **rotate `RESEND_API_KEY`**
    (pasted plaintext in an earlier session).
 3. **Mystery `zz-e2e-*` users/schools** in production auth (4 users, 2 schools) — something points E2E

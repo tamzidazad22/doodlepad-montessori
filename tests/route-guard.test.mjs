@@ -16,26 +16,27 @@ const visibility = {
 }
 
 test('public pages need no session, even for signed-in users', () => {
-  for (const p of ['/', '/login', '/signup', '/join', '/forgot-password', '/reset-password', '/auth/callback'])
-    for (const role of [null, 'operator', 'parent'])
+  for (const p of ['/', '/pricing', '/pilot', '/login', '/signup', '/join', '/forgot-password', '/reset-password', '/auth/callback', '/admin', '/admin/schools', '/admin/pilot-requests'])
+    for (const role of [null, 'operator', 'parent', 'teacher_guide', 'student'])
       assert.equal(guard.routeDecision(p, role), null, `${p} as ${role}`)
 })
 
 test('anonymous visitors are sent to login for every other page', () => {
-  for (const p of ['/dashboard', '/students', '/teacher-home', '/student-home', '/parents', '/admin', '/getting-started', '/settings'])
+  for (const p of ['/dashboard', '/students', '/teacher-home', '/student-home', '/parents', '/getting-started', '/settings'])
     assert.equal(guard.routeDecision(p, null), '/login', p)
 })
 
 test('public prefixes do not leak onto look-alike paths', () => {
   assert.equal(guard.routeDecision('/loginx', null), '/login')
   assert.equal(guard.routeDecision('/signup-admin', null), '/login')
+  assert.equal(guard.routeDecision('/pricing-internal', null), '/login')
+  assert.equal(guard.routeDecision('/administrator', null), '/login')
 })
 
 test('wrong-role visitors are sent to their own home', () => {
   assert.equal(guard.routeDecision('/dashboard', 'parent'), '/parents')
   assert.equal(guard.routeDecision('/students', 'teacher_guide'), '/teacher-home')
   assert.equal(guard.routeDecision('/settings', 'student'), '/student-home')
-  assert.equal(guard.routeDecision('/admin', 'teacher_guide'), '/teacher-home')
   assert.equal(guard.routeDecision('/parents', 'student'), '/student-home')
 })
 
