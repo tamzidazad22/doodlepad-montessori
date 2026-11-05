@@ -23,8 +23,8 @@ export default async function LandingPage() {
         <div className={styles.heroInner}>
           <div className={styles.heroCopy}>
             <p className={styles.eyebrow}><span /> BUILT FOR SMALL SCHOOLS</p>
-            <h1 id="hero-title">Your whole<br />microschool.<br /><span>One calmer day.</span></h1>
-            <p className={styles.heroDescription}>Billing, family updates, progress and scheduling — together, so you can give your time to the people who matter.</p>
+            <h1 id="hero-title">Run your whole microschool<br /><span>from one simple place.</span></h1>
+            <p className={styles.heroDescription}>Billing, family messages, progress, and scheduling — together, so a small team can run a real school without juggling separate tools.</p>
             <div className={styles.actions}>
               <Link href={user ? '/dashboard' : '/pilot'} className={styles.primaryButton}>{user ? 'Open dashboard' : 'Start your pilot'}<ArrowRight size={16} aria-hidden="true" /></Link>
               <Link href="/pricing" className={styles.textButton}>Explore pricing<ArrowRight size={15} aria-hidden="true" /></Link>
