@@ -232,12 +232,20 @@ export default function AdminPage() {
             <p className="text-white/50 text-xs">Super Admin Dashboard</p>
           </div>
         </div>
-        <Link
-          href="/dashboard"
-          className="flex items-center gap-2 text-white/60 hover:text-white text-sm transition-colors"
-        >
-          <ArrowLeft className="h-4 w-4" /> Back to app
-        </Link>
+        <div className="flex items-center gap-5">
+          <Link
+            href="/admin/pilot-requests"
+            className="text-sm font-semibold text-white/70 transition-colors hover:text-white"
+          >
+            Pilot requests
+          </Link>
+          <Link
+            href="/dashboard"
+            className="flex items-center gap-2 text-white/60 hover:text-white text-sm transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" /> Back to app
+          </Link>
+        </div>
       </header>
 
       <div className="p-8 max-w-7xl mx-auto">
