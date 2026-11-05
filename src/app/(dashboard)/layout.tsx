@@ -1,14 +1,13 @@
 import { Suspense } from 'react'
 import { WorkspaceNav } from '@/components/layout/WorkspaceNav'
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { getUserRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
+import { getRequestUser } from '@/lib/auth/request-user'
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getRequestUser()
 
   if (!user) {
     redirect('/login')
