@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect, type FormEvent } from 'react'
 import Link from 'next/link'
-import { Shield, ArrowLeft, RefreshCw } from 'lucide-react'
+import { Shield, ArrowLeft, RefreshCw, LogOut } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { createClient } from '@/lib/supabase/client'
 
@@ -81,6 +81,15 @@ export default function PilotRequestsPage() {
     setSigningIn(false)
     setAccess('checking')
     fetchRequests()
+  }
+
+  const handleSignOut = async () => {
+    const supabase = createClient()
+    await supabase.auth.signOut()
+    setRequests([])
+    setEmail('')
+    setPassword('')
+    setAccess('signin')
   }
 
   const updateStatus = async (id: string, status: string) => {
@@ -162,6 +171,9 @@ export default function PilotRequestsPage() {
             <Link href="/admin" className="flex items-center gap-1.5 text-sm font-semibold text-white/70 hover:text-white">
               <ArrowLeft className="h-4 w-4" /> Users
             </Link>
+            <button onClick={handleSignOut} className="flex items-center gap-1.5 text-sm font-semibold text-white/70 hover:text-white">
+              <LogOut className="h-4 w-4" /> Sign out
+            </button>
           </div>
         </div>
       </header>
