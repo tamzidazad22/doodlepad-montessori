@@ -221,15 +221,15 @@ export default function AdminPage() {
 
   // ── Admin dashboard ──
   return (
-    <div className="min-h-screen bg-[#fbfaf7]">
-      <header className="bg-[#172033] px-8 py-4 flex items-center justify-between">
+    <div className="min-h-screen bg-[#F8FAFC]">
+      <header className="bg-[#0F172A] px-8 py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-[#0f7b72] flex items-center justify-center">
+          <div className="w-8 h-8 rounded-lg bg-[#10B981] flex items-center justify-center">
             <Shield className="h-4 w-4 text-white" />
           </div>
           <div>
             <h1 className="text-white font-bold text-lg">Doodlepad Admin</h1>
-            <p className="text-white/50 text-xs">Super Admin Dashboard</p>
+            <p className="text-white/50 text-xs">Internal dashboard</p>
           </div>
         </div>
         <div className="flex items-center gap-5">
@@ -252,22 +252,22 @@ export default function AdminPage() {
         {/* Stats */}
         <div className="grid grid-cols-4 gap-4 mb-8">
           {[
-            { label: 'Total Operators', value: stats.total, color: 'text-blue-600', bg: 'bg-blue-50' },
-            { label: 'Confirmed Emails', value: stats.confirmed, color: 'text-green-600', bg: 'bg-green-50' },
-            { label: 'Unconfirmed', value: stats.unconfirmed, color: 'text-amber-600', bg: 'bg-amber-50' },
-            { label: 'Total Students', value: stats.totalStudents, color: 'text-purple-600', bg: 'bg-purple-50' },
+            { label: 'Total operators', value: stats.total, color: 'text-[#0F172A]' },
+            { label: 'Confirmed emails', value: stats.confirmed, color: 'text-[#0E9E72]' },
+            { label: 'Unconfirmed', value: stats.unconfirmed, color: 'text-amber-600' },
+            { label: 'Total students', value: stats.totalStudents, color: 'text-[#0F172A]' },
           ].map(stat => (
-            <div key={stat.label} className="bg-white rounded-xl border border-gray-100 p-5 shadow-sm">
-              <p className="text-xs text-gray-500 mb-1">{stat.label}</p>
+            <div key={stat.label} className="bg-white rounded-[13px] border border-[#E2E8F0] p-5 shadow-sm">
+              <p className="text-xs text-[#64748B] mb-1">{stat.label}</p>
               <p className={`text-3xl font-bold ${stat.color}`}>{stat.value}</p>
             </div>
           ))}
         </div>
 
         {/* Table */}
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-4">
-            <h2 className="font-semibold text-gray-900">All Operators ({users.length})</h2>
+        <div className="bg-white rounded-[13px] border border-[#E2E8F0] shadow-sm overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#E2E8F0] flex items-center justify-between gap-4">
+            <h2 className="font-bold text-[#0F172A]">All operators ({users.length})</h2>
             <div className="flex items-center gap-3">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
@@ -275,7 +275,7 @@ export default function AdminPage() {
                   value={search}
                   onChange={e => setSearch(e.target.value)}
                   placeholder="Search email or school..."
-                  className="pl-9 pr-4 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0f7b72] w-64"
+                  className="pl-9 pr-4 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#10B981] w-64"
                 />
               </div>
               <button onClick={refresh} className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100">
@@ -313,7 +313,7 @@ export default function AdminPage() {
                       <tr key={user.id} className={`hover:bg-gray-50/50 transition-colors ${isBanned ? 'opacity-60' : ''}`}>
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-full bg-[#0f7b72]/10 flex items-center justify-center text-[#0f7b72] font-bold text-sm flex-shrink-0">
+                            <div className="w-9 h-9 rounded-full bg-[#10B981]/10 flex items-center justify-center text-[#10B981] font-bold text-sm flex-shrink-0">
                               {user.email?.[0]?.toUpperCase()}
                             </div>
                             <div>
@@ -341,7 +341,7 @@ export default function AdminPage() {
                         <td className="px-6 py-4">
                           <div className="flex flex-col gap-1">
                             <span className={`inline-flex text-xs font-medium px-2 py-0.5 rounded-full w-fit ${
-                              isConfirmed ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'
+                              isConfirmed ? 'bg-[rgba(16,185,129,0.13)] text-[#0E9E72]' : 'bg-amber-50 text-amber-700'
                             }`}>
                               {isConfirmed ? '✓ Confirmed' : '⚠ Unconfirmed'}
                             </span>
@@ -354,7 +354,7 @@ export default function AdminPage() {
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-1.5 justify-end flex-wrap">
                             {!isConfirmed && (
-                              <button onClick={() => handleAction(user.id, 'confirm_email')} disabled={!!actionLoading} title="Confirm email" className="p-1.5 rounded-lg text-green-600 hover:bg-green-50 transition-colors disabled:opacity-50">
+                              <button onClick={() => handleAction(user.id, 'confirm_email')} disabled={!!actionLoading} title="Confirm email" className="p-1.5 rounded-lg text-[#0E9E72] hover:bg-[rgba(16,185,129,0.13)] transition-colors disabled:opacity-50">
                                 {isLoading('confirm_email') ? <RefreshCw className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
                               </button>
                             )}
@@ -393,11 +393,11 @@ export default function AdminPage() {
               value={newPassword}
               onChange={e => setNewPassword(e.target.value)}
               placeholder="New password (min. 8 characters)"
-              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#0f7b72] mb-4"
+              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#10B981] mb-4"
             />
             <div className="flex gap-3">
               <button onClick={() => setResetModal(null)} className="flex-1 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50">Cancel</button>
-              <button onClick={handleResetPassword} disabled={newPassword.length < 8} className="flex-1 py-2 bg-[#172033] text-white rounded-lg text-sm font-medium hover:bg-[#243044] disabled:opacity-50">Set Password</button>
+              <button onClick={handleResetPassword} disabled={newPassword.length < 8} className="flex-1 py-2 bg-[#0F172A] text-white rounded-lg text-sm font-medium hover:bg-[#1B2A4A] disabled:opacity-50">Set Password</button>
             </div>
           </div>
         </div>
@@ -405,7 +405,7 @@ export default function AdminPage() {
 
       {/* Toast */}
       {toast && (
-        <div className="fixed bottom-6 right-6 bg-[#172033] text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium z-50">
+        <div className="fixed bottom-6 right-6 bg-[#0F172A] text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium z-50">
           {toast}
         </div>
       )}
