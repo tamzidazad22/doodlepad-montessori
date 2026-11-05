@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import Image from 'next/image'
+import { BrandLogo } from '@/components/BrandLogo'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { findInviteByToken, inviteState } from '@/lib/invitations'
@@ -19,7 +19,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     <main className="flex min-h-screen items-center justify-center bg-[#fbfaf7] p-4">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
-          <Image src="/logo.png" alt="Doodlepad" width={180} height={52} className="mx-auto" />
+          <BrandLogo size="lg" />
         </div>
         <section className="rounded-2xl border border-[var(--line)] bg-white p-8 shadow-sm">
           {children}

@@ -5,10 +5,10 @@ import './globals.css'
 const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-jakarta' })
 
 export const metadata: Metadata = {
-  title: 'Microschool',
+  title: 'Doodlepad Microschools',
   description: 'Plan curriculum, manage students, and communicate with parents — built for microschool operators.',
   icons: {
-    icon: '/icon.png',
+    icon: '/brand-icon.svg',
     apple: '/icon.png',
   },
 }
