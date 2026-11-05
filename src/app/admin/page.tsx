@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import {
   Trash2, CheckCircle, KeyRound,
-  ShieldOff, Shield, RefreshCw, Search, X
+  ShieldOff, Shield, RefreshCw, Search, X, LogOut
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 
@@ -139,6 +139,15 @@ export default function AdminPage() {
     fetchUsers()
   }
 
+  const handleSignOut = async () => {
+    const supabase = createClient()
+    await supabase.auth.signOut()
+    setUsers([])
+    setEmail('')
+    setPassword('')
+    setAccess('signin')
+  }
+
   const filtered = users.filter(u =>
     u.email?.toLowerCase().includes(search.toLowerCase()) ||
     u.school?.name?.toLowerCase().includes(search.toLowerCase())
@@ -253,6 +262,12 @@ export default function AdminPage() {
           >
             Pilot requests
           </Link>
+          <button
+            onClick={handleSignOut}
+            className="flex items-center gap-1.5 text-sm font-semibold text-white/70 transition-colors hover:text-white"
+          >
+            <LogOut className="h-4 w-4" /> Sign out
+          </button>
         </div>
       </header>
 
