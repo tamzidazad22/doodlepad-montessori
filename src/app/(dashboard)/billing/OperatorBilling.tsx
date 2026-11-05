@@ -399,7 +399,7 @@ export default function OperatorBilling({
           <p className="font-medium text-gray-500">{emptyText[filter]}</p>
         </div>
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="flex flex-col gap-2">
           {shown.map((invoice) => {
             const late = isOverdue(invoice, today)
             const familyName = familyByEmail.get(invoice.parent_email.toLowerCase())
@@ -407,7 +407,7 @@ export default function OperatorBilling({
             const busy = busyId === invoice.id
             return (
               <Card key={invoice.id}>
-                <CardContent className="p-5">
+                <CardContent className="p-4">
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -442,8 +442,8 @@ export default function OperatorBilling({
                           : ''}
                       </p>
                       {invoice.description && (
-                        <p className="mt-3 whitespace-pre-line text-sm leading-6 text-[var(--slate)]">
-                          {invoice.description}
+                        <p className="mt-1 truncate text-sm text-[var(--slate)]">
+                          {invoice.description.split('\n')[0]}
                         </p>
                       )}
                     </div>
