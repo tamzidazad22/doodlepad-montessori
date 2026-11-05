@@ -129,3 +129,61 @@ payments per school; (2) decide whether real 2-way messaging is required and bui
   branch and open a PR per change.
 - `pilot_requests` (and `families`) are RLS-deny-by-default — reachable only via service-role APIs.
 - Never remove worktrees/branches — parallel agents run on these repos.
+
+---
+
+## ABC Montessori — demo held 2026-11-05 (first real pilot prospect)
+
+The demo happened and went well. Raj Vekaria offered to pilot and to advise on product-market fit.
+**The deliverable is no longer a live demo — it is a seeded test account Raj logs into himself.**
+
+> **Commitment: send Raj a seeded test account, credentials and link by 30 Nov 2026.**
+
+He reviews from end of November, during his own enrolment campaign. If the pilot convinces him he
+targets a **July 2027** rollout — summer only, to avoid mid-year disruption.
+Attendees: Raj Vekaria (rajvekaria@abcmontessori.com), Tamzid, Dhvani Bhavsar, Abrar.
+MeetGeek recording: https://app.meetgeek.ai/meeting/046e0d85-0083-4b1c-9c5d-bf7ab70de678
+
+### What the school actually is (drives the seed data)
+- **Two separate operations under one school: childcare and elementary.** Different regulatory
+  requirements, different reporting. Raj keeps them separate deliberately.
+- **Peel Region, Ontario** → `America/Toronto`, **CAD**. Must produce audited reconciliations for
+  the Region.
+- Current stack: **Brightwheel** (childcare billing, enrolment, parent messaging; taking staff
+  sign-in/out → payroll, childcare payroll moving there by January), **Tuio** (elementary
+  admissions + tuition, 4 years), **ADP** (payroll since 2003), **Sage** (accounting),
+  **Stripe** (under Brightwheel).
+- Stated pain: **logging into multiple portals**, and allocating revenue/expense across the two
+  operations.
+
+### Their calendar — the seeded account should look like this
+- **15 Nov**: re-enrolment opens for existing elementary students, runs to mid-January.
+- **15 Jan**: new-student admissions open.
+- An accepted enrolment generates an invoice with an **initial instalment plus book fees**, then
+  **monthly instalments September through June**.
+- Staff schedules are **fixed for the year** with pre-assigned hours; ratios and variable hours
+  drive staffing needs.
+
+### Commitments made in the meeting
+1. **[Tamzid] Seeded test account + credentials + link to Raj by 30 Nov.** The deliverable.
+2. **[Tamzid] Research Tuio and Brightwheel workflows; assess integration feasibility.** Research,
+   not a build task, at this stage. No code exists.
+3. [Raj] Reviews and gives feedback from end of November onward.
+
+### Product gaps this surfaced (decide before seeding)
+- **Our billing model does not match theirs.** We draft one monthly invoice per family at a flat
+  `schools.monthly_fee` per child, from a configurable day, for the coming 1st. Raj needs a
+  **Sept–June term with a non-uniform initial instalment and book-fee line items**. The seeded
+  account will be judged on whether the invoices look like his. This is the biggest fit gap.
+- **No enrolment / re-enrolment flow at all.** His year *starts* with one on 15 Nov.
+- **No childcare-vs-elementary separation.** We model one school, one set of classes. His core
+  reporting need is splitting the two.
+- **No staff attendance or payroll** — Brightwheel is taking that; we claimed scheduling and
+  staffing views only. Do not over-promise here.
+- 2-way parent↔school messaging is still **not built** (broadcasts only) — see the readiness
+  section above.
+
+### Seed data still blocked on facts
+School display name, class names and the teacher for each, student count and whether names are real
+or placeholders, the actual tuition/book-fee figures, and whether this replaces
+"Doodlepad Demo Microschool" or sits beside it. **Do not invent a real school's roster.**
