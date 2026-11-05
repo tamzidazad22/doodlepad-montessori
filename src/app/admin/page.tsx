@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import {
   Trash2, CheckCircle, KeyRound,
-  ShieldOff, Shield, RefreshCw, Search, X, ArrowLeft
+  ShieldOff, Shield, RefreshCw, Search, X
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 
@@ -16,9 +16,17 @@ interface UserRecord {
   last_sign_in_at: string | null
   email_confirmed_at: string | null
   banned_until: string | null
+  role: 'operator' | 'teacher' | 'parent' | 'student' | null
   school: { id: string; name: string; philosophy: string } | null
   studentCount: number
   activeStudents: number
+}
+
+const ROLE_STYLE: Record<string, string> = {
+  operator: 'bg-blue-50 text-blue-700',
+  teacher: 'bg-[rgba(16,185,129,0.13)] text-[#0E9E72]',
+  parent: 'bg-amber-50 text-amber-700',
+  student: 'bg-violet-50 text-violet-700',
 }
 
 export default function AdminPage() {
@@ -234,16 +242,16 @@ export default function AdminPage() {
         </div>
         <div className="flex items-center gap-5">
           <Link
+            href="/admin/schools"
+            className="text-sm font-semibold text-white/70 transition-colors hover:text-white"
+          >
+            Schools
+          </Link>
+          <Link
             href="/admin/pilot-requests"
             className="text-sm font-semibold text-white/70 transition-colors hover:text-white"
           >
             Pilot requests
-          </Link>
-          <Link
-            href="/dashboard"
-            className="flex items-center gap-2 text-white/60 hover:text-white text-sm transition-colors"
-          >
-            <ArrowLeft className="h-4 w-4" /> Back to app
           </Link>
         </div>
       </header>
@@ -252,7 +260,7 @@ export default function AdminPage() {
         {/* Stats */}
         <div className="grid grid-cols-4 gap-4 mb-8">
           {[
-            { label: 'Total operators', value: stats.total, color: 'text-[#0F172A]' },
+            { label: 'Total users', value: stats.total, color: 'text-[#0F172A]' },
             { label: 'Confirmed emails', value: stats.confirmed, color: 'text-[#0E9E72]' },
             { label: 'Unconfirmed', value: stats.unconfirmed, color: 'text-amber-600' },
             { label: 'Total students', value: stats.totalStudents, color: 'text-[#0F172A]' },
@@ -267,7 +275,7 @@ export default function AdminPage() {
         {/* Table */}
         <div className="bg-white rounded-[13px] border border-[#E2E8F0] shadow-sm overflow-hidden">
           <div className="px-6 py-4 border-b border-[#E2E8F0] flex items-center justify-between gap-4">
-            <h2 className="font-bold text-[#0F172A]">All operators ({users.length})</h2>
+            <h2 className="font-bold text-[#0F172A]">All users ({users.length})</h2>
             <div className="flex items-center gap-3">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
@@ -319,6 +327,11 @@ export default function AdminPage() {
                             <div>
                               <p className="text-sm font-medium text-gray-900">{user.email}</p>
                               <p className="text-xs text-gray-400 font-mono">{user.id.slice(0,8)}...</p>
+                              {user.role && (
+                                <span className={`mt-1 inline-flex w-fit rounded-full px-2 py-0.5 text-xs font-medium capitalize ${ROLE_STYLE[user.role] ?? 'bg-[#F1F5F9] text-[#64748B]'}`}>
+                                  {user.role}
+                                </span>
+                              )}
                             </div>
                           </div>
                         </td>
