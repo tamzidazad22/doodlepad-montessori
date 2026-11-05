@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, type FormEvent } from 'react'
 import Link from 'next/link'
+import { createClient } from '@/lib/supabase/client'
 import {
   Trash2, CheckCircle, KeyRound,
   ShieldOff, Shield, RefreshCw, Search, X, ArrowLeft
@@ -29,6 +30,10 @@ export default function AdminPage() {
   const [toast, setToast] = useState('')
   const [resetModal, setResetModal] = useState<UserRecord | null>(null)
   const [newPassword, setNewPassword] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [signingIn, setSigningIn] = useState(false)
+  const [signInError, setSignInError] = useState('')
 
   const showToast = (msg: string) => {
     setToast(msg)
@@ -107,6 +112,25 @@ export default function AdminPage() {
     setNewPassword('')
   }
 
+  const handleSignIn = async (e: FormEvent) => {
+    e.preventDefault()
+    setSigningIn(true)
+    setSignInError('')
+    const supabase = createClient()
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    })
+    if (error) {
+      setSignInError("That email or password didn't work.")
+      setSigningIn(false)
+      return
+    }
+    setSigningIn(false)
+    setAccess('checking')
+    fetchUsers()
+  }
+
   const filtered = users.filter(u =>
     u.email?.toLowerCase().includes(search.toLowerCase()) ||
     u.school?.name?.toLowerCase().includes(search.toLowerCase())
@@ -122,29 +146,69 @@ export default function AdminPage() {
   // ── Access gate: the signed-in account must be a platform admin ──
   if (access !== 'allowed') {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-[#172033] to-[#243044] flex items-center justify-center p-4">
+      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#0F172A] to-[#1B2A4A] p-4">
         <div className="w-full max-w-sm">
-          <div className="text-center mb-8">
-            <div className="inline-flex w-14 h-14 rounded-2xl bg-[#0f7b72] items-center justify-center mb-3">
+          <div className="mb-8 text-center">
+            <div className="mb-3 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#10B981]">
               <Shield className="h-7 w-7 text-white" />
             </div>
-            <h1 className="text-white font-bold text-2xl">Admin Panel</h1>
-            <p className="text-white/50 text-sm mt-1">Doodlepad Super Admin</p>
+            <h1 className="text-2xl font-bold text-white">Admin</h1>
+            <p className="mt-1 text-sm text-white/50">Internal · company access only</p>
           </div>
-          <div className="bg-white rounded-2xl p-8 shadow-2xl text-center text-sm text-gray-600">
-            {access === 'checking' && <p role="status">Checking access…</p>}
-            {access === 'signin' && (
-              <p role="alert">
-                Sign in with an admin account to continue.{' '}
-                <Link href="/login" className="font-medium text-[#0f7b72] hover:underline">
-                  Go to sign in
-                </Link>
+          <div className="rounded-2xl bg-white p-8 shadow-2xl">
+            {access === 'checking' && (
+              <p role="status" className="text-center text-sm text-[#64748B]">
+                Checking access…
               </p>
             )}
+            {access === 'signin' && (
+              <form onSubmit={handleSignIn} className="space-y-4">
+                <div>
+                  <label htmlFor="admin-email" className="block text-sm font-semibold text-[#0F172A]">
+                    Email
+                  </label>
+                  <input
+                    id="admin-email"
+                    type="email"
+                    autoComplete="username"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                    className="mt-1 w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="admin-password" className="block text-sm font-semibold text-[#0F172A]">
+                    Password
+                  </label>
+                  <input
+                    id="admin-password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    className="mt-1 w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
+                  />
+                </div>
+                {signInError && (
+                  <p role="alert" className="text-sm text-red-600">
+                    {signInError}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={signingIn}
+                  className="w-full rounded-lg bg-[#0F172A] py-2.5 text-sm font-bold text-white transition hover:bg-[#1B2A4A] disabled:opacity-60"
+                >
+                  {signingIn ? 'Signing in…' : 'Sign in'}
+                </button>
+              </form>
+            )}
             {access === 'denied' && (
-              <p role="alert">
-                This account does not have admin access.{' '}
-                <Link href="/dashboard" className="font-medium text-[#0f7b72] hover:underline">
+              <p role="alert" className="text-center text-sm text-[#64748B]">
+                This account doesn&rsquo;t have admin access.{' '}
+                <Link href="/dashboard" className="font-medium text-[#10B981] hover:underline">
                   Back to the app
                 </Link>
               </p>
