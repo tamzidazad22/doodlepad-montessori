@@ -9,6 +9,9 @@ const PUBLIC_PATHS = [
   '/forgot-password',
   '/reset-password',
   '/auth/callback',
+  // Admin has its own internal sign-in gate and the /api/admin/* routes
+  // enforce platform-admin, so let the page render instead of bouncing to /login.
+  '/admin',
 ]
 
 export function isPublicPath(pathname: string) {
