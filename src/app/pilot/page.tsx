@@ -11,6 +11,7 @@ const included = [
   'Up to 3 operator accounts',
   'Up to 5 teachers',
   'Up to 50 students, with parent accounts included',
+  'Unlimited customizations, built with you',
 ]
 
 const expectations = [
