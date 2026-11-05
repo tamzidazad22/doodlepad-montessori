@@ -8,7 +8,7 @@
 .navigation a:hover, .navigation a[aria-current] { color: #0f172a; }
 .navigation .signIn { display: inline-flex; align-items: center; gap: 9px; color: #0f172a; margin-left: 8px; }
 .hero { position: relative; }
-.heroInner { max-width: 1200px; margin: auto; padding: 66px 28px 40px; display: grid; grid-template-columns: .87fr 1.13fr; gap: 12px; align-items: center; }
+.heroInner { max-width: 1200px; margin: auto; padding: 34px 28px 40px; display: grid; grid-template-columns: .87fr 1.13fr; gap: 12px; align-items: center; }
 .heroCopy { position: relative; z-index: 2; padding-bottom: 35px; }
 .eyebrow { font-size: 10px; letter-spacing: .16em; font-weight: 800; display: flex; align-items: center; gap: 9px; color: #64748b; line-height: 1.6; }
 .eyebrow > span { height: 6px; width: 6px; flex: 0 0 6px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 4px rgba(16,185,129,.09); }
