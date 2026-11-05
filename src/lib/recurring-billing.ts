@@ -1,6 +1,8 @@
 // Pure rules for the monthly draft invoices. Billing day is fixed: the 1st of each month.
 
+/** The day of the month drafts start, unless the school picks another. */
 export const GENERATE_FROM_DAY = 25
+export const GENERATION_DAYS = { min: 1, max: 28 } as const
 
 export type BillingChild = { first_name: string; last_name: string }
 
@@ -12,10 +14,12 @@ export function nextBillingPeriod(today: string) {
 }
 
 /**
- * True when the monthly job should prepare drafts for the coming 1st: from the 25th on, so the
- * operator has days to review before the due date. A family that just joined is drafted at once.
+ * True when the monthly job should prepare drafts for the coming 1st: from the school's chosen day
+ * (the 25th unless changed) on, so the operator has days to review before the due date. A family
+ * that just joined is drafted at once.
  */
-export const isGenerationDay = (today: string) => Number(today.slice(8, 10)) >= GENERATE_FROM_DAY
+export const isGenerationDay = (today: string, fromDay: number = GENERATE_FROM_DAY) =>
+  Number(today.slice(8, 10)) >= fromDay
 
 export function periodLabel(period: string) {
   const [year, month] = period.split('-').map(Number)
@@ -38,17 +42,21 @@ export function schoolToday(timeZone: string, now = new Date()) {
 
 const cents = (amount: number) => Math.round(amount * 100)
 
-/** The draft for one family: a line per child at the school's fee. Null when nothing is owed. */
+/**
+ * The draft for one family: a line per child at the school's fee. With no fee set the amounts are
+ * 0, so the operator fills them in before sending. Null only when the family has no children.
+ */
 export function buildDraftInvoice(
   children: BillingChild[],
   monthlyFee: number | null,
   currency: string,
   period: string,
 ) {
-  if (!monthlyFee || monthlyFee <= 0 || children.length === 0) return null
-  const fee = cents(monthlyFee)
+  if (children.length === 0) return null
+  const perChild = monthlyFee && monthlyFee > 0 ? monthlyFee : 0
+  const fee = cents(perChild)
   const label = periodLabel(period)
-  const money = new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(monthlyFee)
+  const money = new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(perChild)
   return {
     title: `Tuition for ${label}`,
     description: children

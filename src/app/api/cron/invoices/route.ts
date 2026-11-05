@@ -23,15 +23,24 @@ function authorized(req: NextRequest) {
 
 /**
  * Runs daily (see vercel.json). For each school, in its own time zone:
- * - from the 25th, drafts next month's tuition invoices (never sent from here);
+ * - from the school's chosen day (the 25th unless changed), drafts next month's tuition invoices (never sent from here);
  * - emails a reminder for open invoices that are due soon or overdue, once each.
  */
 export async function GET(req: NextRequest) {
   if (!authorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const admin = createAdminClient()
-  const { data: schools, error } = await admin
+  // The generation-day column comes from a newer migration; without it every school uses the 25th.
+  let { data: schools, error } = (await admin
     .from('schools')
-    .select('id,time_zone,monthly_fee,invoice_reminders')
+    .select('id,time_zone,invoice_reminders,invoice_generation_day')) as {
+    data: Array<Record<string, unknown>> | null
+    error: unknown
+  }
+  if (error)
+    ({ data: schools, error } = (await admin.from('schools').select('id,time_zone,invoice_reminders')) as {
+      data: Array<Record<string, unknown>> | null
+      error: unknown
+    })
   if (error) return NextResponse.json({ error: 'Schools could not be loaded.' }, { status: 503 })
 
   const origin = siteOrigin(req.nextUrl.origin)
@@ -43,7 +52,7 @@ export async function GET(req: NextRequest) {
     try {
       const zone = isValidTimeZone(school.time_zone) ? school.time_zone : DEFAULT_TIME_ZONE
       const today = schoolToday(zone)
-      if (school.monthly_fee && isGenerationDay(today))
+      if (isGenerationDay(today, Number(school.invoice_generation_day) || undefined))
         drafted += await createDraftInvoices(admin, school.id as string, nextBillingPeriod(today))
 
       if (school.invoice_reminders === false || budget <= 0) continue

@@ -32,11 +32,14 @@ export async function PUT(req: NextRequest) {
   // Newest columns first, then older ones, so saving keeps working until every settings
   // migration has been applied. `pendingUpdate` tells the page something was left out.
   const v = parsed.value
-  const { monthly_fee: _fee, invoice_reminders: _reminders, ...withoutFee } = v
+  const { invoice_generation_day: _day, ...withoutDay } = v
+  const { monthly_fee: _fee, invoice_reminders: _reminders, ...withoutFee } = withoutDay
+  void _day
   void _fee
   void _reminders
   const tiers: Record<string, unknown>[] = [
     { ...v, module_visibility },
+    { ...withoutDay, module_visibility },
     { ...withoutFee, module_visibility },
     {
       name: v.name,

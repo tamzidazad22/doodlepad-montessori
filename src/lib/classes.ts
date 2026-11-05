@@ -133,3 +133,10 @@ export function validateClass(value: unknown): ClassDraft {
     assignments,
   }
 }
+
+/**
+ * Whether the class form and class labels show the same-age / mixed-age choice. Off for this
+ * school's demo: the setting and its data stay, so turning it on again brings everything back.
+ * While it is off, new classes are saved as same-age.
+ */
+export const SHOW_CLASS_GROUPING = false

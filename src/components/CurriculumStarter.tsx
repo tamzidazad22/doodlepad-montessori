@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import type { Subject, CurriculumPlan } from '@/lib/curriculum'
 import type { CatalogJurisdiction, CatalogSubject } from '@/lib/curriculum-catalog'
-import type { SchoolClass, Approach } from '@/lib/classes'
+import { SHOW_CLASS_GROUPING, type SchoolClass, type Approach } from '@/lib/classes'
 type Draft = {
   name: string
   title: string
@@ -71,7 +71,7 @@ export default function CurriculumStarter({
     [draft, setDraft] = useState<Draft | null>(null),
     [requestId, setRequestId] = useState('')
   const [aiSubject, setAiSubject] = useState(''),
-    [aiLevel, setAiLevel] = useState('Mixed ages, grades 3–5'),
+    [aiLevel, setAiLevel] = useState(SHOW_CLASS_GROUPING ? 'Mixed ages, grades 3–5' : 'Grades 3–5'),
     [aiGoals, setAiGoals] = useState(''),
     [bulk, setBulk] = useState(''),
     [draftSelected, setDraftSelected] = useState<number[]>([])
@@ -453,8 +453,9 @@ export default function CurriculumStarter({
                 >
                   {classes.map((schoolClass) => (
                     <option key={schoolClass.id} value={schoolClass.id}>
-                      {schoolClass.name} ·{' '}
-                      {schoolClass.grouping === 'mixed_age' ? 'Mixed-age' : 'Same-age'}
+                      {schoolClass.name}
+                      {SHOW_CLASS_GROUPING &&
+                        ` · ${schoolClass.grouping === 'mixed_age' ? 'Mixed-age' : 'Same-age'}`}
                     </option>
                   ))}
                 </select>

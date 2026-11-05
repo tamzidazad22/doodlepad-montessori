@@ -12,10 +12,13 @@ test('the next billing period is the coming 1st, across month and year ends', ()
   assert.equal(r.nextBillingPeriod('2026-01-01'), '2026-02-01')
 })
 
-test('the monthly job drafts from the 25th on', () => {
+test('the monthly job drafts from the 25th on, or from the day the school chose', () => {
   assert.equal(r.isGenerationDay('2026-11-24'), false)
   assert.equal(r.isGenerationDay('2026-11-25'), true)
   assert.equal(r.isGenerationDay('2026-11-30'), true)
+  assert.equal(r.isGenerationDay('2026-11-09', 10), false)
+  assert.equal(r.isGenerationDay('2026-11-10', 10), true)
+  assert.equal(r.isGenerationDay('2026-11-26', 10), true)
 })
 
 test('today is read in the school time zone', () => {
@@ -39,16 +42,21 @@ test('a family draft sums the fee per child and lists each child', () => {
   })
 })
 
-test('nothing is drafted without a fee or without children', () => {
+test('with no fee set the draft is still made, at 0; with no children nothing is owed', () => {
   const kid = [{ first_name: 'Ava', last_name: 'Khan' }]
-  assert.equal(r.buildDraftInvoice(kid, null, 'USD', '2026-12-01'), null)
-  assert.equal(r.buildDraftInvoice(kid, 0, 'USD', '2026-12-01'), null)
+  for (const fee of [null, 0, undefined]) {
+    const draft = r.buildDraftInvoice(kid, fee, 'USD', '2026-12-01')
+    assert.equal(draft.amount, 0, String(fee))
+    assert.equal(draft.description, 'Ava Khan: $0.00')
+    assert.equal(draft.due_date, '2026-12-01')
+  }
   assert.equal(r.buildDraftInvoice([], 450, 'USD', '2026-12-01'), null)
 })
 
 // createDraftInvoices against a small in-memory database.
 const settings = loadTypescript(file('src/lib/school-settings.ts'), {
   '@/lib/payments': { PAYMENT_CURRENCIES: ['USD'] },
+  '@/lib/recurring-billing': r,
 })
 const server = loadTypescript(file('src/lib/recurring-billing-server.ts'), {
   'server-only': {},
@@ -116,11 +124,11 @@ test('running again, or after the operator voided or sent one, creates nothing n
   assert.equal(await server.createDraftInvoices(memoryDb(tables), 's', '2027-01-01'), 2)
 })
 
-test('a school without a monthly fee is never billed automatically', async () => {
+test('a school without a monthly fee still gets drafts, at 0, to fill in', async () => {
   const tables = world()
   tables.schools[0].monthly_fee = null
-  assert.equal(await server.createDraftInvoices(memoryDb(tables), 's', '2026-12-01'), 0)
-  assert.equal(tables.invoices.length, 0)
+  assert.equal(await server.createDraftInvoices(memoryDb(tables), 's', '2026-12-01'), 2)
+  assert.ok(tables.invoices.every((i) => i.amount === 0 && i.status === 'draft'))
 })
 
 test('a new family can be drafted on its own', async () => {

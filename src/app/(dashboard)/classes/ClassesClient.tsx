@@ -14,11 +14,12 @@ import {
   type ClassPerson,
   type ClassAssignment,
   type LearnerOverride,
+  SHOW_CLASS_GROUPING,
 } from '@/lib/classes'
 import type { CurriculumPlan, Subject } from '@/lib/curriculum'
 const blank = (): ClassDraft => ({
   name: '',
-  grouping: 'unspecified',
+  grouping: SHOW_CLASS_GROUPING ? 'unspecified' : 'same_age',
   grade_notes: '',
   archived: false,
   student_ids: [],
@@ -156,7 +157,12 @@ export default function ClassesClient({
     try {
       if (compact && !editor.draft.student_ids.length)
         throw new Error('Choose at least one student for this class.')
-      const payload = validateClass(editor.draft)
+      // With the choice hidden, an older class with no grouping is saved as same-age.
+      const draft =
+        !SHOW_CLASS_GROUPING && editor.draft.grouping === 'unspecified'
+          ? { ...editor.draft, grouping: 'same_age' as const }
+          : editor.draft
+      const payload = validateClass(draft)
       const response = await fetch('/api/classes', {
         method: editor.id ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -284,6 +290,7 @@ export default function ClassesClient({
                 />
               </label>
               <div className="grid gap-4 md:grid-cols-2">
+                {SHOW_CLASS_GROUPING && (
                 <fieldset className="space-y-2">
                   <legend className="font-medium">Class composition</legend>
                   <div className="grid grid-cols-2 gap-2">
@@ -305,6 +312,7 @@ export default function ClassesClient({
                     ))}
                   </div>
                 </fieldset>
+                )}
                 <label className="space-y-2">
                   <span>Grades (optional)</span>
                   <Input
@@ -647,12 +655,14 @@ export default function ClassesClient({
                       {currentPersonIds(c.student_ids, students, true).length === 1
                         ? 'student'
                         : 'students'}{' '}
-                      ·{' '}
-                      {c.grouping === 'mixed_age'
-                        ? 'Mixed-age'
-                        : c.grouping === 'same_age'
-                          ? 'Same-age'
-                          : 'Age grouping not specified'}
+                      {SHOW_CLASS_GROUPING &&
+                        ` · ${
+                          c.grouping === 'mixed_age'
+                            ? 'Mixed-age'
+                            : c.grouping === 'same_age'
+                              ? 'Same-age'
+                              : 'Age grouping not specified'
+                        }`}
                       {c.grade_notes && ` · ${c.grade_notes}`}
                     </p>
                     <p className="text-sm text-slate-500">

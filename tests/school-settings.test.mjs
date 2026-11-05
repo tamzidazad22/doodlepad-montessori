@@ -4,7 +4,11 @@ import { fileURLToPath } from 'node:url'
 import { loadTypescript } from './helpers/load-typescript.mjs'
 const file = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
 const payments = loadTypescript(file('src/lib/payments.ts'))
-const s = loadTypescript(file('src/lib/school-settings.ts'), { '@/lib/payments': payments })
+const billing = loadTypescript(file('src/lib/recurring-billing.ts'))
+const s = loadTypescript(file('src/lib/school-settings.ts'), {
+  '@/lib/payments': payments,
+  '@/lib/recurring-billing': billing,
+})
 
 const good = { name: '  XYZ Kindergarten ', time_zone: 'Asia/Dhaka', currency: 'GBP', payment_instructions: ' Bank transfer\nRef: family name ' }
 
@@ -18,6 +22,7 @@ test('valid settings are trimmed and only known fields are kept', () => {
     payment_instructions: 'Bank transfer\nRef: family name',
     monthly_fee: null,
     invoice_reminders: true,
+    invoice_generation_day: 25,
     contact_email: null,
     phone: null,
     address: null,
@@ -115,4 +120,15 @@ test('the monthly fee is optional and must be a positive amount with at most two
 test('invoice reminders are on unless switched off', () => {
   assert.equal(s.parseSchoolSettings(good).value.invoice_reminders, true)
   assert.equal(s.parseSchoolSettings({ ...good, invoice_reminders: false }).value.invoice_reminders, false)
+})
+
+test('the day invoices are prepared defaults to the 25th and must be a day from 1 to 28', () => {
+  const day = (invoice_generation_day) => s.parseSchoolSettings({ ...good, invoice_generation_day })
+  assert.equal(day(undefined).value.invoice_generation_day, 25)
+  assert.equal(day('').value.invoice_generation_day, 25)
+  assert.equal(day('10').value.invoice_generation_day, 10)
+  assert.equal(day(1).value.invoice_generation_day, 1)
+  assert.equal(day(28).value.invoice_generation_day, 28)
+  for (const bad of [0, 29, 31, -3, 12.5, 'soon'])
+    assert.equal(day(bad).ok, false, String(bad))
 })
