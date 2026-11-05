@@ -16,7 +16,7 @@ import {
   TrendingUp,
   CreditCard,
 } from 'lucide-react'
-import Image from 'next/image'
+import { Logo } from '@/components/brand/Logo'
 import { createClient } from '@/lib/supabase/client'
 import type { UserRole } from '@/lib/auth/roles'
 import { DEFAULT_MODULE_VISIBILITY, type ModuleVisibility } from '@/lib/modules'
@@ -110,13 +110,7 @@ export function Sidebar({
       >
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-6">
           <Link href={primaryNavigation(role)[0].href} onClick={() => setOpen(false)}>
-            <Image
-              src="/logo.png"
-              alt="Doodlepad"
-              width={140}
-              height={40}
-              className="brightness-0 invert"
-            />
+            <Logo variant="reversed" height={30} />
           </Link>
           <button
             aria-label="Close navigation"
