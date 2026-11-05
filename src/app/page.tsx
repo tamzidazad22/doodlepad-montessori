@@ -38,7 +38,7 @@ export default async function LandingPage() {
     data: { user },
   } = await supabase.auth.getUser()
 
-  const primaryHref = user ? '/dashboard' : '/signup'
+  const primaryHref = user ? '/dashboard' : '/pilot'
   const primaryLabel = user ? 'Open dashboard' : 'Start your pilot'
 
   return (

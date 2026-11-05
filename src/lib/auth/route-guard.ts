@@ -9,6 +9,8 @@ const PUBLIC_PATHS = [
   '/forgot-password',
   '/reset-password',
   '/auth/callback',
+  // Public pilot-request (lead capture) page — not self-serve signup.
+  '/pilot',
   // Admin has its own internal sign-in gate and the /api/admin/* routes
   // enforce platform-admin, so let the page render instead of bouncing to /login.
   '/admin',
