@@ -8,3 +8,6 @@ tsconfig.tsbuildinfo
 .DS_Store
 
 supabase/.temp/
+
+# Logo source package (kept locally, not in repo)
+*.zip
