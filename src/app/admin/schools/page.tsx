@@ -154,29 +154,28 @@ export default function SchoolsPage() {
             No schools yet.
           </div>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="divide-y divide-[#E2E8F0] overflow-hidden rounded-[13px] border border-[#E2E8F0] bg-white">
             {schools.map((s) => (
-              <article key={s.id} className="rounded-[13px] border border-[#E2E8F0] bg-white p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-base font-bold text-[#0F172A]">{s.name}</h2>
+              <article
+                key={s.id}
+                className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6"
+              >
+                <div className="min-w-0 lg:flex-1">
+                  <div className="flex items-baseline gap-2">
+                    <h2 className="truncate text-base font-bold text-[#0F172A]">{s.name}</h2>
                     {s.philosophy && (
-                      <p className="text-xs capitalize text-[#94A3B8]">{s.philosophy}</p>
+                      <span className="shrink-0 text-xs capitalize text-[#94A3B8]">{s.philosophy}</span>
                     )}
                   </div>
-                  <span className="shrink-0 text-xs text-[#94A3B8]">
-                    {formatDistanceToNow(new Date(s.created_at), { addSuffix: true })}
-                  </span>
+                  <p className="mt-0.5 truncate text-sm text-[#64748B]">
+                    {s.operator_email ? (
+                      <a href={`mailto:${s.operator_email}`} className="text-[#0E9E72] hover:underline">{s.operator_email}</a>
+                    ) : (
+                      <span className="italic text-[#94A3B8]">unassigned</span>
+                    )}
+                  </p>
                 </div>
-                <p className="mt-2 text-sm text-[#64748B]">
-                  Operator:{' '}
-                  {s.operator_email ? (
-                    <a href={`mailto:${s.operator_email}`} className="text-[#0E9E72] hover:underline">{s.operator_email}</a>
-                  ) : (
-                    <span className="italic text-[#94A3B8]">unassigned</span>
-                  )}
-                </p>
-                <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-[#64748B]">
+                <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 text-sm text-[#64748B]">
                   <span className="inline-flex items-center gap-1.5">
                     <GraduationCap className="h-4 w-4 text-[#94A3B8]" />
                     <strong className="font-semibold text-[#0F172A]">{s.activeStudents}</strong>
@@ -189,6 +188,9 @@ export default function SchoolsPage() {
                   <span className="inline-flex items-center gap-1.5">
                     <UsersRound className="h-4 w-4 text-[#94A3B8]" />
                     <strong className="font-semibold text-[#0F172A]">{s.families}</strong> families
+                  </span>
+                  <span className="w-28 shrink-0 text-right text-xs text-[#94A3B8]">
+                    {formatDistanceToNow(new Date(s.created_at), { addSuffix: true })}
                   </span>
                 </div>
               </article>
