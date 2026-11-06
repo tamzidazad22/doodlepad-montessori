@@ -1,7 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Check, ArrowRight } from 'lucide-react'
-import { createClient } from '@/lib/supabase/server'
 import { getUserRole, getRoleHomePath } from '@/lib/auth/roles'
 import { loadSetup } from '@/lib/onboarding-server'
 import SetupSchool from '@/components/SetupSchool'
@@ -9,15 +8,13 @@ import FamiliesPage from '../families/page'
 import StaffPage from '../staff/page'
 import { CurriculumContent } from '../curriculum/page'
 import { ClassesContent } from '../classes/page'
+import { getRequestUser } from '@/lib/auth/request-user'
 export default async function GettingStarted({
   searchParams,
 }: {
   searchParams: Promise<{ step?: string; check?: string }>
 }) {
-  const db = await createClient()
-  const {
-    data: { user },
-  } = await db.auth.getUser()
+  const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
   if (role !== 'operator') redirect(getRoleHomePath(role))

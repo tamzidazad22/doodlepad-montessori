@@ -1,19 +1,16 @@
 import { redirect } from 'next/navigation'
 import { getCurriculumContext } from '@/lib/curriculum-server'
-import { createClient } from '@/lib/supabase/server'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import type { Subject, CurriculumPlan } from '@/lib/curriculum'
 import type { SchoolClass } from '@/lib/classes'
 import CurriculumClient from './CurriculumClient'
+import { getRequestUser } from '@/lib/auth/request-user'
 
 export async function CurriculumContent({ compact = false }: { compact?: boolean }) {
   const context = await getCurriculumContext()
   if ('error' in context) {
     if (context.status === 401) redirect('/login')
-    const db = await createClient()
-    const {
-      data: { user },
-    } = await db.auth.getUser()
+    const user = await getRequestUser()
     const role = getUserRole(user)
     if (role !== 'operator') redirect(getRoleHomePath(role))
     return (

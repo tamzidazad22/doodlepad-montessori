@@ -1,11 +1,11 @@
 import Link from 'next/link'
 import { safeResourceUrl } from '@/lib/curriculum'
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { APPROACHES } from '@/lib/classes'
+import { getRequestUser } from '@/lib/auth/request-user'
 function safeLink(url: string) {
   try {
     return safeResourceUrl(url)
@@ -14,10 +14,7 @@ function safeLink(url: string) {
   }
 }
 export default async function TeacherClassesPage() {
-  const db = await createClient()
-  const {
-    data: { user },
-  } = await db.auth.getUser()
+  const user = await getRequestUser()
   if (!user) redirect('/login')
   if (getUserRole(user) !== 'teacher_guide') redirect(getRoleHomePath(getUserRole(user)))
   let w

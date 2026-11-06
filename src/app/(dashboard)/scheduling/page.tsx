@@ -2,10 +2,11 @@ import { createClient } from '@/lib/supabase/server'
 import SchedulingClient from './SchedulingClient'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { redirect } from 'next/navigation'
+import { getRequestUser } from '@/lib/auth/request-user'
 
 export default async function SchedulingPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getRequestUser()
   const role = getUserRole(user)
 
   if (role !== 'operator') {

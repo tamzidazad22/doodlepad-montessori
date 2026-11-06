@@ -1,16 +1,13 @@
 import { redirect } from 'next/navigation'
 import AccountSettings from '@/components/AccountSettings'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getTeacherWorkspace } from '@/lib/portal-server'
+import { getRequestUser } from '@/lib/auth/request-user'
 
 /** A teacher's own details and sign-in settings. */
 export default async function TeacherAccountPage() {
-  const db = await createClient()
-  const {
-    data: { user },
-  } = await db.auth.getUser()
+  const user = await getRequestUser()
   if (!user) redirect('/login')
   if (getUserRole(user) !== 'teacher_guide') redirect(getRoleHomePath(getUserRole(user)))
 

@@ -1,12 +1,9 @@
 import LearningWorkspace from '@/components/LearningWorkspace'
-import { createClient } from '@/lib/supabase/server'
 import { getUserRole, getRoleHomePath } from '@/lib/auth/roles'
 import { redirect } from 'next/navigation'
+import { getRequestUser } from '@/lib/auth/request-user'
 export default async function LearningProgressPage() {
-  const db = await createClient()
-  const {
-    data: { user },
-  } = await db.auth.getUser()
+  const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
   if (role !== 'operator') redirect(getRoleHomePath(role))

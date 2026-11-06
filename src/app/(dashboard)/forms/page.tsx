@@ -1,15 +1,14 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getPrimarySchoolIdForUser, getSchoolIdsForUser } from '@/lib/school-context'
 import FormsClient from './FormsClient'
 import type { SchoolForm } from '@/lib/forms'
 import { loadSchoolForms } from '@/lib/forms-server'
+import { getRequestUser } from '@/lib/auth/request-user'
 
 export default async function FormsPage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getRequestUser()
   const role = getUserRole(user)
 
   if (role !== 'operator' && role !== 'parent') {

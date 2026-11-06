@@ -1,18 +1,15 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { loadFamilyViews } from '@/lib/families-server'
 import { DEFAULT_CURRENCY, isSupportedCurrency } from '@/lib/school-settings'
 import OperatorBilling, { type OperatorInvoice } from './OperatorBilling'
+import { getRequestUser } from '@/lib/auth/request-user'
 
 /** The school's billing: every invoice by status, totals, and payments. Operators only. */
 export default async function BillingPage() {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
   if (role !== 'operator') redirect(getRoleHomePath(role))

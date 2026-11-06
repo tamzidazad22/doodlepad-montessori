@@ -1,17 +1,14 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getStudentProfile } from '@/lib/student-portal'
 import { getStudentClassWorkspace } from '@/lib/portal-server'
 import { isStudentLoginEmail } from '@/lib/auth/student-login'
+import { getRequestUser } from '@/lib/auth/request-user'
 
 /** A student's own details and password. */
 export default async function StudentAccountPage() {
-  const db = await createClient()
-  const {
-    data: { user },
-  } = await db.auth.getUser()
+  const user = await getRequestUser()
   if (!user) redirect('/login')
   if (getUserRole(user) !== 'student') redirect(getRoleHomePath(getUserRole(user)))
 

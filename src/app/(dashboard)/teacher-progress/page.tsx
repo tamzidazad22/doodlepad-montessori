@@ -1,17 +1,14 @@
 import LearningWorkspace from '@/components/LearningWorkspace'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { loadClassProgress } from '@/lib/learner-progress-server'
 import { attendanceText } from '@/lib/learner-progress'
 import { recordLabel } from '@/lib/learner-profile'
+import { getRequestUser } from '@/lib/auth/request-user'
 
 export default async function TeacherProgressPage() {
-  const db = await createClient()
-  const {
-    data: { user },
-  } = await db.auth.getUser()
+  const user = await getRequestUser()
   if (!user) redirect('/login')
   if (getUserRole(user) !== 'teacher_guide') redirect(getRoleHomePath(getUserRole(user)))
   let progress

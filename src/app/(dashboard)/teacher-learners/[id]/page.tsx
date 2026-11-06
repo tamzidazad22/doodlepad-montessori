@@ -1,18 +1,15 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { loadLearnerProfile } from '@/lib/learner-profile-server'
 import { recordLabel } from '@/lib/learner-profile'
 import { APPROACHES, type Approach } from '@/lib/classes'
+import { getRequestUser } from '@/lib/auth/request-user'
 
 /** One learner, as their teacher sees them: class, family contact, plan, attendance and recent sessions. */
 export default async function TeacherLearnerPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const db = await createClient()
-  const {
-    data: { user },
-  } = await db.auth.getUser()
+  const user = await getRequestUser()
   if (!user) redirect('/login')
   if (getUserRole(user) !== 'teacher_guide') redirect(getRoleHomePath(getUserRole(user)))
 

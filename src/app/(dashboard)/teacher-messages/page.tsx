@@ -1,17 +1,14 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { teacherFilter } from '@/lib/announcements'
 import ParentsClient from '../parents/ParentsClient'
+import { getRequestUser } from '@/lib/auth/request-user'
 
 /** What the school has announced, and a way to message the families of the classes a teacher teaches. */
 export default async function TeacherMessagesPage() {
-  const db = await createClient()
-  const {
-    data: { user },
-  } = await db.auth.getUser()
+  const user = await getRequestUser()
   if (!user) redirect('/login')
   if (getUserRole(user) !== 'teacher_guide') redirect(getRoleHomePath(getUserRole(user)))
 

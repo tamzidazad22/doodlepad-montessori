@@ -1,14 +1,11 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getStudentProfile, loadStudentAnnouncements } from '@/lib/student-portal'
+import { getRequestUser } from '@/lib/auth/request-user'
 
 export default async function StudentMessagesPage() {
-  const db = await createClient()
-  const {
-    data: { user },
-  } = await db.auth.getUser()
+  const user = await getRequestUser()
   if (!user) redirect('/login')
   if (getUserRole(user) !== 'student') redirect(getRoleHomePath(getUserRole(user)))
 

@@ -12,6 +12,7 @@ import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { loadSetup } from '@/lib/onboarding-server'
 import { loadSchoolWeek } from '@/lib/school-week'
 import { addDays, localDateTime, mondayOf } from '@/lib/week-calendar'
+import { getRequestUser } from '@/lib/auth/request-user'
 
 export default async function DashboardPage({
   searchParams,
@@ -19,9 +20,7 @@ export default async function DashboardPage({
   searchParams: Promise<{ week?: string; class?: string; teacher?: string }>
 }) {
   const db = await createClient()
-  const {
-    data: { user },
-  } = await db.auth.getUser()
+  const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
   if (role !== 'operator') redirect(getRoleHomePath(role))

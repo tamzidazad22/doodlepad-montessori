@@ -16,7 +16,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { redirect } from 'next/navigation'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
-import { createClient } from '@/lib/supabase/server'
+import { getRequestUser } from '@/lib/auth/request-user'
 
 const roleWorkspaces = [
   {
@@ -78,10 +78,7 @@ const statusStyles: Record<string, string> = {
 }
 
 export default async function RolesPage() {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getRequestUser()
   const role = getUserRole(user)
 
   if (role !== 'operator') {

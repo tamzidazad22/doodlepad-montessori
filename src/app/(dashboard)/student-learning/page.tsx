@@ -1,9 +1,9 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getStudentClassWorkspace } from '@/lib/portal-server'
 import { safeResourceUrl } from '@/lib/curriculum'
 import { APPROACHES } from '@/lib/classes'
+import { getRequestUser } from '@/lib/auth/request-user'
 function resourceLink(url: string) {
   try {
     return safeResourceUrl(url)
@@ -12,10 +12,7 @@ function resourceLink(url: string) {
   }
 }
 export default async function StudentLearningPage() {
-  const db = await createClient()
-  const {
-    data: { user },
-  } = await db.auth.getUser()
+  const user = await getRequestUser()
   if (!user) redirect('/login')
   if (getUserRole(user) !== 'student') redirect(getRoleHomePath(getUserRole(user)))
   let w

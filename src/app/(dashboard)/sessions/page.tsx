@@ -1,6 +1,5 @@
 import LearningWorkspace from '@/components/LearningWorkspace'
 import WeekCalendar from '@/components/WeekCalendar'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole, getRoleHomePath } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
@@ -8,16 +7,14 @@ import { loadSchoolWeek } from '@/lib/school-week'
 import { addDays } from '@/lib/week-calendar'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { redirect } from 'next/navigation'
+import { getRequestUser } from '@/lib/auth/request-user'
 
 export default async function SessionsPage({
   searchParams,
 }: {
   searchParams: Promise<{ week?: string }>
 }) {
-  const db = await createClient()
-  const {
-    data: { user },
-  } = await db.auth.getUser()
+  const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
   if (!['operator', 'teacher_guide'].includes(role)) redirect(getRoleHomePath(role))

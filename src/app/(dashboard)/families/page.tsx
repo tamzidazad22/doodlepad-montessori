@@ -1,15 +1,12 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { loadFamilyViews } from '@/lib/families-server'
 import FamiliesClient from '@/components/FamiliesClient'
+import { getRequestUser } from '@/lib/auth/request-user'
 
 export default async function FamiliesPage({ compact = false }: { compact?: boolean } = {}) {
-  const db = await createClient()
-  const {
-    data: { user },
-  } = await db.auth.getUser()
+  const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
   if (role !== 'operator') redirect(getRoleHomePath(role))
