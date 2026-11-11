@@ -33,7 +33,20 @@ export type SchoolClass = ClassDraft & {
   version: number
   updated_at: string
 }
-export type ClassPerson = { id: string; name: string; status: string }
+export type ClassPerson = {
+  id: string
+  name: string
+  status: string
+  email?: string
+  gradeLevel?: string
+}
+export type ClassUnitActivity = {
+  id: string
+  plan_id: string
+  unit_index: number
+  unit_title: string
+  title: string
+}
 export function currentPersonIds(
   ids: string[],
   people: ClassPerson[],

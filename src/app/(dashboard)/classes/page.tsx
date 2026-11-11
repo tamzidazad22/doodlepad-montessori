@@ -22,7 +22,7 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
     )
   }
   const { db, schoolId, setupClassCount } = context
-  const [classes, students, teachers, plans, subjects, upcoming] = await Promise.all([
+  const [classes, students, teachers, plans, subjects, upcoming, activitiesRes] = await Promise.all([
     db
       .from('school_classes')
       .select(
@@ -32,7 +32,7 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
       .order('name'),
     db
       .from('students')
-      .select('id, first_name, last_name, status')
+      .select('id, first_name, last_name, status, grade_level')
       .eq('school_id', schoolId)
       .order('first_name'),
     db
@@ -57,6 +57,12 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
       .gte('ends_at', new Date().toISOString())
       .order('starts_at')
       .limit(200),
+    createAdminClient()
+      .from('learning_activities')
+      .select('id, plan_id, unit_index, unit_title, title')
+      .eq('school_id', schoolId)
+      .eq('archived', false)
+      .order('title'),
   ])
   const failed = [classes, students, teachers, plans, subjects].some((r) => r.error)
   // The earliest upcoming planned session for each class. This is a convenience, so a failed
@@ -80,14 +86,23 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
         id: s.id,
         name: `${s.first_name} ${s.last_name}`,
         status: s.status,
+        gradeLevel: (s as { grade_level?: string }).grade_level,
       }))}
       teachers={(teachers.data || []).map((g) => ({
         id: g.id,
         name: g.name || g.email,
+        email: g.email,
         status: g.status,
       }))}
       plans={(plans.data || []) as CurriculumPlan[]}
       subjects={(subjects.data || []) as Subject[]}
+      activities={(activitiesRes?.data || []) as {
+        id: string
+        plan_id: string
+        unit_index: number
+        unit_title: string
+        title: string
+      }[]}
       nextSessions={nextSessions}
       loadError={
         failed
