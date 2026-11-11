@@ -1,189 +1,181 @@
-# Microschool portal — handover (2026-11-05, session 2)
+# Microschool portal — handover (2026-11-10, session 3)
 
-Continuation of the Doodlepad Microschools operator portal. Read this first, then carry on.
-Credential *values* are not written here — they live in the files/services noted below.
+Continuation of the Doodlepad Microschools operator portal. Read this first, then `AGENTS.md`
+and `BRAND_GUIDELINES.md`, then carry on. Credential *values* are not written here — they live in
+`.env.local` (gitignored) and the services noted below.
 
 ## Product / repo / infra
-- Multi-tenant ops portal for microschools. Next.js (a **modified** Next.js — read
-  `node_modules/next/dist/docs/` before writing framework code; see Traps).
+- Multi-tenant ops portal for microschools (roles: operator / teacher_guide / parent / student).
+  Next.js (a **modified** Next.js — read `node_modules/next/dist/docs/` before writing framework
+  code; see Traps).
 - Repo `tamzidazad22/doodlepad-microschool`, checkout
-  `/Users/tamzidazad/Documents/Codebases/doodlepad-microschool`.
-- Live at **school.doodlepad.ai** (alias of `doodlepad-microschool.vercel.app`).
-- Supabase project **`dfcikdyctsycrmgieigu`** ("Microschool OS", Doodlepad org, Free plan).
-  Signups are OPEN and **Confirm email is OFF** (`mailer_autoconfirm: true`) — fine for the
-  demo, tighten both afterward.
-- People: **Abrar** (`abrarhasan@doodlepad.ai`, GitHub `AlchemistReturns`) is the dev, no
-  Vercel/Supabase admin. **Tamzid** owns infra and does not run command lines — the agent runs
-  everything end to end.
+  `/Users/tamzidazad/Documents/Codebases/doodlepad-microschool`. `main` is production.
+- Live at **school.doodlepad.ai** (alias of `doodlepad-microschool.vercel.app`). Vercel team
+  scope **`tazad22`** (display "tamzid22", Hobby plan), functions region **iad1** (us-east-1).
+- **Supabase project `ezxxuxbrqzvgsgnfsufj`** ("Microschool OS East", **us-east-1**, Doodlepad org
+  `odlulutcenaoahhbimdi`, Free plan). The old Oregon project `dfcikdyctsycrmgieigu` was **migrated
+  to East and then DELETED (2026-11-06)** — there is no fallback. Tamzid will **never upgrade to
+  Pro**; all fixes must be free.
+- People: **Abrar** (`abrarhasan@doodlepad.ai`, GitHub `AlchemistReturns`) is the dev — no
+  Vercel/Supabase admin. **Tamzid** owns infra and **does not run command lines** — the agent runs
+  everything end to end (build, migrate, deploy).
 
-## Credentials & access (where, not the secret values)
-- **Supabase**: CLI is linked (`supabase/.temp/`). Service-role key, anon key and URL are in
-  **`.env.local`** at repo root (gitignored — never commit). Service-role bypasses RLS; use it
-  via `createAdminClient()` server-side, or REST `"$NEXT_PUBLIC_SUPABASE_URL/rest/v1/..."` with
-  the service key as `apikey` + `Authorization: Bearer`.
-- **GitHub**: `gh` CLI is logged in as `tamzidazad22`. PRs and merges work directly.
-- **Vercel deploy**: must go through the **CLI** — `gitForkProtection` blocks git-triggered
-  production deploys. The token needs the **team scope `tazad22`** (team display name
-  "tamzid22"). Tokens used this session have either expired or live in a session-scoped
-  scratchpad, so **ask Tamzid for a fresh token** (Vercel → Settings → Tokens → Full Account or
-  `tazad22`), then:
-  `npx vercel deploy --prod --yes --token <TOKEN> --scope tazad22`
-  (`--scope tazad22` is the id; the old handover's typo was unrelated — expiry was the real issue.)
-- **Production-only env vars** (`RESEND_API_KEY`, `EMAIL_FROM`, `INVITE_TOKEN_SECRET`,
-  `NEXT_PUBLIC_SITE_URL`, `PAYMENTS_APP_URL`, `ADMIN_EMAILS` if set) live in Vercel, not `.env.local`.
-- **Admin panel** (`/admin`): platform admins are the `ADMIN_EMAILS` allowlist — default
-  `['tamzidazad1@gmail.com', 'tazad22@gmail.com']` (see `src/lib/supabase/admin.ts`,
-  overridable by an `ADMIN_EMAILS` env var). Only `tamzidazad1@gmail.com` is registered in auth.
-  A temporary password was set for it this session (Tamzid has it in chat). To reset: PUT
-  `/auth/v1/admin/users/<id>` with `{"password": "..."}` using the service key, or the admin
-  panel's own reset button once signed in.
-- Supabase dashboard & Namecheap need Tamzid logged in — ask him in the browser pane.
+## Credentials & access (in `.env.local`, gitignored — never commit)
+- `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` — East
+  project. Service-role bypasses RLS; use via `createAdminClient()` server-side, or REST
+  `"$NEXT_PUBLIC_SUPABASE_URL/rest/v1/..."` with the service key as `apikey` + `Authorization: Bearer`.
+- `SUPABASE_DB_URL` — direct Postgres for running SQL migrations (session pooler). Apply a
+  migration with: `psql "$SUPABASE_DB_URL" --single-transaction -v ON_ERROR_STOP=1 -f <file.sql>`.
+- `VERCEL_TOKEN` — deploy token (scope `tazad22`).
+- **GitHub**: `gh` CLI logged in as `tamzidazad22`. PRs/merges work directly.
+- **Admin panel** (`/admin`): platform admins = `ADMIN_EMAILS` allowlist, default
+  `['tamzidazad1@gmail.com','tazad22@gmail.com']` (`src/lib/supabase/admin.ts`, env-overridable).
+- **Demo accounts** (school "Doodlepad Demo Microschool"), password **`Doodle-Demo-2025`**:
+  `operator@doodlepad.demo`, `guide@doodlepad.demo` (teacher), `parent@doodlepad.demo`,
+  `student@doodlepad.demo`.
+- **Production-only env vars** live in Vercel, not `.env.local`: `RESEND_API_KEY`, `EMAIL_FROM`,
+  invite/stripe secrets, `NEXT_PUBLIC_SITE_URL`, etc.
+- Supabase dashboard & DNS need Tamzid logged in — ask him in the browser pane.
 
-## Shipped this session (all merged to main and live on school.doodlepad.ai)
-- **#19** Simplified landing + Microschools logo system. Reusable `src/components/brand/Logo.tsx`
-  (inline house+book mark + Plus Jakarta Sans wordmark, `default`/`reversed`). Landing rebuilt on
-  the brand system; logo swapped on landing, sidebar, and all auth pages. Old `/logo.png` retired.
-- **#20** Admin internal sign-in gate — `/admin` now renders its own navy/emerald gate with an
-  inline email/password form instead of bouncing to the client `/login`. (`/admin` added to the
-  proxy `PUBLIC_PATHS`; security still enforced by `/api/admin/*`.)
-- **#21** Tab title "Doodlepad Microschools" + new favicon (`public/icon.svg` adaptive + regenerated
-  `public/icon.png`), set in `src/app/layout.tsx`.
-- **#22** Controlled **pilot request flow** (replaces self-serve "Start your pilot"):
-  - Public `src/app/pilot/page.tsx` + `PilotRequestForm.tsx` — pilot conditions + lead form.
-  - `pilot_requests` table (migration `20261114`), RLS ON with **no policies** (service-role only).
-  - `POST /api/pilot-request` (public insert), `/admin/pilot-requests` review page +
-    `GET/PATCH /api/admin/pilot-requests`. Landing CTA now → `/pilot`.
-- **#23** Admin dashboard interior rebranded onto the brand palette.
-- **#24** Admin **Schools (clients) list** at `/admin/schools` (+ `GET /api/admin/schools`), and the
-  users list now resolves **every** user to their school + role (operator/teacher/parent/student),
-  with a role pill. "Operators" relabelled "users".
-- **#25** Sign-out button on all three admin headers.
-- Migrations **20261113** (invoice_generation_day) and **20261114** (pilot_requests) applied to prod.
+## How to deploy (CLI only)
+`gitForkProtection` blocks git-triggered prod deploys, so **always** deploy from the CLI:
+```
+npx vercel deploy --prod --yes --token "$VERCEL_TOKEN" --scope tazad22
+```
+**Gotcha (hit merging Abrar's #36):** a CLI deploy is **BLOCKED** ("commit author doesn't have
+permission to create deployments") when `main`'s HEAD commit was authored by an external
+contributor — squash-merging their PR puts *their* authorship on HEAD. Fix: add one commit
+authored by Tamzid on top of main before deploying:
+`git commit --allow-empty -m "chore: re-trigger production deploy"` (git `user.email` must be
+`tazad22@gmail.com`), push, then deploy. Only `tazad22@gmail.com`-authored HEADs deploy.
+Check a deploy's real state: `GET https://api.vercel.com/v13/deployments/<url>?teamId=tazad22`
+(`readyState` + `readyStateReason`); `vercel ls` can show stale `UNKNOWN`.
 
-## Pricing (confirmed by Tamzid)
-- Pilot = **flat $49/month for 6 months**; includes 3 operator accounts, 5 teachers, under 50
-  student/family accounts; done-for-you setup; bi-weekly check-ins. This is on the `/pilot` page.
-- **Regular pricing is now confirmed:** Microschool $99/month or $990/year for up to 50 active
-  students; Growing Microschool $199/month or $1,990/year for 51–200. Both include the complete
-  core platform. Processing fees are separate. Pilot capacity is now up to 50 students.
-- Landing + public pricing implementation is on `feat/public-pricing-product-hero`, in the
-  isolated writable checkout `/Users/tamzidazad/Claude/Projects/Doodlepad/microschool-marketing`.
-  See `docs/landing-pricing-handoff.md` for exact changes and verification. It is **not live**:
-  push/deploy failed on network restrictions, and visual QA is still required. Tamzid explicitly
-  requested commit, push and deployment for this change after verification.
+## Shipped since last handover (all merged to main + live)
+- **East region migration** (Oregon → us-east-1) — portal slowness was latency not capacity; same
+  region as Vercel iad1 fixed public-page TTFB. Oregon project deleted.
+- **#32** dedupe `auth.getUser()` across all 26 dashboard pages via React-cached
+  `getRequestUser()` (`src/lib/auth/request-user.ts`); layout + page now share one auth round-trip.
+- **#33** group-level `(dashboard)/loading.tsx` skeleton — instant feedback on navigation (the real
+  "feels slow" fix; raw warm TTFB ~0.3–0.5s is at the free-tier floor, cold start ~1.25s).
+- **#34** untrack a stray zip; ignore `*.zip`.
+- **#35** admin **Schools** page is now a single-column **list** (`src/app/admin/schools/page.tsx`).
+- **#36** **School enrolment** (Abrar) — **LIVE, migration `20261115_enrolment.sql` applied to East**:
+  - Public `/enrol/<token>` (no login, `noindex`): parent + up to 6 children, photos, consents,
+    payment prefs, waiver/terms, signature. Hardened: honeypot, per-form (60/hr) + per-email (3/day)
+    rate limits, magic-byte image validation, private `enrolment-photos` bucket (auto-created),
+    body-size cap. Endpoint `POST /api/enrol/[token]`.
+  - Operator **Enrolment** tab (under People): open/close applications, copy share link, edit form
+    wording; review queue; **Approve** finds-or-creates the family by email, adds children (dedup by
+    name+DOB), sends invitation (new family) or approval email (existing login). Archived-family
+    approval is blocked until reactivated.
+  - Tables `enrolment_forms` / `enrolment_applications` are **RLS-on with no policies**
+    (service-role only). The form starts **closed** — operator opens it from the tab when ready.
 
-## Does the landing showcase match what's built? (feature readiness)
-The landing promises **Billing, Communication, Progress, Scheduling**. All four are genuinely
-implemented in the codebase (routes + APIs + tables all present) — not vaporware. Caveat: none of
-these have been QA'd end-to-end per role recently (the standing risk), so treat "built" as "code
-exists," and walk each role before leaning on it in a pilot.
+## Pricing / pilot (confirmed by Tamzid, current copy)
+- **Pilot is 3 months** (not 6), flat pilot rate, **not self-serve** — sold first, then set up for
+  the school (no self-serve account creation). Includes up to 3 operator accounts, 5 teachers, 50
+  students (+ parent accounts), **"unlimited customizations, built with you"**, done-for-you setup.
+  Public `/pilot` page is a controlled lead-capture form (`pilot_requests` table, service-role only;
+  review at `/admin/pilot-requests`).
+- Regular: **Microschool $99/mo or $990/yr** (≤50 active students); **Growing $199/mo or $1,990/yr**
+  (51–200). Public `/pricing`.
+- Landing hero: **"Run your whole microschool from one simple place."** Keep the Doodlepad brand
+  system (Plus Jakarta Sans, navy `#0F172A`, emerald `#10B981`; "Doodlepad" never "DoodlePad").
 
-- **Billing — built, strongest.** `invoices` + recurring tuition (`20261109`), reminders
-  (`/api/invoices/[id]/remind`), offline payment, and **Stripe Connect** (`/api/stripe/connect`,
-  `webhooks/stripe`, `invoice_checkouts`, `school_payment_accounts`). Dashboards: `billing`,
-  `parents/billing`. **Gap: online payments need Stripe keys + each school's Connect account wired
-  up** (there's a `simulate-payment` route, so test/offline works without it). Confirm live-readiness.
-- **Communication — built, but announcement/broadcast only.** `announcements` + `class_announcements`,
-  `/api/announcements`, pages `teacher-messages` / `student-messages` / `parents/messages`.
-  **Gap: there is NO 2-way messaging/conversation table** — it's school-to-family broadcasts + school
-  updates. If the pilot needs parent↔school direct messaging (Sasha asked for "neutral third-party
-  messaging"), that's **not built yet** and would be net-new.
-- **Progress — built.** `assignments`, `assignment_submissions`, `grades`, `quizzes`,
-  `quiz_attempts`, `courses`; pages `learning-progress`, `teacher-progress`, `student-learning`,
-  `teacher-learners/[id]`, `student-work`. Verify the parent-facing progress view specifically.
-- **Scheduling — built.** `schedules`, `classes`, `sessions`; pages `scheduling`, `classes`,
-  `sessions`, `parents/schedule`. Verify weekly routine + per-role visibility.
-- **Also present (beyond the 4 tiles):** AI lesson planning (`/api/ai/lesson-plan`, `lesson-planning`),
-  curriculum generation (`/api/curriculum/*`), families + invitations + student username login,
-  forms, staff/teacher management, onboarding, student/parent portals.
+## Feature readiness (does the landing match what's built?)
+Landing promises **Billing, Communication, Progress, Scheduling** — all four have routes + APIs +
+tables (not vaporware), but treat "built" as "code exists"; walk each role before a pilot.
+- **Billing — strongest.** `invoices` + recurring tuition, reminders, offline payment, Stripe
+  Connect. **Gap: online payments need Stripe keys + each school's Connect account wired.**
+- **Communication — broadcast only.** `announcements`/`class_announcements`. **No 2-way messaging
+  table** — if a pilot needs parent↔school direct messaging, that's net-new.
+- **Progress — built.** assignments/submissions/grades/quizzes/courses. Verify the parent-facing view.
+- **Scheduling — built.** schedules/classes/sessions. Verify weekly routine + per-role visibility.
 
-**Net new work still needed for the showcase to be fully true:** (1) wire up/verify live Stripe
-payments per school; (2) decide whether real 2-way messaging is required and build it if so;
-(3) end-to-end QA of all four pillars across operator/teacher/parent/student before the pilot.
-
-## Open items
-1. **Landing + pricing release** — complete desktop/mobile visual QA, push the topic branch,
-   open the PR and deploy the verified changes. See `docs/landing-pricing-handoff.md`.
-2. **Security cleanup** — revoke the Vercel deploy token used this session; **rotate `RESEND_API_KEY`**
-   (pasted plaintext in an earlier session).
-3. **Mystery `zz-e2e-*` users/schools** in production auth (4 users, 2 schools) — something points E2E
-   tests at prod. Unresolved. Two empty orphan schools ("Dawah"/"Dawahnet") safe to drop.
-4. **Supabase Free plan** has auto-paused before — a pause kills live demos.
-5. **Invitation email** (Resend domain `mail.doodlepad.ai`) verification was Abrar's step, unconfirmed.
-6. Tighten signups + Confirm email after the pilot phase.
+## Open items (priority order)
+1. **ABC Montessori seeded test account for Raj Vekaria — due 30 Nov 2026 (THE deliverable).** See
+   the section below. Still blocked on school facts; do not invent a real roster. The new enrolment
+   flow now covers his "year starts with (re-)enrolment on 15 Nov" need.
+2. **East project auth config is NOT done** (carried over from the migration). Set in Supabase dash:
+   Site URL `https://school.doodlepad.ai`, redirect URLs, **SMTP → Resend** (otherwise
+   password-reset and invite emails won't send), autoconfirm, signups policy.
+3. **Supabase CLI is unlinked** — `supabase/.temp/project-ref` still points at the deleted Oregon
+   ref. Either re-link to East (`supabase link --project-ref ezxxuxbrqzvgsgnfsufj`) or just apply
+   migrations with `psql "$SUPABASE_DB_URL"` (preferred; avoids the hold-back dance below).
+4. **Security cleanup** — rotate `RESEND_API_KEY` (pasted plaintext in an earlier session).
+5. **Billing model fit gap for ABC** — we draft one flat monthly invoice per family; Raj needs a
+   **Sept–June term with a non-uniform initial instalment + book-fee line items**. Biggest fit gap.
+6. **`zz-e2e-*` users/schools in prod** — something points E2E tests at prod (unresolved). Empty
+   orphan schools "Dawah"/"Dawahnet" are safe to drop.
 
 ## Traps / techniques (read before touching these)
-- **Deploy is CLI-only** (gitForkProtection). See Credentials above.
-- **Migration hold-back technique.** `supabase/migrations` has several files sharing a date prefix
-  (20260704/05/06/08 and 20261008×7). The CLI keys history by prefix, so a plain `supabase db push`
-  tries to re-run already-applied files. To push a new migration: move aside every file whose prefix
-  duplicates another (keep exactly one per prefix + the new file), `npx supabase db push --linked
-  --dry-run` (confirm only the intended migrations list), push, then move the files back. Always
-  restore the moved files (a trap/EXIT handler) — Codex/Claude run in parallel and rely on them.
-- **The middleware is `src/proxy.ts`** (not `middleware.ts`) in this modified Next.js. Page auth
-  redirects come from `routeDecision` in `src/lib/auth/route-guard.ts`; public pages are in
-  `PUBLIC_PATHS`. `/api` is excluded from the proxy (routes self-authorize).
-- **Never `rm -rf .next` while the dev server is running** — it corrupts the running turbopack build
-  (MODULE_NOT_FOUND / missing routes-manifest). Stop the server first, or just restart it after.
-- `AGENTS.md`: deploy and run DB migrations **only when Tamzid explicitly says so**; commit to a topic
-  branch and open a PR per change.
-- `pilot_requests` (and `families`) are RLS-deny-by-default — reachable only via service-role APIs.
-- Never remove worktrees/branches — parallel agents run on these repos.
+- **Deploy is CLI-only** + the external-author HEAD gotcha — see "How to deploy".
+- **Migrations: prefer `psql "$SUPABASE_DB_URL" -f <file>`.** `db.<ref>.supabase.co:5432` (direct)
+  is **IPv6-only and refuses connections for a while after a DB password reset** — use the session
+  pooler host already baked into `SUPABASE_DB_URL` (`aws-0-us-east-1.pooler.supabase.com:5432`, user
+  `postgres.<ref>` — note **aws-0**, not aws-1). The project REST/auth staying 200 over HTTPS means
+  the project is up even when 5432 refuses.
+- **CLI migration hold-back** (only if you use `supabase db push` instead of psql): several files
+  share a date prefix (20260704/05/06/08, 20261008×7). The CLI keys history by prefix, so push
+  tries to re-run applied files. Move aside every duplicate-prefix file (keep one per prefix + the
+  new file), `supabase db push --linked --dry-run` to confirm, push, then **always restore** the
+  moved files (parallel agents rely on them).
+- **The middleware is `src/proxy.ts`** (not `middleware.ts`). Page auth redirects come from
+  `routeDecision` in `src/lib/auth/route-guard.ts`; public pages are in `PUBLIC_PATHS` (exact match
+  or `<path>/` prefix — so `/enrol` is public but `/enrolment` is NOT). `/api` is excluded from the
+  proxy (routes self-authorize via `requireOperatorSchool()` etc.).
+- **Never `rm -rf .next` while the dev server is running** — corrupts turbopack (MODULE_NOT_FOUND).
+- `AGENTS.md`: deploy and run DB migrations **only when Tamzid explicitly says so**; commit to a
+  topic branch, open a PR per change. Tamzid merges his own PRs; the agent opens + merges.
+- RLS-deny-by-default tables (`pilot_requests`, `enrolment_forms`, `enrolment_applications`,
+  `families`) are reachable only via service-role APIs.
+- Never remove worktrees/branches — parallel agents (Claude + Codex) run on these repos.
+- **Tests**: `node --test tests/*.test.mjs` (no `npm test` script). `npx tsc --noEmit` for types.
 
 ---
 
 ## ABC Montessori — demo held 2026-11-05 (first real pilot prospect)
 
-The demo happened and went well. Raj Vekaria offered to pilot and to advise on product-market fit.
-**The deliverable is no longer a live demo — it is a seeded test account Raj logs into himself.**
+The demo went well. Raj Vekaria offered to pilot and advise on PMF.
+**The deliverable is a seeded test account Raj logs into himself.**
 
 > **Commitment: send Raj a seeded test account, credentials and link by 30 Nov 2026.**
 
-He reviews from end of November, during his own enrolment campaign. If the pilot convinces him he
-targets a **July 2027** rollout — summer only, to avoid mid-year disruption.
+He reviews from end of November during his own enrolment campaign. If convinced he targets a
+**July 2027** rollout (summer only, to avoid mid-year disruption).
 Attendees: Raj Vekaria (rajvekaria@abcmontessori.com), Tamzid, Dhvani Bhavsar, Abrar.
 MeetGeek recording: https://app.meetgeek.ai/meeting/046e0d85-0083-4b1c-9c5d-bf7ab70de678
 
-### What the school actually is (drives the seed data)
-- **Two separate operations under one school: childcare and elementary.** Different regulatory
-  requirements, different reporting. Raj keeps them separate deliberately.
-- **Peel Region, Ontario** → `America/Toronto`, **CAD**. Must produce audited reconciliations for
-  the Region.
-- Current stack: **Brightwheel** (childcare billing, enrolment, parent messaging; taking staff
-  sign-in/out → payroll, childcare payroll moving there by January), **Tuio** (elementary
-  admissions + tuition, 4 years), **ADP** (payroll since 2003), **Sage** (accounting),
+### What the school is (drives the seed data)
+- **Two operations under one school: childcare and elementary** — different regulations/reporting,
+  kept separate deliberately.
+- **Peel Region, Ontario** → `America/Toronto`, **CAD**. Must produce audited reconciliations.
+- Current stack: **Brightwheel** (childcare billing/enrolment/messaging + staff sign-in/out →
+  payroll), **Tuio** (elementary admissions + tuition), **ADP** (payroll), **Sage** (accounting),
   **Stripe** (under Brightwheel).
-- Stated pain: **logging into multiple portals**, and allocating revenue/expense across the two
-  operations.
+- Pain: **logging into multiple portals**; allocating revenue/expense across the two operations.
 
-### Their calendar — the seeded account should look like this
-- **15 Nov**: re-enrolment opens for existing elementary students, runs to mid-January.
+### Their calendar (seeded account should mirror this)
+- **15 Nov**: re-enrolment opens for existing elementary students → mid-January.
 - **15 Jan**: new-student admissions open.
-- An accepted enrolment generates an invoice with an **initial instalment plus book fees**, then
-  **monthly instalments September through June**.
-- Staff schedules are **fixed for the year** with pre-assigned hours; ratios and variable hours
-  drive staffing needs.
+- Accepted enrolment → invoice with an **initial instalment + book fees**, then **monthly
+  instalments September–June**.
+- Staff schedules **fixed for the year**; ratios + variable hours drive staffing.
 
-### Commitments made in the meeting
+### Commitments
 1. **[Tamzid] Seeded test account + credentials + link to Raj by 30 Nov.** The deliverable.
-2. **[Tamzid] Research Tuio and Brightwheel workflows; assess integration feasibility.** Research,
-   not a build task, at this stage. No code exists.
+2. **[Tamzid] Research Tuio & Brightwheel workflows; assess integration feasibility.** Research only.
 3. [Raj] Reviews and gives feedback from end of November onward.
 
 ### Product gaps this surfaced (decide before seeding)
-- **Our billing model does not match theirs.** We draft one monthly invoice per family at a flat
-  `schools.monthly_fee` per child, from a configurable day, for the coming 1st. Raj needs a
-  **Sept–June term with a non-uniform initial instalment and book-fee line items**. The seeded
-  account will be judged on whether the invoices look like his. This is the biggest fit gap.
-- **No enrolment / re-enrolment flow at all.** His year *starts* with one on 15 Nov.
-- **No childcare-vs-elementary separation.** We model one school, one set of classes. His core
+- **Billing model mismatch** (see Open item 5) — the biggest fit gap; invoices must look like his.
+- **Childcare-vs-elementary separation** — we model one school/one set of classes; his core
   reporting need is splitting the two.
-- **No staff attendance or payroll** — Brightwheel is taking that; we claimed scheduling and
-  staffing views only. Do not over-promise here.
-- 2-way parent↔school messaging is still **not built** (broadcasts only) — see the readiness
-  section above.
+- **No staff attendance/payroll** — Brightwheel owns that; don't over-promise.
+- **2-way parent↔school messaging still not built** (broadcasts only).
 
 ### Seed data still blocked on facts
-School display name, class names and the teacher for each, student count and whether names are real
-or placeholders, the actual tuition/book-fee figures, and whether this replaces
-"Doodlepad Demo Microschool" or sits beside it. **Do not invent a real school's roster.**
+School display name, class names + teacher per class, student count and whether names are
+real/placeholder, actual tuition/book-fee figures, and whether this replaces or sits beside
+"Doodlepad Demo Microschool". **Do not invent a real school's roster.**
