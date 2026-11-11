@@ -26,7 +26,7 @@ test('every existing operator tool maps to one consolidated section', () => {
     '/scheduling',
   ])
     assert.equal(n.navigationSection('operator', p), 'teaching')
-  for (const p of ['/families', '/students', '/staff'])
+  for (const p of ['/families', '/students', '/staff', '/enrolment'])
     assert.equal(n.navigationSection('operator', p), 'people')
   for (const p of ['/parents', '/forms'])
     assert.equal(n.navigationSection('operator', p), 'families')
@@ -38,6 +38,7 @@ test('people tabs list families first, and billing links keep their active tab',
       ['Families', '/families'],
       ['Students', '/students'],
       ['Teachers', '/staff'],
+      ['Enrolment', '/enrolment'],
     ],
   )
   assert.equal(n.navigationSection('operator', '/billing', ''), 'billing')

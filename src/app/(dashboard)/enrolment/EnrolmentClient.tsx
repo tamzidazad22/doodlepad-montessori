@@ -1,0 +1,364 @@
+'use client'
+
+import { useMemo, useState } from 'react'
+import { Check, Copy, Link2, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
+import {
+  ageFromBirthday,
+  DEFAULT_PROGRAM_DETAILS,
+  DEFAULT_TERMS,
+  DEFAULT_WAIVER,
+  DEFAULT_ACTIVITIES,
+  PAYMENT_METHOD_LABELS,
+  type EnrolmentFormSettings,
+} from '@/lib/enrolment'
+import type { ApplicationView } from '@/lib/enrolment-review-server'
+
+type FormState = EnrolmentFormSettings & { id: string; token: string }
+
+const card = 'rounded-[13px] border border-[var(--line)] bg-white p-5'
+const label = 'mb-1 block text-sm font-medium text-[var(--navy)]'
+
+const dateLabel = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+
+export default function EnrolmentClient({
+  initialForm,
+  initialApplications,
+}: {
+  initialForm: FormState
+  initialApplications: ApplicationView[]
+}) {
+  const [form, setForm] = useState(initialForm)
+  const [applications, setApplications] = useState(initialApplications)
+  const [tab, setTab] = useState<'pending' | 'reviewed'>('pending')
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [busy, setBusy] = useState('')
+
+  const link = typeof window === 'undefined' ? '' : `${window.location.origin}/enrol/${form.token}`
+  const pending = useMemo(() => applications.filter((a) => a.status === 'pending'), [applications])
+  const reviewed = useMemo(() => applications.filter((a) => a.status !== 'pending'), [applications])
+
+  async function saveSettings(patch: Record<string, unknown>) {
+    setError('')
+    setMessage('')
+    const res = await fetch('/api/enrolment', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok || !data.form) {
+      setError(data.error || 'That did not save. Please try again.')
+      return false
+    }
+    setForm(data.form)
+    return true
+  }
+
+  async function toggleOpen() {
+    setBusy('toggle')
+    await saveSettings({ is_open: !form.is_open })
+    setBusy('')
+  }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(link)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setError('Copy the link from the box instead.')
+    }
+  }
+
+  async function review(app: ApplicationView, action: 'approve' | 'reject', extra: Record<string, unknown> = {}) {
+    setBusy(app.id)
+    setError('')
+    setMessage('')
+    try {
+      const res = await fetch(`/api/enrolment/applications/${app.id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, ...extra }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setError(data.error || 'That did not save. Please try again.')
+        return
+      }
+      setMessage(data.message)
+      const fresh = await fetch('/api/enrolment/applications').then((r) => r.json()).catch(() => null)
+      if (fresh?.applications) setApplications(fresh.applications)
+    } finally {
+      setBusy('')
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-5 p-4 sm:p-6">
+      <div>
+        <p className="text-xs font-bold uppercase tracking-wide text-[var(--role-operator)]">People</p>
+        <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-[var(--navy)]">Enrolment</h1>
+        <p className="mt-1 text-sm text-[var(--slate)]">
+          Share one link. Parents apply for their children; you approve, and they get an email to join.
+        </p>
+      </div>
+
+      {error && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+      {message && <p role="status" className="rounded-lg bg-[var(--emerald-tint)] px-4 py-3 text-sm text-[var(--emerald-dark)]">{message}</p>}
+
+      <section className={card}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-bold text-[var(--navy)]">
+              {form.is_open ? 'Accepting applications' : 'Not accepting applications'}
+            </h2>
+            <p className="text-sm text-[var(--slate)]">
+              {form.is_open
+                ? 'Anyone with the link can apply.'
+                : 'The link shows a “closed” message. Applications already received are kept.'}
+            </p>
+          </div>
+          <Button variant={form.is_open ? 'outline' : 'default'} onClick={toggleOpen} disabled={busy === 'toggle'}>
+            {form.is_open ? 'Stop accepting' : 'Start accepting'}
+          </Button>
+        </div>
+        <div className="mt-4 flex items-center gap-2">
+          <Link2 className="h-4 w-4 shrink-0 text-[var(--slate)]" aria-hidden />
+          <input readOnly value={link} aria-label="Application link" onFocus={(e) => e.target.select()}
+            className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm" />
+          <Button variant="outline" size="sm" onClick={copyLink}>
+            {copied ? <Check className="mr-1 h-4 w-4" aria-hidden /> : <Copy className="mr-1 h-4 w-4" aria-hidden />}
+            {copied ? 'Copied' : 'Copy'}
+          </Button>
+        </div>
+        <button type="button" onClick={() => setEditing((v) => !v)}
+          className="mt-4 text-sm font-semibold text-[var(--emerald-dark)] hover:underline">
+          {editing ? 'Hide form wording' : 'Edit form wording'}
+        </button>
+        {editing && <WordingEditor form={form} onSave={saveSettings} />}
+      </section>
+
+      <div className="flex gap-2" role="tablist">
+        {(['pending', 'reviewed'] as const).map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
+            className={`rounded-full px-4 py-1.5 text-sm font-semibold ${
+              tab === t ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'bg-[var(--bg-soft)] text-[var(--slate)]'
+            }`}>
+            {t === 'pending' ? `To review (${pending.length})` : `Reviewed (${reviewed.length})`}
+          </button>
+        ))}
+      </div>
+
+      {(tab === 'pending' ? pending : reviewed).length === 0 && (
+        <p className={`${card} text-sm text-[var(--slate)]`}>
+          {tab === 'pending' ? 'No applications waiting. New ones will appear here.' : 'Nothing reviewed yet.'}
+        </p>
+      )}
+      {(tab === 'pending' ? pending : reviewed).map((app) => (
+        <ApplicationCard key={app.id} app={app} busy={busy === app.id} onReview={review} />
+      ))}
+    </div>
+  )
+}
+
+function WordingEditor({
+  form,
+  onSave,
+}: {
+  form: FormState
+  onSave: (patch: Record<string, unknown>) => Promise<boolean>
+}) {
+  const [draft, setDraft] = useState({
+    intro: form.intro ?? '',
+    program_details: form.program_details ?? '',
+    waiver_text: form.waiver_text ?? '',
+    terms_text: form.terms_text ?? '',
+    sibling_discount_note: form.sibling_discount_note ?? '',
+    activities: (form.activities ?? []).join('\n'),
+  })
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const set = (key: keyof typeof draft, value: string) => {
+    setSaved(false)
+    setDraft((d) => ({ ...d, [key]: value }))
+  }
+  return (
+    <div className="mt-4 space-y-4 border-t border-[var(--line)] pt-4">
+      <p className="text-xs text-[var(--slate)]">Leave a box empty to use the standard wording.</p>
+      <div>
+        <label className={label} htmlFor="w-intro">Welcome message</label>
+        <Textarea id="w-intro" rows={2} value={draft.intro} onChange={(e) => set('intro', e.target.value)} />
+      </div>
+      <div>
+        <label className={label} htmlFor="w-program">Program details</label>
+        <Textarea id="w-program" rows={3} placeholder={DEFAULT_PROGRAM_DETAILS} value={draft.program_details} onChange={(e) => set('program_details', e.target.value)} />
+      </div>
+      <div>
+        <label className={label} htmlFor="w-activities">Activities parents consent to (one per line)</label>
+        <Textarea id="w-activities" rows={4} placeholder={DEFAULT_ACTIVITIES.join('\n')} value={draft.activities} onChange={(e) => set('activities', e.target.value)} />
+      </div>
+      <div>
+        <label className={label} htmlFor="w-waiver">Liability waiver</label>
+        <Textarea id="w-waiver" rows={4} placeholder={DEFAULT_WAIVER} value={draft.waiver_text} onChange={(e) => set('waiver_text', e.target.value)} />
+      </div>
+      <div>
+        <label className={label} htmlFor="w-terms">Terms</label>
+        <Textarea id="w-terms" rows={3} placeholder={DEFAULT_TERMS} value={draft.terms_text} onChange={(e) => set('terms_text', e.target.value)} />
+      </div>
+      <div>
+        <label className={label} htmlFor="w-sibling">Sibling discount note</label>
+        <Textarea id="w-sibling" rows={2} placeholder="Shown when a parent adds a second child, for example: Families with two or more children get 10% off." value={draft.sibling_discount_note} onChange={(e) => set('sibling_discount_note', e.target.value)} />
+      </div>
+      <div className="flex items-center gap-3">
+        <Button disabled={saving} onClick={async () => {
+          setSaving(true)
+          const ok = await onSave({ ...draft, activities: draft.activities.split('\n') })
+          setSaving(false)
+          setSaved(ok)
+        }}>
+          {saving ? 'Saving…' : 'Save wording'}
+        </Button>
+        {saved && <span className="text-sm text-[var(--emerald-dark)]">Saved</span>}
+      </div>
+    </div>
+  )
+}
+
+function ApplicationCard({
+  app,
+  busy,
+  onReview,
+}: {
+  app: ApplicationView
+  busy: boolean
+  onReview: (app: ApplicationView, action: 'approve' | 'reject', extra?: Record<string, unknown>) => void
+}) {
+  const [declining, setDeclining] = useState(false)
+  const [note, setNote] = useState('')
+  const [notify, setNotify] = useState(true)
+  const names = app.children.map((c) => c.preferred_name || c.first_name).join(', ')
+
+  return (
+    <article className={card}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="font-bold text-[var(--navy)]">{app.parent_name}</h3>
+          <p className="text-sm text-[var(--slate)]">
+            {app.parent_email}
+            {app.parent_phone ? ` · ${app.parent_phone}` : ''}
+          </p>
+        </div>
+        <div className="text-right text-xs text-[var(--slate)]">
+          <p>Applied {dateLabel(app.created_at)}</p>
+          {app.status !== 'pending' && (
+            <p className={`mt-1 inline-block rounded-full px-2.5 py-0.5 font-semibold ${
+              app.status === 'approved' ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'bg-[var(--bg-soft)] text-[var(--slate)]'
+            }`}>
+              {app.status === 'approved' ? 'Approved' : 'Declined'}
+              {app.reviewed_at ? ` · ${dateLabel(app.reviewed_at)}` : ''}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {app.notes.map((n) => (
+        <p key={n} className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{n}</p>
+      ))}
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        {app.children.map((c, i) => {
+          const age = ageFromBirthday(c.date_of_birth)
+          const photo = app.photoUrls[i]
+          return (
+            <div key={i} className="flex gap-3 rounded-lg border border-[var(--line)] p-3">
+              {photo ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={photo} alt="" className="h-14 w-14 shrink-0 rounded-full object-cover" />
+              ) : (
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[var(--bg-soft)] text-sm font-bold text-[var(--slate)]">
+                  {c.first_name[0]}
+                </div>
+              )}
+              <div className="min-w-0 text-sm">
+                <p className="font-semibold text-[var(--navy)]">
+                  {c.first_name} {c.last_name}
+                  {c.preferred_name ? ` (“${c.preferred_name}”)` : ''}
+                </p>
+                <p className="text-[var(--slate)]">
+                  Born {c.date_of_birth}
+                  {age !== null ? ` · age ${age}` : ''}
+                </p>
+                {c.allergies && <p className="mt-1 text-red-700">Allergies: {c.allergies}</p>}
+                {c.cultural_notes && <p className="mt-1 text-[var(--slate)]">Cultural/religious: {c.cultural_notes}</p>}
+                <p className="mt-1 text-xs text-[var(--slate)]">
+                  Consents: {c.consented_activities.length ? c.consented_activities.join(', ') : 'none given'}
+                </p>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      <dl className="mt-4 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+        {app.home_address && <div><dt className="inline text-[var(--slate)]">Home: </dt><dd className="inline">{app.home_address}</dd></div>}
+        {app.work_address && <div><dt className="inline text-[var(--slate)]">Work: </dt><dd className="inline">{app.work_address}</dd></div>}
+        {app.second_guardian && (
+          <div className="sm:col-span-2">
+            <dt className="inline text-[var(--slate)]">Second parent: </dt>
+            <dd className="inline">
+              {app.second_guardian.name}, {app.second_guardian.email}
+              {app.second_guardian.phone ? `, ${app.second_guardian.phone}` : ''}
+            </dd>
+          </div>
+        )}
+        <div>
+          <dt className="inline text-[var(--slate)]">Payment: </dt>
+          <dd className="inline">
+            {app.payment_method ? PAYMENT_METHOD_LABELS[app.payment_method] : 'Not given'}
+            {app.payment_split ? ` · split between parents${app.payment_split_notes ? ` (${app.payment_split_notes})` : ''}` : ''}
+          </dd>
+        </div>
+        <div>
+          <dt className="inline text-[var(--slate)]">Signed by: </dt>
+          <dd className="inline">{app.acknowledgements.signed_name}</dd>
+        </div>
+      </dl>
+      {app.review_note && (
+        <p className="mt-3 text-sm text-[var(--slate)]">Note: {app.review_note}</p>
+      )}
+
+      {app.status === 'pending' && !declining && (
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Button disabled={busy} onClick={() => onReview(app, 'approve')}>
+            {busy ? 'Working…' : app.notes.some((n) => n.startsWith('Existing family')) ? 'Approve and add to family' : 'Approve and invite'}
+          </Button>
+          <Button variant="outline" disabled={busy} onClick={() => setDeclining(true)}>Decline</Button>
+        </div>
+      )}
+      {app.status === 'pending' && declining && (
+        <div className="mt-5 space-y-3 rounded-lg bg-[var(--bg)] p-4">
+          <div>
+            <label className={label} htmlFor={`note-${app.id}`}>Message for {names ? `${app.parent_name}` : 'the parent'} (optional)</label>
+            <Textarea id={`note-${app.id}`} rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
+            Email them that we cannot offer a place
+          </label>
+          <div className="flex gap-2">
+            <Button variant="destructive" disabled={busy} onClick={() => onReview(app, 'reject', { note, notify })}>
+              {busy ? 'Working…' : 'Decline application'}
+            </Button>
+            <Button variant="ghost" onClick={() => setDeclining(false)}><X className="mr-1 h-4 w-4" aria-hidden />Cancel</Button>
+          </div>
+        </div>
+      )}
+    </article>
+  )
+}

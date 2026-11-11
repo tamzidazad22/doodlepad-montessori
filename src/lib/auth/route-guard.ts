@@ -12,6 +12,8 @@ const PUBLIC_PATHS = [
   // Public pilot-request (lead capture) page — not self-serve signup.
   '/pilot',
   '/pricing',
+  // Parents apply through a link the school shares; no account yet.
+  '/enrol',
   // Admin has its own internal sign-in gate and the /api/admin/* routes
   // enforce platform-admin, so let the page render instead of bouncing to /login.
   '/admin',

@@ -164,3 +164,54 @@ ${rows}
 </body></html>`
   return { subject, html, text }
 }
+
+/**
+ * What a parent hears after the school reviews an application. A new family gets the invitation
+ * email instead of the approval one; this covers a family that already has a login, and a decline.
+ */
+export function enrolmentUpdateEmail(input: {
+  kind: 'approved' | 'declined'
+  schoolName: string
+  parentName: string
+  childNames: string[]
+  /** Where an approved family goes next (their sign-in). */
+  url?: string
+  /** An optional message from the school, shown on a decline. */
+  note?: string | null
+  logoUrl?: string | null
+}) {
+  const school = input.schoolName.trim() || 'The school'
+  const names = input.childNames.join(', ')
+  const approved = input.kind === 'approved'
+  const subject = approved
+    ? `${school} approved your application`
+    : `An update on your application to ${school}`
+  const headline = approved
+    ? `${names} ${input.childNames.length === 1 ? 'has' : 'have'} been added to your family`
+    : 'We are not able to offer a place right now'
+  const body = approved
+    ? `${school} approved your application. Sign in to see ${names} on your family page.`
+    : `Thank you for applying to ${school} for ${names}. We are not able to offer a place at this time.`
+  const note = !approved && input.note?.trim() ? input.note.trim() : ''
+  const text = [
+    `Hello ${input.parentName},`,
+    '',
+    body,
+    ...(note ? ['', note] : []),
+    ...(approved && input.url ? ['', `Sign in: ${input.url}`] : []),
+  ].join('\n')
+  const html = `<!doctype html>
+<html lang="en"><body style="margin:0;background:#fbfaf7;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#0f172a">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #e5e7eb;border-radius:16px">
+<tr><td style="padding:32px">
+${logoBlock(input.logoUrl, school)}<p style="margin:0 0 4px;font-size:13px;color:#64748b">${escapeHtml(school)}</p>
+<h1 style="margin:0 0 16px;font-size:20px;line-height:28px;color:#0b1f3a">${escapeHtml(headline)}</h1>
+<p style="margin:0 0 ${note || (approved && input.url) ? '16' : '0'}px;font-size:15px;line-height:24px;color:#334155">${escapeHtml(body)}</p>
+${note ? `<p style="margin:0;font-size:15px;line-height:24px;color:#334155;white-space:pre-line">${escapeHtml(note)}</p>` : ''}
+${approved && input.url ? `<p style="margin:8px 0 0"><a href="${escapeHtml(input.url)}" style="display:inline-block;background:#0b1f3a;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:10px">Sign in to Doodlepad</a></p>` : ''}
+</td></tr></table>
+</td></tr></table>
+</body></html>`
+  return { subject, html, text }
+}
