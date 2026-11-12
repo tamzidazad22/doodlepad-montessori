@@ -5,6 +5,8 @@ import { loadLearnerProfile } from '@/lib/learner-profile-server'
 import { recordLabel } from '@/lib/learner-profile'
 import { APPROACHES, type Approach } from '@/lib/classes'
 import { getRequestUser } from '@/lib/auth/request-user'
+import { LearnerArtifactsGallery } from '@/components/LearnerArtifactsGallery'
+import { ResourceLinks } from '@/components/LearningResources'
 
 /** One learner, as their teacher sees them: class, family contact, plan, attendance and recent sessions. */
 export default async function TeacherLearnerPage({ params }: { params: Promise<{ id: string }> }) {
@@ -134,6 +136,8 @@ export default async function TeacherLearnerPage({ params }: { params: Promise<{
         )}
       </section>
 
+      <LearnerArtifactsGallery artifacts={profile.artifacts} studentName={profile.firstName} />
+
       <section className="rounded-[13px] border border-[var(--line)] bg-white p-5">
         <h2 className="font-semibold text-[var(--navy)]">Recent sessions</h2>
         {profile.sessions.length === 0 ? (
@@ -174,6 +178,34 @@ export default async function TeacherLearnerPage({ params }: { params: Promise<{
                   <p className="mt-2 whitespace-pre-wrap rounded-lg bg-[var(--bg-soft)] px-3 py-2">
                     <span className="font-medium">Private note:</span> {s.privateNote}
                   </p>
+                )}
+                {s.work && (
+                  <div className="mt-3 rounded-lg border border-[var(--line)] bg-[var(--bg)] p-3 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <p className="font-medium text-xs text-[var(--navy)]">
+                        Student work submission
+                      </p>
+                      {s.work.submittedAt && (
+                        <span className="text-[11px] text-[var(--slate)]">
+                          {when(s.work.submittedAt)}
+                        </span>
+                      )}
+                    </div>
+                    {s.work.response && (
+                      <p className="whitespace-pre-wrap text-xs text-[var(--navy)]">{s.work.response}</p>
+                    )}
+                    {s.work.resources.length > 0 && (
+                      <div className="pt-1">
+                        <ResourceLinks items={s.work.resources} />
+                      </div>
+                    )}
+                  </div>
+                )}
+                {s.activityResources.length > 0 && (
+                  <div className="mt-3 space-y-1.5">
+                    <p className="text-xs font-medium text-[var(--slate)]">Session materials & resources:</p>
+                    <ResourceLinks items={s.activityResources} />
+                  </div>
                 )}
               </li>
             ))}

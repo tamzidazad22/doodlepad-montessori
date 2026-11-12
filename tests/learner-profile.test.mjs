@@ -169,3 +169,60 @@ test('without a family record the school-entered parent email is used, still no 
   assert.deepEqual(profile.family, { name: 'Old', email: 'old@x.test' })
   assert.ok(!JSON.stringify(profile).includes('555-0100'))
 })
+
+test('isImageArtifact recognises image filenames, screenshots, and mime types', () => {
+  assert.equal(pure.isImageArtifact('screenshot_fractions.png'), true)
+  assert.equal(pure.isImageArtifact('whiteboard_drawing.jpg'), true)
+  assert.equal(pure.isImageArtifact('photo_of_work.jpeg'), true)
+  assert.equal(pure.isImageArtifact('Kid Math Screenshot'), true)
+  assert.equal(pure.isImageArtifact('unknown_file', 'image/webp'), true)
+  assert.equal(pure.isImageArtifact('worksheet.pdf', 'application/pdf'), false)
+  assert.equal(pure.isImageArtifact('grades.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), false)
+})
+
+test('learner profile collects student work submissions and session activity artifacts', async () => {
+  const tables = world()
+  tables.learning_work = [
+    {
+      id: 'w1',
+      school_id: 's',
+      session_id: 'n1',
+      student_id: mine,
+      response: 'I solved the fraction circle problem!',
+      resources: [
+        { title: 'fractions_screenshot.png', file_id: 'file-123' },
+        { title: 'Working draft link', url: 'https://example.com/draft' },
+      ],
+      submitted_at: '2026-11-02T15:30:00Z',
+    },
+  ]
+  tables.learning_files = [
+    {
+      id: 'file-123',
+      school_id: 's',
+      name: 'fractions_screenshot.png',
+      media_type: 'image/png',
+      bytes: 204800,
+    },
+  ]
+  const { mod } = load(tables, workspace)
+  const profile = await mod.loadLearnerProfile({ id: 'u' }, mine)
+  assert.ok(profile)
+  assert.equal(profile.artifacts.length, 2)
+  
+  const imgArtifact = profile.artifacts.find((a) => a.fileId === 'file-123')
+  assert.ok(imgArtifact)
+  assert.equal(imgArtifact.title, 'fractions_screenshot.png')
+  assert.equal(imgArtifact.isImage, true)
+  assert.equal(imgArtifact.bytes, 204800)
+  assert.equal(imgArtifact.previewUrl, '/api/learning-files/file-123?preview=1')
+  assert.equal(imgArtifact.downloadUrl, '/api/learning-files/file-123')
+  assert.equal(imgArtifact.source, 'student_work')
+  assert.equal(imgArtifact.sessionTitle, 'Fractions')
+  assert.equal(imgArtifact.className, 'Explorers')
+
+  const [session] = profile.sessions
+  assert.ok(session.work)
+  assert.equal(session.work.response, 'I solved the fraction circle problem!')
+  assert.equal(session.work.resources.length, 2)
+})

@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ArrowRight, CalendarDays, Check, CreditCard, LineChart, MessageSquare } from 'lucide-react'
+import { ArrowRight, CalendarDays, CreditCard, LineChart, MessageSquare } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { PublicFooter, PublicHeader } from '@/components/marketing/PublicChrome'
 import { HeroPreview } from '@/components/marketing/HeroPreview'
@@ -29,7 +29,6 @@ export default async function LandingPage() {
               <Link href={user ? '/dashboard' : '/pilot'} className={styles.primaryButton}>{user ? 'Open dashboard' : 'Start your pilot'}<ArrowRight size={16} aria-hidden="true" /></Link>
               <Link href="/pricing" className={styles.textButton}>Explore pricing<ArrowRight size={15} aria-hidden="true" /></Link>
             </div>
-            <p className={styles.heroNote}><Check size={14} aria-hidden="true" /> Hands-on setup. A real partner for your school.</p>
           </div>
           <HeroPreview />
         </div>

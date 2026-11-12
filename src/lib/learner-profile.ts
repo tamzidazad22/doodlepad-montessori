@@ -50,3 +50,21 @@ const LABELS: Record<string, string> = {
   unknown: 'Not marked',
 }
 export const recordLabel = (value: string) => LABELS[value] ?? value
+
+/** Tests if an artifact or resource is an image (by mime type or filename extension/keyword). */
+export function isImageArtifact(nameOrTitle: string, mediaType?: string | null): boolean {
+  if (mediaType && mediaType.toLowerCase().startsWith('image/')) return true
+  const lower = (nameOrTitle || '').toLowerCase()
+  return (
+    lower.endsWith('.png') ||
+    lower.endsWith('.jpg') ||
+    lower.endsWith('.jpeg') ||
+    lower.endsWith('.webp') ||
+    lower.endsWith('.gif') ||
+    lower.endsWith('.svg') ||
+    lower.includes('screenshot') ||
+    lower.includes('photo') ||
+    lower.includes('drawing')
+  )
+}
+

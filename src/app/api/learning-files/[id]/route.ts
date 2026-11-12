@@ -48,9 +48,11 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       }
     }
     if (!allowed) return NextResponse.json({ error: 'File access denied.' }, { status: 403 })
+    const isPreview = _req?.url ? new URL(_req.url, 'http://localhost').searchParams.get('preview') === '1' : false
+    const options = isPreview ? undefined : { download: file.name }
     const { data, error } = await a.db.storage
       .from('learning-resources')
-      .createSignedUrl(file.path, 60, { download: file.name })
+      .createSignedUrl(file.path, 60, options)
     if (error || !data?.signedUrl) throw new Error('File could not be opened.')
     return NextResponse.redirect(data.signedUrl)
   } catch {

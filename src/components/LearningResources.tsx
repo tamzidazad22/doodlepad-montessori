@@ -1,25 +1,224 @@
 'use client'
 import { useState } from 'react'
+import { Download, ExternalLink, File, FileSpreadsheet, FileText, Image as ImageIcon, Maximize2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { LearningResource } from '@/lib/learning-workflow'
-export function ResourceLinks({ items }: { items: LearningResource[] }) {
+
+export function isImageResource(r: LearningResource): boolean {
+  const target = (r.title || r.url || '').toLowerCase()
   return (
-    <ul className="space-y-2 text-sm">
-      {items.map((r, i) => (
-        <li key={i}>
-          <a
-            className="font-medium text-[var(--navy)] underline"
-            href={r.file_id ? `/api/learning-files/${r.file_id}` : r.url}
-            target="_blank"
-            rel="noopener noreferrer"
+    target.endsWith('.png') ||
+    target.endsWith('.jpg') ||
+    target.endsWith('.jpeg') ||
+    target.endsWith('.webp') ||
+    target.endsWith('.gif') ||
+    target.endsWith('.svg') ||
+    target.includes('screenshot') ||
+    target.includes('photo') ||
+    target.includes('drawing')
+  )
+}
+
+function getDocType(r: LearningResource): 'pdf' | 'sheet' | 'doc' | 'other' {
+  const target = (r.title || r.url || '').toLowerCase()
+  if (target.endsWith('.pdf')) return 'pdf'
+  if (target.endsWith('.xlsx') || target.endsWith('.xls') || target.endsWith('.csv')) return 'sheet'
+  if (target.endsWith('.docx') || target.endsWith('.doc') || target.endsWith('.pptx') || target.endsWith('.txt')) return 'doc'
+  return 'other'
+}
+
+export function ResourceLinks({
+  items,
+  emptyMessage,
+}: {
+  items: LearningResource[]
+  emptyMessage?: string
+}) {
+  const [lightbox, setLightbox] = useState<{ src: string; title: string; downloadUrl: string } | null>(null)
+
+  if (!items || items.length === 0) {
+    if (emptyMessage) {
+      return <p className="text-xs text-[var(--slate)]">{emptyMessage}</p>
+    }
+    return null
+  }
+
+  return (
+    <>
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+        {items.map((r, i) => {
+          const downloadUrl = r.file_id ? `/api/learning-files/${r.file_id}` : r.url || '#'
+          const previewUrl = r.file_id ? `/api/learning-files/${r.file_id}?preview=1` : r.url || ''
+          const isImage = isImageResource(r)
+          const docType = getDocType(r)
+
+          if (isImage) {
+            return (
+              <div
+                key={i}
+                className="group relative flex flex-col overflow-hidden rounded-[11px] border border-[var(--line)] bg-white shadow-sm transition hover:shadow"
+              >
+                <div
+                  className="relative aspect-video w-full cursor-pointer overflow-hidden bg-[var(--bg-soft)] flex items-center justify-center"
+                  onClick={() => setLightbox({ src: previewUrl, title: r.title, downloadUrl })}
+                  title="Click to view full screenshot"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={previewUrl}
+                    alt={r.title}
+                    loading="lazy"
+                    className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none'
+                      const fallback = e.currentTarget.parentElement?.querySelector('.img-fallback')
+                      if (fallback) (fallback as HTMLElement).style.display = 'flex'
+                    }}
+                  />
+                  <div className="img-fallback hidden h-full w-full flex-col items-center justify-center gap-1.5 p-3 text-[var(--slate)]">
+                    <ImageIcon size={22} strokeWidth={1.5} />
+                    <span className="text-[11px] font-medium truncate max-w-full">{r.title}</span>
+                  </div>
+                  <div className="absolute inset-0 bg-black/30 opacity-0 transition-opacity duration-150 group-hover:opacity-100 flex items-center justify-center gap-2 text-white">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-medium backdrop-blur-xs">
+                      <Maximize2 size={12} />
+                      View
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2 p-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-[var(--navy)]" title={r.title}>
+                      {r.title}
+                    </p>
+                    <span className="text-[10px] text-[var(--slate)]">Screenshot · Click to enlarge</span>
+                  </div>
+                  <a
+                    href={downloadUrl}
+                    download={r.file_id ? r.title : undefined}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center rounded-md p-1.5 text-[var(--slate)] hover:bg-[var(--bg-soft)] hover:text-[var(--navy)]"
+                    title="Download file"
+                    aria-label={`Download ${r.title}`}
+                  >
+                    <Download size={14} />
+                  </a>
+                </div>
+              </div>
+            )
+          }
+
+          if (r.file_id) {
+            return (
+              <div
+                key={i}
+                className="flex items-center justify-between gap-3 rounded-[11px] border border-[var(--line)] bg-white p-2.5 shadow-sm transition hover:shadow"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-soft)] text-[var(--slate)]">
+                    {docType === 'sheet' ? (
+                      <FileSpreadsheet size={18} />
+                    ) : docType === 'pdf' ? (
+                      <FileText size={18} className="text-red-600" />
+                    ) : (
+                      <File size={18} />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-[var(--navy)]" title={r.title}>
+                      {r.title}
+                    </p>
+                    <span className="text-[10px] text-[var(--slate)]">Attached file</span>
+                  </div>
+                </div>
+                <a
+                  href={downloadUrl}
+                  download={r.title}
+                  className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)] shrink-0"
+                >
+                  <Download size={12} />
+                  Download
+                </a>
+              </div>
+            )
+          }
+
+          return (
+            <div
+              key={i}
+              className="flex items-center justify-between gap-3 rounded-[11px] border border-[var(--line)] bg-white p-2.5 shadow-sm transition hover:shadow"
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-soft)] text-[var(--slate)]">
+                  <ExternalLink size={18} />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-[var(--navy)]" title={r.title}>
+                    {r.title}
+                  </p>
+                  <span className="truncate block text-[10px] text-[var(--slate)]">{r.url}</span>
+                </div>
+              </div>
+              <a
+                href={r.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)] shrink-0"
+              >
+                Open
+              </a>
+            </div>
+          )
+        })}
+      </div>
+
+      {lightbox && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={lightbox.title}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
+          onClick={() => setLightbox(null)}
+        >
+          <div
+            className="relative flex max-h-[90vh] max-w-4xl flex-col overflow-hidden rounded-[13px] bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
           >
-            {r.title}
-            {r.file_id ? ' · Download' : ''}
-          </a>
-        </li>
-      ))}
-    </ul>
+            <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
+              <p className="truncate text-sm font-semibold text-[var(--navy)]">{lightbox.title}</p>
+              <div className="flex items-center gap-2">
+                <a
+                  href={lightbox.downloadUrl}
+                  download={lightbox.title}
+                  className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2.5 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)]"
+                >
+                  <Download size={13} />
+                  Download
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setLightbox(null)}
+                  className="rounded-md p-1 text-[var(--slate)] hover:bg-[var(--bg-soft)] hover:text-[var(--navy)]"
+                  aria-label="Close image preview"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+            <div className="flex items-center justify-center bg-[var(--bg-soft)] p-2 overflow-auto max-h-[78vh]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={lightbox.src}
+                alt={lightbox.title}
+                className="max-h-[74vh] max-w-full rounded-md object-contain shadow-sm"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   )
 }
 export function ResourceEditor({
