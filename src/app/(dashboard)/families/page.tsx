@@ -2,6 +2,8 @@ import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { loadFamilyViews } from '@/lib/families-server'
+import { loadGradeOptions } from '@/lib/grades-server'
+import { DEFAULT_CURRENCY } from '@/lib/school-settings'
 import FamiliesClient from '@/components/FamiliesClient'
 import { getRequestUser } from '@/lib/auth/request-user'
 
@@ -12,7 +14,8 @@ export default async function FamiliesPage({ compact = false }: { compact?: bool
   if (role !== 'operator') redirect(getRoleHomePath(role))
 
   const admin = createAdminClient()
-  const { data: school } = await admin.from('schools').select('id').eq('operator_id', user.id).maybeSingle()
+  const { data: school } = await admin.from('schools').select('id,currency').eq('operator_id', user.id).maybeSingle()
+  const grades = school ? await loadGradeOptions(admin, school.id as string) : []
   let families: Awaited<ReturnType<typeof loadFamilyViews>> = []
   let failed = false
   if (school) {
@@ -29,7 +32,12 @@ export default async function FamiliesPage({ compact = false }: { compact?: bool
           Families could not be loaded. Refresh to try again.
         </p>
       )}
-      <FamiliesClient initialFamilies={families} compact={compact} />
+      <FamiliesClient
+        initialFamilies={families}
+        compact={compact}
+        grades={grades}
+        currency={String(school?.currency || DEFAULT_CURRENCY).toUpperCase()}
+      />
     </>
   )
 }

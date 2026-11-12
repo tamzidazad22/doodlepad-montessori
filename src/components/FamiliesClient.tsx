@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import FamilyManager, { ChildFields, emptyChild, initials, type ChildForm } from '@/components/FamilyManager'
 import { activeChildren, searchFamilies, type FamilyView } from '@/lib/families'
+import type { GradeChoice } from '@/lib/grades'
 
 const label = 'mb-1 block text-sm font-medium text-[var(--navy)]'
 
@@ -16,9 +17,13 @@ const label = 'mb-1 block text-sm font-medium text-[var(--navy)]'
 export default function FamiliesClient({
   initialFamilies,
   compact = false,
+  grades = [],
+  currency = 'USD',
 }: {
   initialFamilies: FamilyView[]
   compact?: boolean
+  grades?: GradeChoice[]
+  currency?: string
 }) {
   const [families, setFamilies] = useState(initialFamilies)
   const [query, setQuery] = useState('')
@@ -117,7 +122,7 @@ export default function FamiliesClient({
         <legend className="text-sm font-semibold text-[var(--navy)]">Children</legend>
         {kids.map((kid, i) => (
           <div key={i} className="rounded-lg border border-[var(--line)] p-3">
-            <ChildFields form={kid} onChange={(next) => setKid(i, next)} />
+            <ChildFields form={kid} onChange={(next) => setKid(i, next)} grades={grades} currency={currency} requireGrade />
             {kids.length > 1 && (
               <button
                 type="button"
@@ -252,7 +257,7 @@ export default function FamiliesClient({
                 </div>
                 {isOpen && (
                   <div className="space-y-4 border-t border-[var(--line)] bg-[var(--bg)] px-4 py-4">
-                    <FamilyManager family={family} actor="operator" onChange={replace} />
+                    <FamilyManager family={family} actor="operator" onChange={replace} grades={grades} currency={currency} />
                     <div className="border-t border-[var(--line)] pt-3">
                       <button
                         type="button"

@@ -8,6 +8,16 @@ async function save(req: NextRequest, editing: boolean) {
   let body, payload
   try { body = await req.json(); payload = validateClass(body) }
   catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : 'Check the class form.' }, { status: 400 }) }
+  // Children still waiting on their admission fee cannot be placed in a class.
+  if (payload.student_ids.length) {
+    const { data: waiting } = await context.db
+      .from('students')
+      .select('id')
+      .in('id', payload.student_ids)
+      .eq('admission_status', 'pending_payment')
+    if (waiting?.length)
+      return NextResponse.json({ error: 'Some of these children have not completed admission yet. Remove them from the class, or admit them first.' }, { status: 400 })
+  }
   if (editing && (!isUuid(body.id) || !Number.isSafeInteger(body.version) || body.version < 1)) return NextResponse.json({ error: 'Refresh this class before editing.' }, { status: 400 })
   const query = editing
     ? context.db.from('school_classes').update(payload).eq('school_id', context.schoolId).eq('id', body.id).eq('version', body.version)

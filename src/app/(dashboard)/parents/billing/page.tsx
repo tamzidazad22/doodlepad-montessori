@@ -11,7 +11,8 @@ export default async function ParentBillingPage({
 }) {
   const { payment } = await searchParams
   const base = await getParentBase()
-  if (!base.moduleVisibility.billing) redirect('/parents')
+  // A family that still owes an admission fee can always reach billing, whatever the school hides.
+  if (!base.moduleVisibility.billing && base.awaiting.length === 0) redirect('/parents')
   const invoices = (await loadInvoices(base)) as unknown as ParentInvoice[]
 
   return (

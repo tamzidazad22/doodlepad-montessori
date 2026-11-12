@@ -14,14 +14,17 @@ export async function createDraftInvoices(
   period: string,
   familyIds?: string[],
 ) {
-  const { data: school, error: schoolError } = await admin
-    .from('schools')
-    .select('monthly_fee,currency')
-    .eq('id', schoolId)
-    .maybeSingle()
-  // A missing column means the migration has not run yet: nothing to bill. A school with no fee
-  // still gets drafts, at 0, for the operator to fill in.
-  if (schoolError || !school) return 0
+  const schoolQuery = (columns: string) =>
+    admin.from('schools').select(columns).eq('id', schoolId).maybeSingle()
+  type SchoolRow = { monthly_fee: number | null; currency: string | null; recurring_enabled?: boolean | null }
+  let result = await schoolQuery('monthly_fee,currency,recurring_enabled')
+  // Before the admission update there is no switch, and a school that has recurring fees bills them.
+  if (['42703', 'PGRST204'].includes(result.error?.code ?? '')) result = await schoolQuery('monthly_fee,currency')
+  const school = result.data as unknown as SchoolRow | null
+  // A school with recurring tuition on but no fee still gets drafts, at 0, for the operator to fill in.
+  if (result.error || !school) return 0
+  // The school does not charge recurring tuition: nothing to draft.
+  if (school.recurring_enabled === false) return 0
 
   let families = admin
     .from('families')
@@ -29,17 +32,23 @@ export async function createDraftInvoices(
     .eq('school_id', schoolId)
     .eq('status', 'active')
   if (familyIds) families = families.in('id', familyIds)
-  const [{ data: familyRows }, { data: children }, { data: existing }] = await Promise.all([
-    families,
+  // Only admitted children are billed tuition; one still waiting on the admission fee is not.
+  const activeChildren = () =>
     admin
       .from('students')
       .select('family_id,first_name,last_name')
       .eq('school_id', schoolId)
       .eq('status', 'active')
       .not('family_id', 'is', null)
-      .order('first_name'),
+      .order('first_name')
+  const [{ data: familyRows }, admittedChildren, { data: existing }] = await Promise.all([
+    families,
+    activeChildren().eq('admission_status', 'admitted'),
     admin.from('invoices').select('family_id').eq('school_id', schoolId).eq('billing_period', period),
   ])
+  // Before the admission migration runs there is no such column, and every child counts.
+  const noColumn = ['42703', 'PGRST204'].includes(admittedChildren.error?.code ?? '')
+  const children = noColumn ? (await activeChildren()).data : admittedChildren.data
 
   const billed = new Set((existing ?? []).map((i) => i.family_id as string))
   const rows = []

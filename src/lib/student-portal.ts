@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isExpired } from '@/lib/announcements'
+import { isAdmitted, isMissingColumn } from '@/lib/admission-access'
 
 export type StudentProfile = {
   id: string
@@ -22,13 +23,15 @@ export async function getStudentProfile(userId?: string | null) {
     .maybeSingle()
   if (accountError || !account) return null
 
-  const { data, error } = await admin
-    .from('students')
-    .select('id, school_id, first_name, last_name, grade_level, parent_email')
-    .eq('id', account.student_id)
-    .eq('status', 'active')
-    .maybeSingle()
-  if (error || !data?.school_id) return null
+  const query = (columns: string) =>
+    admin.from('students').select(columns).eq('id', account.student_id).eq('status', 'active').maybeSingle()
+  const base = 'id, school_id, first_name, last_name, grade_level, parent_email'
+  let result = await query(`${base}, admission_status`)
+  if (isMissingColumn(result.error)) result = await query(base)
+  const data = result.data as unknown as (StudentProfile & { admission_status?: unknown }) | null
+  if (result.error || !data?.school_id) return null
+  // A child who has not completed admission cannot use the student portal.
+  if (!isAdmitted(data)) return null
   return data as StudentProfile
 }
 

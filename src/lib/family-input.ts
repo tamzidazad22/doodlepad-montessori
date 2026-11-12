@@ -16,7 +16,7 @@ export function parseChild(raw: unknown): { child: ChildInput } | { error: strin
   if (error) return { error }
   const grade = typeof body.grade_level === 'string' ? body.grade_level.trim() : ''
   const dob = typeof body.date_of_birth === 'string' ? body.date_of_birth.trim() : ''
-  if (grade.length > 30) return { error: 'The grade is too long.' }
+  if (grade.length > 60) return { error: 'The grade is too long.' }
   if (dob && (!DATE.test(dob) || Number.isNaN(Date.parse(dob))))
     return { error: 'Enter the date of birth as a valid date.' }
   return {

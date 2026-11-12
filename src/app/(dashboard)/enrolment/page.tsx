@@ -4,6 +4,8 @@ import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { getOrCreateForm } from '@/lib/enrolment-server'
 import { listApplications } from '@/lib/enrolment-review-server'
+import { loadGrades } from '@/lib/grades-server'
+import { DEFAULT_CURRENCY } from '@/lib/school-settings'
 import EnrolmentClient from './EnrolmentClient'
 
 export default async function EnrolmentPage() {
@@ -13,7 +15,7 @@ export default async function EnrolmentPage() {
   if (role !== 'operator') redirect(getRoleHomePath(role))
 
   const admin = createAdminClient()
-  const { data: school } = await admin.from('schools').select('id').eq('operator_id', user.id).maybeSingle()
+  const { data: school } = await admin.from('schools').select('id,currency').eq('operator_id', user.id).maybeSingle()
   if (!school)
     return <p className="p-6 text-sm text-[var(--slate)]">Set up your school first, then come back to open enrolment.</p>
 
@@ -27,5 +29,15 @@ export default async function EnrolmentPage() {
         Enrolment could not be loaded. If this keeps happening, ask whoever manages your database to apply the latest update.
       </p>
     )
-  return <EnrolmentClient initialForm={loaded[0]} initialApplications={loaded[1]} />
+  // Grades are optional: without them (or before the admission update) every child is admitted.
+  const gradeResult = await loadGrades(admin, school.id as string)
+  const grades = 'grades' in gradeResult ? gradeResult.grades : []
+  return (
+    <EnrolmentClient
+      initialForm={loaded[0]}
+      initialApplications={loaded[1]}
+      grades={grades.map((g) => ({ id: g.id, name: g.name, admission_fee: g.admission_fee }))}
+      currency={String(school.currency || DEFAULT_CURRENCY).toUpperCase()}
+    />
+  )
 }

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { operatorPayments } from '@/lib/payment-access'
 import { closeCheckout } from '@/lib/close-checkout'
+import { admitForPaidInvoice } from '@/lib/admission-server'
+import { siteOrigin } from '@/lib/site-origin'
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const access = await operatorPayments()
   if ('error' in access)
@@ -77,5 +79,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       },
       { status: 409 },
     )
+  // The payment is saved. If it was an admission fee, the child joins now; if that fails the
+  // operator can retry from the family page, and the payment is not lost.
+  try {
+    await admitForPaidInvoice(admin, data, siteOrigin(req.nextUrl.origin))
+  } catch {
+    return NextResponse.json({
+      invoice: data,
+      warning: 'The payment was recorded, but the child could not be admitted. Use Admit on the family page.',
+    })
+  }
   return NextResponse.json({ invoice: data })
 }

@@ -2,6 +2,7 @@ import type Stripe from 'stripe'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStripe } from '@/lib/stripe'
 import { paymentMatches } from '@/lib/payments'
+import { admitForPaidInvoice } from '@/lib/admission-server'
 export async function settlePayment(session: Stripe.Checkout.Session, accountId: string) {
   if (process.env.VERCEL_ENV === 'production' && !session.livemode) throw new Error('Test payments cannot settle production invoices')
   if (session.payment_status !== 'paid') return false
@@ -25,6 +26,8 @@ export async function settlePayment(session: Stripe.Checkout.Session, accountId:
   if (invoice.status === 'paid') {
     if (invoice.stripe_checkout_session_id !== session.id)
       throw new Error('Invoice was settled by another payment')
+    // A retried event: the invoice is already paid, but the child may not have been admitted yet.
+    await admitForPaidInvoice(admin, invoice)
     return true
   }
   if (invoice.status !== 'sent') throw new Error('Invoice is no longer payable')
@@ -71,5 +74,6 @@ export async function settlePayment(session: Stripe.Checkout.Session, accountId:
     )
       throw new Error('Invoice changed during settlement')
   }
+  await admitForPaidInvoice(admin, invoice)
   return true
 }

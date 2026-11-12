@@ -10,6 +10,7 @@ const nav = loadTypescript(file('src/lib/navigation.ts'))
 const portal = loadTypescript(file('src/lib/student-portal.ts'), {
   '@/lib/supabase/admin': {},
   '@/lib/announcements': announcements,
+  '@/lib/admission-access': loadTypescript(file('src/lib/admission-access.ts')),
 })
 
 const future = new Date(Date.now() + 86400000).toISOString()

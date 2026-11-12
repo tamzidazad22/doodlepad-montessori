@@ -36,7 +36,7 @@ const invoice = () => ({ id: 'invoice', school_id: 'school', parent_email: 'pare
 const session = () => ({ id: 'cs_paid', payment_status: 'paid', status: 'complete', amount_total: 12525, currency: 'cad', metadata: { invoice_id: 'invoice', school_id: 'school' }, client_reference_id: 'invoice', livemode: true, payment_intent: null })
 const parent = { id: 'parent', email: 'parent@example.com', email_confirmed_at: '2026-01-01', role: 'parent' }
 function setup(user = parent, change = {}) {
-  const tables = { invoices: [{ ...invoice(), ...change }], schools: [{ id: 'school', operator_id: 'owner' }], school_payment_accounts: [{ school_id: 'school', stripe_account_id: 'acct_school', livemode: true }], invoice_checkouts: [] }
+  const tables = { invoices: [{ ...invoice(), ...change }], students: [{ id: 'child', school_id: 'school', family_id: 'fam', first_name: 'Mira', preferred_name: null, admission_status: 'pending_payment' }], families: [{ id: 'fam', name: 'Parent', email: 'parent@example.com', user_id: null }], schools: [{ id: 'school', operator_id: 'owner' }], school_payment_accounts: [{ school_id: 'school', stripe_account_id: 'acct_school', livemode: true }], invoice_checkouts: [] }
   const db = database(tables)
   const stripe = { accounts: { retrieve: async () => ({ charges_enabled: true, payouts_enabled: true }) }, checkout: { sessions: { retrieve: async () => ({ status: 'open', payment_status: 'unpaid', url: 'https://checkout.stripe.com/reuse' }), expire: async () => {} } } }
   const dependencies = {
@@ -47,10 +47,24 @@ function setup(user = parent, change = {}) {
     '@/lib/stripe': { getStripe: () => stripe, isStripeConfigured: () => true, stripeLiveMode: () => true, createStripeCheckoutSession: async ({ accountId }) => { assert.equal(accountId, 'acct_school'); return { ...session(), payment_status: 'unpaid', status: 'open', url: 'https://checkout.stripe.com/pay' } } },
     '@/lib/payments': payments,
   }
+  const sent = [], drafted = []
+  const admissionDeps = {
+    'server-only': {},
+    '@/lib/admission': load('src/lib/admission.ts', { './grades': load('src/lib/grades.ts') }),
+    '@/lib/email-templates': { admissionConfirmedEmail: (x) => ({ subject: `${x.childName} admitted`, html: '', text: '' }) },
+    '@/lib/email': { sendEmail: async (m) => { sent.push(m); return { sent: true } } },
+    '@/lib/close-checkout': { closeCheckout: async () => ({ ok: true }) },
+    '@/lib/recurring-billing-server': { draftFirstInvoice: async (...args) => { drafted.push(args) } },
+    '@/lib/school-profile': { getSchoolProfile: async () => ({ name: 'School', contactEmail: null, logoUrl: null }) },
+    '@/lib/site-origin': { siteOrigin: (origin) => origin },
+  }
+  const admission = load('src/lib/admission-server.ts', admissionDeps)
+  dependencies['@/lib/admission-server'] = admission
+  dependencies['@/lib/site-origin'] = admissionDeps['@/lib/site-origin']
   const settle = load('src/lib/settle-payment.ts', dependencies)
   dependencies['@/lib/settle-payment'] = settle
   dependencies['@/lib/close-checkout'] = load('src/lib/close-checkout.ts', { ...dependencies, 'server-only': {} })
-  return { tables, db, stripe, dependencies, settle }
+  return { tables, db, stripe, dependencies, settle, admission, admissionDeps, sent, drafted }
 }
 test('invoice amounts require supported currency, finite positive exact minor units', () => {
   assert.equal(payments.paymentAmount('125.25', 'CAD'), 12525)
@@ -197,7 +211,7 @@ function offlineSetup(change = {}) {
   result.dependencies['@/lib/payment-access'] = { operatorPayments: async () => ({ admin: result.db, school: { id: 'school' }, user: { id: 'owner' } }) }
   return { ...result, route: load('src/app/api/invoices/[id]/offline-payment/route.ts', result.dependencies) }
 }
-const offlineRequest = (patch = {}) => ({ json: async () => ({ method: 'bank_transfer', date: '2026-01-01', reference: 'BANK-123', note: 'Private accounting note', ...patch }) })
+const offlineRequest = (patch = {}) => ({ nextUrl: { origin: 'https://app.test' }, json: async () => ({ method: 'bank_transfer', date: '2026-01-01', reference: 'BANK-123', note: 'Private accounting note', ...patch }) })
 const invoiceParams = { params: Promise.resolve({ id: 'invoice' }) }
 test('offline payment works without Stripe configuration and records method, date, reference and operator', async () => {
   const { route, tables, dependencies } = offlineSetup()
@@ -247,4 +261,83 @@ test('internal offline payment note and operator identity never reach parent pro
   assert.equal(visible.payment_note, undefined)
   assert.equal(visible.payment_recorded_by, undefined)
   assert.equal(visible.payment_reference, 'BANK-123')
+})
+
+const admissionInvoice = { kind: 'admission', student_id: 'child', title: 'Admission fee: Mira K' }
+const paidCheckout = (tables) => tables.invoice_checkouts.push({ session_id: 'cs_paid', invoice_id: 'invoice', school_id: 'school', stripe_account_id: 'acct_school', livemode: true })
+test('paying an admission fee through Stripe admits the child once and tells the family', async () => {
+  const { tables, settle, sent, drafted } = setup(parent, admissionInvoice)
+  paidCheckout(tables)
+  assert.equal(await settle.settlePayment(session(), 'acct_school'), true)
+  const child = tables.students[0]
+  assert.equal(child.admission_status, 'admitted')
+  assert.ok(child.admitted_at)
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].to, 'parent@example.com')
+  assert.equal(drafted.length, 1, 'tuition starts for the family')
+  // A retried event finds nothing left to do: no second email, no second draft.
+  assert.equal(await settle.settlePayment(session(), 'acct_school'), true)
+  assert.equal(sent.length, 1)
+  assert.equal(drafted.length, 1)
+})
+test('a retried Stripe event admits a child whose first admission attempt failed', async () => {
+  const { tables, settle } = setup(parent, admissionInvoice)
+  paidCheckout(tables)
+  await settle.settlePayment(session(), 'acct_school')
+  tables.students[0].admission_status = 'pending_payment'
+  assert.equal(await settle.settlePayment(session(), 'acct_school'), true)
+  assert.equal(tables.students[0].admission_status, 'admitted')
+})
+test('paying a tuition invoice, or any other invoice, admits no one', async () => {
+  for (const change of [{ kind: 'tuition', student_id: 'child' }, { kind: 'other', student_id: 'child' }, { kind: 'admission', student_id: null }]) {
+    const { tables, settle } = setup(parent, change)
+    paidCheckout(tables)
+    assert.equal(await settle.settlePayment(session(), 'acct_school'), true)
+    assert.equal(tables.students[0].admission_status, 'pending_payment')
+  }
+})
+test('recording an admission payment by hand admits the child', async () => {
+  const { route, tables, sent } = offlineSetup(admissionInvoice)
+  const result = await route.POST(offlineRequest(), invoiceParams)
+  assert.equal(result.status, 200)
+  assert.equal(result.body.warning, undefined)
+  assert.equal(tables.students[0].admission_status, 'admitted')
+  assert.equal(sent.length, 1)
+})
+test('recording a payment still succeeds, with a warning, if the child could not be admitted', async () => {
+  const { route, tables, dependencies } = offlineSetup(admissionInvoice)
+  dependencies['@/lib/admission-server'].admitForPaidInvoice = async () => { throw new Error('down') }
+  const result = await route.POST(offlineRequest(), invoiceParams)
+  assert.equal(result.status, 200)
+  assert.equal(tables.invoices[0].status, 'paid')
+  assert.match(result.body.warning, /could not be admitted/)
+  assert.equal(tables.students[0].admission_status, 'pending_payment')
+})
+test('the operator can admit without payment: the open fee is voided and the reason kept', async () => {
+  const { tables, admission, db, sent } = setup(parent, admissionInvoice)
+  const result = await admission.admitWithoutPayment(db, { schoolId: 'school', studentId: 'child', note: 'Scholarship' })
+  assert.deepEqual(result, { ok: true, changed: true })
+  assert.equal(tables.invoices[0].status, 'void')
+  assert.equal(tables.students[0].admission_status, 'admitted')
+  assert.equal(tables.students[0].admission_note, 'Scholarship')
+  assert.equal(sent.length, 1)
+  const again = await admission.admitWithoutPayment(db, { schoolId: 'school', studentId: 'child', note: null })
+  assert.equal(again.ok, false)
+  assert.equal(again.status, 409)
+})
+test('admitting without payment cannot reach a child in another school', async () => {
+  const { tables, admission, db } = setup(parent, admissionInvoice)
+  const result = await admission.admitWithoutPayment(db, { schoolId: 'other', studentId: 'child', note: null })
+  assert.equal(result.status, 404)
+  assert.equal(tables.students[0].admission_status, 'pending_payment')
+  assert.equal(tables.invoices[0].status, 'sent')
+})
+test('admitting without payment changes nothing if an online payment is under way', async () => {
+  const { tables, admissionDeps, db } = setup(parent, { ...admissionInvoice, stripe_checkout_session_id: 'cs_open' })
+  admissionDeps['@/lib/close-checkout'].closeCheckout = async () => ({ ok: false, status: 409, error: 'A Stripe payment is processing.' })
+  const admission = load('src/lib/admission-server.ts', admissionDeps)
+  const result = await admission.admitWithoutPayment(db, { schoolId: 'school', studentId: 'child', note: null })
+  assert.equal(result.ok, false)
+  assert.equal(tables.students[0].admission_status, 'pending_payment')
+  assert.equal(tables.invoices[0].status, 'sent')
 })

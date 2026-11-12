@@ -4,7 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/auth/roles'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { getStudentProfile } from '@/lib/student-portal'
-import { getParentFamilyIds } from '@/lib/families-server'
+import { getParentChildIds, getParentFamilyIds } from '@/lib/families-server'
 import type { SchoolClass } from '@/lib/classes'
 export async function workflowAccess() {
   const auth = await createClient()
@@ -77,15 +77,18 @@ export async function workflowAccess() {
         .eq('status', 'active')
     : { data: [], error: null }
   if (error) throw new Error('Family learners could not be loaded.')
+  // A child still waiting on the admission fee is not a learner yet.
+  const admitted = new Set(await getParentChildIds(db, user.id))
+  const learners = (children || []).filter((s) => admitted.has(s.id as string))
   return {
     db,
     user,
     role,
-    schoolIds: [...new Set((children || []).map((s) => s.school_id as string))],
+    schoolIds: [...new Set(learners.map((s) => s.school_id as string))],
     classes: [] as SchoolClass[],
-    studentIds: (children || []).map((s) => s.id as string),
+    studentIds: learners.map((s) => s.id as string),
     student: null,
-    children: children || [],
+    children: learners,
   }
 }
 export type WorkflowAccess = Exclude<Awaited<ReturnType<typeof workflowAccess>>, { error: unknown }>

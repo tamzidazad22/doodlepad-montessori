@@ -22,6 +22,8 @@ export type ChildRow = {
   grade_level: string | null
   date_of_birth: string | null
   status: string | null
+  /** Missing on rows from before the admission update; those children are admitted. */
+  admission_status?: string | null
 }
 
 export type FamilyChild = {
@@ -31,6 +33,8 @@ export type FamilyChild = {
   grade_level: string
   date_of_birth: string
   active: boolean
+  /** Whether the child has completed admission. Until they have, they have no portal access. */
+  admission: 'admitted' | 'pending_payment'
   /** Username of the child's own login, or null when they do not have one. */
   username: string | null
 }
@@ -95,6 +99,7 @@ export function buildFamilyViews(input: {
       grade_level: clean(c.grade_level),
       date_of_birth: clean(c.date_of_birth),
       active: (c.status ?? 'active') === 'active',
+      admission: c.admission_status === 'pending_payment' ? 'pending_payment' : 'admitted',
       username: input.usernames[c.id] ?? null,
     })
     kids.set(c.family_id, list)

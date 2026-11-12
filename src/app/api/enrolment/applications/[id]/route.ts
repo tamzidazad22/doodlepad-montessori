@@ -20,6 +20,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       applicationId: id,
       reviewerId: access.user.id,
       origin: siteOrigin(req.nextUrl.origin),
+      gradeIds: body.gradeIds,
     })
     return NextResponse.json(result.ok ? result : { error: result.error }, { status: result.ok ? 200 : result.status })
   }

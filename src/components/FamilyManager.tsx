@@ -1,11 +1,14 @@
 'use client'
 import { useState } from 'react'
+import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import InviteActions from '@/components/InviteActions'
 import StudentLoginPanel from '@/components/StudentLoginPanel'
 import { GRADE_OPTIONS, childName, type FamilyChild, type FamilyView } from '@/lib/families'
+import { admissionFeeFor, formatMoney, gradeChoiceLabel, matchGrade, type GradeChoice } from '@/lib/grades'
+import { Textarea } from '@/components/ui/textarea'
 
 type Actor = 'operator' | 'parent'
 
@@ -20,10 +23,44 @@ const initials = (name: string) =>
 const chip = 'rounded-md px-2 py-0.5 text-xs font-medium'
 const label = 'mb-1 block text-sm font-medium text-[var(--navy)]'
 
-type ChildForm = { first_name: string; last_name: string; grade_level: string; date_of_birth: string }
-const emptyChild = (last = ''): ChildForm => ({ first_name: '', last_name: last, grade_level: '', date_of_birth: '' })
+type ChildForm = {
+  first_name: string
+  last_name: string
+  grade_level: string
+  /** The school's grade the child is placed in, when the school has set up grades. */
+  grade_id: string
+  date_of_birth: string
+}
+const emptyChild = (last = ''): ChildForm => ({
+  first_name: '',
+  last_name: last,
+  grade_level: '',
+  grade_id: '',
+  date_of_birth: '',
+})
 
-function ChildFields({ form, onChange }: { form: ChildForm; onChange: (f: ChildForm) => void }) {
+/**
+ * A child's details. A school that has set up grades offers those (each with its admission fee);
+ * otherwise the standard grade list is used. `lockGrade` is for a child whose fee was issued for
+ * the grade they enrolled in.
+ */
+function ChildFields({
+  form,
+  onChange,
+  grades = [],
+  currency = 'USD',
+  lockGrade = false,
+  requireGrade = false,
+}: {
+  form: ChildForm
+  onChange: (f: ChildForm) => void
+  grades?: GradeChoice[]
+  currency?: string
+  lockGrade?: boolean
+  requireGrade?: boolean
+}) {
+  const chosen = grades.find((g) => g.id === form.grade_id)
+  const fee = admissionFeeFor(chosen)
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <div>
@@ -36,18 +73,53 @@ function ChildFields({ form, onChange }: { form: ChildForm; onChange: (f: ChildF
       </div>
       <div>
         <label className={label}>Grade</label>
-        <select
-          className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm"
-          value={form.grade_level}
-          onChange={(e) => onChange({ ...form, grade_level: e.target.value })}
-        >
-          <option value="">Not set</option>
-          {GRADE_OPTIONS.map((g) => (
-            <option key={g} value={g}>
-              {g}
-            </option>
-          ))}
-        </select>
+        {grades.length > 0 ? (
+          <select
+            className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm disabled:bg-[var(--bg-soft)]"
+            value={form.grade_id}
+            disabled={lockGrade}
+            required={requireGrade}
+            onChange={(e) =>
+              onChange({
+                ...form,
+                grade_id: e.target.value,
+                grade_level: grades.find((g) => g.id === e.target.value)?.name ?? '',
+              })
+            }
+          >
+            <option value="">{requireGrade ? 'Choose a grade' : 'Not set'}</option>
+            {grades.map((g) => (
+              <option key={g.id} value={g.id}>
+                {gradeChoiceLabel(g, currency)}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <select
+            className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm disabled:bg-[var(--bg-soft)]"
+            value={form.grade_level}
+            disabled={lockGrade}
+            onChange={(e) => onChange({ ...form, grade_level: e.target.value })}
+          >
+            <option value="">Not set</option>
+            {GRADE_OPTIONS.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </select>
+        )}
+        {lockGrade && (
+          <p className="mt-1 text-xs text-[var(--slate)]">
+            The grade can change once the admission fee is paid.
+          </p>
+        )}
+        {!lockGrade && requireGrade && fee != null && (
+          <p className="mt-1 text-xs text-[var(--slate)]">
+            A one-time admission fee of {formatMoney(fee, currency)} is due before{' '}
+            {form.first_name.trim() || 'the child'} joins.
+          </p>
+        )}
       </div>
       <div>
         <label className={label}>Date of birth</label>
@@ -69,10 +141,15 @@ export default function FamilyManager({
   family,
   actor,
   onChange,
+  grades = [],
+  currency = 'USD',
 }: {
   family: FamilyView
   actor: Actor
   onChange: (family: FamilyView) => void
+  /** The school's grades with their admission fees; empty until the school sets them up. */
+  grades?: GradeChoice[]
+  currency?: string
 }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -81,6 +158,8 @@ export default function FamilyManager({
   const [familyForm, setFamilyForm] = useState({ name: '', email: '', phone: '' })
   const [childDialog, setChildDialog] = useState<{ id: string | null; form: ChildForm } | null>(null)
   const [showRemoved, setShowRemoved] = useState(false)
+  const [admitFor, setAdmitFor] = useState<FamilyChild | null>(null)
+  const [admitNote, setAdmitNote] = useState('')
 
   const active = family.children.filter((c) => c.active)
   const removed = family.children.filter((c) => !c.active)
@@ -123,6 +202,31 @@ export default function FamilyManager({
     if (await send(base, 'PATCH', body)) setEditingFamily(false)
   }
 
+  const admit = async () => {
+    if (!admitFor) return
+    setBusy(true)
+    setError('')
+    try {
+      const res = await fetch(`/api/students/${admitFor.id}/admit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ note: admitNote }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setError(data.error || 'That did not save. Please try again.')
+        return
+      }
+      setAdmitFor(null)
+      setAdmitNote('')
+      await send(base, 'GET')
+    } catch {
+      setError('That did not save. Check your connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const openChild = (child: FamilyChild | null) => {
     setError('')
     setChildDialog({
@@ -132,6 +236,7 @@ export default function FamilyManager({
             first_name: child.first_name,
             last_name: child.last_name,
             grade_level: child.grade_level,
+            grade_id: matchGrade(grades, child.grade_level)?.id ?? '',
             date_of_birth: child.date_of_birth,
           }
         : emptyChild(family.name.split(/\s+/).slice(-1)[0] ?? ''),
@@ -173,7 +278,7 @@ export default function FamilyManager({
         </div>
       </div>
 
-      {error && !editingFamily && !childDialog && (
+      {error && !editingFamily && !childDialog && !admitFor && (
         <p role="alert" className="text-sm text-red-700">
           {error}
         </p>
@@ -198,18 +303,52 @@ export default function FamilyManager({
                   <p className="truncate font-semibold text-[var(--navy)]">{childName(child)}</p>
                   <p className="truncate text-sm text-[var(--slate)]">
                     {child.grade_level || 'Grade not set'}
-                    {child.username ? ` · username ${child.username}` : ' · no login yet'}
+                    {child.admission === 'pending_payment'
+                      ? ''
+                      : child.username
+                        ? ` · username ${child.username}`
+                        : ' · no login yet'}
                   </p>
+                  {child.admission === 'pending_payment' && (
+                    <p className="mt-1 text-sm">
+                      <span className={`${chip} bg-amber-50 text-amber-800`}>Awaiting admission fee</span>
+                      {actor === 'parent' && (
+                        <>
+                          {' '}
+                          <Link href="/parents/billing" className="font-semibold text-[var(--navy)] underline underline-offset-2">
+                            Pay the fee
+                          </Link>
+                          <span className="text-[var(--slate)]"> to complete admission.</span>
+                        </>
+                      )}
+                    </p>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-expanded={loginFor === child.id}
-                    onClick={() => setLoginFor(loginFor === child.id ? null : child.id)}
-                  >
-                    Login
-                  </Button>
+                  {child.admission === 'pending_payment' ? (
+                    actor === 'operator' && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setError('')
+                          setAdmitNote('')
+                          setAdmitFor(child)
+                        }}
+                      >
+                        Admit without payment
+                      </Button>
+                    )
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-expanded={loginFor === child.id}
+                      onClick={() => setLoginFor(loginFor === child.id ? null : child.id)}
+                    >
+                      Login
+                    </Button>
+                  )}
                   <Button variant="outline" size="sm" onClick={() => openChild(child)}>
                     Edit
                   </Button>
@@ -313,6 +452,46 @@ export default function FamilyManager({
         </DialogContent>
       </Dialog>
 
+      <Dialog open={Boolean(admitFor)} onOpenChange={(open) => !open && setAdmitFor(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Admit {admitFor?.first_name} without payment?</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <p className="text-sm text-[var(--slate)]">
+              {admitFor?.first_name} will join right away and the family will no longer be asked for the
+              admission fee. Their open admission invoice is cancelled.
+            </p>
+            <div>
+              <label className={label} htmlFor="admit-note">
+                Reason (optional)
+              </label>
+              <Textarea
+                id="admit-note"
+                rows={2}
+                maxLength={500}
+                placeholder="Scholarship, sibling, paid another way…"
+                value={admitNote}
+                onChange={(e) => setAdmitNote(e.target.value)}
+              />
+            </div>
+            {error && (
+              <p role="alert" className="text-sm text-red-700">
+                {error}
+              </p>
+            )}
+            <div className="flex gap-2">
+              <Button disabled={busy} onClick={admit}>
+                {busy ? 'Admitting…' : 'Admit without payment'}
+              </Button>
+              <Button variant="outline" disabled={busy} onClick={() => setAdmitFor(null)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={Boolean(childDialog)} onOpenChange={(open) => !open && setChildDialog(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
@@ -320,7 +499,17 @@ export default function FamilyManager({
           </DialogHeader>
           {childDialog && (
             <form onSubmit={saveChild} className="space-y-3">
-              <ChildFields form={childDialog.form} onChange={(form) => setChildDialog({ ...childDialog, form })} />
+              <ChildFields
+                form={childDialog.form}
+                onChange={(form) => setChildDialog({ ...childDialog, form })}
+                grades={grades}
+                currency={currency}
+                requireGrade={!childDialog.id}
+                lockGrade={
+                  Boolean(childDialog.id) &&
+                  family.children.find((c) => c.id === childDialog.id)?.admission === 'pending_payment'
+                }
+              />
               {error && (
                 <p role="alert" className="text-sm text-red-700">
                   {error}

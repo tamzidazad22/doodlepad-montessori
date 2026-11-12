@@ -376,7 +376,7 @@ test('first school creation derives its owner from the session, never the submit
   assert.deepEqual(inserted, { name: 'New School', operator_id: 'owner' })
 })
 test('first student save normalizes optional blank dates rather than failing PostgreSQL date conversion', async () => {
-  let inserted
+  let added
   const db = {
     auth: { getUser: async () => ({ data: { user: { id: 'owner' } } }) },
     from: (table) =>
@@ -390,16 +390,7 @@ test('first student save normalizes optional blank dates rather than failing Pos
             },
             single: async () => ({ data: { id: 'own' } }),
           }
-        : {
-            insert(row) {
-              inserted = row
-              return {
-                select: () => ({
-                  single: async () => ({ data: row, error: null }),
-                }),
-              }
-            },
-          },
+        : {},
   }
   const route = load('src/app/api/students/route.ts', {
     'next/server': {
@@ -417,12 +408,22 @@ test('first student save normalizes optional blank dates rather than failing Pos
           eq() {
             return this
           },
-          maybeSingle: async () => ({ data: { id: 'fam' } }),
+          maybeSingle: async () => ({ data: { id: 'fam', email: 'p@example.com', user_id: null } }),
         }),
       }),
     },
+    // Every new child goes through one function, which decides the grade and admission fee.
+    '@/lib/add-child-server': {
+      addChildToFamily: async (_admin, input) => {
+        added = input
+        return { ok: true, student: { ...input.child, school_id: input.schoolId, family_id: input.family.id } }
+      },
+    },
+    '@/lib/family-input': load('src/lib/family-input.ts', { '@/lib/families': load('src/lib/families.ts') }),
+    '@/lib/site-origin': { siteOrigin: (origin) => origin },
   })
   const result = await route.POST({
+    nextUrl: { origin: 'https://app.test' },
     json: async () => ({
       first_name: 'Sample',
       last_name: 'Learner',
@@ -432,7 +433,9 @@ test('first student save normalizes optional blank dates rather than failing Pos
     }),
   })
   assert.equal(result.status, 200)
-  assert.equal(inserted.date_of_birth, null)
-  assert.equal(inserted.school_id, 'own')
-  assert.equal(inserted.family_id, 'fam')
+  assert.equal(added.child.date_of_birth, null)
+  assert.equal(added.schoolId, 'own')
+  assert.equal(added.family.id, 'fam')
+  assert.equal(result.body.student.school_id, 'own')
+  assert.equal(result.body.student.family_id, 'fam')
 })

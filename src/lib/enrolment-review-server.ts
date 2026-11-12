@@ -5,7 +5,12 @@ import {
   type ApplicationRow,
   type ChildApplication,
 } from '@/lib/enrolment'
+import { admissionInvoiceRow, planAdmissions } from '@/lib/admission'
 import { literalLike, PHOTO_BUCKET } from '@/lib/enrolment-server'
+import { toGrade } from '@/lib/grades-server'
+import { emailInvoices } from '@/lib/invoice-mail-server'
+import { schoolToday } from '@/lib/recurring-billing'
+import { DEFAULT_CURRENCY, DEFAULT_TIME_ZONE, isValidTimeZone } from '@/lib/school-settings'
 import { sendEmail } from '@/lib/email'
 import { enrolmentUpdateEmail, invitationEmail } from '@/lib/email-templates'
 import { getOrCreateInvite, INVITE_DAYS } from '@/lib/invitations'
@@ -102,7 +107,14 @@ const childLabel = (c: ChildApplication) => c.preferred_name || c.first_name
  */
 export async function approveApplication(
   admin: SupabaseClient,
-  input: { schoolId: string; applicationId: string; reviewerId: string; origin: string },
+  input: {
+    schoolId: string
+    applicationId: string
+    reviewerId: string
+    origin: string
+    /** The grade chosen for each child, in the order of the application. */
+    gradeIds?: unknown
+  },
 ): Promise<Result> {
   const { data: claimed, error: claimError } = await admin
     .from('enrolment_applications')
@@ -123,6 +135,8 @@ export async function approveApplication(
       .update({ status: 'pending', reviewed_at: null, reviewed_by: null, family_id: null })
       .eq('id', app.id)
   let createdFamilyId: string | null = null
+  let addedIds: string[] = []
+  let invoiceIds: string[] = []
   try {
     const email = app.parent_email.toLowerCase()
     const found = await admin
@@ -151,6 +165,36 @@ export async function approveApplication(
         status: 409,
       }
     }
+
+    // Children already in the family are not added twice, and each new one needs a grade.
+    const key = (f: string, l: string, d: string | null) => `${f}|${l}|${d ?? ''}`.toLowerCase()
+    let have = new Set<string>()
+    if (family) {
+      const { data: existing, error: existingError } = await admin
+        .from('students')
+        .select('first_name,last_name,date_of_birth')
+        .eq('family_id', family.id)
+      if (existingError) throw new Error('students')
+      have = new Set(
+        (existing ?? []).map((s) => key(s.first_name as string, s.last_name as string, s.date_of_birth as string | null)),
+      )
+    }
+    const newIndexes = app.children
+      .map((c, i) => (have.has(key(c.first_name, c.last_name, c.date_of_birth)) ? -1 : i))
+      .filter((i) => i >= 0)
+    // Grades are optional until the school sets them up; a missing table counts as none.
+    const { data: gradeRows, error: gradeError } = await admin
+      .from('school_grades')
+      .select('id,name,sort_order,admission_fee,archived')
+      .eq('school_id', input.schoolId)
+      .eq('archived', false)
+    if (gradeError && !['42P01', 'PGRST205'].includes(gradeError.code ?? '')) throw new Error('grades')
+    const planned = planAdmissions(newIndexes, input.gradeIds, (gradeRows ?? []).map(toGrade))
+    if (!planned.ok) {
+      await release()
+      return { ok: false, error: planned.error, status: 400 }
+    }
+    const plans = planned.plans
 
     const extras = {
       home_address: app.home_address,
@@ -186,36 +230,79 @@ export async function approveApplication(
           .eq('id', family.id)
     }
 
-    // A child already in the family with the same name and birthday is not added twice.
-    const { data: existing, error: existingError } = await admin
-      .from('students')
-      .select('first_name,last_name,date_of_birth')
-      .eq('family_id', family.id)
-    if (existingError) throw new Error('students')
-    const key = (f: string, l: string, d: string | null) => `${f}|${l}|${d ?? ''}`.toLowerCase()
-    const have = new Set((existing ?? []).map((s) => key(s.first_name as string, s.last_name as string, s.date_of_birth as string | null)))
-    const toAdd = app.children.filter((c) => !have.has(key(c.first_name, c.last_name, c.date_of_birth)))
-    if (toAdd.length) {
-      const { error } = await admin.from('students').insert(
-        toAdd.map((c) => ({
-          school_id: input.schoolId,
-          family_id: family!.id,
-          status: 'active',
-          first_name: c.first_name,
-          last_name: c.last_name,
-          date_of_birth: c.date_of_birth,
-          preferred_name: c.preferred_name,
-          allergies: c.allergies,
-          cultural_notes: c.cultural_notes,
-          consented_activities: c.consented_activities,
-          photo_path: c.photo_path,
-        })),
-      )
-      if (error) throw new Error('students')
+    if (plans.length) {
+      const now = new Date().toISOString()
+      const { data: added, error } = await admin
+        .from('students')
+        .insert(
+          plans.map((plan) => {
+            const c = app.children[plan.index]
+            return {
+              school_id: input.schoolId,
+              family_id: family!.id,
+              status: 'active',
+              first_name: c.first_name,
+              last_name: c.last_name,
+              date_of_birth: c.date_of_birth,
+              preferred_name: c.preferred_name,
+              allergies: c.allergies,
+              cultural_notes: c.cultural_notes,
+              consented_activities: c.consented_activities,
+              photo_path: c.photo_path,
+              // Grade and admission columns only exist once the admission migration has run, and
+              // are only written when the school has set up grades.
+              ...(plan.gradeId
+                ? {
+                    grade_id: plan.gradeId,
+                    grade_level: plan.gradeName,
+                    admission_status: plan.status,
+                    admitted_at: plan.status === 'admitted' ? now : null,
+                  }
+                : {}),
+            }
+          }),
+        )
+        .select('id')
+      if (error || !added) throw new Error('students')
+      addedIds = added.map((r) => r.id as string)
+
+      // One admission invoice for each child whose grade has a fee.
+      const owing = plans.flatMap((plan, i) => (plan.fee == null ? [] : [{ plan, id: addedIds[i] }]))
+      if (owing.length) {
+        const { data: profile } = await admin
+          .from('schools')
+          .select('currency,time_zone')
+          .eq('id', input.schoolId)
+          .maybeSingle()
+        const zone = isValidTimeZone(profile?.time_zone) ? profile.time_zone : DEFAULT_TIME_ZONE
+        const today = schoolToday(zone)
+        const { data: made, error: invoiceError } = await admin
+          .from('invoices')
+          .insert(
+            owing.map(({ plan, id }) => {
+              const c = app.children[plan.index]
+              return admissionInvoiceRow({
+                schoolId: input.schoolId,
+                familyId: family!.id,
+                studentId: id,
+                parentEmail: email,
+                childName: `${c.first_name} ${c.last_name}`,
+                fee: plan.fee as number,
+                currency: String(profile?.currency || DEFAULT_CURRENCY),
+                today,
+              })
+            }),
+          )
+          .select('id')
+        if (invoiceError || !made) throw new Error('invoices')
+        invoiceIds = made.map((r) => r.id as string)
+      }
     }
 
     await admin.from('enrolment_applications').update({ family_id: family.id }).eq('id', app.id)
-    if (createdFamilyId) await draftFirstInvoice(admin, input.schoolId, createdFamilyId).catch(() => 0)
+    // Tuition starts for children who are admitted; the others begin when their fee is paid.
+    if (createdFamilyId || plans.some((p) => p.status === 'admitted'))
+      await draftFirstInvoice(admin, input.schoolId, family.id).catch(() => 0)
 
     // Tell the parent. The approval stands even if the email cannot be sent.
     const school = await getSchoolProfile(admin, input.schoolId)
@@ -249,6 +336,10 @@ export async function approveApplication(
       await admin.from('invitations').update({ emailed_at: new Date().toISOString() }).eq('id', invite.id)
     }
     const sent = await sendEmail({ to: email, replyTo: school.contactEmail, ...message })
+    // A family that can already sign in gets the fee invoice by email too. A new family sees it
+    // in Billing once they have joined.
+    if (family.user_id && invoiceIds.length)
+      await emailInvoices(admin, input.schoolId, invoiceIds, 'new', input.origin).catch(() => null)
     return {
       ok: true,
       emailed: sent.sent,
@@ -257,6 +348,10 @@ export async function approveApplication(
         : 'Approved, but the email could not be sent. Send the invitation from Families.',
     }
   } catch {
+    // Undo what this attempt added, so approving again starts clean instead of finding children
+    // who are waiting on a fee that was never invoiced.
+    if (invoiceIds.length) await admin.from('invoices').delete().in('id', invoiceIds)
+    if (addedIds.length) await admin.from('students').delete().in('id', addedIds)
     if (createdFamilyId) await admin.from('families').delete().eq('id', createdFamilyId)
     await release()
     return { ok: false, error: 'The application could not be approved. Nothing was changed. Try again.', status: 500 }

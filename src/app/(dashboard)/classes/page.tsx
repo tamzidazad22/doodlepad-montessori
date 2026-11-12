@@ -4,6 +4,7 @@ import type { SchoolClass } from '@/lib/classes'
 import type { CurriculumPlan, Subject } from '@/lib/curriculum'
 import ClassesClient from './ClassesClient'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { isAdmitted, isMissingColumn } from '@/lib/admission-access'
 export async function ClassesContent({ compact = false }: { compact?: boolean }) {
   const context = await getClassesContext()
   if ('error' in context) {
@@ -30,11 +31,24 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
       )
       .eq('school_id', schoolId)
       .order('name'),
-    db
-      .from('students')
-      .select('id, first_name, last_name, status, grade_level')
-      .eq('school_id', schoolId)
-      .order('first_name'),
+    // Children still waiting on their admission fee cannot be placed in a class yet.
+    (async () => {
+      const query = (columns: string) =>
+        db.from('students').select(columns).eq('school_id', schoolId).order('first_name')
+      let result = await query('id, first_name, last_name, status, grade_level, admission_status')
+      if (isMissingColumn(result.error)) result = await query('id, first_name, last_name, status, grade_level')
+      return {
+        error: result.error,
+        data: ((result.data ?? []) as unknown as Array<{
+          id: string
+          first_name: string
+          last_name: string
+          status: string
+          grade_level?: string
+          admission_status?: string | null
+        }>).filter(isAdmitted),
+      }
+    })(),
     db
       .from('staff_members')
       .select('id, name, email, status')

@@ -97,11 +97,11 @@ const world = (invoices = []) => ({
     { id: 'f4', school_id: 's', email: 'd@x.test', status: 'inactive' },
   ],
   students: [
-    { school_id: 's', family_id: 'f1', first_name: 'Ava', last_name: 'K', status: 'active' },
-    { school_id: 's', family_id: 'f1', first_name: 'Noor', last_name: 'K', status: 'active' },
-    { school_id: 's', family_id: 'f2', first_name: 'Ben', last_name: 'L', status: 'active' },
-    { school_id: 's', family_id: 'f3', first_name: 'Old', last_name: 'M', status: 'inactive' },
-    { school_id: 's', family_id: 'f4', first_name: 'Gone', last_name: 'N', status: 'active' },
+    { school_id: 's', family_id: 'f1', first_name: 'Ava', last_name: 'K', status: 'active', admission_status: 'admitted' },
+    { school_id: 's', family_id: 'f1', first_name: 'Noor', last_name: 'K', status: 'active', admission_status: 'admitted' },
+    { school_id: 's', family_id: 'f2', first_name: 'Ben', last_name: 'L', status: 'active', admission_status: 'admitted' },
+    { school_id: 's', family_id: 'f3', first_name: 'Old', last_name: 'M', status: 'inactive', admission_status: 'admitted' },
+    { school_id: 's', family_id: 'f4', first_name: 'Gone', last_name: 'N', status: 'active', admission_status: 'admitted' },
   ],
   invoices,
 })
@@ -135,4 +135,28 @@ test('a new family can be drafted on its own', async () => {
   const tables = world()
   assert.equal(await server.createDraftInvoices(memoryDb(tables), 's', '2026-12-01', ['f2']), 1)
   assert.deepEqual(tables.invoices.map((i) => i.family_id), ['f2'])
+})
+
+test('a child still waiting on the admission fee is not billed tuition', async () => {
+  const tables = world()
+  tables.students.push({ school_id: 's', family_id: 'f1', first_name: 'New', last_name: 'K', status: 'active', admission_status: 'pending_payment' })
+  assert.equal(await server.createDraftInvoices(memoryDb(tables), 's', '2026-12-01', ['f1']), 1)
+  assert.equal(tables.invoices[0].amount, 800, 'only the two admitted children')
+})
+
+test('a family whose children are all unadmitted gets no draft until one is admitted', async () => {
+  const tables = world()
+  for (const s of tables.students.filter((x) => x.family_id === 'f2')) s.admission_status = 'pending_payment'
+  assert.equal(await server.createDraftInvoices(memoryDb(tables), 's', '2026-12-01', ['f2']), 0)
+  tables.students.find((x) => x.family_id === 'f2').admission_status = 'admitted'
+  assert.equal(await server.createDraftInvoices(memoryDb(tables), 's', '2026-12-01', ['f2']), 1)
+})
+
+test('a school that does not charge recurring tuition gets no drafts', async () => {
+  const tables = world()
+  tables.schools[0].recurring_enabled = false
+  assert.equal(await server.createDraftInvoices(memoryDb(tables), 's', '2026-12-01'), 0)
+  assert.equal(tables.invoices.length, 0)
+  tables.schools[0].recurring_enabled = true
+  assert.equal(await server.createDraftInvoices(memoryDb(tables), 's', '2026-12-01'), 2)
 })

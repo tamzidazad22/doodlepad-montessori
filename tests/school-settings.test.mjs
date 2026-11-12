@@ -132,3 +132,10 @@ test('the day invoices are prepared defaults to the 25th and must be a day from 
   for (const bad of [0, 29, 31, -3, 12.5, 'soon'])
     assert.equal(day(bad).ok, false, String(bad))
 })
+
+test('the recurring tuition switch is kept only when the form sends it', () => {
+  assert.equal('recurring_enabled' in s.parseSchoolSettings(good).value, false)
+  assert.equal(s.parseSchoolSettings({ ...good, recurring_enabled: true }).value.recurring_enabled, true)
+  assert.equal(s.parseSchoolSettings({ ...good, recurring_enabled: false }).value.recurring_enabled, false)
+  assert.equal('recurring_enabled' in s.parseSchoolSettings({ ...good, recurring_enabled: 'yes' }).value, false)
+})

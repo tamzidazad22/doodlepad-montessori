@@ -4,6 +4,7 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import { CheckCircle2 } from 'lucide-react'
 import AccountSettings from '@/components/AccountSettings'
+import SchoolGrades from '@/components/SchoolGrades'
 import SchoolPayments from '@/components/SchoolPayments'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -28,6 +29,7 @@ type School = {
   time_zone?: string | null
   currency?: string | null
   monthly_fee?: number | string | null
+  recurring_enabled?: boolean | null
   invoice_reminders?: boolean | null
   invoice_generation_day?: number | null
   payment_instructions?: string | null
@@ -85,6 +87,10 @@ export default function SettingsClient({
   const [monthlyFee, setMonthlyFee] = useState(
     initialSchool?.monthly_fee ? String(Number(initialSchool.monthly_fee)) : '',
   )
+  // Schools that set a fee before this switch existed keep billing it.
+  const [recurring, setRecurring] = useState(
+    initialSchool?.recurring_enabled ?? Boolean(initialSchool?.monthly_fee),
+  )
   const [generationDay, setGenerationDay] = useState(
     String(initialSchool?.invoice_generation_day || GENERATE_FROM_DAY),
   )
@@ -133,6 +139,7 @@ export default function SettingsClient({
           time_zone: timeZone,
           currency,
           monthly_fee: monthlyFee,
+          recurring_enabled: recurring,
           invoice_reminders: reminders,
           invoice_generation_day: generationDay,
           payment_instructions: instructions,
@@ -389,6 +396,25 @@ export default function SettingsClient({
                   </p>
                 </div>
                 <div>
+                  <label className="flex items-start gap-3 text-sm font-medium text-[var(--navy)]">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4"
+                      checked={recurring}
+                      onChange={(e) => edit(setRecurring)(e.target.checked)}
+                    />
+                    <span>
+                      Charge recurring tuition
+                      <span className={`${hintClass} block font-normal`}>
+                        Turn this on if families pay every month. Leave it off if your school only
+                        charges the one-time admission fee.
+                      </span>
+                    </span>
+                  </label>
+                </div>
+                {recurring && (
+                  <>
+                <div>
                   <label htmlFor="school-monthly-fee" className={labelClass}>
                     Monthly fee per child
                   </label>
@@ -433,6 +459,8 @@ export default function SettingsClient({
                     family. Choose a day early enough to review them before the 1st.
                   </p>
                 </div>
+                  </>
+                )}
                 <div>
                   <label className="flex items-start gap-3 text-sm font-medium text-[var(--navy)]">
                     <input
@@ -473,6 +501,13 @@ export default function SettingsClient({
             </Card>
             <SchoolPayments />
           </div>
+        </Section>
+
+        <Section
+          title="Grades and admission fees"
+          description="Families pay a one-time admission fee for each child before the child joins. Set the fee for each grade."
+        >
+          <SchoolGrades currency={currency} />
         </Section>
 
         <Section

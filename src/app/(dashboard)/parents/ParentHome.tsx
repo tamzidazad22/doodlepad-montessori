@@ -18,6 +18,7 @@ import {
   whenLabel,
 } from '@/lib/parent-view'
 import { dayString } from '@/lib/billing'
+import { formatMoney } from '@/lib/grades'
 import { label } from '@/lib/learning-workflow'
 
 const WEEK = 7 * 86_400_000
@@ -77,6 +78,43 @@ export default async function ParentHome() {
       title={greeting(now.getHours())}
       subtitle={now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
     >
+      {base.awaiting.length > 0 && (
+        <section aria-label="Complete admission" className="mb-9">
+          <h2 className="mb-1 text-lg font-extrabold text-[var(--navy)]">Complete admission</h2>
+          <p className="mb-4 max-w-2xl text-sm leading-6 text-[var(--slate)]">
+            {base.awaiting.length === 1 ? `${base.awaiting[0].first_name} joins` : 'Your children join'} {base.school.name || 'the school'} once
+            the one-time admission fee is paid. Their schedule, updates and login open right after.
+          </p>
+          <div className="grid gap-3">
+            {base.awaiting.map((child) => (
+              <article
+                key={child.id}
+                className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[13px] border border-[var(--line)] bg-white px-5 py-4 shadow-sm"
+              >
+                <div className="min-w-0 flex-1 basis-48">
+                  <h3 className="font-extrabold text-[var(--navy)]">
+                    {child.first_name} {child.last_name}
+                  </h3>
+                  <p className="text-sm text-[var(--slate)]">
+                    {child.grade_level ? `${child.grade_level} · ` : ''}
+                    {child.invoice
+                      ? `Admission fee ${formatMoney(child.invoice.amount, child.invoice.currency)}${child.invoice.due_date ? ` · due ${new Date(`${child.invoice.due_date}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}`
+                      : 'The school has not sent the admission invoice yet. Contact them if you were expecting it.'}
+                  </p>
+                </div>
+                {child.invoice && (
+                  <Link
+                    href="/parents/billing"
+                    className="rounded-[10px] bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--navy-hover)]"
+                  >
+                    Pay admission fee
+                  </Link>
+                )}
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
       {todo.length > 0 && (
         <section
           aria-label="Needs your attention"
@@ -101,7 +139,7 @@ export default async function ParentHome() {
           ))}
         </section>
       )}
-      {todo.length === 0 && base.children.length > 0 && (
+      {todo.length === 0 && base.children.length > 0 && base.awaiting.length === 0 && (
         <p className="mb-9 flex items-center gap-2 text-sm font-semibold text-[var(--emerald-dark)]">
           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.6">
             <path d="M20 6L9 17l-5-5" />
@@ -110,7 +148,7 @@ export default async function ParentHome() {
         </p>
       )}
 
-      {base.children.length === 0 ? (
+      {base.children.length === 0 && base.awaiting.length > 0 ? null : base.children.length === 0 ? (
         <EmptyNote>
           <b className="mb-1 block text-[var(--navy)]">No children added yet</b>
           Add your children to see their sessions and updates here.

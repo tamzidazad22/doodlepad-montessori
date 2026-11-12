@@ -15,6 +15,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import Link from 'next/link'
 import { GRADE_OPTIONS } from '@/lib/families'
+import { gradeChoiceLabel, matchGrade, type GradeChoice } from '@/lib/grades'
 import {
   Users,
   Plus,
@@ -44,12 +45,15 @@ interface Student {
   enrollment_date: string
   status: 'active' | 'inactive'
   notes: string
+  /** 'pending_payment' until the admission fee is paid or the school admits the child. */
+  admission_status?: string | null
 }
 
 type FormState = {
   first_name: string
   last_name: string
   grade_level: string
+  grade_id: string
   family_id: string
   date_of_birth: string
   notes: string
@@ -60,6 +64,7 @@ const emptyStudent: FormState = {
   first_name: '',
   last_name: '',
   grade_level: '',
+  grade_id: '',
   family_id: '',
   date_of_birth: '',
   notes: '',
@@ -91,6 +96,9 @@ interface Props {
   classes?: { id: string; name: string; student_ids: string[] }[]
   // Every child belongs to a family, so adding a student means choosing one.
   families?: { id: string; name: string }[]
+  // The school's grades with their admission fees; empty until the school sets them up.
+  grades?: GradeChoice[]
+  currency?: string
 }
 
 export default function StudentsClient({
@@ -99,6 +107,8 @@ export default function StudentsClient({
   today,
   classes = [],
   families = [],
+  grades = [],
+  currency = 'USD',
 }: Props) {
   const [students, setStudents] = useState<Student[]>(() => initialStudents.map(normalizeStudent))
   const [attendance, setAttendance] = useState<Record<string, string>>(initialAttendance)
@@ -157,6 +167,7 @@ export default function StudentsClient({
       first_name: student.first_name,
       last_name: student.last_name,
       grade_level: student.grade_level,
+      grade_id: matchGrade(grades, student.grade_level)?.id ?? '',
       family_id: student.family_id ?? '',
       date_of_birth: student.date_of_birth,
       notes: student.notes,
@@ -432,6 +443,7 @@ export default function StudentsClient({
                         <span className="mt-0.5 block truncate text-sm text-[var(--slate)]">
                           {[
                             student.grade_level || 'No grade',
+                            student.admission_status === 'pending_payment' ? 'Awaiting admission fee' : null,
                             inClasses.length ? inClasses.join(', ') : null,
                             family ? `Family: ${family}` : null,
                           ]
@@ -527,7 +539,7 @@ export default function StudentsClient({
             </div>
           ) : (
             <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-[13px] border border-[var(--line)] bg-white">
-              {activeStudents.map((student) => {
+              {activeStudents.filter((s) => s.admission_status !== 'pending_payment').map((student) => {
                 const currentStatus = attendance[student.id] || ''
                 return (
                   <li key={student.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
@@ -588,21 +600,51 @@ export default function StudentsClient({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className={label}>Grade</label>
-                <Select
-                  value={form.grade_level}
-                  onValueChange={(v) => setForm((f) => ({ ...f, grade_level: v }))}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select grade" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {GRADE_OPTIONS.map((g) => (
-                      <SelectItem key={g} value={g}>
-                        {g}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                {grades.length > 0 ? (
+                  <Select
+                    value={form.grade_id}
+                    disabled={editStudent?.admission_status === 'pending_payment'}
+                    onValueChange={(v) =>
+                      setForm((f) => ({
+                        ...f,
+                        grade_id: v,
+                        grade_level: grades.find((g) => g.id === v)?.name ?? '',
+                      }))
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select grade" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {grades.map((g) => (
+                        <SelectItem key={g.id} value={g.id}>
+                          {gradeChoiceLabel(g, currency)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Select
+                    value={form.grade_level}
+                    onValueChange={(v) => setForm((f) => ({ ...f, grade_level: v }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select grade" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {GRADE_OPTIONS.map((g) => (
+                        <SelectItem key={g} value={g}>
+                          {g}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+                {editStudent?.admission_status === 'pending_payment' && (
+                  <p className="mt-1 text-xs text-[var(--slate)]">
+                    The grade can change once the admission fee is paid.
+                  </p>
+                )}
               </div>
               <div>
                 <label className={label}>Date of birth</label>

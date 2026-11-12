@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getParentFamilyIds } from '@/lib/families-server'
+import { isAdmitted, isMissingColumn } from '@/lib/admission-access'
 import { normalizeModuleVisibility, type ModuleVisibility } from '@/lib/modules'
 import { literalEmail, parentInvoice } from '@/lib/payments'
 import { classFilter, isExpired } from '@/lib/announcements'
@@ -22,10 +23,22 @@ export type PortalChild = {
   teachers: string[]
 }
 
+/** A child whose admission fee is still to be paid. They cannot use the portal until it is. */
+export type AwaitingChild = {
+  id: string
+  first_name: string
+  last_name: string
+  grade_level: string | null
+  /** The open admission invoice, or null if the school has not issued one. */
+  invoice: { id: string; amount: number; currency: string; due_date: string | null } | null
+}
+
 export type ParentBase = {
   user: User
   admin: SupabaseClient
   children: PortalChild[]
+  /** Children who have not completed admission yet. */
+  awaiting: AwaitingChild[]
   schoolIds: string[]
   schoolName: string
   /** Name, logo, contact details and payment instructions the family should see. */
@@ -57,20 +70,55 @@ export async function getParentBase(): Promise<ParentBase> {
   const { data: families } = familyIds.length
     ? await admin.from('families').select('school_id').in('id', familyIds)
     : { data: [] }
-  const { data: kids } = familyIds.length
-    ? await admin
-        .from('students')
-        .select('id,school_id,first_name,last_name,grade_level')
-        .in('family_id', familyIds)
-        .eq('status', 'active')
-        .order('first_name')
-    : { data: [] }
+  const childQuery = (columns: string) =>
+    admin
+      .from('students')
+      .select(columns)
+      .in('family_id', familyIds)
+      .eq('status', 'active')
+      .order('first_name')
+  let allKids: Array<Record<string, unknown>> = []
+  if (familyIds.length) {
+    let result = await childQuery('id,school_id,first_name,last_name,grade_level,admission_status')
+    // Before the admission update every child counts as admitted.
+    if (isMissingColumn(result.error))
+      result = await childQuery('id,school_id,first_name,last_name,grade_level')
+    allKids = (result.data ?? []) as unknown as Array<Record<string, unknown>>
+  }
+  const kids = allKids.filter(isAdmitted)
+  const waiting = allKids.filter((k) => !isAdmitted(k))
   const schoolIds = [
     ...new Set([
       ...(families || []).map((f) => f.school_id as string),
-      ...(kids || []).map((k) => k.school_id as string),
+      ...allKids.map((k) => k.school_id as string),
     ]),
   ]
+
+  const { data: feeInvoices } = waiting.length
+    ? await admin
+        .from('invoices')
+        .select('id,student_id,amount,currency,due_date')
+        .in('student_id', waiting.map((k) => k.id as string))
+        .eq('kind', 'admission')
+        .eq('status', 'sent')
+    : { data: [] }
+  const awaiting: AwaitingChild[] = waiting.map((k) => {
+    const fee = (feeInvoices || []).find((i) => i.student_id === k.id)
+    return {
+      id: k.id as string,
+      first_name: k.first_name as string,
+      last_name: k.last_name as string,
+      grade_level: (k.grade_level as string | null) ?? null,
+      invoice: fee
+        ? {
+            id: fee.id as string,
+            amount: Number(fee.amount),
+            currency: String(fee.currency || 'USD'),
+            due_date: (fee.due_date as string | null) ?? null,
+          }
+        : null,
+    }
+  })
 
   const childIds = (kids || []).map((k) => k.id as string)
   const { data: classes } = childIds.length
@@ -111,6 +159,7 @@ export async function getParentBase(): Promise<ParentBase> {
     user,
     admin,
     children,
+    awaiting,
     schoolIds,
     schoolName: profile.name || ((school?.name as string | undefined) ?? ''),
     school: profile,

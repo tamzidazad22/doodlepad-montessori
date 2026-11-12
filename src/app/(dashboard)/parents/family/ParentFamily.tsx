@@ -3,9 +3,18 @@
 import { useState } from 'react'
 import FamilyManager from '@/components/FamilyManager'
 import type { FamilyView } from '@/lib/families'
+import type { GradeChoice } from '@/lib/grades'
 import { EmptyNote } from '@/components/portal/PortalPage'
 
-export default function ParentFamily({ initialFamilies }: { initialFamilies: FamilyView[] }) {
+export default function ParentFamily({
+  initialFamilies,
+  grades = [],
+  currency = 'USD',
+}: {
+  initialFamilies: FamilyView[]
+  grades?: GradeChoice[]
+  currency?: string
+}) {
   const [families, setFamilies] = useState(initialFamilies)
   if (families.length === 0)
     return <EmptyNote>Your family isn’t linked to a school yet. Ask your school for an invitation.</EmptyNote>
@@ -23,6 +32,8 @@ export default function ParentFamily({ initialFamilies }: { initialFamilies: Fam
           <FamilyManager
             family={family}
             actor="parent"
+            grades={grades}
+            currency={currency}
             onChange={(next) => setFamilies((current) => current.map((f) => (f.id === next.id ? next : f)))}
           />
         </section>

@@ -17,6 +17,11 @@ import type { ApplicationView } from '@/lib/enrolment-review-server'
 
 type FormState = EnrolmentFormSettings & { id: string; token: string }
 
+type GradeOption = { id: string; name: string; admission_fee: number | null }
+
+const money = (amount: number, currency: string) =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(amount)
+
 const card = 'rounded-[13px] border border-[var(--line)] bg-white p-5'
 const label = 'mb-1 block text-sm font-medium text-[var(--navy)]'
 
@@ -26,9 +31,14 @@ const dateLabel = (iso: string) =>
 export default function EnrolmentClient({
   initialForm,
   initialApplications,
+  grades,
+  currency,
 }: {
   initialForm: FormState
   initialApplications: ApplicationView[]
+  /** The school's grades with their admission fees; empty until the school sets them up. */
+  grades: GradeOption[]
+  currency: string
 }) {
   const [form, setForm] = useState(initialForm)
   const [applications, setApplications] = useState(initialApplications)
@@ -161,7 +171,7 @@ export default function EnrolmentClient({
         </p>
       )}
       {(tab === 'pending' ? pending : reviewed).map((app) => (
-        <ApplicationCard key={app.id} app={app} busy={busy === app.id} onReview={review} />
+        <ApplicationCard key={app.id} app={app} busy={busy === app.id} onReview={review} grades={grades} currency={currency} />
       ))}
     </div>
   )
@@ -234,15 +244,27 @@ function ApplicationCard({
   app,
   busy,
   onReview,
+  grades,
+  currency,
 }: {
   app: ApplicationView
   busy: boolean
+  grades: GradeOption[]
+  currency: string
   onReview: (app: ApplicationView, action: 'approve' | 'reject', extra?: Record<string, unknown>) => void
 }) {
   const [declining, setDeclining] = useState(false)
   const [note, setNote] = useState('')
   const [notify, setNotify] = useState(true)
   const names = app.children.map((c) => c.preferred_name || c.first_name).join(', ')
+  // A school with grades places each child in one; the grade decides the admission fee.
+  const [gradeIds, setGradeIds] = useState<string[]>(() => app.children.map(() => ''))
+  const needsGrades = app.status === 'pending' && grades.length > 0
+  const ready = !needsGrades || gradeIds.every(Boolean)
+  const owed = gradeIds.reduce(
+    (sum, id) => sum + (grades.find((g) => g.id === id)?.admission_fee ?? 0),
+    0,
+  )
 
   return (
     <article className={card}>
@@ -299,6 +321,27 @@ function ApplicationCard({
                 <p className="mt-1 text-xs text-[var(--slate)]">
                   Consents: {c.consented_activities.length ? c.consented_activities.join(', ') : 'none given'}
                 </p>
+                {needsGrades && (
+                  <div className="mt-2">
+                    <label className="mb-1 block text-xs font-medium text-[var(--navy)]" htmlFor={`grade-${app.id}-${i}`}>
+                      Grade
+                    </label>
+                    <select
+                      id={`grade-${app.id}-${i}`}
+                      className="h-9 w-full rounded-lg border border-[var(--line)] bg-white px-2 text-sm"
+                      value={gradeIds[i]}
+                      onChange={(e) => setGradeIds((cur) => cur.map((v, j) => (j === i ? e.target.value : v)))}
+                    >
+                      <option value="">Choose a grade</option>
+                      {grades.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.name}
+                          {g.admission_fee ? ` · ${money(g.admission_fee, currency)} admission fee` : ' · no admission fee'}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
             </div>
           )
@@ -334,11 +377,19 @@ function ApplicationCard({
       )}
 
       {app.status === 'pending' && !declining && (
-        <div className="mt-5 flex flex-wrap gap-2">
-          <Button disabled={busy} onClick={() => onReview(app, 'approve')}>
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          <Button disabled={busy || !ready} onClick={() => onReview(app, 'approve', { gradeIds })}>
             {busy ? 'Working…' : app.notes.some((n) => n.startsWith('Existing family')) ? 'Approve and add to family' : 'Approve and invite'}
           </Button>
           <Button variant="outline" disabled={busy} onClick={() => setDeclining(true)}>Decline</Button>
+          {needsGrades && !ready && (
+            <p className="text-sm text-[var(--slate)]">Choose a grade for each child to approve.</p>
+          )}
+          {needsGrades && ready && owed > 0 && (
+            <p className="text-sm text-[var(--slate)]">
+              {money(owed, currency)} in admission fees will be invoiced. Children join once it is paid.
+            </p>
+          )}
         </div>
       )}
       {app.status === 'pending' && declining && (

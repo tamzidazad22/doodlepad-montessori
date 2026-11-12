@@ -39,6 +39,9 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (password.length < 8) return fail('Choose a password of at least 8 characters.', 400)
 
   const admin = createAdminClient()
+  const { data: child } = await admin.from('students').select('*').eq('id', id).maybeSingle()
+  if (child?.admission_status === 'pending_payment')
+    return fail('Login opens once the admission fee is paid or the school admits the child.', 409)
   const { data: existing, error: lookupError } = await admin
     .from('student_accounts')
     .select('user_id,username')

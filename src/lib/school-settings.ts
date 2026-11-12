@@ -32,6 +32,8 @@ export type SchoolSettingsInput = {
   payment_instructions: string | null
   /** Tuition charged per child each month, or null when the school does not bill automatically. */
   monthly_fee: number | null
+  /** Whether the school charges recurring tuition. Left out when the form does not send it. */
+  recurring_enabled?: boolean
   /** Email families automatically when an invoice is due soon or overdue. */
   invoice_reminders: boolean
   /** From this day of each month, next month's tuition drafts are prepared (1 to 28). */
@@ -124,6 +126,7 @@ export function parseSchoolSettings(
       currency: input.currency,
       payment_instructions: instructions || null,
       monthly_fee: monthlyFee,
+      ...(typeof input.recurring_enabled === 'boolean' ? { recurring_enabled: input.recurring_enabled } : {}),
       invoice_reminders: input.invoice_reminders !== false,
       invoice_generation_day: generationDay,
       contact_email: contactEmail || null,

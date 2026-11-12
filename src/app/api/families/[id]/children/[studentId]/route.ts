@@ -11,7 +11,7 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 async function ownChild(admin: ReturnType<typeof createAdminClient>, familyId: string, studentId: string) {
   const { data } = await admin
     .from('students')
-    .select('id,status')
+    .select('*')
     .eq('id', studentId)
     .eq('family_id', familyId)
     .maybeSingle()
@@ -24,7 +24,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const access = await requireFamilyManager(id)
   if ('error' in access) return fail(access.error, access.status)
   const admin = createAdminClient()
-  if (!(await ownChild(admin, id, studentId))) return fail('Child not found.', 404)
+  const child = await ownChild(admin, id, studentId)
+  if (!child) return fail('Child not found.', 404)
   const body = await req.json().catch(() => ({}))
 
   if (body.restore === true) {
@@ -33,7 +34,23 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   } else {
     const parsed = parseChild(body)
     if ('error' in parsed) return fail(parsed.error, 400)
-    const { error } = await admin.from('students').update(parsed.child).eq('id', studentId)
+    const update: Record<string, unknown> = { ...parsed.child }
+    if (child.admission_status === 'pending_payment') {
+      // The admission fee was set by the grade at enrolment, so the grade waits until it is paid.
+      delete update.grade_level
+    } else if (typeof body.grade_id === 'string' && body.grade_id) {
+      const { data: grade } = await admin
+        .from('school_grades')
+        .select('id,name')
+        .eq('id', body.grade_id)
+        .eq('school_id', access.family.school_id)
+        .eq('archived', false)
+        .maybeSingle()
+      if (!grade) return fail('Choose one of the school’s grades.', 400)
+      update.grade_id = grade.id
+      update.grade_level = grade.name
+    }
+    const { error } = await admin.from('students').update(update).eq('id', studentId)
     if (error) return fail('The child could not be saved.', 500)
   }
   const [family] = await loadFamilyViews(admin, { familyIds: [id] })

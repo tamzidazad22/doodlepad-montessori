@@ -1,9 +1,12 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { buildFamilyViews, type ChildRow, type FamilyRow, type FamilyView } from '@/lib/families'
+import { isAdmitted, isMissingColumn } from '@/lib/admission-access'
 
 const FAMILY_COLUMNS = 'id,school_id,name,email,phone,user_id,status'
 const CHILD_COLUMNS = 'id,family_id,first_name,last_name,grade_level,date_of_birth,status'
+// Rows from before the admission update have no status; they count as admitted.
+const CHILD_COLUMNS_WITH_ADMISSION = `${CHILD_COLUMNS},admission_status`
 
 /** Families (with children, logins and invitation state) for a whole school or specific families. */
 export async function loadFamilyViews(
@@ -21,8 +24,10 @@ export async function loadFamilyViews(
   if (!families?.length) return []
   const ids = families.map((f) => f.id as string)
 
-  const [children, invites] = await Promise.all([
-    admin.from('students').select(CHILD_COLUMNS).in('family_id', ids).limit(5000),
+  const childQuery = (columns: string) =>
+    admin.from('students').select(columns).in('family_id', ids).limit(5000)
+  const [firstTry, invites] = await Promise.all([
+    childQuery(CHILD_COLUMNS_WITH_ADMISSION),
     admin
       .from('invitations')
       .select('family_id')
@@ -32,9 +37,11 @@ export async function loadFamilyViews(
       .is('revoked_at', null)
       .gt('expires_at', new Date().toISOString()),
   ])
+  const children = isMissingColumn(firstTry.error) ? await childQuery(CHILD_COLUMNS) : firstTry
   if (children.error || invites.error) throw new Error('Families could not be loaded.')
 
-  const childIds = (children.data ?? []).map((c) => c.id as string)
+  const childRows = (children.data ?? []) as unknown as ChildRow[]
+  const childIds = childRows.map((c) => c.id)
   const accounts = childIds.length
     ? await admin.from('student_accounts').select('student_id,username').in('student_id', childIds)
     : { data: [], error: null }
@@ -42,7 +49,7 @@ export async function loadFamilyViews(
 
   return buildFamilyViews({
     families: families as FamilyRow[],
-    children: (children.data ?? []) as ChildRow[],
+    children: childRows,
     usernames: Object.fromEntries(
       (accounts.data ?? []).map((a) => [a.student_id as string, a.username as string]),
     ),
@@ -61,15 +68,19 @@ export async function getParentFamilyIds(admin: SupabaseClient, userId: string) 
   return (data ?? []).map((f) => f.id as string)
 }
 
-/** The ids of every active child a signed-in parent can see. */
+/**
+ * The ids of every active, admitted child a signed-in parent can see. A child still waiting on
+ * their admission fee is left out, so they reach nothing in the portal until it is paid.
+ */
 export async function getParentChildIds(admin: SupabaseClient, userId: string) {
   const familyIds = await getParentFamilyIds(admin, userId)
   if (!familyIds.length) return []
-  const { data, error } = await admin
-    .from('students')
-    .select('id')
-    .in('family_id', familyIds)
-    .eq('status', 'active')
-  if (error) throw new Error('Your children could not be loaded.')
-  return (data ?? []).map((s) => s.id as string)
+  const query = (columns: string) =>
+    admin.from('students').select(columns).in('family_id', familyIds).eq('status', 'active')
+  let result = await query('id,admission_status')
+  if (isMissingColumn(result.error)) result = await query('id')
+  if (result.error) throw new Error('Your children could not be loaded.')
+  return ((result.data ?? []) as unknown as Array<{ id: string; admission_status?: unknown }>)
+    .filter(isAdmitted)
+    .map((s) => s.id)
 }

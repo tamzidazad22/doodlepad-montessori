@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { addChildToFamily } from '@/lib/add-child-server'
+import { parseChild } from '@/lib/family-input'
+import { siteOrigin } from '@/lib/site-origin'
 
 function cleanStudentPayload(body: Record<string, unknown>) {
   return {
@@ -27,11 +30,13 @@ async function familyInSchool(familyId: unknown, schoolId: string) {
   if (typeof familyId !== 'string') return false
   const { data } = await createAdminClient()
     .from('families')
-    .select('id')
+    .select('id,email,user_id')
     .eq('id', familyId)
     .eq('school_id', schoolId)
     .maybeSingle()
-  return Boolean(data)
+  return data
+    ? { id: data.id as string, email: data.email as string, user_id: data.user_id as string | null }
+    : null
 }
 
 export async function GET() {
@@ -72,13 +77,26 @@ export async function POST(req: NextRequest) {
   if (!school) return NextResponse.json({ error: 'No school found' }, { status: 404 })
 
   const body = await req.json()
-  if (!(await familyInSchool(body.family_id, school.id)))
-    return NextResponse.json({ error: 'Choose a family for this student.' }, { status: 400 })
-  const payload = { ...cleanStudentPayload(body), school_id: school.id, family_id: body.family_id }
-  const { data, error } = await supabase.from('students').insert(payload).select().single()
+  const family = await familyInSchool(body.family_id, school.id)
+  if (!family) return NextResponse.json({ error: 'Choose a family for this student.' }, { status: 400 })
+  const parsed = parseChild(body)
+  if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
-  return NextResponse.json({ student: data })
+  // The same path as every other new child, so the admission fee cannot be skipped.
+  const extras: Record<string, unknown> = cleanStudentPayload(body)
+  const added = await addChildToFamily(createAdminClient(), {
+    schoolId: school.id,
+    family,
+    child: {
+      ...parsed.child,
+      ...(extras.enrollment_date ? { enrollment_date: extras.enrollment_date } : {}),
+      ...(typeof extras.notes === 'string' ? { notes: extras.notes } : {}),
+    },
+    gradeId: typeof body.grade_id === 'string' && body.grade_id ? body.grade_id : null,
+    origin: siteOrigin(req.nextUrl.origin),
+  })
+  if (!added.ok) return NextResponse.json({ error: added.error }, { status: added.status })
+  return NextResponse.json({ student: added.student })
 }
 
 export async function PUT(req: NextRequest) {
@@ -101,6 +119,28 @@ export async function PUT(req: NextRequest) {
     if (!(await familyInSchool(updates.family_id, school.id)))
       return NextResponse.json({ error: 'Choose a family for this student.' }, { status: 400 })
     payload.family_id = updates.family_id
+  }
+  const admin = createAdminClient()
+  const { data: current } = await admin
+    .from('students')
+    .select('*')
+    .eq('id', id)
+    .eq('school_id', school.id)
+    .maybeSingle()
+  if (current?.admission_status === 'pending_payment') {
+    // The admission fee was set by the grade at enrolment, so the grade waits until it is paid.
+    delete payload.grade_level
+  } else if (typeof updates.grade_id === 'string' && updates.grade_id) {
+    const { data: grade } = await admin
+      .from('school_grades')
+      .select('id,name')
+      .eq('id', updates.grade_id)
+      .eq('school_id', school.id)
+      .eq('archived', false)
+      .maybeSingle()
+    if (!grade) return NextResponse.json({ error: 'Choose one of the school’s grades.' }, { status: 400 })
+    payload.grade_id = grade.id
+    payload.grade_level = grade.name
   }
 
   const { data, error } = await supabase

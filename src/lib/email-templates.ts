@@ -215,3 +215,31 @@ ${approved && input.url ? `<p style="margin:8px 0 0"><a href="${escapeHtml(input
 </body></html>`
   return { subject, html, text }
 }
+
+/** Tells a family their child's admission is complete and they can sign in. */
+export function admissionConfirmedEmail(input: {
+  schoolName: string
+  parentName: string
+  childName: string
+  url: string
+  logoUrl?: string | null
+}) {
+  const school = input.schoolName.trim() || 'The school'
+  const subject = `${input.childName} is admitted to ${school}`
+  const headline = `${input.childName} is admitted`
+  const body = `Admission is complete and ${input.childName} can now join ${school} on Doodlepad. Sign in to see their page.`
+  const text = [`Hello ${input.parentName},`, '', body, '', `Sign in: ${input.url}`].join('\n')
+  const html = `<!doctype html>
+<html lang="en"><body style="margin:0;background:#fbfaf7;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#0f172a">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #e5e7eb;border-radius:16px">
+<tr><td style="padding:32px">
+${logoBlock(input.logoUrl, school)}<p style="margin:0 0 4px;font-size:13px;color:#64748b">${escapeHtml(school)}</p>
+<h1 style="margin:0 0 16px;font-size:20px;line-height:28px;color:#0b1f3a">${escapeHtml(headline)}</h1>
+<p style="margin:0 0 16px;font-size:15px;line-height:24px;color:#334155">${escapeHtml(body)}</p>
+<p style="margin:8px 0 0"><a href="${escapeHtml(input.url)}" style="display:inline-block;background:#0b1f3a;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:10px">Sign in to Doodlepad</a></p>
+</td></tr></table>
+</td></tr></table>
+</body></html>`
+  return { subject, html, text }
+}
