@@ -152,4 +152,65 @@ export function validateClass(value: unknown): ClassDraft {
  * school's demo: the setting and its data stay, so turning it on again brings everything back.
  * While it is off, new classes are saved as same-age.
  */
-export const SHOW_CLASS_GROUPING = false
+export const SHOW_CLASS_GROUPING = false
+
+export function parseGradeAndSection(schoolClass: { name: string; grade_notes?: string | null }) {
+  const grade = (schoolClass.grade_notes || '').trim() || 'General'
+  let section = (schoolClass.name || '').trim()
+  if (grade && grade.toLowerCase() !== 'general') {
+    const escaped = grade.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const regex = new RegExp(`^${escaped}\\s*[-:·]\\s*`, 'i')
+    if (regex.test(section)) {
+      section = section.replace(regex, '').trim()
+    }
+  }
+  return {
+    grade,
+    section: section || schoolClass.name,
+    fullName: schoolClass.name,
+  }
+}
+
+export function formatClassSectionName(grade: string, section: string): string {
+  const cleanGrade = grade.trim()
+  const cleanSection = section.trim()
+  if (!cleanGrade || cleanGrade.toLowerCase() === 'general') return cleanSection
+  if (!cleanSection) return cleanGrade
+  const escaped = cleanGrade.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const regex = new RegExp(`^${escaped}\\s*[-:·]\\s*`, 'i')
+  if (regex.test(cleanSection)) {
+    return cleanSection
+  }
+  return `${cleanGrade} - ${cleanSection}`
+}
+
+export type GradeGroup = {
+  grade: string
+  sections: SchoolClass[]
+}
+
+export function groupClassesByGrade(classes: SchoolClass[]): GradeGroup[] {
+  const map = new Map<string, SchoolClass[]>()
+  for (const c of classes) {
+    const { grade } = parseGradeAndSection(c)
+    if (!map.has(grade)) {
+      map.set(grade, [])
+    }
+    map.get(grade)!.push(c)
+  }
+
+  for (const list of map.values()) {
+    list.sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  const sortedGrades = Array.from(map.keys()).sort((a, b) => {
+    if (a.toLowerCase() === 'general') return 1
+    if (b.toLowerCase() === 'general') return -1
+    return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+  })
+
+  return sortedGrades.map((grade) => ({
+    grade,
+    sections: map.get(grade)!,
+  }))
+}

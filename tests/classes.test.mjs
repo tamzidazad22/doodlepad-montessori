@@ -15,7 +15,14 @@ const asModule = (source) =>
 const curriculum = asModule(
   readFileSync(new URL('../src/lib/curriculum.ts', import.meta.url), 'utf8'),
 )
-const { cleanClassRoster, currentPersonIds, validateClass } = await import(
+const {
+  cleanClassRoster,
+  currentPersonIds,
+  validateClass,
+  parseGradeAndSection,
+  formatClassSectionName,
+  groupClassesByGrade,
+} = await import(
   asModule(
     readFileSync(new URL('../src/lib/classes.ts', import.meta.url), 'utf8').replace(
       "'./curriculum'",
@@ -158,3 +165,57 @@ test('removed people do not count as a ready class and are cleaned from its draf
   assert.deepEqual(cleaned.student_ids, [student])
   assert.deepEqual(cleaned.assignments[0].overrides.map((item) => item.student_id), [student])
 })
+
+test('parseGradeAndSection extracts grade and section name cleanly', () => {
+  assert.deepEqual(
+    parseGradeAndSection({ name: 'Grade 1 - Section A', grade_notes: 'Grade 1' }),
+    {
+      grade: 'Grade 1',
+      section: 'Section A',
+      fullName: 'Grade 1 - Section A',
+    },
+  )
+
+  assert.deepEqual(
+    parseGradeAndSection({ name: 'Kindergarten : Morning Cohort', grade_notes: 'Kindergarten' }),
+    {
+      grade: 'Kindergarten',
+      section: 'Morning Cohort',
+      fullName: 'Kindergarten : Morning Cohort',
+    },
+  )
+
+  assert.deepEqual(
+    parseGradeAndSection({ name: 'Casa 1', grade_notes: null }),
+    {
+      grade: 'General',
+      section: 'Casa 1',
+      fullName: 'Casa 1',
+    },
+  )
+})
+
+test('formatClassSectionName handles prefixing and deduplication', () => {
+  assert.equal(formatClassSectionName('Grade 2', 'Section B'), 'Grade 2 - Section B')
+  assert.equal(formatClassSectionName('Grade 2', 'Grade 2 - Section B'), 'Grade 2 - Section B')
+  assert.equal(formatClassSectionName('General', 'Explorers'), 'Explorers')
+  assert.equal(formatClassSectionName('', 'Section C'), 'Section C')
+})
+
+test('groupClassesByGrade groups classes and puts General at the end', () => {
+  const sample = [
+    { id: '1', name: 'Grade 2 - Section A', grade_notes: 'Grade 2', guide_ids: [teacher], student_ids: [student], assignments: [], grouping: 'same_age', archived: false, version: 1, created_at: '', updated_at: '', school_id: 's1' },
+    { id: '2', name: 'Ungrouped Class', grade_notes: null, guide_ids: [teacher], student_ids: [student], assignments: [], grouping: 'same_age', archived: false, version: 1, created_at: '', updated_at: '', school_id: 's1' },
+    { id: '3', name: 'Grade 1 - Section B', grade_notes: 'Grade 1', guide_ids: [teacher], student_ids: [student], assignments: [], grouping: 'same_age', archived: false, version: 1, created_at: '', updated_at: '', school_id: 's1' },
+    { id: '4', name: 'Grade 1 - Section A', grade_notes: 'Grade 1', guide_ids: [teacher], student_ids: [student], assignments: [], grouping: 'same_age', archived: false, version: 1, created_at: '', updated_at: '', school_id: 's1' },
+  ]
+  const groups = groupClassesByGrade(sample)
+  assert.equal(groups.length, 3)
+  assert.equal(groups[0].grade, 'Grade 1')
+  assert.equal(groups[0].sections.length, 2)
+  assert.equal(groups[0].sections[0].name, 'Grade 1 - Section A')
+  assert.equal(groups[0].sections[1].name, 'Grade 1 - Section B')
+  assert.equal(groups[1].grade, 'Grade 2')
+  assert.equal(groups[2].grade, 'General')
+})
+
