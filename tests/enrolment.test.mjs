@@ -12,13 +12,16 @@ const child = (over = {}) => ({
   first_name: 'Maya',
   last_name: 'Hossain',
   date_of_birth: '2020-03-04',
+  emergency_care_ok: true,
   ...over,
 })
+const contact = (over = {}) => ({ name: 'Rina Ali', relationship: 'Aunt', phone: '555 0101', ...over })
 const valid = (over = {}) => ({
   parent_name: 'Sara Hossain',
   parent_email: ' Sara@Example.test ',
   parent_phone: '+1 555 010 2000',
   payment_method: 'debit',
+  emergency_contacts: [contact()],
   children: [child()],
   ack_program_details: true,
   ack_waiver: true,
@@ -104,4 +107,50 @@ test('settings edits change only the fields sent and reject bad input', () => {
   assert.match(e.settingsFromBody({ intro: 5 }).error, /text/)
   assert.match(e.settingsFromBody({ activities: 'Trips' }).error, /list/)
   assert.match(e.settingsFromBody({ activities: Array.from({ length: 13 }, (_, i) => `a${i}`) }).error, /up to 12/)
+})
+
+test('an emergency contact is required and partial rows are rejected', () => {
+  assert.match(parse(valid({ emergency_contacts: [] })).error, /emergency contact/)
+  assert.match(parse(valid({ emergency_contacts: [contact({ name: '', relationship: '', phone: '' })] })).error, /emergency contact/)
+  assert.match(parse(valid({ emergency_contacts: [contact({ phone: '' })] })).error, /name, relationship and phone/)
+  const four = Array.from({ length: 4 }, () => contact())
+  assert.match(parse(valid({ emergency_contacts: four })).error, /up to 3/)
+  const r = parse(valid({ emergency_contacts: [contact(), contact({ name: '', relationship: '', phone: '' })] }))
+  assert.equal(r.application.details.emergency_contacts.length, 1)
+})
+
+test('pick-up people are optional but must be complete', () => {
+  assert.deepEqual(parse(valid()).application.details.pickup_people, [])
+  assert.match(parse(valid({ pickup_people: [contact({ relationship: '' })] })).error, /collect/)
+  const r = parse(valid({ pickup_people: [contact({ name: ' Omar ' })] }))
+  assert.equal(r.application.details.pickup_people[0].name, 'Omar')
+  assert.match(parse(valid({ pickup_people: Array.from({ length: 5 }, () => contact()) })).error, /up to 4/)
+})
+
+test('family details are trimmed and the subsidy reference needs a subsidy', () => {
+  const r = parse(valid({ doctor_name: ' Dr Lee ', subsidy_reference: 'REF1', languages_at_home: 'Bangla' }))
+  assert.equal(r.application.details.doctor_name, 'Dr Lee')
+  assert.equal(r.application.details.subsidy, false)
+  assert.equal(r.application.details.subsidy_reference, null)
+  assert.equal(r.application.details.languages_at_home, 'Bangla')
+  const s = parse(valid({ subsidy: true, subsidy_reference: ' REF1 ' }))
+  assert.equal(s.application.details.subsidy_reference, 'REF1')
+})
+
+test('child health answers are kept and emergency care consent must be answered', () => {
+  assert.match(parse(valid({ children: [child({ emergency_care_ok: undefined })] })).error, /Child 1.*emergency medical care/)
+  const c = parse(valid({ children: [child({ carries_epipen: true, epipen_location: ' Bag ', dietary_needs: 'Halal' })] })).application.children[0]
+  assert.equal(c.carries_epipen, true)
+  assert.equal(c.epipen_location, 'Bag')
+  assert.equal(c.dietary_needs, 'Halal')
+  const d = parse(valid({ children: [child({ carries_epipen: false, epipen_location: 'Bag' })] })).application.children[0]
+  assert.equal(d.epipen_location, null)
+  assert.equal(d.emergency_care_ok, true)
+  assert.match(parse(valid({ children: [child({ start_date: 'soon' })] })).error, /start date/)
+  assert.equal(parse(valid({ children: [child({ start_date: '2027-01-11' })] })).application.children[0].start_date, '2027-01-11')
+})
+
+test('the second guardian keeps a relationship', () => {
+  const g = { name: 'Omar', email: 'omar@example.test', phone: '', relationship: ' Father ' }
+  assert.equal(parse(valid({ second_guardian: g })).application.second_guardian.relationship, 'Father')
 })

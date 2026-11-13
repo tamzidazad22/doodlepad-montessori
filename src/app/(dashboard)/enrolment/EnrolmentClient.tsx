@@ -317,7 +317,29 @@ function ApplicationCard({
                   {age !== null ? ` · age ${age}` : ''}
                 </p>
                 {c.allergies && <p className="mt-1 text-red-700">Allergies: {c.allergies}</p>}
+                {c.carries_epipen && (
+                  <p className="mt-1 text-red-700">
+                    Carries an epinephrine auto-injector{c.epipen_location ? `, kept ${c.epipen_location}` : ''}
+                  </p>
+                )}
+                {c.medical_conditions && <p className="mt-1 text-[var(--slate)]">Conditions: {c.medical_conditions}</p>}
+                {c.daytime_medication && <p className="mt-1 text-[var(--slate)]">Daytime medication: {c.daytime_medication}</p>}
+                {c.dietary_needs && <p className="mt-1 text-[var(--slate)]">Dietary: {c.dietary_needs}</p>}
                 {c.cultural_notes && <p className="mt-1 text-[var(--slate)]">Cultural/religious: {c.cultural_notes}</p>}
+                {(c.gender || c.start_date || c.previous_school) && (
+                  <p className="mt-1 text-xs text-[var(--slate)]">
+                    {[
+                      c.gender,
+                      c.start_date ? `Wants to start ${c.start_date}` : '',
+                      c.previous_school ? `Previously ${c.previous_school}` : '',
+                    ].filter(Boolean).join(' · ')}
+                  </p>
+                )}
+                {c.emergency_care_ok === false && (
+                  <p className="mt-1 text-xs font-semibold text-amber-800">
+                    Does not consent to emergency medical care without contacting the family
+                  </p>
+                )}
                 <p className="mt-1 text-xs text-[var(--slate)]">
                   Consents: {c.consented_activities.length ? c.consented_activities.join(', ') : 'none given'}
                 </p>
@@ -351,15 +373,50 @@ function ApplicationCard({
       <dl className="mt-4 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
         {app.home_address && <div><dt className="inline text-[var(--slate)]">Home: </dt><dd className="inline">{app.home_address}</dd></div>}
         {app.work_address && <div><dt className="inline text-[var(--slate)]">Work: </dt><dd className="inline">{app.work_address}</dd></div>}
+        {app.details?.parent_relationship && <div><dt className="inline text-[var(--slate)]">Relationship: </dt><dd className="inline">{app.details.parent_relationship}</dd></div>}
+        {app.details?.languages_at_home && <div><dt className="inline text-[var(--slate)]">Languages at home: </dt><dd className="inline">{app.details.languages_at_home}</dd></div>}
         {app.second_guardian && (
           <div className="sm:col-span-2">
             <dt className="inline text-[var(--slate)]">Second parent: </dt>
             <dd className="inline">
-              {app.second_guardian.name}, {app.second_guardian.email}
+              {app.second_guardian.name}
+              {app.second_guardian.relationship ? ` (${app.second_guardian.relationship})` : ''}, {app.second_guardian.email}
               {app.second_guardian.phone ? `, ${app.second_guardian.phone}` : ''}
             </dd>
           </div>
         )}
+        {app.details?.emergency_contacts?.length ? (
+          <div className="sm:col-span-2">
+            <dt className="inline text-[var(--slate)]">Emergency contacts: </dt>
+            <dd className="inline">
+              {app.details.emergency_contacts.map((p) => `${p.name} (${p.relationship}) ${p.phone}`).join('; ')}
+            </dd>
+          </div>
+        ) : null}
+        {app.details?.pickup_people?.length ? (
+          <div className="sm:col-span-2">
+            <dt className="inline text-[var(--slate)]">Can collect: </dt>
+            <dd className="inline">
+              {app.details.pickup_people.map((p) => `${p.name} (${p.relationship}) ${p.phone}`).join('; ')}
+            </dd>
+          </div>
+        ) : null}
+        {app.details?.doctor_name && (
+          <div className="sm:col-span-2">
+            <dt className="inline text-[var(--slate)]">Doctor: </dt>
+            <dd className="inline">
+              {app.details.doctor_name}
+              {app.details.doctor_phone ? `, ${app.details.doctor_phone}` : ''}
+            </dd>
+          </div>
+        )}
+        {app.details?.subsidy && (
+          <div>
+            <dt className="inline text-[var(--slate)]">Subsidy: </dt>
+            <dd className="inline">Applies{app.details.subsidy_reference ? ` · ${app.details.subsidy_reference}` : ''}</dd>
+          </div>
+        )}
+        {app.details?.siblings_at_school && <div><dt className="inline text-[var(--slate)]">Siblings at school: </dt><dd className="inline">{app.details.siblings_at_school}</dd></div>}
         <div>
           <dt className="inline text-[var(--slate)]">Payment: </dt>
           <dd className="inline">

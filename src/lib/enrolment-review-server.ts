@@ -18,7 +18,7 @@ import { draftFirstInvoice } from '@/lib/recurring-billing-server'
 import { getSchoolProfile } from '@/lib/school-profile'
 
 const APPLICATION_COLUMNS =
-  'id,status,parent_name,parent_email,parent_phone,home_address,work_address,second_guardian,payment_method,payment_split,payment_split_notes,children,acknowledgements,review_note,reviewed_at,family_id,created_at'
+  'id,status,parent_name,parent_email,parent_phone,home_address,work_address,second_guardian,payment_method,payment_split,payment_split_notes,details,children,acknowledgements,review_note,reviewed_at,family_id,created_at'
 
 export type ApplicationView = ApplicationRow & {
   /** Notes about families already at the school that share this email. */

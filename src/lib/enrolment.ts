@@ -57,9 +57,44 @@ export type ChildApplication = {
   consented_activities: string[]
   /** Path of the uploaded photo in storage; set by the submit API after the upload. */
   photo_path: string | null
+  // Fields below arrived later, so applications saved earlier do not have them.
+  gender?: string | null
+  previous_school?: string | null
+  start_date?: string | null
+  carries_epipen?: boolean
+  epipen_location?: string | null
+  medical_conditions?: string | null
+  daytime_medication?: string | null
+  dietary_needs?: string | null
+  /** Whether staff may arrange emergency medical care if the family cannot be reached. */
+  emergency_care_ok?: boolean
 }
 
-export type Guardian = { name: string; email: string; phone: string | null }
+export type Guardian = {
+  name: string
+  email: string
+  phone: string | null
+  relationship?: string | null
+}
+
+/** Someone the school may call, or let collect a child. */
+export type PersonContact = { name: string; relationship: string; phone: string }
+
+/** Family-level answers that do not belong to one child. */
+export type ApplicationDetails = {
+  parent_relationship: string | null
+  languages_at_home: string | null
+  emergency_contacts: PersonContact[]
+  pickup_people: PersonContact[]
+  doctor_name: string | null
+  doctor_phone: string | null
+  subsidy: boolean
+  subsidy_reference: string | null
+  siblings_at_school: string | null
+}
+
+export const MAX_EMERGENCY_CONTACTS = 3
+export const MAX_PICKUP_PEOPLE = 4
 
 export type ApplicationInput = {
   parent_name: string
@@ -71,6 +106,7 @@ export type ApplicationInput = {
   payment_method: PaymentMethod
   payment_split: boolean
   payment_split_notes: string | null
+  details: ApplicationDetails
   children: ChildApplication[]
   acknowledgements: {
     program_details: true
@@ -109,11 +145,60 @@ function parseGuardian(raw: unknown): { guardian: Guardian | null } | { error: s
   const name = text(body.name, 120)
   const email = cleanEmail(body.email)
   const phone = optional(body.phone, 40)
+  const relationship = optional(body.relationship, 60)
   if (!name && !email && !phone) return { guardian: null }
   if (!name) return { error: 'Enter the second parent’s name, or clear their details.' }
   if (!EMAIL_PATTERN.test(email) || email.length > 254)
     return { error: 'Enter a valid email for the second parent, or clear their details.' }
-  return { guardian: { name, email, phone } }
+  return { guardian: { name, email, phone, relationship } }
+}
+
+/**
+ * Reads a list of people the school may call or let collect a child. Blank rows are dropped; a
+ * row with only some of its fields filled in is an error the parent can fix.
+ */
+function parsePeople(
+  raw: unknown,
+  max: number,
+  what: string,
+): { people: PersonContact[] } | { error: string } {
+  const rows = Array.isArray(raw) ? raw : []
+  if (rows.length > max) return { error: `List up to ${max} ${what}.` }
+  const people: PersonContact[] = []
+  for (const row of rows) {
+    const body = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>
+    const name = text(body.name, 120)
+    const relationship = text(body.relationship, 60)
+    const phone = text(body.phone, 40)
+    if (!name && !relationship && !phone) continue
+    if (!name || !phone || !relationship)
+      return { error: `Add a name, relationship and phone number for each person in ${what}, or remove the row.` }
+    people.push({ name, relationship, phone })
+  }
+  return { people }
+}
+
+function parseDetails(body: Record<string, unknown>): { details: ApplicationDetails } | { error: string } {
+  const emergency = parsePeople(body.emergency_contacts, MAX_EMERGENCY_CONTACTS, 'emergency contacts')
+  if ('error' in emergency) return emergency
+  if (!emergency.people.length)
+    return { error: 'Add at least one emergency contact who is not you, so we have someone to call.' }
+  const pickup = parsePeople(body.pickup_people, MAX_PICKUP_PEOPLE, 'people who can collect your child')
+  if ('error' in pickup) return pickup
+  const subsidy = body.subsidy === true
+  return {
+    details: {
+      parent_relationship: optional(body.parent_relationship, 60),
+      languages_at_home: optional(body.languages_at_home, 120),
+      emergency_contacts: emergency.people,
+      pickup_people: pickup.people,
+      doctor_name: optional(body.doctor_name, 120),
+      doctor_phone: optional(body.doctor_phone, 40),
+      subsidy,
+      subsidy_reference: subsidy ? optional(body.subsidy_reference, 120) : null,
+      siblings_at_school: optional(body.siblings_at_school, 200),
+    },
+  }
 }
 
 function parseChild(
@@ -131,6 +216,11 @@ function parseChild(
   const age = ageFromBirthday(dob, now)
   if (age === null) return { error: `${label}: enter their birthday as a valid date in the past.` }
   if (age > 18) return { error: `${label}: check the birthday, as this child would be over 18.` }
+  const start = text(body.start_date, 10)
+  if (start && !DATE.test(start)) return { error: `${label}: enter the start date as a valid date.` }
+  if (typeof body.emergency_care_ok !== 'boolean')
+    return { error: `${label}: say whether staff may arrange emergency medical care if we cannot reach you.` }
+  const carriesEpipen = body.carries_epipen === true
   const picked = Array.isArray(body.consented_activities) ? body.consented_activities : []
   return {
     child: {
@@ -138,8 +228,17 @@ function parseChild(
       last_name: last,
       preferred_name: optional(body.preferred_name, 60),
       date_of_birth: dob,
+      gender: optional(body.gender, 60),
+      previous_school: optional(body.previous_school, 120),
+      start_date: start || null,
       allergies: optional(body.allergies, 500),
+      carries_epipen: carriesEpipen,
+      epipen_location: carriesEpipen ? optional(body.epipen_location, 120) : null,
+      medical_conditions: optional(body.medical_conditions, 500),
+      daytime_medication: optional(body.daytime_medication, 500),
+      dietary_needs: optional(body.dietary_needs, 500),
       cultural_notes: optional(body.cultural_notes, 500),
+      emergency_care_ok: body.emergency_care_ok,
       // Only activities the school actually offers can be consented to.
       consented_activities: activities.filter((a) => picked.includes(a)),
       photo_path: null,
@@ -175,6 +274,9 @@ export function parseApplication(
   if (split && !second.guardian)
     return { error: 'Add the second parent’s details to split payments between parents.' }
 
+  const parsedDetails = parseDetails(body)
+  if ('error' in parsedDetails) return parsedDetails
+
   const rawChildren = Array.isArray(body.children) ? body.children : []
   if (!rawChildren.length) return { error: 'Add at least one child.' }
   if (rawChildren.length > MAX_CHILDREN_PER_APPLICATION)
@@ -203,6 +305,7 @@ export function parseApplication(
       payment_method: method as PaymentMethod,
       payment_split: split,
       payment_split_notes: splitNotes,
+      details: parsedDetails.details,
       children,
       acknowledgements: {
         program_details: true,
@@ -228,6 +331,8 @@ export type ApplicationRow = {
   payment_method: PaymentMethod | null
   payment_split: boolean
   payment_split_notes: string | null
+  /** Missing on applications sent before the form asked for these answers. */
+  details?: ApplicationDetails | null
   children: ChildApplication[]
   acknowledgements: { signed_name?: string }
   review_note: string | null
