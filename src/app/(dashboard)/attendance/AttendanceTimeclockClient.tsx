@@ -44,6 +44,7 @@ import {
 } from '@/lib/advance-absences'
 import { AdvanceNoticeBadge } from '@/components/attendance/AdvanceNoticeBadge'
 import { PickupsDialog } from '@/components/attendance/PickupsDialog'
+import { AttendanceHealthAlerts } from '@/components/attendance/AttendanceHealthAlerts'
 
 type Student = {
   id: string
@@ -58,6 +59,15 @@ type Student = {
   pickup_guardian?: string | null
   pickup_people?: Array<{ name: string; relationship?: string; phone?: string }>
   emergency_contacts?: Array<{ name: string; relationship?: string; phone: string }>
+  allergies?: string | null
+  medical_notes?: string | null
+  medicalNotes?: string | null
+  special_considerations?: string | null
+  carries_epipen?: boolean | null
+  carriesEpipen?: boolean | null
+  epipen_location?: string | null
+  epipenLocation?: string | null
+  notes?: string | null
 }
 
 type SchoolClass = {
@@ -819,6 +829,9 @@ export default function AttendanceTimeclockClient({
                               Not Arrived
                             </span>
                           )}
+
+                          {notice && <AdvanceNoticeBadge notice={notice} />}
+                          <AttendanceHealthAlerts student={student} />
 
                           <button
                             type="button"
@@ -1661,6 +1674,7 @@ export default function AttendanceTimeclockClient({
                   {studentClassesMap.get(emergencyStudent.id)?.join(', ') || 'General Roster'}
                   {emergencyStudent.grade_level ? ` · Grade ${emergencyStudent.grade_level}` : ''}
                 </p>
+                <AttendanceHealthAlerts student={emergencyStudent} className="mt-2" />
               </div>
 
               {/* Primary Guardian */}

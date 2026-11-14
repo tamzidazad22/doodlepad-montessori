@@ -7,6 +7,7 @@ import { getRequestUser } from '@/lib/auth/request-user'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { schoolToday } from '@/lib/attendance-timeclock'
+import { loadFieldTripRoster } from '@/lib/field-trip-server'
 import { TeacherDoorAttendanceCard } from '@/components/teacher/TeacherDoorAttendanceCard'
 
 export default async function TeacherHomePage() {
@@ -53,14 +54,31 @@ export default async function TeacherHomePage() {
     today = schoolToday(timeZone)
 
     if (workspace.studentIds.length > 0) {
-      const { data: learners } = await admin
-        .from('students')
-        .select('id, first_name, last_name, grade_level')
-        .eq('school_id', workspace.schoolId)
-        .in('id', workspace.studentIds)
-        .order('last_name')
+      const [learnersResult, fieldTripRoster] = await Promise.all([
+        admin
+          .from('students')
+          .select('id, first_name, last_name, grade_level, allergies, notes')
+          .eq('school_id', workspace.schoolId)
+          .in('id', workspace.studentIds)
+          .order('last_name'),
+        loadFieldTripRoster(admin, workspace.schoolId).catch(() => []),
+      ])
 
-      teacherStudents = learners || []
+      const ftMap = new Map((fieldTripRoster || []).map((s) => [s.id, s]))
+      teacherStudents = (learnersResult.data || []).map((s) => {
+        const ft = ftMap.get(s.id)
+        return {
+          id: s.id,
+          first_name: s.first_name,
+          last_name: s.last_name,
+          grade_level: s.grade_level,
+          allergies: ft?.allergies || (s as { allergies?: string | null }).allergies || null,
+          medical_notes: ft?.medicalNotes || s.notes || null,
+          carries_epipen: ft?.carriesEpipen || false,
+          epipen_location: ft?.epipenLocation || null,
+          notes: s.notes || null,
+        }
+      })
     }
   }
 

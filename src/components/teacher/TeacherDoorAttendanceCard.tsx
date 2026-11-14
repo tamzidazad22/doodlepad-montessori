@@ -23,12 +23,22 @@ import {
 } from '@/lib/advance-absences'
 import { AdvanceNoticeBadge } from '@/components/attendance/AdvanceNoticeBadge'
 import { PickupsDialog } from '@/components/attendance/PickupsDialog'
+import { AttendanceHealthAlerts } from '@/components/attendance/AttendanceHealthAlerts'
 
 type TeacherStudent = {
   id: string
   first_name: string
   last_name: string
   grade_level?: string | null
+  allergies?: string | null
+  medical_notes?: string | null
+  medicalNotes?: string | null
+  special_considerations?: string | null
+  carries_epipen?: boolean | null
+  carriesEpipen?: boolean | null
+  epipen_location?: string | null
+  epipenLocation?: string | null
+  notes?: string | null
 }
 
 export function TeacherDoorAttendanceCard({
@@ -277,7 +287,7 @@ export function TeacherDoorAttendanceCard({
                   className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between hover:bg-slate-50"
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-sm text-slate-900">
                         {student.last_name}, {student.first_name}
                       </span>
@@ -295,6 +305,7 @@ export function TeacherDoorAttendanceCard({
                         </span>
                       )}
                       {notice && <AdvanceNoticeBadge notice={notice} />}
+                      <AttendanceHealthAlerts student={student} />
                     </div>
                     {student.grade_level && (
                       <p className="text-[11px] text-slate-400">Grade {student.grade_level}</p>

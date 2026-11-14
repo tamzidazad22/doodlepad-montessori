@@ -183,3 +183,36 @@ test('demo data is self-consistent', () => {
     assert.ok(convos.some((c) => c.id === msg.conversation_id), `message ${msg.id} has a conversation`)
   }
 })
+
+test('decorateConversation formats operator office conversations with parents', () => {
+  const directory = {
+    'usr-operator-1': { id: 'usr-operator-1', name: 'School Office', role: 'operator' },
+    'usr-parent-1': { id: 'usr-parent-1', name: 'David Lin', role: 'parent', subtitle: 'Maya’s parent' },
+  }
+  const convo = {
+    id: 'c-office-parent',
+    participant_ids: ['usr-operator-1', 'usr-parent-1'],
+    last_message_at: '2026-11-21T11:00:00Z',
+    created_at: '2026-11-20T10:00:00Z',
+  }
+  const decorated = m.decorateConversation(
+    convo,
+    [
+      {
+        id: 'm1',
+        conversation_id: 'c-office-parent',
+        sender_id: 'usr-parent-1',
+        read_by: [],
+        body: 'Will Maya need to bring rubber boots tomorrow?',
+        attachments: [],
+        created_at: '2026-11-21T11:00:00Z',
+      },
+    ],
+    'usr-operator-1',
+    directory,
+  )
+  assert.equal(decorated.displayTitle, 'David Lin')
+  assert.equal(decorated.unreadCount, 1)
+  assert.equal(decorated.otherParticipants[0].role, 'parent')
+  assert.equal(decorated.otherParticipants[0].subtitle, 'Maya’s parent')
+})

@@ -5,8 +5,9 @@ import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import ParentsClient from './ParentsClient'
 import ParentHome from './ParentHome'
 import { getRequestUser } from '@/lib/auth/request-user'
+import ChatWorkspace from '@/components/messaging/ChatWorkspace'
 
-/** Parents see their family home; the school sees its announcements. */
+/** Parents see their family home; the school sees its announcements & direct messages. */
 export default async function ParentsPage({
   searchParams,
 }: {
@@ -44,5 +45,12 @@ export default async function ParentsPage({
     classes = (classRows || []) as { id: string; name: string }[]
   }
 
-  return <ParentsClient initialAnnouncements={announcements as never} classes={classes} />
+  return (
+    <ChatWorkspace
+      role="operator"
+      title="Messages & Announcements"
+      subtitle="Send direct messages to families and staff as the Office, or broadcast school-wide announcements."
+      announcementsSlot={<ParentsClient initialAnnouncements={announcements as never} classes={classes} />}
+    />
+  )
 }

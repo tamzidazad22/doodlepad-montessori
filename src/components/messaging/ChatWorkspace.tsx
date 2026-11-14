@@ -62,7 +62,7 @@ const RECIPIENT_PROMPT: Record<ParticipantRole, string> = {
   parent: 'Message your child’s guide',
   teacher_guide: 'Message a parent or student',
   student: 'Message your guide',
-  operator: 'Message a guide',
+  operator: 'Message a family or staff guide',
 }
 
 export default function ChatWorkspace({ role, announcementsSlot, title, subtitle }: Props) {

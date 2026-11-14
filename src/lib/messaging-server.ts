@@ -269,7 +269,7 @@ async function studentRecipients(admin: Admin, user: User): Promise<ParticipantS
   )
 }
 
-/** An operator can message their guides. */
+/** An operator can message their guides and families. */
 async function operatorRecipients(admin: Admin, user: User): Promise<ParticipantSummary[]> {
   const { data: school } = await admin
     .from('schools')
@@ -282,16 +282,29 @@ async function operatorRecipients(admin: Admin, user: User): Promise<Participant
     .select('name, email, user_id')
     .eq('school_id', school.id)
     .eq('status', 'active')
-  return dedupeById(
-    (staff ?? [])
-      .filter((s) => s.user_id)
-      .map((s) => ({
-        id: s.user_id as string,
-        name: s.name?.trim() || s.email?.split('@')[0] || 'Guide',
-        role: 'teacher_guide' as ParticipantRole,
-        subtitle: 'Guide',
-      })),
-  )
+  const staffRecipients = (staff ?? [])
+    .filter((s) => s.user_id)
+    .map((s) => ({
+      id: s.user_id as string,
+      name: s.name?.trim() || s.email?.split('@')[0] || 'Guide',
+      role: 'teacher_guide' as ParticipantRole,
+      subtitle: 'Guide',
+    }))
+
+  const { data: families } = await admin
+    .from('families')
+    .select('id, name, user_id')
+    .eq('school_id', school.id)
+  const familyRecipients = (families ?? [])
+    .filter((f) => f.user_id)
+    .map((f) => ({
+      id: f.user_id as string,
+      name: f.name?.trim() || 'Parent',
+      role: 'parent' as ParticipantRole,
+      subtitle: 'Family',
+    }))
+
+  return dedupeById([...staffRecipients, ...familyRecipients])
 }
 
 // ---------------------------------------------------------------------------

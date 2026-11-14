@@ -50,7 +50,7 @@ export default async function AttendancePage(props: {
   ] = await Promise.all([
     admin
       .from('students')
-      .select('id, first_name, last_name, grade_level, status, family_id, parent_name, parent_email')
+      .select('id, first_name, last_name, grade_level, status, family_id, parent_name, parent_email, allergies, notes')
       .eq('school_id', schoolId)
       .eq('status', 'active')
       .order('last_name'),
@@ -132,6 +132,11 @@ export default async function AttendancePage(props: {
       pickup_guardian: secondaryName || (pickupPeople[0]?.name) || primaryName,
       pickup_people: pickupPeople,
       emergency_contacts: emergencyContacts,
+      allergies: ft?.allergies || (s as { allergies?: string | null }).allergies || null,
+      medical_notes: ft?.medicalNotes || (s as { notes?: string | null }).notes || null,
+      carries_epipen: ft?.carriesEpipen || false,
+      epipen_location: ft?.epipenLocation || null,
+      notes: (s as { notes?: string | null }).notes || null,
     }
   })
 
