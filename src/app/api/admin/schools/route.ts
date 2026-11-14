@@ -108,7 +108,11 @@ export async function GET() {
     .filter((u) => Boolean(u.email))
     .sort((a, b) => a.email.localeCompare(b.email))
 
-  return NextResponse.json({ schools: enriched, users: candidateUsers })
+  return NextResponse.json({
+    schools: enriched,
+    users: candidateUsers,
+    isSuperAdmin: access.isSuperAdmin,
+  })
 }
 
 // POST — create client profile & provision school. Platform admins only.
@@ -487,4 +491,131 @@ export async function PATCH(req: NextRequest) {
     success: true,
     school: enrichedSchool,
   })
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// DELETE — permanently delete a school, clean up dependent records, and unassign users. Super admins only.
+export async function DELETE(req: NextRequest) {
+  const access = await requirePlatformAdmin()
+  if ('error' in access) {
+    return NextResponse.json({ error: access.error }, { status: access.status })
+  }
+
+  if (!access.isSuperAdmin) {
+    return NextResponse.json({ error: 'Only Super Admins can delete schools.' }, { status: 403 })
+  }
+
+  let schoolId: string | null = null
+
+  // 1. Try URL search params (?id=...)
+  try {
+    if (req.nextUrl?.searchParams) {
+      schoolId = req.nextUrl.searchParams.get('id')
+    } else if (req.url) {
+      const parsed = new URL(req.url, 'http://localhost')
+      schoolId = parsed.searchParams.get('id')
+    }
+  } catch {
+    // Fall back to request body
+  }
+
+  // 2. Try JSON body ({ id: string })
+  if (!schoolId) {
+    try {
+      const body = await req.json()
+      if (body && typeof body.id === 'string') {
+        schoolId = body.id
+      }
+    } catch {
+      // Body not present or invalid JSON
+    }
+  }
+
+  if (schoolId) {
+    schoolId = schoolId.trim()
+  }
+
+  if (!schoolId || !UUID_REGEX.test(schoolId)) {
+    return NextResponse.json({ error: 'A valid school ID is required.' }, { status: 400 })
+  }
+
+  const adminClient = createAdminClient()
+
+  // Fetch the school by id
+  const { data: school, error: schoolFetchErr } = await adminClient
+    .from('schools')
+    .select('id, name, operator_id')
+    .eq('id', schoolId)
+    .maybeSingle()
+
+  if (schoolFetchErr || !school) {
+    return NextResponse.json({ error: 'School not found' }, { status: 404 })
+  }
+
+  // Clean up dependent tables that may lack foreign key ON DELETE CASCADE
+  // Order of deletion respects foreign key dependencies
+  const childTables = [
+    'school_curriculum_ai_usage',
+    'curriculum_imports',
+    'learning_artifacts',
+    'learning_events',
+    'learning_files',
+    'family_learning_updates',
+    'learning_work',
+    'learning_records',
+    'learning_session_history',
+    'learning_sessions',
+    'learning_activities',
+    'curriculum_plans',
+    'curriculum_subjects',
+    'curriculum_catalog',
+    'school_class_history',
+    'school_classes',
+    'invoice_checkouts',
+  ]
+
+  for (const table of childTables) {
+    try {
+      await adminClient.from(table).delete().eq('school_id', schoolId)
+    } catch {
+      // Table may not exist or not have records; proceed
+    }
+  }
+
+  // Delete the school record from schools table
+  const { error: deleteErr } = await adminClient.from('schools').delete().eq('id', schoolId)
+  if (deleteErr) {
+    return NextResponse.json(
+      { error: deleteErr.message || 'Failed to delete school.' },
+      { status: 500 }
+    )
+  }
+
+  // If the school had an operator_id or users associated with school_id,
+  // update user app_metadata to clear school_id so they are unassigned rather than broken.
+  try {
+    const { data: userData } = await adminClient.auth.admin.listUsers()
+    const allUsers = userData?.users ?? []
+    const affectedUsers = allUsers.filter(
+      (u) =>
+        (u.app_metadata && (u.app_metadata as Record<string, unknown>).school_id === schoolId) ||
+        (school.operator_id && u.id === school.operator_id)
+    )
+
+    for (const u of affectedUsers) {
+      const existingAppMeta = (u.app_metadata || {}) as Record<string, unknown>
+      const updatedAppMeta: Record<string, unknown> = {
+        ...existingAppMeta,
+        school_id: null,
+      }
+      await adminClient.auth.admin.updateUserById(u.id, {
+        app_metadata: updatedAppMeta,
+      })
+    }
+  } catch (err) {
+    console.error('Failed to unassign users following school deletion:', err)
+  }
+
+  return NextResponse.json({ success: true, deletedSchoolId: schoolId })
 }
