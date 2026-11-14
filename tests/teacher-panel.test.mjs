@@ -12,9 +12,10 @@ const own = '11111111-1111-4111-8111-111111111111'
 const other = '22222222-2222-4222-8222-222222222222'
 
 test('teacher navigation has Messages, and Messages and Account are inside their access', () => {
+  const teacherLinks = nav.primaryNavigation('teacher_guide').flatMap((g) => g.links)
   assert.deepEqual(
-    nav.primaryNavigation('teacher_guide').map((l) => l.label),
-    ['Today', 'My classes', 'Activities', 'Progress', 'Messages'],
+    teacherLinks.map((l) => l.label),
+    ["Today's Hub", 'Sessions Calendar', 'My Classes', 'Activities', 'Student Progress', 'Messages'],
   )
   assert.equal(nav.navigationSection('teacher_guide', '/teacher-messages'), 'messages')
   assert.equal(nav.navigationSection('teacher_guide', '/teacher-account'), 'account')

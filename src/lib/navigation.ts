@@ -1,6 +1,19 @@
 import type { UserRole } from './auth/roles'
 import type { ModuleVisibility, ModuleKey } from './modules'
-export type NavLink = { href: string; label: string; section: string; module?: ModuleKey }
+
+export type NavLink = {
+  href: string
+  label: string
+  section: string
+  icon?: string
+  module?: ModuleKey
+}
+
+export type NavGroup = {
+  groupTitle?: string
+  links: NavLink[]
+}
+
 const teachingPaths = [
   '/learning-progress',
   '/activities',
@@ -12,80 +25,181 @@ const teachingPaths = [
   '/courses',
   '/scheduling',
 ]
+
 const planningPaths = [
   '/activities',
   '/teaching',
   '/lesson-planning',
   '/courses',
 ]
+
 export const matchesPath = (path: string, prefix: string) =>
   path === prefix || path.startsWith(prefix + '/')
-export function navigationSection(role: UserRole, path: string, tab = '') {
+
+export function navigationSection(role: UserRole, path: string, tab = ''): string {
   if (role === 'operator') {
-    if (teachingPaths.some((p) => matchesPath(path, p))) return 'teaching'
-    if (['/people', '/families', '/students', '/staff', '/enrolment', '/attendance'].some((p) => matchesPath(path, p)))
-      return 'people'
-    if (path === '/payroll' || matchesPath(path, '/payroll')) return 'payroll'
-    if (path === '/billing') return 'billing'
-    if (path === '/parents' || path === '/forms') return 'families'
-    return path === '/settings' ? 'settings' : 'home'
+    if (matchesPath(path, '/dashboard')) return 'home'
+    if (matchesPath(path, '/attendance')) return 'attendance'
+    if (matchesPath(path, '/enrolment')) return 'enrolment'
+    if (matchesPath(path, '/families')) return 'families'
+    if (matchesPath(path, '/students')) return 'students'
+    if (matchesPath(path, '/forms')) return 'forms'
+    if (matchesPath(path, '/classes')) return 'classes'
+    if (matchesPath(path, '/sessions') || matchesPath(path, '/scheduling')) return 'schedule'
+    if (matchesPath(path, '/learning-progress')) return 'progress'
+    if (
+      matchesPath(path, '/curriculum') ||
+      matchesPath(path, '/activities') ||
+      matchesPath(path, '/teaching') ||
+      matchesPath(path, '/lesson-planning') ||
+      matchesPath(path, '/courses')
+    ) {
+      return 'curriculum'
+    }
+    if (matchesPath(path, '/parents')) return 'announcements'
+    if (matchesPath(path, '/billing')) return 'billing'
+    if (matchesPath(path, '/staff')) return 'staff'
+    if (matchesPath(path, '/payroll')) return 'payroll'
+    if (matchesPath(path, '/settings')) return 'settings'
+    return 'home'
   }
+
   if (role === 'teacher_guide') {
-    if (path === '/teacher-classes' || matchesPath(path, '/teacher-learners')) return 'classes'
-    if (path === '/teacher-progress') return 'progress'
-    if (path === '/teacher-messages') return 'messages'
-    if (path === '/teacher-account') return 'account'
-    return planningPaths.some((p) => matchesPath(path, p)) ? 'planning' : 'today'
+    if (matchesPath(path, '/teacher-classes') || matchesPath(path, '/teacher-learners')) return 'classes'
+    if (matchesPath(path, '/teacher-progress')) return 'progress'
+    if (matchesPath(path, '/teacher-messages')) return 'messages'
+    if (matchesPath(path, '/teacher-account')) return 'account'
+    if (matchesPath(path, '/sessions') || matchesPath(path, '/scheduling')) return 'schedule'
+    if (planningPaths.some((p) => matchesPath(path, p))) return 'planning'
+    return matchesPath(path, '/teacher-home') ? 'today' : 'today'
   }
+
   if (role === 'student') {
-    if (matchesPath(path, '/student-work'))
-      return 'work'
-    if (path === '/student-messages') return 'messages'
-    if (path === '/student-account') return 'account'
+    if (matchesPath(path, '/student-work')) return 'work'
+    if (matchesPath(path, '/student-messages')) return 'messages'
+    if (matchesPath(path, '/student-account')) return 'account'
     return matchesPath(path, '/student-learning') ? 'learning' : 'today'
   }
-  if (path === '/forms') return 'forms'
-  if (path === '/parents/feed' || matchesPath(path, '/parents/feed')) return 'feed'
-  if (path === '/parents/schedule') return 'schedule'
-  if (path === '/parents/messages') return 'messages'
-  if (path === '/parents/billing') return 'billing'
-  if (path === '/parents/family') return 'family'
+
+  // Parent
+  if (matchesPath(path, '/forms')) return 'forms'
+  if (matchesPath(path, '/parents/feed')) return 'feed'
+  if (matchesPath(path, '/parents/schedule')) return 'schedule'
+  if (matchesPath(path, '/parents/messages')) return 'messages'
+  if (matchesPath(path, '/parents/billing')) return 'billing'
+  if (matchesPath(path, '/parents/family')) return 'family'
   return 'home'
 }
-export function primaryNavigation(role: UserRole): NavLink[] {
+
+export function primaryNavigation(role: UserRole): NavGroup[] {
   if (role === 'operator')
     return [
-      { href: '/dashboard', label: 'Home', section: 'home' },
-      { href: '/classes', label: 'Teaching', section: 'teaching' },
-      { href: '/families', label: 'People', section: 'people' },
-      { href: '/parents', label: 'Communicate', section: 'families' },
-      { href: '/billing', label: 'Billing', section: 'billing', module: 'billing' },
+      {
+        groupTitle: 'Daily Operations',
+        links: [
+          { href: '/dashboard', label: 'Home', section: 'home', icon: 'home' },
+          { href: '/attendance', label: 'Attendance', section: 'attendance', icon: 'attendance', module: 'attendance' },
+        ],
+      },
+      {
+        groupTitle: 'Students & Families',
+        links: [
+          { href: '/enrolment', label: 'Enrolment', section: 'enrolment', icon: 'work' },
+          { href: '/families', label: 'Families', section: 'families', icon: 'people' },
+          { href: '/students', label: 'Students', section: 'students', icon: 'people' },
+          { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
+        ],
+      },
+      {
+        groupTitle: 'Academics',
+        links: [
+          { href: '/classes', label: 'Classes', section: 'classes', icon: 'classes' },
+          { href: '/curriculum', label: 'Curriculum', section: 'curriculum', icon: 'teaching' },
+          { href: '/sessions', label: 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+          { href: '/learning-progress', label: 'Progress', section: 'progress', icon: 'progress' },
+        ],
+      },
+      {
+        groupTitle: 'Communication',
+        links: [
+          { href: '/parents', label: 'Announcements', section: 'announcements', icon: 'messages' },
+        ],
+      },
+      {
+        groupTitle: 'Finances & Admin',
+        links: [
+          { href: '/billing', label: 'Billing', section: 'billing', icon: 'billing', module: 'billing' },
+          { href: '/staff', label: 'Staff & Teachers', section: 'staff', icon: 'people' },
+          { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll' },
+          { href: '/settings', label: 'Settings', section: 'settings', icon: 'settings' },
+        ],
+      },
     ]
+
   if (role === 'teacher_guide')
     return [
-      { href: '/teacher-home', label: 'Today', section: 'today' },
-      { href: '/teacher-classes', label: 'My classes', section: 'classes' },
-      { href: '/activities', label: 'Activities', section: 'planning' },
-      { href: '/teacher-progress', label: 'Progress', section: 'progress' },
-      { href: '/teacher-messages', label: 'Messages', section: 'messages' },
+      {
+        groupTitle: 'Today',
+        links: [
+          { href: '/teacher-home', label: "Today's Hub", section: 'today', icon: 'home' },
+          { href: '/sessions', label: 'Sessions Calendar', section: 'schedule', icon: 'schedule' },
+        ],
+      },
+      {
+        groupTitle: 'My Learners',
+        links: [
+          { href: '/teacher-classes', label: 'My Classes', section: 'classes', icon: 'classes' },
+          { href: '/activities', label: 'Activities', section: 'planning', icon: 'planning' },
+          { href: '/teacher-progress', label: 'Student Progress', section: 'progress', icon: 'progress' },
+        ],
+      },
+      {
+        groupTitle: 'Communication',
+        links: [
+          { href: '/teacher-messages', label: 'Messages', section: 'messages', icon: 'messages' },
+        ],
+      },
     ]
+
   if (role === 'student')
     return [
-      { href: '/student-home', label: 'Today', section: 'today' },
-      { href: '/student-learning', label: 'My learning', section: 'learning' },
-      { href: '/student-work', label: 'My work', section: 'work' },
-      { href: '/student-messages', label: 'Messages', section: 'messages' },
+      {
+        groupTitle: 'My Learning',
+        links: [
+          { href: '/student-home', label: 'Today', section: 'today', icon: 'home' },
+          { href: '/student-learning', label: 'My Learning', section: 'learning', icon: 'learning' },
+          { href: '/student-work', label: 'My Work', section: 'work', icon: 'work' },
+          { href: '/student-messages', label: 'Messages', section: 'messages', icon: 'messages' },
+        ],
+      },
     ]
+
+  // Parent
   return [
-    { href: '/parents', label: 'Home', section: 'home' },
-    { href: '/parents/feed', label: 'Daily feed', section: 'feed' },
-    { href: '/parents/schedule', label: 'Schedule', section: 'schedule' },
-    { href: '/parents/messages', label: 'Messages', section: 'messages' },
-    { href: '/forms', label: 'Forms', section: 'forms', module: 'forms' },
-    { href: '/parents/billing', label: 'Billing', section: 'billing', module: 'billing' },
-    { href: '/parents/family', label: 'My family', section: 'family' },
+    {
+      groupTitle: 'My Child',
+      links: [
+        { href: '/parents', label: 'Home', section: 'home', icon: 'home' },
+        { href: '/parents/feed', label: 'Daily Feed', section: 'feed', icon: 'feed' },
+        { href: '/parents/schedule', label: 'Schedule', section: 'schedule', icon: 'schedule' },
+      ],
+    },
+    {
+      groupTitle: 'Family & School',
+      links: [
+        { href: '/parents/messages', label: 'Messages', section: 'messages', icon: 'messages' },
+        { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
+        { href: '/parents/billing', label: 'Billing', section: 'billing', icon: 'billing', module: 'billing' },
+        { href: '/parents/family', label: 'My Family', section: 'family', icon: 'family' },
+      ],
+    },
   ]
 }
+
+export function flatPrimaryNavigation(role: UserRole): NavLink[] {
+  return primaryNavigation(role).flatMap((group) => group.links)
+}
+
 export function workspaceNavigation(
   role: UserRole,
   path: string,
@@ -95,49 +209,61 @@ export function workspaceNavigation(
   const section = navigationSection(role, path, tab)
   let links: NavLink[] = []
   const secondary: NavLink[] = []
+
   if (role === 'operator') {
-    if (section === 'teaching') {
+    if (['classes', 'curriculum', 'schedule', 'progress'].includes(section) || teachingPaths.some((p) => matchesPath(path, p))) {
       links = [
-        { href: '/classes', label: 'Classes', section },
-        { href: '/curriculum', label: 'Curriculum', section },
-        { href: '/activities', label: 'Activities', section },
-        { href: '/sessions', label: 'Schedule', section, module: 'scheduling' },
-        { href: '/learning-progress', label: 'Progress', section },
+        { href: '/classes', label: 'Classes', section: 'classes' },
+        { href: '/curriculum', label: 'Curriculum', section: 'curriculum' },
+        { href: '/activities', label: 'Activities', section: 'curriculum' },
+        { href: '/sessions', label: 'Schedule', section: 'schedule', module: 'scheduling' },
+        { href: '/learning-progress', label: 'Progress', section: 'progress' },
       ]
     }
-    if (section === 'payroll') {
+    if (section === 'payroll' || matchesPath(path, '/payroll') || (matchesPath(path, '/staff') && tab === 'timesheets')) {
       links = [
-        { href: '/payroll', label: 'Payroll Overview', section },
-        { href: '/payroll?tab=compensation', label: 'Staff Compensation', section },
-        { href: '/staff?tab=timesheets', label: 'Timesheets', section },
+        { href: '/payroll', label: 'Payroll Overview', section: 'payroll' },
+        { href: '/payroll?tab=compensation', label: 'Staff Compensation', section: 'payroll' },
+        { href: '/staff?tab=timesheets', label: 'Timesheets', section: 'payroll' },
       ]
     }
-    if (section === 'people')
+    if (['families', 'students', 'attendance', 'staff', 'enrolment'].includes(section) && tab !== 'timesheets') {
       links = [
-        { href: '/families', label: 'Families', section },
-        { href: '/students', label: 'Students', section },
-        { href: '/attendance', label: 'Attendance', section, module: 'attendance' },
-        { href: '/staff', label: 'Teachers', section },
-        { href: '/enrolment', label: 'Enrolment', section },
+        { href: '/families', label: 'Families', section: 'families' },
+        { href: '/students', label: 'Students', section: 'students' },
+        { href: '/attendance', label: 'Attendance', section: 'attendance', module: 'attendance' },
+        { href: '/staff', label: 'Teachers', section: 'staff' },
+        { href: '/enrolment', label: 'Enrolment', section: 'enrolment' },
       ]
-    if (section === 'families')
+    }
+    if (section === 'announcements' || section === 'forms') {
       links = [
-        { href: '/parents', label: 'Announcements', section },
-        { href: '/forms', label: 'Forms', section, module: 'forms' },
+        { href: '/parents', label: 'Announcements', section: 'announcements' },
+        { href: '/forms', label: 'Forms', section: 'forms', module: 'forms' },
       ]
-  } else if (role === 'teacher_guide' && section === 'today')
+    }
+  } else if (role === 'teacher_guide' && section === 'today') {
     links = [
-      { href: '/teacher-home', label: 'Today', section },
-      { href: '/sessions', label: 'Sessions', section },
+      { href: '/teacher-home', label: 'Today', section: 'today' },
+      { href: '/sessions', label: 'Sessions', section: 'schedule' },
     ]
-  else if (role === 'student') {
+  } else if (role === 'student') {
     links = []
   }
+
   const visible = (l: NavLink) => !l.module || visibility[l.module]
   return { links: links.filter(visible), secondary: secondary.filter(visible) }
 }
+
 export function workspaceLinkActive(href: string, path: string, tab: string) {
   const [base, query] = href.split('?')
+  if (query) {
+    const qTab = new URLSearchParams(query).get('tab')
+    return matchesPath(path, base) && tab === qTab
+  }
+  if (tab && (path === '/staff' || path === '/payroll')) {
+    return path === base && !tab
+  }
   if (base === '/parents')
     return path === base && tab === (query ? new URLSearchParams(query).get('tab') : '')
   return matchesPath(path, base)

@@ -1,4 +1,5 @@
 'use client'
+
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useSearchParams, useRouter } from 'next/navigation'
@@ -25,26 +26,31 @@ import type { UserRole } from '@/lib/auth/roles'
 import { DEFAULT_MODULE_VISIBILITY, type ModuleVisibility } from '@/lib/modules'
 import { navigationSection, primaryNavigation } from '@/lib/navigation'
 import { areaForPath, badgeText, type Badges } from '@/lib/badges'
+
 const icons = {
   home: LayoutDashboard,
-  teaching: BookOpen,
-  people: Users,
-  families: MessageSquare,
-  today: Calendar,
-  classes: Users,
-  planning: BookOpen,
-  progress: TrendingUp,
-  learning: BookOpen,
+  attendance: Clock,
   work: FileText,
+  people: Users,
   forms: FileText,
+  classes: Users,
+  teaching: BookOpen,
+  curriculum: BookOpen,
   schedule: Calendar,
+  progress: TrendingUp,
+  announcements: MessageSquare,
   messages: MessageSquare,
   billing: CreditCard,
   payroll: DollarSign,
+  settings: Settings,
+  account: Settings,
   family: Users,
-  attendance: Clock,
   feed: Camera,
+  planning: BookOpen,
+  learning: BookOpen,
+  today: LayoutDashboard,
 }
+
 export function Sidebar({
   role,
   moduleVisibility = DEFAULT_MODULE_VISIBILITY,
@@ -57,6 +63,7 @@ export function Sidebar({
     router = useRouter()
   const [open, setOpen] = useState(false)
   const [badges, setBadges] = useState<Badges>({})
+
   // Unread counts follow the page: opening Messages or Billing clears that badge.
   useEffect(() => {
     let current = true
@@ -81,11 +88,16 @@ export function Sidebar({
       current = false
     }
   }, [path, role])
+
   const section = navigationSection(role, path, tab)
+  const groups = primaryNavigation(role)
+  const homeHref = groups[0]?.links[0]?.href ?? '/dashboard'
+
   const signOut = async () => {
     await createClient().auth.signOut()
     router.push('/login')
   }
+
   return (
     <>
       <div className="fixed inset-x-0 top-0 z-40 flex h-14 items-center gap-3 border-b border-[var(--line)] bg-white px-4 md:hidden">
@@ -99,6 +111,7 @@ export function Sidebar({
         </button>
         <span className="font-semibold">Doodlepad</span>
       </div>
+
       {open && (
         <button
           aria-label="Close navigation"
@@ -106,6 +119,7 @@ export function Sidebar({
           onClick={() => setOpen(false)}
         />
       )}
+
       <aside
         id="school-navigation"
         aria-label="Main navigation"
@@ -115,7 +129,7 @@ export function Sidebar({
         className={`fixed left-0 top-0 z-50 h-dvh w-60 flex-col bg-[var(--navy)] ${open ? 'flex' : 'hidden md:flex'}`}
       >
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-6">
-          <Link href={primaryNavigation(role)[0].href} onClick={() => setOpen(false)}>
+          <Link href={homeHref} onClick={() => setOpen(false)}>
             <Logo variant="reversed" height={30} />
           </Link>
           <button
@@ -126,72 +140,78 @@ export function Sidebar({
             <X className="h-5 w-5" />
           </button>
         </div>
-        <nav aria-label="Main sections" className="flex-1 space-y-2 overflow-y-auto px-3 py-6">
-          {primaryNavigation(role)
-            .filter((l) => !l.module || moduleVisibility[l.module])
-            .map((l) => {
-              const Icon = icons[l.section as keyof typeof icons] || BookOpen
-              return (
-                <Link
-                  key={l.href}
-                  href={l.href}
-                  onClick={() => setOpen(false)}
-                  aria-current={section === l.section ? 'page' : undefined}
-                  className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium ${section === l.section ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}
-                >
-                  <Icon className="h-4 w-4" />
-                  {l.label}
-                  {(badges[l.section] ?? 0) > 0 && (
-                    <span
-                      className="ml-auto min-w-5 rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-center text-[11px] font-bold leading-none text-white"
-                      aria-label={`${badges[l.section]} ${role === 'operator' ? 'to review' : 'new'}`}
+
+        <nav aria-label="Main sections" className="flex-1 space-y-3 overflow-y-auto px-3 py-4">
+          {groups.map((group, groupIdx) => {
+            const visibleLinks = group.links.filter((l) => !l.module || moduleVisibility[l.module])
+            if (visibleLinks.length === 0) return null
+
+            return (
+              <div key={group.groupTitle ?? groupIdx} className="space-y-1">
+                {group.groupTitle && (
+                  <div className="px-4 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    {group.groupTitle}
+                  </div>
+                )}
+                {visibleLinks.map((l) => {
+                  const Icon =
+                    (l.icon && icons[l.icon as keyof typeof icons]) ||
+                    icons[l.section as keyof typeof icons] ||
+                    BookOpen
+                  const isActive = section === l.section
+                  const badgeCount = badges[l.section] ?? 0
+
+                  return (
+                    <Link
+                      key={l.href}
+                      href={l.href}
+                      onClick={() => setOpen(false)}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={`flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors ${
+                        isActive
+                          ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]'
+                          : 'text-slate-400 hover:bg-white/5 hover:text-white'
+                      }`}
                     >
-                      {badgeText(badges[l.section] ?? 0)}
-                    </span>
-                  )}
-                </Link>
-              )
-            })}
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{l.label}</span>
+                      {badgeCount > 0 && (
+                        <span
+                          className="ml-auto min-w-5 rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-center text-[11px] font-bold leading-none text-white"
+                          aria-label={`${badgeCount} ${role === 'operator' ? 'to review' : 'new'}`}
+                        >
+                          {badgeText(badgeCount)}
+                        </span>
+                      )}
+                    </Link>
+                  )
+                })}
+              </div>
+            )
+          })}
         </nav>
+
         <div className="space-y-1 border-t border-white/10 px-3 py-4">
-          {role === 'operator' && (
-            <>
-              <Link
-                href="/payroll"
-                onClick={() => setOpen(false)}
-                aria-current={section === 'payroll' ? 'page' : undefined}
-                className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium ${section === 'payroll' ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]' : 'text-slate-400 hover:text-white'}`}
-              >
-                <DollarSign className="h-4 w-4" />
-                Payroll
-              </Link>
-              <Link
-                href="/settings"
-                onClick={() => setOpen(false)}
-                aria-current={section === 'settings' ? 'page' : undefined}
-                className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm ${section === 'settings' ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]' : 'text-slate-400 hover:text-white'}`}
-              >
-                <Settings className="h-4 w-4" />
-                Settings
-              </Link>
-            </>
-          )}
           {(role === 'teacher_guide' || role === 'student') && (
             <Link
               href={role === 'student' ? '/student-account' : '/teacher-account'}
               onClick={() => setOpen(false)}
               aria-current={section === 'account' ? 'page' : undefined}
-              className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm ${section === 'account' ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]' : 'text-slate-400 hover:text-white'}`}
+              className={`flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors ${
+                section === 'account'
+                  ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]'
+                  : 'text-slate-400 hover:text-white'
+              }`}
             >
-              <Settings className="h-4 w-4" />
+              <Settings className="h-4 w-4 shrink-0" />
               Account
             </Link>
           )}
           <button
             onClick={signOut}
-            className="flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm text-slate-400 hover:text-white"
+            className="flex w-full items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium text-slate-400 transition-colors hover:text-white"
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut className="h-4 w-4 shrink-0" />
             Sign out
           </button>
         </div>

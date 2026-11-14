@@ -41,7 +41,8 @@ test('students see school-wide notes for everyone or students, not family or cla
 })
 
 test('students have a Messages page that they can open and that clears its badge', () => {
-  assert.ok(nav.primaryNavigation('student').some((l) => l.href === '/student-messages'))
+  const studentLinks = nav.primaryNavigation('student').flatMap((g) => g.links)
+  assert.ok(studentLinks.some((l) => l.href === '/student-messages'))
   assert.equal(nav.navigationSection('student', '/student-messages'), 'messages')
   assert.equal(roles.canAccessPath('student', '/student-messages'), true)
   assert.equal(roles.canAccessPath('parent', '/student-messages'), false)

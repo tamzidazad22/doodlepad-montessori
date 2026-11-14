@@ -52,8 +52,10 @@ test('every navigation link a role sees is reachable by that role', () => {
     parent: ['/parents', '/forms'],
   }
   for (const [role, paths] of Object.entries(samples)) {
+    const primary = nav.primaryNavigation(role)
+    const primaryLinks = Array.isArray(primary[0]?.links) ? primary.flatMap((g) => g.links) : primary
     const links = [
-      ...nav.primaryNavigation(role),
+      ...primaryLinks,
       ...paths.flatMap((p) => nav.workspaceNavigation(role, p, '', visibility).links),
     ]
     assert.ok(links.length > 0, role)

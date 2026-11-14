@@ -2,7 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { loadTypescript } from './helpers/load-typescript.mjs'
+
 const n = loadTypescript(fileURLToPath(new URL('../src/lib/navigation.ts', import.meta.url)))
+
 const visibility = {
   scheduling: true,
   courses: true,
@@ -11,26 +13,59 @@ const visibility = {
   studentStudy: true,
   studentCourses: true,
 }
-test('operator has five main sections, with settings separate', () =>
+
+test('operator has grouped navigation sections', () => {
+  const groups = n.primaryNavigation('operator')
   assert.deepEqual(
-    n.primaryNavigation('operator').map((l) => l.label),
-    ['Home', 'Teaching', 'People', 'Communicate', 'Billing'],
-  ))
-test('every existing operator tool maps to one consolidated section', () => {
-  for (const p of [
-    '/classes',
-    '/curriculum',
-    '/teaching',
-    '/lesson-planning',
-    '/courses',
-    '/scheduling',
-  ])
-    assert.equal(n.navigationSection('operator', p), 'teaching')
-  for (const p of ['/families', '/students', '/staff', '/enrolment'])
-    assert.equal(n.navigationSection('operator', p), 'people')
-  for (const p of ['/parents', '/forms'])
-    assert.equal(n.navigationSection('operator', p), 'families')
+    groups.map((g) => g.groupTitle),
+    ['Daily Operations', 'Students & Families', 'Academics', 'Communication', 'Finances & Admin'],
+  )
+  assert.deepEqual(
+    groups.flatMap((g) => g.links).map((l) => l.label),
+    [
+      'Home',
+      'Attendance',
+      'Enrolment',
+      'Families',
+      'Students',
+      'Forms',
+      'Classes',
+      'Curriculum',
+      'Schedule',
+      'Progress',
+      'Announcements',
+      'Billing',
+      'Staff & Teachers',
+      'Payroll',
+      'Settings',
+    ],
+  )
 })
+
+test('operator routes map accurately to active section indicators', () => {
+  assert.equal(n.navigationSection('operator', '/classes'), 'classes')
+  assert.equal(n.navigationSection('operator', '/curriculum'), 'curriculum')
+  assert.equal(n.navigationSection('operator', '/teaching'), 'curriculum')
+  assert.equal(n.navigationSection('operator', '/lesson-planning'), 'curriculum')
+  assert.equal(n.navigationSection('operator', '/courses'), 'curriculum')
+  assert.equal(n.navigationSection('operator', '/activities'), 'curriculum')
+  assert.equal(n.navigationSection('operator', '/sessions'), 'schedule')
+  assert.equal(n.navigationSection('operator', '/scheduling'), 'schedule')
+  assert.equal(n.navigationSection('operator', '/learning-progress'), 'progress')
+
+  assert.equal(n.navigationSection('operator', '/attendance'), 'attendance')
+  assert.equal(n.navigationSection('operator', '/enrolment'), 'enrolment')
+  assert.equal(n.navigationSection('operator', '/families'), 'families')
+  assert.equal(n.navigationSection('operator', '/students'), 'students')
+  assert.equal(n.navigationSection('operator', '/staff'), 'staff')
+  assert.equal(n.navigationSection('operator', '/forms'), 'forms')
+
+  assert.equal(n.navigationSection('operator', '/parents'), 'announcements')
+  assert.equal(n.navigationSection('operator', '/billing'), 'billing')
+  assert.equal(n.navigationSection('operator', '/payroll'), 'payroll')
+  assert.equal(n.navigationSection('operator', '/settings'), 'settings')
+})
+
 test('people tabs list families first, and billing links keep their active tab', () => {
   assert.deepEqual(
     n.workspaceNavigation('operator', '/families', '', visibility).links.map((l) => [l.label, l.href]),
@@ -42,13 +77,21 @@ test('people tabs list families first, and billing links keep their active tab',
     ],
   )
   assert.equal(n.navigationSection('operator', '/billing', ''), 'billing')
-  assert.equal(n.navigationSection('operator', '/parents', ''), 'families')
+  assert.equal(n.navigationSection('operator', '/parents', ''), 'announcements')
 })
-test('teacher navigation excludes school administration', () =>
+
+test('teacher navigation excludes school administration', () => {
+  const groups = n.primaryNavigation('teacher_guide')
   assert.deepEqual(
-    n.primaryNavigation('teacher_guide').map((l) => l.label),
-    ['Today', 'My classes', 'Activities', 'Progress', 'Messages'],
-  ))
+    groups.map((g) => g.groupTitle),
+    ['Today', 'My Learners', 'Communication'],
+  )
+  assert.deepEqual(
+    groups.flatMap((g) => g.links).map((l) => l.label),
+    ["Today's Hub", 'Sessions Calendar', 'My Classes', 'Activities', 'Student Progress', 'Messages'],
+  )
+})
+
 test('operator teaching tabs go straight to each tool, with no planning hub', () => {
   const v = visibility
   assert.deepEqual(
@@ -65,14 +108,21 @@ test('operator teaching tabs go straight to each tool, with no planning hub', ()
   assert.equal(n.workspaceLinkActive('/activities', '/sessions', ''), false)
   assert.deepEqual(n.workspaceNavigation('teacher_guide', '/activities', '', v).links, [])
 })
-test('student work belongs under My work', () => {
+
+test('student work belongs under My Learning', () => {
+  const groups = n.primaryNavigation('student')
   assert.deepEqual(
-    n.primaryNavigation('student').map((l) => l.label),
-    ['Today', 'My learning', 'My work', 'Messages'],
+    groups.map((g) => g.groupTitle),
+    ['My Learning'],
+  )
+  assert.deepEqual(
+    groups.flatMap((g) => g.links).map((l) => l.label),
+    ['Today', 'My Learning', 'My Work', 'Messages'],
   )
   assert.equal(n.navigationSection('student', '/student-work'), 'work')
   assert.equal(n.navigationSection('student', '/student-routine'), 'today')
 })
+
 test('disabled modules disappear from local tabs and planning tools', () => {
   const v = { ...visibility, scheduling: false, forms: false, billing: false }
   assert.equal(
@@ -87,11 +137,13 @@ test('disabled modules disappear from local tabs and planning tools', () => {
     ['Announcements'],
   )
 })
-test('no future progress placeholder is exposed to operator', () =>
+
+test('progress is included in operator academics navigation', () =>
   assert.equal(
-    n.primaryNavigation('operator').some((l) => l.section === 'progress'),
-    false,
+    n.primaryNavigation('operator').flatMap((g) => g.links).some((l) => l.section === 'progress'),
+    true,
   ))
+
 test('attendance tab appears in people workspace when attendance module is enabled', () => {
   const withAttendance = { ...visibility, attendance: true }
   assert.deepEqual(
@@ -104,5 +156,5 @@ test('attendance tab appears in people workspace when attendance module is enabl
       ['Enrolment', '/enrolment'],
     ],
   )
-  assert.equal(n.navigationSection('operator', '/attendance'), 'people')
+  assert.equal(n.navigationSection('operator', '/attendance'), 'attendance')
 })
