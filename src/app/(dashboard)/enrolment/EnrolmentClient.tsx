@@ -1,9 +1,10 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Check, Copy, Link2, X } from 'lucide-react'
+import { ArrowRight, Check, Copy, Link2, Sparkles, X, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { buildPostAdmissionOnboardingPlan } from '@/lib/form-templates'
 import {
   ageFromBirthday,
   DEFAULT_PROGRAM_DETAILS,
@@ -256,7 +257,13 @@ function ApplicationCard({
   const [declining, setDeclining] = useState(false)
   const [note, setNote] = useState('')
   const [notify, setNotify] = useState(true)
+  const [onboarding, setOnboarding] = useState(false)
   const names = app.children.map((c) => c.preferred_name || c.first_name).join(', ')
+  const onboardingPlan = buildPostAdmissionOnboardingPlan({
+    applicantName: names || app.parent_name,
+    parentEmail: app.parent_email,
+    startDate: app.children.find((c) => c.start_date)?.start_date || '',
+  })
   // A school with grades places each child in one; the grade decides the admission fee.
   const [gradeIds, setGradeIds] = useState<string[]>(() => app.children.map(() => ''))
   const needsGrades = app.status === 'pending' && grades.length > 0
@@ -431,6 +438,63 @@ function ApplicationCard({
       </dl>
       {app.review_note && (
         <p className="mt-3 text-sm text-[var(--slate)]">Note: {app.review_note}</p>
+      )}
+
+      {app.status === 'approved' && (
+        <div className="mt-4 border-t border-[var(--line)] pt-4">
+          <button
+            type="button"
+            onClick={() => setOnboarding((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[var(--navy)]/90"
+          >
+            <Zap className="h-3.5 w-3.5 text-[var(--emerald)]" />
+            {onboarding ? 'Hide onboarding' : 'Post-Admission Onboarding'}
+          </button>
+
+          {onboarding && (
+            <div className="mt-3 space-y-3 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4">
+              <div>
+                <h4 className="text-sm font-bold text-[var(--navy)]">{onboardingPlan.headline}</h4>
+                <p className="text-xs text-[var(--slate)]">
+                  Three quick steps to get {onboardingPlan.applicantName} fully set up.
+                </p>
+              </div>
+              <ol className="space-y-2">
+                {onboardingPlan.items.map((item, i) => (
+                  <li
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-white p-3"
+                  >
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--emerald-tint)] text-[11px] font-bold text-[var(--emerald-dark)]">
+                        {i + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-[var(--navy)]">{item.title}</p>
+                        <p className="text-xs text-[var(--slate)]">{item.description}</p>
+                      </div>
+                    </div>
+                    <a
+                      href={item.href}
+                      className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--emerald-dark)] hover:underline"
+                    >
+                      {item.actionLabel}
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </a>
+                  </li>
+                ))}
+              </ol>
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new CustomEvent('doodlepad:open-copilot'))}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--navy)] transition-colors hover:border-[var(--emerald)] hover:text-[var(--emerald-dark)]"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[var(--emerald)]" />
+                Ask Copilot to run these steps
+              </button>
+            </div>
+          )}
+        </div>
       )}
 
       {app.status === 'pending' && !declining && (

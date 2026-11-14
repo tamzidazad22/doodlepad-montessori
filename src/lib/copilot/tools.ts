@@ -1,10 +1,17 @@
 import { calculateTuitionBreakdown, type TuitionCalculationParams } from '@/lib/billing'
+import {
+  STARTER_FORM_TEMPLATES,
+  getStarterTemplateById,
+  computeMissingFormsSummary,
+} from '@/lib/form-templates'
 
 export type CopilotActionType =
   | 'draft_invoices'
   | 'schedule_session'
   | 'quick_enroll'
   | 'setup_curriculum'
+  | 'draft_form_template'
+  | 'summarize_payroll_hours'
   | 'query_state'
 
 export interface ActionCard {
@@ -30,6 +37,21 @@ export interface CopilotSchoolContext {
   invoicesCount: number
   unpaidInvoicesCount: number
   unpaidTotal: number
+  /** Optional roster + form-submission data used by the missing-forms tool. */
+  students?: Array<{ id: string; name: string }>
+  formSubmissions?: Array<{ studentId: string; templateKey: string }>
+  /** Optional weekly staff hours used by the payroll-summary tool. */
+  staffWeeklyHours?: StaffWeeklyHours[]
+}
+
+export type StaffWeeklyHours = {
+  staffId?: string
+  name: string
+  role?: string
+  /** Total teaching + prep hours for the week. */
+  hours: number
+  /** Hourly rate; falls back to the tool's default when omitted. */
+  hourlyRate?: number
 }
 
 /**
@@ -264,6 +286,161 @@ export function buildSetupCurriculumCard(
     },
     successHref: '/sessions',
     successLabel: 'Go to Sessions →',
+  }
+}
+
+const CATEGORY_LABELS: Record<string, string> = {
+  health: 'Health & Safety',
+  liability: 'Liability Waiver',
+  consent: 'Media Consent',
+  billing: 'Billing / Voucher',
+}
+
+/**
+ * Builds an ActionCard that creates and publishes one of the starter parent-form
+ * templates (Epic 6.1). Confirming it inserts the form via the execute route.
+ */
+export function buildDraftFormTemplateCard(
+  params: { templateId?: string },
+  _context: CopilotSchoolContext,
+): ActionCard {
+  const template = getStarterTemplateById(params.templateId || '') || STARTER_FORM_TEMPLATES[0]
+
+  return {
+    id: 'draft_form_template',
+    type: 'draft_form_template',
+    title: 'Draft Parent Form',
+    summary: `Create "${template.title}" with ${template.fields.length} pre-filled fields and publish it to parents.`,
+    breakdown: [
+      { label: 'Template', value: template.title },
+      { label: 'Category', value: CATEGORY_LABELS[template.category] || template.category },
+      { label: 'Fields', value: `${template.fields.length} fields` },
+    ],
+    confirmLabel: 'Create & Publish Form',
+    payload: {
+      templateId: template.id,
+      title: template.title,
+      description: template.description,
+      fields: template.fields,
+      audience: 'parents',
+      status: 'published',
+    },
+    successHref: '/forms',
+    successLabel: 'View in Forms →',
+  }
+}
+
+/**
+ * Summarizes which required starter forms are still outstanding across the roster,
+ * and offers a 1-click draft of the most-missing template as an Action Card.
+ */
+export function buildMissingFormsResponse(
+  context: CopilotSchoolContext,
+): { message: string; actionCard?: ActionCard } {
+  const requiredKeys = STARTER_FORM_TEMPLATES.map((t) => t.id)
+  const summary = computeMissingFormsSummary(
+    context.students || [],
+    context.formSubmissions || [],
+    requiredKeys,
+  )
+
+  if (summary.totalStudents === 0) {
+    return {
+      message: `### 📋 Missing Parent Forms\nNo enrolled students yet, so there are no forms to chase. Once families are admitted, I can track the four starter forms (medical/emergency, field-trip waiver, media release, and voucher split-pay) and flag who is missing what.`,
+      actionCard: buildDraftFormTemplateCard({ templateId: 'medical-emergency' }, context),
+    }
+  }
+
+  const topTemplateId = [...requiredKeys].sort(
+    (a, b) => (summary.missingByTemplate[b] || 0) - (summary.missingByTemplate[a] || 0),
+  )[0]
+  const topTemplate = getStarterTemplateById(topTemplateId)
+
+  const outstandingLines = summary.outstandingStudents
+    .slice(0, 6)
+    .map((s) => {
+      const names = s.missing
+        .map((key) => getStarterTemplateById(key)?.title || key)
+        .join(', ')
+      return `- **${s.studentName}** — missing ${s.missing.length}: ${names}`
+    })
+    .join('\n')
+
+  const message = `### 📋 Missing Parent Forms
+- **Students tracked**: ${summary.totalStudents}
+- **Required forms per student**: ${summary.requiredKeys.length}
+- **Completed**: ${summary.totalSubmitted} / ${summary.totalRequired} (${summary.completionPercent}%)
+- **Outstanding forms**: ${summary.totalMissing}
+
+${summary.outstandingStudents.length > 0 ? `**Families still owing forms:**\n${outstandingLines}${summary.outstandingStudents.length > 6 ? `\n- …and ${summary.outstandingStudents.length - 6} more` : ''}` : '🎉 Every tracked student has submitted all required forms.'}
+
+${topTemplate ? `The most-missing form is **${topTemplate.title}**. I can draft and publish it in one click below.` : ''}`
+
+  return {
+    message,
+    actionCard:
+      summary.totalMissing > 0 ? buildDraftFormTemplateCard({ templateId: topTemplateId }, context) : undefined,
+  }
+}
+
+/** Default hourly rate used when a staff entry has no explicit rate. */
+export const DEFAULT_STAFF_HOURLY_RATE = 35
+
+/**
+ * Builds an ActionCard summarizing weekly staff teaching hours and estimated gross
+ * pay, linking to the /staff payroll CSV export (Epic 0.3).
+ */
+export function buildPayrollSummaryCard(
+  params: { weekLabel?: string; staff?: StaffWeeklyHours[]; defaultHourlyRate?: number },
+  context: CopilotSchoolContext,
+): ActionCard {
+  const defaultRate = params.defaultHourlyRate ?? DEFAULT_STAFF_HOURLY_RATE
+  const staff = params.staff ?? context.staffWeeklyHours ?? []
+  const weekLabel = params.weekLabel || 'this week'
+
+  const rows = staff.map((member) => {
+    const hours = Math.max(0, Number(member.hours) || 0)
+    const rate = member.hourlyRate && member.hourlyRate > 0 ? member.hourlyRate : defaultRate
+    const gross = Math.round(hours * rate * 100) / 100
+    return { name: member.name, role: member.role, hours, rate, gross }
+  })
+
+  const totalHours = Math.round(rows.reduce((sum, r) => sum + r.hours, 0) * 100) / 100
+  const totalGross = Math.round(rows.reduce((sum, r) => sum + r.gross, 0) * 100) / 100
+  const currency = context.currency || 'USD'
+
+  const breakdown: { label: string; value?: string }[] = rows
+    .slice(0, 8)
+    .map((r) => ({
+      label: `${r.name}${r.role ? ` · ${r.role}` : ''}`,
+      value: `${r.hours.toFixed(2)} hrs · $${r.gross.toFixed(2)}`,
+    }))
+
+  if (rows.length > 8) {
+    breakdown.push({ label: `+${rows.length - 8} more staff`, value: '' })
+  }
+
+  breakdown.push({ label: 'Total teaching hours', value: `${totalHours.toFixed(2)} hrs` })
+  breakdown.push({ label: 'Estimated gross pay', value: `$${totalGross.toFixed(2)} ${currency}` })
+
+  return {
+    id: 'summarize_payroll_hours',
+    type: 'summarize_payroll_hours',
+    title: 'Weekly Staff Hours & Payroll',
+    summary:
+      rows.length > 0
+        ? `${rows.length} staff logged ${totalHours.toFixed(2)} teaching hours ${weekLabel}, an estimated $${totalGross.toFixed(2)} ${currency} gross. Export to Gusto / ADP / Wave from Staff.`
+        : `No staff teaching hours recorded ${weekLabel} yet. Once sessions are scheduled with assigned guides, I can total hours and estimate gross pay here.`,
+    breakdown,
+    payload: {
+      weekLabel,
+      totalHours,
+      totalGross,
+      currency,
+      staff: rows,
+    },
+    successHref: '/staff',
+    successLabel: 'Open Payroll Export →',
   }
 }
 

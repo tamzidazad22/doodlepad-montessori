@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { ResourceEditor, ResourceLinks } from '@/components/LearningResources'
-import { Video, Info, Calendar, BookOpen } from 'lucide-react'
+import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink } from 'lucide-react'
+import { detectMeetingProvider, detectInteractiveResource } from '@/lib/virtual-classroom'
 import {
   ATTENDANCE,
   COMPLETION,
@@ -184,6 +185,11 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
   // One-click unblocker: generates a starter curriculum plan so new guides are never stuck
   // at the "curriculum required" wall before they can add activities.
   const [starting, setStarting] = useState(false)
+  // Hybrid virtual-classroom helper bar (Everroot Tue–Thu online blocks).
+  const [roomUrl, setRoomUrl] = useState('')
+  const [boardUrl, setBoardUrl] = useState('')
+  const [boardPreview, setBoardPreview] = useState(false)
+  const [artifactGrid, setArtifactGrid] = useState(false)
   const refresh = useCallback(async () => {
     const res = await fetch('/api/learning-workspace', { cache: 'no-store' })
     const body = await res.json()
@@ -1148,6 +1154,156 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
           </div>
         </form>
       )}
+      {(mode === 'sessions' || mode === 'today') &&
+        (() => {
+          const meeting = detectMeetingProvider(roomUrl)
+          const board = detectInteractiveResource(boardUrl)
+          const gridStudents = (
+            openSession
+              ? openSession.student_ids
+                  .map((id) => data.students.find((p) => p.id === id))
+                  .filter((p): p is Person => Boolean(p))
+              : data.students.filter((p) => p.status === 'active')
+          ).slice(0, 12)
+          return (
+            <section className="rounded-[13px] border border-[var(--line)] bg-white p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-[var(--emerald-dark)]">
+                    <Presentation className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h3 className="text-sm font-semibold text-[var(--navy)]">Live virtual room & interactive board</h3>
+                    <p className="text-xs text-slate-500">Launch a meeting, attach a board, then review learners side-by-side.</p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant={artifactGrid ? 'default' : 'outline'}
+                  onClick={() => setArtifactGrid((v) => !v)}
+                  className="gap-1.5"
+                >
+                  <LayoutGrid className="h-4 w-4" />
+                  {artifactGrid ? 'Hide artifact grid' : 'Side-by-side artifact grid'}
+                </Button>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-slate-600">Meeting link (Google Meet, Zoom, Teams)</label>
+                  <div className="flex gap-2">
+                    <Input
+                      value={roomUrl}
+                      onChange={(e) => setRoomUrl(e.target.value)}
+                      placeholder="https://meet.google.com/…"
+                    />
+                    <a
+                      href={meeting ? meeting.url : undefined}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-disabled={!meeting}
+                      onClick={(e) => {
+                        if (!meeting) e.preventDefault()
+                      }}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white transition-colors ${
+                        meeting ? 'hover:opacity-90' : 'pointer-events-none opacity-40'
+                      }`}
+                      style={{ backgroundColor: meeting ? meeting.color : '#94A3B8' }}
+                    >
+                      <Video className="h-3.5 w-3.5" />
+                      Launch
+                    </a>
+                  </div>
+                  {meeting && (
+                    <p className="text-[11px] font-medium" style={{ color: meeting.color }}>
+                      {meeting.label} detected · {meeting.badge}
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-slate-600">Interactive board (Whiteboard.chat, Miro, Canva)</label>
+                  <div className="flex gap-2">
+                    <Input
+                      value={boardUrl}
+                      onChange={(e) => setBoardUrl(e.target.value)}
+                      placeholder="https://whiteboard.chat/…"
+                    />
+                    <a
+                      href={board ? board.url : undefined}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-disabled={!board}
+                      onClick={(e) => {
+                        if (!board) e.preventDefault()
+                      }}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
+                        board
+                          ? 'border-[var(--line)] text-[var(--navy)] hover:bg-slate-50'
+                          : 'pointer-events-none border-[var(--line)] text-slate-400 opacity-50'
+                      }`}
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Open
+                    </a>
+                  </div>
+                  {board && board.kind !== 'link' && (
+                    <div className="flex items-center gap-2">
+                      <p className="text-[11px] font-medium text-[var(--emerald-dark)]">{board.label} board attached</p>
+                      {board.iframeSafe && (
+                        <button
+                          type="button"
+                          onClick={() => setBoardPreview((v) => !v)}
+                          className="text-[11px] font-semibold text-[var(--navy)] underline underline-offset-2"
+                        >
+                          {boardPreview ? 'Hide preview' : 'Preview'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {board?.iframeSafe && boardPreview && (
+                <iframe
+                  title={`${board.label} board preview`}
+                  src={board.embedUrl}
+                  className="h-72 w-full rounded-lg border border-[var(--line)]"
+                  allow="fullscreen"
+                />
+              )}
+
+              {artifactGrid && (
+                <div className="rounded-lg border border-[var(--line)] bg-slate-50/70 p-3">
+                  <p className="mb-2 text-xs font-semibold text-slate-600">
+                    Learner check-in · {gridStudents.length} {gridStudents.length === 1 ? 'learner' : 'learners'}
+                    {openSession ? ` in ${data.classes.find((c) => c.id === openSession.class_id)?.name || 'this session'}` : ''}
+                  </p>
+                  {gridStudents.length === 0 ? (
+                    <p className="text-xs text-slate-500">No active learners to show yet.</p>
+                  ) : (
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                      {gridStudents.map((p) => {
+                        const rec = openSession
+                          ? data.records.find((r) => r.session_id === openSession.id && r.student_id === p.id)
+                          : undefined
+                        return (
+                          <div key={p.id} className="rounded-lg border border-[var(--line)] bg-white p-2.5">
+                            <p className="truncate text-sm font-semibold text-[var(--navy)]">{name(p)}</p>
+                            <p className="mt-0.5 text-[11px] text-slate-500">
+                              {rec ? `${label(rec.attendance)} · ${label(rec.completion)}` : 'Awaiting check-in'}
+                            </p>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          )
+        })()}
+
       {mode === 'sessions' && calendar}
       {mode === 'activities' ? (
         <div className="space-y-4">

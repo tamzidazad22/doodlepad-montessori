@@ -5,8 +5,10 @@ import { loadTypescript } from './helpers/load-typescript.mjs'
 
 const file = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
 const billing = loadTypescript(file('src/lib/billing.ts'))
+const formTemplates = loadTypescript(file('src/lib/form-templates.ts'))
 const tools = loadTypescript(file('src/lib/copilot/tools.ts'), {
   '@/lib/billing': billing,
+  '@/lib/form-templates': formTemplates,
 })
 
 const {
@@ -14,6 +16,9 @@ const {
   buildSetupCurriculumCard,
   buildScheduleSessionCard,
   buildEnrollStudentCard,
+  buildDraftFormTemplateCard,
+  buildMissingFormsResponse,
+  buildPayrollSummaryCard,
   buildQueryResponse,
 } = tools
 
@@ -136,4 +141,77 @@ test('buildQueryResponse provides structured operational status', () => {
   assert.match(res.message, /Sage Montessori School Overview/)
   assert.match(res.message, /Active Cohorts & Classes/)
   assert.match(res.message, /Enrolled Families/)
+})
+
+test('buildDraftFormTemplateCard pre-fills a starter parent form template', () => {
+  const card = buildDraftFormTemplateCard({ templateId: 'state-voucher-consent' }, mockContext)
+
+  assert.equal(card.type, 'draft_form_template')
+  assert.equal(card.title, 'Draft Parent Form')
+  assert.match(card.summary, /State Childcare Voucher/)
+  assert.equal(card.confirmLabel, 'Create & Publish Form')
+  assert.equal(card.payload.templateId, 'state-voucher-consent')
+  assert.ok(Array.isArray(card.payload.fields) && card.payload.fields.length >= 5)
+  assert.equal(card.payload.status, 'published')
+  assert.equal(card.successHref, '/forms')
+})
+
+test('buildDraftFormTemplateCard falls back to the first template for unknown ids', () => {
+  const card = buildDraftFormTemplateCard({ templateId: 'nope' }, mockContext)
+  assert.equal(card.payload.templateId, 'medical-emergency')
+})
+
+test('buildMissingFormsResponse summarizes outstanding forms and offers a draft card', () => {
+  const context = {
+    ...mockContext,
+    students: [
+      { id: 's1', name: 'Aria Vekaria' },
+      { id: 's2', name: 'Maya Lin' },
+    ],
+    formSubmissions: [
+      { studentId: 's1', templateKey: 'medical-emergency' },
+    ],
+  }
+
+  const res = buildMissingFormsResponse(context)
+  assert.match(res.message, /Missing Parent Forms/)
+  assert.match(res.message, /Students tracked\*\*: 2/)
+  assert.match(res.message, /Aria Vekaria/)
+  // A draft action card is offered because forms are outstanding.
+  assert.ok(res.actionCard)
+  assert.equal(res.actionCard.type, 'draft_form_template')
+})
+
+test('buildMissingFormsResponse handles an empty roster gracefully', () => {
+  const res = buildMissingFormsResponse(mockContext)
+  assert.match(res.message, /No enrolled students yet/)
+  assert.ok(res.actionCard)
+})
+
+test('buildPayrollSummaryCard totals weekly staff hours and estimated gross pay', () => {
+  const card = buildPayrollSummaryCard(
+    {
+      weekLabel: 'the week of 2026-11-09',
+      staff: [
+        { name: 'Ms. Rivera', role: 'Lead Guide', hours: 30, hourlyRate: 40 },
+        { name: 'Mr. Chen', role: 'Guide', hours: 20 }, // uses default $35
+      ],
+    },
+    mockContext,
+  )
+
+  assert.equal(card.type, 'summarize_payroll_hours')
+  assert.equal(card.title, 'Weekly Staff Hours & Payroll')
+  // 30*40 + 20*35 = 1200 + 700 = 1900; 50 total hours.
+  assert.equal(card.payload.totalHours, 50)
+  assert.equal(card.payload.totalGross, 1900)
+  assert.match(card.summary, /50\.00 teaching hours/)
+  assert.ok(card.breakdown.some((b) => b.label === 'Estimated gross pay' && b.value.includes('1900.00')))
+  assert.equal(card.successHref, '/staff')
+})
+
+test('buildPayrollSummaryCard handles a week with no recorded hours', () => {
+  const card = buildPayrollSummaryCard({ staff: [] }, mockContext)
+  assert.equal(card.payload.totalHours, 0)
+  assert.match(card.summary, /No staff teaching hours recorded/)
 })

@@ -325,6 +325,57 @@ export async function POST(req: NextRequest) {
         })
       }
 
+      case 'draft_form_template': {
+        if (role !== 'operator') {
+          return NextResponse.json({ error: 'Only school operators can publish parent forms.' }, { status: 403 })
+        }
+
+        const title = String(payload.title || '').trim()
+        if (!title) {
+          return NextResponse.json({ error: 'A form title is required.' }, { status: 400 })
+        }
+
+        const fields = (Array.isArray(payload.fields) ? payload.fields : [])
+          .map((f) => String(f).trim())
+          .filter(Boolean)
+
+        const { data: createdForm, error: formError } = await admin
+          .from('forms')
+          .insert({
+            school_id: schoolId,
+            title,
+            description: payload.description ? String(payload.description) : null,
+            fields,
+            audience: payload.audience === 'all' ? 'all' : 'parents',
+            status: payload.status === 'draft' ? 'draft' : 'published',
+            created_by: user.id,
+          })
+          .select('id, title')
+          .maybeSingle()
+
+        if (formError) {
+          throw new Error(`Failed to create form: ${formError.message}`)
+        }
+
+        return NextResponse.json({
+          ok: true,
+          message: `Parent form "${title}" created and published with ${fields.length} fields.`,
+          href: '/forms',
+          label: 'View in Forms →',
+          form: createdForm,
+        })
+      }
+
+      case 'summarize_payroll_hours': {
+        // Read-only summary: nothing to persist, just route the operator to the export.
+        return NextResponse.json({
+          ok: true,
+          message: 'Opening the staff payroll export.',
+          href: '/staff',
+          label: 'Open Payroll Export →',
+        })
+      }
+
       default:
         return NextResponse.json({ error: `Unknown action: ${actionId}` }, { status: 400 })
     }

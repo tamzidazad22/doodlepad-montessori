@@ -14,7 +14,29 @@ import {
   GraduationCap,
   Rocket,
   KeyRound,
+  FileText,
+  Wallet,
+  Mic,
 } from 'lucide-react'
+
+// Minimal Web Speech API typings so dictation stays strictly typed without `any`.
+type SpeechRecognitionResultLike = { 0: { transcript: string }; isFinal: boolean }
+type SpeechRecognitionEventLike = {
+  resultIndex: number
+  results: { length: number; [index: number]: SpeechRecognitionResultLike }
+}
+type SpeechRecognitionLike = {
+  lang: string
+  continuous: boolean
+  interimResults: boolean
+  start: () => void
+  stop: () => void
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null
+  onend: (() => void) | null
+  onerror: (() => void) | null
+  onstart: (() => void) | null
+}
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike
 
 // The Operator Copilot talks to a small assistant API. Any side-effecting step the
 // assistant proposes comes back as an `actionCard` that the guide must confirm before
@@ -75,6 +97,16 @@ const CHIPS: Chip[] = [
     prompt: 'Set up a starter curriculum for a new school',
   },
   {
+    icon: FileText,
+    label: '📄 Check missing parent forms',
+    prompt: 'Check missing parent forms across the roster',
+  },
+  {
+    icon: Wallet,
+    label: '🧾 Summarize this week’s staff hours for payroll',
+    prompt: 'Summarize this week’s staff hours for payroll',
+  },
+  {
     icon: KeyRound,
     label: '🔑 How to test student login',
     prompt: 'How do I test student login?',
@@ -94,6 +126,64 @@ export default function SchoolCopilot({ role }: { role?: string }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const streamRef = useRef<HTMLDivElement>(null)
 
+  // Web Speech API voice dictation. Gracefully hidden when unsupported.
+  const [listening, setListening] = useState(false)
+  const [speechSupported, setSpeechSupported] = useState(false)
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
+  const dictationBaseRef = useRef('')
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const w = window as unknown as {
+      SpeechRecognition?: SpeechRecognitionCtor
+      webkitSpeechRecognition?: SpeechRecognitionCtor
+    }
+    const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition
+    if (!Ctor) return
+
+    const recognition = new Ctor()
+    recognition.lang = 'en-US'
+    recognition.continuous = false
+    recognition.interimResults = true
+    recognition.onstart = () => setListening(true)
+    recognition.onend = () => setListening(false)
+    recognition.onerror = () => setListening(false)
+    recognition.onresult = (event) => {
+      let transcript = ''
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        transcript += event.results[i][0].transcript
+      }
+      setInput(`${dictationBaseRef.current}${transcript}`.slice(0, 2000))
+    }
+
+    recognitionRef.current = recognition
+    setSpeechSupported(true)
+    return () => {
+      try {
+        recognition.stop()
+      } catch {
+        /* no-op */
+      }
+      recognitionRef.current = null
+    }
+  }, [])
+
+  const toggleDictation = useCallback(() => {
+    const recognition = recognitionRef.current
+    if (!recognition) return
+    if (listening) {
+      recognition.stop()
+      return
+    }
+    const current = input.trim()
+    dictationBaseRef.current = current ? `${current} ` : ''
+    try {
+      recognition.start()
+    } catch {
+      /* start() throws if already running; ignore */
+    }
+  }, [input, listening])
+
   // Cmd+K / Ctrl+K toggles the drawer; Escape closes it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -105,7 +195,13 @@ export default function SchoolCopilot({ role }: { role?: string }) {
       }
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    // Other pages (e.g. enrolment onboarding) can open the copilot programmatically.
+    const onOpen = () => setOpen(true)
+    window.addEventListener('doodlepad:open-copilot', onOpen)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('doodlepad:open-copilot', onOpen)
+    }
   }, [])
 
   useEffect(() => {
@@ -121,6 +217,11 @@ export default function SchoolCopilot({ role }: { role?: string }) {
     async (text: string) => {
       const trimmed = text.trim()
       if (!trimmed || loading) return
+      try {
+        recognitionRef.current?.stop()
+      } catch {
+        /* no-op */
+      }
       setInput('')
       const history = messages
         .filter((m) => m.text)
@@ -345,9 +446,31 @@ export default function SchoolCopilot({ role }: { role?: string }) {
                 ref={inputRef}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask the copilot…"
+                placeholder={listening ? 'Listening…' : 'Ask the copilot…'}
                 className="h-10 flex-1 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] outline-none placeholder:text-[#94A3B8] focus:border-[#10B981] focus:ring-2 focus:ring-[#10B981]/20"
               />
+              {speechSupported && (
+                <button
+                  type="button"
+                  onClick={toggleDictation}
+                  aria-pressed={listening}
+                  aria-label={listening ? 'Stop voice dictation' : 'Start voice dictation'}
+                  title={listening ? 'Stop dictation' : 'Dictate with your voice'}
+                  className={`relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]/40 ${
+                    listening
+                      ? 'border-[#10B981] bg-[#10B981]/10 text-[#0E9E72]'
+                      : 'border-[#E2E8F0] bg-white text-[#64748B] hover:border-[#10B981] hover:text-[#0E9E72]'
+                  }`}
+                >
+                  <Mic className="h-4 w-4" />
+                  {listening && (
+                    <span className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#10B981] opacity-75" />
+                      <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#10B981]" />
+                    </span>
+                  )}
+                </button>
+              )}
               <button
                 type="submit"
                 disabled={!input.trim() || loading}
@@ -379,6 +502,8 @@ function ActionCardView({
   error?: string
   onExecute: () => void
 }) {
+  // A payroll summary is read-only: it links straight to the export instead of a confirm step.
+  const linkOnly = card.type === 'summarize_payroll_hours'
   return (
     <div className="max-w-[92%] rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-sm">
       <div className="flex items-start gap-2">
@@ -407,7 +532,17 @@ function ActionCardView({
       )}
 
       <div className="mt-3">
-        {exec === 'done' ? (
+        {linkOnly ? (
+          card.successHref && (
+            <a
+              href={card.successHref}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#1B2A4A]"
+            >
+              {card.successLabel || 'Open'}
+              <ArrowRight className="h-3.5 w-3.5" />
+            </a>
+          )
+        ) : exec === 'done' ? (
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--emerald-tint,rgba(16,185,129,0.13))] px-2.5 py-1 text-xs font-semibold text-[#0E9E72]">
               <Check className="h-3.5 w-3.5" />

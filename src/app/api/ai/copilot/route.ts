@@ -9,10 +9,15 @@ import {
   buildScheduleSessionCard,
   buildEnrollStudentCard,
   buildSetupCurriculumCard,
+  buildDraftFormTemplateCard,
+  buildMissingFormsResponse,
+  buildPayrollSummaryCard,
   buildQueryResponse,
   type CopilotSchoolContext,
+  type StaffWeeklyHours,
   type ActionCard,
 } from '@/lib/copilot/tools'
+import { STARTER_FORM_TEMPLATES } from '@/lib/form-templates'
 
 const genAI = process.env.GEMINI_API_KEY ? new GoogleGenerativeAI(process.env.GEMINI_API_KEY) : null
 
@@ -194,6 +199,95 @@ export async function POST(req: NextRequest) {
         context,
       )
       replyText = `I prepared the quick enrollment record for Maya Lin with active scholarship voucher tracking and parent portal credentials.`
+      return NextResponse.json({ reply: replyText, actionCard, schoolContext: context })
+    }
+
+    // Draft a specific starter parent form template on request.
+    if ((lower.includes('draft') || lower.includes('create') || lower.includes('set up')) && lower.includes('form')) {
+      let templateId = 'medical-emergency'
+      if (lower.includes('field trip') || lower.includes('waiver')) templateId = 'field-trip-waiver'
+      else if (lower.includes('media') || lower.includes('photo') || lower.includes('portfolio')) templateId = 'media-release'
+      else if (lower.includes('voucher') || lower.includes('esa') || lower.includes('split')) templateId = 'state-voucher-consent'
+      else if (lower.includes('medical') || lower.includes('allergy') || lower.includes('emergency')) templateId = 'medical-emergency'
+
+      actionCard = buildDraftFormTemplateCard({ templateId }, context)
+      replyText = `I pre-filled a starter parent form from the template. Review the fields below and confirm to publish it to families.`
+      return NextResponse.json({ reply: replyText, actionCard, schoolContext: context })
+    }
+
+    // Summarize pending / unsubmitted parent forms across the roster.
+    if (lower.includes('form') && (lower.includes('missing') || lower.includes('pending') || lower.includes('unsubmitted') || lower.includes('outstanding') || lower.includes('who') || lower.includes('check'))) {
+      const [studentsRes, formsRes] = await Promise.all([
+        admin.from('students').select('id, first_name, last_name, status').eq('school_id', schoolId).eq('status', 'active'),
+        admin.from('forms').select('id, title, status, form_responses(student_id)').eq('school_id', schoolId),
+      ])
+
+      const students = (studentsRes.data || []).map((s) => ({
+        id: s.id,
+        name: `${s.first_name || ''} ${s.last_name || ''}`.trim(),
+      }))
+
+      const titleToKey = new Map(STARTER_FORM_TEMPLATES.map((t) => [t.title.toLowerCase(), t.id]))
+      const formSubmissions: Array<{ studentId: string; templateKey: string }> = []
+      for (const form of formsRes.data || []) {
+        const key = titleToKey.get(String(form.title || '').toLowerCase())
+        if (!key) continue
+        for (const response of (form.form_responses || []) as Array<{ student_id: string | null }>) {
+          if (response.student_id) formSubmissions.push({ studentId: response.student_id, templateKey: key })
+        }
+      }
+
+      const q = buildMissingFormsResponse({ ...context, students, formSubmissions })
+      return NextResponse.json({ reply: q.message, actionCard: q.actionCard, schoolContext: context })
+    }
+
+    // Summarize weekly staff teaching hours and estimated gross pay for payroll.
+    if ((lower.includes('payroll') || lower.includes('staff hour') || lower.includes('teaching hour') || (lower.includes('hours') && lower.includes('staff')))) {
+      const now = new Date()
+      const dayOfWeek = (now.getUTCDay() + 6) % 7 // days since Monday
+      const weekStart = new Date(now)
+      weekStart.setUTCDate(now.getUTCDate() - dayOfWeek)
+      weekStart.setUTCHours(0, 0, 0, 0)
+      const weekEnd = new Date(weekStart)
+      weekEnd.setUTCDate(weekStart.getUTCDate() + 7)
+
+      const [sessionsRes, staffRes] = await Promise.all([
+        admin
+          .from('learning_sessions')
+          .select('starts_at, ends_at, guide_ids, status')
+          .eq('school_id', schoolId)
+          .gte('starts_at', weekStart.toISOString())
+          .lt('starts_at', weekEnd.toISOString()),
+        admin.from('staff_members').select('user_id, name, email').eq('school_id', schoolId),
+      ])
+
+      const staffByUserId = new Map(
+        (staffRes.data || []).map((m) => [m.user_id, m.name || m.email || 'Staff member']),
+      )
+      const hoursByGuide = new Map<string, number>()
+      for (const session of sessionsRes.data || []) {
+        if (session.status === 'cancelled') continue
+        const start = Date.parse(session.starts_at)
+        const end = Date.parse(session.ends_at)
+        if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue
+        const hours = (end - start) / 3600000
+        for (const guideId of (session.guide_ids || []) as string[]) {
+          hoursByGuide.set(guideId, (hoursByGuide.get(guideId) || 0) + hours)
+        }
+      }
+
+      const staffWeeklyHours: StaffWeeklyHours[] = [...hoursByGuide.entries()]
+        .map(([guideId, hours]) => ({
+          staffId: guideId,
+          name: staffByUserId.get(guideId) || 'Staff member',
+          role: 'Teacher-Guide',
+          hours: Math.round(hours * 100) / 100,
+        }))
+        .sort((a, b) => b.hours - a.hours)
+
+      const weekLabel = `the week of ${weekStart.toISOString().slice(0, 10)}`
+      actionCard = buildPayrollSummaryCard({ weekLabel, staff: staffWeeklyHours }, context)
+      replyText = `Here is the staff teaching-hours summary for ${weekLabel}. Open Staff to export it to Gusto, ADP, or Wave.`
       return NextResponse.json({ reply: replyText, actionCard, schoolContext: context })
     }
 
