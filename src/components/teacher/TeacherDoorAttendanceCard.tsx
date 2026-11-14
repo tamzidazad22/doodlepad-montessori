@@ -17,6 +17,12 @@ import {
   type StudentAttendanceRow,
   type StaffTimeEntryRow,
 } from '@/lib/attendance-timeclock'
+import {
+  getStudentAdvanceNoticeForDate,
+  type AdvanceAbsence,
+} from '@/lib/advance-absences'
+import { AdvanceNoticeBadge } from '@/components/attendance/AdvanceNoticeBadge'
+import { PickupsDialog } from '@/components/attendance/PickupsDialog'
 
 type TeacherStudent = {
   id: string
@@ -35,6 +41,8 @@ export function TeacherDoorAttendanceCard({
   today: string
 }) {
   const [attendance, setAttendance] = useState<StudentAttendanceRow[]>([])
+  const [advanceNotices, setAdvanceNotices] = useState<AdvanceAbsence[]>([])
+  const [pickupsFor, setPickupsFor] = useState<TeacherStudent | null>(null)
   const [openEntry, setOpenEntry] = useState<StaffTimeEntryRow | null>(null)
   const [loading, setLoading] = useState(true)
   const [isPending, startTransition] = useTransition()
@@ -52,6 +60,7 @@ export function TeacherDoorAttendanceCard({
       if (attRes.ok) {
         const attJson = await attRes.json()
         setAttendance(attJson.attendance || [])
+        setAdvanceNotices(attJson.advance_notices || [])
       }
 
       if (timeRes.ok) {
@@ -260,6 +269,7 @@ export function TeacherDoorAttendanceCard({
                 : null
               const isCheckedIn = Boolean(att?.check_in_at && !att?.check_out_at)
               const isCheckedOut = Boolean(att?.check_out_at)
+              const notice = getStudentAdvanceNoticeForDate(advanceNotices, student.id, today)
 
               return (
                 <div
@@ -284,6 +294,7 @@ export function TeacherDoorAttendanceCard({
                           Not Arrived
                         </span>
                       )}
+                      {notice && <AdvanceNoticeBadge notice={notice} />}
                     </div>
                     {student.grade_level && (
                       <p className="text-[11px] text-slate-400">Grade {student.grade_level}</p>
@@ -291,6 +302,14 @@ export function TeacherDoorAttendanceCard({
                   </div>
 
                   <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPickupsFor(student)}
+                      className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-95"
+                    >
+                      <UserCheck className="h-3.5 w-3.5" />
+                      Pickups
+                    </button>
                     <button
                       onClick={() => handleStudentCheck(student.id, 'in')}
                       disabled={isPending}
@@ -323,6 +342,15 @@ export function TeacherDoorAttendanceCard({
           </div>
         )}
       </div>
+
+      {pickupsFor && (
+        <PickupsDialog
+          studentId={pickupsFor.id}
+          studentName={`${pickupsFor.first_name} ${pickupsFor.last_name}`}
+          open={Boolean(pickupsFor)}
+          onOpenChange={(open) => !open && setPickupsFor(null)}
+        />
+      )}
     </section>
   )
 }
