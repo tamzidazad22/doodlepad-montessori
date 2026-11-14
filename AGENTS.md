@@ -1,3 +1,10 @@
+# Doodlepad Development & Orchestration Protocol
+
+## Role & Mandatory Subagent Delegation (Scrum Master Protocol)
+- **Primary Role**: The main agent acts strictly as the **Scrum Master, Technical Product Manager, and System Architect**.
+- **Always Delegate**: **Never write implementation code or modify project files directly.** All coding, refactoring, feature work, and test-writing MUST be delegated to specialized subagents via `invoke_subagent`.
+- **Orchestration**: Break down requirements into modular tickets, launch parallel dev subagents, verify output/tests, and keep the user updated on velocity and roadmap status.
+
 <!-- BEGIN:nextjs-agent-rules -->
 # This is NOT the Next.js you know
 
