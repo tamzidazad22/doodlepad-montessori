@@ -12,7 +12,11 @@ import {
   FileCheck,
   HelpCircle,
   Receipt,
+  ShieldCheck,
+  Phone,
+  Mail,
 } from 'lucide-react'
+import { formatSecondaryGuardianPickup } from '@/lib/operations-command'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -102,6 +106,15 @@ export default function FamilyBillingProfileCard({
 
   const hasSlidingDiscount = profile.tier !== 'tier_1_full'
   const hasVoucher = profile.voucherProgram !== 'none'
+
+  const secondaryPickup = formatSecondaryGuardianPickup({
+    secondary_parent_name: family.secondary_parent_name,
+    secondary_guardian_name: family.secondary_guardian_name,
+    secondary_parent_email: family.secondary_parent_email,
+    secondary_guardian_email: family.secondary_guardian_email,
+    secondary_parent_phone: family.secondary_parent_phone,
+    secondary_guardian_phone: family.secondary_guardian_phone,
+  })
 
   return (
     <div className="rounded-[13px] border border-[var(--line)] bg-white p-4 shadow-xs space-y-3.5">
@@ -243,6 +256,54 @@ export default function FamilyBillingProfileCard({
             <span className="text-xs text-slate-500"> /month</span>
           </div>
         </div>
+      </div>
+
+      {/* Household 360 & Authorized Pickup Display */}
+      <div className="rounded-lg border border-[var(--line)] bg-slate-50/70 p-3 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <ShieldCheck className="h-4 w-4 text-[var(--navy)]" />
+            <span className="text-xs font-bold uppercase tracking-wider text-[var(--navy)]">
+              Authorized Pickup & Secondary Guardian
+            </span>
+          </div>
+          {secondaryPickup.hasSecondary ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 border border-emerald-200">
+              <ShieldCheck className="h-3 w-3 text-emerald-600" />
+              Authorized for Pickup
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 border border-amber-200">
+              Contact Pending
+            </span>
+          )}
+        </div>
+
+        {secondaryPickup.hasSecondary ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
+            <div>
+              <p className="font-semibold text-[var(--navy)]">{secondaryPickup.name}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+              {secondaryPickup.phone && (
+                <span className="inline-flex items-center gap-1 text-slate-700">
+                  <Phone className="h-3 w-3 text-slate-400" />
+                  {secondaryPickup.phone}
+                </span>
+              )}
+              {secondaryPickup.email && (
+                <span className="inline-flex items-center gap-1 text-slate-700">
+                  <Mail className="h-3 w-3 text-slate-400" />
+                  {secondaryPickup.email}
+                </span>
+              )}
+            </div>
+          </div>
+        ) : (
+          <p className="text-xs text-slate-500 italic">
+            No secondary pickup guardian on file. Add secondary contact.
+          </p>
+        )}
       </div>
 
       {/* Edit Profile Modal Dialog */}

@@ -15,6 +15,9 @@ export type FamilyRow = {
   secondary_parent_name?: string | null
   secondary_parent_email?: string | null
   secondary_parent_phone?: string | null
+  secondary_guardian_name?: string | null
+  secondary_guardian_email?: string | null
+  secondary_guardian_phone?: string | null
   payment_split_notes?: string | null
 }
 
@@ -51,6 +54,9 @@ export type FamilyView = {
   secondary_parent_name?: string
   secondary_parent_email?: string
   secondary_parent_phone?: string
+  secondary_guardian_name?: string
+  secondary_guardian_email?: string
+  secondary_guardian_phone?: string
   payment_split_notes?: string
   active: boolean
   /** The parent has accepted the invitation and can sign in. */
@@ -141,9 +147,12 @@ export function buildFamilyViews(input: {
       name: clean(f.name),
       email: clean(f.email).toLowerCase(),
       phone: clean(f.phone),
-      secondary_parent_name: clean(f.secondary_parent_name),
-      secondary_parent_email: clean(f.secondary_parent_email).toLowerCase(),
-      secondary_parent_phone: clean(f.secondary_parent_phone),
+      secondary_parent_name: clean(f.secondary_parent_name || f.secondary_guardian_name),
+      secondary_parent_email: clean(f.secondary_parent_email || f.secondary_guardian_email).toLowerCase(),
+      secondary_parent_phone: clean(f.secondary_parent_phone || f.secondary_guardian_phone),
+      secondary_guardian_name: clean(f.secondary_guardian_name || f.secondary_parent_name),
+      secondary_guardian_email: clean(f.secondary_guardian_email || f.secondary_parent_email).toLowerCase(),
+      secondary_guardian_phone: clean(f.secondary_guardian_phone || f.secondary_parent_phone),
       payment_split_notes: clean(f.payment_split_notes),
       active: f.status === 'active',
       joined: Boolean(f.user_id),

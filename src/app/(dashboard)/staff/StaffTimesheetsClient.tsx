@@ -37,11 +37,13 @@ import {
   exportAdpPayrollCsv,
   exportWavePayrollCsv,
 } from '@/lib/payroll-export'
+import { calculatePrePayrollAudit } from '@/lib/operations-command'
 
 interface StaffTimesheetsClientProps {
   initialStaff: StaffMember[]
   classNames?: Record<string, string[]>
   initialSessions?: SessionRecord[]
+  initialOpenEntries?: Array<{ id: string; staff_member_id?: string; clock_in_at?: string; clock_out_at?: string | null }>
   compact?: boolean
   defaultTab?: 'roster' | 'timesheets'
 }
@@ -66,12 +68,14 @@ export default function StaffTimesheetsClient({
   initialStaff,
   classNames = {},
   initialSessions = [],
+  initialOpenEntries = [],
   compact = false,
   defaultTab = 'roster',
 }: StaffTimesheetsClientProps) {
   const [activeTab, setActiveTab] = useState<'roster' | 'timesheets'>(defaultTab)
   const [payPeriod, setPayPeriod] = useState<PayPeriodType>('current_week')
   const [periodRange, setPeriodRange] = useState(() => getPayPeriodRange('current_week'))
+  const [openEntries] = useState(initialOpenEntries)
 
   // Update period range when pay period selection changes
   useEffect(() => {
@@ -262,6 +266,14 @@ export default function StaffTimesheetsClient({
     }
   }, [staffTimesheets])
 
+  // Pre-Payroll Audit Calculations
+  const audit = useMemo(() => {
+    return calculatePrePayrollAudit({
+      timesheets: staffTimesheets,
+      openShifts: openEntries,
+    })
+  }, [staffTimesheets, openEntries])
+
   // CSV Export Handlers
   const handleExportGusto = () => {
     const csv = exportGustoPayrollCsv(staffTimesheets)
@@ -371,6 +383,22 @@ export default function StaffTimesheetsClient({
             </div>
           </div>
 
+          {/* Open Shifts Pre-Payroll Warning Banner */}
+          {audit.hasOpenShifts && (
+            <div
+              role="alert"
+              className="flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-medium text-amber-900 shadow-sm"
+            >
+              <AlertCircle className="h-5 w-5 shrink-0 text-amber-600" />
+              <div className="flex-1">
+                <span>{audit.warningMessage || 'Attention: Open shifts detected. Verify all staff have clocked out before finalizing payroll.'}</span>
+                <span className="ml-2 text-xs text-amber-700 font-normal">
+                  ({audit.openShiftsCount} {audit.openShiftsCount === 1 ? 'guide is' : 'guides are'} currently clocked in on duty)
+                </span>
+              </div>
+            </div>
+          )}
+
           {/* Pay Period Selector & Export Bar */}
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-4">
             <div className="flex flex-wrap items-center gap-2">
@@ -403,36 +431,67 @@ export default function StaffTimesheetsClient({
               </span>
             </div>
 
-            {/* Turnkey Export Buttons */}
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-medium text-[var(--slate)]">Export to:</span>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleExportGusto}
-                className="bg-white text-xs font-semibold text-[var(--navy)] hover:bg-slate-50"
-              >
-                <Download className="mr-1 h-3 w-3 text-red-500" />
-                Gusto CSV
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleExportAdp}
-                className="bg-white text-xs font-semibold text-[var(--navy)] hover:bg-slate-50"
-              >
-                <Download className="mr-1 h-3 w-3 text-blue-600" />
-                ADP CSV
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleExportWave}
-                className="bg-white text-xs font-semibold text-[var(--navy)] hover:bg-slate-50"
-              >
-                <Download className="mr-1 h-3 w-3 text-emerald-600" />
-                Wave CSV
-              </Button>
+            {/* Pre-Payroll Audit Strip & Turnkey Export Buttons */}
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 shadow-sm text-xs">
+                <span className="font-semibold text-[var(--slate)] uppercase tracking-wider text-[10px]">Pre-Payroll Audit:</span>
+                <Badge
+                  variant="outline"
+                  className={
+                    audit.badgeVariant === 'green'
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800 font-semibold'
+                      : 'border-amber-200 bg-amber-50 text-amber-800 font-semibold'
+                  }
+                >
+                  {audit.badgeLabel === 'Audit Clear' ? (
+                    <CheckCircle2 className="mr-1 h-3 w-3 text-emerald-600" />
+                  ) : (
+                    <AlertCircle className="mr-1 h-3 w-3 text-amber-600" />
+                  )}
+                  {audit.badgeLabel}
+                </Badge>
+                <span className="text-[var(--slate)]">
+                  {audit.overtimeStaffCount > 0 ? (
+                    <span className="font-medium text-amber-700">{audit.overtimeStaffCount} overtime</span>
+                  ) : (
+                    <span>0 overtime</span>
+                  )}
+                  {audit.openShiftsCount > 0 && (
+                    <span className="ml-1 text-amber-700 font-medium">({audit.openShiftsCount} open)</span>
+                  )}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-[var(--slate)]">Export to:</span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleExportGusto}
+                  className="bg-white text-xs font-semibold text-[var(--navy)] hover:bg-slate-50"
+                >
+                  <Download className="mr-1 h-3 w-3 text-red-500" />
+                  Gusto CSV
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleExportAdp}
+                  className="bg-white text-xs font-semibold text-[var(--navy)] hover:bg-slate-50"
+                >
+                  <Download className="mr-1 h-3 w-3 text-blue-600" />
+                  ADP CSV
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleExportWave}
+                  className="bg-white text-xs font-semibold text-[var(--navy)] hover:bg-slate-50"
+                >
+                  <Download className="mr-1 h-3 w-3 text-emerald-600" />
+                  Wave CSV
+                </Button>
+              </div>
             </div>
           </div>
 

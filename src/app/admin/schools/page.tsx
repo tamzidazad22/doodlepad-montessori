@@ -20,6 +20,7 @@ import {
   User,
   KeyRound,
   ExternalLink,
+  Settings,
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { createClient } from '@/lib/supabase/client'
@@ -441,7 +442,23 @@ function SchoolsContent() {
                     )}
                   </p>
                 </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 text-sm text-[#64748B]">
+                <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[#64748B]">
+                  {/* Operational Health Badge */}
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                      s.activeStudents > 0
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        : 'bg-slate-100 text-slate-700 border border-slate-200'
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        s.activeStudents > 0 ? 'bg-emerald-500' : 'bg-slate-400'
+                      }`}
+                    />
+                    {s.activeStudents > 0 ? `${s.activeStudents} Active Students` : 'Onboarding'}
+                  </span>
+
                   <span className="inline-flex items-center gap-1.5">
                     <GraduationCap className="h-4 w-4 text-[#94A3B8]" />
                     <strong className="font-semibold text-[#0F172A]">{s.activeStudents}</strong>
@@ -449,13 +466,21 @@ function SchoolsContent() {
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <Users className="h-4 w-4 text-[#94A3B8]" />
-                    <strong className="font-semibold text-[#0F172A]">{s.teachers}</strong> teachers
+                    <strong className="font-semibold text-[#0F172A]">{s.teachers}</strong> {s.teachers === 1 ? 'guide' : 'guides'}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <UsersRound className="h-4 w-4 text-[#94A3B8]" />
                     <strong className="font-semibold text-[#0F172A]">{s.families}</strong> families
                   </span>
-                  <span className="w-28 shrink-0 text-right text-xs text-[#94A3B8]">
+                  <Link
+                    href={`/settings?school_id=${s.id}`}
+                    className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 py-1 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC] hover:text-[#0E9E72] shadow-sm transition"
+                    title="Open school settings"
+                  >
+                    <Settings className="h-3.5 w-3.5 text-[#64748B]" />
+                    <span>Settings</span>
+                  </Link>
+                  <span className="w-24 shrink-0 text-right text-xs text-[#94A3B8]">
                     {formatDistanceToNow(new Date(s.created_at), { addSuffix: true })}
                   </span>
                 </div>
