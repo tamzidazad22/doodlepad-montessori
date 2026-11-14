@@ -15,12 +15,13 @@ import {
   Trash2,
   Users,
   AlertCircle,
-  Sparkles,
 } from 'lucide-react'
 import {
   formatClassSectionName,
   type SchoolClass,
   type ClassPerson,
+  STANDARD_COHORT_GROUPS,
+  ALL_COHORT_PRESETS,
 } from '@/lib/classes'
 
 interface SectionEntry {
@@ -37,18 +38,6 @@ interface CreateGradeDialogProps {
   onCreated: (newClasses: SchoolClass[]) => void
 }
 
-const DEFAULT_GRADE_SUGGESTIONS = [
-  'Kindergarten',
-  '1st Grade',
-  '2nd Grade',
-  '3rd Grade',
-  '4th Grade',
-  '5th Grade',
-  'Lower Elementary',
-  'Upper Elementary',
-  'Middle School',
-]
-
 export default function CreateGradeDialog({
   open,
   onOpenChange,
@@ -57,6 +46,7 @@ export default function CreateGradeDialog({
   onCreated,
 }: CreateGradeDialogProps) {
   const [gradeName, setGradeName] = useState('')
+  const [isCustom, setIsCustom] = useState(false)
   const [grouping, setGrouping] = useState<'same_age' | 'mixed_age'>('same_age')
   const defaultTeacherId = teachers.length === 1 ? teachers[0].id : ''
   const [sections, setSections] = useState<SectionEntry[]>([
@@ -65,10 +55,10 @@ export default function CreateGradeDialog({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
-  // Quick suggestions merge
-  const suggestions = Array.from(
-    new Set([...availableGrades, ...DEFAULT_GRADE_SUGGESTIONS]),
-  ).slice(0, 8)
+  const presetLabels = new Set(ALL_COHORT_PRESETS.map((p) => p.label.toLowerCase()))
+  const customSchoolGrades = availableGrades.filter(
+    (g) => g.trim() && !presetLabels.has(g.toLowerCase()),
+  )
 
   const handleAddSection = () => {
     const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
@@ -175,6 +165,7 @@ export default function CreateGradeDialog({
       onCreated(createdList)
       // Reset
       setGradeName('')
+      setIsCustom(false)
       setSections([
         { id: '1', name: 'Section A', guideIds: defaultTeacherId ? [defaultTeacherId] : [] },
       ])
@@ -210,39 +201,75 @@ export default function CreateGradeDialog({
             </div>
           )}
 
-          {/* Grade Name Input & Quick Suggestions */}
+          {/* Grade / Cohort Dropdown */}
           <div className="space-y-2">
-            <label className="block text-xs font-semibold text-[var(--navy)]">
-              Grade / Cohort Name *
+            <label htmlFor="dialog-cohort-select" className="block text-xs font-semibold text-[var(--navy)]">
+              Grade / Cohort *
             </label>
-            <Input
-              value={gradeName}
-              maxLength={60}
-              required
-              placeholder="e.g. Kindergarten, Grade 1, or Lower Elementary"
-              onChange={(e) => setGradeName(e.target.value)}
-              className="text-sm font-medium"
-            />
-            {/* Quick Chips */}
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                <Sparkles className="h-3 w-3" /> Quick pick:
-              </span>
-              {suggestions.map((suggestion) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  onClick={() => setGradeName(suggestion)}
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium border transition-colors ${
-                    gradeName.toLowerCase() === suggestion.toLowerCase()
-                      ? 'bg-[var(--navy)] text-white border-[var(--navy)]'
-                      : 'bg-slate-50 text-slate-600 border-[var(--line)] hover:bg-slate-100'
-                  }`}
-                >
-                  {suggestion}
-                </button>
+            <select
+              id="dialog-cohort-select"
+              value={isCustom ? '__custom__' : gradeName}
+              onChange={(e) => {
+                const val = e.target.value
+                if (val === '__custom__') {
+                  setIsCustom(true)
+                  const match = ALL_COHORT_PRESETS.find(
+                    (p) => p.label.toLowerCase() === gradeName.toLowerCase(),
+                  )
+                  if (match) setGradeName('')
+                } else {
+                  setIsCustom(false)
+                  setGradeName(val)
+                  const preset = ALL_COHORT_PRESETS.find((p) => p.label === val)
+                  if (preset) {
+                    setGrouping(preset.grouping)
+                  }
+                }
+              }}
+              className="w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] font-medium shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            >
+              <option value="" disabled>
+                Select a grade or cohort...
+              </option>
+              {STANDARD_COHORT_GROUPS.map((group) => (
+                <optgroup key={group.category} label={group.category}>
+                  {group.options.map((opt) => (
+                    <option key={opt.label} value={opt.label}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
-            </div>
+              {customSchoolGrades.length > 0 && (
+                <optgroup label="School Cohorts">
+                  {customSchoolGrades.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label="Custom">
+                <option value="__custom__">+ Build your own / Custom cohort...</option>
+              </optgroup>
+            </select>
+
+            {isCustom && (
+              <div className="space-y-1 pt-1">
+                <label className="block text-[11px] font-medium text-slate-600">
+                  Custom Cohort Name *
+                </label>
+                <Input
+                  value={gradeName}
+                  maxLength={60}
+                  required
+                  autoFocus
+                  placeholder="e.g. Forest Pod, Mixed Studio, or STEM Explorers"
+                  onChange={(e) => setGradeName(e.target.value)}
+                  className="text-sm font-medium"
+                />
+              </div>
+            )}
           </div>
 
           {/* Cohort Composition */}

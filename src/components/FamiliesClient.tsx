@@ -30,7 +30,15 @@ export default function FamiliesClient({
   const [open, setOpen] = useState<string | null>(null)
   const [showInactive, setShowInactive] = useState(false)
   const [adding, setAdding] = useState(initialFamilies.length === 0 && compact)
-  const [form, setForm] = useState({ name: '', email: '', phone: '' })
+  const [showSecondary, setShowSecondary] = useState(false)
+  const [form, setForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    secondary_parent_name: '',
+    secondary_parent_email: '',
+    secondary_parent_phone: '',
+  })
   const [kids, setKids] = useState<ChildForm[]>([emptyChild()])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -46,7 +54,15 @@ export default function FamiliesClient({
     setFamilies((current) => current.map((f) => (f.id === family.id ? family : f)))
 
   const startAdd = () => {
-    setForm({ name: '', email: '', phone: '' })
+    setForm({
+      name: '',
+      email: '',
+      phone: '',
+      secondary_parent_name: '',
+      secondary_parent_email: '',
+      secondary_parent_phone: '',
+    })
+    setShowSecondary(false)
     setKids([emptyChild()])
     setError('')
     setAdding(true)
@@ -117,6 +133,50 @@ export default function FamiliesClient({
         <p className="text-xs text-[var(--slate)]">
           The email is where the parent’s invitation goes. They use it to sign in.
         </p>
+
+        <div>
+          <button
+            type="button"
+            className="text-xs font-semibold text-[var(--navy)] hover:underline inline-flex items-center gap-1"
+            onClick={() => setShowSecondary(!showSecondary)}
+          >
+            {showSecondary ? '− Remove second parent or guardian' : '+ Add second parent or guardian (optional)'}
+          </button>
+        </div>
+
+        {showSecondary && (
+          <div className="rounded-lg border border-[var(--line)] bg-slate-50/60 p-3.5 space-y-3">
+            <p className="text-xs font-semibold text-[var(--navy)]">Second Parent or Guardian</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className={label}>Name</label>
+                <Input
+                  value={form.secondary_parent_name}
+                  onChange={(e) => setForm({ ...form, secondary_parent_name: e.target.value })}
+                  placeholder="Second parent name"
+                />
+              </div>
+              <div>
+                <label className={label}>Email</label>
+                <Input
+                  type="email"
+                  value={form.secondary_parent_email}
+                  onChange={(e) => setForm({ ...form, secondary_parent_email: e.target.value })}
+                  placeholder="second.parent@example.com"
+                />
+              </div>
+              <div>
+                <label className={label}>Phone (optional)</label>
+                <Input
+                  type="tel"
+                  value={form.secondary_parent_phone}
+                  onChange={(e) => setForm({ ...form, secondary_parent_phone: e.target.value })}
+                  placeholder="Optional phone"
+                />
+              </div>
+            </div>
+          </div>
+        )}
       </fieldset>
       <fieldset className="space-y-3">
         <legend className="text-sm font-semibold text-[var(--navy)]">Children</legend>

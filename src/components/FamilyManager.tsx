@@ -155,7 +155,14 @@ export default function FamilyManager({
   const [busy, setBusy] = useState(false)
   const [loginFor, setLoginFor] = useState<string | null>(null)
   const [editingFamily, setEditingFamily] = useState(false)
-  const [familyForm, setFamilyForm] = useState({ name: '', email: '', phone: '' })
+  const [familyForm, setFamilyForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    secondary_parent_name: '',
+    secondary_parent_email: '',
+    secondary_parent_phone: '',
+  })
   const [childDialog, setChildDialog] = useState<{ id: string | null; form: ChildForm } | null>(null)
   const [showRemoved, setShowRemoved] = useState(false)
   const [admitFor, setAdmitFor] = useState<FamilyChild | null>(null)
@@ -190,14 +197,27 @@ export default function FamilyManager({
   }
 
   const openFamilyEdit = () => {
-    setFamilyForm({ name: family.name, email: family.email, phone: family.phone })
+    setFamilyForm({
+      name: family.name,
+      email: family.email,
+      phone: family.phone,
+      secondary_parent_name: family.secondary_parent_name ?? '',
+      secondary_parent_email: family.secondary_parent_email ?? '',
+      secondary_parent_phone: family.secondary_parent_phone ?? '',
+    })
     setError('')
     setEditingFamily(true)
   }
 
   const saveFamily = async (e: React.FormEvent) => {
     e.preventDefault()
-    const body: Record<string, string> = { name: familyForm.name, phone: familyForm.phone }
+    const body: Record<string, string> = {
+      name: familyForm.name,
+      phone: familyForm.phone,
+      secondary_parent_name: familyForm.secondary_parent_name,
+      secondary_parent_email: familyForm.secondary_parent_email,
+      secondary_parent_phone: familyForm.secondary_parent_phone,
+    }
     if (actor === 'operator' && !family.joined) body.email = familyForm.email
     if (await send(base, 'PATCH', body)) setEditingFamily(false)
   }
@@ -267,6 +287,14 @@ export default function FamilyManager({
             {family.phone && <span>· {family.phone}</span>}
             {actor === 'operator' && <span className={`${chip} ${status.cls}`}>{status.text}</span>}
           </p>
+          {family.secondary_parent_name && (
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--slate)]">
+              <span className="font-semibold text-slate-700">Second guardian:</span>
+              <span>{family.secondary_parent_name}</span>
+              {family.secondary_parent_email && <span>· {family.secondary_parent_email}</span>}
+              {family.secondary_parent_phone && <span>· {family.secondary_parent_phone}</span>}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-start gap-2">
           {actor === 'operator' && !family.joined && (
@@ -439,6 +467,38 @@ export default function FamilyManager({
             <div>
               <label className={label}>Phone</label>
               <Input type="tel" value={familyForm.phone} onChange={(e) => setFamilyForm({ ...familyForm, phone: e.target.value })} />
+            </div>
+
+            <div className="border-t border-[var(--line)] pt-3 space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--navy)]">
+                Second Parent or Guardian (Optional)
+              </p>
+              <div>
+                <label className={label}>Name</label>
+                <Input
+                  value={familyForm.secondary_parent_name}
+                  onChange={(e) => setFamilyForm({ ...familyForm, secondary_parent_name: e.target.value })}
+                  placeholder="Second parent name"
+                />
+              </div>
+              <div>
+                <label className={label}>Email</label>
+                <Input
+                  type="email"
+                  value={familyForm.secondary_parent_email}
+                  onChange={(e) => setFamilyForm({ ...familyForm, secondary_parent_email: e.target.value })}
+                  placeholder="second.parent@example.com"
+                />
+              </div>
+              <div>
+                <label className={label}>Phone</label>
+                <Input
+                  type="tel"
+                  value={familyForm.secondary_parent_phone}
+                  onChange={(e) => setFamilyForm({ ...familyForm, secondary_parent_phone: e.target.value })}
+                  placeholder="Optional phone"
+                />
+              </div>
             </div>
             {error && (
               <p role="alert" className="text-sm text-red-700">

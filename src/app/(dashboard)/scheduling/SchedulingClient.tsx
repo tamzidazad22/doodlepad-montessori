@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Calendar, Plus, Trash2, Clock, BookOpen } from 'lucide-react'
+import { Calendar, Plus, Trash2, Clock, BookOpen, Video, ExternalLink } from 'lucide-react'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const COLORS = [
@@ -65,6 +65,16 @@ function timeToMinutes(t: string) {
   return h * 60 + m
 }
 
+function isMeetingUrl(loc?: string | null): boolean {
+  if (!loc) return false
+  return /(?:meet\.google\.com|zoom\.us\/j|teams\.microsoft\.com\/l|https?:\/\/)/i.test(loc)
+}
+
+function normalizeMeetingUrl(loc: string): string {
+  if (loc.startsWith('http://') || loc.startsWith('https://')) return loc
+  return `https://${loc}`
+}
+
 interface Props { initialSchedules: Schedule[] }
 
 export default function SchedulingClient({ initialSchedules }: Props) {
@@ -72,6 +82,7 @@ export default function SchedulingClient({ initialSchedules }: Props) {
   const [courses, setCourses] = useState<CourseOption[]>([])
   const [showModal, setShowModal] = useState(false)
   const [form, setForm] = useState(emptyForm)
+  const [isOnline, setIsOnline] = useState(false)
   const [saving, setSaving] = useState(false)
   const [selectedDay, setSelectedDay] = useState<number | null>(null)
 
@@ -136,6 +147,7 @@ export default function SchedulingClient({ initialSchedules }: Props) {
 
   const openAdd = (day?: number) => {
     setForm({ ...emptyForm, day_of_week: day ?? 1 })
+    setIsOnline(false)
     setShowModal(true)
   }
 
@@ -209,7 +221,24 @@ export default function SchedulingClient({ initialSchedules }: Props) {
                         <Clock className="h-3 w-3 text-gray-400" />
                         <span className="text-xs text-gray-400">{formatTime(s.start_time)} – {formatTime(s.end_time)}</span>
                       </div>
-                      {s.location && <p className="text-xs text-gray-400 mt-0.5">📍 {s.location}</p>}
+                      {s.location && (
+                        isMeetingUrl(s.location) ? (
+                          <div className="mt-1.5">
+                            <a
+                              href={normalizeMeetingUrl(s.location)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors shadow-2xs"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <Video className="h-3 w-3 text-emerald-600" />
+                              Join Google Meet
+                            </a>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-gray-400 mt-0.5">📍 {s.location}</p>
+                        )
+                      )}
                       <button onClick={() => handleDelete(s.id)} className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity text-gray-400 hover:text-red-500"><Trash2 className="h-3.5 w-3.5" /></button>
                     </div>
                   ))
@@ -273,9 +302,77 @@ export default function SchedulingClient({ initialSchedules }: Props) {
               <div><label className="block text-sm font-medium text-gray-700 mb-1">Start Time *</label><Input type="time" value={form.start_time} onChange={e => setForm(f => ({ ...f, start_time: e.target.value }))} required /></div>
               <div><label className="block text-sm font-medium text-gray-700 mb-1">End Time *</label><Input type="time" value={form.end_time} onChange={e => setForm(f => ({ ...f, end_time: e.target.value }))} required /></div>
             </div>
+            <div className="space-y-1">
+              <label className="block text-sm font-medium text-gray-700">Session Format</label>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOnline(false)
+                    if (isMeetingUrl(form.location)) setForm(f => ({ ...f, location: '' }))
+                  }}
+                  className={`flex-1 rounded-lg border py-1.5 px-3 text-xs font-semibold transition-colors ${
+                    !isOnline
+                      ? 'border-[var(--navy)] bg-[var(--navy)] text-white'
+                      : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  🏫 In-Person Class
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsOnline(true)}
+                  className={`flex-1 rounded-lg border py-1.5 px-3 text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+                    isOnline
+                      ? 'border-emerald-600 bg-emerald-600 text-white'
+                      : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  <Video className="h-3.5 w-3.5" />
+                  Online (Google Meet / Zoom)
+                </button>
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 gap-3">
-              <div><label className="block text-sm font-medium text-gray-700 mb-1">Location</label><Input value={form.location} onChange={e => setForm(f => ({ ...f, location: e.target.value }))} placeholder="Classroom, online..." /></div>
-              <div><label className="block text-sm font-medium text-gray-700 mb-1">Instructor</label><Input value={form.instructor} onChange={e => setForm(f => ({ ...f, instructor: e.target.value }))} placeholder="Teacher name" /></div>
+              {isOnline ? (
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-sm font-medium text-gray-700">Meeting Link *</label>
+                    <a
+                      href="https://meet.google.com/new"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[11px] font-medium text-emerald-700 hover:underline flex items-center gap-0.5"
+                    >
+                      New Meet <ExternalLink className="h-2.5 w-2.5" />
+                    </a>
+                  </div>
+                  <Input
+                    value={form.location}
+                    onChange={e => setForm(f => ({ ...f, location: e.target.value }))}
+                    placeholder="https://meet.google.com/..."
+                    required={isOnline}
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Room / Location</label>
+                  <Input
+                    value={form.location}
+                    onChange={e => setForm(f => ({ ...f, location: e.target.value }))}
+                    placeholder="e.g. Room 101, Main Hall..."
+                  />
+                </div>
+              )}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Instructor</label>
+                <Input
+                  value={form.instructor}
+                  onChange={e => setForm(f => ({ ...f, instructor: e.target.value }))}
+                  placeholder="Teacher name"
+                />
+              </div>
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Color</label>

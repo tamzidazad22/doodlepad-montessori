@@ -26,6 +26,8 @@ import {
   parseGradeAndSection,
   formatClassSectionName,
   currentPersonIds,
+  STANDARD_COHORT_GROUPS,
+  ALL_COHORT_PRESETS,
   type ClassDraft,
   type ClassPerson,
   type ClassUnitActivity,
@@ -91,6 +93,25 @@ export default function ClassWorkspace({
   const isNew = !editor.id
 
   const { grade, section } = parseGradeAndSection(d)
+
+  const presetLabels = new Set(ALL_COHORT_PRESETS.map((p) => p.label.toLowerCase()))
+  const customSchoolGrades = availableGrades.filter(
+    (g) => g.trim() && !presetLabels.has(g.toLowerCase()),
+  )
+  const currentGrade = d.grade_notes || ''
+  const matchingPreset = ALL_COHORT_PRESETS.find(
+    (p) => p.label.toLowerCase() === currentGrade.toLowerCase(),
+  )
+  const matchingSchoolGrade = customSchoolGrades.find(
+    (g) => g.toLowerCase() === currentGrade.toLowerCase(),
+  )
+  const [isCustomGrade, setIsCustomGrade] = useState(false)
+
+  const selectGradeValue = isCustomGrade
+    ? '__custom__'
+    : matchingPreset
+      ? matchingPreset.label
+      : matchingSchoolGrade || (currentGrade ? '__custom__' : '')
 
   // Find other sections belonging to the same grade
   const siblingSections = allClasses.filter(
@@ -730,47 +751,74 @@ export default function ClassWorkspace({
 
           <div className="grid gap-5 md:grid-cols-2">
             <div className="space-y-2">
-              <label className="block space-y-1.5">
-                <span className="text-xs font-semibold text-[var(--navy)]">Grade *</span>
-                <Input
-                  value={d.grade_notes || ''}
-                  maxLength={100}
-                  placeholder="e.g. Grade 1, Kindergarten, Lower Elementary"
-                  onChange={(e) => {
-                    const newGrade = e.target.value
-                    const newFullName = formatClassSectionName(newGrade, section)
-                    onUpdate({
-                      grade_notes: newGrade,
-                      name: newFullName,
-                    })
-                  }}
-                />
+              <label htmlFor="settings-cohort-select" className="block text-xs font-semibold text-[var(--navy)]">
+                Grade / Cohort *
               </label>
+              <select
+                id="settings-cohort-select"
+                value={selectGradeValue}
+                onChange={(e) => {
+                  const val = e.target.value
+                  if (val === '__custom__') {
+                    setIsCustomGrade(true)
+                  } else {
+                    setIsCustomGrade(false)
+                    const newFullName = formatClassSectionName(val, section)
+                    const preset = ALL_COHORT_PRESETS.find((p) => p.label === val)
+                    onUpdate({
+                      grade_notes: val,
+                      name: newFullName,
+                      ...(preset && d.grouping === 'unspecified' ? { grouping: preset.grouping } : {}),
+                    })
+                  }
+                }}
+                className="w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] font-medium shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              >
+                <option value="" disabled>
+                  Select a grade or cohort...
+                </option>
+                {STANDARD_COHORT_GROUPS.map((group) => (
+                  <optgroup key={group.category} label={group.category}>
+                    {group.options.map((opt) => (
+                      <option key={opt.label} value={opt.label}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+                {customSchoolGrades.length > 0 && (
+                  <optgroup label="School Cohorts">
+                    {customSchoolGrades.map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="Custom">
+                  <option value="__custom__">+ Build your own / Custom cohort...</option>
+                </optgroup>
+              </select>
 
-              {/* Quick Grade Suggestions */}
-              {availableGrades && availableGrades.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1 pt-1">
-                  <span className="text-[10px] text-slate-400">Suggestions:</span>
-                  {availableGrades.slice(0, 6).map((g) => (
-                    <button
-                      key={g}
-                      type="button"
-                      onClick={() => {
-                        const newFullName = formatClassSectionName(g, section)
-                        onUpdate({
-                          grade_notes: g,
-                          name: newFullName,
-                        })
-                      }}
-                      className={`rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${
-                        (d.grade_notes || '').toLowerCase() === g.toLowerCase()
-                          ? 'bg-[var(--navy)] text-white'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      {g}
-                    </button>
-                  ))}
+              {(isCustomGrade || selectGradeValue === '__custom__') && (
+                <div className="space-y-1 pt-1">
+                  <label className="block text-[11px] font-medium text-slate-600">
+                    Custom Cohort Name *
+                  </label>
+                  <Input
+                    value={d.grade_notes || ''}
+                    maxLength={100}
+                    placeholder="e.g. Forest Pod, Mixed Studio, or STEM Explorers"
+                    onChange={(e) => {
+                      const newGrade = e.target.value
+                      const newFullName = formatClassSectionName(newGrade, section)
+                      onUpdate({
+                        grade_notes: newGrade,
+                        name: newFullName,
+                      })
+                    }}
+                    className="text-sm font-medium"
+                  />
                 </div>
               )}
             </div>

@@ -4,6 +4,7 @@ import { requireFamilyManager } from '@/lib/auth/operator'
 import { cleanEmail, familyFieldError } from '@/lib/families'
 import { loadFamilyViews } from '@/lib/families-server'
 import { literalEmail } from '@/lib/payments'
+import { isMissingColumn } from '@/lib/admission-access'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -34,12 +35,27 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     name: 'name' in body ? body.name : access.family.name,
     email: 'email' in body ? body.email : access.family.email,
     phone: 'phone' in body ? body.phone : access.family.phone,
+    secondary_parent_name: 'secondary_parent_name' in body ? body.secondary_parent_name : undefined,
+    secondary_parent_email: 'secondary_parent_email' in body ? body.secondary_parent_email : undefined,
+    secondary_parent_phone: 'secondary_parent_phone' in body ? body.secondary_parent_phone : undefined,
   }
   const invalid = familyFieldError(next)
   if (invalid) return fail(invalid, 400)
   if ('name' in body) update.name = String(body.name).trim()
   if ('phone' in body)
     update.phone = typeof body.phone === 'string' && body.phone.trim() ? body.phone.trim() : null
+  if ('secondary_parent_name' in body)
+    update.secondary_parent_name =
+      typeof body.secondary_parent_name === 'string' && body.secondary_parent_name.trim()
+        ? body.secondary_parent_name.trim()
+        : null
+  if ('secondary_parent_email' in body)
+    update.secondary_parent_email = cleanEmail(body.secondary_parent_email) || null
+  if ('secondary_parent_phone' in body)
+    update.secondary_parent_phone =
+      typeof body.secondary_parent_phone === 'string' && body.secondary_parent_phone.trim()
+        ? body.secondary_parent_phone.trim()
+        : null
 
   if ('email' in body && cleanEmail(body.email) !== access.family.email.toLowerCase()) {
     if (access.actor !== 'operator') return fail('Ask your school to change the email.', 403)
@@ -64,7 +80,14 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       await admin.from('students').update({ status: 'inactive' }).eq('family_id', id)
   }
 
-  const { error } = await admin.from('families').update(update).eq('id', id)
+  let { error } = await admin.from('families').update(update).eq('id', id)
+  if (error && isMissingColumn(error)) {
+    delete update.secondary_parent_name
+    delete update.secondary_parent_email
+    delete update.secondary_parent_phone
+    const retry = await admin.from('families').update(update).eq('id', id)
+    error = retry.error
+  }
   if (error)
     return fail(
       error.code === '23505'

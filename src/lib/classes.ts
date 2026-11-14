@@ -7,6 +7,48 @@ export const APPROACHES = {
   later: 'Decide later',
 } as const
 export type Approach = keyof typeof APPROACHES
+export const APPROACH_DESCRIPTIONS: Record<Approach, string> = {
+  together: 'Whole class progresses through learning blocks and activities on the same shared schedule.',
+  individual: 'Learners move at their own customized pace with personalized milestones.',
+  combination: 'Shared foundational lessons for the group, with individualized extension and inquiry projects.',
+  later: 'Assign the curriculum outline now and customize delivery pacing as your term begins.',
+}
+
+export interface CohortPreset {
+  label: string
+  grouping: 'same_age' | 'mixed_age'
+}
+
+export const STANDARD_COHORT_GROUPS: { category: string; options: CohortPreset[] }[] = [
+  {
+    category: 'Standard Grades',
+    options: [
+      { label: 'Preschool / Pre-K', grouping: 'same_age' },
+      { label: 'Kindergarten', grouping: 'same_age' },
+      { label: 'Grade 1', grouping: 'same_age' },
+      { label: 'Grade 2', grouping: 'same_age' },
+      { label: 'Grade 3', grouping: 'same_age' },
+      { label: 'Grade 4', grouping: 'same_age' },
+      { label: 'Grade 5', grouping: 'same_age' },
+      { label: 'Grade 6', grouping: 'same_age' },
+      { label: 'Grade 7', grouping: 'same_age' },
+      { label: 'Grade 8', grouping: 'same_age' },
+      { label: 'High School', grouping: 'same_age' },
+    ],
+  },
+  {
+    category: 'Multi-Age & Stage Cohorts',
+    options: [
+      { label: 'Primary (Ages 3–6)', grouping: 'mixed_age' },
+      { label: 'Lower Elementary (Grades 1–3)', grouping: 'mixed_age' },
+      { label: 'Upper Elementary (Grades 4–5)', grouping: 'mixed_age' },
+      { label: 'Middle School (Grades 6–8)', grouping: 'mixed_age' },
+      { label: 'Multi-Grade Studio', grouping: 'mixed_age' },
+    ],
+  },
+]
+
+export const ALL_COHORT_PRESETS = STANDARD_COHORT_GROUPS.flatMap((g) => g.options)
 export type LearnerOverride = {
   student_id: string
   start_unit: number | null

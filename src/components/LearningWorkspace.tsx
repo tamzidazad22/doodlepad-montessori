@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { ResourceEditor, ResourceLinks } from '@/components/LearningResources'
+import { Video, Info, Calendar, BookOpen } from 'lucide-react'
 import {
   ATTENDANCE,
   COMPLETION,
@@ -87,6 +88,20 @@ type SessionForm = {
 }
 const panel = 'rounded-[13px] border border-[var(--line)] bg-white p-5 space-y-4'
 const select = 'w-full rounded-lg border border-[var(--line)] bg-white p-2 text-sm'
+
+function findMeetingUrl(text?: string | null, resources?: LearningResource[]) {
+  const urlRegex = /(https?:\/\/(?:meet\.google\.com|zoom\.us\/j|teams\.microsoft\.com\/l)[^\s]*)/i
+  if (text) {
+    const match = text.match(urlRegex)
+    if (match) return match[1]
+  }
+  if (resources?.length) {
+    for (const r of resources) {
+      if (r.url && urlRegex.test(r.url)) return r.url
+    }
+  }
+  return null
+}
 const name = (p: Person | undefined) =>
   p?.name || [p?.first_name, p?.last_name].filter(Boolean).join(' ') || 'Learner'
 const activeRosterIds = (roster: string[] | undefined, people: Person[] | undefined) =>
@@ -427,7 +442,16 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
         </div>
         <div className="flex flex-wrap gap-2">
           {mode === 'activities' ? (
-            <Button disabled={busy || !data.plans.length} onClick={() => editActivity()}>
+            <Button
+              disabled={busy}
+              onClick={() => {
+                if (!data.plans.length) {
+                  setError('Curriculum setup is required first. Activities are organized inside curriculum units. Please set up curriculum first.')
+                  return
+                }
+                editActivity()
+              }}
+            >
               Create activity
             </Button>
           ) : mode === 'today' ? (
@@ -437,8 +461,14 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
           ) : (
             mode !== 'progress' && (
               <Button
-                disabled={busy || !data.classes.some((c) => !c.archived)}
-                onClick={() => editSession()}
+                disabled={busy}
+                onClick={() => {
+                  if (!data.classes.some((c) => !c.archived)) {
+                    setError('You need at least one active class before scheduling sessions. Please set up a class first.')
+                    return
+                  }
+                  editSession()
+                }}
               >
                 Schedule a session
               </Button>
@@ -451,6 +481,76 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
           )}
         </div>
       </header>
+      {/* Prerequisite and setup guidance banners */}
+      {mode === 'activities' && !data.plans.length && (
+        <div
+          role="region"
+          aria-label="Setup guidance"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 p-4 text-amber-900 shadow-xs"
+        >
+          <div className="space-y-1">
+            <h2 className="text-sm font-semibold text-amber-950 flex items-center gap-1.5">
+              <Info className="h-4 w-4 shrink-0 text-amber-700" />
+              Curriculum outline required
+            </h2>
+            <p className="text-sm text-amber-800">
+              Activities belong inside curriculum units. Create at least one curriculum plan before adding activities.
+            </p>
+          </div>
+          <Link
+            href="/curriculum"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[var(--navy)]/90"
+          >
+            Go to Curriculum Setup →
+          </Link>
+        </div>
+      )}
+      {mode === 'sessions' && !data.classes.some((c) => !c.archived) && (
+        <div
+          role="region"
+          aria-label="Setup guidance"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 p-4 text-amber-900 shadow-xs"
+        >
+          <div className="space-y-1">
+            <h2 className="text-sm font-semibold text-amber-950 flex items-center gap-1.5">
+              <Info className="h-4 w-4 shrink-0 text-amber-700" />
+              Active class required
+            </h2>
+            <p className="text-sm text-amber-800">
+              Sessions are scheduled for specific classes and cohorts. Create your first grade and section in Classes before scheduling.
+            </p>
+          </div>
+          <Link
+            href="/classes"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[var(--navy)]/90"
+          >
+            Go to Classes Setup →
+          </Link>
+        </div>
+      )}
+      {mode === 'sessions' && data.classes.some((c) => !c.archived) && data.activities.length === 0 && (
+        <div
+          role="region"
+          aria-label="Setup guidance"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/80 p-4 text-blue-900 shadow-xs"
+        >
+          <div className="space-y-1">
+            <h2 className="text-sm font-semibold text-blue-950 flex items-center gap-1.5">
+              <Info className="h-4 w-4 shrink-0 text-blue-700" />
+              Activities needed to schedule sessions
+            </h2>
+            <p className="text-sm text-blue-800">
+              Sessions connect students and teachers to curriculum activities. Create your learning activities so you can select them when scheduling.
+            </p>
+          </div>
+          <Link
+            href="/activities"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[var(--navy)]/90"
+          >
+            Create an Activity →
+          </Link>
+        </div>
+      )}
       {error && (
         <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
           {error}
@@ -703,7 +803,11 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
                 value={session.activity_id}
                 onChange={(e) => updateSession({ activity_id: e.target.value })}
               >
-                <option value="">Choose assigned-unit activity</option>
+                <option value="">
+                  {cls && available(cls).length === 0
+                    ? 'No activities in this class’s units'
+                    : 'Choose assigned-unit activity'}
+                </option>
                 {available(cls).map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.unit_title} · {a.title}
@@ -712,13 +816,38 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
               </select>
             </label>
           </div>
-          <p className="text-xs text-slate-500">
-            Only activities in the class’s assigned curriculum units appear.{' '}
-            <Link href="/activities" className="underline">
-              Create an activity
-            </Link>{' '}
-            if needed.
-          </p>
+          {cls && available(cls).length === 0 ? (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 space-y-1">
+              <p className="font-semibold text-amber-950">
+                No activities found for {cls.name}.
+              </p>
+              <p className="text-slate-600">
+                {cls.assignments?.length === 0 ? (
+                  <>
+                    This class does not have any curriculum assigned yet.{' '}
+                    <Link href="/classes" className="font-semibold text-[var(--navy)] underline">
+                      Assign curriculum in Classes →
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    Create an activity inside this class’s assigned curriculum units.{' '}
+                    <Link href="/activities" className="font-semibold text-[var(--navy)] underline">
+                      Create an activity now →
+                    </Link>
+                  </>
+                )}
+              </p>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">
+              Only activities in the class’s assigned curriculum units appear.{' '}
+              <Link href="/activities" className="underline">
+                Create an activity
+              </Link>{' '}
+              if needed.
+            </p>
+          )}
           {cls && (
             <div
               className={`rounded-lg p-3 text-sm ${
@@ -979,13 +1108,38 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
       {mode === 'sessions' && calendar}
       {mode === 'activities' ? (
         <div className="space-y-4">
-          {!data.plans.length && (
-            <p className="text-sm text-slate-500">
-              Add curriculum units and assign them to a class before creating activities.
-            </p>
-          )}
           {!data.activities.length && (
-            <p className="text-sm text-slate-500">No unit activities yet.</p>
+            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-8 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-800">
+                <BookOpen className="h-6 w-6" />
+              </div>
+              <h3 className="mt-3 text-base font-semibold text-slate-900">No unit activities yet</h3>
+              <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">
+                {data.plans.length === 0 ? (
+                  <>
+                    Activities are organized into curriculum units. Create your first curriculum plan to start designing learning activities.
+                  </>
+                ) : (
+                  <>
+                    Your curriculum plans are ready. Add your first learning activity with instructions, materials, and resources.
+                  </>
+                )}
+              </p>
+              <div className="mt-5 flex justify-center gap-3">
+                {data.plans.length === 0 ? (
+                  <Link
+                    href="/curriculum"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-[var(--navy)]/90"
+                  >
+                    Go to Curriculum Setup →
+                  </Link>
+                ) : (
+                  <Button onClick={() => editActivity()}>
+                    Create your first activity
+                  </Button>
+                )}
+              </div>
+            </div>
           )}
           {data.activities.length > 0 && (
             <div className="flex flex-wrap items-center gap-3">
@@ -1100,11 +1254,46 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
               </p>
             )}
             {!listed.length && (
-              <p className="text-sm text-slate-500">
-                {mode === 'today'
-                  ? 'No sessions scheduled for today.'
-                  : 'No upcoming sessions. Schedule a unit activity to connect learning across the portals.'}
-              </p>
+              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-8 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-blue-100 text-blue-800">
+                  <Calendar className="h-6 w-6" />
+                </div>
+                <h3 className="mt-3 text-base font-semibold text-slate-900">
+                  {mode === 'today' ? 'No sessions scheduled for today' : 'No upcoming sessions'}
+                </h3>
+                <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">
+                  {mode === 'today' ? (
+                    'Check upcoming sessions or schedule a new one for your classes.'
+                  ) : !data.classes.some((c) => !c.archived) ? (
+                    'Sessions require an active class cohort. Set up your grades and sections first.'
+                  ) : data.activities.length === 0 ? (
+                    'Sessions connect students to curriculum activities. Create your learning activities before scheduling.'
+                  ) : (
+                    'Schedule a unit activity to connect students, track attendance, and record observations.'
+                  )}
+                </p>
+                <div className="mt-5 flex justify-center gap-3">
+                  {!data.classes.some((c) => !c.archived) ? (
+                    <Link
+                      href="/classes"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-[var(--navy)]/90"
+                    >
+                      Set up a class first →
+                    </Link>
+                  ) : data.activities.length === 0 ? (
+                    <Link
+                      href="/activities"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-[var(--navy)]/90"
+                    >
+                      Create an activity first →
+                    </Link>
+                  ) : (
+                    <Button onClick={() => editSession()}>
+                      Schedule a session
+                    </Button>
+                  )}
+                </div>
+              </div>
             )}
             {compact && listed.length > 0 && (
               <h2 className="text-sm font-semibold text-[var(--navy)]">Upcoming sessions</h2>
@@ -1112,14 +1301,28 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
             {listed.map((s) => {
               const open = !compact || openId === s.id
               const done = Date.parse(s.ends_at) < nowMs
+              const meetUrl = findMeetingUrl(s.private_notes, s.activity_snapshot.resources)
               return (
                 <article key={s.id} className={panel}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <p className="text-xs text-slate-500">
-                        {data.classes.find((c) => c.id === s.class_id)?.name} ·{' '}
-                        {done && s.status === 'planned' ? 'Past' : label(s.status)}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-xs text-slate-500">
+                          {data.classes.find((c) => c.id === s.class_id)?.name} ·{' '}
+                          {done && s.status === 'planned' ? 'Past' : label(s.status)}
+                        </p>
+                        {meetUrl && (
+                          <a
+                            href={meetUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors shadow-2xs"
+                          >
+                            <Video className="h-3 w-3 text-emerald-600" />
+                            Join Online Meeting
+                          </a>
+                        )}
+                      </div>
                       <h3 className="mt-1 font-semibold">{s.activity_snapshot.title}</h3>
                       <p className="mt-1 text-sm text-slate-500">{compact ? when(s) : stamp(s)}</p>
                     </div>
