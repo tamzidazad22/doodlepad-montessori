@@ -1,4 +1,5 @@
-import { PortalPage, EmptyNote } from '@/components/portal/PortalPage'
+import ChatWorkspace from '@/components/messaging/ChatWorkspace'
+import { EmptyNote } from '@/components/portal/PortalPage'
 import { ChildFilter } from '@/components/portal/ChildFilter'
 import { pickChild } from '@/lib/parent-view'
 import { getParentBase, loadAnnouncements, loadUpdates } from '@/lib/parent-portal-server'
@@ -31,11 +32,8 @@ export default async function ParentMessagesPage({
   const nameOf = (id: string) =>
     base.children.find((c) => c.id === id)?.first_name ?? 'Your learner'
 
-  return (
-    <PortalPage
-      title="Messages"
-      subtitle="Updates from your children’s teachers and from the school."
-    >
+  const announcementsSlot = (
+    <div>
       <ChildFilter path="/parents/messages" kids={base.children} selected={selected} />
       <section aria-labelledby="school-heading">
         <h2 id="school-heading" className="mb-3 text-lg font-extrabold text-[var(--navy)]">
@@ -83,7 +81,7 @@ export default async function ParentMessagesPage({
 
       <section aria-labelledby="teachers-heading" className="mt-10">
         <h2 id="teachers-heading" className="mb-3 text-lg font-extrabold text-[var(--navy)]">
-          From your teachers
+          Learning updates
         </h2>
         {updates.length === 0 ? (
           <EmptyNote>
@@ -127,6 +125,15 @@ export default async function ParentMessagesPage({
           </div>
         )}
       </section>
-    </PortalPage>
+    </div>
+  )
+
+  return (
+    <ChatWorkspace
+      role="parent"
+      title="Messages"
+      subtitle="Talk with your children’s guides and keep up with school news."
+      announcementsSlot={announcementsSlot}
+    />
   )
 }

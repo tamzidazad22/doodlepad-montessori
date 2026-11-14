@@ -4,6 +4,7 @@ import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { teacherFilter } from '@/lib/announcements'
 import ParentsClient from '../parents/ParentsClient'
+import ChatWorkspace from '@/components/messaging/ChatWorkspace'
 import { getRequestUser } from '@/lib/auth/request-user'
 
 /** What the school has announced, and a way to message the families of the classes a teacher teaches. */
@@ -40,10 +41,17 @@ export default async function TeacherMessagesPage() {
     .limit(30)
 
   return (
-    <ParentsClient
-      scope="class"
-      initialAnnouncements={(data || []) as never}
-      classes={workspace.classes.map((c) => ({ id: c.id, name: c.name }))}
+    <ChatWorkspace
+      role="teacher_guide"
+      title="Messages"
+      subtitle="Message the families and students of your classes, and post school announcements."
+      announcementsSlot={
+        <ParentsClient
+          scope="class"
+          initialAnnouncements={(data || []) as never}
+          classes={workspace.classes.map((c) => ({ id: c.id, name: c.name }))}
+        />
+      }
     />
   )
 }

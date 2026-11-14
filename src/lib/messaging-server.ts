@@ -1,0 +1,365 @@
+import 'server-only'
+import type { User } from '@supabase/supabase-js'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { getUserRole } from '@/lib/auth/roles'
+import { getTeacherWorkspace } from '@/lib/portal-server'
+import { getStudentProfile } from '@/lib/student-portal'
+import { getParentFamilyIds } from '@/lib/families-server'
+import {
+  type Conversation,
+  type Message,
+  type ParticipantRole,
+  type ParticipantSummary,
+  DEMO_PARTICIPANTS,
+  demoConversations,
+  demoMessages,
+} from '@/lib/messaging'
+
+/** The signed-in user's messaging identity: who they are in a thread and which school they belong to. */
+export interface MessagingIdentity {
+  userId: string
+  role: ParticipantRole
+  schoolId: string | null
+  name: string
+}
+
+// ---------------------------------------------------------------------------
+// Shared in-memory fallback store
+//
+// Used when the messaging tables are missing (migration not yet run) or unreachable, and in tests.
+// Seeded once with demo data so the chat is never empty offline.
+// ---------------------------------------------------------------------------
+
+interface MemoryStore {
+  conversations: Conversation[]
+  messages: Message[]
+  seeded: boolean
+}
+
+const store: MemoryStore = { conversations: [], messages: [], seeded: false }
+
+export function memoryStore(): MemoryStore {
+  if (!store.seeded) {
+    store.conversations = demoConversations()
+    store.messages = demoMessages()
+    store.seeded = true
+  }
+  return store
+}
+
+// ---------------------------------------------------------------------------
+// Identity
+// ---------------------------------------------------------------------------
+
+export async function getMessagingIdentity(user: User): Promise<MessagingIdentity> {
+  const role = getUserRole(user)
+  const admin = createAdminClient()
+
+  if (role === 'operator') {
+    const { data: school } = await admin
+      .from('schools')
+      .select('id, name')
+      .eq('operator_id', user.id)
+      .maybeSingle()
+    return {
+      userId: user.id,
+      role: 'operator',
+      schoolId: school?.id ?? null,
+      name: 'School office',
+    }
+  }
+
+  if (role === 'teacher_guide') {
+    try {
+      const w = await getTeacherWorkspace(user)
+      const { data: staff } = await admin
+        .from('staff_members')
+        .select('name, email')
+        .eq('school_id', w.schoolId ?? '')
+        .eq('user_id', user.id)
+        .maybeSingle()
+      const name =
+        staff?.name?.trim() ||
+        staff?.email?.split('@')[0] ||
+        user.email?.split('@')[0] ||
+        'Guide'
+      return { userId: user.id, role: 'teacher_guide', schoolId: w.schoolId, name }
+    } catch {
+      return { userId: user.id, role: 'teacher_guide', schoolId: null, name: 'Guide' }
+    }
+  }
+
+  if (role === 'parent') {
+    const familyIds = user.email_confirmed_at ? await getParentFamilyIds(admin, user.id).catch(() => []) : []
+    if (familyIds.length) {
+      const { data: fam } = await admin
+        .from('families')
+        .select('name, school_id')
+        .in('id', familyIds)
+        .eq('user_id', user.id)
+        .maybeSingle()
+      if (fam) {
+        return {
+          userId: user.id,
+          role: 'parent',
+          schoolId: fam.school_id,
+          name: fam.name?.trim() || user.email?.split('@')[0] || 'Parent',
+        }
+      }
+    }
+    return { userId: user.id, role: 'parent', schoolId: null, name: user.email?.split('@')[0] || 'Parent' }
+  }
+
+  // student
+  const student = await getStudentProfile(user.id)
+  return {
+    userId: user.id,
+    role: 'student',
+    schoolId: student?.school_id ?? null,
+    name: student ? `${student.first_name} ${student.last_name}`.trim() : 'Student',
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Recipients: who a user can start a new thread with
+// ---------------------------------------------------------------------------
+
+export async function getRecipientsForUser(user: User): Promise<ParticipantSummary[]> {
+  const role = getUserRole(user)
+  const admin = createAdminClient()
+  try {
+    if (role === 'parent') return await parentRecipients(admin, user)
+    if (role === 'teacher_guide') return await teacherRecipients(admin, user)
+    if (role === 'student') return await studentRecipients(admin, user)
+    if (role === 'operator') return await operatorRecipients(admin, user)
+  } catch {
+    // fall through to empty; routes supply demo recipients when nothing resolves
+  }
+  return []
+}
+
+type Admin = ReturnType<typeof createAdminClient>
+
+/** A parent can message the guides of their children's classes. */
+async function parentRecipients(admin: Admin, user: User): Promise<ParticipantSummary[]> {
+  const familyIds = user.email_confirmed_at ? await getParentFamilyIds(admin, user.id) : []
+  if (!familyIds.length) return []
+  const { data: kids } = await admin
+    .from('students')
+    .select('id, school_id, first_name')
+    .in('family_id', familyIds)
+    .eq('status', 'active')
+  if (!kids?.length) return []
+  const schoolId = kids[0].school_id
+  const kidIds = new Set(kids.map((k) => k.id))
+
+  const { data: classes } = await admin
+    .from('school_classes')
+    .select('id, name, student_ids, guide_ids')
+    .eq('school_id', schoolId)
+    .eq('archived', false)
+  const guideIds = new Set<string>()
+  for (const c of classes ?? []) {
+    if ((c.student_ids ?? []).some((id: string) => kidIds.has(id))) {
+      for (const g of c.guide_ids ?? []) guideIds.add(g)
+    }
+  }
+  if (!guideIds.size) return []
+
+  const { data: staff } = await admin
+    .from('staff_members')
+    .select('id, name, email, user_id')
+    .in('id', [...guideIds])
+    .eq('status', 'active')
+  return dedupeById(
+    (staff ?? [])
+      .filter((s) => s.user_id)
+      .map((s) => ({
+        id: s.user_id as string,
+        name: s.name?.trim() || s.email?.split('@')[0] || 'Guide',
+        role: 'teacher_guide' as ParticipantRole,
+        subtitle: 'Your child’s guide',
+      })),
+  )
+}
+
+/** A guide can message the parents and students of their classes. */
+async function teacherRecipients(admin: Admin, user: User): Promise<ParticipantSummary[]> {
+  const w = await getTeacherWorkspace(user)
+  if (!w.schoolId) return []
+  const studentIds = Array.from(new Set(w.classes.flatMap((c) => c.student_ids ?? [])))
+  if (!studentIds.length) return []
+
+  const { data: students } = await admin
+    .from('students')
+    .select('id, first_name, last_name, family_id')
+    .in('id', studentIds)
+    .eq('status', 'active')
+  if (!students?.length) return []
+
+  const familyIds = Array.from(
+    new Set(students.map((s) => s.family_id).filter((x): x is string => Boolean(x))),
+  )
+  const { data: families } = familyIds.length
+    ? await admin.from('families').select('id, name, user_id').in('id', familyIds)
+    : { data: [] as Array<{ id: string; name: string; user_id: string | null }> }
+  const familyById = new Map((families ?? []).map((f) => [f.id, f]))
+
+  const { data: accounts } = await admin
+    .from('student_accounts')
+    .select('student_id, user_id')
+    .in('student_id', studentIds)
+  const accountByStudent = new Map((accounts ?? []).map((a) => [a.student_id, a.user_id]))
+
+  const recipients: ParticipantSummary[] = []
+  for (const s of students) {
+    const childName = `${s.first_name} ${s.last_name}`.trim()
+    const fam = s.family_id ? familyById.get(s.family_id) : undefined
+    if (fam?.user_id) {
+      recipients.push({
+        id: fam.user_id,
+        name: fam.name?.trim() || `${childName}’s parent`,
+        role: 'parent',
+        subtitle: `${s.first_name}’s parent`,
+      })
+    }
+    const studentUserId = accountByStudent.get(s.id)
+    if (studentUserId) {
+      recipients.push({
+        id: studentUserId,
+        name: childName,
+        role: 'student',
+        subtitle: 'Student',
+      })
+    }
+  }
+  return dedupeById(recipients)
+}
+
+/** A student can message the guides of their classes. */
+async function studentRecipients(admin: Admin, user: User): Promise<ParticipantSummary[]> {
+  const student = await getStudentProfile(user.id)
+  if (!student) return []
+  const { data: classes } = await admin
+    .from('school_classes')
+    .select('guide_ids, student_ids')
+    .eq('school_id', student.school_id)
+    .eq('archived', false)
+  const guideIds = new Set<string>()
+  for (const c of classes ?? []) {
+    if ((c.student_ids ?? []).includes(student.id)) {
+      for (const g of c.guide_ids ?? []) guideIds.add(g)
+    }
+  }
+  if (!guideIds.size) return []
+  const { data: staff } = await admin
+    .from('staff_members')
+    .select('name, email, user_id')
+    .in('id', [...guideIds])
+    .eq('status', 'active')
+  return dedupeById(
+    (staff ?? [])
+      .filter((s) => s.user_id)
+      .map((s) => ({
+        id: s.user_id as string,
+        name: s.name?.trim() || s.email?.split('@')[0] || 'Guide',
+        role: 'teacher_guide' as ParticipantRole,
+        subtitle: 'Your guide',
+      })),
+  )
+}
+
+/** An operator can message their guides. */
+async function operatorRecipients(admin: Admin, user: User): Promise<ParticipantSummary[]> {
+  const { data: school } = await admin
+    .from('schools')
+    .select('id')
+    .eq('operator_id', user.id)
+    .maybeSingle()
+  if (!school) return []
+  const { data: staff } = await admin
+    .from('staff_members')
+    .select('name, email, user_id')
+    .eq('school_id', school.id)
+    .eq('status', 'active')
+  return dedupeById(
+    (staff ?? [])
+      .filter((s) => s.user_id)
+      .map((s) => ({
+        id: s.user_id as string,
+        name: s.name?.trim() || s.email?.split('@')[0] || 'Guide',
+        role: 'teacher_guide' as ParticipantRole,
+        subtitle: 'Guide',
+      })),
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Resolve names for arbitrary participant ids (for decorating conversations)
+// ---------------------------------------------------------------------------
+
+export async function resolveParticipants(
+  ids: string[],
+): Promise<Record<string, ParticipantSummary>> {
+  const directory: Record<string, ParticipantSummary> = { ...DEMO_PARTICIPANTS }
+  const unknown = Array.from(new Set(ids)).filter((id) => id && !directory[id])
+  if (!unknown.length) return directory
+  const admin = createAdminClient()
+
+  try {
+    const [{ data: staff }, { data: families }, { data: accounts }] = await Promise.all([
+      admin.from('staff_members').select('user_id, name, email').in('user_id', unknown),
+      admin.from('families').select('user_id, name').in('user_id', unknown),
+      admin.from('student_accounts').select('user_id, student_id').in('user_id', unknown),
+    ])
+
+    for (const s of staff ?? []) {
+      if (s.user_id) {
+        directory[s.user_id] = {
+          id: s.user_id,
+          name: s.name?.trim() || s.email?.split('@')[0] || 'Guide',
+          role: 'teacher_guide',
+        }
+      }
+    }
+    for (const f of families ?? []) {
+      if (f.user_id) {
+        directory[f.user_id] = { id: f.user_id, name: f.name?.trim() || 'Parent', role: 'parent' }
+      }
+    }
+    const accStudentIds = (accounts ?? []).map((a) => a.student_id).filter(Boolean)
+    if (accStudentIds.length) {
+      const { data: students } = await admin
+        .from('students')
+        .select('id, first_name, last_name')
+        .in('id', accStudentIds)
+      const studentById = new Map((students ?? []).map((st) => [st.id, st]))
+      for (const a of accounts ?? []) {
+        const st = studentById.get(a.student_id)
+        if (a.user_id && st) {
+          directory[a.user_id] = {
+            id: a.user_id,
+            name: `${st.first_name} ${st.last_name}`.trim(),
+            role: 'student',
+          }
+        }
+      }
+    }
+  } catch {
+    // leave demo directory in place
+  }
+  return directory
+}
+
+function dedupeById(list: ParticipantSummary[]): ParticipantSummary[] {
+  const seen = new Set<string>()
+  const out: ParticipantSummary[] = []
+  for (const item of list) {
+    if (seen.has(item.id)) continue
+    seen.add(item.id)
+    out.push(item)
+  }
+  return out
+}
+
+export { type Conversation, type Message }
