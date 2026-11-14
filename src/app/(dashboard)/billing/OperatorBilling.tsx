@@ -29,6 +29,7 @@ import {
   type TuitionCalculationParams,
 } from '@/lib/billing'
 import { childName, type FamilyView } from '@/lib/families'
+import { parseFamilyBillingProfile, SLIDING_SCALE_TIERS, VOUCHER_PROGRAMS } from '@/lib/family-billing-profile'
 import { PAYMENT_CURRENCIES } from '@/lib/payments'
 
 export type OperatorInvoice = {
@@ -131,6 +132,59 @@ export default function OperatorBilling({
     prorationAmount: 0,
     prorationNote: '',
   })
+  const [autoAppliedProfile, setAutoAppliedProfile] = useState(false)
+
+  const applyFamilyProfile = (familyId: string) => {
+    const pickedFamily = families.find((f) => f.id === familyId)
+    if (!pickedFamily) {
+      setAutoAppliedProfile(false)
+      return
+    }
+
+    const rawNotes = (pickedFamily as any).notes || pickedFamily.payment_split_notes
+    const profile = parseFamilyBillingProfile(rawNotes, pickedFamily.id)
+    const isNonDefault =
+      profile.tier !== 'tier_1_full' ||
+      profile.voucherProgram !== 'none' ||
+      (profile.discountPercent ?? 0) > 0 ||
+      (profile.discountAmount ?? 0) > 0
+
+    if (isNonDefault) {
+      const tierPreset = SLIDING_SCALE_TIERS[profile.tier || 'tier_1_full']
+      const discountPercent =
+        profile.discountPercent !== undefined && profile.discountPercent > 0
+          ? profile.discountPercent
+          : profile.tier !== 'tier_1_full'
+            ? tierPreset?.defaultDiscountPercent || 0
+            : 0
+
+      const voucherProg = profile.voucherProgram || 'none'
+      const voucherName =
+        profile.voucherProgramLabel ||
+        (voucherProg !== 'none' ? VOUCHER_PROGRAMS[voucherProg]?.defaultName || '' : '')
+
+      setCalcParams((prev) => ({
+        ...prev,
+        discountType:
+          profile.tier !== 'tier_1_full'
+            ? 'sliding_scale'
+            : discountPercent > 0 || (profile.discountAmount || 0) > 0
+              ? 'custom'
+              : 'none',
+        discountLabel:
+          profile.tierLabel || (profile.tier !== 'tier_1_full' ? tierPreset?.label || '' : ''),
+        discountPercent: discountPercent,
+        discountAmount: discountPercent === 0 ? profile.discountAmount || 0 : 0,
+        voucherProgram: voucherProg,
+        voucherName: voucherName,
+        voucherReference: profile.voucherCaseNumber || '',
+        voucherAmount: profile.monthlyVoucherAmount || 0,
+      }))
+      setAutoAppliedProfile(true)
+    } else {
+      setAutoAppliedProfile(false)
+    }
+  }
 
   const today = dayString()
   const counts = useMemo(() => countByFilter(invoices, today), [invoices, today])
@@ -747,7 +801,11 @@ export default function OperatorBilling({
                 className={fieldClass}
                 required
                 value={form.family_id}
-                onChange={(e) => setForm({ ...form, family_id: e.target.value, student_id: '' })}
+                onChange={(e) => {
+                  const familyId = e.target.value
+                  setForm({ ...form, family_id: familyId, student_id: '' })
+                  applyFamilyProfile(familyId)
+                }}
               >
                 <option value="">Choose a family</option>
                 {families.map((family) => (
@@ -756,6 +814,14 @@ export default function OperatorBilling({
                   </option>
                 ))}
               </select>
+              {autoAppliedProfile && (
+                <div className="mt-1.5 flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    Auto-applied saved family billing profile
+                  </span>
+                </div>
+              )}
             </div>
             {chosenFamily && chosenFamily.children.some((c) => c.active) && (
               <div>
@@ -797,6 +863,9 @@ export default function OperatorBilling({
                     className="h-6 px-1.5 text-xs text-[var(--navy)] hover:text-[var(--navy)]/80 flex items-center gap-1 font-semibold"
                     onClick={() => {
                       setCalcTarget('create')
+                      if (form.family_id) {
+                        applyFamilyProfile(form.family_id)
+                      }
                       setShowCalc(true)
                     }}
                   >
@@ -1053,6 +1122,13 @@ export default function OperatorBilling({
             <p className="text-xs text-[var(--slate)]">
               Calculate base tuition, discounts (military, sibling, sliding-scale), state vouchers (EEC, Step Up / PEP), and proration, then auto-insert a transparent breakdown into the invoice description.
             </p>
+
+            {autoAppliedProfile && (
+              <div className="flex items-center gap-2 rounded-lg bg-emerald-50 border border-emerald-200 p-2.5 text-xs font-semibold text-emerald-800">
+                <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
+                Auto-applied saved family billing profile
+              </div>
+            )}
 
             {/* Base Tuition & Frequency */}
             <div className="grid grid-cols-2 gap-3">

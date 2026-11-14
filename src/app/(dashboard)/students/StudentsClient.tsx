@@ -17,6 +17,7 @@ import Link from 'next/link'
 import { GRADE_OPTIONS } from '@/lib/families'
 import { gradeChoiceLabel, matchGrade, type GradeChoice } from '@/lib/grades'
 import FieldTripEmergencySheet from '@/components/students/FieldTripEmergencySheet'
+import KioskBadgeSheet from '@/components/students/KioskBadgeSheet'
 import type { FieldTripStudent } from '@/lib/field-trip-server'
 import {
   Users,
@@ -318,6 +319,15 @@ export default function StudentsClient({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <FieldTripEmergencySheet roster={emergencyRoster} schoolName={schoolName} />
+              <KioskBadgeSheet
+                students={activeStudents.map((s) => ({
+                  id: s.id,
+                  first_name: s.first_name,
+                  last_name: s.last_name,
+                  grade_level: s.grade_level,
+                }))}
+                schoolName={schoolName}
+              />
               <Button onClick={openAdd}>
                 <Plus className="mr-2 h-4 w-4" />
                 Add student

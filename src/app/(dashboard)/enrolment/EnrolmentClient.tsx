@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { ArrowRight, Check, Copy, Link2, Sparkles, X, Zap } from 'lucide-react'
+import { ArrowRight, Check, CheckCircle2, Copy, Link2, Loader2, Sparkles, X, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { buildPostAdmissionOnboardingPlan } from '@/lib/form-templates'
@@ -258,12 +258,43 @@ function ApplicationCard({
   const [note, setNote] = useState('')
   const [notify, setNotify] = useState(true)
   const [onboarding, setOnboarding] = useState(false)
+  const [provisioning, setProvisioning] = useState(false)
+  const [provisionResult, setProvisionResult] = useState<string | null>(null)
+  const [provisionError, setProvisionError] = useState<string | null>(null)
   const names = app.children.map((c) => c.preferred_name || c.first_name).join(', ')
   const onboardingPlan = buildPostAdmissionOnboardingPlan({
     applicantName: names || app.parent_name,
     parentEmail: app.parent_email,
     startDate: app.children.find((c) => c.start_date)?.start_date || '',
   })
+
+  const handleProvision = async () => {
+    setProvisioning(true)
+    setProvisionError(null)
+    try {
+      const res = await fetch('/api/enrolment/onboarding', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          applicantName: names || app.parent_name,
+          familyName: app.parent_name,
+          parentEmail: app.parent_email,
+          gradeLabel: app.children[0]?.start_date ? `Studio (${app.children[0].start_date})` : undefined,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setProvisionError(data.error || 'Failed to provision onboarding.')
+        return
+      }
+      const count = data.summary?.formsProvisioned ?? 0
+      setProvisionResult(`Provisioned ${count} starter forms & posted family welcome packet`)
+    } catch {
+      setProvisionError('Failed to provision onboarding. Check your connection.')
+    } finally {
+      setProvisioning(false)
+    }
+  }
   // A school with grades places each child in one; the grade decides the admission fee.
   const [gradeIds, setGradeIds] = useState<string[]>(() => app.children.map(() => ''))
   const needsGrades = app.status === 'pending' && grades.length > 0
@@ -453,12 +484,46 @@ function ApplicationCard({
 
           {onboarding && (
             <div className="mt-3 space-y-3 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4">
-              <div>
-                <h4 className="text-sm font-bold text-[var(--navy)]">{onboardingPlan.headline}</h4>
-                <p className="text-xs text-[var(--slate)]">
-                  Three quick steps to get {onboardingPlan.applicantName} fully set up.
-                </p>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h4 className="text-sm font-bold text-[var(--navy)]">{onboardingPlan.headline}</h4>
+                  <p className="text-xs text-[var(--slate)]">
+                    Three quick steps to get {onboardingPlan.applicantName} fully set up.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={provisioning}
+                  onClick={handleProvision}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--emerald-dark)] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[var(--emerald-dark)]/90 disabled:opacity-50"
+                >
+                  {provisioning ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Provisioning…
+                    </>
+                  ) : (
+                    <>
+                      <Zap className="h-3.5 w-3.5 text-amber-300" />
+                      ⚡ Provision Starter Forms & Send Welcome Packet
+                    </>
+                  )}
+                </button>
               </div>
+
+              {provisionResult && (
+                <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  {provisionResult}
+                </div>
+              )}
+
+              {provisionError && (
+                <p className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                  {provisionError}
+                </p>
+              )}
+
               <ol className="space-y-2">
                 {onboardingPlan.items.map((item, i) => (
                   <li

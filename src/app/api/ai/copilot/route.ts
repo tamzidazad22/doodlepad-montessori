@@ -59,17 +59,18 @@ export async function POST(req: NextRequest) {
 
     const [schoolRes, familiesRes, classesRes, plansRes, invoicesRes] = await Promise.all([
       admin.from('schools').select('id, name, currency, time_zone').eq('id', schoolId).maybeSingle(),
-      admin.from('families').select('id, family_name, email, status').eq('school_id', schoolId).eq('status', 'active'),
+      admin.from('families').select('id, family_name, email, status, payment_split_notes').eq('school_id', schoolId).eq('status', 'active'),
       admin.from('school_classes').select('id, name, student_ids, guide_ids, archived').eq('school_id', schoolId).eq('archived', false),
       admin.from('curriculum_plans').select('id, title, subject_id, units').eq('school_id', schoolId),
       admin.from('invoices').select('id, amount, status').eq('school_id', schoolId),
     ])
 
     const school = schoolRes.data
-    const families = (familiesRes.data || []).map((f) => ({
+    const families = (familiesRes.data || []).map((f: any) => ({
       id: f.id,
       name: f.family_name || f.email,
       email: f.email,
+      notes: f.notes || f.payment_split_notes || null,
     }))
     const activeClasses = (classesRes.data || []).map((c) => ({
       id: c.id,

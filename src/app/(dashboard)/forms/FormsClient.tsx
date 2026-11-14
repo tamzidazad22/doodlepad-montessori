@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { CheckCircle2, ClipboardList, FileText, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react'
+import { Bell, CheckCircle2, ClipboardList, FileText, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -43,7 +43,40 @@ export default function FormsClient({ viewerRole, initialForms }: FormsClientPro
   const [templatePreview, setTemplatePreview] = useState<StarterFormTemplate | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [remindingId, setRemindingId] = useState<string | null>(null)
+  const [reminders, setReminders] = useState<Record<string, { tone: 'ok' | 'error'; text: string }>>({})
   const isOperator = viewerRole === 'operator'
+
+  const remindFamilies = async (form: SchoolForm) => {
+    setRemindingId(form.id)
+    setReminders((current) => {
+      const next = { ...current }
+      delete next[form.id]
+      return next
+    })
+    try {
+      const res = await fetch('/api/forms/remind', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ formId: form.id }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || 'Could not send the reminder.')
+      const count = data.remindedCount ?? 0
+      const text =
+        count === 0
+          ? 'Every family has already responded.'
+          : `Sent reminder to ${count} ${count === 1 ? 'family' : 'families'}.${data.emailed ? '' : ' Families were reminded in their portal.'}`
+      setReminders((current) => ({ ...current, [form.id]: { tone: 'ok', text } }))
+    } catch (err) {
+      setReminders((current) => ({
+        ...current,
+        [form.id]: { tone: 'error', text: err instanceof Error ? err.message : 'Could not send the reminder.' },
+      }))
+    } finally {
+      setRemindingId(null)
+    }
+  }
 
   const prefillTemplate = (template: StarterFormTemplate) => {
     setTitle(template.title)
@@ -287,10 +320,32 @@ export default function FormsClient({ viewerRole, initialForms }: FormsClientPro
                       {fields.map((field) => <Badge key={field} variant="outline">{field}</Badge>)}
                     </div>
                     {form.status === 'published' && (
-                      <Button variant="outline" size="sm" onClick={() => setViewing(form)}>
-                        View responses
-                        {(form.pending_families?.length ?? 0) > 0 && ` · ${form.pending_families?.length} waiting`}
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button variant="outline" size="sm" onClick={() => setViewing(form)}>
+                          View responses
+                          {(form.pending_families?.length ?? 0) > 0 && ` · ${form.pending_families?.length} waiting`}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="gap-1.5"
+                          disabled={remindingId === form.id || (form.pending_families?.length ?? 0) === 0}
+                          onClick={() => remindFamilies(form)}
+                        >
+                          <Bell className="h-4 w-4" />
+                          {remindingId === form.id ? 'Sending…' : '🔔 Remind missing families'}
+                        </Button>
+                      </div>
+                    )}
+                    {reminders[form.id] && (
+                      <p
+                        role="status"
+                        className={`text-sm font-medium ${
+                          reminders[form.id].tone === 'error' ? 'text-red-600' : 'text-[var(--emerald-dark)]'
+                        }`}
+                      >
+                        {reminders[form.id].text}
+                      </p>
                     )}
                   </div>
                 ) : completed ? (

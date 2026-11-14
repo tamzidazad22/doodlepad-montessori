@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { ResourceEditor, ResourceLinks } from '@/components/LearningResources'
+import MasteryRubricView from '@/components/mastery/MasteryRubricView'
 import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink } from 'lucide-react'
 import { detectMeetingProvider, detectInteractiveResource } from '@/lib/virtual-classroom'
 import {
@@ -1722,6 +1723,20 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
               : [{ title: 'Learning observations', items: shown }]
           return (
             <section className="space-y-5">
+              {mode === 'progress' && isOperator && (
+                <details className="rounded-[13px] border border-[var(--line)] bg-white p-4" open>
+                  <summary className="cursor-pointer text-sm font-semibold text-[var(--navy)]">
+                    Mastery rubric & re-assessment portfolio
+                  </summary>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Switch between 0–4, Montessori and traditional scales, review multi-attempt growth
+                    (Attempt 1 → Attempt 2), and open attached work evidence.
+                  </p>
+                  <div className="mt-4">
+                    <MasteryRubricView title="Mastery rubric" />
+                  </div>
+                </details>
+              )}
               {mode === 'progress' && data.classes.filter((c) => !c.archived).length > 1 && (
                 <label className="flex items-center gap-2 text-sm">
                   <span className="text-slate-500">Class</span>

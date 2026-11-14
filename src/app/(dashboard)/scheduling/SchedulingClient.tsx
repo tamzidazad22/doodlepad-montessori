@@ -1,12 +1,18 @@
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Calendar, Plus, Trash2, Clock, BookOpen, Video, ExternalLink } from 'lucide-react'
+import { Calendar, Plus, Trash2, Clock, BookOpen, Video, ExternalLink, AlertTriangle } from 'lucide-react'
+import {
+  classifyCohortType,
+  formatCohortBadge,
+  detectScheduleConflicts,
+  type CohortType,
+} from '@/lib/dual-rostering'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const COLORS = [
@@ -67,13 +73,32 @@ function timeToMinutes(t: string) {
 
 function isMeetingUrl(loc?: string | null): boolean {
   if (!loc) return false
-  return /(?:meet\.google\.com|zoom\.us\/j|teams\.microsoft\.com\/l|https?:\/\/)/i.test(loc)
+  return /(?:meet\.google\.com|zoom\.us\/j|teams\.microsoft\.com\/l|whiteboard\.chat|miro\.com|canva\.com|https?:\/\/)/i.test(loc)
 }
 
 function normalizeMeetingUrl(loc: string): string {
   if (loc.startsWith('http://') || loc.startsWith('https://')) return loc
   return `https://${loc}`
 }
+
+// The cohort type for a scheduled block, inferred from its title + subject so the right pill shows.
+function scheduleCohortType(s: Pick<Schedule, 'title' | 'subject'>): CohortType {
+  return classifyCohortType({ name: `${s.title} ${s.subject || ''}`.trim() })
+}
+
+// Maps a weekly day + HH:MM to an ISO timestamp on a fixed reference week, so the dual-rostering
+// conflict engine (which works in absolute time) can compare recurring weekly blocks.
+function weeklyIso(day: number, time: string): string {
+  const [h, m] = time.split(':').map(Number)
+  // 2024-01-07 is a Sunday, so day 0–6 lines up with getDay() ordering.
+  const d = new Date(Date.UTC(2024, 0, 7 + day, h || 0, m || 0, 0))
+  return d.toISOString()
+}
+
+const DRAFT_ID = '__draft__'
+// A shared pseudo-learner lets the roster-aware engine surface same-time double-bookings in the
+// weekly grid even though this view holds no individual student roster.
+const ROSTER_ID = '__roster__'
 
 interface Props { initialSchedules: Schedule[] }
 
@@ -151,6 +176,34 @@ export default function SchedulingClient({ initialSchedules }: Props) {
     setShowModal(true)
   }
 
+  // Immediate overlap detection for the block being scheduled, powered by the dual-rostering engine.
+  const draftConflicts = useMemo(() => {
+    if (!showModal || !form.start_time || !form.end_time) return []
+    if (timeToMinutes(form.end_time) <= timeToMinutes(form.start_time)) return []
+    const sameDay = schedules.filter((s) => s.day_of_week === form.day_of_week)
+    const sessions = [
+      ...sameDay.map((s) => ({
+        id: s.id,
+        title: s.title,
+        student_ids: [ROSTER_ID],
+        starts_at: weeklyIso(s.day_of_week, s.start_time),
+        ends_at: weeklyIso(s.day_of_week, s.end_time),
+      })),
+      {
+        id: DRAFT_ID,
+        title: form.title || 'New class',
+        student_ids: [ROSTER_ID],
+        starts_at: weeklyIso(form.day_of_week, form.start_time),
+        ends_at: weeklyIso(form.day_of_week, form.end_time),
+      },
+    ]
+    return detectScheduleConflicts(sessions).filter(
+      (c) => c.sessionA.id === DRAFT_ID || c.sessionB.id === DRAFT_ID,
+    )
+  }, [showModal, form.title, form.day_of_week, form.start_time, form.end_time, schedules])
+
+  const draftCohort = formatCohortBadge(scheduleCohortType(form))
+
   const schoolDays = [1, 2, 3, 4, 5]
   const displayDays = selectedDay !== null ? [selectedDay] : schoolDays
   const getSchedulesForDay = (day: number) =>
@@ -210,6 +263,17 @@ export default function SchedulingClient({ initialSchedules }: Props) {
                       <p className="text-sm font-semibold text-gray-900 pr-5 truncate">{s.title}</p>
                       <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                         {s.subject && <span className="text-xs text-gray-500 truncate">{s.subject}</span>}
+                        {(() => {
+                          const cohort = formatCohortBadge(scheduleCohortType(s))
+                          return (
+                            <span
+                              className={`inline-flex items-center rounded border px-1.5 py-0.2 text-[10px] font-semibold ${cohort.colorClass}`}
+                              title={cohort.description}
+                            >
+                              {cohort.label}
+                            </span>
+                          )
+                        })()}
                         {(s.course_id || s.courses) && (
                           <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.2 text-[10px] font-semibold bg-purple-100 text-purple-700">
                             <BookOpen className="h-2.5 w-2.5" />
@@ -232,7 +296,7 @@ export default function SchedulingClient({ initialSchedules }: Props) {
                               onClick={(e) => e.stopPropagation()}
                             >
                               <Video className="h-3 w-3 text-emerald-600" />
-                              Join Google Meet
+                              Join online
                             </a>
                           </div>
                         ) : (
@@ -281,6 +345,14 @@ export default function SchedulingClient({ initialSchedules }: Props) {
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Class Title *</label>
               <Input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="e.g. Morning Math, Quran Circle..." required />
+              {form.title.trim() && (
+                <span
+                  className={`mt-1.5 inline-flex items-center rounded border px-2 py-0.5 text-[11px] font-semibold ${draftCohort.colorClass}`}
+                  title={draftCohort.description}
+                >
+                  {draftCohort.label}
+                </span>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -302,6 +374,33 @@ export default function SchedulingClient({ initialSchedules }: Props) {
               <div><label className="block text-sm font-medium text-gray-700 mb-1">Start Time *</label><Input type="time" value={form.start_time} onChange={e => setForm(f => ({ ...f, start_time: e.target.value }))} required /></div>
               <div><label className="block text-sm font-medium text-gray-700 mb-1">End Time *</label><Input type="time" value={form.end_time} onChange={e => setForm(f => ({ ...f, end_time: e.target.value }))} required /></div>
             </div>
+
+            {draftConflicts.length > 0 && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                <div className="space-y-1">
+                  <p className="font-semibold">
+                    Schedule overlap on {DAYS[form.day_of_week]}
+                  </p>
+                  <ul className="space-y-0.5 text-[13px] text-amber-800">
+                    {draftConflicts.map((c) => {
+                      const other = c.sessionA.id === DRAFT_ID ? c.sessionB : c.sessionA
+                      return (
+                        <li key={other.id}>
+                          Overlaps <span className="font-semibold">{other.title}</span>
+                          {c.conflictType === 'homeroom_vs_skill'
+                            ? ' — homeroom vs skill-tutoring block for rostered learners.'
+                            : ` (${formatTime(form.start_time)}–${formatTime(form.end_time)}).`}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              </div>
+            )}
             <div className="space-y-1">
               <label className="block text-sm font-medium text-gray-700">Session Format</label>
               <div className="flex gap-2">
@@ -338,7 +437,7 @@ export default function SchedulingClient({ initialSchedules }: Props) {
               {isOnline ? (
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-sm font-medium text-gray-700">Meeting Link *</label>
+                    <label className="block text-sm font-medium text-gray-700">Live meeting / whiteboard URL *</label>
                     <a
                       href="https://meet.google.com/new"
                       target="_blank"
@@ -351,9 +450,13 @@ export default function SchedulingClient({ initialSchedules }: Props) {
                   <Input
                     value={form.location}
                     onChange={e => setForm(f => ({ ...f, location: e.target.value }))}
-                    placeholder="https://meet.google.com/..."
+                    placeholder="Google Meet, Zoom, Teams, or Whiteboard.chat link…"
                     required={isOnline}
                   />
+                  <p className="mt-1 text-[11px] text-gray-400">
+                    Paste a Google Meet, Zoom, Teams, or Whiteboard.chat URL. Families get a join
+                    button on the schedule.
+                  </p>
                 </div>
               ) : (
                 <div>

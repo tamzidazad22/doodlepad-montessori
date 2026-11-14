@@ -6,9 +6,13 @@ import { loadTypescript } from './helpers/load-typescript.mjs'
 const file = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
 const billing = loadTypescript(file('src/lib/billing.ts'))
 const formTemplates = loadTypescript(file('src/lib/form-templates.ts'))
+const familyBillingProfile = loadTypescript(file('src/lib/family-billing-profile.ts'), {
+  '@/lib/billing': billing,
+})
 const tools = loadTypescript(file('src/lib/copilot/tools.ts'), {
   '@/lib/billing': billing,
   '@/lib/form-templates': formTemplates,
+  '@/lib/family-billing-profile': familyBillingProfile,
 })
 
 const {
@@ -69,6 +73,83 @@ test('buildDraftInvoicesCard generates itemized preview for sliding-scale and vo
   assert.equal(card.payload.amount, 150)
   assert.equal(card.payload.voucherAmount, 650)
   assert.equal(card.successHref, '/billing')
+})
+
+test('buildDraftInvoicesCard auto-applies sliding-scale discount from saved FamilyBillingProfile', () => {
+  const serializedProfile = familyBillingProfile.serializeFamilyBillingProfile({
+    tier: 'tier_3',
+    discountPercent: 50,
+    voucherProgram: 'none',
+  })
+
+  const contextWithProfile = {
+    ...mockContext,
+    families: [
+      {
+        id: 'fam-sliding',
+        name: 'Sliding Scale Family',
+        email: 'sliding@test.org',
+        notes: serializedProfile,
+      },
+    ],
+  }
+
+  // Notice: no explicit discountType or discountPercent passed in prompt/params
+  const card = buildDraftInvoicesCard(
+    {
+      familyId: 'fam-sliding',
+      title: 'December 2026 Core Tuition',
+      baseTuition: 1200,
+    },
+    contextWithProfile,
+  )
+
+  // 1200 - 50% discount = $600 parent balance
+  assert.equal(card.payload.amount, 600)
+  assert.match(card.summary, /\$600\.00/)
+  const discountEntry = card.breakdown.find((b) => b.label.includes('Tier 3') || b.label.includes('Sliding-Scale'))
+  assert.ok(discountEntry, 'Breakdown includes sliding scale discount line')
+  assert.equal(discountEntry.value, '-$600.00')
+})
+
+test('buildDraftInvoicesCard auto-applies state voucher coverage from saved FamilyBillingProfile', () => {
+  const serializedProfile = familyBillingProfile.serializeFamilyBillingProfile({
+    tier: 'tier_1_full',
+    voucherProgram: 'fl_step_up_pep',
+    voucherCaseNumber: 'PEP-2026-99',
+    monthlyVoucherAmount: 500,
+  })
+
+  const contextWithProfile = {
+    ...mockContext,
+    families: [
+      {
+        id: 'fam-voucher',
+        name: 'Voucher Co-Pay Family',
+        email: 'voucher@test.org',
+        notes: serializedProfile,
+      },
+    ],
+  }
+
+  // Notice: no explicit voucherProgram or voucherAmount passed
+  const card = buildDraftInvoicesCard(
+    {
+      familyId: 'fam-voucher',
+      title: 'December 2026 Core Tuition',
+      baseTuition: 1000,
+    },
+    contextWithProfile,
+  )
+
+  // 1000 - 500 voucher credit = $500 parent due
+  assert.equal(card.payload.amount, 500)
+  assert.equal(card.payload.voucherAmount, 500)
+  assert.equal(card.payload.voucherProgram, 'fl_step_up_pep')
+  assert.equal(card.payload.voucherReference, 'PEP-2026-99')
+  const voucherEntry = card.breakdown.find((b) => b.label.includes('Florida Step Up') || b.label.includes('PEP'))
+  assert.ok(voucherEntry, 'Breakdown includes Florida Step Up voucher deduction')
+  assert.equal(voucherEntry.value, '-$500.00')
 })
 
 test('buildSetupCurriculumCard provisions inquiry starter structure for Everroot / Sage', () => {

@@ -87,6 +87,51 @@ const MILESTONE_BADGE: Record<MasteryMilestone, string> = {
 
 const LEVEL_ORDER: MasteryLevel[] = [0, 1, 2, 3, 4]
 
+// Schools report mastery on different scales. The numeric 0–4 rubric is the source of truth; the
+// Montessori and traditional views are read-only translations of the same level.
+export type MasteryScale = '0-4' | 'montessori' | 'traditional'
+
+const SCALE_OPTIONS: { value: MasteryScale; label: string }[] = [
+  { value: '0-4', label: '0–4 proficiency' },
+  { value: 'montessori', label: 'Montessori' },
+  { value: 'traditional', label: 'Traditional (A–F)' },
+]
+
+// Traditional letter / percentage report, one per rubric level.
+const TRADITIONAL: Record<MasteryLevel, { grade: string; percent: string }> = {
+  0: { grade: 'F', percent: '50%' },
+  1: { grade: 'D', percent: '65%' },
+  2: { grade: 'C', percent: '75%' },
+  3: { grade: 'B', percent: '85%' },
+  4: { grade: 'A', percent: '95%' },
+}
+
+// Montessori developmental milestone a numeric level maps to, when no explicit milestone was logged.
+function milestoneForLevel(level: MasteryLevel): MasteryMilestone {
+  if (level >= 4) return 'Mastered'
+  if (level >= 2) return 'Practicing'
+  return 'Introduced'
+}
+
+// The badge text + tint for a level under the chosen scale. Color always follows the numeric level
+// so the visual weight stays consistent as the labels change.
+function scaleBadge(
+  level: MasteryLevel,
+  scale: MasteryScale,
+  milestone?: MasteryMilestone,
+): { text: string; className: string } {
+  const meta = MASTERY_LEVELS[level]
+  if (scale === 'montessori') {
+    const m = milestone || milestoneForLevel(level)
+    return { text: m, className: MILESTONE_BADGE[m] }
+  }
+  if (scale === 'traditional') {
+    const t = TRADITIONAL[level]
+    return { text: `${t.grade} · ${t.percent}`, className: meta.badge }
+  }
+  return { text: `${level} · ${meta.label}`, className: meta.badge }
+}
+
 // A self-contained preview so the view renders meaningfully before live records exist.
 const SAMPLE_SKILLS: MasterySkill[] = [
   {
@@ -253,45 +298,89 @@ export default function MasteryRubricView({
   skills = SAMPLE_SKILLS,
   studentName,
   title = 'Mastery progress',
+  defaultScale = '0-4',
+  showScaleToggle = true,
 }: {
   skills?: MasterySkill[]
   studentName?: string
   title?: string
+  /** The scale shown first. Defaults to the numeric 0–4 rubric. */
+  defaultScale?: MasteryScale
+  /** Set false to hide the interactive scale switcher (e.g. a fixed parent report). */
+  showScaleToggle?: boolean
 }) {
   const [lightbox, setLightbox] = useState<MasteryArtifact | null>(null)
+  const [scale, setScale] = useState<MasteryScale>(defaultScale)
+
+  const legendItems =
+    scale === 'montessori'
+      ? (['Introduced', 'Practicing', 'Mastered'] as MasteryMilestone[]).map((m) => ({
+          key: m,
+          dot: MASTERY_LEVELS[m === 'Mastered' ? 4 : m === 'Practicing' ? 2 : 0].dot,
+          className: MILESTONE_BADGE[m],
+          text: m,
+        }))
+      : LEVEL_ORDER.map((l) => {
+          const badge = scaleBadge(l, scale)
+          return { key: String(l), dot: MASTERY_LEVELS[l].dot, className: badge.className, text: badge.text }
+        })
 
   return (
     <section className="space-y-4" aria-label="Mastery rubric">
-      <header className="space-y-1">
-        <h2 className="text-lg font-semibold text-[var(--navy)]">
-          {title}
-          {studentName ? ` · ${studentName}` : ''}
-        </h2>
-        <p className="text-sm text-[var(--slate)]">
-          Each skill is scored on a 0–4 mastery rubric with a teacher rationale and work evidence.
-        </p>
+      <header className="space-y-2">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold text-[var(--navy)]">
+              {title}
+              {studentName ? ` · ${studentName}` : ''}
+            </h2>
+            <p className="text-sm text-[var(--slate)]">
+              Each skill is scored on a 0–4 mastery rubric with a teacher rationale and work evidence.
+            </p>
+          </div>
+          {showScaleToggle && (
+            <div
+              role="group"
+              aria-label="Mastery scale"
+              className="inline-flex shrink-0 rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-0.5"
+            >
+              {SCALE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={scale === opt.value}
+                  onClick={() => setScale(opt.value)}
+                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    scale === opt.value
+                      ? 'bg-white text-[var(--navy)] shadow-sm'
+                      : 'text-[var(--slate)] hover:text-[var(--navy)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </header>
 
       {/* Rubric legend */}
       <div className="flex flex-wrap gap-2 rounded-xl border border-[var(--line)] bg-white p-3">
-        {LEVEL_ORDER.map((l) => {
-          const meta = MASTERY_LEVELS[l]
-          return (
-            <span
-              key={l}
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${meta.badge}`}
-            >
-              <span className={`h-2 w-2 rounded-full ${meta.dot}`} />
-              {l} · {meta.label}
-            </span>
-          )
-        })}
+        {legendItems.map((item) => (
+          <span
+            key={item.key}
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${item.className}`}
+          >
+            <span className={`h-2 w-2 rounded-full ${item.dot}`} />
+            {item.text}
+          </span>
+        ))}
       </div>
 
       {/* Skill cards */}
       <div className="space-y-3">
         {skills.map((skill, i) => {
-          const meta = MASTERY_LEVELS[skill.level]
+          const badge = scaleBadge(skill.level, scale, skill.milestone)
           return (
             <article
               key={skill.id || i}
@@ -302,11 +391,11 @@ export default function MasteryRubricView({
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-semibold text-[var(--navy)]">{skill.name}</h3>
                     <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${meta.badge}`}
+                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badge.className}`}
                     >
-                      {skill.level} · {meta.label}
+                      {badge.text}
                     </span>
-                    {skill.milestone && (
+                    {scale !== 'montessori' && skill.milestone && (
                       <span
                         className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${MILESTONE_BADGE[skill.milestone]}`}
                       >
