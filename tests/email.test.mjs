@@ -98,3 +98,19 @@ test('invitation email names the school and role, links once, and escapes school
   assert.ok(teacher.subject.startsWith('Your school invited'))
   assert.ok(teacher.text.includes('a teacher'))
 })
+
+test('operator welcome email includes portal link, school name, and temporary password', () => {
+  const m = templates.operatorWelcomeEmail({
+    schoolName: 'Oak Tree Microschool',
+    contactName: 'Sarah Connor',
+    email: 'sarah@oaktree.org',
+    temporaryPassword: 'Doodlepad-xyz123!',
+    loginUrl: 'https://school.doodlepad.ai/login',
+  })
+  assert.match(m.subject, /Oak Tree Microschool portal is ready/)
+  assert.ok(m.text.includes('Sarah Connor'))
+  assert.ok(m.text.includes('Doodlepad-xyz123!'))
+  assert.ok(m.text.includes('https://school.doodlepad.ai/login'))
+  assert.ok(m.html.includes('Oak Tree Microschool'))
+  assert.ok(m.html.includes('Doodlepad-xyz123!'))
+})

@@ -1,9 +1,9 @@
 'use client'
 import { useMemo, useState } from 'react'
-import { Plus, Search, Trash2 } from 'lucide-react'
+import { Plus, Search, Trash2, Upload, FileText, Download, AlertCircle, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import FamilyManager, { ChildFields, emptyChild, initials, type ChildForm } from '@/components/FamilyManager'
 import FamilyBillingProfileCard from '@/app/(dashboard)/families/FamilyBillingProfileCard'
 import {
@@ -13,6 +13,11 @@ import {
 } from '@/lib/family-billing-profile'
 import { activeChildren, searchFamilies, type FamilyView } from '@/lib/families'
 import type { GradeChoice } from '@/lib/grades'
+import {
+  parseFamilyRosterCsv,
+  generateSampleFamilyRosterCsv,
+  type ParseCsvResult,
+} from '@/lib/family-import'
 
 const label = 'mb-1 block text-sm font-medium text-[var(--navy)]'
 
@@ -48,6 +53,90 @@ export default function FamiliesClient({
   const [kids, setKids] = useState<ChildForm[]>([emptyChild()])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  // Bulk CSV Import State
+  const [bulkModalOpen, setBulkModalOpen] = useState(false)
+  const [csvText, setCsvText] = useState('')
+  const [csvFileName, setCsvFileName] = useState('')
+  const [parsedCsv, setParsedCsv] = useState<ParseCsvResult | null>(null)
+  const [bulkImporting, setBulkImporting] = useState(false)
+  const [bulkNotice, setBulkNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setCsvFileName(file.name)
+    setBulkNotice(null)
+    const reader = new FileReader()
+    reader.onload = (event) => {
+      const text = String(event.target?.result || '')
+      setCsvText(text)
+      const res = parseFamilyRosterCsv(text)
+      setParsedCsv(res)
+    }
+    reader.readAsText(file)
+  }
+
+  const handleDownloadSample = () => {
+    const csvContent = generateSampleFamilyRosterCsv()
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.setAttribute('download', 'sample-family-roster.csv')
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
+  const handleExecuteBulkImport = async () => {
+    if (!csvText.trim()) return
+    setBulkImporting(true)
+    setBulkNotice(null)
+
+    try {
+      const res = await fetch('/api/families/bulk-import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ csvText }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.ok) {
+        setBulkNotice({
+          type: 'error',
+          message: data.error || 'Bulk import failed. Please verify your CSV format.',
+        })
+        return
+      }
+
+      // Re-fetch families to update the client state accurately
+      const refreshRes = await fetch('/api/families')
+      const refreshData = await refreshRes.json().catch(() => ({}))
+      if (refreshData.families) {
+        setFamilies(refreshData.families)
+      }
+
+      setBulkNotice({
+        type: 'success',
+        message: `Successfully imported ${data.importedFamilies} families and ${data.importedStudents} students!`,
+      })
+      setTimeout(() => {
+        setBulkModalOpen(false)
+        setParsedCsv(null)
+        setCsvText('')
+        setCsvFileName('')
+        setBulkNotice(null)
+      }, 2000)
+    } catch {
+      setBulkNotice({
+        type: 'error',
+        message: 'A network error occurred during import. Check your connection.',
+      })
+    } finally {
+      setBulkImporting(false)
+    }
+  }
 
   const inactiveCount = families.filter((f) => !f.active).length
   const shown = useMemo(
@@ -230,16 +319,26 @@ export default function FamiliesClient({
               {childCount === 1 ? 'child' : 'children'}
             </p>
           </div>
-          <Button onClick={startAdd}>
-            <Plus className="mr-2 h-4 w-4" aria-hidden /> Add family
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={() => setBulkModalOpen(true)}>
+              <Upload className="mr-2 h-4 w-4" aria-hidden /> Bulk import (CSV)
+            </Button>
+            <Button onClick={startAdd}>
+              <Plus className="mr-2 h-4 w-4" aria-hidden /> Add family
+            </Button>
+          </div>
         </header>
       )}
 
       {compact && families.length > 0 && !adding && (
-        <Button variant="outline" onClick={startAdd}>
-          <Plus className="mr-2 h-4 w-4" aria-hidden /> Add another family
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={() => setBulkModalOpen(true)}>
+            <Upload className="mr-2 h-4 w-4" aria-hidden /> Bulk import (CSV)
+          </Button>
+          <Button variant="outline" onClick={startAdd}>
+            <Plus className="mr-2 h-4 w-4" aria-hidden /> Add another family
+          </Button>
+        </div>
       )}
       {compact && adding && <div className="rounded-[13px] border border-[var(--line)] bg-white p-5">{addForm}</div>}
 
@@ -268,11 +367,16 @@ export default function FamiliesClient({
         <div className="rounded-[13px] border border-dashed border-[var(--line)] bg-white py-14 text-center">
           <p className="font-medium text-[var(--navy)]">No families yet</p>
           <p className="mt-1 text-sm text-[var(--slate)]">
-            Add a parent, then their children. You can invite the parent once the family exists.
+            Add a parent, then their children. You can invite the parent once the family exists, or upload a CSV spreadsheet.
           </p>
-          <Button className="mt-4" onClick={startAdd}>
-            <Plus className="mr-2 h-4 w-4" aria-hidden /> Add your first family
-          </Button>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <Button variant="outline" onClick={() => setBulkModalOpen(true)}>
+              <Upload className="mr-2 h-4 w-4" aria-hidden /> Bulk import (CSV)
+            </Button>
+            <Button onClick={startAdd}>
+              <Plus className="mr-2 h-4 w-4" aria-hidden /> Add your first family
+            </Button>
+          </div>
         </div>
       ) : shown.length === 0 ? (
         <p className="py-8 text-center text-sm text-[var(--slate)]">No families match “{query}”.</p>
@@ -377,6 +481,177 @@ export default function FamiliesClient({
           </DialogContent>
         </Dialog>
       )}
+
+      <Dialog open={bulkModalOpen} onOpenChange={setBulkModalOpen}>
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Bulk import families & students</DialogTitle>
+            <DialogDescription>
+              Upload a CSV spreadsheet with parent contacts and child details. Siblings sharing a parent email will be automatically linked to the same family account.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-3">
+              <div className="flex items-center gap-2">
+                <FileText className="h-5 w-5 text-[var(--navy)]" aria-hidden />
+                <div>
+                  <p className="text-xs font-semibold text-[var(--navy)]">Need the CSV template?</p>
+                  <p className="text-xs text-[var(--slate)]">Download our pre-formatted sample with examples & headers.</p>
+                </div>
+              </div>
+              <Button type="button" variant="outline" size="sm" onClick={handleDownloadSample}>
+                <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden /> Download sample CSV
+              </Button>
+            </div>
+
+            <div className="rounded-lg border-2 border-dashed border-[var(--line)] p-5 text-center transition-colors hover:border-[var(--navy)]">
+              <Upload className="mx-auto h-8 w-8 text-[var(--slate-light)]" aria-hidden />
+              <p className="mt-2 text-sm font-medium text-[var(--navy)]">
+                {csvFileName ? `Selected: ${csvFileName}` : 'Choose a .csv file from your computer'}
+              </p>
+              <label className="mt-3 inline-block cursor-pointer">
+                <span className="rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-medium text-[var(--navy)] shadow-sm hover:bg-[var(--bg-soft)]">
+                  Browse files
+                </span>
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="sr-only"
+                  onChange={handleFileChange}
+                />
+              </label>
+            </div>
+
+            {parsedCsv && (() => {
+              const familyCount = parsedCsv.families.length
+              const validStudentCount = parsedCsv.previewRows.filter((r) => r.status === 'valid').length
+              return (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <div className="rounded-lg border border-[var(--line)] bg-white p-2 text-center">
+                      <p className="text-xs text-[var(--slate)]">Total rows</p>
+                      <p className="text-base font-bold text-[var(--navy)]">{parsedCsv.totalRows}</p>
+                    </div>
+                    <div className="rounded-lg border border-[var(--line)] bg-white p-2 text-center">
+                      <p className="text-xs text-[var(--slate)]">Unique families</p>
+                      <p className="text-base font-bold text-emerald-700">{familyCount}</p>
+                    </div>
+                    <div className="rounded-lg border border-[var(--line)] bg-white p-2 text-center">
+                      <p className="text-xs text-[var(--slate)]">Valid students</p>
+                      <p className="text-base font-bold text-emerald-700">{validStudentCount}</p>
+                    </div>
+                    <div className="rounded-lg border border-[var(--line)] bg-white p-2 text-center">
+                      <p className="text-xs text-[var(--slate)]">Errors</p>
+                      <p className={`text-base font-bold ${parsedCsv.errors.length > 0 ? 'text-red-600' : 'text-slate-400'}`}>
+                        {parsedCsv.errors.length}
+                      </p>
+                    </div>
+                  </div>
+
+                  {parsedCsv.errors.length > 0 && (
+                    <div className="max-h-32 overflow-y-auto rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+                      <div className="flex items-center gap-1.5 font-semibold">
+                        <AlertCircle className="h-4 w-4" aria-hidden /> Please fix these issues:
+                      </div>
+                      <ul className="mt-1.5 list-inside list-disc space-y-1">
+                        {parsedCsv.errors.map((err, i) => (
+                          <li key={i}>{err}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <div className="rounded-lg border border-[var(--line)] bg-white">
+                    <div className="border-b border-[var(--line)] px-3 py-2 text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
+                      Roster Preview (First {Math.min(parsedCsv.previewRows.length, 5)} of {parsedCsv.previewRows.length})
+                    </div>
+                    <div className="max-h-48 overflow-y-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="sticky top-0 bg-[var(--bg-soft)] text-[var(--slate)]">
+                          <tr>
+                            <th className="px-3 py-2">Parent</th>
+                            <th className="px-3 py-2">Email</th>
+                            <th className="px-3 py-2">Student</th>
+                            <th className="px-3 py-2">Grade</th>
+                            <th className="px-3 py-2 text-right">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[var(--line)]">
+                          {parsedCsv.previewRows.slice(0, 5).map((row, idx) => (
+                            <tr key={idx} className={row.status === 'valid' ? '' : 'bg-red-50/50'}>
+                              <td className="px-3 py-2 font-medium text-[var(--navy)]">{row.parent_name || '—'}</td>
+                              <td className="px-3 py-2 text-[var(--slate)]">{row.parent_email || '—'}</td>
+                              <td className="px-3 py-2 text-[var(--navy)]">{row.child_name || '—'}</td>
+                              <td className="px-3 py-2 text-[var(--slate)]">{row.grade_level || '—'}</td>
+                              <td className="px-3 py-2 text-right">
+                                {row.status === 'valid' ? (
+                                  <span className="inline-flex items-center text-emerald-700">
+                                    <CheckCircle2 className="mr-1 h-3.5 w-3.5" aria-hidden /> Ready
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center text-red-600">
+                                    <AlertCircle className="mr-1 h-3.5 w-3.5" aria-hidden /> Incomplete
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )
+            })()}
+
+            {bulkNotice && (
+              <div
+                role="alert"
+                className={`flex items-start gap-2 rounded-lg border p-3 text-xs ${
+                  bulkNotice.type === 'success'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                    : 'border-red-200 bg-red-50 text-red-900'
+                }`}
+              >
+                {bulkNotice.type === 'success' ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
+                ) : (
+                  <AlertCircle className="h-4 w-4 shrink-0 text-red-600" aria-hidden />
+                )}
+                <span>{bulkNotice.message}</span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={bulkImporting}
+                onClick={() => setBulkModalOpen(false)}
+              >
+                Cancel
+              </Button>
+              {(() => {
+                const validCount = parsedCsv ? parsedCsv.previewRows.filter((r) => r.status === 'valid').length : 0
+                return (
+                  <Button
+                    type="button"
+                    disabled={bulkImporting || !parsedCsv || validCount === 0}
+                    onClick={handleExecuteBulkImport}
+                  >
+                    {bulkImporting
+                      ? 'Importing roster…'
+                      : parsedCsv
+                        ? `Import ${validCount} ${validCount === 1 ? 'student' : 'students'}`
+                        : 'Import Roster'}
+                  </Button>
+                )
+              })()}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

@@ -243,3 +243,54 @@ ${logoBlock(input.logoUrl, school)}<p style="margin:0 0 4px;font-size:13px;color
 </body></html>`
   return { subject, html, text }
 }
+
+/** Welcome email sent to a school operator when their school is provisioned. */
+export function operatorWelcomeEmail(input: {
+  schoolName: string
+  contactName?: string | null
+  email: string
+  temporaryPassword?: string | null
+  loginUrl: string
+}) {
+  const school = input.schoolName.trim() || 'Your Microschool'
+  const greeting = input.contactName?.trim() ? `Hello ${input.contactName.trim()},` : 'Hello,'
+  const subject = `Welcome to Doodlepad – Your ${school} portal is ready`
+  const text = [
+    greeting,
+    '',
+    `Welcome to Doodlepad! Your school portal for ${school} has been provisioned.`,
+    '',
+    `Sign in with your operator account:`,
+    `• Portal URL: ${input.loginUrl}`,
+    `• Operator Email: ${input.email}`,
+    input.temporaryPassword ? `• Temporary Password: ${input.temporaryPassword}` : '',
+    '',
+    `Once signed in, you will be guided through setting up your school, inviting teachers, and enrolling your first families.`,
+    '',
+    `Sign in now: ${input.loginUrl}`,
+  ]
+    .filter(Boolean)
+    .join('\n')
+
+  const html = `<!doctype html>
+<html lang="en"><body style="margin:0;background:#fbfaf7;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#0f172a">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #e5e7eb;border-radius:16px">
+<tr><td style="padding:32px">
+<p style="margin:0 0 20px;font-size:20px;font-weight:700;color:#0b1f3a">Doodlepad Microschools</p>
+<h1 style="margin:0 0 12px;font-size:20px;line-height:28px;color:#0b1f3a">Your school portal is ready!</h1>
+<p style="margin:0 0 16px;font-size:15px;line-height:24px;color:#334155">${escapeHtml(greeting)}</p>
+<p style="margin:0 0 20px;font-size:15px;line-height:24px;color:#475569">Your portal for <strong>${escapeHtml(school)}</strong> has been provisioned on Doodlepad. You can now sign in to start setting up your learning pods, teachers, and enrolled families.</p>
+<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin:0 0 24px">
+  <p style="margin:0 0 8px;font-size:14px;color:#475569"><strong>School:</strong> ${escapeHtml(school)}</p>
+  <p style="margin:0 0 8px;font-size:14px;color:#475569"><strong>Operator Email:</strong> ${escapeHtml(input.email)}</p>
+  ${input.temporaryPassword ? `<p style="margin:0;font-size:14px;color:#475569"><strong>Temporary Password:</strong> <code style="background:#ffffff;border:1px solid #cbd5e1;padding:2px 6px;border-radius:4px;font-family:monospace;font-weight:bold;color:#0f172a">${escapeHtml(input.temporaryPassword)}</code></p>` : ''}
+</div>
+<p style="margin:0 0 24px"><a href="${escapeHtml(input.loginUrl)}" style="display:inline-block;background:#0b1f3a;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 24px;border-radius:10px">Sign in to your School Portal</a></p>
+<p style="margin:0;font-size:13px;line-height:20px;color:#64748b">If the button does not work, copy this link into your browser:<br><span style="word-break:break-all">${escapeHtml(input.loginUrl)}</span></p>
+</td></tr></table>
+</td></tr></table>
+</body></html>`
+
+  return { subject, html, text }
+}

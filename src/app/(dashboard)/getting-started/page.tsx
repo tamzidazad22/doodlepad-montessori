@@ -1,8 +1,9 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { Check, ArrowRight } from 'lucide-react'
+import { Check, ArrowRight, Info, Lightbulb, BookOpen, Compass, HelpCircle } from 'lucide-react'
 import { getUserRole, getRoleHomePath } from '@/lib/auth/roles'
 import { loadSetup } from '@/lib/onboarding-server'
+import { STEP_GUIDES } from '@/lib/onboarding'
 import SetupSchool from '@/components/SetupSchool'
 import FamiliesPage from '../families/page'
 import StaffPage from '../staff/page'
@@ -42,6 +43,8 @@ export default async function GettingStarted({
   }
   const needsChild = step?.id === 'families' && progress.activeFamilies > 0 && !step.done
   const curriculumClass = progress.classesNeedingCurriculum[0]
+  const currentGuide = step ? STEP_GUIDES[step.id] : null
+
   if (params.check === '1' && step?.done)
     redirect(progress.ready ? '/getting-started' : `/getting-started?step=${progress.next}`)
   return (
@@ -56,6 +59,37 @@ export default async function GettingStarted({
           and schedule sessions.
         </p>
       </header>
+
+      {!step && (
+        <section className="rounded-[13px] border border-emerald-100 bg-emerald-50/50 p-5 text-sm">
+          <div className="flex items-start gap-3">
+            <div className="rounded-lg bg-emerald-100 p-2 text-emerald-800 shrink-0 mt-0.5">
+              <Compass className="h-5 w-5" />
+            </div>
+            <div className="space-y-2">
+              <h2 className="font-semibold text-[var(--navy)] text-base">Microschool Founder’s Setup Guide</h2>
+              <p className="text-slate-600 leading-relaxed">
+                Opening a microschool, learning pod, or Montessori studio has 5 essential core steps. Once these 5 steps are in place, your doors are officially open for teachers, parents, and students.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs">
+                <div className="rounded-lg bg-white border border-emerald-100 p-3 shadow-xs">
+                  <p className="font-semibold text-emerald-900 mb-1">✓ Required to Open (Steps 1–5)</p>
+                  <p className="text-slate-500 leading-relaxed">
+                    School Profile, Enrolled Families, Staff Guides, Studio Classes/Pods, and Learning Plans.
+                  </p>
+                </div>
+                <div className="rounded-lg bg-white border border-slate-200 p-3 shadow-xs">
+                  <p className="font-semibold text-slate-700 mb-1">⏱ Optional Anytime Modules</p>
+                  <p className="text-slate-500 leading-relaxed">
+                    Stripe Tuition Billing, Custom Application Intake Forms, State ESA Voucher Claims, and Staff Timeclocks.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
       <section
         aria-label="Setup progress"
         className="rounded-[13px] border border-[var(--line)] bg-white p-5"
@@ -91,7 +125,7 @@ export default async function GettingStarted({
                   >
                     {s.done ? <Check aria-label="Ready" className="h-4 w-4" /> : i + 1}
                   </span>
-                  <span className="flex-1">{s.title}</span>
+                  <span className="flex-1 font-medium">{s.title}</span>
                   <span className="text-xs text-slate-500">
                     {s.done ? 'Ready' : s.missing.length ? 'Needs earlier setup' : 'To do'}
                   </span>
@@ -117,6 +151,44 @@ export default async function GettingStarted({
           </p>
           <h2 className="mt-2 text-xl font-semibold">{step.title}</h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">{step.description}</p>
+
+          {/* Contextual Operator Guide */}
+          {currentGuide && (
+            <div className="mt-5 rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 text-sm space-y-3">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                  <Compass className="h-3 w-3" /> Why this matters
+                </span>
+                <span className="text-xs font-medium text-slate-600">{currentGuide.tagline}</span>
+              </div>
+              <p className="text-slate-700 text-xs sm:text-sm leading-relaxed">
+                {currentGuide.whyItMatters}
+              </p>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">How it works:</p>
+                <ul className="space-y-1.5 text-slate-600 text-xs">
+                  {currentGuide.howItWorks.map((item, idx) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[10px] font-bold text-emerald-800">
+                        {idx + 1}
+                      </span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              {currentGuide.proTips.length > 0 && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-3 text-xs text-amber-900 flex items-start gap-2.5">
+                  <Lightbulb className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-semibold">Founder Pro-Tip:</span>{' '}
+                    {currentGuide.proTips.join(' ')}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {params.check === '1' && !step.done && !needsChild && (
             <p role="status" className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
               {step.id === 'curriculum' && curriculumClass
@@ -147,17 +219,25 @@ export default async function GettingStarted({
             </p>
           )}
           {step.missing.length ? (
-            <div className="mt-5 rounded-lg bg-slate-50 p-4 text-sm">
-              <p className="font-medium">Complete these first:</p>
-              <ul className="mt-2 space-y-2">
-                {step.missing.map((id) => (
-                  <li key={id}>
-                    <Link className="underline" href={`/getting-started?step=${id}`}>
-                      {progress.steps.find((s) => s.id === id)?.title} →
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+            <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-900">
+              <div className="flex items-start gap-2">
+                <Info className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                <div className="space-y-2">
+                  <p className="font-semibold">Sequential prerequisite required</p>
+                  <p className="text-xs text-amber-800 leading-relaxed">
+                    {currentGuide?.dependencyNote || 'This step requires data from earlier steps before you can configure it.'}
+                  </p>
+                  <ul className="mt-2 space-y-1 font-medium">
+                    {step.missing.map((id) => (
+                      <li key={id}>
+                        <Link className="underline hover:text-amber-950 inline-flex items-center gap-1 text-xs" href={`/getting-started?step=${id}`}>
+                          Complete {progress.steps.find((s) => s.id === id)?.title} first →
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
             </div>
           ) : (
             <div className="mt-6 border-t border-slate-100 pt-6 [&>div]:p-0">
@@ -174,6 +254,25 @@ export default async function GettingStarted({
               ) : null}
             </div>
           )}
+
+          {/* Expandable FAQs per Step */}
+          {currentGuide && currentGuide.faqs.length > 0 && (
+            <details className="mt-6 rounded-lg border border-slate-200 bg-white p-3.5 text-sm">
+              <summary className="cursor-pointer font-medium text-[var(--navy)] flex items-center gap-2">
+                <HelpCircle className="h-4 w-4 text-slate-400" />
+                <span>Common questions about {step.title.toLowerCase()}</span>
+              </summary>
+              <div className="mt-3 space-y-3 border-t border-slate-100 pt-3 text-xs">
+                {currentGuide.faqs.map((faq, i) => (
+                  <div key={i} className="space-y-1">
+                    <p className="font-semibold text-slate-800">Q: {faq.question}</p>
+                    <p className="text-slate-600 leading-relaxed">{faq.answer}</p>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
+
           <footer className="mt-6 flex flex-wrap items-center gap-4 border-t border-slate-100 pt-5">
             <a
               href={`/getting-started?step=${step.id}&check=1`}
@@ -217,16 +316,51 @@ export default async function GettingStarted({
         </section>
       ) : null}
       {!step && (
-        <section className="text-sm text-slate-500">
-          <h2 className="font-medium text-[var(--navy)]">Set up later, when you need it</h2>
-          <p className="mt-2 leading-6">
-            Billing, announcements, forms and existing course tools are optional.{' '}
-            <Link className="underline" href="/settings">
-              Connect Stripe in Settings
-            </Link>{' '}
-            for online payments, or record payments received outside Doodlepad.
-          </p>
-        </section>
+        <>
+          <section className="text-sm text-slate-500">
+            <h2 className="font-medium text-[var(--navy)]">Set up later, when you need it</h2>
+            <p className="mt-2 leading-6">
+              Billing, announcements, forms and existing course tools are optional.{' '}
+              <Link className="underline" href="/settings">
+                Connect Stripe in Settings
+              </Link>{' '}
+              for online payments, or record payments received outside Doodlepad.
+            </p>
+          </section>
+
+          <section className="rounded-[13px] border border-slate-200 bg-white p-5 text-sm space-y-4">
+            <h2 className="font-semibold text-[var(--navy)] flex items-center gap-2">
+              <BookOpen className="h-4 w-4 text-emerald-600" />
+              <span>Founder Field Guide & Operational FAQs</span>
+            </h2>
+            <div className="space-y-3 divide-y divide-slate-100 text-xs">
+              <div className="pt-2">
+                <p className="font-semibold text-slate-800">What if I teach all the classes myself?</p>
+                <p className="mt-1 text-slate-600 leading-relaxed">
+                  Microschool founders frequently lead their own studios! In Step 3 (Connect a teacher), invite yourself or an alias email as a teacher guide. Once accepted, you can assign yourself to all class pods and run daily roll-call.
+                </p>
+              </div>
+              <div className="pt-3">
+                <p className="font-semibold text-slate-800">How do parent invitations and student passwords work?</p>
+                <p className="mt-1 text-slate-600 leading-relaxed">
+                  Adding a family creates the parent portal account. Parents receive an invite link to view daily feeds and tuition. Parents can set up their children’s passwords, or operators can set child passwords directly on each student profile.
+                </p>
+              </div>
+              <div className="pt-3">
+                <p className="font-semibold text-slate-800">What is the difference between same-age and mixed-age studios?</p>
+                <p className="mt-1 text-slate-600 leading-relaxed">
+                  Same-age groups students of identical grade levels. Mixed-age allows multi-age pods (e.g. Primary Studio for ages 3–6, or Elementary Pod for ages 6–9) where older and younger peers learn together.
+                </p>
+              </div>
+              <div className="pt-3">
+                <p className="font-semibold text-slate-800">Can I import an existing spreadsheet roster?</p>
+                <p className="mt-1 text-slate-600 leading-relaxed">
+                  Yes! In People → Families, you can use the Bulk Import tool to upload a CSV roster of families and students in one go with automatic sibling grouping.
+                </p>
+              </div>
+            </div>
+          </section>
+        </>
       )}
     </div>
   )

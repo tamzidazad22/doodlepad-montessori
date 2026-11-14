@@ -61,6 +61,8 @@ interface CreatedProfile {
     philosophy: string
     created_at: string
   }
+  emailSent?: boolean
+  emailError?: string | null
   operator: {
     id: string
     email: string
@@ -671,6 +673,18 @@ function SchoolsContent() {
                     </a>
                   </div>
                 </div>
+
+                {createdProfile.emailSent ? (
+                  <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2.5 text-xs font-medium text-emerald-800 flex items-center gap-2">
+                    <Check className="h-4 w-4 text-emerald-600 shrink-0" />
+                    <span>Welcome email with portal link sent to <strong>{createdProfile.operator.email}</strong></span>
+                  </div>
+                ) : createdProfile.emailError ? (
+                  <div className="rounded-lg bg-slate-50 border border-slate-200 p-2.5 text-xs text-slate-600 flex items-center gap-2">
+                    <Mail className="h-4 w-4 text-slate-400 shrink-0" />
+                    <span>Email not delivered ({createdProfile.emailError}). Share credentials manually below.</span>
+                  </div>
+                ) : null}
 
                 <div className="pt-2 flex flex-col gap-2">
                   <button

@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requirePlatformAdmin } from '@/lib/admin-access'
+import { emailConfigured, sendEmail } from '@/lib/email'
+import { operatorWelcomeEmail } from '@/lib/email-templates'
+import { siteOrigin } from '@/lib/site-origin'
 
 function generateTemporaryPassword(): string {
   const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz'
@@ -190,9 +193,38 @@ export async function POST(req: NextRequest) {
       .eq('id', pilotRequestId)
   }
 
+  let emailSent = false
+  let emailError: string | null = null
+
+  if (emailConfigured()) {
+    try {
+      const loginUrl = `${siteOrigin(req.nextUrl.origin)}/login`
+      const emailMessage = operatorWelcomeEmail({
+        schoolName,
+        contactName: contactName || null,
+        email: operatorEmail,
+        temporaryPassword: finalPassword,
+        loginUrl,
+      })
+      const emailResult = await sendEmail({
+        to: operatorEmail,
+        ...emailMessage,
+      })
+      emailSent = emailResult.sent
+      if (!emailResult.sent) {
+        emailError = emailResult.message
+      }
+    } catch (err) {
+      console.error('Failed to send operator welcome email:', err)
+      emailError = err instanceof Error ? err.message : 'Failed to send welcome email'
+    }
+  }
+
   return NextResponse.json({
     success: true,
     school,
+    emailSent,
+    emailError,
     operator: {
       id: operatorUserId,
       email: operatorEmail,

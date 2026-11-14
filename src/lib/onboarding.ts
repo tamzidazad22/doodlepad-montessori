@@ -38,6 +38,167 @@ export const SETUP_STEPS = [
   },
 ] as const
 export type SetupStepId = (typeof SETUP_STEPS)[number]['id']
+
+export interface StepGuide {
+  id: SetupStepId
+  tagline: string
+  whyItMatters: string
+  howItWorks: string[]
+  proTips: string[]
+  faqs: Array<{ question: string; answer: string }>
+  dependencyNote?: string
+}
+
+export const STEP_GUIDES: Record<SetupStepId, StepGuide> = {
+  school: {
+    id: 'school',
+    tagline: 'Your microschool identity across portals, receipts, and emails',
+    whyItMatters:
+      'Your school name is the legal and branded anchor of your entire workspace. It appears at the top of the Parent Portal, Student Workbooks, tuition invoices, door tablet roll-call displays, and automated invite emails.',
+    howItWorks: [
+      'Enter your public microschool, learning pod, or studio name.',
+      'Select your educational philosophy (Montessori, Classical, Waldorf, STEM, Project-Based, etc.) if applicable.',
+      'You can update school branding, logo, and time zone anytime in Settings after setup.',
+    ],
+    proTips: [
+      'Use the exact name parents recognize (e.g. "Wildwood Microschool" or "Maple Hill Learning Pod").',
+      'If you have not legally incorporated yet, you can use your working pod name and change it later without losing any data.',
+    ],
+    faqs: [
+      {
+        question: 'Can I change my school name later?',
+        answer:
+          'Yes! You can rename your school or update branding anytime under School Settings without breaking student records or active invitations.',
+      },
+      {
+        question: 'What time zone does my school use?',
+        answer:
+          'It defaults to your local browser time zone, which powers your daily attendance timestamps, schedule hours, and invoice due dates.',
+      },
+    ],
+  },
+  families: {
+    id: 'families',
+    tagline: 'Connect parents and their children to your school community',
+    whyItMatters:
+      'A microschool revolves around families. In Doodlepad, one family record holds the primary parent (and optional co-parent) along with all their enrolled children. This ensures parents have a single billing account and dashboard for all siblings.',
+    howItWorks: [
+      'Enter the parent contact details (name, email, phone).',
+      'Add each child who belongs to that family (first name, last name, grade level, and optional date of birth).',
+      'Once saved, you can copy an invitation link or email the parent directly. The parent then accesses the Parent Portal to view daily feeds, attendance, and tuition.',
+      'Children can also be given their own student logins (managed by either you or the parent).',
+    ],
+    proTips: [
+      'Add at least one real or test family with one child to complete this step.',
+      'Have an existing roster? Use the "Bulk Import" button on the Families page to upload an entire spreadsheet roster in seconds.',
+      'Multiple siblings share one parent email, eliminating duplicate accounts.',
+    ],
+    faqs: [
+      {
+        question: 'Can I test this step with sample data?',
+        answer:
+          'Yes! You can add a test family (e.g., "Test Family" with child "Test Learner") to test the system and archive them later with one click.',
+      },
+      {
+        question: 'Do parents receive an email immediately?',
+        answer:
+          'Parents only receive an email when you click "Send Invite" or share their private onboarding link. Adding a family won’t notify parents prematurely.',
+      },
+      {
+        question: 'Can I bulk import our existing spreadsheet?',
+        answer:
+          'Yes! You can bulk import student and family rosters via CSV with automatic sibling grouping.',
+      },
+    ],
+  },
+  teachers: {
+    id: 'teachers',
+    tagline: 'Authorize your guides and educators to lead studios and take attendance',
+    whyItMatters:
+      'Teachers (or "Guides") are the heart of daily classroom operations. Once connected, guides can view their assigned studios, launch morning door roll-call, log daily photo/observation feeds for parents, and track student milestones.',
+    howItWorks: [
+      'Add a teacher by name and email address.',
+      'Share their personal invitation link with them (or send it via automated email).',
+      'The teacher accepts the invite, sets their password, and connects their account.',
+      'This step marks ready once at least one teacher has connected their account.',
+    ],
+    proTips: [
+      'Are you a solo founder who also teaches? You can add yourself as a teacher guide so you can lead classes and record attendance directly!',
+      'You can also copy the teacher invite link in Staff and paste it into an incognito window to accept it yourself while setting up.',
+    ],
+    faqs: [
+      {
+        question: 'What if I am the sole teacher and operator?',
+        answer:
+          'Microschool founders frequently teach their own pods! Simply invite your own email address (or an alias/secondary email) as a teacher guide.',
+      },
+      {
+        question: 'What can teachers see vs. what is private to operators?',
+        answer:
+          'Teachers see only their assigned classes, daily roll call, learning plans, and student progress. They NEVER see school financial data, tuition invoices, or operator payroll.',
+      },
+    ],
+  },
+  class: {
+    id: 'class',
+    tagline: 'Organize learners into pods, studios, or cohorts with dedicated guides',
+    whyItMatters:
+      'Classes (studios or pods) connect your students with their guides. Each class defines how your daily schedule runs, who appears on the morning attendance roll-call tablet, and which curriculum units are taught.',
+    howItWorks: [
+      'Choose whether your studio is "Same-Age" (e.g. Grade 1) or "Mixed-Age" (e.g. Primary Studio, ages 6–9).',
+      'Assign at least one guide (teacher) and your enrolled students to the class roster.',
+      'Doodlepad generates the daily roster, attendance sheet, and activity schedule.',
+    ],
+    proTips: [
+      'Mixed-age pods are ideal for Montessori, forest schools, and multi-grade microschools.',
+      'You can easily transfer students between pods or add secondary co-teachers later.',
+    ],
+    dependencyNote:
+      'Why are Families and Teachers required first? A class requires both students and a teacher guide to form an active roster. Complete Steps 2 and 3 first so you can select them here.',
+    faqs: [
+      {
+        question: 'What is the difference between same-age and mixed-age?',
+        answer:
+          'Same-age groups students of identical grade levels. Mixed-age allows multi-year cohorts (e.g. Montessori primary, ages 3–6, or studio pods) where older and younger peers collaborate together.',
+      },
+      {
+        question: 'Can a student belong to more than one class?',
+        answer:
+          'Yes! Students can be enrolled in a core morning studio and an afternoon elective or enrichment pod.',
+      },
+    ],
+  },
+  curriculum: {
+    id: 'curriculum',
+    tagline: 'Define what each class will learn, discover, and build',
+    whyItMatters:
+      'Curriculum plans provide structure to your school day. When you link a curriculum plan with units and topics to a class, teachers can schedule daily learning sessions, set milestone checklists, and students can submit portfolio projects.',
+    howItWorks: [
+      'Select a class that needs learning plans.',
+      'Add subjects (e.g. Math, Literacy, Nature Study, STEM, Practical Life).',
+      'Add units or learning topics to each subject (either one-by-one or in bulk, one per line).',
+      'Assign the plan to your class studio.',
+    ],
+    proTips: [
+      'You can use the "Add topics in bulk, one per line" tool to paste 10–20 unit titles from your existing curriculum in one click.',
+      'You can start with a simple 2-unit outline for Week 1 and expand topics as the term progresses.',
+    ],
+    dependencyNote:
+      'Why is Class setup required first? Curriculum is assigned to specific studios or pods. Once you create at least one class, you can assign learning plans to it here.',
+    faqs: [
+      {
+        question: 'Can I customize learning plans for individual students?',
+        answer:
+          'Yes. Once assigned to a class, teachers can adjust milestone goals and learning speed for individual learners on their progress pages.',
+      },
+      {
+        question: 'Do I need a full year of curriculum right now?',
+        answer:
+          'No! You only need one active subject with at least one topic unit to open your doors. You can flesh out future quarters anytime.',
+      },
+    ],
+  },
+}
 type Student = {
   id: string
   status: string
@@ -130,6 +291,7 @@ export function setupProgress(data: SetupData) {
         : {}),
       done: done[step.id],
       missing: step.requires.filter((id) => !done[id]),
+      guide: STEP_GUIDES[step.id],
     }
   })
   return {
