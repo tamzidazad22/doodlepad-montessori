@@ -1,8 +1,22 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ArrowUpDown, Calculator, CreditCard, Download, FileSpreadsheet, Plus, Search } from 'lucide-react'
+import {
+  ArrowUpDown,
+  Building,
+  Calculator,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  Download,
+  Edit2,
+  FileSpreadsheet,
+  Layers,
+  Plus,
+  Search,
+  Users,
+} from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -31,6 +45,17 @@ import {
 import { childName, type FamilyView } from '@/lib/families'
 import { parseFamilyBillingProfile, SLIDING_SCALE_TIERS, VOUCHER_PROGRAMS } from '@/lib/family-billing-profile'
 import { PAYMENT_CURRENCIES } from '@/lib/payments'
+import {
+  STARTER_TUITION_PLANS,
+  STATE_VOUCHER_PROGRAMS,
+  calculateTuitionBreakdown as calculatePlanTuitionBreakdown,
+  calculateFamilyTuitionBatch,
+  formatVoucherReconciliationCsv,
+  buildVoucherReconciliationRow,
+  type TuitionPlan,
+  type ChildTuitionProfile,
+  type VoucherReconciliationRow,
+} from '@/lib/tuition-plans'
 
 export type OperatorInvoice = {
   id: string
@@ -91,10 +116,12 @@ export default function OperatorBilling({
   initialInvoices,
   families,
   defaultCurrency = 'USD',
+  initialPlans = STARTER_TUITION_PLANS,
 }: {
   initialInvoices: OperatorInvoice[]
   families: FamilyView[]
   defaultCurrency?: string
+  initialPlans?: TuitionPlan[]
 }) {
   const [invoices, setInvoices] = useState(initialInvoices)
   const [filter, setFilter] = useState<BillingFilter>('open')
@@ -111,6 +138,88 @@ export default function OperatorBilling({
   const [editing, setEditing] = useState<OperatorInvoice | null>(null)
   const [edit, setEdit] = useState({ title: '', description: '', amount: '', due_date: '' })
   const [editError, setEditError] = useState('')
+
+  // View switch: Invoices or Tuition Plans & Voucher Ledger
+  const [billingTab, setBillingTab] = useState<'invoices' | 'tuition_plans'>('invoices')
+  const [plans, setPlans] = useState<TuitionPlan[]>(initialPlans)
+
+  // Initialize student profiles from families
+  const initialStudentProfiles = useMemo<ChildTuitionProfile[]>(() => {
+    const list: ChildTuitionProfile[] = []
+    for (const fam of families) {
+      if (!fam.children) continue
+      for (const ch of fam.children) {
+        const plan = plans.find((p) => p.id === ch.tuition_plan_id) || null
+        list.push({
+          student_id: ch.id,
+          student_name: `${ch.first_name || ''} ${ch.last_name || ''}`.trim() || 'Student',
+          family_id: fam.id,
+          family_name: fam.name,
+          tuition_plan_id: ch.tuition_plan_id || null,
+          plan,
+          state_voucher_program: ch.state_voucher_program || 'none',
+          state_voucher_id: ch.state_voucher_id || null,
+          state_voucher_amount: Number(ch.state_voucher_amount || 0),
+          sibling_discount_pct: Number(ch.sibling_discount_pct || 0),
+        })
+      }
+    }
+    return list
+  }, [families, plans])
+
+  const [studentProfiles, setStudentProfiles] = useState<ChildTuitionProfile[]>(initialStudentProfiles)
+
+  // Synchronize tuition plans and student profiles from backend API
+  useEffect(() => {
+    let active = true
+    fetch('/api/tuition-plans')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return
+        if (Array.isArray(data.plans) && data.plans.length > 0) {
+          setPlans(data.plans)
+        }
+        if (Array.isArray(data.students) && data.students.length > 0) {
+          setStudentProfiles(data.students)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
+
+  // Plan Dialog State
+  const [showPlanDialog, setShowPlanDialog] = useState(false)
+  const [editingPlan, setEditingPlan] = useState<TuitionPlan | null>(null)
+  const [planForm, setPlanForm] = useState({
+    name: '',
+    description: '',
+    amount: '',
+    currency: defaultCurrency,
+    billing_frequency: 'monthly',
+    schedule_days: 5,
+  })
+  const [planSaving, setPlanSaving] = useState(false)
+  const [planError, setPlanError] = useState('')
+
+  // Student Plan & Voucher Allocation Dialog State
+  const [showStudentDialog, setShowStudentDialog] = useState(false)
+  const [editingStudent, setEditingStudent] = useState<ChildTuitionProfile | null>(null)
+  const [studentForm, setStudentForm] = useState({
+    tuition_plan_id: '',
+    state_voucher_program: 'none',
+    state_voucher_id: '',
+    state_voucher_amount: '',
+    sibling_discount_pct: '',
+  })
+  const [studentSaving, setStudentSaving] = useState(false)
+  const [studentError, setStudentError] = useState('')
+
+  // Voucher Ledger Filters
+  const [ledgerSearch, setLedgerSearch] = useState('')
+  const [ledgerVoucherFilter, setLedgerVoucherFilter] = useState('all')
+  const [ledgerScheduleFilter, setLedgerScheduleFilter] = useState('all')
 
   const [search, setSearch] = useState('')
   const [sortBy, setSortBy] = useState<InvoiceSortField>('due_date')

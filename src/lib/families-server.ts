@@ -6,8 +6,8 @@ import { isAdmitted, isMissingColumn } from '@/lib/admission-access'
 const FAMILY_COLUMNS = 'id,school_id,name,email,phone,user_id,status'
 const FAMILY_COLUMNS_WITH_SECONDARY = `${FAMILY_COLUMNS},secondary_parent_name,secondary_parent_email,secondary_parent_phone,payment_split_notes`
 const CHILD_COLUMNS = 'id,family_id,first_name,last_name,grade_level,date_of_birth,status'
-// Rows from before the admission update have no status; they count as admitted.
 const CHILD_COLUMNS_WITH_ADMISSION = `${CHILD_COLUMNS},admission_status`
+const CHILD_COLUMNS_WITH_TUITION = `${CHILD_COLUMNS_WITH_ADMISSION},tuition_plan_id,state_voucher_program,state_voucher_id,state_voucher_amount,sibling_discount_pct`
 
 /** Families (with children, logins and invitation state) for a whole school or specific families. */
 export async function loadFamilyViews(
@@ -33,7 +33,7 @@ export async function loadFamilyViews(
   const childQuery = (columns: string) =>
     admin.from('students').select(columns).in('family_id', ids).limit(5000)
   const [firstTry, invites] = await Promise.all([
-    childQuery(CHILD_COLUMNS_WITH_ADMISSION),
+    childQuery(CHILD_COLUMNS_WITH_TUITION),
     admin
       .from('invitations')
       .select('family_id')
@@ -43,7 +43,13 @@ export async function loadFamilyViews(
       .is('revoked_at', null)
       .gt('expires_at', new Date().toISOString()),
   ])
-  const children = isMissingColumn(firstTry.error) ? await childQuery(CHILD_COLUMNS) : firstTry
+  let children = firstTry
+  if (isMissingColumn(children.error)) {
+    children = await childQuery(CHILD_COLUMNS_WITH_ADMISSION)
+  }
+  if (isMissingColumn(children.error)) {
+    children = await childQuery(CHILD_COLUMNS)
+  }
   if (children.error || invites.error) throw new Error('Families could not be loaded.')
 
   const childRows = (children.data ?? []) as unknown as ChildRow[]

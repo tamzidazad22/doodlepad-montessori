@@ -1,20 +1,19 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   BadgePercent,
   Building2,
   Check,
-  ChevronDown,
-  ChevronUp,
   CreditCard,
   Edit2,
-  FileCheck,
+  GraduationCap,
   HelpCircle,
   Receipt,
   ShieldCheck,
   Phone,
   Mail,
+  UserCheck,
 } from 'lucide-react'
 import { formatSecondaryGuardianPickup } from '@/lib/operations-command'
 import { Button } from '@/components/ui/button'
@@ -30,12 +29,26 @@ import {
   type SlidingTier,
   type VoucherProgramType,
 } from '@/lib/family-billing-profile'
-import { activeChildren, type FamilyView } from '@/lib/families'
+import { activeChildren, childName, type FamilyView } from '@/lib/families'
+import {
+  STARTER_TUITION_PLANS,
+  STATE_VOUCHER_PROGRAMS,
+  calculateTuitionBreakdown,
+  type TuitionPlan,
+} from '@/lib/tuition-plans'
 
 interface FamilyBillingProfileCardProps {
   family: FamilyView
   onUpdate?: (updated: FamilyView) => void
   currency?: string
+}
+
+interface ChildDraft {
+  tuition_plan_id: string
+  state_voucher_program: string
+  state_voucher_id: string
+  state_voucher_amount: number
+  sibling_discount_pct: number
 }
 
 export default function FamilyBillingProfileCard({
@@ -48,11 +61,30 @@ export default function FamilyBillingProfileCard({
   const [error, setError] = useState('')
   const [savedNotice, setSavedNotice] = useState(false)
 
+  // Plans available from server or starter templates
+  const [availablePlans, setAvailablePlans] = useState<TuitionPlan[]>(STARTER_TUITION_PLANS)
+
+  useEffect(() => {
+    fetch('/api/tuition-plans')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.plans && data.plans.length > 0) {
+          setAvailablePlans(data.plans)
+        }
+      })
+      .catch(() => {
+        // Fallback to starter templates
+      })
+  }, [])
+
   // Current saved profile
   const profile = parseFamilyBillingProfile(family.payment_split_notes, family.id)
 
   // Draft profile for editing
   const [draft, setDraft] = useState<FamilyBillingProfile>(profile)
+
+  // Per-child drafts for editing
+  const [childDrafts, setChildDrafts] = useState<Record<string, ChildDraft>>({})
 
   const childCount = Math.max(1, activeChildren(family).length)
 
@@ -72,6 +104,17 @@ export default function FamilyBillingProfileCard({
 
   const openEditor = () => {
     setDraft(parseFamilyBillingProfile(family.payment_split_notes, family.id))
+    const initialChildDrafts: Record<string, ChildDraft> = {}
+    for (const c of family.children) {
+      initialChildDrafts[c.id] = {
+        tuition_plan_id: c.tuition_plan_id || '',
+        state_voucher_program: c.state_voucher_program || 'none',
+        state_voucher_id: c.state_voucher_id || '',
+        state_voucher_amount: Number(c.state_voucher_amount || 0),
+        sibling_discount_pct: Number(c.sibling_discount_pct || 0),
+      }
+    }
+    setChildDrafts(initialChildDrafts)
     setError('')
     setSavedNotice(false)
     setEditing(true)
@@ -82,6 +125,7 @@ export default function FamilyBillingProfileCard({
     setBusy(true)
     setError('')
     try {
+      // 1. Save family profile
       const serialized = serializeFamilyBillingProfile(draft)
       const res = await fetch(`/api/families/${family.id}`, {
         method: 'PATCH',
@@ -91,9 +135,46 @@ export default function FamilyBillingProfileCard({
       const data = await res.json().catch(() => ({}))
       if (!res.ok || !data.family) {
         setError(data.error || 'Failed to save billing profile.')
+        setBusy(false)
         return
       }
-      onUpdate?.(data.family)
+
+      // 2. Save each child's tuition plan and state voucher settings
+      const updatedChildren = [...family.children]
+      await Promise.all(
+        Object.entries(childDrafts).map(async ([studentId, childDraft]) => {
+          try {
+            await fetch('/api/tuition-plans', {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                student_id: studentId,
+                ...childDraft,
+              }),
+            })
+            const idx = updatedChildren.findIndex((c) => c.id === studentId)
+            if (idx >= 0) {
+              updatedChildren[idx] = {
+                ...updatedChildren[idx],
+                tuition_plan_id: childDraft.tuition_plan_id || null,
+                state_voucher_program: childDraft.state_voucher_program,
+                state_voucher_id: childDraft.state_voucher_id || null,
+                state_voucher_amount: childDraft.state_voucher_amount,
+                sibling_discount_pct: childDraft.sibling_discount_pct,
+              }
+            }
+          } catch {
+            // Log or ignore non-fatal child updates
+          }
+        }),
+      )
+
+      const finalFamily: FamilyView = {
+        ...data.family,
+        children: updatedChildren,
+      }
+
+      onUpdate?.(finalFamily)
       setEditing(false)
       setSavedNotice(true)
       setTimeout(() => setSavedNotice(false), 3000)
@@ -126,10 +207,10 @@ export default function FamilyBillingProfileCard({
           </div>
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--navy)]">
-              Tuition Tier & State Voucher Profile
+              Tuition Plans & State Voucher Profile
             </h4>
             <p className="text-[11px] text-slate-500">
-              Persistent sliding scale & monthly voucher subsidy presets
+              Multi-tier pod tuition, sibling discounts & state voucher reconciliations
             </p>
           </div>
         </div>
@@ -148,7 +229,7 @@ export default function FamilyBillingProfileCard({
             className="h-7 text-xs flex items-center gap-1.5 text-slate-700 hover:text-[var(--navy)]"
           >
             <Edit2 className="h-3 w-3" />
-            Configure Tier & Vouchers
+            Configure Plans & Vouchers
           </Button>
         </div>
       </div>
@@ -192,7 +273,7 @@ export default function FamilyBillingProfileCard({
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1">
               <Building2 className="h-3 w-3 text-slate-400" />
-              Voucher / Subsidy Program
+              Family Voucher Preset
             </span>
             <span
               className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${
@@ -228,11 +309,87 @@ export default function FamilyBillingProfileCard({
             </div>
           ) : (
             <p className="text-xs text-slate-500">
-              Family pays full private copay; no third-party state or scholarship subsidies.
+              Family default pays private copay; per-child vouchers can be assigned below.
             </p>
           )}
         </div>
       </div>
+
+      {/* Per-Child Assigned Tuition Plans & Voucher Subsidies */}
+      {family.children.length > 0 && (
+        <div className="rounded-lg border border-[var(--line)] bg-white p-3 space-y-2">
+          <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-[var(--navy)] flex items-center gap-1.5">
+              <GraduationCap className="h-3.5 w-3.5 text-slate-500" />
+              Enrolled Children Tuition Plans & Voucher Allocations
+            </span>
+            <span className="text-[11px] text-slate-500">
+              {family.children.length} child{family.children.length === 1 ? '' : 'ren'}
+            </span>
+          </div>
+
+          <div className="divide-y divide-[var(--line)]">
+            {family.children.map((child) => {
+              const assignedPlan = availablePlans.find((p) => p.id === child.tuition_plan_id)
+              const planName = assignedPlan ? assignedPlan.name : 'Unassigned (Ad-hoc)'
+              const planAmount = assignedPlan ? assignedPlan.amount : 0
+              const voucherOption = STATE_VOUCHER_PROGRAMS.find(
+                (p) => p.value === child.state_voucher_program,
+              )
+              const voucherLabel =
+                voucherOption && voucherOption.value !== 'none'
+                  ? voucherOption.label
+                  : child.state_voucher_program && child.state_voucher_program !== 'none'
+                    ? child.state_voucher_program
+                    : 'Private Pay (No Voucher)'
+
+              const childBreakdown = calculateTuitionBreakdown({
+                grossAmount: planAmount,
+                siblingDiscountPct: child.sibling_discount_pct || 0,
+                stateVoucherAmount: child.state_voucher_amount || 0,
+              })
+
+              return (
+                <div key={child.id} className="py-2.5 first:pt-1 last:pb-1 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-[var(--navy)]">{childName(child)}</span>
+                      {child.grade_level && (
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">
+                          {child.grade_level}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Plan: <span className="font-semibold text-slate-700">{planName}</span>
+                      {assignedPlan && ` ($${assignedPlan.amount.toFixed(2)}/mo • ${assignedPlan.schedule_days} days)`}
+                    </p>
+                    {child.state_voucher_program && child.state_voucher_program !== 'none' && (
+                      <p className="text-[11px] text-emerald-800 font-medium">
+                        State Voucher: {voucherLabel}{' '}
+                        {child.state_voucher_id && `(Ref: ${child.state_voucher_id})`}
+                        {child.state_voucher_amount ? ` -$${child.state_voucher_amount.toFixed(2)}/mo` : ''}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="text-right">
+                    <span className="text-xs font-bold text-[var(--navy)]">
+                      ${childBreakdown.parent_copay.toFixed(2)}
+                    </span>
+                    <span className="text-[11px] text-slate-500"> /mo copay</span>
+                    {child.sibling_discount_pct ? (
+                      <p className="text-[10px] text-purple-700 font-medium">
+                        {child.sibling_discount_pct}% sibling discount applied
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Net Copay Computation Bar */}
       <div className="rounded-lg border border-emerald-100 bg-emerald-50/40 p-3">
@@ -308,18 +465,18 @@ export default function FamilyBillingProfileCard({
 
       {/* Edit Profile Modal Dialog */}
       <Dialog open={editing} onOpenChange={setEditing}>
-        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-[var(--navy)]">
               <Receipt className="h-5 w-5 text-emerald-600" />
-              Configure Tuition Tier & State Voucher Profile
+              Configure Tuition Plans & State Voucher Profile
             </DialogTitle>
           </DialogHeader>
 
           <form onSubmit={handleSave} className="space-y-4 pt-1">
             <p className="text-xs text-slate-500">
-              Pre-populate recurring tuition and invoice splits for {family.name} so you never
-              have to re-type sliding-scale percentages or state agency voucher amounts.
+              Pre-populate recurring tuition and state voucher allocations for {family.name} so you never
+              have to manually re-type sliding-scale percentages or state agency voucher amounts.
             </p>
 
             {/* SECTION 1: SLIDING SCALE TIER */}
@@ -363,7 +520,7 @@ export default function FamilyBillingProfileCard({
                       min={0}
                       max={100}
                       value={draft.discountPercent || ''}
-                      placeholder="e.g. 35"
+                      placeholder="e.g. 15"
                       onChange={(e) =>
                         setDraft({
                           ...draft,
@@ -374,9 +531,10 @@ export default function FamilyBillingProfileCard({
                       className="text-xs"
                     />
                   </label>
+
                   <label className="block space-y-1">
                     <span className="text-xs font-semibold text-slate-700">
-                      Or Flat Dollar Reduction ($/mo)
+                      Or Flat Monthly Reduction ($/mo)
                     </span>
                     <Input
                       type="number"
@@ -397,15 +555,169 @@ export default function FamilyBillingProfileCard({
               )}
             </fieldset>
 
-            {/* SECTION 2: STATE VOUCHER & SUBSIDIES */}
+            {/* SECTION 2: PER-CHILD TUITION PLAN & VOUCHER ASSIGNMENT */}
+            {family.children.length > 0 && (
+              <fieldset className="space-y-3 rounded-lg border border-[var(--line)] p-3.5">
+                <legend className="text-xs font-bold uppercase tracking-wider text-[var(--navy)] px-1">
+                  2. Child Tuition Plans & State Voucher Allocations
+                </legend>
+
+                <p className="text-xs text-slate-500">
+                  Assign each child to a micro-school pod plan (5-Day, 3-Day, 2-Day) and specify state voucher details.
+                </p>
+
+                <div className="space-y-4 pt-1">
+                  {family.children.map((child) => {
+                    const cd = childDrafts[child.id] || {
+                      tuition_plan_id: '',
+                      state_voucher_program: 'none',
+                      state_voucher_id: '',
+                      state_voucher_amount: 0,
+                      sibling_discount_pct: 0,
+                    }
+
+                    const updateChild = (patch: Partial<ChildDraft>) => {
+                      setChildDrafts((prev) => ({
+                        ...prev,
+                        [child.id]: {
+                          ...cd,
+                          ...patch,
+                        },
+                      }))
+                    }
+
+                    const selectedPlan = availablePlans.find((p) => p.id === cd.tuition_plan_id)
+                    const gross = selectedPlan ? selectedPlan.amount : 0
+                    const childCalc = calculateTuitionBreakdown({
+                      grossAmount: gross,
+                      siblingDiscountPct: cd.sibling_discount_pct,
+                      stateVoucherAmount: cd.state_voucher_amount,
+                    })
+
+                    return (
+                      <div
+                        key={child.id}
+                        className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
+                          <span className="font-bold text-xs text-[var(--navy)]">
+                            {childName(child)}
+                          </span>
+                          <span className="text-[11px] text-slate-500">
+                            {child.grade_level ? `Grade: ${child.grade_level}` : 'Student'}
+                          </span>
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <label className="block space-y-1">
+                            <span className="text-xs font-semibold text-slate-700">Tuition Plan</span>
+                            <select
+                              value={cd.tuition_plan_id}
+                              onChange={(e) => updateChild({ tuition_plan_id: e.target.value })}
+                              className="w-full rounded-md border border-[var(--line)] bg-white px-2.5 py-1.5 text-xs font-medium text-[var(--navy)]"
+                            >
+                              <option value="">Select a tuition plan…</option>
+                              {availablePlans.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.name} (${p.amount.toFixed(2)}/mo • {p.schedule_days}d)
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          <label className="block space-y-1">
+                            <span className="text-xs font-semibold text-slate-700">
+                              Sibling Discount (%)
+                            </span>
+                            <Input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={cd.sibling_discount_pct || ''}
+                              placeholder="e.g. 10"
+                              onChange={(e) =>
+                                updateChild({ sibling_discount_pct: Number(e.target.value) || 0 })
+                              }
+                              className="text-xs bg-white"
+                            />
+                          </label>
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-3">
+                          <label className="block space-y-1">
+                            <span className="text-xs font-semibold text-slate-700">
+                              State Voucher Program
+                            </span>
+                            <select
+                              value={cd.state_voucher_program}
+                              onChange={(e) => updateChild({ state_voucher_program: e.target.value })}
+                              className="w-full rounded-md border border-[var(--line)] bg-white px-2.5 py-1.5 text-xs font-medium text-[var(--navy)]"
+                            >
+                              {STATE_VOUCHER_PROGRAMS.map((vp) => (
+                                <option key={vp.value} value={vp.value}>
+                                  {vp.label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          <label className="block space-y-1">
+                            <span className="text-xs font-semibold text-slate-700">
+                              Voucher Case / ID #
+                            </span>
+                            <Input
+                              value={cd.state_voucher_id}
+                              placeholder="e.g. SU-9982"
+                              onChange={(e) => updateChild({ state_voucher_id: e.target.value })}
+                              className="text-xs bg-white font-mono"
+                            />
+                          </label>
+
+                          <label className="block space-y-1">
+                            <span className="text-xs font-semibold text-slate-700">
+                              State Allocation ($/mo)
+                            </span>
+                            <Input
+                              type="number"
+                              min={0}
+                              value={cd.state_voucher_amount || ''}
+                              placeholder="e.g. 750"
+                              onChange={(e) =>
+                                updateChild({ state_voucher_amount: Number(e.target.value) || 0 })
+                              }
+                              className="text-xs bg-white"
+                            />
+                          </label>
+                        </div>
+
+                        {selectedPlan && (
+                          <div className="flex items-center justify-between pt-1 text-[11px] text-slate-600 border-t border-slate-200">
+                            <span>
+                              Gross ${childCalc.gross_amount.toFixed(2)} - Disc $
+                              {childCalc.sibling_discount_amount.toFixed(2)} - Voucher $
+                              {childCalc.voucher_covered_amount.toFixed(2)}
+                            </span>
+                            <span className="font-bold text-[var(--navy)]">
+                              Copay: ${childCalc.parent_copay.toFixed(2)}/mo
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </fieldset>
+            )}
+
+            {/* SECTION 3: FAMILY VOUCHER FALLBACK */}
             <fieldset className="space-y-3 rounded-lg border border-[var(--line)] p-3.5">
               <legend className="text-xs font-bold uppercase tracking-wider text-[var(--navy)] px-1">
-                2. State Voucher & Scholarship Remittance
+                3. Family-Level Voucher Preset (Fallback)
               </legend>
 
               <label className="block space-y-1">
                 <span className="text-xs font-semibold text-slate-700">
-                  Voucher / Subsidy Program
+                  Family Voucher / Subsidy Program
                 </span>
                 <select
                   value={draft.voucherProgram}
