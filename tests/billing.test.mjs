@@ -225,3 +225,74 @@ test('exportInvoicesCsv produces valid escaped CSV rows with family names and de
   assert.match(csv, /"inv-123","O""Connor, Pat","pat@example.com","Sam O""Connor"/)
   assert.match(csv, /"750\.00","USD","paid"/)
 })
+
+test('extractVoucherClaimFromDescription extracts program, case ref, and amount accurately', () => {
+  const desc = `Base Tuition: $1,200.00
+• Massachusetts EEC State Childcare Voucher (Ref: EEC-2026-88): -$650.00
+• Total Family Due: $550.00`
+
+  const claim = b.extractVoucherClaimFromDescription(desc)
+  assert.ok(claim)
+  assert.equal(claim.program, 'ma_eec')
+  assert.equal(claim.reference, 'EEC-2026-88')
+  assert.equal(claim.voucherAmount, 650)
+
+  const flDesc = `• Florida Step Up / PEP Scholarship: -$750.00`
+  const flClaim = b.extractVoucherClaimFromDescription(flDesc)
+  assert.ok(flClaim)
+  assert.equal(flClaim.program, 'fl_step_up_pep')
+  assert.equal(flClaim.voucherAmount, 750)
+
+  assert.equal(b.extractVoucherClaimFromDescription('Standard invoice with no voucher'), null)
+})
+
+test('calculateSplitPaySummary aggregates parent dues and parallel state claims', () => {
+  const familyMap = new Map([['ed@sage.org', 'Stanford, Ed']])
+  const invoices = [
+    {
+      id: 'inv-1',
+      parent_email: 'ed@sage.org',
+      amount: 350,
+      description: '• Massachusetts EEC State Childcare Voucher (Ref: EEC-44): -$650.00',
+      currency: 'usd',
+      status: 'sent',
+      students: { first_name: 'Leo', last_name: 'Stanford' },
+    },
+    {
+      id: 'inv-2',
+      parent_email: 'katelynn@everroot.com',
+      amount: 400,
+      description: '• Florida Step Up / PEP Scholarship (Ref: FL-991): -$800.00',
+      currency: 'usd',
+      status: 'paid',
+      students: { first_name: 'Maya', last_name: 'Stone' },
+    },
+    {
+      id: 'inv-3',
+      parent_email: 'regular@example.com',
+      amount: 500,
+      description: 'Standard tuition without state voucher',
+      currency: 'usd',
+      status: 'paid',
+    },
+    {
+      id: 'inv-4',
+      parent_email: 'void@example.com',
+      amount: 300,
+      description: '• Massachusetts EEC State Childcare Voucher: -$600.00',
+      status: 'void',
+    },
+  ]
+
+  const summary = b.calculateSplitPaySummary(invoices, familyMap)
+  assert.equal(summary.totalParentBilled, 1250) // 350 + 400 + 500 (void is skipped)
+  assert.equal(summary.totalVoucherClaims, 1450) // 650 + 800
+  assert.equal(summary.claims.length, 2)
+  assert.equal(summary.claimsByProgram['ma_eec'].totalAmount, 650)
+  assert.equal(summary.claimsByProgram['fl_step_up_pep'].totalAmount, 800)
+
+  const csv = b.exportVoucherClaimsCsv(summary.claims)
+  assert.match(csv, /"Claim ID","Invoice ID","Voucher Program","Case \/ Reference #"/)
+  assert.match(csv, /"CLM-0001","inv-1","Massachusetts EEC State Childcare Voucher","EEC-44","Leo Stanford"/)
+  assert.match(csv, /"650\.00","350\.00","USD"/)
+})

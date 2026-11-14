@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ArrowUpDown, Calculator, CreditCard, Download, Plus, Search } from 'lucide-react'
+import { ArrowUpDown, Calculator, CreditCard, Download, FileSpreadsheet, Plus, Search } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -13,9 +13,11 @@ import {
   BILLING_FILTERS,
   FILTER_LABELS,
   calculateTuitionBreakdown,
+  calculateSplitPaySummary,
   countByFilter,
   dayString,
   exportInvoicesCsv,
+  exportVoucherClaimsCsv,
   isOverdue,
   matchesFilter,
   searchInvoices,
@@ -152,6 +154,24 @@ export default function OperatorBilling({
     const link = document.createElement('a')
     link.setAttribute('href', url)
     link.setAttribute('download', `doodlepad-invoices-${filter}-${today}.csv`)
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
+  const splitPay = useMemo(
+    () => calculateSplitPaySummary(invoices, familyByEmail),
+    [invoices, familyByEmail],
+  )
+
+  const downloadVouchersCsv = () => {
+    const csvContent = exportVoucherClaimsCsv(splitPay.claims)
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.setAttribute('href', url)
+    link.setAttribute('download', `doodlepad-voucher-claims-${today}.csv`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
@@ -411,6 +431,37 @@ export default function OperatorBilling({
           )
         })}
       </div>
+
+      {splitPay.totalVoucherClaims > 0 && (
+        <Card className="mb-6 border-emerald-200 bg-emerald-50/50">
+          <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-800">
+                <FileSpreadsheet className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-emerald-950">
+                  State Vouchers & Split-Pay Remittance Claims Active
+                </p>
+                <p className="text-xs text-emerald-800">
+                  {splitPay.claims.length} claim{splitPay.claims.length === 1 ? '' : 's'} totaling{' '}
+                  <span className="font-bold">${splitPay.totalVoucherClaims.toFixed(2)}</span>{' '}
+                  (MA EEC / FL Step Up / PEP) parallel state billing.
+                </p>
+              </div>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={downloadVouchersCsv}
+              className="border-emerald-300 bg-white text-emerald-900 hover:bg-emerald-100"
+            >
+              <Download className="mr-1.5 h-3.5 w-3.5" />
+              Export Voucher Claims CSV
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       <div role="tablist" aria-label="Invoice status" className="mb-4 flex flex-wrap gap-2">
         {BILLING_FILTERS.map((f) => (
