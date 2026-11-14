@@ -213,11 +213,13 @@ export function buildScheduleSessionCard(
   },
   context: CopilotSchoolContext,
 ): ActionCard {
+  const normClass = (params.className || '').toLowerCase().trim()
   const targetClass =
     context.activeClasses.find(
       (c) =>
         c.id === params.classId ||
-        (params.className && c.name.toLowerCase().includes(params.className.toLowerCase())),
+        (normClass &&
+          (c.name.toLowerCase().includes(normClass) || normClass.includes(c.name.toLowerCase()))),
     ) || context.activeClasses[0]
 
   const starts = params.startsAt || new Date(Date.now() + 86400000).toISOString()
@@ -234,6 +236,10 @@ export function buildScheduleSessionCard(
 
   if (params.meetingUrl) {
     breakdown.push({ label: 'Meeting Link', value: params.meetingUrl })
+  }
+
+  if (params.notes) {
+    breakdown.push({ label: 'Studio Notes', value: params.notes })
   }
 
   return {
@@ -262,9 +268,10 @@ export function buildScheduleSessionCard(
  */
 export function buildEnrollStudentCard(
   params: {
-    firstName: string
-    lastName: string
-    parentEmail: string
+    firstName?: string
+    lastName?: string
+    studentName?: string
+    parentEmail?: string
     familyName?: string
     gradeLevel?: string
     slidingScaleTier?: string
@@ -273,12 +280,27 @@ export function buildEnrollStudentCard(
   },
   _context: CopilotSchoolContext,
 ): ActionCard {
-  const studentName = `${params.firstName} ${params.lastName}`.trim()
-  const familyName = params.familyName || `${params.lastName} Family`
+  let firstName = (params.firstName || '').trim()
+  let lastName = (params.lastName || '').trim()
+
+  if ((!firstName || !lastName) && params.studentName) {
+    const parts = params.studentName.trim().split(/\s+/)
+    firstName = firstName || parts[0] || 'Student'
+    lastName = lastName || parts.slice(1).join(' ') || 'Learner'
+  }
+
+  firstName = firstName || 'Student'
+  lastName = lastName || 'Learner'
+
+  const studentName = `${firstName} ${lastName}`.trim()
+  const familyName = params.familyName || `${lastName} Family`
+  const parentEmail = (
+    params.parentEmail || `${firstName.toLowerCase()}.${lastName.toLowerCase()}@family.example.com`
+  ).toLowerCase()
 
   const breakdown: { label: string; value?: string }[] = [
     { label: 'Student', value: studentName },
-    { label: 'Parent Email', value: params.parentEmail },
+    { label: 'Parent Email', value: parentEmail },
     { label: 'Family Name', value: familyName },
     { label: 'Grade Level', value: params.gradeLevel || 'Multi-Age Studio' },
   ]
@@ -302,9 +324,9 @@ export function buildEnrollStudentCard(
     breakdown,
     confirmLabel: 'Confirm Enrollment',
     payload: {
-      firstName: params.firstName,
-      lastName: params.lastName,
-      parentEmail: params.parentEmail.toLowerCase(),
+      firstName,
+      lastName,
+      parentEmail,
       familyName,
       gradeLevel: params.gradeLevel,
       slidingScaleTier: params.slidingScaleTier,
@@ -638,7 +660,7 @@ export function buildConversationalResponse(
 
   // 1. Greetings
   if (/^(hi|hello|hey|good\s+(morning|afternoon|evening)|howdy|sup)\b/i.test(lower) || lower === 'who are you') {
-    return 'Hello! I am your Operator Copilot. I can help you draft tuition with sliding scale discounts or state vouchers, schedule learning sessions, enroll students, check school readiness, or pull staff hours. What would you like to work on?'
+    return 'Hello! I am your Operator Copilot and AI school co-director. I can help you brainstorm studio sessions and curriculum plans, check tuition collections and state voucher balances, draft family updates, review school readiness, or schedule upcoming classes. What would you like to work on?'
   }
 
   // 2. Explanations of active action card or follow-up
@@ -672,7 +694,36 @@ export function buildConversationalResponse(
     return 'To change the time or details, tell me the exact session and time you prefer (for example, "Schedule Math session for tomorrow at 2:00 PM"), and I will generate an updated card for you.'
   }
 
-  // 4. Invoices / billing questions
+  // 4. Session Planning & Studio Brainstorming (Conversational inquiry - NO action card)
+  if (
+    lower.includes('brainstorm') ||
+    lower.includes('plan a session') ||
+    lower.includes('plan a science') ||
+    lower.includes('studio idea') ||
+    lower.includes('science workshop') ||
+    lower.includes('activity idea') ||
+    lower.includes('help me plan') ||
+    (lower.includes('plan') && (lower.includes('studio') || lower.includes('workshop') || lower.includes('session')))
+  ) {
+    const cohortHint = context.activeClasses[0]?.name ? `for ${context.activeClasses[0].name}` : 'for your multi-age cohorts'
+    return `I would love to help you plan and brainstorm an inquiry studio session! Here are three hands-on concepts tailored for cross-grade exploration:
+1. Kinetic Energy & Maker Physics: Learners prototype custom ramps and ball tracks to test velocity, momentum, and friction using natural and recycled materials.
+2. Ecosystem Micro-Habitats: An outdoor observation walk where students map soil layers, sample micro-organisms, and sketch botanical specimens in field journals.
+3. Hydraulic Filtration Lab: Launching with a community design question on clean water, students build small-scale multi-layer gravity filters and record filtration efficiency.
+Which cohort should we run this ${cohortHint}, and what day and time were you thinking? Let me know if you would like this held in the studio or with a remote Google Meet link, and once you confirm the details, I can prepare the calendar schedule for you.`
+  }
+
+  // 5. Tuition & Voucher Status / Financial Inquiries (Conversational inquiry - NO action card)
+  if (
+    (lower.includes('tuition') && (lower.includes('how') || lower.includes('check') || lower.includes('balance') || lower.includes('status') || lower.includes('doing'))) ||
+    lower.includes('voucher balance') ||
+    lower.includes('financial status') ||
+    lower.includes('billing status')
+  ) {
+    return `Here is our financial and tuition summary for ${context.schoolName}: We currently have ${context.families.length} enrolled family/families and ${context.invoicesCount} total invoice(s) recorded. There are ${context.unpaidInvoicesCount} unpaid invoice(s) totaling $${context.unpaidTotal.toFixed(2)}. Our state voucher remittance tracking (like Florida Step Up / PEP and Massachusetts EEC) and sliding-scale tiers are ready. Would you like me to draft tuition invoices for this cycle, or look into specific family accounts?`
+  }
+
+  // 6. Invoices / billing questions (e.g. "how many unpaid invoices?")
   if (/(how many unpaid invoices|unpaid invoices|how much is owed|who owes money|unpaid balance|outstanding balance)/i.test(lower)) {
     if (context.unpaidInvoicesCount === 0) {
       return 'You currently have zero unpaid invoices; all family accounts are up to date.'
@@ -680,19 +731,409 @@ export function buildConversationalResponse(
     return `You currently have ${context.unpaidInvoicesCount} unpaid invoice(s) totaling $${context.unpaidTotal.toFixed(2)}. Would you like me to draft monthly tuition or review family balances in Billing?`
   }
 
-  // 5. Classes / cohorts questions
-  if (/(how many classes|what classes|active cohorts|list classes)/i.test(lower)) {
+  // 7. Family Update / Announcement Drafting (Conversational inquiry - NO action card)
+  if (
+    lower.includes('update for families') ||
+    lower.includes('message for parents') ||
+    lower.includes('announcement') ||
+    lower.includes('newsletter') ||
+    (lower.includes('draft') && (lower.includes('update') || lower.includes('email') || lower.includes('note') || lower.includes('announcement')))
+  ) {
+    return `Here is a warm, thoughtfully structured draft update you can share with your school families:
+
+Dear Families,
+
+We have had an inspiring week in our learning studios! Our learners have shown remarkable curiosity and peer collaboration as they tackled their hands-on inquiry projects and daily studio challenges.
+
+A few key highlights and reminders for the coming week:
+- Studio Focus: Next week we will be expanding on our interdisciplinary investigations—ask your learner about their latest design experiments and journal reflections.
+- Weekly Timetable: Please check your parent portal for upcoming studio schedules and any special materials needed.
+- Outstanding Waivers: If you have not yet completed your seasonal emergency forms or media releases, please take a moment to submit them through your portal.
+
+Thank you for your partnership and for being such a wonderful part of our microschool community!
+
+Warmly,
+The Lead Guide Team
+
+Feel free to customize any specific announcements or dates, or let me know if you would like me to tailor this for a specific cohort!`
+  }
+
+  // 8. Licensing & School Readiness (Conversational inquiry - NO action card)
+  if (
+    lower.includes('licensing') ||
+    lower.includes('readiness') ||
+    lower.includes('checklist') ||
+    lower.includes('check school') ||
+    lower.includes('are we ready')
+  ) {
+    return `Here is your school readiness and licensing assessment for ${context.schoolName}:
+- Cohorts & Classrooms: ${context.activeClasses.length > 0 ? `${context.activeClasses.length} active class cohort(s) configured (${context.activeClasses.map((c) => c.name).join(', ')}).` : 'No active classes configured yet; create your first cohort in Classes.'}
+- Enrolled Families: ${context.families.length > 0 ? `${context.families.length} family/families currently active on your roster.` : 'No enrolled families yet; you can invite families or quick-enroll learners in Families.'}
+- Curriculum Foundations: ${context.curriculumPlans.length > 0 ? `${context.curriculumPlans.length} curriculum plan(s) created.` : 'Starter curriculum recommended to structure inquiry goals.'}
+- Health, Safety & Waivers: Ensure parents have completed required medical waivers, emergency contacts, and state voucher split-pay documentation.
+${context.activeClasses.length > 0 && context.families.length > 0 ? 'Your operational foundations are strong and ready for daily studio sessions!' : 'You are well on your way—let me know if you would like help setting up starter curriculum or adding your cohorts.'}`
+  }
+
+  // 9. Classes / cohorts questions
+  if (/(how many classes|what classes|what are our cohorts|active cohorts|list classes|cohorts)/i.test(lower)) {
     if (context.activeClasses.length > 0) {
       return `You have ${context.activeClasses.length} active class cohort(s): ${context.activeClasses.map((c) => c.name).join(', ')}. Let me know if you would like to schedule a session for any of them.`
     }
     return 'You do not have any active class cohorts configured yet. You can create your first cohort in Classes.'
   }
 
-  // 6. Families / student count questions
+  // 10. Families / student count questions
   if (/(how many students|how many families|who is enrolled|enrolled families)/i.test(lower)) {
     return `You currently have ${context.families.length} enrolled family/families in ${context.schoolName}. You can manage student records in Families or tell me to enroll a new student anytime.`
   }
 
-  // 7. General conversational overview
+  // 11. Testing student login guide
+  if (lower.includes('test student login') || lower.includes('how to test student') || lower.includes('student portal')) {
+    return `To test student login in QA:
+1. Navigate to Families: Open any admitted student drawer.
+2. Set Credentials: Under Student Login, enter a username (e.g. maya101) and password (e.g. TestStudent123!).
+3. Sign In: Open an incognito window, navigate to /login, and enter the student credentials to access the Student Portal with timetables and assignments.`
+  }
+
+  // 12. General conversational overview
   return `Here is a quick overview of ${context.schoolName}: you have ${context.activeClasses.length} active class cohort(s), ${context.families.length} enrolled family/families, and ${context.unpaidInvoicesCount} unpaid invoice(s) totaling $${context.unpaidTotal.toFixed(2)}. What would you like to work on?`
+}
+
+/**
+ * Checks if a user message is an explicit action command (e.g. "Schedule X on Tuesday", "Draft tuition invoices")
+ * rather than a conversational inquiry or brainstorming question.
+ */
+export function isExplicitActionRequest(message: string): { isAction: boolean; actionType?: CopilotActionType } {
+  const lower = message.toLowerCase().replace(/[’‘]/g, "'").trim()
+
+  // Questions or exploratory inquiries are NOT explicit actions
+  const isQuestion =
+    lower.endsWith('?') ||
+    lower.startsWith('can you help') ||
+    lower.startsWith('could you help') ||
+    lower.startsWith('how do i') ||
+    lower.startsWith('how to') ||
+    lower.startsWith('how are') ||
+    lower.startsWith('what are') ||
+    lower.startsWith('what is') ||
+    lower.startsWith('tell me about') ||
+    lower.startsWith('brainstorm') ||
+    lower.startsWith('review') ||
+    lower.startsWith('check') ||
+    lower.includes('help me plan') ||
+    lower.includes('help me brainstorm') ||
+    lower.includes('ideas for') ||
+    lower.includes('should we')
+
+  if (isQuestion) {
+    return { isAction: false }
+  }
+
+  // 1. Explicit scheduling command
+  if (
+    /^(\s*(yes,?\s+)?(please\s+)?(schedule|book|create)\s+(a\s+|an\s+|the\s+)?([a-z0-9\s&–—-]+)\s+(on|for|at)\s+)/i.test(lower) ||
+    /^(\s*yes,?\s+schedule\b)/i.test(lower) ||
+    /^(\s*(please\s+)?schedule\s+([a-z0-9\s&–—-]+)\s+(studio|session|workshop|class|tutoring))/i.test(lower) ||
+    (lower.startsWith('schedule ') && (lower.includes(' at ') || lower.includes(' on ') || lower.includes(' tuesday') || lower.includes(' wednesday') || lower.includes(' monday') || lower.includes(' thursday') || lower.includes(' friday') || lower.includes(' am') || lower.includes(' pm')))
+  ) {
+    return { isAction: true, actionType: 'schedule_session' }
+  }
+
+  // 2. Explicit invoice drafting command
+  if (
+    !lower.includes('how are we doing') &&
+    !lower.includes('check tuition') &&
+    !lower.includes('how much') &&
+    (
+      /^(\s*(yes,?\s+)?(please\s+)?(draft|issue|create|generate|send)\s+(monthly\s+|core\s+)?(tuition|invoice))/i.test(lower) ||
+      lower.startsWith('draft tuition') ||
+      lower.startsWith('draft monthly tuition') ||
+      lower.startsWith('draft invoices') ||
+      lower.startsWith('issue invoices')
+    )
+  ) {
+    return { isAction: true, actionType: 'draft_invoices' }
+  }
+
+  // 3. Explicit student enrollment command
+  if (
+    !lower.startsWith('how to') &&
+    !lower.startsWith('can you help') &&
+    (
+      /^(\s*(yes,?\s+)?(please\s+)?(quick\s+)?enroll\s+)/i.test(lower) ||
+      lower.startsWith('enroll student') ||
+      lower.startsWith('quick enroll')
+    )
+  ) {
+    return { isAction: true, actionType: 'quick_enroll' }
+  }
+
+  // 4. Starter curriculum setup
+  if (
+    lower.startsWith('set up starter curriculum') ||
+    lower.startsWith('setup starter curriculum') ||
+    lower.startsWith('create starter curriculum') ||
+    lower === 'set up curriculum' ||
+    lower === 'setup curriculum'
+  ) {
+    return { isAction: true, actionType: 'setup_curriculum' }
+  }
+
+  // 5. Draft form template
+  if (
+    (lower.startsWith('draft form') || lower.startsWith('create form') || lower.startsWith('publish form')) &&
+    (lower.includes('waiver') || lower.includes('emergency') || lower.includes('medical') || lower.includes('media') || lower.includes('voucher') || lower.includes('consent'))
+  ) {
+    return { isAction: true, actionType: 'draft_form_template' }
+  }
+
+  // 6. Summarize staff payroll hours
+  if (
+    lower.startsWith('summarize') &&
+    (lower.includes('payroll') || lower.includes('staff hour') || lower.includes('teaching hour'))
+  ) {
+    return { isAction: true, actionType: 'summarize_payroll_hours' }
+  }
+
+  return { isAction: false }
+}
+
+/**
+ * Extracts custom parameters from a user's explicit scheduling command.
+ */
+export function extractScheduleParameters(
+  message: string,
+  context: CopilotSchoolContext,
+): {
+  title: string
+  classId?: string
+  className?: string
+  startsAt: string
+  durationMinutes: number
+  meetingUrl?: string
+  notes?: string
+} {
+  const lower = message.toLowerCase()
+
+  // 1. Extract class/cohort from active classes
+  let matchedClass = context.activeClasses.find((c) =>
+    lower.includes(c.name.toLowerCase()),
+  )
+  if (!matchedClass) {
+    matchedClass = context.activeClasses.find((c) => {
+      const words = c.name.toLowerCase().split(/\s+/)
+      return words.some((w) => w.length > 3 && lower.includes(w))
+    })
+  }
+
+  // 2. Extract Title
+  let title = 'Inquiry & Project Studio'
+  const titleMatch = message.match(
+    /(?:schedule|book|create)\s+(?:a\s+|an\s+|the\s+)?(.+?)(?:\s+(?:for|on|at|with)\s+|$)/i,
+  )
+  if (titleMatch && titleMatch[1]) {
+    const rawTitle = titleMatch[1].trim()
+    if (
+      !/^(that|it|session|class)$/i.test(rawTitle) &&
+      rawTitle.length > 2 &&
+      rawTitle.length < 80
+    ) {
+      title = rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1)
+    }
+  }
+
+  // 3. Extract Time / StartsAt
+  let startsAt = new Date(Date.now() + 86400000).toISOString()
+  const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+  const targetDayIdx = days.findIndex((d) => lower.includes(d))
+
+  let hour = 10
+  let minute = 0
+  const timeMatch = lower.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i)
+  if (timeMatch) {
+    let h = parseInt(timeMatch[1], 10)
+    minute = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0
+    const meridian = timeMatch[3].toLowerCase()
+    if (meridian === 'pm' && h < 12) h += 12
+    if (meridian === 'am' && h === 12) h = 0
+    hour = h
+  }
+
+  if (targetDayIdx !== -1) {
+    const now = new Date()
+    const currentDayIdx = now.getDay()
+    let diffDays = targetDayIdx - currentDayIdx
+    if (diffDays <= 0) diffDays += 7
+    const targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffDays, hour, minute, 0)
+    startsAt = targetDate.toISOString()
+  } else if (timeMatch) {
+    const now = new Date()
+    const targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, hour, minute, 0)
+    startsAt = targetDate.toISOString()
+  }
+
+  // 4. Duration
+  let durationMinutes = 60
+  const durMatch = lower.match(/\b(\d{2,3})\s*(?:min|minute|minutes)\b/i)
+  if (durMatch) {
+    durationMinutes = parseInt(durMatch[1], 10)
+  } else if (lower.includes('90 min') || lower.includes('1.5 hour')) {
+    durationMinutes = 90
+  }
+
+  // 5. Meeting Url
+  let meetingUrl: string | undefined
+  if (lower.includes('meet') || lower.includes('zoom') || lower.includes('remote') || lower.includes('virtual') || lower.includes('online')) {
+    meetingUrl = 'https://meet.google.com/new'
+  }
+
+  return {
+    title,
+    classId: matchedClass?.id,
+    className: matchedClass?.name,
+    startsAt,
+    durationMinutes,
+    meetingUrl,
+  }
+}
+
+/**
+ * Extracts custom parameters from a user's explicit invoice drafting command.
+ */
+export function extractInvoiceParameters(
+  message: string,
+  context: CopilotSchoolContext,
+): Parameters<typeof buildDraftInvoicesCard>[0] {
+  const lower = message.toLowerCase()
+
+  let voucherProgram: 'none' | 'ma_eec' | 'fl_step_up_pep' | 'fl_fes_ua' | 'custom' = 'none'
+  let voucherAmount = 0
+  let voucherName = ''
+
+  if (lower.includes('massachusetts') || lower.includes('eec')) {
+    voucherProgram = 'ma_eec'
+    voucherAmount = 650
+    voucherName = 'Massachusetts EEC State Childcare Voucher'
+  } else if (lower.includes('step up') || lower.includes('pep')) {
+    voucherProgram = 'fl_step_up_pep'
+    voucherAmount = 750
+    voucherName = 'Florida Step Up / PEP Scholarship'
+  } else if (lower.includes('voucher') || lower.includes('scholarship')) {
+    voucherProgram = 'custom'
+    voucherAmount = 500
+    voucherName = 'State Voucher Remittance Credit'
+  }
+
+  let discountPercent = 0
+  let discountType: 'none' | 'military' | 'sliding_scale' = 'none'
+  if (lower.includes('military')) {
+    discountType = 'military'
+    discountPercent = 10
+  } else if (lower.includes('tier 3') || lower.includes('50%')) {
+    discountType = 'sliding_scale'
+    discountPercent = 50
+  } else if (lower.includes('sliding') || lower.includes('tier') || lower.includes('20%')) {
+    discountType = 'sliding_scale'
+    discountPercent = 20
+  }
+
+  let baseTuition = 1000
+  const amountMatch = message.match(/\$(\d{3,5})/)
+  if (amountMatch) {
+    baseTuition = parseInt(amountMatch[1], 10)
+  }
+
+  const matchedFamily = context.families.find((f) =>
+    lower.includes(f.name.toLowerCase()),
+  )
+
+  const monthName = new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' })
+  const title = `Monthly Tuition & Care (${monthName})`
+
+  return {
+    baseTuition,
+    period: 'monthly',
+    discountType,
+    discountPercent,
+    voucherProgram,
+    voucherAmount,
+    voucherName,
+    title,
+    familyId: matchedFamily?.id,
+  }
+}
+
+/**
+ * Extracts custom parameters from a user's explicit enrollment command.
+ */
+export function extractEnrollParameters(
+  message: string,
+  _context: CopilotSchoolContext,
+): {
+  firstName: string
+  lastName: string
+  parentEmail: string
+  gradeLevel?: string
+  slidingScaleTier?: string
+  voucherProgram?: string
+  voucherAmount?: number
+} {
+  const lower = message.toLowerCase()
+
+  let firstName = 'Maya'
+  let lastName = 'Lin'
+
+  const nameMatch = message.match(/(?:enroll|register)(?:\s+student)?\s+([A-Z][a-z]+)\s+([A-Z][a-z]+)/i)
+  if (nameMatch) {
+    firstName = nameMatch[1]
+    lastName = nameMatch[2]
+  }
+
+  let parentEmail = `parent.${lastName.toLowerCase()}@example.com`
+  const emailMatch = message.match(/[\w.-]+@[\w.-]+\.\w+/)
+  if (emailMatch) {
+    parentEmail = emailMatch[0].toLowerCase()
+  }
+
+  let gradeLevel = 'Grade 4 (Elementary Studio)'
+  const gradeMatch = message.match(/grade\s*([k0-9]+)/i)
+  if (gradeMatch) {
+    gradeLevel = `Grade ${gradeMatch[1].toUpperCase()}`
+  } else if (lower.includes('kindergarten')) {
+    gradeLevel = 'Kindergarten'
+  } else if (lower.includes('primary')) {
+    gradeLevel = 'Primary Studio (Ages 3–6)'
+  }
+
+  let voucherProgram: string | undefined
+  let voucherAmount: number | undefined
+  if (lower.includes('step up') || lower.includes('pep')) {
+    voucherProgram = 'Florida Step Up / PEP Scholarship'
+    voucherAmount = 750
+  } else if (lower.includes('eec') || lower.includes('massachusetts')) {
+    voucherProgram = 'Massachusetts EEC State Childcare Voucher'
+    voucherAmount = 650
+  } else if (lower.includes('voucher') || lower.includes('scholarship')) {
+    voucherProgram = 'State Voucher Remittance Credit'
+    voucherAmount = 500
+  }
+
+  let slidingScaleTier: string | undefined
+  if (lower.includes('tier 2') || lower.includes('20%')) {
+    slidingScaleTier = 'Tier 2 Indexed (20% reduction)'
+  } else if (lower.includes('tier 3') || lower.includes('50%')) {
+    slidingScaleTier = 'Tier 3 (50% reduction)'
+  } else if (lower.includes('sliding')) {
+    slidingScaleTier = 'Sliding Scale Tier 2'
+  }
+
+  return {
+    firstName,
+    lastName,
+    parentEmail,
+    gradeLevel,
+    slidingScaleTier,
+    voucherProgram,
+    voucherAmount,
+  }
 }
