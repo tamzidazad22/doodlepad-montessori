@@ -31,6 +31,11 @@ export type ChildRow = {
   status: string | null
   /** Missing on rows from before the admission update; those children are admitted. */
   admission_status?: string | null
+  tuition_plan_id?: string | null
+  state_voucher_program?: string | null
+  state_voucher_id?: string | null
+  state_voucher_amount?: number | null
+  sibling_discount_pct?: number | null
 }
 
 export type FamilyChild = {
@@ -44,6 +49,11 @@ export type FamilyChild = {
   admission: 'admitted' | 'pending_payment'
   /** Username of the child's own login, or null when they do not have one. */
   username: string | null
+  tuition_plan_id?: string | null
+  state_voucher_program?: string | null
+  state_voucher_id?: string | null
+  state_voucher_amount?: number | null
+  sibling_discount_pct?: number | null
 }
 
 export type FamilyView = {
@@ -138,6 +148,11 @@ export function buildFamilyViews(input: {
       active: (c.status ?? 'active') === 'active',
       admission: c.admission_status === 'pending_payment' ? 'pending_payment' : 'admitted',
       username: input.usernames[c.id] ?? null,
+      tuition_plan_id: c.tuition_plan_id ?? null,
+      state_voucher_program: c.state_voucher_program ?? 'none',
+      state_voucher_id: c.state_voucher_id ?? null,
+      state_voucher_amount: Number(c.state_voucher_amount || 0),
+      sibling_discount_pct: Number(c.sibling_discount_pct || 0),
     })
     kids.set(c.family_id, list)
   }
