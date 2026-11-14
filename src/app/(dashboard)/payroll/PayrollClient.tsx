@@ -19,6 +19,7 @@ import {
   Building2,
   X,
   FileSpreadsheet,
+  FileText,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -47,6 +48,8 @@ import {
   exportGustoPayrollCsv,
   exportWavePayrollCsv,
 } from '@/lib/payroll-export'
+import { PayStubModal } from '@/components/payroll/PayStubModal'
+import { generatePayStubFromPayrollItem, type PayStub } from '@/lib/paystubs'
 import type { StaffTimesheet } from '@/lib/timesheets'
 
 interface PayrollClientProps {
@@ -126,6 +129,10 @@ export default function PayrollClient({
   const [showAdpModal, setShowAdpModal] = useState(false)
   const [isSyncingAdp, setIsSyncingAdp] = useState(false)
   const [adpSyncResult, setAdpSyncResult] = useState<AdpSyncResult | null>(null)
+
+  // Pay Stub Modal state
+  const [selectedPayStub, setSelectedPayStub] = useState<PayStub | null>(null)
+  const [showPayStubModal, setShowPayStubModal] = useState(false)
 
   // Generate pay periods list for current cycleType
   const payPeriods = useMemo(() => {
@@ -284,6 +291,17 @@ export default function PayrollClient({
     } finally {
       setIsSyncingAdp(false)
     }
+  }
+
+  const handleViewPayStub = (item: PayrollItem) => {
+    const stub = generatePayStubFromPayrollItem(item, {
+      payPeriodStart: cycle.start_date,
+      payPeriodEnd: cycle.end_date,
+      cycleType: cycle.cycle_type,
+      schoolName: 'Doodlepad Microschool',
+    })
+    setSelectedPayStub(stub)
+    setShowPayStubModal(true)
   }
 
   // Export handlers
@@ -746,15 +764,27 @@ export default function PayrollClient({
 
                       {/* Action */}
                       <td className="px-6 py-4 text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleOpenEditComp(item)}
-                          className="gap-1.5 text-xs text-slate-700 border-slate-300 hover:bg-slate-100"
-                        >
-                          <Edit2 className="h-3.5 w-3.5 text-slate-500" />
-                          Edit Rates
-                        </Button>
+                        <div className="flex items-center justify-end gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleViewPayStub(item)}
+                            className="gap-1.5 text-xs text-slate-700 border-slate-300 hover:bg-slate-100"
+                            title={`View pay stub for ${item.staff_name}`}
+                          >
+                            <FileText className="h-3.5 w-3.5 text-slate-500" />
+                            Pay Stub
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleOpenEditComp(item)}
+                            className="gap-1.5 text-xs text-slate-700 border-slate-300 hover:bg-slate-100"
+                          >
+                            <Edit2 className="h-3.5 w-3.5 text-slate-500" />
+                            Edit Rates
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   )
@@ -1111,6 +1141,13 @@ export default function PayrollClient({
           )}
         </DialogContent>
       </Dialog>
+
+      {/* 7. Modal: Staff Itemized Pay Stub */}
+      <PayStubModal
+        open={showPayStubModal}
+        onOpenChange={setShowPayStubModal}
+        payStub={selectedPayStub}
+      />
     </div>
   )
 }

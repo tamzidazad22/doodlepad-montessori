@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import type { UserRole } from '@/lib/auth/roles'
 import { getSchoolIdForTeachingUser } from '@/lib/staff'
 import { normalizeModuleVisibility } from '@/lib/modules'
+import { getSupportImpersonation } from '@/lib/support-impersonation'
 
 // Cached per request and keyed by user id + role, so the layout and the page don't each
 // re-run the same school lookups. Keying by id (not the user object) means the dedupe works
@@ -11,7 +12,16 @@ import { normalizeModuleVisibility } from '@/lib/modules'
 const schoolIdsForUserId = cache(async (userId: string, role: UserRole) => {
   const admin = createAdminClient()
 
-  if (role === 'operator' || role === 'teacher_guide') {
+  if (role === 'operator') {
+    const impersonation = await getSupportImpersonation().catch(() => null)
+    if (impersonation?.schoolId) {
+      return [impersonation.schoolId]
+    }
+    const schoolId = await getSchoolIdForTeachingUser({ id: userId } as User, role)
+    return schoolId ? [schoolId] : []
+  }
+
+  if (role === 'teacher_guide') {
     const schoolId = await getSchoolIdForTeachingUser({ id: userId } as User, role)
     return schoolId ? [schoolId] : []
   }
@@ -46,6 +56,22 @@ const primaryContextForUserId = cache(async (userId: string, role: UserRole) => 
   const admin = createAdminClient()
 
   if (role === 'operator') {
+    const impersonation = await getSupportImpersonation().catch(() => null)
+    if (impersonation?.schoolId) {
+      const { data: school } = await admin
+        .from('schools')
+        .select('id, module_visibility')
+        .eq('id', impersonation.schoolId)
+        .maybeSingle()
+
+      if (school) {
+        return {
+          schoolId: school.id,
+          moduleVisibility: normalizeModuleVisibility(school.module_visibility),
+        }
+      }
+    }
+
     const { data: school } = await admin
       .from('schools')
       .select('id, module_visibility')

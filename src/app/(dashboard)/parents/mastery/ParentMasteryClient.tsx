@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { ArrowLeft, Printer } from 'lucide-react'
 import { PortalPage, EmptyNote } from '@/components/portal/PortalPage'
 import MasteryRubricView, { type MasterySkill } from '@/components/mastery/MasteryRubricView'
+import StudentPortfolioShowcase from '@/components/students/StudentPortfolioShowcase'
+import type { PortfolioItem } from '@/lib/student-portfolio'
 
 type Child = {
   id: string
@@ -31,14 +33,20 @@ export default function ParentMasteryClient({
   school,
   children,
   masteryByChild,
+  portfolioByChild = {},
+  initialView = 'mastery',
 }: {
   school: { name: string; logoUrl: string | null }
   children: Child[]
   masteryByChild: Record<string, MasterySkill[]>
+  portfolioByChild?: Record<string, PortfolioItem[]>
+  initialView?: 'mastery' | 'portfolio'
 }) {
   const [activeId, setActiveId] = useState(children[0]?.id ?? '')
+  const [activeView, setActiveView] = useState<'mastery' | 'portfolio'>(initialView)
   const active = children.find((c) => c.id === activeId) ?? children[0]
   const skills = active ? masteryByChild[active.id] : undefined
+  const portfolioItems = active ? portfolioByChild[active.id] || [] : []
   const printedOn = new Date().toLocaleDateString('en-US', {
     weekday: 'long',
     day: 'numeric',
@@ -47,7 +55,11 @@ export default function ParentMasteryClient({
   })
 
   return (
-    <PortalPage school={school} title="Mastery & growth" subtitle="Skill progress on a 0–4 rubric">
+    <PortalPage
+      school={school}
+      title="Mastery & growth"
+      subtitle="Skill progress on a 0–4 rubric and showcase growth portfolio"
+    >
       <style>{PRINT_CSS}</style>
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
@@ -58,14 +70,14 @@ export default function ParentMasteryClient({
           <ArrowLeft className="h-4 w-4" />
           Back to home
         </Link>
-        {active && skills && skills.length > 0 && (
+        {active && (
           <button
             type="button"
             onClick={() => window.print()}
             className="inline-flex items-center gap-2 rounded-[10px] bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--navy-hover)]"
           >
             <Printer className="h-4 w-4" />
-            Print mastery growth report
+            {activeView === 'portfolio' ? 'Print showcase portfolio' : 'Print mastery growth report'}
           </button>
         )}
       </div>
@@ -101,10 +113,43 @@ export default function ParentMasteryClient({
             </div>
           )}
 
+          {/* View Tab Switcher: Skill Mastery vs Showcase Portfolio */}
+          <nav
+            aria-label="Mastery and portfolio views"
+            className="mb-6 flex border-b border-[var(--line)] print:hidden"
+          >
+            <button
+              type="button"
+              onClick={() => setActiveView('mastery')}
+              aria-pressed={activeView === 'mastery'}
+              className={`-mb-px border-b-2 px-5 py-2.5 text-sm font-bold transition-colors ${
+                activeView === 'mastery'
+                  ? 'border-[var(--emerald)] text-[var(--emerald-dark)]'
+                  : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
+              }`}
+            >
+              Skill Mastery (0–4)
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveView('portfolio')}
+              aria-pressed={activeView === 'portfolio'}
+              className={`-mb-px border-b-2 px-5 py-2.5 text-sm font-bold transition-colors ${
+                activeView === 'portfolio'
+                  ? 'border-[var(--emerald)] text-[var(--emerald-dark)]'
+                  : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
+              }`}
+            >
+              Showcase Portfolio
+            </button>
+          </nav>
+
           <div id="mastery-print">
             {/* Print-only header for the conference handout */}
             <div className="mastery-print-only mb-4 hidden border-b border-[var(--line)] pb-3">
-              <h1 className="text-xl font-bold text-[var(--navy)]">Mastery & growth report</h1>
+              <h1 className="text-xl font-bold text-[var(--navy)]">
+                {activeView === 'portfolio' ? 'Student Showcase Portfolio' : 'Mastery & growth report'}
+              </h1>
               <p className="text-sm text-[var(--slate)]">
                 {school.name ? `${school.name} · ` : ''}
                 {active ? `${active.first_name} ${active.last_name}` : ''}
@@ -120,21 +165,29 @@ export default function ParentMasteryClient({
               </p>
             )}
 
-            {active && skills && skills.length > 0 ? (
-              <MasteryRubricView
-                skills={skills}
-                studentName={`${active.first_name} ${active.last_name}`}
-                title="Skill mastery"
-              />
+            {activeView === 'mastery' ? (
+              active && skills && skills.length > 0 ? (
+                <MasteryRubricView
+                  skills={skills}
+                  studentName={`${active.first_name} ${active.last_name}`}
+                  title="Skill mastery"
+                />
+              ) : (
+                <div className="rounded-[13px] border border-dashed border-[var(--line)] bg-white p-8 text-center">
+                  <p className="font-semibold text-[var(--navy)]">No skills recorded yet</p>
+                  <p className="mx-auto mt-1 max-w-md text-sm text-[var(--slate)]">
+                    As {active?.first_name || 'your child'}’s teacher observes learning goals, each
+                    skill will appear here with its 0–4 rubric level, growth over time, and work
+                    evidence.
+                  </p>
+                </div>
+              )
             ) : (
-              <div className="rounded-[13px] border border-dashed border-[var(--line)] bg-white p-8 text-center">
-                <p className="font-semibold text-[var(--navy)]">No skills recorded yet</p>
-                <p className="mx-auto mt-1 max-w-md text-sm text-[var(--slate)]">
-                  As {active?.first_name || 'your child'}’s teacher observes learning goals, each
-                  skill will appear here with its 0–4 rubric level, growth over time, and work
-                  evidence.
-                </p>
-              </div>
+              <StudentPortfolioShowcase
+                items={portfolioItems}
+                studentName={active ? `${active.first_name} ${active.last_name}` : undefined}
+                isParentView={true}
+              />
             )}
           </div>
         </>

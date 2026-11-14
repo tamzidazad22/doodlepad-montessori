@@ -22,6 +22,8 @@ import {
   ExternalLink,
   Settings,
   Pencil,
+  DollarSign,
+  AlertCircle,
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { createClient } from '@/lib/supabase/client'
@@ -37,6 +39,10 @@ interface School {
   activeStudents: number
   teachers: number
   families: number
+  mrr?: string
+  mrrAmount?: number
+  overdueInvoices?: number
+  lastActivityAt?: string | null
 }
 
 interface CandidateUser {
@@ -141,10 +147,64 @@ function SchoolsContent() {
   const [editSaving, setEditSaving] = useState(false)
   const [editError, setEditError] = useState('')
   const [toast, setToast] = useState('')
+  const [impersonatingSchoolId, setImpersonatingSchoolId] = useState<string | null>(null)
+  const [activeImpersonation, setActiveImpersonation] = useState<{
+    schoolId: string
+    schoolName: string
+  } | null>(null)
 
   const showToast = (msg: string) => {
     setToast(msg)
     setTimeout(() => setToast(''), 3500)
+  }
+
+  const checkImpersonation = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/impersonate')
+      if (res.ok) {
+        const data = await res.json()
+        if (data.impersonating && data.impersonation) {
+          setActiveImpersonation(data.impersonation)
+        } else {
+          setActiveImpersonation(null)
+        }
+      }
+    } catch {
+      // Non-blocking
+    }
+  }, [])
+
+  const handleViewAsOperator = async (school: School) => {
+    try {
+      setImpersonatingSchoolId(school.id)
+      const res = await fetch('/api/admin/impersonate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ schoolId: school.id }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        alert(data.error || 'Failed to connect as operator.')
+        setImpersonatingSchoolId(null)
+        return
+      }
+      window.location.href = '/dashboard'
+    } catch {
+      alert('Network error connecting as operator.')
+      setImpersonatingSchoolId(null)
+    }
+  }
+
+  const handleExitSupport = async () => {
+    try {
+      const res = await fetch('/api/admin/impersonate', { method: 'DELETE' })
+      if (res.ok) {
+        setActiveImpersonation(null)
+        showToast('Exited support impersonation mode.')
+      }
+    } catch {
+      alert('Network error exiting support mode.')
+    }
   }
 
   const applySchools = useCallback(
@@ -182,7 +242,8 @@ function SchoolsContent() {
 
   useEffect(() => {
     fetchSchools()
-  }, [fetchSchools])
+    checkImpersonation()
+  }, [fetchSchools, checkImpersonation])
 
   // Handle URL query parameters if coming directly from a pilot request
   useEffect(() => {
@@ -518,6 +579,24 @@ function SchoolsContent() {
       </header>
 
       <div className="mx-auto max-w-6xl px-6 py-8 sm:px-8">
+        {activeImpersonation && (
+          <div className="mb-6 flex items-center justify-between gap-4 rounded-xl border border-amber-600/20 bg-amber-500 px-4 py-2.5 text-sm font-medium text-black shadow-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <Building2 className="h-4 w-4 shrink-0 text-black/80" />
+              <span className="truncate">
+                Viewing as Operator for <strong className="font-bold">{activeImpersonation.schoolName}</strong> (Platform Support Mode)
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleExitSupport}
+              className="shrink-0 rounded-md bg-black px-2.5 py-1 text-xs font-semibold text-white shadow-2xs transition hover:bg-slate-900"
+            >
+              Exit Support View
+            </button>
+          </div>
+        )}
+
         <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-base font-bold text-[#0F172A]">Provisioned Schools</h2>
@@ -575,19 +654,53 @@ function SchoolsContent() {
                     {s.activeStudents > 0 ? `${s.activeStudents} Active Students` : 'Onboarding'}
                   </span>
 
-                  <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1.5" title="Active students">
                     <GraduationCap className="h-4 w-4 text-[#94A3B8]" />
                     <strong className="font-semibold text-[#0F172A]">{s.activeStudents}</strong>
                     {s.students > s.activeStudents ? `/${s.students}` : ''} students
                   </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Users className="h-4 w-4 text-[#94A3B8]" />
-                    <strong className="font-semibold text-[#0F172A]">{s.teachers}</strong> {s.teachers === 1 ? 'guide' : 'guides'}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1.5" title="Families">
                     <UsersRound className="h-4 w-4 text-[#94A3B8]" />
                     <strong className="font-semibold text-[#0F172A]">{s.families}</strong> families
                   </span>
+
+                  {/* 30-day MRR */}
+                  <span className="inline-flex items-center gap-1.5" title="30-day MRR from paid tuition invoices">
+                    <DollarSign className="h-4 w-4 text-[#94A3B8]" />
+                    <span className="text-xs text-[#64748B]">MRR:</span>
+                    <strong className="font-semibold text-[#0F172A]">{s.mrr || '$0'}</strong>
+                  </span>
+
+                  {/* Overdue invoices badge */}
+                  {(s.overdueInvoices ?? 0) > 0 ? (
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-xs font-semibold text-amber-800"
+                      title={`${s.overdueInvoices} overdue invoice${s.overdueInvoices === 1 ? '' : 's'}`}
+                    >
+                      <AlertCircle className="h-3.5 w-3.5 text-amber-600" />
+                      <span>{s.overdueInvoices} Overdue</span>
+                    </span>
+                  ) : (
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full bg-slate-50 border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-500"
+                      title="No overdue invoices"
+                    >
+                      <span>0 Overdue</span>
+                    </span>
+                  )}
+
+                  {/* View as Operator button */}
+                  <button
+                    type="button"
+                    onClick={() => handleViewAsOperator(s)}
+                    disabled={impersonatingSchoolId === s.id}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[#0F172A] bg-[#0F172A] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#1E293B] shadow-xs transition disabled:opacity-50"
+                    title={`View workspace as operator for ${s.name}`}
+                  >
+                    <Building2 className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>{impersonatingSchoolId === s.id ? 'Connecting...' : 'View as Operator'}</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => openEditModal(s)}
@@ -604,8 +717,10 @@ function SchoolsContent() {
                     <Settings className="h-3.5 w-3.5 text-[#94A3B8]" />
                     <span>Settings</span>
                   </Link>
-                  <span className="w-24 shrink-0 text-right text-xs text-[#94A3B8]">
-                    {formatDistanceToNow(new Date(s.created_at), { addSuffix: true })}
+                  <span className="w-24 shrink-0 text-right text-xs text-[#94A3B8]" title={s.lastActivityAt ? `Last active: ${new Date(s.lastActivityAt).toLocaleString()}` : undefined}>
+                    {s.lastActivityAt
+                      ? `Active ${formatDistanceToNow(new Date(s.lastActivityAt), { addSuffix: true })}`
+                      : formatDistanceToNow(new Date(s.created_at), { addSuffix: true })}
                   </span>
                 </div>
               </article>

@@ -10,6 +10,8 @@ import { ToastProvider } from '@/components/ui/ToastProvider'
 import { TopUtilityHeader } from '@/components/layout/TopUtilityHeader'
 import { GlobalCommandPalette } from '@/components/layout/GlobalCommandPalette'
 import { KeyboardShortcutsModal } from '@/components/layout/KeyboardShortcutsModal'
+import { getSupportImpersonation } from '@/lib/support-impersonation'
+import { SupportImpersonationBanner } from '@/components/admin/SupportImpersonationBanner'
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await getRequestUser()
@@ -19,6 +21,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   const role = getUserRole(user)
+  const impersonation = await getSupportImpersonation()
   const { moduleVisibility } = await getPrimarySchoolContextForUser(user, role)
 
   return (
@@ -28,6 +31,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <Sidebar role={role} moduleVisibility={moduleVisibility} />
         </Suspense>
         <main className="min-w-0 flex-1 pt-14 md:ml-60 md:pt-0 min-h-screen flex flex-col">
+          {impersonation && <SupportImpersonationBanner impersonation={impersonation} />}
           <TopUtilityHeader role={role} />
           <Suspense>
             <WorkspaceNav role={role} moduleVisibility={moduleVisibility} />

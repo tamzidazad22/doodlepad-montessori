@@ -1,4 +1,4 @@
-import StudentSessions from '@/components/StudentSessions'
+import StudentWorkClient from '@/components/students/StudentWorkClient'
 import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { loadStudentWorkspace } from '@/lib/student-workspace-server'
@@ -34,10 +34,11 @@ export default async function StudentWorkPage() {
         </p>
       )}
       {sessions && (
-        <StudentSessions
+        <StudentWorkClient
           initial={sessions}
           studentId={student?.id}
           initialMode={student ? determineInterfaceMode(student) : 'standard'}
+          studentName={student ? `${student.first_name} ${student.last_name}` : undefined}
         />
       )}
       {!student && (

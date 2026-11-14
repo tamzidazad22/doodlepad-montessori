@@ -4,6 +4,11 @@ import { requirePlatformAdmin } from '@/lib/admin-access'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { operatorWelcomeEmail } from '@/lib/email-templates'
 import { siteOrigin } from '@/lib/site-origin'
+import {
+  calculateSchoolMrr,
+  calculateOverdueInvoices,
+  calculateLastActivityAt,
+} from '@/lib/admin-school-health'
 
 function generateTemporaryPassword(): string {
   const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz'
@@ -21,12 +26,28 @@ export async function GET() {
 
   const adminClient = createAdminClient()
 
-  const [{ data: { users } }, schoolsRes, studentsRes, staffRes, familiesRes] = await Promise.all([
+  const [
+    { data: { users } },
+    schoolsRes,
+    studentsRes,
+    staffRes,
+    familiesRes,
+    invoicesRes,
+    dailyFeedPostsRes,
+    dailyFeedEntriesRes,
+    attendanceRecordsRes,
+    attendanceRes,
+  ] = await Promise.all([
     adminClient.auth.admin.listUsers(),
     adminClient.from('schools').select('id, name, philosophy, operator_id, created_at'),
     adminClient.from('students').select('school_id, status'),
     adminClient.from('staff_members').select('school_id'),
     adminClient.from('families').select('school_id'),
+    adminClient.from('invoices').select('school_id, amount, status, paid_at, due_date, created_at'),
+    Promise.resolve(adminClient.from('daily_feed_posts').select('school_id, created_at')).catch(() => ({ data: null })),
+    Promise.resolve(adminClient.from('daily_feed_entries').select('school_id, timestamp, created_at')).catch(() => ({ data: null })),
+    Promise.resolve(adminClient.from('attendance_records').select('school_id, created_at, date')).catch(() => ({ data: null })),
+    Promise.resolve(adminClient.from('attendance').select('school_id, created_at, date')).catch(() => ({ data: null })),
   ])
 
   const emailById = new Map((users ?? []).map((u) => [u.id, u.email]))
@@ -34,20 +55,41 @@ export async function GET() {
   const students = studentsRes.data ?? []
   const staff = staffRes.data ?? []
   const families = familiesRes.data ?? []
+  const invoices = invoicesRes.data ?? []
+  const feedItems = [
+    ...((dailyFeedPostsRes?.data as any[]) ?? []),
+    ...((dailyFeedEntriesRes?.data as any[]) ?? []),
+  ]
+  const attendanceItems = [
+    ...((attendanceRecordsRes?.data as any[]) ?? []),
+    ...((attendanceRes?.data as any[]) ?? []),
+  ]
+
+  const now = new Date()
 
   const enriched = schools
-    .map((s) => ({
-      id: s.id,
-      name: s.name,
-      philosophy: s.philosophy,
-      operator_id: s.operator_id ?? null,
-      created_at: s.created_at,
-      operator_email: emailById.get(s.operator_id) ?? null,
-      students: students.filter((st) => st.school_id === s.id).length,
-      activeStudents: students.filter((st) => st.school_id === s.id && st.status === 'active').length,
-      teachers: staff.filter((t) => t.school_id === s.id).length,
-      families: families.filter((f) => f.school_id === s.id).length,
-    }))
+    .map((s) => {
+      const { mrr, mrrAmount } = calculateSchoolMrr(invoices, s.id, now)
+      const overdueInvoices = calculateOverdueInvoices(invoices, s.id, now)
+      const lastActivityAt = calculateLastActivityAt({ feedItems, attendanceItems, schoolId: s.id })
+
+      return {
+        id: s.id,
+        name: s.name,
+        philosophy: s.philosophy,
+        operator_id: s.operator_id ?? null,
+        created_at: s.created_at,
+        operator_email: emailById.get(s.operator_id) ?? null,
+        students: students.filter((st) => st.school_id === s.id).length,
+        activeStudents: students.filter((st) => st.school_id === s.id && st.status === 'active').length,
+        teachers: staff.filter((t) => t.school_id === s.id).length,
+        families: families.filter((f) => f.school_id === s.id).length,
+        mrr,
+        mrrAmount,
+        overdueInvoices,
+        lastActivityAt,
+      }
+    })
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
 
   const candidateUsers = (users ?? [])
