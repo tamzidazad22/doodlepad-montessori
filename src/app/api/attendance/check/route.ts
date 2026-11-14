@@ -59,10 +59,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 })
   }
 
-  const { student_id, direction, date: requestedDate, at } = body
+  const { student_id, student_ids, direction, date: requestedDate, at } = body
 
-  if (typeof student_id !== 'string' || !student_id) {
-    return NextResponse.json({ error: 'student_id is required' }, { status: 400 })
+  if (!schoolId) {
+    return NextResponse.json({ error: 'No school found for user.' }, { status: 404 })
+  }
+
+  if (!student_id && (!Array.isArray(student_ids) || student_ids.length === 0)) {
+    return NextResponse.json({ error: 'student_id or student_ids is required' }, { status: 400 })
   }
 
   let validDirection: 'in' | 'out'
@@ -86,6 +90,89 @@ export async function POST(req: NextRequest) {
     )
   }
 
+  // Bulk student check-in path
+  if (Array.isArray(student_ids) && student_ids.length > 0) {
+    const rawIds = student_ids.filter((id): id is string => typeof id === 'string' && id.length > 0)
+    if (!rawIds.length) {
+      return NextResponse.json({ error: 'Valid student_ids are required' }, { status: 400 })
+    }
+
+    // Verify all students belong to this school
+    const { data: students, error: studentError } = await admin
+      .from('students')
+      .select('id, school_id')
+      .eq('school_id', schoolId)
+      .in('id', rawIds)
+
+    if (studentError || !students || students.length !== rawIds.length) {
+      return NextResponse.json({ error: 'Some students were not found in this school.' }, { status: 404 })
+    }
+
+    if (role === 'teacher_guide') {
+      const allAssigned = rawIds.every((id) => teacherStudentIds && teacherStudentIds.includes(id))
+      if (!allAssigned) {
+        return NextResponse.json({ error: 'Some students are not in your assigned classes.' }, { status: 403 })
+      }
+    }
+
+    // Stamp time: operator may pass custom ISO `at`, teacher always uses now
+    let nowIso = new Date().toISOString()
+    if (role === 'operator' && typeof at === 'string' && !isNaN(new Date(at).getTime())) {
+      nowIso = new Date(at).toISOString()
+    }
+
+    // Fetch existing attendance rows for these students
+    const { data: existingRows } = await admin
+      .from('attendance')
+      .select('*')
+      .eq('date', targetDate)
+      .in('student_id', rawIds)
+
+    const existingMap = new Map<string, Record<string, unknown>>()
+    for (const r of existingRows || []) {
+      existingMap.set(r.student_id as string, r)
+    }
+
+    const mutations = []
+    for (const sId of rawIds) {
+      const existing = existingMap.get(sId)
+      try {
+        const m = buildStudentCheckMutation({
+          existingRow: existing,
+          direction: validDirection,
+          nowIso,
+          actorId: user.id,
+          schoolId,
+          studentId: sId,
+          date: targetDate,
+        })
+        mutations.push(m)
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Failed to build check mutation'
+        return NextResponse.json({ error: msg }, { status: 400 })
+      }
+    }
+
+    const { data: updatedRecords, error: upsertError } = await admin
+      .from('attendance')
+      .upsert(mutations, { onConflict: 'student_id,date' })
+      .select('*, students(first_name, last_name, grade_level)')
+
+    if (upsertError) {
+      return NextResponse.json({ error: upsertError.message }, { status: 400 })
+    }
+
+    return NextResponse.json({
+      success: true,
+      records: updatedRecords || [],
+    })
+  }
+
+  // Single student check-in/out path
+  if (typeof student_id !== 'string') {
+    return NextResponse.json({ error: 'student_id is required' }, { status: 400 })
+  }
+
   // Verify student belongs to this school
   const { data: student, error: studentError } = await admin
     .from('students')
@@ -104,10 +191,6 @@ export async function POST(req: NextRequest) {
       { error: 'Student is not in your assigned classes.' },
       { status: 403 },
     )
-  }
-
-  if (!schoolId) {
-    return NextResponse.json({ error: 'No school found for user.' }, { status: 404 })
   }
 
   // Stamp time: operator may pass custom ISO `at`, teacher always uses now

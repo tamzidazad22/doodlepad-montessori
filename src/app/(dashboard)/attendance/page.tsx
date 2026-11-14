@@ -4,10 +4,11 @@ import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { schoolToday } from '@/lib/attendance-timeclock'
+import { loadFieldTripRoster } from '@/lib/field-trip-server'
 import AttendanceTimeclockClient from './AttendanceTimeclockClient'
 
 export default async function AttendancePage(props: {
-  searchParams?: Promise<{ tab?: string; date?: string }> | { tab?: string; date?: string }
+  searchParams?: Promise<{ tab?: string; date?: string; view?: string }> | { tab?: string; date?: string; view?: string }
 }) {
   const user = await getRequestUser()
   const role = getUserRole(user)
@@ -34,40 +35,96 @@ export default async function AttendancePage(props: {
   const resolvedParams = props.searchParams ? await props.searchParams : undefined
   const initialDate = resolvedParams?.date || today
   const initialTab = resolvedParams?.tab === 'staff' ? 'staff' : 'students'
+  const initialShowHeadcount = resolvedParams?.view === 'headcount'
 
-  // Fetch students, classes, staff members, and today's records
-  const [studentsResult, classesResult, staffResult, attendanceResult, timeEntriesResult] =
-    await Promise.all([
-      admin
-        .from('students')
-        .select('id, first_name, last_name, grade_level, status')
-        .eq('school_id', schoolId)
-        .eq('status', 'active')
-        .order('last_name'),
-      admin
-        .from('school_classes')
-        .select('id, name, student_ids')
-        .eq('school_id', schoolId)
-        .eq('archived', false)
-        .order('name'),
-      admin
-        .from('staff_members')
-        .select('id, name, email, role, status')
-        .eq('school_id', schoolId)
-        .order('name'),
-      admin
-        .from('attendance')
-        .select('*, students(first_name, last_name, grade_level)')
-        .eq('school_id', schoolId)
-        .eq('date', initialDate),
-      admin
-        .from('staff_time_entries')
-        .select('*, staff_members(id, name, email, role)')
-        .eq('school_id', schoolId)
-        .gte('clock_in_at', `${initialDate}T00:00:00.000Z`)
-        .lte('clock_in_at', `${initialDate}T23:59:59.999Z`)
-        .order('clock_in_at', { ascending: false }),
-    ])
+  // Fetch students, classes, staff members, families, and today's records
+  const [
+    studentsResult,
+    classesResult,
+    staffResult,
+    attendanceResult,
+    timeEntriesResult,
+    familiesResult,
+    fieldTripRoster,
+  ] = await Promise.all([
+    admin
+      .from('students')
+      .select('id, first_name, last_name, grade_level, status, family_id, parent_name, parent_email')
+      .eq('school_id', schoolId)
+      .eq('status', 'active')
+      .order('last_name'),
+    admin
+      .from('school_classes')
+      .select('id, name, student_ids')
+      .eq('school_id', schoolId)
+      .eq('archived', false)
+      .order('name'),
+    admin
+      .from('staff_members')
+      .select('id, name, email, role, status')
+      .eq('school_id', schoolId)
+      .order('name'),
+    admin
+      .from('attendance')
+      .select('*, students(first_name, last_name, grade_level)')
+      .eq('school_id', schoolId)
+      .eq('date', initialDate),
+    admin
+      .from('staff_time_entries')
+      .select('*, staff_members(id, name, email, role)')
+      .eq('school_id', schoolId)
+      .gte('clock_in_at', `${initialDate}T00:00:00.000Z`)
+      .lte('clock_in_at', `${initialDate}T23:59:59.999Z`)
+      .order('clock_in_at', { ascending: false }),
+    admin
+      .from('families')
+      .select('id, name, email, phone, secondary_parent_name, secondary_parent_phone, secondary_guardian_name, secondary_guardian_phone')
+      .eq('school_id', schoolId),
+    loadFieldTripRoster(admin, schoolId).catch(() => []),
+  ])
+
+  // Build family & emergency contact lookups
+  const familyMap = new Map((familiesResult.data || []).map((f) => [f.id, f]))
+  const fieldTripMap = new Map((fieldTripRoster || []).map((s) => [s.id, s]))
+
+  const enrichedStudents = (studentsResult.data || []).map((s) => {
+    const fam = s.family_id ? familyMap.get(s.family_id) : undefined
+    const ft = fieldTripMap.get(s.id)
+
+    const primaryName = (s.parent_name || fam?.name || ft?.emergencyContacts?.[0]?.name || '').trim() || 'Parent / Guardian'
+    const primaryPhone = (fam?.phone || ft?.emergencyContacts?.[0]?.phone || '').trim()
+
+    const secondaryName = (fam?.secondary_parent_name || fam?.secondary_guardian_name || ft?.pickupPeople?.[0]?.name || ft?.emergencyContacts?.[1]?.name || '').trim()
+    const secondaryPhone = (fam?.secondary_parent_phone || fam?.secondary_guardian_phone || ft?.pickupPeople?.[0]?.phone || ft?.emergencyContacts?.[1]?.phone || '').trim()
+
+    const pickupPeople = ft?.pickupPeople && ft.pickupPeople.length > 0
+      ? ft.pickupPeople
+      : secondaryName
+      ? [{ name: secondaryName, relationship: 'Authorized Pickup / Guardian', phone: secondaryPhone }]
+      : []
+
+    const emergencyContacts = ft?.emergencyContacts && ft.emergencyContacts.length > 0
+      ? ft.emergencyContacts
+      : primaryPhone
+      ? [{ name: primaryName, relationship: 'Primary Guardian', phone: primaryPhone }]
+      : []
+
+    return {
+      id: s.id,
+      first_name: s.first_name,
+      last_name: s.last_name,
+      grade_level: s.grade_level,
+      status: s.status,
+      family_id: s.family_id,
+      primary_guardian_name: primaryName,
+      primary_guardian_phone: primaryPhone,
+      secondary_guardian_name: secondaryName || null,
+      secondary_guardian_phone: secondaryPhone || null,
+      pickup_guardian: secondaryName || (pickupPeople[0]?.name) || primaryName,
+      pickup_people: pickupPeople,
+      emergency_contacts: emergencyContacts,
+    }
+  })
 
   // Also query any currently open staff time entries
   const { data: openEntries } = await admin
@@ -85,7 +142,8 @@ export default async function AttendancePage(props: {
       today={today}
       initialDate={initialDate}
       initialTab={initialTab}
-      students={studentsResult.data || []}
+      initialShowHeadcount={initialShowHeadcount}
+      students={enrichedStudents}
       classes={classesResult.data || []}
       staff={staffResult.data || []}
       initialAttendance={attendanceResult.data || []}

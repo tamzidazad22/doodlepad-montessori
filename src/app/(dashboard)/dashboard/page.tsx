@@ -11,6 +11,7 @@ import {
   Users,
   CreditCard,
   ShieldCheck,
+  ShieldAlert,
   FileSpreadsheet,
 } from 'lucide-react'
 import Link from 'next/link'
@@ -483,6 +484,13 @@ export default async function DashboardPage({
             Quick Actions:
           </span>
           <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/attendance?view=headcount"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50/80 px-3 py-1.5 text-xs font-semibold text-red-800 shadow-sm transition hover:bg-red-100"
+            >
+              <ShieldAlert className="h-3.5 w-3.5 text-red-600" />
+              Emergency Headcount
+            </Link>
             <Link
               href="/attendance"
               className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-sm transition hover:bg-slate-50"
