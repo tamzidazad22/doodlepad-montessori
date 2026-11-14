@@ -231,6 +231,15 @@ export default async function ParentHome() {
                     )}
                   </Fact>
                 </dl>
+                <div className="mt-5 border-t border-[var(--line)] pt-3.5">
+                  <Link
+                    href="/parents/mastery"
+                    className="inline-flex items-center gap-1.5 rounded-[10px] border border-[var(--line)] bg-white px-3.5 py-2 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                  >
+                    View mastery &amp; growth (0–4 rubric)
+                    <span aria-hidden="true">→</span>
+                  </Link>
+                </div>
                 {!hasLogin.has(child.id) && (
                   <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3.5 text-[13px] text-[var(--slate)]">
                     <span>{child.first_name} doesn’t have a login yet.</span>

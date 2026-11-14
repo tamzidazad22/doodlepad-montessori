@@ -28,9 +28,12 @@ export async function POST(req: NextRequest) {
       'application/vnd.openxmlformats-officedocument.presentationml.presentation',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     ]
-    if (!allowed.includes(file.type))
+    // Voice reflections: students can record a spoken answer instead of typing. Match only the
+    // base type, since browsers append codec parameters (e.g. "audio/webm;codecs=opus").
+    const isAudio = /^audio\/(webm|ogg|mp4|mpeg|wav|x-m4a|aac)(;|$)/.test(file.type)
+    if (!allowed.includes(file.type) && !isAudio)
       return NextResponse.json(
-        { error: 'Upload a PDF, image, text file, Word document, spreadsheet or slide deck.' },
+        { error: 'Upload a PDF, image, audio clip, text file, Word document, spreadsheet or slide deck.' },
         { status: 400 },
       )
     if (a.role === 'student') {

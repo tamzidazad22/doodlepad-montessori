@@ -1,11 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { Camera, ImageIcon, Maximize2, MessageSquareText, X } from 'lucide-react'
+import { Camera, ImageIcon, Maximize2, MessageSquareText, TrendingUp, X } from 'lucide-react'
 
 // Mastery is scored on a 0–4 rubric. The scale and its copy are the source of truth for
 // the whole view, so badges, meters and the legend all read from one place.
 export type MasteryLevel = 0 | 1 | 2 | 3 | 4
+
+// Montessori-style developmental milestone, shown alongside the numeric rubric.
+export type MasteryMilestone = 'Introduced' | 'Practicing' | 'Mastered'
 
 export type MasteryArtifact = {
   id?: string
@@ -14,12 +17,23 @@ export type MasteryArtifact = {
   kind?: 'photo' | 'screenshot' | string
 }
 
+// A point in a skill's re-assessment history, for the growth trajectory.
+export type MasteryCheckpoint = {
+  label: string
+  date?: string
+  level: MasteryLevel
+}
+
 export type MasterySkill = {
   id?: string
   name: string
   level: MasteryLevel
+  // Montessori developmental milestone.
+  milestone?: MasteryMilestone
   // Teacher's note explaining why this level was chosen.
   rationale?: string
+  // Longitudinal re-assessment trajectory (Initial submission, Attempt 2, date-stamped growth).
+  trajectory?: MasteryCheckpoint[]
   // Photos or screenshots of the learner's work that evidence the level.
   artifacts?: MasteryArtifact[]
 }
@@ -65,6 +79,12 @@ export const MASTERY_LEVELS: Record<MasteryLevel, LevelMeta> = {
   },
 }
 
+const MILESTONE_BADGE: Record<MasteryMilestone, string> = {
+  Introduced: 'bg-[var(--bg-soft)] text-[var(--slate)]',
+  Practicing: 'bg-amber-100 text-amber-700',
+  Mastered: 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]',
+}
+
 const LEVEL_ORDER: MasteryLevel[] = [0, 1, 2, 3, 4]
 
 // A self-contained preview so the view renders meaningfully before live records exist.
@@ -72,22 +92,42 @@ const SAMPLE_SKILLS: MasterySkill[] = [
   {
     name: 'Place value to 1,000',
     level: 4,
+    milestone: 'Mastered',
     rationale:
       'Explained regrouping aloud and extended it to four-digit numbers without prompting.',
+    trajectory: [
+      { label: 'Initial', level: 2, date: '2026-09-18' },
+      { label: 'Attempt 2', level: 3, date: '2026-10-09' },
+      { label: 'Re-assessed', level: 4, date: '2026-11-06' },
+    ],
     artifacts: [{ caption: 'Base-ten block build', kind: 'photo' }],
   },
   {
     name: 'Reading fluency',
     level: 3,
+    milestone: 'Practicing',
     rationale: 'Reads grade-level passages smoothly; self-corrects most errors.',
+    trajectory: [
+      { label: 'Initial', level: 1, date: '2026-09-20' },
+      { label: 'Attempt 2', level: 3, date: '2026-10-28' },
+    ],
     artifacts: [{ caption: 'Recording screenshot', kind: 'screenshot' }],
   },
   {
     name: 'Written reflection',
     level: 2,
+    milestone: 'Practicing',
     rationale: 'Organizes ideas with support; working on transitions between paragraphs.',
+    trajectory: [{ label: 'Initial', level: 2, date: '2026-10-15' }],
   },
 ]
+
+function formatDate(iso?: string): string {
+  if (!iso) return ''
+  const d = new Date(iso.length === 10 ? `${iso}T12:00:00` : iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(d)
+}
 
 function Meter({ level }: { level: MasteryLevel }) {
   const meta = MASTERY_LEVELS[level]
@@ -100,6 +140,88 @@ function Meter({ level }: { level: MasteryLevel }) {
         />
       ))}
     </div>
+  )
+}
+
+// Date-stamped growth: Initial → Attempt 2 → re-assessment, each with its rubric level.
+function Trajectory({ points }: { points: MasteryCheckpoint[] }) {
+  return (
+    <div className="mt-3 rounded-lg border border-[var(--line)] bg-white p-3">
+      <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--slate)]">
+        <TrendingUp className="h-3.5 w-3.5 text-[var(--emerald)]" />
+        Growth over time
+      </p>
+      <ol className="flex flex-wrap items-stretch gap-2">
+        {points.map((p, i) => {
+          const meta = MASTERY_LEVELS[p.level]
+          return (
+            <li key={i} className="flex items-center gap-2">
+              <div className="rounded-lg bg-[var(--bg)] px-2.5 py-1.5 text-center">
+                <div className="flex items-center gap-1.5">
+                  <span className={`h-2 w-2 rounded-full ${meta.dot}`} />
+                  <span className="text-xs font-semibold text-[var(--navy)]">
+                    {p.label}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[10px] text-[var(--slate)]">
+                  {p.level} · {meta.label}
+                  {p.date ? ` · ${formatDate(p.date)}` : ''}
+                </p>
+              </div>
+              {i < points.length - 1 && (
+                <span aria-hidden="true" className="text-[var(--slate-light)]">
+                  →
+                </span>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+    </div>
+  )
+}
+
+function ArtifactThumb({
+  artifact,
+  onOpen,
+}: {
+  artifact: MasteryArtifact
+  onOpen: (a: MasteryArtifact) => void
+}) {
+  // When a URL fails (or a parent lacks file access) we fall back to a labeled tile.
+  const [failed, setFailed] = useState(false)
+  const showImg = Boolean(artifact.url) && !failed
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(artifact)}
+      className="group relative flex h-20 w-24 shrink-0 flex-col items-center justify-center overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] text-[var(--slate)] transition-colors hover:border-[var(--emerald)]"
+    >
+      {showImg ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={artifact.url}
+          alt={artifact.caption || 'Learner work evidence'}
+          loading="lazy"
+          className="h-full w-full object-cover"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <>
+          {artifact.kind === 'screenshot' ? (
+            <ImageIcon className="h-5 w-5" />
+          ) : (
+            <Camera className="h-5 w-5" />
+          )}
+          <span className="mt-1 max-w-[88px] truncate px-1 text-[10px] font-medium">
+            {artifact.caption || (artifact.kind === 'screenshot' ? 'Screenshot' : 'Photo')}
+          </span>
+        </>
+      )}
+      <span className="absolute right-1 top-1 rounded bg-slate-900/60 p-0.5 text-white opacity-0 transition-opacity group-hover:opacity-100">
+        <Maximize2 className="h-3 w-3" />
+      </span>
+    </button>
   )
 }
 
@@ -121,35 +243,7 @@ function ArtifactPreview({
   return (
     <div className="flex flex-wrap gap-2">
       {artifacts.map((a, i) => (
-        <button
-          key={a.id || i}
-          type="button"
-          onClick={() => onOpen(a)}
-          className="group relative flex h-20 w-24 shrink-0 flex-col items-center justify-center overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] text-[var(--slate)] transition-colors hover:border-[var(--emerald)]"
-        >
-          {a.url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={a.url}
-              alt={a.caption || 'Learner work evidence'}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <>
-              {a.kind === 'screenshot' ? (
-                <ImageIcon className="h-5 w-5" />
-              ) : (
-                <Camera className="h-5 w-5" />
-              )}
-              <span className="mt-1 max-w-[88px] truncate px-1 text-[10px] font-medium">
-                {a.caption || (a.kind === 'screenshot' ? 'Screenshot' : 'Photo')}
-              </span>
-            </>
-          )}
-          <span className="absolute right-1 top-1 rounded bg-slate-900/60 p-0.5 text-white opacity-0 transition-opacity group-hover:opacity-100">
-            <Maximize2 className="h-3 w-3" />
-          </span>
-        </button>
+        <ArtifactThumb key={a.id || i} artifact={a} onOpen={onOpen} />
       ))}
     </div>
   )
@@ -212,10 +306,21 @@ export default function MasteryRubricView({
                     >
                       {skill.level} · {meta.label}
                     </span>
+                    {skill.milestone && (
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${MILESTONE_BADGE[skill.milestone]}`}
+                      >
+                        {skill.milestone}
+                      </span>
+                    )}
                   </div>
                   <Meter level={skill.level} />
                 </div>
               </div>
+
+              {skill.trajectory && skill.trajectory.length > 0 && (
+                <Trajectory points={skill.trajectory} />
+              )}
 
               {skill.rationale && (
                 <div className="mt-3 flex gap-2 rounded-lg bg-[var(--bg)] p-3 text-sm text-[var(--navy)]">
@@ -239,7 +344,7 @@ export default function MasteryRubricView({
           role="dialog"
           aria-modal="true"
           aria-label={lightbox.caption || 'Work evidence'}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4 print:hidden"
           onClick={() => setLightbox(null)}
         >
           <div
@@ -259,7 +364,7 @@ export default function MasteryRubricView({
               <img
                 src={lightbox.url}
                 alt={lightbox.caption || 'Learner work evidence'}
-                className="max-h-[70vh] w-full object-contain bg-[var(--bg-soft)]"
+                className="max-h-[70vh] w-full bg-[var(--bg-soft)] object-contain"
               />
             ) : (
               <div className="flex h-56 items-center justify-center bg-[var(--bg-soft)] text-[var(--slate)]">
