@@ -60,6 +60,9 @@ export default async function TeacherClassesPage() {
         >
           <h2 className="text-lg font-semibold">{c.name}</h2>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <Link className="underline font-semibold text-[var(--navy)] hover:text-[var(--navy-hover)]" href={`/classes/${c.id}/daily-feed`}>
+              Classroom daily feed
+            </Link>
             <Link className="underline" href="/activities">
               Plan unit activities
             </Link>

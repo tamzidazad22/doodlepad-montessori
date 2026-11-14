@@ -21,6 +21,7 @@ import {
   Save,
   FileText,
   Plus,
+  Clock,
 } from 'lucide-react'
 import {
   parseGradeAndSection,
@@ -380,6 +381,17 @@ export default function ClassWorkspace({
           <Settings className="h-4 w-4" />
           Grade & Section Settings
         </button>
+
+        {editor.id && (
+          <Link
+            href={`/classes/${editor.id}/daily-feed`}
+            className="ml-auto flex items-center gap-1.5 border-b-2 border-transparent px-4 py-3 text-sm font-semibold text-slate-600 hover:text-[var(--navy)]"
+          >
+            <Clock className="h-4 w-4" />
+            Daily Feed Logger
+            <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
+          </Link>
+        )}
       </nav>
 
       {/* TAB 1: PEOPLE / ROSTER (Canvas Classic) */}

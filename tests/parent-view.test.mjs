@@ -76,7 +76,7 @@ test('attention lists forms first, then open invoices by due date, and nothing w
 
 test('parent navigation has a section for each page', () => {
   const links = nav.primaryNavigation('parent')
-  assert.deepEqual(links.map((l) => l.label), ['Home', 'Schedule', 'Messages', 'Forms', 'Billing', 'My family'])
+  assert.deepEqual(links.map((l) => l.label), ['Home', 'Daily feed', 'Schedule', 'Messages', 'Forms', 'Billing', 'My family'])
   for (const l of links) assert.equal(nav.navigationSection('parent', l.href, ''), l.section, l.href)
 })
 

@@ -45,6 +45,7 @@ export function navigationSection(role: UserRole, path: string, tab = '') {
     return matchesPath(path, '/student-learning') ? 'learning' : 'today'
   }
   if (path === '/forms') return 'forms'
+  if (path === '/parents/feed' || matchesPath(path, '/parents/feed')) return 'feed'
   if (path === '/parents/schedule') return 'schedule'
   if (path === '/parents/messages') return 'messages'
   if (path === '/parents/billing') return 'billing'
@@ -77,6 +78,7 @@ export function primaryNavigation(role: UserRole): NavLink[] {
     ]
   return [
     { href: '/parents', label: 'Home', section: 'home' },
+    { href: '/parents/feed', label: 'Daily feed', section: 'feed' },
     { href: '/parents/schedule', label: 'Schedule', section: 'schedule' },
     { href: '/parents/messages', label: 'Messages', section: 'messages' },
     { href: '/forms', label: 'Forms', section: 'forms', module: 'forms' },

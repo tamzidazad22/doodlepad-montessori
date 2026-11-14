@@ -48,6 +48,7 @@ export function canAccessPath(role: UserRole, pathname: string) {
       '/student-account',
     ],
     teacher_guide: [
+      '/classes',
       '/activities',
       '/sessions',
       '/teaching',

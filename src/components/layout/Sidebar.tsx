@@ -17,6 +17,7 @@ import {
   CreditCard,
   Clock,
   DollarSign,
+  Camera,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { createClient } from '@/lib/supabase/client'
@@ -42,6 +43,7 @@ const icons = {
   payroll: DollarSign,
   family: Users,
   attendance: Clock,
+  feed: Camera,
 }
 export function Sidebar({
   role,

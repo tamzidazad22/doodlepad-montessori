@@ -231,7 +231,14 @@ export default async function ParentHome() {
                     )}
                   </Fact>
                 </dl>
-                <div className="mt-5 border-t border-[var(--line)] pt-3.5">
+                <div className="mt-5 border-t border-[var(--line)] pt-3.5 flex flex-wrap gap-2.5">
+                  <Link
+                    href={`/parents/feed?child=${child.id}`}
+                    className="inline-flex items-center gap-1.5 rounded-[10px] bg-[var(--navy)] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[var(--navy-hover)] shadow-xs"
+                  >
+                    View daily feed &amp; moments
+                    <span aria-hidden="true">→</span>
+                  </Link>
                   <Link
                     href="/parents/mastery"
                     className="inline-flex items-center gap-1.5 rounded-[10px] border border-[var(--line)] bg-white px-3.5 py-2 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
