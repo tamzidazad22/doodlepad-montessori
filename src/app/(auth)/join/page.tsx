@@ -54,7 +54,7 @@ export default async function JoinPage({
           <Link className="font-medium text-[var(--navy)] underline" href="/login">
             Sign in
           </Link>
-          <Link className="text-[var(--slate)] underline" href="/signup">
+          <Link className="text-[var(--slate)] underline" href="/pilot">
             Start a school
           </Link>
         </div>

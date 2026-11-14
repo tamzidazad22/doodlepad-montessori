@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect, type FormEvent } from 'react'
 import Link from 'next/link'
-import { Shield, ArrowLeft, RefreshCw, LogOut } from 'lucide-react'
+import { Shield, ArrowLeft, RefreshCw, LogOut, Building2 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { createClient } from '@/lib/supabase/client'
 
@@ -208,6 +208,18 @@ export default function PilotRequestsPage() {
                     >
                       {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
                     </select>
+                    {r.status !== 'won' ? (
+                      <Link
+                        href={`/admin/schools?pilotId=${r.id}&school=${encodeURIComponent(r.school_name)}&email=${encodeURIComponent(r.email)}&contact=${encodeURIComponent(r.contact_name)}`}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#10B981] px-2.5 py-1 text-xs font-bold text-white transition hover:bg-[#0E9E72]"
+                      >
+                        <Building2 className="h-3.5 w-3.5" /> Provision school
+                      </Link>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-[#0E9E72]">
+                        Provisioned ✓
+                      </span>
+                    )}
                   </div>
                 </div>
 
