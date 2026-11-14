@@ -1,6 +1,6 @@
 'use client'
 
-import React, { createContext, useContext, useState, useCallback, useMemo } from 'react'
+import React, { createContext, useContext, useState, useCallback, useMemo, useEffect } from 'react'
 import { CheckCircle2, Info, AlertTriangle, AlertCircle, X } from 'lucide-react'
 
 export type ToastType = 'success' | 'info' | 'warning' | 'error'
@@ -47,14 +47,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       const newItem: ToastItem = { id, title, description, type, durationMs }
 
       setToasts((prev) => [...prev, newItem])
-
-      if (durationMs > 0) {
-        setTimeout(() => {
-          dismiss(id)
-        }, durationMs)
-      }
     },
-    [dismiss]
+    []
   )
 
   const value = useMemo(() => ({ toast, dismiss }), [toast, dismiss])
@@ -65,7 +59,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {/* Floating notification container in bottom-right corner */}
       <div
         aria-live="polite"
-        className="fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2.5 pointer-events-none px-4 sm:px-0"
+        className="fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2.5 pointer-events-none px-4 sm:px-0 font-['Plus_Jakarta_Sans',sans-serif]"
       >
         {toasts.map((item) => (
           <ToastCard key={item.id} item={item} onDismiss={() => dismiss(item.id)} />
@@ -75,50 +69,81 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   )
 }
 
-function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: () => void }) {
-  const { title, description, type = 'info' } = item
+export function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: () => void }) {
+  const { title, description, type = 'info', durationMs = 4000 } = item
+  const [isExiting, setIsExiting] = useState(false)
+
+  const handleDismiss = useCallback(() => {
+    setIsExiting(true)
+    setTimeout(onDismiss, 180)
+  }, [onDismiss])
+
+  useEffect(() => {
+    if (durationMs > 0) {
+      const exitTimer = setTimeout(() => {
+        setIsExiting(true)
+      }, Math.max(0, durationMs - 180))
+
+      const dismissTimer = setTimeout(() => {
+        onDismiss()
+      }, durationMs)
+
+      return () => {
+        clearTimeout(exitTimer)
+        clearTimeout(dismissTimer)
+      }
+    }
+  }, [durationMs, onDismiss])
 
   const iconConfig = {
     success: {
       Icon: CheckCircle2,
-      iconColor: 'text-emerald-600',
-      badgeBg: 'bg-emerald-50 border-emerald-100',
+      iconColor: 'text-[var(--emerald-dark,#0E9E72)]',
+      badgeBg: 'bg-[var(--emerald-tint,rgba(16,185,129,0.13))] border-emerald-200/80',
+      accentBorder: 'border-l-[3px] border-l-[var(--emerald,#10B981)]',
     },
     info: {
       Icon: Info,
       iconColor: 'text-sky-600',
-      badgeBg: 'bg-sky-50 border-sky-100',
+      badgeBg: 'bg-sky-50 border-sky-200/80',
+      accentBorder: 'border-l-[3px] border-l-sky-500',
     },
     warning: {
       Icon: AlertTriangle,
       iconColor: 'text-amber-600',
-      badgeBg: 'bg-amber-50 border-amber-100',
+      badgeBg: 'bg-amber-50 border-amber-200/80',
+      accentBorder: 'border-l-[3px] border-l-amber-500',
     },
     error: {
       Icon: AlertCircle,
       iconColor: 'text-rose-600',
-      badgeBg: 'bg-rose-50 border-rose-100',
+      badgeBg: 'bg-rose-50 border-rose-200/80',
+      accentBorder: 'border-l-[3px] border-l-rose-500',
     },
   }[type]
 
-  const { Icon, iconColor, badgeBg } = iconConfig
+  const { Icon, iconColor, badgeBg, accentBorder } = iconConfig
 
   return (
     <div
       role="status"
-      className="pointer-events-auto flex items-start gap-3 rounded-xl border border-slate-200/90 bg-white/95 p-3.5 shadow-xl backdrop-blur-md transition-all duration-200 animate-in fade-in slide-in-from-bottom-2"
+      className={`pointer-events-auto flex items-start gap-3 rounded-[13px] border border-[var(--line,#E2E8F0)] ${accentBorder} bg-[var(--card,#FFFFFF)] p-3.5 shadow-xl backdrop-blur-md transition-all duration-200 ease-out font-['Plus_Jakarta_Sans',sans-serif] ${
+        isExiting
+          ? 'opacity-0 translate-y-2 scale-95 duration-150'
+          : 'opacity-100 translate-y-0 scale-100 animate-in fade-in slide-in-from-bottom-2 duration-150'
+      }`}
     >
       <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${badgeBg} ${iconColor}`}>
         <Icon className="h-4 w-4" />
       </div>
       <div className="min-w-0 flex-1 pt-0.5">
-        <p className="text-sm font-semibold text-slate-900">{title}</p>
-        {description && <p className="mt-0.5 text-xs text-slate-600 leading-relaxed">{description}</p>}
+        <p className="text-sm font-semibold text-[var(--navy,#0F172A)]">{title}</p>
+        {description && <p className="mt-0.5 text-xs text-[var(--slate,#64748B)] leading-relaxed">{description}</p>}
       </div>
       <button
         type="button"
-        onClick={onDismiss}
-        className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
+        onClick={handleDismiss}
+        className="rounded-lg p-1 text-[var(--slate,#64748B)] hover:bg-[var(--bg-soft,#F1F5F9)] hover:text-[var(--navy,#0F172A)] transition"
         aria-label="Dismiss notification"
       >
         <X className="h-4 w-4" />

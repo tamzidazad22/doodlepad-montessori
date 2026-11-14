@@ -71,6 +71,43 @@ function getItemIcon(id: string) {
   }
 }
 
+export function CommandPaletteTrigger({
+  className,
+  onClick,
+}: {
+  className?: string
+  onClick?: () => void
+}) {
+  const handleClick = () => {
+    if (onClick) {
+      onClick()
+    } else {
+      window.dispatchEvent(new CustomEvent('open-command-palette'))
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={handleClick}
+      className={
+        className ||
+        'flex items-center gap-2 rounded-lg border border-[var(--line,#E2E8F0)] bg-[var(--bg,#F8FAFC)] px-2.5 py-1.5 text-xs font-medium text-[var(--slate,#64748B)] shadow-2xs hover:bg-[var(--card,#FFFFFF)] hover:text-[var(--navy,#0F172A)] transition active:scale-98'
+      }
+      aria-label="Search or jump to command"
+    >
+      <Search className="h-3.5 w-3.5 text-slate-400" />
+      <span className="hidden sm:inline">Search or jump to...</span>
+      <span className="sm:hidden">Search</span>
+      <kbd className="hidden sm:inline-flex items-center gap-0.5 rounded border border-[var(--line,#E2E8F0)] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[var(--slate,#64748B)] shadow-2xs">
+        ⌘K
+      </kbd>
+    </button>
+  )
+}
+
+export { CommandPaletteTrigger as GlobalCommandPaletteTrigger }
+
 export function GlobalCommandPalette() {
   const [isOpen, setIsOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -200,9 +237,9 @@ export function GlobalCommandPalette() {
         if (e.target === e.currentTarget) setIsOpen(false)
       }}
     >
-      <div className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl transition-all animate-in fade-in zoom-in-95 duration-150">
+      <div className="relative w-full max-w-xl overflow-hidden rounded-[13px] border border-[var(--line,#E2E8F0)] bg-[var(--card,#FFFFFF)] shadow-2xl transition-all animate-in fade-in zoom-in-95 duration-150">
         {/* Search Input Bar */}
-        <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3 bg-slate-50/50">
+        <div className="flex items-center gap-3 border-b border-[var(--line,#E2E8F0)] px-4 py-3 bg-[var(--bg,#F8FAFC)]">
           <Search className="h-5 w-5 text-slate-400 shrink-0" />
           <input
             ref={inputRef}
@@ -211,25 +248,26 @@ export function GlobalCommandPalette() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleInputKeyDown}
-            className="w-full bg-transparent text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none"
+            className="w-full bg-transparent text-sm font-medium text-[var(--navy,#0F172A)] placeholder:text-[var(--slate-light,#94A3B8)] focus:outline-none"
           />
-          {query ? (
-            <button
-              type="button"
-              onClick={() => {
-                setQuery('')
-                inputRef.current?.focus()
-              }}
-              className="rounded p-1 text-slate-400 hover:text-slate-600"
-              aria-label="Clear query"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          ) : (
-            <span className="hidden sm:inline-flex items-center gap-0.5 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 shadow-xs">
-              ESC
-            </span>
-          )}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {query ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('')
+                  inputRef.current?.focus()
+                }}
+                className="rounded p-1 text-slate-400 hover:text-slate-600"
+                aria-label="Clear query"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            ) : null}
+            <kbd className="hidden sm:inline-flex items-center rounded border border-[var(--line,#E2E8F0)] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[var(--slate,#64748B)] shadow-2xs">
+              Esc
+            </kbd>
+          </div>
         </div>
 
         {/* Results List */}
@@ -237,13 +275,13 @@ export function GlobalCommandPalette() {
           {filteredItems.length === 0 ? (
             <div className="py-12 text-center">
               <Command className="mx-auto h-8 w-8 text-slate-300 mb-2" />
-              <p className="text-sm font-medium text-slate-700">No matching commands found</p>
-              <p className="mt-1 text-xs text-slate-400">Try searching for &quot;attendance&quot;, &quot;payroll&quot;, or &quot;emergency&quot;</p>
+              <p className="text-sm font-medium text-[var(--navy,#0F172A)]">No matching commands found</p>
+              <p className="mt-1 text-xs text-[var(--slate,#64748B)]">Try searching for &quot;attendance&quot;, &quot;payroll&quot;, or &quot;emergency&quot;</p>
             </div>
           ) : (
             groupedItems.map((group) => (
               <div key={group.category} className="py-2 first:pt-1 last:pb-1">
-                <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[var(--slate,#64748B)]">
                   {group.category}
                 </div>
                 <div className="mt-1 space-y-0.5">
@@ -259,26 +297,34 @@ export function GlobalCommandPalette() {
                         data-active={isSelected}
                         onClick={() => handleSelectItem(item)}
                         onMouseEnter={() => setSelectedIndex(currentIndex)}
-                        className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${
+                        className={`group relative flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm transition-all duration-150 ${
                           isSelected
-                            ? 'bg-slate-100 text-slate-900 font-semibold'
-                            : 'text-slate-700 hover:bg-slate-50'
+                            ? 'bg-[var(--bg-soft,#F1F5F9)] text-[var(--navy,#0F172A)] font-semibold shadow-2xs ring-1 ring-[var(--line,#E2E8F0)]'
+                            : 'text-[var(--navy,#0F172A)]/85 hover:bg-[var(--bg,#F8FAFC)] hover:text-[var(--navy,#0F172A)]'
                         }`}
                       >
+                        {/* Active navigation indicator line in emerald */}
                         <div
-                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
+                          className={`absolute left-1.5 top-2 bottom-2 w-1 rounded-full transition-all duration-150 ${
+                            isSelected ? 'bg-[var(--emerald,#10B981)]' : 'bg-transparent'
+                          }`}
+                          aria-hidden="true"
+                        />
+
+                        <div
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${
                             item.category.includes('Emergency')
                               ? 'border-rose-200 bg-rose-50 text-rose-600'
                               : isSelected
-                              ? 'border-emerald-200 bg-white text-[var(--emerald-dark)] shadow-xs'
-                              : 'border-slate-200 bg-slate-50 text-slate-500'
+                              ? 'border-emerald-200 bg-[var(--emerald-tint,rgba(16,185,129,0.13))] text-[var(--emerald-dark,#0E9E72)] shadow-2xs'
+                              : 'border-[var(--line,#E2E8F0)] bg-[var(--bg-soft,#F1F5F9)] text-[var(--slate,#64748B)] group-hover:text-[var(--navy,#0F172A)]'
                           }`}
                         >
                           <ItemIcon className="h-4 w-4" />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
-                            <span className="truncate">{item.title}</span>
+                            <span className="truncate text-[var(--navy,#0F172A)]">{item.title}</span>
                             {item.badge && (
                               <span className="rounded bg-rose-100 px-1.5 py-0.2 text-[10px] font-bold text-rose-700">
                                 {item.badge}
@@ -286,11 +332,25 @@ export function GlobalCommandPalette() {
                             )}
                           </div>
                           {item.description && (
-                            <p className="truncate text-xs font-normal text-slate-500">{item.description}</p>
+                            <p className="truncate text-xs font-normal text-[var(--slate,#64748B)]">{item.description}</p>
                           )}
                         </div>
-                        {isSelected && (
-                          <CornerDownLeft className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+
+                        {/* Actionable item shortcut hint chip */}
+                        {isSelected ? (
+                          <div className="flex items-center gap-1.5 shrink-0 animate-in fade-in duration-100">
+                            <kbd className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--emerald-dark,#0E9E72)] shadow-2xs">
+                              <span>↵ Enter</span>
+                            </kbd>
+                            <span className="hidden sm:inline text-[11px] font-medium text-[var(--emerald-dark,#0E9E72)]">to jump</span>
+                          </div>
+                        ) : (
+                          <div className="hidden group-hover:flex items-center gap-1 text-[11px] text-[var(--slate-light,#94A3B8)] shrink-0">
+                            <kbd className="inline-flex items-center justify-center rounded border border-[var(--line,#E2E8F0)] bg-white px-1.5 py-0.5 text-[10px] font-medium text-[var(--slate,#64748B)] shadow-2xs">
+                              ↵
+                            </kbd>
+                            <span className="hidden md:inline text-[10px]">jump</span>
+                          </div>
                         )}
                       </button>
                     )
@@ -301,29 +361,34 @@ export function GlobalCommandPalette() {
           )}
         </div>
 
-        {/* Visual Footer */}
-        <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/80 px-4 py-2.5 text-xs text-slate-500">
-          <div className="flex items-center gap-4">
+        {/* Visual Footer with clear, elegant <kbd> keyboard shortcut chips */}
+        <div className="flex items-center justify-between border-t border-[var(--line,#E2E8F0)] bg-[var(--bg,#F8FAFC)] px-4 py-2.5 text-xs text-[var(--slate,#64748B)]">
+          <div className="flex items-center gap-3 sm:gap-4">
             <span className="flex items-center gap-1.5">
-              <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 shadow-xs">
+              <kbd className="rounded border border-[var(--line,#E2E8F0)] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[var(--navy,#0F172A)] shadow-2xs">
                 ↑↓
               </kbd>{' '}
-              to navigate
+              <span className="text-[11px]">to navigate</span>
             </span>
             <span className="flex items-center gap-1.5">
-              <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 shadow-xs">
-                ↵
+              <kbd className="rounded border border-[var(--line,#E2E8F0)] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[var(--navy,#0F172A)] shadow-2xs">
+                ↵ Enter
               </kbd>{' '}
-              to select
+              <span className="text-[11px]">to select</span>
             </span>
             <span className="flex items-center gap-1.5">
-              <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 shadow-xs">
-                esc
+              <kbd className="rounded border border-[var(--line,#E2E8F0)] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[var(--slate,#64748B)] shadow-2xs">
+                Esc
               </kbd>{' '}
-              to close
+              <span className="text-[11px]">to close</span>
             </span>
           </div>
-          <span className="hidden sm:inline text-[11px] text-slate-400">Doodlepad Microschool</span>
+          <div className="hidden sm:flex items-center gap-1.5 text-[11px] font-medium text-[var(--slate-light,#94A3B8)]">
+            <kbd className="rounded border border-[var(--line,#E2E8F0)] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[var(--slate,#64748B)] shadow-2xs">
+              ⌘K
+            </kbd>
+            <span>Doodlepad</span>
+          </div>
         </div>
       </div>
     </div>

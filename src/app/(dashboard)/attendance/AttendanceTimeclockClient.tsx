@@ -45,6 +45,7 @@ import {
 import { AdvanceNoticeBadge } from '@/components/attendance/AdvanceNoticeBadge'
 import { PickupsDialog } from '@/components/attendance/PickupsDialog'
 import { AttendanceHealthAlerts } from '@/components/attendance/AttendanceHealthAlerts'
+import { FastCheckInModal } from '@/components/attendance/FastCheckInModal'
 
 type Student = {
   id: string
@@ -132,6 +133,9 @@ export default function AttendanceTimeclockClient({
 
   // Emergency Headcount & Evacuation Roll Call state
   const [showHeadcountModal, setShowHeadcountModal] = useState(initialShowHeadcount)
+
+  // Morning Fast Check-In state
+  const [showFastCheckInModal, setShowFastCheckInModal] = useState(false)
 
   // Fast Roster Batch Check-In state
   const [showBatchCheckInModal, setShowBatchCheckInModal] = useState(false)
@@ -353,12 +357,11 @@ export default function AttendanceTimeclockClient({
   }
 
   // Fast Roster Batch Check-In
-  const handleBatchCheckIn = async () => {
-    if (notCheckedInVisibleStudents.length === 0) return
+  const handleBatchCheckInStudents = async (studentIds: string[]) => {
+    if (!studentIds || studentIds.length === 0) return
     setActionMessage(null)
     startTransition(async () => {
       try {
-        const studentIds = notCheckedInVisibleStudents.map((s) => s.id)
         const res = await fetch('/api/attendance/check', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -389,7 +392,7 @@ export default function AttendanceTimeclockClient({
           })
           toast({
             title: 'Batch Check-In Complete',
-            description: `Checked in ${data.records.length} visible students`,
+            description: `Checked in ${data.records.length} students`,
             type: 'success',
           })
         }
@@ -400,6 +403,11 @@ export default function AttendanceTimeclockClient({
         toast({ title: 'Network Error', description: err, type: 'error' })
       }
     })
+  }
+
+  const handleBatchCheckIn = async () => {
+    if (notCheckedInVisibleStudents.length === 0) return
+    await handleBatchCheckInStudents(notCheckedInVisibleStudents.map((s) => s.id))
   }
 
   // 1-Tap Operator Stale Shift Closure
@@ -585,6 +593,19 @@ export default function AttendanceTimeclockClient({
 
         <div className="flex flex-wrap items-center gap-3">
           <button
+            type="button"
+            onClick={() => setShowFastCheckInModal(true)}
+            className="flex items-center gap-2 rounded-lg bg-[var(--navy)] px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[var(--navy-hover)] transition active:scale-95"
+          >
+            <span>⚡ Fast Check-In</span>
+            {studentStats.notArrived > 0 && (
+              <span className="rounded-full bg-emerald-400/20 text-emerald-300 border border-emerald-400/30 px-2 py-0.5 text-xs font-bold">
+                {studentStats.notArrived} pending
+              </span>
+            )}
+          </button>
+
+          <button
             onClick={() => setShowHeadcountModal(true)}
             className="flex items-center gap-2 rounded-lg bg-red-600 px-3.5 py-2 text-sm font-bold text-white shadow-sm hover:bg-red-700 transition active:scale-95"
           >
@@ -769,6 +790,14 @@ export default function AttendanceTimeclockClient({
                 <option value="absent">Not Checked In ({studentStats.notArrived})</option>
                 <option value="checked_out">Checked Out ({studentStats.checkedOut})</option>
               </select>
+
+              <button
+                type="button"
+                onClick={() => setShowFastCheckInModal(true)}
+                className="flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[var(--navy-hover)] transition active:scale-95 shrink-0"
+              >
+                <span>⚡ Fast Check-In</span>
+              </button>
 
               {notCheckedInVisibleStudents.length > 0 && (
                 <button
@@ -1796,6 +1825,19 @@ export default function AttendanceTimeclockClient({
           </div>
         </div>
       )}
+
+      {/* Morning Fast Check-In Modal */}
+      <FastCheckInModal
+        isOpen={showFastCheckInModal}
+        onClose={() => setShowFastCheckInModal(false)}
+        students={students}
+        attendanceMap={attendanceMap}
+        onCheckIn={async (studentId) => {
+          await handleStudentCheck(studentId, 'in')
+        }}
+        onBatchCheckIn={handleBatchCheckInStudents}
+        currentDate={currentDate}
+      />
     </div>
   )
 }
