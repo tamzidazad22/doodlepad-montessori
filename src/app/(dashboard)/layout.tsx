@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 import { WorkspaceNav } from '@/components/layout/WorkspaceNav'
 import { redirect } from 'next/navigation'
 import { Sidebar } from '@/components/layout/Sidebar'
+import SchoolCopilot from '@/components/copilot/SchoolCopilot'
 import { getUserRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { getRequestUser } from '@/lib/auth/request-user'
@@ -23,6 +24,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <Suspense><WorkspaceNav role={role} moduleVisibility={moduleVisibility} /></Suspense>
         {children}
       </main>
+      {(role === 'operator' || role === 'teacher_guide') && <SchoolCopilot role={role} />}
     </div>
   )
 }

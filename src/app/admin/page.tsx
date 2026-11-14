@@ -1,43 +1,116 @@
 'use client'
 
-import { useState, useCallback, useEffect, type FormEvent } from 'react'
+import { useState, useCallback, useEffect, useMemo, type FormEvent } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import {
-  Trash2, CheckCircle, KeyRound,
-  ShieldOff, Shield, RefreshCw, Search, X, LogOut
+  Trash2,
+  CheckCircle,
+  KeyRound,
+  ShieldOff,
+  Shield,
+  RefreshCw,
+  Search,
+  X,
+  LogOut,
+  UserPlus,
+  UserCog,
+  Crown,
+  School,
+  GraduationCap,
+  Users,
+  BookOpen,
+  Check,
+  AlertCircle,
+  Sliders,
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
+import {
+  PlatformRole,
+  RoleConfig,
+  ROLE_CONFIGS,
+  ALL_ROLES,
+  PERMISSION_DEFINITIONS,
+  ROLE_DEFAULT_PERMISSIONS,
+  canActorAssignRole,
+} from '@/lib/role-hierarchy'
+
+interface SchoolOption {
+  id: string
+  name: string
+  philosophy: string
+}
 
 interface UserRecord {
   id: string
   email: string
+  fullName?: string
   created_at: string
   last_sign_in_at: string | null
   email_confirmed_at: string | null
   banned_until: string | null
-  role: 'operator' | 'teacher' | 'parent' | 'student' | null
-  school: { id: string; name: string; philosophy: string } | null
+  role: PlatformRole
+  roleConfig: RoleConfig
+  permissions: string[]
+  school: SchoolOption | null
   studentCount: number
   activeStudents: number
+  isPrimarySuperAdmin: boolean
+  canEdit: boolean
+  editDisabledReason: string | null
+  canDelete: boolean
 }
 
-const ROLE_STYLE: Record<string, string> = {
-  operator: 'bg-blue-50 text-blue-700',
-  teacher: 'bg-[rgba(16,185,129,0.13)] text-[#0E9E72]',
-  parent: 'bg-amber-50 text-amber-700',
-  student: 'bg-violet-50 text-violet-700',
+type RoleFilterTab = 'all' | 'admins' | 'school_admins' | 'teachers' | 'parents' | 'students'
+
+function generateSecurePassword() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*'
+  let pass = ''
+  for (let i = 0; i < 14; i++) {
+    pass += chars.charAt(Math.floor(Math.random() * chars.length))
+  }
+  return pass
 }
 
 export default function AdminPage() {
   const [access, setAccess] = useState<'checking' | 'allowed' | 'signin' | 'denied'>('checking')
   const [users, setUsers] = useState<UserRecord[]>([])
+  const [schools, setSchools] = useState<SchoolOption[]>([])
+  const [actorRole, setActorRole] = useState<PlatformRole | null>(null)
+  const [actorEmail, setActorEmail] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
+  const [selectedRoleTab, setSelectedRoleTab] = useState<RoleFilterTab>('all')
+  const [selectedSchoolFilter, setSelectedSchoolFilter] = useState<string>('all')
   const [actionLoading, setActionLoading] = useState<string | null>(null)
   const [toast, setToast] = useState('')
+
+  // Edit User modal state
+  const [editingUser, setEditingUser] = useState<UserRecord | null>(null)
+  const [editRole, setEditRole] = useState<PlatformRole>('student')
+  const [editSchoolId, setEditSchoolId] = useState<string>('')
+  const [editFullName, setEditFullName] = useState<string>('')
+  const [editPermissions, setEditPermissions] = useState<string[]>([])
+  const [editSaving, setEditSaving] = useState(false)
+  const [editError, setEditError] = useState('')
+
+  // Add User modal state
+  const [isAddUserOpen, setIsAddUserOpen] = useState(false)
+  const [addEmail, setAddEmail] = useState('')
+  const [addPassword, setAddPassword] = useState('')
+  const [addFullName, setAddFullName] = useState('')
+  const [addRole, setAddRole] = useState<PlatformRole>('teacher')
+  const [addSchoolId, setAddSchoolId] = useState('')
+  const [addPermissions, setAddPermissions] = useState<string[]>([])
+  const [addConfirmEmail, setAddConfirmEmail] = useState(true)
+  const [addSaving, setAddSaving] = useState(false)
+  const [addError, setAddError] = useState('')
+
+  // Reset password modal state
   const [resetModal, setResetModal] = useState<UserRecord | null>(null)
   const [newPassword, setNewPassword] = useState('')
+
+  // Sign in state
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [signingIn, setSigningIn] = useState(false)
@@ -45,18 +118,32 @@ export default function AdminPage() {
 
   const showToast = (msg: string) => {
     setToast(msg)
-    setTimeout(() => setToast(''), 3000)
+    setTimeout(() => setToast(''), 3500)
   }
 
-  const applyUsers = useCallback((status: number, data: { users?: UserRecord[] }) => {
-    if (status === 401) setAccess('signin')
-    else if (status === 403) setAccess('denied')
-    else {
-      setAccess('allowed')
-      setUsers(data.users || [])
-    }
-    setLoading(false)
-  }, [])
+  const applyUsers = useCallback(
+    (
+      status: number,
+      data: {
+        users?: UserRecord[]
+        schools?: SchoolOption[]
+        actorRole?: PlatformRole
+        actorEmail?: string
+      },
+    ) => {
+      if (status === 401) setAccess('signin')
+      else if (status === 403) setAccess('denied')
+      else {
+        setAccess('allowed')
+        setUsers(data.users || [])
+        setSchools(data.schools || [])
+        setActorRole(data.actorRole || null)
+        setActorEmail(data.actorEmail || null)
+      }
+      setLoading(false)
+    },
+    [],
+  )
 
   const fetchUsers = useCallback(
     () =>
@@ -89,9 +176,15 @@ export default function AdminPage() {
     const data = await apiCall('/api/admin/users', 'PATCH', { userId, action, value })
     if (data.success) {
       showToast(
-        action === 'confirm_email' ? 'Email confirmed ✓' :
-        action === 'reset_password' ? 'Password updated ✓' :
-        action === 'ban' ? (value ? 'User banned ✓' : 'User unbanned ✓') : 'Done ✓'
+        action === 'confirm_email'
+          ? 'Email confirmed ✓'
+          : action === 'reset_password'
+          ? 'Password updated ✓'
+          : action === 'ban'
+          ? value
+            ? 'User banned ✓'
+            : 'User unbanned ✓'
+          : 'Done ✓',
       )
       refresh()
     } else {
@@ -101,12 +194,16 @@ export default function AdminPage() {
   }
 
   const handleDelete = async (user: UserRecord) => {
-    if (!confirm(`Delete ${user.email} and all their data? This cannot be undone.`)) return
+    if (!user.canDelete) {
+      showToast(user.editDisabledReason || 'Cannot delete this user due to hierarchy rules.')
+      return
+    }
+    if (!confirm(`Delete ${user.email} and all associated data? This cannot be undone.`)) return
     setActionLoading(`${user.id}-delete`)
     const data = await apiCall(`/api/admin/users?id=${user.id}`, 'DELETE')
     if (data.success) {
       showToast('User deleted ✓')
-      setUsers(prev => prev.filter(u => u.id !== user.id))
+      setUsers((prev) => prev.filter((u) => u.id !== user.id))
     } else {
       showToast(`Error: ${data.error}`)
     }
@@ -118,6 +215,83 @@ export default function AdminPage() {
     await handleAction(resetModal.id, 'reset_password', newPassword)
     setResetModal(null)
     setNewPassword('')
+  }
+
+  // Open Edit Role & Permissions modal
+  const openEditModal = (user: UserRecord) => {
+    if (!user.canEdit) {
+      showToast(user.editDisabledReason || 'You do not have permission to edit this user.')
+      return
+    }
+    setEditingUser(user)
+    setEditRole(user.role)
+    setEditSchoolId(user.school?.id || '')
+    setEditFullName(user.fullName || '')
+    setEditPermissions([...user.permissions])
+    setEditError('')
+  }
+
+  const handleSaveEdit = async () => {
+    if (!editingUser) return
+    setEditSaving(true)
+    setEditError('')
+
+    const res = await apiCall('/api/admin/users', 'PATCH', {
+      userId: editingUser.id,
+      action: 'update_role_and_permissions',
+      role: editRole,
+      schoolId: editSchoolId || null,
+      permissions: editPermissions,
+      fullName: editFullName,
+    })
+
+    if (res.success) {
+      showToast('Role and permissions updated ✓')
+      setEditingUser(null)
+      refresh()
+    } else {
+      setEditError(res.error || 'Failed to update user.')
+    }
+    setEditSaving(false)
+  }
+
+  // Open Add User modal
+  const openAddUserModal = () => {
+    const defaultRole: PlatformRole = actorRole === 'super_admin' ? 'school_admin' : 'teacher'
+    setAddEmail('')
+    setAddPassword(generateSecurePassword())
+    setAddFullName('')
+    setAddRole(defaultRole)
+    setAddSchoolId(schools[0]?.id || '')
+    setAddPermissions([...(ROLE_DEFAULT_PERMISSIONS[defaultRole] || [])])
+    setAddConfirmEmail(true)
+    setAddError('')
+    setIsAddUserOpen(true)
+  }
+
+  const handleCreateUser = async (e: FormEvent) => {
+    e.preventDefault()
+    setAddSaving(true)
+    setAddError('')
+
+    const res = await apiCall('/api/admin/users', 'POST', {
+      email: addEmail.trim(),
+      password: addPassword,
+      fullName: addFullName.trim(),
+      role: addRole,
+      schoolId: addSchoolId || null,
+      permissions: addPermissions,
+      confirmEmail: addConfirmEmail,
+    })
+
+    if (res.success) {
+      showToast(`User ${addEmail} created ✓`)
+      setIsAddUserOpen(false)
+      refresh()
+    } else {
+      setAddError(res.error || 'Failed to create user.')
+    }
+    setAddSaving(false)
   }
 
   const handleSignIn = async (e: FormEvent) => {
@@ -148,19 +322,70 @@ export default function AdminPage() {
     setAccess('signin')
   }
 
-  const filtered = users.filter(u =>
-    u.email?.toLowerCase().includes(search.toLowerCase()) ||
-    u.school?.name?.toLowerCase().includes(search.toLowerCase())
-  )
+  // Filtered users calculation
+  const filtered = useMemo(() => {
+    return users.filter((u) => {
+      // Role tab filter
+      if (selectedRoleTab === 'admins') {
+        if (u.role !== 'super_admin' && u.role !== 'admin') return false
+      } else if (selectedRoleTab === 'school_admins') {
+        if (u.role !== 'school_admin') return false
+      } else if (selectedRoleTab === 'teachers') {
+        if (u.role !== 'teacher') return false
+      } else if (selectedRoleTab === 'parents') {
+        if (u.role !== 'parent') return false
+      } else if (selectedRoleTab === 'students') {
+        if (u.role !== 'student') return false
+      }
 
-  const stats = {
-    total: users.length,
-    confirmed: users.filter(u => u.email_confirmed_at).length,
-    unconfirmed: users.filter(u => !u.email_confirmed_at).length,
-    totalStudents: users.reduce((a, u) => a + u.studentCount, 0),
-  }
+      // School dropdown filter
+      if (selectedSchoolFilter !== 'all') {
+        if (u.school?.id !== selectedSchoolFilter) return false
+      }
 
-  // ── Access gate: the signed-in account must be a platform admin ──
+      // Search filter
+      if (search.trim()) {
+        const query = search.toLowerCase()
+        const matchEmail = u.email?.toLowerCase().includes(query)
+        const matchName = u.fullName?.toLowerCase().includes(query)
+        const matchSchool = u.school?.name?.toLowerCase().includes(query)
+        const matchRole = u.roleConfig?.label?.toLowerCase().includes(query)
+        if (!matchEmail && !matchName && !matchSchool && !matchRole) return false
+      }
+
+      return true
+    })
+  }, [users, selectedRoleTab, selectedSchoolFilter, search])
+
+  // Stats calculation
+  const stats = useMemo(() => {
+    return {
+      total: users.length,
+      platformAdmins: users.filter((u) => u.role === 'super_admin' || u.role === 'admin').length,
+      schoolAdmins: users.filter((u) => u.role === 'school_admin').length,
+      teachers: users.filter((u) => u.role === 'teacher').length,
+      parents: users.filter((u) => u.role === 'parent').length,
+      students: users.filter((u) => u.role === 'student').length,
+      confirmed: users.filter((u) => u.email_confirmed_at).length,
+      unconfirmed: users.filter((u) => !u.email_confirmed_at).length,
+    }
+  }, [users])
+
+  // Group permission definitions by category
+  const permissionCategories = useMemo(() => {
+    const cats: Record<string, typeof PERMISSION_DEFINITIONS> = {
+      Platform: [],
+      'School Operations': [],
+      'Curriculum & Teaching': [],
+      'Family & Student': [],
+    }
+    for (const p of PERMISSION_DEFINITIONS) {
+      if (cats[p.category]) cats[p.category].push(p)
+    }
+    return cats
+  }, [])
+
+  // ── Access gate ──
   if (access !== 'allowed') {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#0F172A] to-[#1B2A4A] p-4">
@@ -169,7 +394,7 @@ export default function AdminPage() {
             <div className="mb-3 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#10B981]">
               <Shield className="h-7 w-7 text-white" />
             </div>
-            <h1 className="text-2xl font-bold text-white">Admin</h1>
+            <h1 className="text-2xl font-bold text-white">Doodlepad Admin</h1>
             <p className="mt-1 text-sm text-white/50">Internal · company access only</p>
           </div>
           <div className="rounded-2xl bg-white p-8 shadow-2xl">
@@ -239,161 +464,421 @@ export default function AdminPage() {
   // ── Admin dashboard ──
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
-      <header className="bg-[#0F172A] px-8 py-4 flex items-center justify-between">
+      {/* Top Header */}
+      <header className="bg-[#0F172A] px-8 py-4 flex items-center justify-between border-b border-white/10">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-[#10B981] flex items-center justify-center">
-            <Shield className="h-4 w-4 text-white" />
+          <div className="w-9 h-9 rounded-xl bg-[#10B981] flex items-center justify-center shadow-sm">
+            <Shield className="h-5 w-5 text-white" />
           </div>
           <div>
-            <h1 className="text-white font-bold text-lg">Doodlepad Admin</h1>
-            <p className="text-white/50 text-xs">Internal dashboard</p>
+            <div className="flex items-center gap-2">
+              <h1 className="text-white font-bold text-lg">Doodlepad Admin</h1>
+              <span className="bg-[#10B981]/20 text-[#10B981] border border-[#10B981]/30 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full">
+                Platform
+              </span>
+            </div>
+            <p className="text-white/50 text-xs">Hierarchy &amp; User Management</p>
           </div>
         </div>
-        <div className="flex items-center gap-5">
+        <div className="flex items-center gap-6">
           <Link
             href="/admin/schools"
-            className="text-sm font-semibold text-white/70 transition-colors hover:text-white"
+            className="text-sm font-medium text-white/70 transition-colors hover:text-white"
           >
             Schools
           </Link>
           <Link
             href="/admin/pilot-requests"
-            className="text-sm font-semibold text-white/70 transition-colors hover:text-white"
+            className="text-sm font-medium text-white/70 transition-colors hover:text-white"
           >
-            Pilot requests
+            Pilot Requests
           </Link>
+          <div className="h-4 w-px bg-white/20" />
           <button
             onClick={handleSignOut}
-            className="flex items-center gap-1.5 text-sm font-semibold text-white/70 transition-colors hover:text-white"
+            className="flex items-center gap-1.5 text-sm font-medium text-white/70 transition-colors hover:text-white"
           >
             <LogOut className="h-4 w-4" /> Sign out
           </button>
         </div>
       </header>
 
-      <div className="p-8 max-w-7xl mx-auto">
-        {/* Stats */}
-        <div className="grid grid-cols-4 gap-4 mb-8">
+      <div className="p-8 max-w-7xl mx-auto space-y-6">
+        {/* Signed In Hierarchy Status Banner */}
+        <div className="bg-gradient-to-r from-[#0F172A] to-[#1E293B] text-white rounded-2xl p-5 shadow-sm border border-slate-700/60 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-purple-500/20 border border-purple-400/30 flex items-center justify-center text-purple-300">
+              <Crown className="h-6 w-6" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs uppercase font-semibold text-purple-300 tracking-wider">
+                  Active Operator
+                </span>
+                <span className="inline-flex items-center gap-1 text-xs px-2.5 py-0.5 rounded-full bg-purple-500/20 text-purple-200 border border-purple-400/30 font-semibold">
+                  {actorRole === 'super_admin' ? '👑 Level 1 · Super Admin' : 'Level 2 · Platform Admin'}
+                </span>
+              </div>
+              <p className="text-sm font-bold text-white mt-0.5">
+                {actorEmail}{' '}
+                <span className="text-xs font-normal text-slate-300">
+                  — You have hierarchical authority to manage and edit all users at your level and below.
+                </span>
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={openAddUserModal}
+              className="inline-flex items-center gap-2 bg-[#10B981] hover:bg-[#0E9E72] text-white px-4 py-2.5 rounded-xl font-semibold text-sm transition shadow-sm"
+            >
+              <UserPlus className="h-4 w-4" />
+              Add User
+            </button>
+          </div>
+        </div>
+
+        {/* Stats Row */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
-            { label: 'Total users', value: stats.total, color: 'text-[#0F172A]' },
-            { label: 'Confirmed emails', value: stats.confirmed, color: 'text-[#0E9E72]' },
-            { label: 'Unconfirmed', value: stats.unconfirmed, color: 'text-amber-600' },
-            { label: 'Total students', value: stats.totalStudents, color: 'text-[#0F172A]' },
-          ].map(stat => (
-            <div key={stat.label} className="bg-white rounded-[13px] border border-[#E2E8F0] p-5 shadow-sm">
-              <p className="text-xs text-[#64748B] mb-1">{stat.label}</p>
-              <p className={`text-3xl font-bold ${stat.color}`}>{stat.value}</p>
+            {
+              label: 'Total Users',
+              value: stats.total,
+              sub: `${stats.confirmed} confirmed`,
+              color: 'text-[#0F172A]',
+            },
+            {
+              label: 'Platform & School Admins',
+              value: stats.platformAdmins + stats.schoolAdmins,
+              sub: `${stats.platformAdmins} platform · ${stats.schoolAdmins} school`,
+              color: 'text-purple-700',
+            },
+            {
+              label: 'Teachers & Guides',
+              value: stats.teachers,
+              sub: 'Across all schools',
+              color: 'text-[#0E9E72]',
+            },
+            {
+              label: 'Families & Students',
+              value: stats.parents + stats.students,
+              sub: `${stats.parents} parents · ${stats.students} students`,
+              color: 'text-blue-700',
+            },
+          ].map((stat) => (
+            <div
+              key={stat.label}
+              className="bg-white rounded-[14px] border border-[#E2E8F0] p-4 shadow-xs"
+            >
+              <p className="text-xs font-medium text-[#64748B] mb-1">{stat.label}</p>
+              <p className={`text-2xl font-bold ${stat.color}`}>{stat.value}</p>
+              <p className="text-[11px] text-[#94A3B8] mt-1">{stat.sub}</p>
             </div>
           ))}
         </div>
 
-        {/* Table */}
-        <div className="bg-white rounded-[13px] border border-[#E2E8F0] shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-[#E2E8F0] flex items-center justify-between gap-4">
-            <h2 className="font-bold text-[#0F172A]">All users ({users.length})</h2>
-            <div className="flex items-center gap-3">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                <input
-                  value={search}
-                  onChange={e => setSearch(e.target.value)}
-                  placeholder="Search email or school..."
-                  className="pl-9 pr-4 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#10B981] w-64"
-                />
+        {/* Main Users Card */}
+        <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-sm overflow-hidden">
+          {/* Controls Bar */}
+          <div className="p-5 border-b border-[#E2E8F0] space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="font-bold text-lg text-[#0F172A]">User Management</h2>
+                <p className="text-xs text-[#64748B]">
+                  Manage platform users, roles, school associations, and permission sets.
+                </p>
               </div>
-              <button onClick={refresh} className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100">
-                <RefreshCw className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-2.5">
+                {/* School Selector Filter */}
+                <div className="flex items-center gap-1.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl px-2.5 py-1.5">
+                  <School className="h-4 w-4 text-[#64748B]" />
+                  <select
+                    value={selectedSchoolFilter}
+                    onChange={(e) => setSelectedSchoolFilter(e.target.value)}
+                    className="bg-transparent text-xs font-medium text-[#0F172A] outline-none cursor-pointer"
+                  >
+                    <option value="all">All Schools ({schools.length})</option>
+                    {schools.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Search */}
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                  <input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search name, email, school..."
+                    className="pl-9 pr-4 py-1.5 text-xs border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#10B981] w-60"
+                  />
+                </div>
+
+                <button
+                  onClick={refresh}
+                  title="Refresh list"
+                  className="p-2 text-gray-400 hover:text-gray-600 rounded-xl hover:bg-gray-100 transition"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Role Filter Tabs */}
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100">
+              {[
+                { id: 'all', label: 'All Users', count: users.length },
+                {
+                  id: 'admins',
+                  label: '👑 Platform Admins',
+                  count: stats.platformAdmins,
+                },
+                {
+                  id: 'school_admins',
+                  label: '🏫 School Admins',
+                  count: stats.schoolAdmins,
+                },
+                { id: 'teachers', label: '🎓 Teachers', count: stats.teachers },
+                { id: 'parents', label: '👨‍👩‍👧 Parents', count: stats.parents },
+                { id: 'students', label: '🎒 Students', count: stats.students },
+              ].map((tab) => {
+                const active = selectedRoleTab === tab.id
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => setSelectedRoleTab(tab.id as RoleFilterTab)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                      active
+                        ? 'bg-[#0F172A] text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                        active ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                )
+              })}
             </div>
           </div>
 
+          {/* Table */}
           {loading ? (
             <div className="p-8 space-y-3">
-              {[1,2,3].map(i => <div key={i} className="h-16 bg-gray-100 rounded-lg animate-pulse" />)}
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="h-16 bg-gray-100 rounded-xl animate-pulse" />
+              ))}
             </div>
           ) : filtered.length === 0 ? (
-            <div className="p-12 text-center text-gray-400">No users found</div>
+            <div className="p-12 text-center text-gray-400">
+              <Users className="h-8 w-8 mx-auto mb-2 opacity-40" />
+              <p className="text-sm font-medium">No users match your filters.</p>
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead>
-                  <tr className="bg-gray-50 text-xs font-semibold text-gray-500 uppercase tracking-wide">
-                    <th className="px-6 py-3 text-left">User</th>
-                    <th className="px-6 py-3 text-left">School</th>
-                    <th className="px-6 py-3 text-left">Students</th>
-                    <th className="px-6 py-3 text-left">Status</th>
-                    <th className="px-6 py-3 text-left">Joined</th>
-                    <th className="px-6 py-3 text-right">Actions</th>
+                  <tr className="bg-gray-50/80 text-[11px] font-semibold text-gray-500 uppercase tracking-wide border-b border-gray-100">
+                    <th className="px-6 py-3.5 text-left">User &amp; Hierarchy Level</th>
+                    <th className="px-6 py-3.5 text-left">School Affiliation</th>
+                    <th className="px-6 py-3.5 text-left">Permissions</th>
+                    <th className="px-6 py-3.5 text-left">Status</th>
+                    <th className="px-6 py-3.5 text-left">Joined</th>
+                    <th className="px-6 py-3.5 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-50">
-                  {filtered.map(user => {
+                <tbody className="divide-y divide-gray-100 text-sm">
+                  {filtered.map((user) => {
                     const isBanned = user.banned_until && new Date(user.banned_until) > new Date()
                     const isConfirmed = !!user.email_confirmed_at
+                    const cfg = user.roleConfig || ROLE_CONFIGS[user.role]
                     const isLoading = (a: string) => actionLoading === `${user.id}-${a}`
 
                     return (
-                      <tr key={user.id} className={`hover:bg-gray-50/50 transition-colors ${isBanned ? 'opacity-60' : ''}`}>
+                      <tr
+                        key={user.id}
+                        className={`hover:bg-slate-50/60 transition-colors ${
+                          isBanned ? 'opacity-60 bg-red-50/20' : ''
+                        }`}
+                      >
+                        {/* User Column */}
                         <td className="px-6 py-4">
-                          <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-full bg-[#10B981]/10 flex items-center justify-center text-[#10B981] font-bold text-sm flex-shrink-0">
-                              {user.email?.[0]?.toUpperCase()}
+                          <div className="flex items-start gap-3">
+                            <div className="w-10 h-10 rounded-full bg-[#10B981]/10 flex items-center justify-center text-[#10B981] font-bold text-sm shrink-0 border border-[#10B981]/20 mt-0.5">
+                              {user.fullName ? user.fullName[0].toUpperCase() : user.email[0].toUpperCase()}
                             </div>
-                            <div>
-                              <p className="text-sm font-medium text-gray-900">{user.email}</p>
-                              <p className="text-xs text-gray-400 font-mono">{user.id.slice(0,8)}...</p>
-                              {user.role && (
-                                <span className={`mt-1 inline-flex w-fit rounded-full px-2 py-0.5 text-xs font-medium capitalize ${ROLE_STYLE[user.role] ?? 'bg-[#F1F5F9] text-[#64748B]'}`}>
-                                  {user.role}
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <p className="font-semibold text-gray-900 leading-snug">
+                                  {user.fullName || user.email.split('@')[0]}
+                                </p>
+                                {user.isPrimarySuperAdmin && (
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200 px-1.5 py-0.2 rounded-md">
+                                    <Crown className="h-3 w-3" /> Super Admin
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs text-gray-500 font-mono">{user.email}</p>
+                              <div>
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${cfg.badgeBg} ${cfg.badgeText} ${cfg.badgeBorder}`}
+                                >
+                                  {cfg.levelName} · {cfg.label}
                                 </span>
-                              )}
+                              </div>
                             </div>
                           </div>
                         </td>
+
+                        {/* School Column */}
                         <td className="px-6 py-4">
                           {user.school ? (
-                            <div>
-                              <p className="text-sm font-medium text-gray-900">{user.school.name}</p>
-                              <p className="text-xs text-gray-400 capitalize">{user.school.philosophy}</p>
+                            <div className="space-y-0.5">
+                              <div className="flex items-center gap-1.5 text-gray-900 font-medium">
+                                <School className="h-3.5 w-3.5 text-gray-400" />
+                                <span>{user.school.name}</span>
+                              </div>
+                              <p className="text-xs text-gray-400 capitalize pl-5">
+                                {user.school.philosophy}
+                              </p>
+                              {user.studentCount > 0 && (
+                                <p className="text-[11px] text-gray-500 pl-5">
+                                  {user.activeStudents} active / {user.studentCount} students
+                                </p>
+                              )}
                             </div>
                           ) : (
-                            <span className="text-xs text-gray-400 italic">No school</span>
+                            <span className="inline-flex items-center gap-1 text-xs text-gray-400 italic">
+                              Platform-wide / Unassigned
+                            </span>
                           )}
                         </td>
+
+                        {/* Permissions Column */}
                         <td className="px-6 py-4">
-                          <span className="text-sm font-medium text-gray-700">{user.activeStudents}</span>
-                          {user.studentCount > user.activeStudents && (
-                            <span className="text-xs text-gray-400 ml-1">/ {user.studentCount}</span>
-                          )}
+                          <button
+                            onClick={() => openEditModal(user)}
+                            className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-2.5 py-1 rounded-lg transition"
+                          >
+                            <Sliders className="h-3 w-3 text-slate-500" />
+                            <span>{user.permissions.length} granted</span>
+                          </button>
                         </td>
+
+                        {/* Status Column */}
                         <td className="px-6 py-4">
                           <div className="flex flex-col gap-1">
-                            <span className={`inline-flex text-xs font-medium px-2 py-0.5 rounded-full w-fit ${
-                              isConfirmed ? 'bg-[rgba(16,185,129,0.13)] text-[#0E9E72]' : 'bg-amber-50 text-amber-700'
-                            }`}>
+                            <span
+                              className={`inline-flex text-xs font-medium px-2 py-0.5 rounded-full w-fit ${
+                                isConfirmed
+                                  ? 'bg-[rgba(16,185,129,0.13)] text-[#0E9E72]'
+                                  : 'bg-amber-50 text-amber-700'
+                              }`}
+                            >
                               {isConfirmed ? '✓ Confirmed' : '⚠ Unconfirmed'}
                             </span>
-                            {isBanned && <span className="inline-flex text-xs font-medium px-2 py-0.5 rounded-full w-fit bg-red-100 text-red-700">🚫 Banned</span>}
+                            {isBanned && (
+                              <span className="inline-flex text-xs font-medium px-2 py-0.5 rounded-full w-fit bg-red-100 text-red-700">
+                                🚫 Banned
+                              </span>
+                            )}
                           </div>
                         </td>
-                        <td className="px-6 py-4 text-sm text-gray-500">
+
+                        {/* Joined Column */}
+                        <td className="px-6 py-4 text-xs text-gray-500 whitespace-nowrap">
                           {formatDistanceToNow(new Date(user.created_at), { addSuffix: true })}
                         </td>
-                        <td className="px-6 py-4">
-                          <div className="flex items-center gap-1.5 justify-end flex-wrap">
+
+                        {/* Actions Column */}
+                        <td className="px-6 py-4 text-right">
+                          <div className="flex items-center gap-1 justify-end flex-wrap">
+                            {/* Edit Role & Permissions */}
+                            <button
+                              onClick={() => openEditModal(user)}
+                              disabled={!user.canEdit}
+                              title={user.canEdit ? 'Edit Role & Permissions' : user.editDisabledReason || 'Cannot edit this user'}
+                              className={`p-1.5 rounded-lg transition-colors ${
+                                user.canEdit
+                                  ? 'text-purple-600 hover:bg-purple-50'
+                                  : 'text-gray-300 cursor-not-allowed'
+                              }`}
+                            >
+                              <UserCog className="h-4 w-4" />
+                            </button>
+
+                            {/* Confirm Email */}
                             {!isConfirmed && (
-                              <button onClick={() => handleAction(user.id, 'confirm_email')} disabled={!!actionLoading} title="Confirm email" className="p-1.5 rounded-lg text-[#0E9E72] hover:bg-[rgba(16,185,129,0.13)] transition-colors disabled:opacity-50">
-                                {isLoading('confirm_email') ? <RefreshCw className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
+                              <button
+                                onClick={() => handleAction(user.id, 'confirm_email')}
+                                disabled={!user.canEdit || !!actionLoading}
+                                title={user.canEdit ? 'Confirm email' : user.editDisabledReason || 'Not permitted'}
+                                className="p-1.5 rounded-lg text-[#0E9E72] hover:bg-[rgba(16,185,129,0.13)] transition-colors disabled:opacity-40"
+                              >
+                                {isLoading('confirm_email') ? (
+                                  <RefreshCw className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <CheckCircle className="h-4 w-4" />
+                                )}
                               </button>
                             )}
-                            <button onClick={() => setResetModal(user)} disabled={!!actionLoading} title="Reset password" className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 transition-colors disabled:opacity-50">
+
+                            {/* Reset Password */}
+                            <button
+                              onClick={() => setResetModal(user)}
+                              disabled={!user.canEdit || !!actionLoading}
+                              title={user.canEdit ? 'Reset password' : user.editDisabledReason || 'Not permitted'}
+                              className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 transition-colors disabled:opacity-40"
+                            >
                               <KeyRound className="h-4 w-4" />
                             </button>
-                            <button onClick={() => handleAction(user.id, 'ban', isBanned ? '' : 'true')} disabled={!!actionLoading} title={isBanned ? 'Unban' : 'Ban'} className={`p-1.5 rounded-lg transition-colors disabled:opacity-50 ${isBanned ? 'text-amber-600 hover:bg-amber-50' : 'text-gray-400 hover:bg-gray-100'}`}>
-                              {isLoading('ban') ? <RefreshCw className="h-4 w-4 animate-spin" /> : isBanned ? <Shield className="h-4 w-4" /> : <ShieldOff className="h-4 w-4" />}
+
+                            {/* Ban / Unban */}
+                            <button
+                              onClick={() => handleAction(user.id, 'ban', isBanned ? '' : 'true')}
+                              disabled={!user.canEdit || user.isPrimarySuperAdmin || !!actionLoading}
+                              title={
+                                user.isPrimarySuperAdmin
+                                  ? 'Super Admin cannot be banned'
+                                  : user.canEdit
+                                  ? isBanned
+                                    ? 'Unban user'
+                                    : 'Ban user'
+                                  : user.editDisabledReason || 'Not permitted'
+                              }
+                              className={`p-1.5 rounded-lg transition-colors disabled:opacity-40 ${
+                                isBanned ? 'text-amber-600 hover:bg-amber-50' : 'text-gray-400 hover:bg-gray-100'
+                              }`}
+                            >
+                              {isLoading('ban') ? (
+                                <RefreshCw className="h-4 w-4 animate-spin" />
+                              ) : isBanned ? (
+                                <Shield className="h-4 w-4" />
+                              ) : (
+                                <ShieldOff className="h-4 w-4" />
+                              )}
                             </button>
-                            <button onClick={() => handleDelete(user)} disabled={!!actionLoading} title="Delete user" className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 transition-colors disabled:opacity-50">
-                              {isLoading('delete') ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+
+                            {/* Delete */}
+                            <button
+                              onClick={() => handleDelete(user)}
+                              disabled={!user.canDelete || !!actionLoading}
+                              title={user.canDelete ? 'Delete user' : user.editDisabledReason || 'Cannot delete this user'}
+                              className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 transition-colors disabled:opacity-30 disabled:hover:bg-transparent"
+                            >
+                              {isLoading('delete') ? (
+                                <RefreshCw className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-4 w-4" />
+                              )}
                             </button>
                           </div>
                         </td>
@@ -407,25 +892,517 @@ export default function AdminPage() {
         </div>
       </div>
 
-      {/* Reset Password Modal */}
+      {/* ── Edit Role & Permissions Modal ── */}
+      {editingUser && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in duration-200">
+            {/* Modal Header */}
+            <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-slate-50">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center font-bold">
+                  <UserCog className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-gray-900 text-base">Adjust Role &amp; Permissions</h3>
+                  <p className="text-xs text-gray-500 font-mono">{editingUser.email}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setEditingUser(null)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-200/60"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 overflow-y-auto space-y-6">
+              {editError && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center gap-2">
+                  <AlertCircle className="h-4 w-4 shrink-0 text-red-500" />
+                  <span>{editError}</span>
+                </div>
+              )}
+
+              {/* Basic Fields */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Full Name
+                  </label>
+                  <input
+                    type="text"
+                    value={editFullName}
+                    onChange={(e) => setEditFullName(e.target.value)}
+                    placeholder="e.g. Jane Doe"
+                    className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Role &amp; Hierarchy Level
+                  </label>
+                  <select
+                    value={editRole}
+                    disabled={editingUser.isPrimarySuperAdmin}
+                    onChange={(e) => {
+                      const newRole = e.target.value as PlatformRole
+                      setEditRole(newRole)
+                      // Prepopulate default permissions for newly selected role
+                      setEditPermissions([...(ROLE_DEFAULT_PERMISSIONS[newRole] || [])])
+                    }}
+                    className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#10B981] bg-white font-medium"
+                  >
+                    {ALL_ROLES.filter((r) => actorRole && canActorAssignRole(actorRole, r)).map(
+                      (roleKey) => {
+                        const cfg = ROLE_CONFIGS[roleKey]
+                        return (
+                          <option key={roleKey} value={roleKey}>
+                            {cfg.levelName} · {cfg.label}
+                          </option>
+                        )
+                      },
+                    )}
+                  </select>
+                  {editingUser.isPrimarySuperAdmin && (
+                    <p className="text-[11px] text-purple-600 mt-1">
+                      Primary Super Admin account role is protected.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* School Assignment (For school-scoped roles) */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  School Assignment
+                </label>
+                <select
+                  value={editSchoolId}
+                  onChange={(e) => setEditSchoolId(e.target.value)}
+                  className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#10B981] bg-white"
+                >
+                  <option value="">No specific school (Platform level)</option>
+                  {schools.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.philosophy})
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-gray-400 mt-1">
+                  School Admins, Teachers, Parents, and Students operate within their assigned school.
+                </p>
+              </div>
+
+              {/* Permissions Checklist Grouped by Category */}
+              <div className="space-y-4 pt-2 border-t border-gray-100">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="text-xs font-bold text-gray-900 uppercase tracking-wider">
+                      Granted Permissions
+                    </h4>
+                    <p className="text-[11px] text-gray-500">
+                      Check or uncheck specific capabilities for this user account.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditPermissions([...(ROLE_DEFAULT_PERMISSIONS[editRole] || [])])
+                      }
+                      className="text-xs text-purple-600 hover:underline font-medium"
+                    >
+                      Reset to Role Defaults
+                    </button>
+                    <span className="text-gray-300">·</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditPermissions(PERMISSION_DEFINITIONS.map((p) => p.id))
+                      }
+                      className="text-xs text-gray-600 hover:underline font-medium"
+                    >
+                      Select All
+                    </button>
+                    <span className="text-gray-300">·</span>
+                    <button
+                      type="button"
+                      onClick={() => setEditPermissions([])}
+                      className="text-xs text-gray-600 hover:underline font-medium"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-4 max-h-72 overflow-y-auto pr-1">
+                  {Object.entries(permissionCategories).map(([category, perms]) => (
+                    <div
+                      key={category}
+                      className="border border-gray-100 rounded-xl p-3 bg-slate-50/50 space-y-2"
+                    >
+                      <p className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
+                        {category}
+                      </p>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                        {perms.map((p) => {
+                          const checked = editPermissions.includes(p.id)
+                          return (
+                            <label
+                              key={p.id}
+                              className={`flex items-start gap-2.5 p-2 rounded-lg border text-xs cursor-pointer transition select-none ${
+                                checked
+                                  ? 'bg-purple-50/60 border-purple-200 text-purple-900'
+                                  : 'bg-white border-gray-100 text-gray-600 hover:bg-gray-50'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => {
+                                  if (e.target.checked) {
+                                    setEditPermissions((prev) => [...prev, p.id])
+                                  } else {
+                                    setEditPermissions((prev) =>
+                                      prev.filter((id) => id !== p.id),
+                                    )
+                                  }
+                                }}
+                                className="mt-0.5 rounded text-purple-600 focus:ring-purple-500 cursor-pointer"
+                              />
+                              <div>
+                                <span className="font-semibold block">{p.label}</span>
+                                <span className="text-[10px] text-gray-500 leading-tight block">
+                                  {p.description}
+                                </span>
+                              </div>
+                            </label>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setEditingUser(null)}
+                className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 hover:bg-gray-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveEdit}
+                disabled={editSaving}
+                className="px-5 py-2 bg-[#0F172A] hover:bg-[#1E293B] text-white rounded-xl text-xs font-bold transition shadow-xs disabled:opacity-50"
+              >
+                {editSaving ? 'Saving Changes…' : 'Save Changes'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Add User Modal ── */}
+      {isAddUserOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in duration-200">
+            {/* Modal Header */}
+            <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-slate-50">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
+                  <UserPlus className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-gray-900 text-base">Provision New User</h3>
+                  <p className="text-xs text-gray-500">
+                    Create client profiles or staff accounts with direct role &amp; permission assignment.
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsAddUserOpen(false)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-200/60"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <form onSubmit={handleCreateUser} className="flex flex-col flex-1 overflow-hidden">
+              <div className="p-6 overflow-y-auto space-y-5 flex-1">
+                {addError && (
+                  <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center gap-2">
+                    <AlertCircle className="h-4 w-4 shrink-0 text-red-500" />
+                    <span>{addError}</span>
+                  </div>
+                )}
+
+                {/* Email and Name */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                      Email Address <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={addEmail}
+                      onChange={(e) => setAddEmail(e.target.value)}
+                      placeholder="e.g. guide@microschool.org"
+                      className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                      Full Name
+                    </label>
+                    <input
+                      type="text"
+                      value={addFullName}
+                      onChange={(e) => setAddFullName(e.target.value)}
+                      placeholder="e.g. Alex Morgan"
+                      className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+                    />
+                  </div>
+                </div>
+
+                {/* Password with generator */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-gray-700">
+                      Temporary Password <span className="text-red-500">*</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setAddPassword(generateSecurePassword())}
+                      className="text-xs text-[#10B981] hover:underline font-semibold"
+                    >
+                      Generate Secure Password
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={addPassword}
+                    onChange={(e) => setAddPassword(e.target.value)}
+                    placeholder="Min 8 characters"
+                    className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+                  />
+                  <p className="text-[11px] text-gray-400 mt-1">
+                    Share this initial password with the user so they can sign in.
+                  </p>
+                </div>
+
+                {/* Role and School */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                      Role &amp; Level <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={addRole}
+                      onChange={(e) => {
+                        const newRole = e.target.value as PlatformRole
+                        setAddRole(newRole)
+                        setAddPermissions([...(ROLE_DEFAULT_PERMISSIONS[newRole] || [])])
+                      }}
+                      className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#10B981] bg-white font-medium"
+                    >
+                      {ALL_ROLES.filter((r) => actorRole && canActorAssignRole(actorRole, r)).map(
+                        (roleKey) => {
+                          const cfg = ROLE_CONFIGS[roleKey]
+                          return (
+                            <option key={roleKey} value={roleKey}>
+                              {cfg.levelName} · {cfg.label}
+                            </option>
+                          )
+                        },
+                      )}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                      School Assignment
+                    </label>
+                    <select
+                      value={addSchoolId}
+                      onChange={(e) => setAddSchoolId(e.target.value)}
+                      className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#10B981] bg-white"
+                    >
+                      <option value="">None (Platform Admin)</option>
+                      {schools.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ({s.philosophy})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Confirm Email Checkbox */}
+                <label className="flex items-center gap-2 text-xs font-medium text-gray-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={addConfirmEmail}
+                    onChange={(e) => setAddConfirmEmail(e.target.checked)}
+                    className="rounded text-[#10B981] focus:ring-[#10B981]"
+                  />
+                  <span>Confirm email immediately (allows instant sign in)</span>
+                </label>
+
+                {/* Permissions Checklist */}
+                <div className="space-y-3 pt-2 border-t border-gray-100">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="text-xs font-bold text-gray-900 uppercase tracking-wider">
+                        Initial Permissions ({addPermissions.length})
+                      </h4>
+                      <p className="text-[11px] text-gray-500">
+                        Default permissions for {ROLE_CONFIGS[addRole]?.label} have been prefilled.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAddPermissions([...(ROLE_DEFAULT_PERMISSIONS[addRole] || [])])
+                      }
+                      className="text-xs text-[#10B981] hover:underline font-medium"
+                    >
+                      Reset to Defaults
+                    </button>
+                  </div>
+
+                  <div className="space-y-3 max-h-56 overflow-y-auto pr-1">
+                    {Object.entries(permissionCategories).map(([category, perms]) => (
+                      <div
+                        key={category}
+                        className="border border-gray-100 rounded-xl p-3 bg-slate-50/50 space-y-2"
+                      >
+                        <p className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
+                          {category}
+                        </p>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                          {perms.map((p) => {
+                            const checked = addPermissions.includes(p.id)
+                            return (
+                              <label
+                                key={p.id}
+                                className={`flex items-start gap-2.5 p-2 rounded-lg border text-xs cursor-pointer transition select-none ${
+                                  checked
+                                    ? 'bg-emerald-50/60 border-emerald-200 text-emerald-900'
+                                    : 'bg-white border-gray-100 text-gray-600 hover:bg-gray-50'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setAddPermissions((prev) => [...prev, p.id])
+                                    } else {
+                                      setAddPermissions((prev) =>
+                                        prev.filter((id) => id !== p.id),
+                                      )
+                                    }
+                                  }}
+                                  className="mt-0.5 rounded text-[#10B981] focus:ring-[#10B981] cursor-pointer"
+                                />
+                                <div>
+                                  <span className="font-semibold block">{p.label}</span>
+                                  <span className="text-[10px] text-gray-500 leading-tight block">
+                                    {p.description}
+                                  </span>
+                                </div>
+                              </label>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Modal Footer */}
+              <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsAddUserOpen(false)}
+                  className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 hover:bg-gray-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={addSaving}
+                  className="px-5 py-2 bg-[#10B981] hover:bg-[#0E9E72] text-white rounded-xl text-xs font-bold transition shadow-xs disabled:opacity-50"
+                >
+                  {addSaving ? 'Creating User…' : 'Create User'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── Reset Password Modal ── */}
       {resetModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-md">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-md animate-in fade-in duration-150">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-semibold text-gray-900">Reset Password</h3>
-              <button onClick={() => setResetModal(null)}><X className="h-4 w-4 text-gray-400" /></button>
+              <button
+                onClick={() => setResetModal(null)}
+                className="p-1 rounded-lg text-gray-400 hover:text-gray-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
-            <p className="text-sm text-gray-500 mb-4">New password for <strong>{resetModal.email}</strong></p>
-            <input
-              type="text"
-              value={newPassword}
-              onChange={e => setNewPassword(e.target.value)}
-              placeholder="New password (min. 8 characters)"
-              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#10B981] mb-4"
-            />
+            <p className="text-sm text-gray-500 mb-4">
+              Set a new password for <strong>{resetModal.email}</strong>
+            </p>
+            <div className="relative mb-4">
+              <input
+                type="text"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="New password (min. 8 characters)"
+                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#10B981] font-mono"
+              />
+              <button
+                type="button"
+                onClick={() => setNewPassword(generateSecurePassword())}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-[#10B981] hover:underline font-semibold"
+              >
+                Generate
+              </button>
+            </div>
             <div className="flex gap-3">
-              <button onClick={() => setResetModal(null)} className="flex-1 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50">Cancel</button>
-              <button onClick={handleResetPassword} disabled={newPassword.length < 8} className="flex-1 py-2 bg-[#0F172A] text-white rounded-lg text-sm font-medium hover:bg-[#1B2A4A] disabled:opacity-50">Set Password</button>
+              <button
+                onClick={() => setResetModal(null)}
+                className="flex-1 py-2 border border-gray-200 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleResetPassword}
+                disabled={newPassword.length < 8}
+                className="flex-1 py-2 bg-[#0F172A] text-white rounded-xl text-sm font-medium hover:bg-[#1B2A4A] disabled:opacity-50"
+              >
+                Set Password
+              </button>
             </div>
           </div>
         </div>
@@ -433,8 +1410,9 @@ export default function AdminPage() {
 
       {/* Toast */}
       {toast && (
-        <div className="fixed bottom-6 right-6 bg-[#0F172A] text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium z-50">
-          {toast}
+        <div className="fixed bottom-6 right-6 bg-[#0F172A] text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium z-50 flex items-center gap-2 border border-slate-700 animate-in slide-in-from-bottom-2 duration-150">
+          <Check className="h-4 w-4 text-[#10B981]" />
+          <span>{toast}</span>
         </div>
       )}
     </div>

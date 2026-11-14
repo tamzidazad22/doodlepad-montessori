@@ -73,6 +73,18 @@ const PHILOSOPHIES = [
   { value: 'custom', label: 'General / Custom' },
 ]
 
+const PHILOSOPHY_DESCRIPTIONS: Record<string, string> = {
+  classical: 'A structured, language-rich model structured around the Trivium (grammar, logic, and rhetoric) and foundational texts.',
+  montessori: 'Child-directed, hands-on learning with multi-age classrooms, specialized materials, and guide-facilitated exploration.',
+  waldorf: 'An arts-integrated, developmental approach cultivating intellectual, emotional, and practical skills in rhythm with nature.',
+  'reggio-emilia': 'Student-centered and project-driven learning valuing community, environmental aesthetics, and expressive communication.',
+  'charlotte-mason': 'Habit training and "living books" approach emphasizing nature study, narration, and short focused lessons.',
+  'project-based': 'Inquiry-led learning solving authentic real-world problems through collaborative investigation and presentation.',
+  stem: 'Hands-on cross-disciplinary integration of Science, Technology, Engineering, Arts, and Mathematics.',
+  hybrid: 'Flexible blend of in-person studio days, collaborative cohorts, and independent home-based or digital learning.',
+  custom: 'A tailored educational framework combining multiple methodologies to suit your school community.',
+}
+
 function generateSecurePassword(): string {
   const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz'
   let random = ''
@@ -636,6 +648,11 @@ function SchoolsContent() {
                         </option>
                       ))}
                     </select>
+                    {PHILOSOPHY_DESCRIPTIONS[philosophy] && (
+                      <p className="mt-1.5 text-xs text-slate-500 leading-relaxed">
+                        {PHILOSOPHY_DESCRIPTIONS[philosophy]}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <div className="flex items-center justify-between">

@@ -17,6 +17,15 @@ const PHILOSOPHY_OPTIONS = [
   { value: 'eclectic', label: 'Eclectic' },
   { value: 'project_based', label: 'Project-Based' },
 ]
+
+const PHILOSOPHY_DESCRIPTIONS: Record<string, string> = {
+  classical: 'Trivium framework emphasizing grammar, structured inquiry, logic, and foundational literature.',
+  charlotte_mason: 'Living books, nature study, narration, and character-building through short, focused lessons.',
+  islamic: 'Faith-integrated curriculum connecting academic concepts to values, Quranic reflection, and character.',
+  montessori: 'Self-directed discovery, hands-on manipulatives, and individualized mastery pacing.',
+  eclectic: 'Blended methodology drawing best-fit practices from multiple educational traditions.',
+  project_based: 'Hands-on experiential learning driven by open-ended real-world challenges.',
+}
 const SUBJECT_OPTIONS = ['Math', 'Language Arts', 'Science', 'History', 'Islamic Studies', 'Arabic', 'Quran', 'Art', 'Music', 'PE', 'Social Studies', 'Other']
 
 interface LessonPlan {
@@ -124,6 +133,11 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>{PHILOSOPHY_OPTIONS.map(p => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}</SelectContent>
                   </Select>
+                  {PHILOSOPHY_DESCRIPTIONS[philosophy] && (
+                    <p className="mt-1 text-xs text-gray-500">
+                      {PHILOSOPHY_DESCRIPTIONS[philosophy]}
+                    </p>
+                  )}
                 </div>
               </div>
               <div>

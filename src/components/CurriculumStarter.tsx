@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import type { Subject, CurriculumPlan } from '@/lib/curriculum'
 import type { CatalogJurisdiction, CatalogSubject } from '@/lib/curriculum-catalog'
-import { SHOW_CLASS_GROUPING, type SchoolClass, type Approach } from '@/lib/classes'
+import { SHOW_CLASS_GROUPING, type SchoolClass, type Approach, APPROACH_DESCRIPTIONS } from '@/lib/classes'
 type Draft = {
   name: string
   title: string
@@ -619,6 +619,13 @@ export default function CurriculumStarter({
                               </Button>
                             </div>
                           </div>
+
+                          {APPROACH_DESCRIPTIONS[assignment.approach] && (
+                            <p className="px-3 pb-1 text-[11px] text-slate-500">
+                              <span className="font-medium text-slate-600">Approach:</span>{' '}
+                              {APPROACH_DESCRIPTIONS[assignment.approach]}
+                            </p>
+                          )}
 
                           {isExpanded && (
                             <div className="bg-slate-50/40 p-3.5 pl-7 border-l-2 border-emerald-500/40 ml-4 my-2.5 space-y-2">

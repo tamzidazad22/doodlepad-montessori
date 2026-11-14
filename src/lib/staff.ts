@@ -31,6 +31,8 @@ export async function getSchoolIdForTeachingUser(user: User | null, role: UserRo
       .eq('user_id', user.id)
       .eq('status', 'active')
       .eq('role', 'teacher_guide')
+      .order('updated_at', { ascending: false })
+      .limit(1)
       .maybeSingle()
 
     if (staffByUser?.school_id) return staffByUser.school_id

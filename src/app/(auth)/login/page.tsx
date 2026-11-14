@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Logo } from '@/components/brand/Logo'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { loginIdentifierToEmail } from '@/lib/auth/student-login'
+import YoungLearnerLogin from '@/components/auth/YoungLearnerLogin'
 
 function LoginContent() {
   const router = useRouter()
@@ -107,6 +108,8 @@ function LoginContent() {
               {loading ? 'Signing in...' : 'Sign In'}
             </Button>
           </form>
+
+          <YoungLearnerLogin />
 
           <p className="mt-6 text-center text-sm text-gray-500">
             New school?{' '}

@@ -96,3 +96,203 @@ test('without Stripe or a checkout record nothing is cancelled', async () => {
   assert.equal(noRecord.ok, false)
   assert.match(noRecord.error, /needs review/)
 })
+
+test('sortInvoices sorts by amount, due_date, family, and status', () => {
+  const familyMap = new Map([
+    ['alice@example.com', 'Smith Family'],
+    ['bob@example.com', 'Adams Family'],
+  ])
+  const items = [
+    { id: '1', amount: 500, due_date: '2026-07-01', status: 'sent', parent_email: 'alice@example.com' },
+    { id: '2', amount: 200, due_date: '2026-06-15', status: 'paid', parent_email: 'bob@example.com' },
+    { id: '3', amount: 800, due_date: '2026-06-20', status: 'draft', parent_email: 'alice@example.com' },
+  ]
+
+  // Sort by amount ascending
+  const byAmountAsc = b.sortInvoices(items, 'amount', 'asc')
+  assert.deepEqual(byAmountAsc.map((i) => i.id), ['2', '1', '3'])
+
+  // Sort by amount descending
+  const byAmountDesc = b.sortInvoices(items, 'amount', 'desc')
+  assert.deepEqual(byAmountDesc.map((i) => i.id), ['3', '1', '2'])
+
+  // Sort by due_date ascending
+  const byDueDate = b.sortInvoices(items, 'due_date', 'asc')
+  assert.deepEqual(byDueDate.map((i) => i.id), ['2', '3', '1'])
+
+  // Sort by family name ascending (Adams Family before Smith Family)
+  const byFamily = b.sortInvoices(items, 'family', 'asc', familyMap)
+  assert.equal(byFamily[0].id, '2')
+})
+
+test('searchInvoices finds matches in family, student, title, description and reference', () => {
+  const familyMap = new Map([['test@example.com', 'Katelynn Stone Family']])
+  const list = [
+    {
+      id: 'inv1',
+      title: 'October Multi-Age Tuition',
+      description: 'Active-duty military discount applied',
+      parent_email: 'test@example.com',
+      payment_reference: 'PEP-9921',
+      students: { first_name: 'Leo', last_name: 'Stone' },
+    },
+    {
+      id: 'inv2',
+      title: 'Field Trip Fee',
+      description: null,
+      parent_email: 'other@example.com',
+      payment_reference: null,
+      students: { first_name: 'Maya', last_name: 'Lin' },
+    },
+  ]
+
+  assert.equal(b.searchInvoices(list, 'military', familyMap).length, 1)
+  assert.equal(b.searchInvoices(list, 'Katelynn', familyMap).length, 1)
+  assert.equal(b.searchInvoices(list, 'PEP-9921', familyMap).length, 1)
+  assert.equal(b.searchInvoices(list, 'Maya', familyMap).length, 1)
+  assert.equal(b.searchInvoices(list, 'nonexistent', familyMap).length, 0)
+})
+
+test('calculateTuitionBreakdown computes discounts, vouchers, and prorations with clean breakdown', () => {
+  const res = b.calculateTuitionBreakdown({
+    baseTuition: 800,
+    period: 'monthly',
+    discountType: 'military',
+    discountPercent: 10,
+    voucherProgram: 'fl_step_up_pep',
+    voucherReference: 'PEP-2026-FL',
+    voucherAmount: 500,
+    prorationAmount: 45,
+    prorationNote: '3 mid-month start days',
+  })
+
+  assert.equal(res.baseAmount, 800)
+  assert.equal(res.discountDeduction, 80)
+  assert.equal(res.voucherDeduction, 500)
+  assert.equal(res.proration, 45)
+  assert.equal(res.finalAmount, 265)
+
+  assert.match(res.breakdownText, /Base Tuition \(Monthly\): \$800\.00/)
+  assert.match(res.breakdownText, /Active-Duty Military Discount \(10%\): -\$80\.00/)
+  assert.match(res.breakdownText, /Florida Step Up \/ PEP Scholarship \(Ref: PEP-2026-FL\): -\$500\.00/)
+  assert.match(res.breakdownText, /Proration \/ Schedule Adjustment \(3 mid-month start days\): \+\$45\.00/)
+  assert.match(res.breakdownText, /Total Family Due: \$265\.00/)
+})
+
+test('calculateTuitionBreakdown handles Massachusetts EEC vouchers and flat sliding-scale aid', () => {
+  const res = b.calculateTuitionBreakdown({
+    baseTuition: 1000,
+    period: 'monthly',
+    discountType: 'sliding_scale',
+    discountAmount: 200,
+    discountLabel: 'Wildflower Tier 2 Sliding-Scale',
+    voucherProgram: 'ma_eec',
+    voucherReference: 'EEC-MASS-441',
+    voucherAmount: 650,
+  })
+
+  assert.equal(res.baseAmount, 1000)
+  assert.equal(res.discountDeduction, 200)
+  assert.equal(res.voucherDeduction, 650)
+  assert.equal(res.finalAmount, 150)
+  assert.match(res.breakdownText, /Wildflower Tier 2 Sliding-Scale: -\$200\.00/)
+  assert.match(res.breakdownText, /Massachusetts EEC State Childcare Voucher \(Ref: EEC-MASS-441\): -\$650\.00/)
+  assert.match(res.breakdownText, /Total Family Due: \$150\.00/)
+})
+
+test('exportInvoicesCsv produces valid escaped CSV rows with family names and details', () => {
+  const familyMap = new Map([['pat@example.com', 'O"Connor, Pat']])
+  const list = [
+    {
+      id: 'inv-123',
+      parent_email: 'pat@example.com',
+      title: 'October "Tuition" Core',
+      description: 'Breakdown line 1\nBreakdown line 2',
+      amount: 750,
+      currency: 'USD',
+      due_date: '2026-10-01',
+      status: 'paid',
+      paid_at: '2026-10-02T10:00:00Z',
+      payment_method: 'card',
+      payment_reference: 'ch_stripe_123',
+      created_at: '2026-09-25T10:00:00Z',
+      students: { first_name: 'Sam', last_name: 'O"Connor' },
+    },
+  ]
+
+  const csv = b.exportInvoicesCsv(list, familyMap)
+  assert.match(csv, /"Invoice ID","Family Name","Parent Email"/)
+  assert.match(csv, /"inv-123","O""Connor, Pat","pat@example.com","Sam O""Connor"/)
+  assert.match(csv, /"750\.00","USD","paid"/)
+})
+
+test('extractVoucherClaimFromDescription extracts program, case ref, and amount accurately', () => {
+  const desc = `Base Tuition: $1,200.00
+• Massachusetts EEC State Childcare Voucher (Ref: EEC-2026-88): -$650.00
+• Total Family Due: $550.00`
+
+  const claim = b.extractVoucherClaimFromDescription(desc)
+  assert.ok(claim)
+  assert.equal(claim.program, 'ma_eec')
+  assert.equal(claim.reference, 'EEC-2026-88')
+  assert.equal(claim.voucherAmount, 650)
+
+  const flDesc = `• Florida Step Up / PEP Scholarship: -$750.00`
+  const flClaim = b.extractVoucherClaimFromDescription(flDesc)
+  assert.ok(flClaim)
+  assert.equal(flClaim.program, 'fl_step_up_pep')
+  assert.equal(flClaim.voucherAmount, 750)
+
+  assert.equal(b.extractVoucherClaimFromDescription('Standard invoice with no voucher'), null)
+})
+
+test('calculateSplitPaySummary aggregates parent dues and parallel state claims', () => {
+  const familyMap = new Map([['ed@sage.org', 'Stanford, Ed']])
+  const invoices = [
+    {
+      id: 'inv-1',
+      parent_email: 'ed@sage.org',
+      amount: 350,
+      description: '• Massachusetts EEC State Childcare Voucher (Ref: EEC-44): -$650.00',
+      currency: 'usd',
+      status: 'sent',
+      students: { first_name: 'Leo', last_name: 'Stanford' },
+    },
+    {
+      id: 'inv-2',
+      parent_email: 'katelynn@everroot.com',
+      amount: 400,
+      description: '• Florida Step Up / PEP Scholarship (Ref: FL-991): -$800.00',
+      currency: 'usd',
+      status: 'paid',
+      students: { first_name: 'Maya', last_name: 'Stone' },
+    },
+    {
+      id: 'inv-3',
+      parent_email: 'regular@example.com',
+      amount: 500,
+      description: 'Standard tuition without state voucher',
+      currency: 'usd',
+      status: 'paid',
+    },
+    {
+      id: 'inv-4',
+      parent_email: 'void@example.com',
+      amount: 300,
+      description: '• Massachusetts EEC State Childcare Voucher: -$600.00',
+      status: 'void',
+    },
+  ]
+
+  const summary = b.calculateSplitPaySummary(invoices, familyMap)
+  assert.equal(summary.totalParentBilled, 1250) // 350 + 400 + 500 (void is skipped)
+  assert.equal(summary.totalVoucherClaims, 1450) // 650 + 800
+  assert.equal(summary.claims.length, 2)
+  assert.equal(summary.claimsByProgram['ma_eec'].totalAmount, 650)
+  assert.equal(summary.claimsByProgram['fl_step_up_pep'].totalAmount, 800)
+
+  const csv = b.exportVoucherClaimsCsv(summary.claims)
+  assert.match(csv, /"Claim ID","Invoice ID","Voucher Program","Case \/ Reference #"/)
+  assert.match(csv, /"CLM-0001","inv-1","Massachusetts EEC State Childcare Voucher","EEC-44","Leo Stanford"/)
+  assert.match(csv, /"650\.00","350\.00","USD"/)
+})

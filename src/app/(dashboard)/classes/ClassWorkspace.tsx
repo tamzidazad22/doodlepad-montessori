@@ -26,11 +26,21 @@ import {
   parseGradeAndSection,
   formatClassSectionName,
   currentPersonIds,
+  STANDARD_COHORT_GROUPS,
+  ALL_COHORT_PRESETS,
   type ClassDraft,
   type ClassPerson,
   type ClassUnitActivity,
   type SchoolClass,
 } from '@/lib/classes'
+import {
+  classifyCohortType,
+  formatCohortBadge,
+  getStudentCohorts,
+  stripCohortTag,
+  injectCohortTag,
+  type CohortType,
+} from '@/lib/dual-rostering'
 import type { CurriculumPlan, Subject } from '@/lib/curriculum'
 import AddPeopleDialog from './AddPeopleDialog'
 import ManageSubjectsDialog from './ManageSubjectsDialog'
@@ -91,6 +101,25 @@ export default function ClassWorkspace({
   const isNew = !editor.id
 
   const { grade, section } = parseGradeAndSection(d)
+
+  const presetLabels = new Set(ALL_COHORT_PRESETS.map((p) => p.label.toLowerCase()))
+  const customSchoolGrades = availableGrades.filter(
+    (g) => g.trim() && !presetLabels.has(g.toLowerCase()),
+  )
+  const currentGrade = d.grade_notes || ''
+  const matchingPreset = ALL_COHORT_PRESETS.find(
+    (p) => p.label.toLowerCase() === currentGrade.toLowerCase(),
+  )
+  const matchingSchoolGrade = customSchoolGrades.find(
+    (g) => g.toLowerCase() === currentGrade.toLowerCase(),
+  )
+  const [isCustomGrade, setIsCustomGrade] = useState(false)
+
+  const selectGradeValue = isCustomGrade
+    ? '__custom__'
+    : matchingPreset
+      ? matchingPreset.label
+      : matchingSchoolGrade || (currentGrade ? '__custom__' : '')
 
   // Find other sections belonging to the same grade
   const siblingSections = allClasses.filter(
@@ -448,12 +477,28 @@ export default function ClassWorkspace({
                         <div>
                           <p className="font-semibold text-[var(--navy)]">{person.name}</p>
                           {person.roleType === 'student' && (
-                            <Link
-                              href={`/learners/${person.id}`}
-                              className="text-[11px] text-emerald-700 hover:underline flex items-center gap-0.5 mt-0.5"
-                            >
-                              View Learner Profile &rarr;
-                            </Link>
+                            <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                              <Link
+                                href={`/learners/${person.id}`}
+                                className="text-[11px] text-emerald-700 hover:underline flex items-center gap-0.5"
+                              >
+                                View Learner Profile &rarr;
+                              </Link>
+                              {(() => {
+                                const sc = getStudentCohorts(person.id, allClasses)
+                                if (!sc.isDualRostered) return null
+                                return (
+                                  <span
+                                    className="inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 border border-indigo-200"
+                                    title={sc.summaryText}
+                                  >
+                                    Dual-Rostered ({sc.homeroom ? 'Homeroom' : ''}
+                                    {sc.skillGroups.length > 0 ? ` + ${sc.skillGroups.length} Skill Group${sc.skillGroups.length > 1 ? 's' : ''}` : ''}
+                                    {sc.enrichmentGroups.length > 0 ? ` + ${sc.enrichmentGroups.length} Enrichment` : ''})
+                                  </span>
+                                )
+                              })()}
+                            </div>
                           )}
                         </div>
                       </div>
@@ -730,47 +775,74 @@ export default function ClassWorkspace({
 
           <div className="grid gap-5 md:grid-cols-2">
             <div className="space-y-2">
-              <label className="block space-y-1.5">
-                <span className="text-xs font-semibold text-[var(--navy)]">Grade *</span>
-                <Input
-                  value={d.grade_notes || ''}
-                  maxLength={100}
-                  placeholder="e.g. Grade 1, Kindergarten, Lower Elementary"
-                  onChange={(e) => {
-                    const newGrade = e.target.value
-                    const newFullName = formatClassSectionName(newGrade, section)
-                    onUpdate({
-                      grade_notes: newGrade,
-                      name: newFullName,
-                    })
-                  }}
-                />
+              <label htmlFor="settings-cohort-select" className="block text-xs font-semibold text-[var(--navy)]">
+                Grade / Cohort *
               </label>
+              <select
+                id="settings-cohort-select"
+                value={selectGradeValue}
+                onChange={(e) => {
+                  const val = e.target.value
+                  if (val === '__custom__') {
+                    setIsCustomGrade(true)
+                  } else {
+                    setIsCustomGrade(false)
+                    const newFullName = formatClassSectionName(val, section)
+                    const preset = ALL_COHORT_PRESETS.find((p) => p.label === val)
+                    onUpdate({
+                      grade_notes: val,
+                      name: newFullName,
+                      ...(preset && d.grouping === 'unspecified' ? { grouping: preset.grouping } : {}),
+                    })
+                  }
+                }}
+                className="w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] font-medium shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              >
+                <option value="" disabled>
+                  Select a grade or cohort...
+                </option>
+                {STANDARD_COHORT_GROUPS.map((group) => (
+                  <optgroup key={group.category} label={group.category}>
+                    {group.options.map((opt) => (
+                      <option key={opt.label} value={opt.label}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+                {customSchoolGrades.length > 0 && (
+                  <optgroup label="School Cohorts">
+                    {customSchoolGrades.map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="Custom">
+                  <option value="__custom__">+ Build your own / Custom cohort...</option>
+                </optgroup>
+              </select>
 
-              {/* Quick Grade Suggestions */}
-              {availableGrades && availableGrades.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1 pt-1">
-                  <span className="text-[10px] text-slate-400">Suggestions:</span>
-                  {availableGrades.slice(0, 6).map((g) => (
-                    <button
-                      key={g}
-                      type="button"
-                      onClick={() => {
-                        const newFullName = formatClassSectionName(g, section)
-                        onUpdate({
-                          grade_notes: g,
-                          name: newFullName,
-                        })
-                      }}
-                      className={`rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${
-                        (d.grade_notes || '').toLowerCase() === g.toLowerCase()
-                          ? 'bg-[var(--navy)] text-white'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      {g}
-                    </button>
-                  ))}
+              {(isCustomGrade || selectGradeValue === '__custom__') && (
+                <div className="space-y-1 pt-1">
+                  <label className="block text-[11px] font-medium text-slate-600">
+                    Custom Cohort Name *
+                  </label>
+                  <Input
+                    value={d.grade_notes || ''}
+                    maxLength={100}
+                    placeholder="e.g. Forest Pod, Mixed Studio, or STEM Explorers"
+                    onChange={(e) => {
+                      const newGrade = e.target.value
+                      const newFullName = formatClassSectionName(newGrade, section)
+                      onUpdate({
+                        grade_notes: newGrade,
+                        name: newFullName,
+                      })
+                    }}
+                    className="text-sm font-medium"
+                  />
                 </div>
               )}
             </div>
@@ -894,6 +966,90 @@ export default function ClassWorkspace({
                 Mixed-age cohort (Multi-age classroom)
               </label>
             </div>
+          </div>
+
+          <div className="space-y-3 pt-2 border-t border-[var(--line)]">
+            <div>
+              <span className="block text-xs font-semibold text-[var(--navy)]">
+                Dual-Rostering Cohort Purpose
+              </span>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Designate whether this section is a social peer homeroom or a targeted cross-grade skill tutoring / enrichment pod.
+              </p>
+            </div>
+            {(() => {
+              const currentCohortType = classifyCohortType({
+                name: d.name,
+                grade_notes: d.grade_notes,
+              })
+              const handleSelectCohortType = (nextType: CohortType) => {
+                const nextGradeNotes = injectCohortTag(d.grade_notes, nextType)
+                onUpdate({ grade_notes: nextGradeNotes })
+              }
+              return (
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCohortType('homeroom')}
+                    className={`rounded-lg border p-3 text-left transition-all ${
+                      currentCohortType === 'homeroom'
+                        ? 'border-blue-500 bg-blue-50/70 ring-1 ring-blue-500'
+                        : 'border-[var(--line)] bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-blue-900">Homeroom</span>
+                      {currentCohortType === 'homeroom' && (
+                        <span className="h-2 w-2 rounded-full bg-blue-600" />
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      Primary social & multi-age classroom cohort (e.g. Grades 3–5, Lower Elementary).
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCohortType('skill_tutoring')}
+                    className={`rounded-lg border p-3 text-left transition-all ${
+                      currentCohortType === 'skill_tutoring'
+                        ? 'border-amber-500 bg-amber-50/70 ring-1 ring-amber-500'
+                        : 'border-[var(--line)] bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-amber-900">Skill Tutoring</span>
+                      {currentCohortType === 'skill_tutoring' && (
+                        <span className="h-2 w-2 rounded-full bg-amber-600" />
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      Cross-grade literacy clinic, math intervention, or targeted foundational tutoring.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCohortType('enrichment')}
+                    className={`rounded-lg border p-3 text-left transition-all ${
+                      currentCohortType === 'enrichment'
+                        ? 'border-purple-500 bg-purple-50/70 ring-1 ring-purple-500'
+                        : 'border-[var(--line)] bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-purple-900">Enrichment</span>
+                      {currentCohortType === 'enrichment' && (
+                        <span className="h-2 w-2 rounded-full bg-purple-600" />
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      Electives, STEM lab, robotics, visual arts, or after-school project pods.
+                    </p>
+                  </button>
+                </div>
+              )
+            })()}
           </div>
 
           <div className="space-y-2 pt-2 border-t border-[var(--line)]">

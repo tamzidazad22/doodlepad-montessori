@@ -12,6 +12,10 @@ export type FamilyRow = {
   phone: string | null
   user_id: string | null
   status: 'active' | 'inactive'
+  secondary_parent_name?: string | null
+  secondary_parent_email?: string | null
+  secondary_parent_phone?: string | null
+  payment_split_notes?: string | null
 }
 
 export type ChildRow = {
@@ -44,6 +48,10 @@ export type FamilyView = {
   name: string
   email: string
   phone: string
+  secondary_parent_name?: string
+  secondary_parent_email?: string
+  secondary_parent_phone?: string
+  payment_split_notes?: string
   active: boolean
   /** The parent has accepted the invitation and can sign in. */
   joined: boolean
@@ -62,12 +70,35 @@ export function cleanEmail(value: unknown) {
 }
 
 /** Validates the fields a family is created or edited with. Returns an error message or null. */
-export function familyFieldError(input: { name?: unknown; email?: unknown; phone?: unknown }) {
+export function familyFieldError(input: {
+  name?: unknown
+  email?: unknown
+  phone?: unknown
+  secondary_parent_name?: unknown
+  secondary_parent_email?: unknown
+  secondary_parent_phone?: unknown
+}) {
   if (typeof input.name !== 'string' || !input.name.trim()) return 'Enter the parent’s name.'
   if (input.name.trim().length > 120) return 'The parent’s name is too long.'
   if (!EMAIL_PATTERN.test(cleanEmail(input.email))) return 'Enter a valid parent email.'
   if (typeof input.phone === 'string' && input.phone.trim().length > 40)
     return 'The phone number is too long.'
+  if (
+    typeof input.secondary_parent_name === 'string' &&
+    input.secondary_parent_name.trim().length > 120
+  )
+    return 'The second parent’s name is too long.'
+  if (
+    typeof input.secondary_parent_email === 'string' &&
+    input.secondary_parent_email.trim() &&
+    !EMAIL_PATTERN.test(cleanEmail(input.secondary_parent_email))
+  )
+    return 'Enter a valid email for the second parent.'
+  if (
+    typeof input.secondary_parent_phone === 'string' &&
+    input.secondary_parent_phone.trim().length > 40
+  )
+    return 'The second parent’s phone number is too long.'
   return null
 }
 
@@ -110,6 +141,10 @@ export function buildFamilyViews(input: {
       name: clean(f.name),
       email: clean(f.email).toLowerCase(),
       phone: clean(f.phone),
+      secondary_parent_name: clean(f.secondary_parent_name),
+      secondary_parent_email: clean(f.secondary_parent_email).toLowerCase(),
+      secondary_parent_phone: clean(f.secondary_parent_phone),
+      payment_split_notes: clean(f.payment_split_notes),
       active: f.status === 'active',
       joined: Boolean(f.user_id),
       invited: !f.user_id && input.invitedFamilyIds.has(f.id),
@@ -130,6 +165,11 @@ export function searchFamilies(families: FamilyView[], query: string) {
       f.name.toLowerCase().includes(q) ||
       f.email.includes(q) ||
       (digits.length > 0 && f.phone.replace(/\D/g, '').includes(digits)) ||
+      (f.secondary_parent_name && f.secondary_parent_name.toLowerCase().includes(q)) ||
+      (f.secondary_parent_email && f.secondary_parent_email.includes(q)) ||
+      (digits.length > 0 &&
+        f.secondary_parent_phone &&
+        f.secondary_parent_phone.replace(/\D/g, '').includes(digits)) ||
       f.children.some((c) => childName(c).toLowerCase().includes(q)),
   )
 }

@@ -22,6 +22,9 @@ const {
   parseGradeAndSection,
   formatClassSectionName,
   groupClassesByGrade,
+  STANDARD_COHORT_GROUPS,
+  ALL_COHORT_PRESETS,
+  APPROACH_DESCRIPTIONS,
 } = await import(
   asModule(
     readFileSync(new URL('../src/lib/classes.ts', import.meta.url), 'utf8').replace(
@@ -217,5 +220,30 @@ test('groupClassesByGrade groups classes and puts General at the end', () => {
   assert.equal(groups[0].sections[1].name, 'Grade 1 - Section B')
   assert.equal(groups[1].grade, 'Grade 2')
   assert.equal(groups[2].grade, 'General')
+})
+
+test('STANDARD_COHORT_GROUPS and ALL_COHORT_PRESETS provide complete standard and multi-age cohorts', () => {
+  assert.ok(STANDARD_COHORT_GROUPS.length >= 2)
+  assert.ok(ALL_COHORT_PRESETS.length >= 15)
+
+  const kindergarten = ALL_COHORT_PRESETS.find((p) => p.label === 'Kindergarten')
+  assert.ok(kindergarten)
+  assert.equal(kindergarten.grouping, 'same_age')
+
+  const primary = ALL_COHORT_PRESETS.find((p) => p.label === 'Primary (Ages 3–6)')
+  assert.ok(primary)
+  assert.equal(primary.grouping, 'mixed_age')
+
+  const lowerElem = ALL_COHORT_PRESETS.find((p) => p.label === 'Lower Elementary (Grades 1–3)')
+  assert.ok(lowerElem)
+  assert.equal(lowerElem.grouping, 'mixed_age')
+})
+
+test('APPROACH_DESCRIPTIONS provides 1-sentence explanations for all approaches', () => {
+  const approaches = ['together', 'individual', 'combination', 'later']
+  for (const a of approaches) {
+    assert.ok(typeof APPROACH_DESCRIPTIONS[a] === 'string')
+    assert.ok(APPROACH_DESCRIPTIONS[a].length > 10)
+  }
 })
 

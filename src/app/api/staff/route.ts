@@ -18,25 +18,13 @@ function cleanEmail(email: unknown) {
   return typeof email === 'string' ? email.trim().toLowerCase() : ''
 }
 
-async function syncExistingTeacherUser(email: string, schoolId: string) {
-  const admin = createAdminClient()
+async function syncExistingTeacherUser(email: string, _schoolId: string) {
   const authUser = await findAuthUserByEmail(email)
   if (!authUser) return { userId: null, status: 'invited' as const }
 
   if (getUserRole(authUser) !== 'teacher_guide' || !authUser.email_confirmed_at)
     return { userId: null, status: 'invited' as const }
-  const { data: other, error } = await admin
-    .from('staff_members')
-    .select('id')
-    .eq('user_id', authUser.id)
-    .eq('status', 'active')
-    .neq('school_id', schoolId)
-    .limit(1)
-  if (error) return { error: 'Teacher membership could not be checked.' }
-  if (other?.length)
-    return {
-      error: 'This teacher is already connected to another school. Use a separate teacher login.',
-    }
+
   return { userId: authUser.id, status: 'active' as const }
 }
 

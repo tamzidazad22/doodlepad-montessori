@@ -4,6 +4,7 @@ import { buildFamilyViews, type ChildRow, type FamilyRow, type FamilyView } from
 import { isAdmitted, isMissingColumn } from '@/lib/admission-access'
 
 const FAMILY_COLUMNS = 'id,school_id,name,email,phone,user_id,status'
+const FAMILY_COLUMNS_WITH_SECONDARY = `${FAMILY_COLUMNS},secondary_parent_name,secondary_parent_email,secondary_parent_phone,payment_split_notes`
 const CHILD_COLUMNS = 'id,family_id,first_name,last_name,grade_level,date_of_birth,status'
 // Rows from before the admission update have no status; they count as admitted.
 const CHILD_COLUMNS_WITH_ADMISSION = `${CHILD_COLUMNS},admission_status`
@@ -13,16 +14,21 @@ export async function loadFamilyViews(
   admin: SupabaseClient,
   scope: { schoolId: string } | { familyIds: string[] },
 ): Promise<FamilyView[]> {
-  let familyQuery = admin.from('families').select(FAMILY_COLUMNS)
-  if ('schoolId' in scope) familyQuery = familyQuery.eq('school_id', scope.schoolId)
-  else {
-    if (!scope.familyIds.length) return []
-    familyQuery = familyQuery.in('id', scope.familyIds)
+  const runFamilyQuery = (columns: string) => {
+    let q = admin.from('families').select(columns)
+    if ('schoolId' in scope) q = q.eq('school_id', scope.schoolId)
+    else {
+      if (!scope.familyIds.length) return Promise.resolve({ data: [], error: null })
+      q = q.in('id', scope.familyIds)
+    }
+    return q.order('name').limit(1000)
   }
-  const { data: families, error } = await familyQuery.order('name').limit(1000)
-  if (error) throw new Error('Families could not be loaded.')
-  if (!families?.length) return []
-  const ids = families.map((f) => f.id as string)
+  let famResult = await runFamilyQuery(FAMILY_COLUMNS_WITH_SECONDARY)
+  if (isMissingColumn(famResult.error)) famResult = await runFamilyQuery(FAMILY_COLUMNS)
+  if (famResult.error) throw new Error('Families could not be loaded.')
+  const families = (famResult.data ?? []) as unknown as FamilyRow[]
+  if (!families.length) return []
+  const ids = families.map((f) => f.id)
 
   const childQuery = (columns: string) =>
     admin.from('students').select(columns).in('family_id', ids).limit(5000)

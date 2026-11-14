@@ -16,6 +16,9 @@ import { Textarea } from '@/components/ui/textarea'
 import Link from 'next/link'
 import { GRADE_OPTIONS } from '@/lib/families'
 import { gradeChoiceLabel, matchGrade, type GradeChoice } from '@/lib/grades'
+import FieldTripEmergencySheet from '@/components/students/FieldTripEmergencySheet'
+import KioskBadgeSheet from '@/components/students/KioskBadgeSheet'
+import type { FieldTripStudent } from '@/lib/field-trip-server'
 import {
   Users,
   Plus,
@@ -99,6 +102,9 @@ interface Props {
   // The school's grades with their admission fees; empty until the school sets them up.
   grades?: GradeChoice[]
   currency?: string
+  // Print-ready emergency roster for off-site trips, built from enrolment details.
+  emergencyRoster?: FieldTripStudent[]
+  schoolName?: string
 }
 
 export default function StudentsClient({
@@ -109,6 +115,8 @@ export default function StudentsClient({
   families = [],
   grades = [],
   currency = 'USD',
+  emergencyRoster = [],
+  schoolName,
 }: Props) {
   const [students, setStudents] = useState<Student[]>(() => initialStudents.map(normalizeStudent))
   const [attendance, setAttendance] = useState<Record<string, string>>(initialAttendance)
@@ -309,10 +317,22 @@ export default function StudentsClient({
                 {inactiveCount > 0 && ` · ${inactiveCount} inactive`}
               </p>
             </div>
-            <Button onClick={openAdd}>
-              <Plus className="mr-2 h-4 w-4" />
-              Add student
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <FieldTripEmergencySheet roster={emergencyRoster} schoolName={schoolName} />
+              <KioskBadgeSheet
+                students={activeStudents.map((s) => ({
+                  id: s.id,
+                  first_name: s.first_name,
+                  last_name: s.last_name,
+                  grade_level: s.grade_level,
+                }))}
+                schoolName={schoolName}
+              />
+              <Button onClick={openAdd}>
+                <Plus className="mr-2 h-4 w-4" />
+                Add student
+              </Button>
+            </div>
           </div>
 
           <div className="flex border-b border-[var(--line)]">

@@ -7,9 +7,15 @@ import {
   type CalendarWeek,
   type PlacedEvent,
 } from '@/lib/week-calendar'
+import { deriveSessionBadges } from '@/lib/virtual-classroom'
 
 const HOUR_HEIGHT = 64
 const MIN_EVENT_HEIGHT = 30
+
+// Subtle timetable pills derived purely from the session's existing title/class text.
+function eventBadges(event: PlacedEvent) {
+  return deriveSessionBadges(`${event.className} ${event.title}`)
+}
 
 function describe(event: PlacedEvent, weekday: string, day: string) {
   const teachers = event.teachers.length ? `, with ${event.teachers.join(', ')}` : ''
@@ -126,6 +132,7 @@ export default function WeekCalendar({
                 const top = ((e.startMin - week.startHour * 60) / 60) * HOUR_HEIGHT
                 const height = Math.max(((e.endMin - e.startMin) / 60) * HOUR_HEIGHT, MIN_EVENT_HEIGHT)
                 const tall = height >= 52
+                const badges = eventBadges(e)
                 return (
                   <Link
                     key={e.id}
@@ -140,9 +147,33 @@ export default function WeekCalendar({
                       width: `calc(${100 / e.lanes}% - 4px)`,
                     }}
                   >
-                    <p className="truncate text-xs font-semibold leading-tight">{e.className}</p>
+                    <div className="flex items-center gap-1">
+                      {badges.map((b) => (
+                        <span
+                          key={b.label}
+                          title={b.label}
+                          aria-hidden
+                          className="h-1.5 w-1.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: b.color }}
+                        />
+                      ))}
+                      <p className="truncate text-xs font-semibold leading-tight">{e.className}</p>
+                    </div>
                     {tall && (
                       <>
+                        {badges.length > 0 && (
+                          <div className="mt-0.5 flex flex-wrap gap-1">
+                            {badges.map((b) => (
+                              <span
+                                key={b.label}
+                                className="inline-flex items-center rounded-full px-1.5 py-px text-[9px] font-semibold leading-tight text-white"
+                                style={{ backgroundColor: b.color }}
+                              >
+                                {b.label}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                         <p className="truncate text-[11px] leading-tight text-[var(--slate)]">{e.title}</p>
                         <p className="mt-0.5 truncate text-[11px] leading-tight text-[var(--slate)]">
                           {e.lanes > 1
@@ -211,6 +242,19 @@ export default function WeekCalendar({
                           >
                             <p className="text-sm font-semibold">{e.className}</p>
                             <p className="text-xs text-[var(--slate)]">{e.title}</p>
+                            {eventBadges(e).length > 0 && (
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {eventBadges(e).map((b) => (
+                                  <span
+                                    key={b.label}
+                                    className="inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold text-white"
+                                    style={{ backgroundColor: b.color }}
+                                  >
+                                    {b.label}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
                             <p className="mt-0.5 text-xs text-[var(--slate)]">
                               {clockLabel(e.startMin)}–{clockLabel(e.endMin)}
                               {teacherLabel(e.teachers) ? ` · ${teacherLabel(e.teachers)}` : ''}

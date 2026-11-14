@@ -5,6 +5,12 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import FamilyManager, { ChildFields, emptyChild, initials, type ChildForm } from '@/components/FamilyManager'
+import FamilyBillingProfileCard from '@/app/(dashboard)/families/FamilyBillingProfileCard'
+import {
+  parseFamilyBillingProfile,
+  SLIDING_SCALE_TIERS,
+  VOUCHER_PROGRAMS,
+} from '@/lib/family-billing-profile'
 import { activeChildren, searchFamilies, type FamilyView } from '@/lib/families'
 import type { GradeChoice } from '@/lib/grades'
 
@@ -30,7 +36,15 @@ export default function FamiliesClient({
   const [open, setOpen] = useState<string | null>(null)
   const [showInactive, setShowInactive] = useState(false)
   const [adding, setAdding] = useState(initialFamilies.length === 0 && compact)
-  const [form, setForm] = useState({ name: '', email: '', phone: '' })
+  const [showSecondary, setShowSecondary] = useState(false)
+  const [form, setForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    secondary_parent_name: '',
+    secondary_parent_email: '',
+    secondary_parent_phone: '',
+  })
   const [kids, setKids] = useState<ChildForm[]>([emptyChild()])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -46,7 +60,15 @@ export default function FamiliesClient({
     setFamilies((current) => current.map((f) => (f.id === family.id ? family : f)))
 
   const startAdd = () => {
-    setForm({ name: '', email: '', phone: '' })
+    setForm({
+      name: '',
+      email: '',
+      phone: '',
+      secondary_parent_name: '',
+      secondary_parent_email: '',
+      secondary_parent_phone: '',
+    })
+    setShowSecondary(false)
     setKids([emptyChild()])
     setError('')
     setAdding(true)
@@ -117,6 +139,50 @@ export default function FamiliesClient({
         <p className="text-xs text-[var(--slate)]">
           The email is where the parent’s invitation goes. They use it to sign in.
         </p>
+
+        <div>
+          <button
+            type="button"
+            className="text-xs font-semibold text-[var(--navy)] hover:underline inline-flex items-center gap-1"
+            onClick={() => setShowSecondary(!showSecondary)}
+          >
+            {showSecondary ? '− Remove second parent or guardian' : '+ Add second parent or guardian (optional)'}
+          </button>
+        </div>
+
+        {showSecondary && (
+          <div className="rounded-lg border border-[var(--line)] bg-slate-50/60 p-3.5 space-y-3">
+            <p className="text-xs font-semibold text-[var(--navy)]">Second Parent or Guardian</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className={label}>Name</label>
+                <Input
+                  value={form.secondary_parent_name}
+                  onChange={(e) => setForm({ ...form, secondary_parent_name: e.target.value })}
+                  placeholder="Second parent name"
+                />
+              </div>
+              <div>
+                <label className={label}>Email</label>
+                <Input
+                  type="email"
+                  value={form.secondary_parent_email}
+                  onChange={(e) => setForm({ ...form, secondary_parent_email: e.target.value })}
+                  placeholder="second.parent@example.com"
+                />
+              </div>
+              <div>
+                <label className={label}>Phone (optional)</label>
+                <Input
+                  type="tel"
+                  value={form.secondary_parent_phone}
+                  onChange={(e) => setForm({ ...form, secondary_parent_phone: e.target.value })}
+                  placeholder="Optional phone"
+                />
+              </div>
+            </div>
+          </div>
+        )}
       </fieldset>
       <fieldset className="space-y-3">
         <legend className="text-sm font-semibold text-[var(--navy)]">Children</legend>
@@ -230,10 +296,29 @@ export default function FamiliesClient({
                     onClick={() => setOpen(isOpen ? null : family.id)}
                     className="min-w-0 flex-1 basis-48 text-left"
                   >
-                    <p className="truncate font-semibold text-[var(--navy)]">
-                      {family.name}
-                      {!family.active && ' · Archived'}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="truncate font-semibold text-[var(--navy)]">
+                        {family.name}
+                        {!family.active && ' · Archived'}
+                      </p>
+                      {(() => {
+                        const prof = parseFamilyBillingProfile(family.payment_split_notes, family.id)
+                        return (
+                          <>
+                            {prof.tier !== 'tier_1_full' && (
+                              <span className="rounded bg-purple-50 px-1.5 py-0.2 text-[10px] font-semibold text-purple-700 border border-purple-200">
+                                {prof.tier === 'custom' ? 'Custom Aid' : SLIDING_SCALE_TIERS[prof.tier]?.label.split(' - ')[0]}
+                              </span>
+                            )}
+                            {prof.voucherProgram !== 'none' && (
+                              <span className="rounded bg-amber-50 px-1.5 py-0.2 text-[10px] font-semibold text-amber-800 border border-amber-200">
+                                {VOUCHER_PROGRAMS[prof.voucherProgram]?.defaultCode || 'Voucher'}
+                              </span>
+                            )}
+                          </>
+                        )
+                      })()}
+                    </div>
                     <p className="truncate text-sm text-[var(--slate)]">
                       {kidsNow.length
                         ? kidsNow.map((c) => `${c.first_name}${c.grade_level ? ` (${c.grade_level})` : ''}`).join(', ')
@@ -258,6 +343,7 @@ export default function FamiliesClient({
                 {isOpen && (
                   <div className="space-y-4 border-t border-[var(--line)] bg-[var(--bg)] px-4 py-4">
                     <FamilyManager family={family} actor="operator" onChange={replace} grades={grades} currency={currency} />
+                    <FamilyBillingProfileCard family={family} onUpdate={replace} currency={currency} />
                     <div className="border-t border-[var(--line)] pt-3">
                       <button
                         type="button"

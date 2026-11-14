@@ -170,17 +170,6 @@ export async function acceptInvite(
     if (memberError) return { ok: false, error: 'The invitation could not be accepted.', status: 500 }
     if (!member || member.status === 'inactive')
       return { ok: false, error: 'This invitation is no longer valid. Ask your school for a new one.', status: 410 }
-    const elsewhere = await admin
-      .from('staff_members')
-      .select('id')
-      .eq('user_id', user.id)
-      .eq('status', 'active')
-      .neq('school_id', invite.school_id)
-      .limit(1)
-    if (elsewhere.error)
-      return { ok: false, error: 'Your account could not be checked.', status: 503 }
-    if (elsewhere.data?.length)
-      return { ok: false, error: 'Use a separate teacher login for this school.', status: 409 }
     const { error } = await admin
       .from('staff_members')
       .update({ user_id: user.id, status: 'active', updated_at: new Date().toISOString() })

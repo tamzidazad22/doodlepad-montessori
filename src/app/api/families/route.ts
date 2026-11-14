@@ -7,6 +7,7 @@ import { MAX_CHILDREN_PER_FAMILY, parseChild, type ChildInput } from '@/lib/fami
 import { addChildToFamily } from '@/lib/add-child-server'
 import { draftFirstInvoice } from '@/lib/recurring-billing-server'
 import { siteOrigin } from '@/lib/site-origin'
+import { isMissingColumn } from '@/lib/admission-access'
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
 
@@ -43,16 +44,40 @@ export async function POST(req: NextRequest) {
   }
 
   const admin = createAdminClient()
-  const { data: family, error } = await admin
+  const familyPayload: Record<string, unknown> = {
+    school_id: access.schoolId,
+    name: String(body.name).trim(),
+    email: cleanEmail(body.email),
+    phone: typeof body.phone === 'string' && body.phone.trim() ? body.phone.trim() : null,
+  }
+  if (typeof body.secondary_parent_name === 'string' && body.secondary_parent_name.trim()) {
+    familyPayload.secondary_parent_name = body.secondary_parent_name.trim()
+  }
+  if (cleanEmail(body.secondary_parent_email)) {
+    familyPayload.secondary_parent_email = cleanEmail(body.secondary_parent_email)
+  }
+  if (typeof body.secondary_parent_phone === 'string' && body.secondary_parent_phone.trim()) {
+    familyPayload.secondary_parent_phone = body.secondary_parent_phone.trim()
+  }
+
+  let { data: family, error } = await admin
     .from('families')
-    .insert({
-      school_id: access.schoolId,
-      name: String(body.name).trim(),
-      email: cleanEmail(body.email),
-      phone: typeof body.phone === 'string' && body.phone.trim() ? body.phone.trim() : null,
-    })
+    .insert(familyPayload)
     .select('id')
     .single()
+
+  if (error && isMissingColumn(error)) {
+    delete familyPayload.secondary_parent_name
+    delete familyPayload.secondary_parent_email
+    delete familyPayload.secondary_parent_phone
+    const retry = await admin
+      .from('families')
+      .insert(familyPayload)
+      .select('id')
+      .single()
+    family = retry.data
+    error = retry.error
+  }
   if (error || !family)
     return fail(
       error?.code === '23505'

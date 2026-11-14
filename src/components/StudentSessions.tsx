@@ -1,11 +1,16 @@
 'use client'
 import { useState } from 'react'
 import Link from 'next/link'
+import { Pencil, Mic, Type as TypeIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { ResourceEditor, ResourceLinks } from '@/components/LearningResources'
+import StudentCanvas from '@/components/student/StudentCanvas'
+import VoiceRecorder from '@/components/student/VoiceRecorder'
 import { label, type LearningResource, type LearningWork } from '@/lib/learning-workflow'
 import { groupStudentWork, isOverdue } from '@/lib/student-work'
+
+type WorkMode = 'type' | 'draw' | 'voice'
 type Session = {
   id: string
   starts_at: string
@@ -63,12 +68,30 @@ export default function StudentSessions({
     [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false),
     [restored, setRestored] = useState(false),
+    [mode, setMode] = useState<WorkMode>('type'),
     [editor, setEditor] = useState<{
       session: string
       response: string
       resources: LearningResource[]
       version: number
     } | null>(null)
+  // Uploads a drawing or voice memo as a work attachment, reusing the learning-files endpoint.
+  async function attach(file: File) {
+    if (!editor) return
+    setError('')
+    try {
+      const form = new FormData()
+      form.set('file', file)
+      form.set('session_id', editor.session)
+      const res = await fetch('/api/learning-files', { method: 'POST', body: form })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Your attachment could not be added.')
+      update({ ...editor, resources: [...editor.resources, data.resource] })
+      setNotice('Attached to your work. Add more or submit when you’re ready.')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Your attachment could not be added.')
+    }
+  }
   function update(next: NonNullable<typeof editor>) {
     setEditor(next)
     writeDraft(next.session, { response: next.response, resources: next.resources })
@@ -81,6 +104,14 @@ export default function StudentSessions({
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     if (!editor) return
+    // Kids who draw or record instead of typing still need a response, so fall back to a note
+    // pointing to their attachment when the text box is empty.
+    const typed = editor.response.trim()
+    if (!typed && editor.resources.length === 0) {
+      setError('Add a few words, a drawing, or a voice reflection before submitting.')
+      return
+    }
+    const response = typed || 'I shared my answer in the attached work.'
     setBusy(true)
     setError('')
     try {
@@ -90,7 +121,7 @@ export default function StudentSessions({
         body: JSON.stringify({
           action: 'work',
           session_id: editor.session,
-          response: editor.response,
+          response,
           resources: editor.resources,
           version: editor.version,
         }),
@@ -237,15 +268,54 @@ export default function StudentSessions({
                     We saved your draft on this device. It is not sent until you submit.
                   </p>
                 )}
-                <label className="block text-sm">
-                  Your response
-                  <Textarea
-                    required
-                    maxLength={10000}
-                    value={editor.response}
-                    onChange={(e) => update({ ...editor, response: e.target.value })}
-                  />
-                </label>
+                <div>
+                  <p className="mb-2 text-sm font-medium">How do you want to answer?</p>
+                  <div
+                    className="flex flex-wrap gap-2"
+                    role="tablist"
+                    aria-label="Answer with text, a drawing, or your voice"
+                  >
+                    {(
+                      [
+                        { key: 'type', label: 'Type', icon: TypeIcon },
+                        { key: 'draw', label: 'Draw', icon: Pencil },
+                        { key: 'voice', label: 'Record voice', icon: Mic },
+                      ] as const
+                    ).map((m) => {
+                      const Icon = m.icon
+                      const on = mode === m.key
+                      return (
+                        <button
+                          key={m.key}
+                          type="button"
+                          role="tab"
+                          aria-selected={on}
+                          onClick={() => setMode(m.key)}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-semibold transition-colors ${
+                            on
+                              ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
+                              : 'border-[var(--line)] bg-white text-[var(--navy)] hover:bg-[var(--bg-soft)]'
+                          }`}
+                        >
+                          <Icon className="h-4 w-4" />
+                          {m.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+                {mode === 'type' && (
+                  <label className="block text-sm">
+                    Your response
+                    <Textarea
+                      maxLength={10000}
+                      value={editor.response}
+                      onChange={(e) => update({ ...editor, response: e.target.value })}
+                    />
+                  </label>
+                )}
+                {mode === 'draw' && <StudentCanvas onAttach={attach} disabled={busy} />}
+                {mode === 'voice' && <VoiceRecorder onAttach={attach} disabled={busy} />}
                 <ResourceEditor
                   items={editor.resources}
                   onChange={(resources) => update({ ...editor, resources })}

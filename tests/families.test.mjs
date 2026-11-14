@@ -7,8 +7,8 @@ const families = loadTypescript(path('src/lib/families.ts'))
 const input = loadTypescript(path('src/lib/family-input.ts'), { '@/lib/families': families })
 
 const rows = [
-  { id: 'f2', school_id: 's', name: 'David Chen', email: 'Chen@Example.test', phone: null, user_id: null, status: 'active' },
-  { id: 'f1', school_id: 's', name: 'Sara Hossain', email: 'sara@example.test', phone: '+1 (555) 010-2000', user_id: 'u1', status: 'active' },
+  { id: 'f2', school_id: 's', name: 'David Chen', email: 'Chen@Example.test', phone: null, user_id: null, status: 'active', secondary_parent_name: 'Grace Chen', secondary_parent_email: 'grace@example.test', secondary_parent_phone: '+1 555-999-8888' },
+  { id: 'f1', school_id: 's', name: 'Sara Hossain', email: 'sara@example.test', phone: '+1 (555) 010-2000', user_id: 'u1', status: 'active', secondary_parent_name: null, secondary_parent_email: null, secondary_parent_phone: null },
   { id: 'f3', school_id: 's', name: 'Old Family', email: 'old@example.test', phone: null, user_id: null, status: 'inactive' },
 ]
 const kids = [
@@ -38,6 +38,9 @@ test('family views sort by parent, order children and carry joined, invited and 
   assert.equal(sara.invited, false)
   const david = v.find((f) => f.id === 'f2')
   assert.equal(david.email, 'chen@example.test')
+  assert.equal(david.secondary_parent_name, 'Grace Chen')
+  assert.equal(david.secondary_parent_email, 'grace@example.test')
+  assert.equal(david.secondary_parent_phone, '+1 555-999-8888')
   assert.equal(david.joined, false)
   assert.equal(david.invited, true)
   assert.equal(v.find((f) => f.id === 'f3').active, false)
@@ -48,7 +51,7 @@ test('children without a family never appear inside a family', () => {
   assert.equal(ids.includes('c5'), false)
 })
 
-test('search finds a family by parent, child, email or phone digits', () => {
+test('search finds a family by parent, child, email or phone digits, including secondary guardian', () => {
   const v = views()
   for (const [q, expected] of [
     ['hossain', ['f1']],
@@ -56,6 +59,9 @@ test('search finds a family by parent, child, email or phone digits', () => {
     ['CHEN@', ['f2']],
     ['5550102000', ['f1']],
     ['(555) 010', ['f1']],
+    ['Grace', ['f2']],
+    ['grace@example', ['f2']],
+    ['5559998888', ['f2']],
     ['nobody', []],
   ])
     assert.deepEqual(families.searchFamilies(v, q).map((f) => f.id), expected, q)
@@ -69,9 +75,23 @@ test('active children excludes removed ones', () => {
 
 test('family and child fields are validated', () => {
   assert.equal(families.familyFieldError({ name: 'A', email: 'a@b.co' }), null)
+  assert.equal(
+    families.familyFieldError({
+      name: 'A',
+      email: 'a@b.co',
+      secondary_parent_name: 'B',
+      secondary_parent_email: 'b@b.co',
+      secondary_parent_phone: '1234567890',
+    }),
+    null,
+  )
   assert.match(families.familyFieldError({ name: ' ', email: 'a@b.co' }), /name/)
   assert.match(families.familyFieldError({ name: 'A', email: 'nope' }), /email/)
   assert.match(families.familyFieldError({ name: 'A', email: 'a@b.co', phone: 'x'.repeat(41) }), /phone/)
+  assert.match(
+    families.familyFieldError({ name: 'A', email: 'a@b.co', secondary_parent_email: 'invalid-email' }),
+    /second parent/i,
+  )
   assert.equal(families.childFieldError({ first_name: 'A', last_name: 'B' }), null)
   assert.match(families.childFieldError({ first_name: '', last_name: 'B' }), /first name/)
   assert.match(families.childFieldError({ first_name: 'A', last_name: ' ' }), /last name/)

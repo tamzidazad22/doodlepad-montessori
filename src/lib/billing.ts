@@ -72,3 +72,448 @@ export function summarize(invoices: BillingInvoice[], today = dayString()): Curr
     .filter((t) => t.outstanding || t.overdue || t.collected)
     .sort((a, b) => a.currency.localeCompare(b.currency))
 }
+
+export type InvoiceSortField = 'due_date' | 'created_at' | 'amount' | 'family' | 'status'
+export type InvoiceSortDirection = 'asc' | 'desc'
+
+export function sortInvoices<
+  T extends {
+    due_date: string | null
+    created_at?: string
+    amount: number | string
+    status: string
+    parent_email?: string
+  },
+>(
+  invoices: T[],
+  sortBy: InvoiceSortField,
+  direction: InvoiceSortDirection = 'asc',
+  familyByEmail?: Map<string, string>,
+): T[] {
+  const dir = direction === 'asc' ? 1 : -1
+  return [...invoices].sort((a, b) => {
+    switch (sortBy) {
+      case 'due_date': {
+        const da = a.due_date || '9999-99-99'
+        const db = b.due_date || '9999-99-99'
+        return da.localeCompare(db) * dir
+      }
+      case 'created_at': {
+        const ca = a.created_at || ''
+        const cb = b.created_at || ''
+        return ca.localeCompare(cb) * dir
+      }
+      case 'amount': {
+        const na = Number(a.amount || 0)
+        const nb = Number(b.amount || 0)
+        return (na - nb) * dir
+      }
+      case 'family': {
+        const fa = familyByEmail?.get(a.parent_email?.toLowerCase() || '') || a.parent_email || ''
+        const fb = familyByEmail?.get(b.parent_email?.toLowerCase() || '') || b.parent_email || ''
+        return fa.localeCompare(fb) * dir
+      }
+      case 'status': {
+        return a.status.localeCompare(b.status) * dir
+      }
+      default:
+        return 0
+    }
+  })
+}
+
+export function searchInvoices<
+  T extends {
+    title?: string
+    description?: string | null
+    parent_email?: string
+    payment_reference?: string | null
+    students?: { first_name?: string; last_name?: string } | null
+  },
+>(invoices: T[], query: string, familyByEmail?: Map<string, string>): T[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return invoices
+  return invoices.filter((inv) => {
+    const family = (familyByEmail?.get(inv.parent_email?.toLowerCase() || '') || '').toLowerCase()
+    const email = (inv.parent_email || '').toLowerCase()
+    const title = (inv.title || '').toLowerCase()
+    const desc = (inv.description || '').toLowerCase()
+    const ref = (inv.payment_reference || '').toLowerCase()
+    const student = `${inv.students?.first_name || ''} ${inv.students?.last_name || ''}`.toLowerCase()
+
+    return (
+      family.includes(q) ||
+      email.includes(q) ||
+      title.includes(q) ||
+      desc.includes(q) ||
+      ref.includes(q) ||
+      student.includes(q)
+    )
+  })
+}
+
+export type TuitionCalculationParams = {
+  baseTuition: number
+  period?: 'monthly' | 'annual' | 'term' | 'one_time'
+  discountType?: 'none' | 'military' | 'sibling' | 'staff' | 'sliding_scale' | 'financial_aid' | 'custom'
+  discountLabel?: string
+  discountAmount?: number
+  discountPercent?: number
+  voucherProgram?: 'none' | 'ma_eec' | 'fl_step_up_pep' | 'fl_fes_ua' | 'private_scholarship' | 'custom'
+  voucherName?: string
+  voucherReference?: string
+  voucherAmount?: number
+  prorationAmount?: number
+  prorationNote?: string
+}
+
+export type TuitionCalculationResult = {
+  baseAmount: number
+  discountDeduction: number
+  voucherDeduction: number
+  proration: number
+  finalAmount: number
+  breakdownText: string
+}
+
+export function calculateTuitionBreakdown(params: TuitionCalculationParams): TuitionCalculationResult {
+  const base = Math.max(0, Number(params.baseTuition) || 0)
+  let discountDeduction = 0
+
+  if (params.discountType && params.discountType !== 'none') {
+    if (params.discountPercent && params.discountPercent > 0) {
+      discountDeduction = Math.round(((base * params.discountPercent) / 100) * 100) / 100
+    } else if (params.discountAmount && params.discountAmount > 0) {
+      discountDeduction = Math.min(base, Number(params.discountAmount))
+    }
+  }
+
+  let voucherDeduction = 0
+  if (params.voucherProgram && params.voucherProgram !== 'none' && params.voucherAmount) {
+    voucherDeduction = Math.max(0, Number(params.voucherAmount) || 0)
+  }
+
+  const proration = Number(params.prorationAmount) || 0
+  const finalAmount = Math.max(0, Math.round((base - discountDeduction - voucherDeduction + proration) * 100) / 100)
+
+  const lines: string[] = ['Tuition Calculation Breakdown:']
+  const periodLabel =
+    params.period === 'annual'
+      ? 'Annual'
+      : params.period === 'term'
+        ? 'Term'
+        : params.period === 'one_time'
+          ? 'One-Time'
+          : 'Monthly'
+
+  lines.push(`• Base Tuition (${periodLabel}): $${base.toFixed(2)}`)
+
+  if (discountDeduction > 0) {
+    const defaultDiscountLabel =
+      params.discountType === 'military'
+        ? 'Active-Duty Military Discount'
+        : params.discountType === 'sibling'
+          ? 'Sibling Discount'
+          : params.discountType === 'staff'
+            ? 'Staff / Guide Discount'
+            : params.discountType === 'sliding_scale'
+              ? 'Indexed Sliding-Scale Adjustment'
+              : params.discountType === 'financial_aid'
+                ? 'Need-Based Financial Aid'
+                : 'Discount'
+
+    const label = params.discountLabel || defaultDiscountLabel
+    const pctStr = params.discountPercent ? ` (${params.discountPercent}%)` : ''
+    lines.push(`• ${label}${pctStr}: -$${discountDeduction.toFixed(2)}`)
+  }
+
+  if (voucherDeduction > 0) {
+    const defaultVoucherName =
+      params.voucherProgram === 'ma_eec'
+        ? 'Massachusetts EEC State Childcare Voucher'
+        : params.voucherProgram === 'fl_step_up_pep'
+          ? 'Florida Step Up / PEP Scholarship'
+          : params.voucherProgram === 'fl_fes_ua'
+            ? 'Florida FES-UA Unique Abilities Scholarship'
+            : params.voucherProgram === 'private_scholarship'
+              ? 'Private Foundation Scholarship'
+              : 'State / Scholarship Voucher Credit'
+
+    const vName = params.voucherName || defaultVoucherName
+    const refStr = params.voucherReference ? ` (Ref: ${params.voucherReference.trim()})` : ''
+    lines.push(`• ${vName}${refStr}: -$${voucherDeduction.toFixed(2)}`)
+  }
+
+  if (proration !== 0) {
+    const sign = proration > 0 ? '+' : '-'
+    const absVal = Math.abs(proration).toFixed(2)
+    const noteStr = params.prorationNote ? ` (${params.prorationNote.trim()})` : ''
+    lines.push(`• Proration / Schedule Adjustment${noteStr}: ${sign}$${absVal}`)
+  }
+
+  lines.push('--------------------------------------------------')
+  lines.push(`Total Family Due: $${finalAmount.toFixed(2)}`)
+
+  return {
+    baseAmount: base,
+    discountDeduction,
+    voucherDeduction,
+    proration,
+    finalAmount,
+    breakdownText: lines.join('\n'),
+  }
+}
+
+export function exportInvoicesCsv(
+  invoices: Array<{
+    id: string
+    parent_email: string
+    title: string
+    description: string | null
+    amount: number | string
+    currency: string | null
+    due_date: string | null
+    status: string
+    paid_at: string | null
+    payment_method?: string | null
+    payment_reference?: string | null
+    created_at?: string
+    students?: { first_name?: string; last_name?: string; grade_level?: string | null } | null
+  }>,
+  familyByEmail: Map<string, string>,
+): string {
+  const headers = [
+    'Invoice ID',
+    'Family Name',
+    'Parent Email',
+    'Student',
+    'Title',
+    'Description',
+    'Amount',
+    'Currency',
+    'Status',
+    'Due Date',
+    'Paid At',
+    'Payment Method',
+    'Payment Reference',
+    'Created At',
+  ]
+
+  const escapeCsv = (val: unknown) => {
+    if (val === null || val === undefined) return '""'
+    const str = String(val).replace(/"/g, '""')
+    return `"${str}"`
+  }
+
+  const rows = invoices.map((inv) => {
+    const familyName = familyByEmail.get(inv.parent_email?.toLowerCase() || '') || ''
+    const studentName = inv.students ? `${inv.students.first_name || ''} ${inv.students.last_name || ''}`.trim() : ''
+    return [
+      escapeCsv(inv.id),
+      escapeCsv(familyName),
+      escapeCsv(inv.parent_email),
+      escapeCsv(studentName),
+      escapeCsv(inv.title),
+      escapeCsv(inv.description || ''),
+      escapeCsv(Number(inv.amount || 0).toFixed(2)),
+      escapeCsv((inv.currency || 'USD').toUpperCase()),
+      escapeCsv(inv.status),
+      escapeCsv(inv.due_date || ''),
+      escapeCsv(inv.paid_at || ''),
+      escapeCsv(inv.payment_method || ''),
+      escapeCsv(inv.payment_reference || ''),
+      escapeCsv(inv.created_at || ''),
+    ].join(',')
+  })
+
+  return [headers.map(escapeCsv).join(','), ...rows].join('\r\n')
+}
+
+export type VoucherClaimRecord = {
+  invoiceId: string
+  parentEmail: string
+  familyName: string
+  studentName: string
+  program: string
+  programLabel: string
+  reference: string
+  voucherAmount: number
+  parentDueAmount: number
+  currency: string
+  dueDate: string | null
+  status: string
+  createdAt: string
+}
+
+export type SplitPaySummary = {
+  totalParentBilled: number
+  totalVoucherClaims: number
+  claimsByProgram: Record<string, { label: string; count: number; totalAmount: number }>
+  claims: VoucherClaimRecord[]
+}
+
+/**
+ * Parses the voucher program, case reference, and voucher amount from an invoice description
+ * formatted by calculateTuitionBreakdown.
+ */
+export function extractVoucherClaimFromDescription(description: string | null | undefined): {
+  program: string
+  programLabel: string
+  reference: string
+  voucherAmount: number
+} | null {
+  if (!description) return null
+
+  // Pattern: • <Program Label> (Ref: <Reference>): -$<Amount>
+  // e.g.: • Massachusetts EEC State Childcare Voucher (Ref: EEC-2026-88): -$650.00
+  // e.g.: • Florida Step Up / PEP Scholarship: -$750.00
+  const match = description.match(
+    /•\s*([A-Za-z0-9\s/–—-]+?)(?:\s*\((?:Ref:\s*)?([^)]+)\))?:\s*-\$([0-9]+(?:\.[0-9]{2})?)/i,
+  )
+
+  if (!match) return null
+
+  const rawLabel = match[1].trim()
+  const reference = (match[2] || '').trim()
+  const voucherAmount = Number(match[3]) || 0
+
+  if (voucherAmount <= 0) return null
+
+  let program = 'state_voucher'
+  const lower = rawLabel.toLowerCase()
+  if (lower.includes('massachusetts') || lower.includes('eec')) {
+    program = 'ma_eec'
+  } else if (lower.includes('step up') || lower.includes('pep')) {
+    program = 'fl_step_up_pep'
+  } else if (lower.includes('fes-ua') || lower.includes('unique abilities')) {
+    program = 'fl_fes_ua'
+  } else if (lower.includes('private')) {
+    program = 'private_scholarship'
+  }
+
+  return {
+    program,
+    programLabel: rawLabel,
+    reference,
+    voucherAmount,
+  }
+}
+
+/**
+ * Calculates dual-sided split-pay metrics: aggregating parent copay balances
+ * and parallel state/scholarship remittance claims (e.g. Massachusetts EEC, Florida Step Up).
+ */
+export function calculateSplitPaySummary<
+  T extends {
+    id: string
+    parent_email: string
+    description?: string | null
+    amount: number | string
+    currency?: string | null
+    due_date?: string | null
+    status: string
+    created_at?: string
+    students?: { first_name?: string; last_name?: string } | null
+  },
+>(invoices: T[], familyByEmail: Map<string, string> = new Map()): SplitPaySummary {
+  let totalParentBilled = 0
+  let totalVoucherClaims = 0
+  const claimsByProgram: Record<string, { label: string; count: number; totalAmount: number }> = {}
+  const claims: VoucherClaimRecord[] = []
+
+  for (const inv of invoices) {
+    if (inv.status === 'void') continue
+    const parentDue = Math.round(Number(inv.amount || 0) * 100) / 100
+    totalParentBilled = Math.round((totalParentBilled + parentDue) * 100) / 100
+
+    const voucherInfo = extractVoucherClaimFromDescription(inv.description)
+    if (voucherInfo && voucherInfo.voucherAmount > 0) {
+      totalVoucherClaims = Math.round((totalVoucherClaims + voucherInfo.voucherAmount) * 100) / 100
+
+      if (!claimsByProgram[voucherInfo.program]) {
+        claimsByProgram[voucherInfo.program] = {
+          label: voucherInfo.programLabel,
+          count: 0,
+          totalAmount: 0,
+        }
+      }
+      claimsByProgram[voucherInfo.program].count += 1
+      claimsByProgram[voucherInfo.program].totalAmount =
+        Math.round((claimsByProgram[voucherInfo.program].totalAmount + voucherInfo.voucherAmount) * 100) / 100
+
+      const familyName = familyByEmail.get(inv.parent_email?.toLowerCase() || '') || ''
+      const studentName = inv.students
+        ? `${inv.students.first_name || ''} ${inv.students.last_name || ''}`.trim()
+        : ''
+
+      claims.push({
+        invoiceId: inv.id,
+        parentEmail: inv.parent_email,
+        familyName,
+        studentName,
+        program: voucherInfo.program,
+        programLabel: voucherInfo.programLabel,
+        reference: voucherInfo.reference,
+        voucherAmount: voucherInfo.voucherAmount,
+        parentDueAmount: parentDue,
+        currency: (inv.currency || 'USD').toUpperCase(),
+        dueDate: inv.due_date || null,
+        status: inv.status,
+        createdAt: inv.created_at || new Date().toISOString(),
+      })
+    }
+  }
+
+  return {
+    totalParentBilled,
+    totalVoucherClaims,
+    claimsByProgram,
+    claims,
+  }
+}
+
+/**
+ * Generates an RFC-4180 CSV export of state voucher remittance claims
+ * ready for state agencies (Massachusetts EEC, Florida Step Up / PEP) or accountants.
+ */
+export function exportVoucherClaimsCsv(claims: VoucherClaimRecord[]): string {
+  const headers = [
+    'Claim ID',
+    'Invoice ID',
+    'Voucher Program',
+    'Case / Reference #',
+    'Student Name',
+    'Parent Email',
+    'Family Name',
+    'Voucher Claim Amount',
+    'Parent Due Amount',
+    'Currency',
+    'Due Date',
+    'Invoice Status',
+    'Created At',
+  ]
+
+  const escapeCsv = (val: unknown) => {
+    if (val === null || val === undefined) return '""'
+    const str = String(val).replace(/"/g, '""')
+    return `"${str}"`
+  }
+
+  const rows = claims.map((c, index) => [
+    escapeCsv(`CLM-${String(index + 1).padStart(4, '0')}`),
+    escapeCsv(c.invoiceId),
+    escapeCsv(c.programLabel),
+    escapeCsv(c.reference),
+    escapeCsv(c.studentName),
+    escapeCsv(c.parentEmail),
+    escapeCsv(c.familyName),
+    escapeCsv(c.voucherAmount.toFixed(2)),
+    escapeCsv(c.parentDueAmount.toFixed(2)),
+    escapeCsv(c.currency),
+    escapeCsv(c.dueDate || ''),
+    escapeCsv(c.status),
+    escapeCsv(c.createdAt),
+  ])
+
+  return [headers.map(escapeCsv).join(','), ...rows.map((r) => r.join(','))].join('\r\n')
+}
