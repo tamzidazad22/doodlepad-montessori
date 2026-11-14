@@ -1,8 +1,27 @@
 'use client'
 
-import { useState, useCallback, useEffect, type FormEvent } from 'react'
+import { useState, useCallback, useEffect, Suspense, type FormEvent } from 'react'
 import Link from 'next/link'
-import { Shield, ArrowLeft, RefreshCw, Users, GraduationCap, UsersRound, LogOut } from 'lucide-react'
+import { useSearchParams } from 'next/navigation'
+import {
+  Shield,
+  ArrowLeft,
+  RefreshCw,
+  Users,
+  GraduationCap,
+  UsersRound,
+  LogOut,
+  Plus,
+  X,
+  Copy,
+  Check,
+  Building2,
+  Mail,
+  User,
+  KeyRound,
+  Sparkles,
+  ExternalLink,
+} from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { createClient } from '@/lib/supabase/client'
 
@@ -18,13 +37,73 @@ interface School {
   families: number
 }
 
-export default function SchoolsPage() {
+interface PilotRequestSummary {
+  id: string
+  school_name: string
+  contact_name: string
+  email: string
+  status: string
+}
+
+interface CreatedProfile {
+  school: {
+    id: string
+    name: string
+    philosophy: string
+    created_at: string
+  }
+  operator: {
+    id: string
+    email: string
+    contactName: string | null
+    temporaryPassword: string
+    isExistingUser: boolean
+  }
+}
+
+const PHILOSOPHIES = [
+  { value: 'classical', label: 'Classical' },
+  { value: 'montessori', label: 'Montessori' },
+  { value: 'waldorf', label: 'Waldorf' },
+  { value: 'reggio-emilia', label: 'Reggio Emilia' },
+  { value: 'charlotte-mason', label: 'Charlotte Mason' },
+  { value: 'project-based', label: 'Project-Based / Experiential' },
+  { value: 'stem', label: 'STEM / STEAM' },
+  { value: 'hybrid', label: 'Hybrid / Blended' },
+  { value: 'custom', label: 'General / Custom' },
+]
+
+function generateSecurePassword(): string {
+  const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz'
+  let random = ''
+  for (let i = 0; i < 8; i++) {
+    random += chars.charAt(Math.floor(Math.random() * chars.length))
+  }
+  return `Doodlepad-${random}!`
+}
+
+function SchoolsContent() {
+  const searchParams = useSearchParams()
   const [access, setAccess] = useState<'checking' | 'allowed' | 'signin' | 'denied'>('checking')
   const [schools, setSchools] = useState<School[]>([])
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [signingIn, setSigningIn] = useState(false)
   const [signInError, setSignInError] = useState('')
+
+  // Create Client Profile Modal State
+  const [isModalOpen, setIsModalOpen] = useState(false)
+  const [pilotRequests, setPilotRequests] = useState<PilotRequestSummary[]>([])
+  const [schoolName, setSchoolName] = useState('')
+  const [operatorEmail, setOperatorEmail] = useState('')
+  const [contactName, setContactName] = useState('')
+  const [philosophy, setPhilosophy] = useState('classical')
+  const [initialPassword, setInitialPassword] = useState('')
+  const [selectedPilotId, setSelectedPilotId] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState('')
+  const [createdProfile, setCreatedProfile] = useState<CreatedProfile | null>(null)
+  const [copied, setCopied] = useState(false)
 
   const applySchools = useCallback((status: number, data: { schools?: School[] }) => {
     if (status === 401) setAccess('signin')
@@ -43,9 +122,62 @@ export default function SchoolsPage() {
     [applySchools],
   )
 
+  const fetchPilotRequests = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/pilot-requests')
+      if (res.ok) {
+        const data = await res.json()
+        setPilotRequests(data.requests || [])
+      }
+    } catch {
+      // Non-blocking
+    }
+  }, [])
+
   useEffect(() => {
     fetchSchools()
   }, [fetchSchools])
+
+  // Handle URL query parameters if coming directly from a pilot request
+  useEffect(() => {
+    const pilotId = searchParams.get('pilotId')
+    const querySchool = searchParams.get('school')
+    const queryEmail = searchParams.get('email')
+    const queryContact = searchParams.get('contact')
+
+    if (pilotId || querySchool || queryEmail) {
+      if (querySchool) setSchoolName(querySchool)
+      if (queryEmail) setOperatorEmail(queryEmail)
+      if (queryContact) setContactName(queryContact)
+      if (pilotId) setSelectedPilotId(pilotId)
+      setInitialPassword(generateSecurePassword())
+      setIsModalOpen(true)
+      fetchPilotRequests()
+    }
+  }, [searchParams, fetchPilotRequests])
+
+  const openCreateModal = () => {
+    setSchoolName('')
+    setOperatorEmail('')
+    setContactName('')
+    setPhilosophy('classical')
+    setSelectedPilotId('')
+    setInitialPassword(generateSecurePassword())
+    setCreateError('')
+    setCreatedProfile(null)
+    setIsModalOpen(true)
+    fetchPilotRequests()
+  }
+
+  const handlePilotSelection = (pilotId: string) => {
+    setSelectedPilotId(pilotId)
+    const match = pilotRequests.find((p) => p.id === pilotId)
+    if (match) {
+      if (match.school_name) setSchoolName(match.school_name)
+      if (match.email) setOperatorEmail(match.email)
+      if (match.contact_name) setContactName(match.contact_name)
+    }
+  }
 
   const handleSignIn = async (e: FormEvent) => {
     e.preventDefault()
@@ -72,6 +204,60 @@ export default function SchoolsPage() {
     setAccess('signin')
   }
 
+  const handleCreateProfile = async (e: FormEvent) => {
+    e.preventDefault()
+    setCreating(true)
+    setCreateError('')
+
+    try {
+      const res = await fetch('/api/admin/schools', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          schoolName,
+          operatorEmail,
+          contactName,
+          philosophy,
+          password: initialPassword,
+          pilotRequestId: selectedPilotId || undefined,
+        }),
+      })
+
+      const data = await res.json()
+      if (!res.ok || data.error) {
+        setCreateError(data.error || 'Failed to create client profile.')
+        setCreating(false)
+        return
+      }
+
+      setCreatedProfile(data)
+      fetchSchools()
+    } catch {
+      setCreateError('An unexpected network error occurred. Please try again.')
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const copyCredentials = () => {
+    if (!createdProfile) return
+    const text = [
+      `Welcome to Doodlepad Microschools!`,
+      ``,
+      `Your school portal has been provisioned:`,
+      `• School: ${createdProfile.school.name}`,
+      `• Portal: https://school.doodlepad.ai/login`,
+      `• Operator Email: ${createdProfile.operator.email}`,
+      `• Temporary Password: ${createdProfile.operator.temporaryPassword}`,
+      ``,
+      `Once signed in, you can set up your grades, staff roster, and family enrollment.`,
+    ].join('\n')
+
+    navigator.clipboard.writeText(text)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2500)
+  }
+
   if (access !== 'allowed') {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#0F172A] to-[#1B2A4A] p-4">
@@ -85,25 +271,50 @@ export default function SchoolsPage() {
           </div>
           <div className="rounded-2xl bg-white p-8 shadow-2xl">
             {access === 'checking' && (
-              <p role="status" className="text-center text-sm text-[#64748B]">Checking access…</p>
+              <p role="status" className="text-center text-sm text-[#64748B]">
+                Checking access…
+              </p>
             )}
             {access === 'signin' && (
               <form onSubmit={handleSignIn} className="space-y-4">
                 <div>
-                  <label htmlFor="admin-email" className="block text-sm font-semibold text-[#0F172A]">Email</label>
-                  <input id="admin-email" type="email" autoComplete="username" value={email}
-                    onChange={(e) => setEmail(e.target.value)} required
-                    className="mt-1 w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#10B981]" />
+                  <label htmlFor="admin-email" className="block text-sm font-semibold text-[#0F172A]">
+                    Email
+                  </label>
+                  <input
+                    id="admin-email"
+                    type="email"
+                    autoComplete="username"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                    className="mt-1 w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
+                  />
                 </div>
                 <div>
-                  <label htmlFor="admin-password" className="block text-sm font-semibold text-[#0F172A]">Password</label>
-                  <input id="admin-password" type="password" autoComplete="current-password" value={password}
-                    onChange={(e) => setPassword(e.target.value)} required
-                    className="mt-1 w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#10B981]" />
+                  <label htmlFor="admin-password" className="block text-sm font-semibold text-[#0F172A]">
+                    Password
+                  </label>
+                  <input
+                    id="admin-password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    className="mt-1 w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
+                  />
                 </div>
-                {signInError && <p role="alert" className="text-sm text-red-600">{signInError}</p>}
-                <button type="submit" disabled={signingIn}
-                  className="w-full rounded-lg bg-[#0F172A] py-2.5 text-sm font-bold text-white transition hover:bg-[#1B2A4A] disabled:opacity-60">
+                {signInError && (
+                  <p role="alert" className="text-sm text-red-600">
+                    {signInError}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={signingIn}
+                  className="w-full rounded-lg bg-[#0F172A] py-2.5 text-sm font-bold text-white transition hover:bg-[#1B2A4A] disabled:opacity-60"
+                >
                   {signingIn ? 'Signing in…' : 'Sign in'}
                 </button>
               </form>
@@ -111,7 +322,9 @@ export default function SchoolsPage() {
             {access === 'denied' && (
               <p role="alert" className="text-center text-sm text-[#64748B]">
                 This account doesn&rsquo;t have admin access.{' '}
-                <Link href="/dashboard" className="font-medium text-[#10B981] hover:underline">Back to the app</Link>
+                <Link href="/dashboard" className="font-medium text-[#10B981] hover:underline">
+                  Back to the app
+                </Link>
               </p>
             )}
           </div>
@@ -129,19 +342,41 @@ export default function SchoolsPage() {
               <Shield className="h-4 w-4 text-white" />
             </div>
             <div>
-              <h1 className="text-lg font-bold text-white">Schools</h1>
-              <p className="text-xs text-white/50">{schools.length} client{schools.length === 1 ? '' : 's'}</p>
+              <h1 className="text-lg font-bold text-white">Schools &amp; Client Profiles</h1>
+              <p className="text-xs text-white/50">
+                {schools.length} client{schools.length === 1 ? '' : 's'} provisioned
+              </p>
             </div>
           </div>
-          <div className="flex items-center gap-5">
-            <button onClick={fetchSchools} className="flex items-center gap-1.5 text-sm font-semibold text-white/70 hover:text-white">
+          <div className="flex items-center gap-4 sm:gap-5">
+            <button
+              onClick={openCreateModal}
+              className="flex items-center gap-1.5 rounded-lg bg-[#10B981] px-3.5 py-1.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#0E9E72]"
+            >
+              <Plus className="h-4 w-4" /> Create client profile
+            </button>
+            <button
+              onClick={fetchSchools}
+              className="flex items-center gap-1.5 text-sm font-semibold text-white/70 hover:text-white"
+            >
               <RefreshCw className="h-4 w-4" /> Refresh
             </button>
-            <Link href="/admin/pilot-requests" className="text-sm font-semibold text-white/70 hover:text-white">Pilot requests</Link>
-            <Link href="/admin" className="flex items-center gap-1.5 text-sm font-semibold text-white/70 hover:text-white">
+            <Link
+              href="/admin/pilot-requests"
+              className="text-sm font-semibold text-white/70 hover:text-white"
+            >
+              Pilot requests
+            </Link>
+            <Link
+              href="/admin"
+              className="flex items-center gap-1.5 text-sm font-semibold text-white/70 hover:text-white"
+            >
               <ArrowLeft className="h-4 w-4" /> Users
             </Link>
-            <button onClick={handleSignOut} className="flex items-center gap-1.5 text-sm font-semibold text-white/70 hover:text-white">
+            <button
+              onClick={handleSignOut}
+              className="flex items-center gap-1.5 text-sm font-semibold text-white/70 hover:text-white"
+            >
               <LogOut className="h-4 w-4" /> Sign out
             </button>
           </div>
@@ -149,27 +384,47 @@ export default function SchoolsPage() {
       </header>
 
       <div className="mx-auto max-w-6xl px-6 py-8 sm:px-8">
+        <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-base font-bold text-[#0F172A]">Provisioned Client Schools</h2>
+            <p className="text-xs text-[#64748B]">
+              Only administrators can create client schools. Self-serve signup is disabled.
+            </p>
+          </div>
+          <button
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0E9E72] hover:underline"
+          >
+            <Plus className="h-3.5 w-3.5" /> Provision a new school profile
+          </button>
+        </div>
+
         {schools.length === 0 ? (
           <div className="rounded-[13px] border border-[#E2E8F0] bg-white p-12 text-center text-sm text-[#64748B]">
-            No schools yet.
+            No client schools provisioned yet.
           </div>
         ) : (
-          <div className="divide-y divide-[#E2E8F0] overflow-hidden rounded-[13px] border border-[#E2E8F0] bg-white">
+          <div className="divide-y divide-[#E2E8F0] overflow-hidden rounded-[13px] border border-[#E2E8F0] bg-white shadow-sm">
             {schools.map((s) => (
               <article
                 key={s.id}
-                className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6"
+                className="flex flex-col gap-3 px-5 py-4 transition hover:bg-[#F8FAFC] lg:flex-row lg:items-center lg:justify-between lg:gap-6"
               >
                 <div className="min-w-0 lg:flex-1">
                   <div className="flex items-baseline gap-2">
                     <h2 className="truncate text-base font-bold text-[#0F172A]">{s.name}</h2>
                     {s.philosophy && (
-                      <span className="shrink-0 text-xs capitalize text-[#94A3B8]">{s.philosophy}</span>
+                      <span className="shrink-0 rounded-full bg-[#F1F5F9] px-2 py-0.5 text-xs capitalize text-[#64748B]">
+                        {s.philosophy}
+                      </span>
                     )}
                   </div>
                   <p className="mt-0.5 truncate text-sm text-[#64748B]">
+                    Operator:{' '}
                     {s.operator_email ? (
-                      <a href={`mailto:${s.operator_email}`} className="text-[#0E9E72] hover:underline">{s.operator_email}</a>
+                      <a href={`mailto:${s.operator_email}`} className="font-medium text-[#0E9E72] hover:underline">
+                        {s.operator_email}
+                      </a>
                     ) : (
                       <span className="italic text-[#94A3B8]">unassigned</span>
                     )}
@@ -198,6 +453,250 @@ export default function SchoolsPage() {
           </div>
         )}
       </div>
+
+      {/* Modal: Create Client Profile */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
+            {createdProfile ? (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
+                  <div className="flex items-center gap-2 text-[#0E9E72]">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100">
+                      <Check className="h-5 w-5 text-[#0E9E72]" />
+                    </div>
+                    <h2 className="text-lg font-bold text-[#0F172A]">Client Profile Created!</h2>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setIsModalOpen(false)
+                      setCreatedProfile(null)
+                    }}
+                    className="rounded-lg p-1 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-sm space-y-2">
+                  <div className="flex justify-between">
+                    <span className="text-[#64748B]">School:</span>
+                    <strong className="text-[#0F172A] font-semibold">{createdProfile.school.name}</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#64748B]">Operator Email:</span>
+                    <strong className="text-[#0F172A] font-semibold">{createdProfile.operator.email}</strong>
+                  </div>
+                  {createdProfile.operator.contactName && (
+                    <div className="flex justify-between">
+                      <span className="text-[#64748B]">Leader Name:</span>
+                      <strong className="text-[#0F172A] font-semibold">
+                        {createdProfile.operator.contactName}
+                      </strong>
+                    </div>
+                  )}
+                  <div className="flex justify-between items-center border-t border-[#E2E8F0] pt-2">
+                    <span className="text-[#64748B]">Temporary Password:</span>
+                    <code className="rounded bg-white px-2 py-0.5 font-mono text-xs font-bold text-[#0F172A] border border-[#CBD5E1]">
+                      {createdProfile.operator.temporaryPassword}
+                    </code>
+                  </div>
+                  <div className="flex justify-between items-center text-xs text-[#64748B]">
+                    <span>Portal Login:</span>
+                    <a
+                      href="https://school.doodlepad.ai/login"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-[#0E9E72] hover:underline"
+                    >
+                      school.doodlepad.ai/login <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                </div>
+
+                <div className="pt-2 flex flex-col gap-2">
+                  <button
+                    onClick={copyCredentials}
+                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#10B981] py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#0E9E72]"
+                  >
+                    {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                    {copied ? 'Copied to clipboard!' : 'Copy Client Login & Invite Details'}
+                  </button>
+                  <button
+                    onClick={() => {
+                      setIsModalOpen(false)
+                      setCreatedProfile(null)
+                    }}
+                    className="w-full rounded-lg border border-[#E2E8F0] py-2 text-sm font-semibold text-[#64748B] hover:bg-[#F8FAFC]"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleCreateProfile} className="space-y-4">
+                <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
+                  <div>
+                    <h2 className="text-lg font-bold text-[#0F172A]">Create Client Profile</h2>
+                    <p className="text-xs text-[#64748B]">
+                      Provision a new microschool and set up its operator account.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsModalOpen(false)}
+                    className="rounded-lg p-1 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+
+                {pilotRequests.length > 0 && (
+                  <div>
+                    <label className="block text-xs font-bold text-[#64748B] uppercase tracking-wider mb-1">
+                      Link Pilot Request (Optional)
+                    </label>
+                    <select
+                      value={selectedPilotId}
+                      onChange={(e) => handlePilotSelection(e.target.value)}
+                      className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-semibold text-[#0F172A] outline-none focus:border-[#10B981]"
+                    >
+                      <option value="">None (Custom / Direct Client)</option>
+                      {pilotRequests
+                        .filter((p) => p.status !== 'won')
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.school_name} · {p.contact_name} ({p.email}) [{p.status}]
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-sm font-semibold text-[#0F172A]">
+                    School / Microschool Name <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative mt-1">
+                    <Building2 className="absolute left-3 top-2.5 h-4 w-4 text-[#94A3B8]" />
+                    <input
+                      type="text"
+                      placeholder="e.g. Willow Creek Microschool"
+                      value={schoolName}
+                      onChange={(e) => setSchoolName(e.target.value)}
+                      required
+                      className="w-full rounded-lg border border-[#E2E8F0] pl-9 pr-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-sm font-semibold text-[#0F172A]">
+                      Operator Email <span className="text-red-500">*</span>
+                    </label>
+                    <div className="relative mt-1">
+                      <Mail className="absolute left-3 top-2.5 h-4 w-4 text-[#94A3B8]" />
+                      <input
+                        type="email"
+                        placeholder="operator@school.org"
+                        value={operatorEmail}
+                        onChange={(e) => setOperatorEmail(e.target.value)}
+                        required
+                        className="w-full rounded-lg border border-[#E2E8F0] pl-9 pr-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold text-[#0F172A]">Leader / Contact Name</label>
+                    <div className="relative mt-1">
+                      <User className="absolute left-3 top-2.5 h-4 w-4 text-[#94A3B8]" />
+                      <input
+                        type="text"
+                        placeholder="e.g. Katelynn Stone"
+                        value={contactName}
+                        onChange={(e) => setContactName(e.target.value)}
+                        className="w-full rounded-lg border border-[#E2E8F0] pl-9 pr-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-sm font-semibold text-[#0F172A]">Learning Philosophy</label>
+                    <select
+                      value={philosophy}
+                      onChange={(e) => setPhilosophy(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
+                    >
+                      {PHILOSOPHIES.map((p) => (
+                        <option key={p.value} value={p.value}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <label className="block text-sm font-semibold text-[#0F172A]">Initial Password</label>
+                      <button
+                        type="button"
+                        onClick={() => setInitialPassword(generateSecurePassword())}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#0E9E72] hover:underline"
+                      >
+                        <Sparkles className="h-3 w-3" /> Auto-generate
+                      </button>
+                    </div>
+                    <div className="relative mt-1">
+                      <KeyRound className="absolute left-3 top-2.5 h-4 w-4 text-[#94A3B8]" />
+                      <input
+                        type="text"
+                        value={initialPassword}
+                        onChange={(e) => setInitialPassword(e.target.value)}
+                        required
+                        minLength={8}
+                        className="w-full rounded-lg border border-[#E2E8F0] pl-9 pr-3 py-2 font-mono text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {createError && (
+                  <div className="rounded-lg bg-red-50 border border-red-200 p-3 text-xs font-medium text-red-700">
+                    {createError}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#E2E8F0]">
+                  <button
+                    type="button"
+                    onClick={() => setIsModalOpen(false)}
+                    className="rounded-lg border border-[#E2E8F0] px-4 py-2 text-sm font-semibold text-[#64748B] hover:bg-[#F8FAFC]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={creating}
+                    className="rounded-lg bg-[#10B981] px-5 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-[#0E9E72] disabled:opacity-60"
+                  >
+                    {creating ? 'Provisioning school…' : 'Create Client Profile'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </div>
+  )
+}
+
+export default function SchoolsPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-sm text-[#64748B]">Loading schools…</div>}>
+      <SchoolsContent />
+    </Suspense>
   )
 }

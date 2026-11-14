@@ -1,0 +1,249 @@
+'use client'
+
+import { useState, useEffect } from 'react'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Plus, Users, AlertCircle } from 'lucide-react'
+import {
+  formatClassSectionName,
+  parseGradeAndSection,
+  type SchoolClass,
+  type ClassPerson,
+} from '@/lib/classes'
+
+interface AddSectionDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  gradeName: string
+  existingSections: SchoolClass[]
+  teachers: ClassPerson[]
+  onCreated: (newClass: SchoolClass) => void
+}
+
+export default function AddSectionDialog({
+  open,
+  onOpenChange,
+  gradeName,
+  existingSections,
+  teachers,
+  onCreated,
+}: AddSectionDialogProps) {
+  const [sectionName, setSectionName] = useState('')
+  const defaultTeacherId = teachers.length === 1 ? teachers[0].id : ''
+  const [guideIds, setGuideIds] = useState<string[]>(
+    defaultTeacherId ? [defaultTeacherId] : [],
+  )
+  const [grouping, setGrouping] = useState<'same_age' | 'mixed_age'>('same_age')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (open) {
+      // Suggest next section name based on existing sections
+      const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+      const existingNames = existingSections.map(
+        (s) => parseGradeAndSection(s).section.toLowerCase(),
+      )
+      let suggested = 'Section A'
+      for (let i = 0; i < letters.length; i++) {
+        const candidate = `section ${letters[i].toLowerCase()}`
+        if (!existingNames.includes(candidate)) {
+          suggested = `Section ${letters[i]}`
+          break
+        }
+      }
+      setSectionName(suggested)
+      setGuideIds(defaultTeacherId ? [defaultTeacherId] : [])
+      setError('')
+      // Inherit grouping from sibling if present
+      if (existingSections.length > 0 && existingSections[0].grouping !== 'unspecified') {
+        setGrouping(existingSections[0].grouping)
+      }
+    }
+  }, [open, existingSections, defaultTeacherId])
+
+  const handleToggleTeacher = (tId: string) => {
+    setGuideIds((prev) =>
+      prev.includes(tId) ? prev.filter((id) => id !== tId) : [...prev, tId],
+    )
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const trimmedSection = sectionName.trim()
+    if (!trimmedSection) {
+      setError('Please enter a section name.')
+      return
+    }
+    if (guideIds.length === 0) {
+      setError('Please assign at least one teacher to this section.')
+      return
+    }
+
+    setSaving(true)
+    setError('')
+
+    try {
+      const fullClassName = formatClassSectionName(gradeName, trimmedSection)
+      const payload = {
+        name: fullClassName,
+        grade_notes: gradeName.trim(),
+        grouping,
+        archived: false,
+        student_ids: [],
+        guide_ids: guideIds,
+        assignments: [],
+      }
+
+      const res = await fetch('/api/classes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+
+      const data = await res.json()
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not create section. Please try again.')
+      }
+
+      onCreated(data.schoolClass as SchoolClass)
+      onOpenChange(false)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'An error occurred while creating.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-lg font-bold text-[var(--navy)]">
+            <Plus className="h-5 w-5 text-emerald-600" />
+            Add Section to {gradeName}
+          </DialogTitle>
+          <p className="text-xs text-slate-500">
+            Create a new section under {gradeName} to assign teachers and enroll students.
+          </p>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="space-y-4 pt-1">
+          {error && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 rounded-lg bg-red-50 p-3 text-xs text-red-700 border border-red-200"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <label className="block space-y-1.5">
+            <span className="text-xs font-semibold text-[var(--navy)]">
+              Section Name *
+            </span>
+            <Input
+              value={sectionName}
+              maxLength={60}
+              required
+              placeholder="e.g. Section B or Afternoon Cohort"
+              onChange={(e) => setSectionName(e.target.value)}
+              className="text-sm font-medium"
+            />
+            {gradeName && sectionName.trim() && (
+              <p className="text-[11px] text-slate-400">
+                Full class name:{' '}
+                <strong className="text-slate-600">
+                  {formatClassSectionName(gradeName, sectionName.trim())}
+                </strong>
+              </p>
+            )}
+          </label>
+
+          <div className="space-y-1.5">
+            <span className="text-xs font-semibold text-[var(--navy)] flex items-center gap-1">
+              <Users className="h-3.5 w-3.5 text-slate-400" />
+              Assign Teacher(s) * ({guideIds.length})
+            </span>
+            <div className="max-h-36 overflow-y-auto rounded-md border border-[var(--line)] p-2 space-y-1">
+              {teachers.length === 0 ? (
+                <p className="text-xs text-slate-400 p-1">No teachers available</p>
+              ) : (
+                teachers.map((t) => (
+                  <label
+                    key={t.id}
+                    className="flex items-center gap-2 text-xs p-1 rounded hover:bg-slate-50 cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={guideIds.includes(t.id)}
+                      onChange={() => handleToggleTeacher(t.id)}
+                      className="accent-[var(--navy)] h-3.5 w-3.5"
+                    />
+                    <span className="truncate">{t.name}</span>
+                  </label>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-1 pt-1">
+            <span className="block text-xs font-semibold text-[var(--navy)]">
+              Cohort Type
+            </span>
+            <div className="flex gap-4 text-xs">
+              <label className="flex items-center gap-2 cursor-pointer text-slate-700">
+                <input
+                  type="radio"
+                  name="add-section-cohort-type"
+                  checked={grouping === 'same_age'}
+                  onChange={() => setGrouping('same_age')}
+                  className="accent-[var(--navy)]"
+                />
+                Same-age cohort
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer text-slate-700">
+                <input
+                  type="radio"
+                  name="add-section-cohort-type"
+                  checked={grouping === 'mixed_age'}
+                  onChange={() => setGrouping('mixed_age')}
+                  className="accent-[var(--navy)]"
+                />
+                Mixed-age cohort
+              </label>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 border-t border-[var(--line)] pt-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={saving}
+              onClick={() => onOpenChange(false)}
+              className="text-xs"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={saving}
+              className="bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)] text-xs"
+            >
+              {saving ? 'Adding…' : 'Add Section'}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

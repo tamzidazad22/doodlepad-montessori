@@ -5,6 +5,7 @@ import type { CurriculumPlan, Subject } from '@/lib/curriculum'
 import ClassesClient from './ClassesClient'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isAdmitted, isMissingColumn } from '@/lib/admission-access'
+import { loadGrades } from '@/lib/grades-server'
 export async function ClassesContent({ compact = false }: { compact?: boolean }) {
   const context = await getClassesContext()
   if ('error' in context) {
@@ -23,7 +24,7 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
     )
   }
   const { db, schoolId, setupClassCount } = context
-  const [classes, students, teachers, plans, subjects, upcoming, activitiesRes] = await Promise.all([
+  const [classes, students, teachers, plans, subjects, upcoming, activitiesRes, gradesRes] = await Promise.all([
     db
       .from('school_classes')
       .select(
@@ -77,6 +78,7 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
       .eq('school_id', schoolId)
       .eq('archived', false)
       .order('title'),
+    loadGrades(createAdminClient(), schoolId).catch(() => ({ grades: [] })),
   ])
   const failed = [classes, students, teachers, plans, subjects].some((r) => r.error)
   // The earliest upcoming planned session for each class. This is a convenience, so a failed
@@ -91,6 +93,7 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
         title: (s.activity_snapshot?.title as string) || 'Session',
       }
   }
+  const schoolGrades = ('grades' in gradesRes ? gradesRes.grades : []).map((g) => g.name)
   return (
     <ClassesClient
       compact={compact}
@@ -110,6 +113,7 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
       }))}
       plans={(plans.data || []) as CurriculumPlan[]}
       subjects={(subjects.data || []) as Subject[]}
+      schoolGrades={schoolGrades}
       activities={(activitiesRes?.data || []) as {
         id: string
         plan_id: string

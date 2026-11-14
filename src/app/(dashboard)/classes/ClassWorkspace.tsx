@@ -22,7 +22,15 @@ import {
   FileText,
   Plus,
 } from 'lucide-react'
-import type { ClassDraft, ClassPerson, ClassUnitActivity } from '@/lib/classes'
+import {
+  parseGradeAndSection,
+  formatClassSectionName,
+  currentPersonIds,
+  type ClassDraft,
+  type ClassPerson,
+  type ClassUnitActivity,
+  type SchoolClass,
+} from '@/lib/classes'
 import type { CurriculumPlan, Subject } from '@/lib/curriculum'
 import AddPeopleDialog from './AddPeopleDialog'
 import ManageSubjectsDialog from './ManageSubjectsDialog'
@@ -42,6 +50,10 @@ interface ClassWorkspaceProps {
   plans: CurriculumPlan[]
   subjects: Subject[]
   activities?: ClassUnitActivity[]
+  availableGrades?: string[]
+  allClasses?: SchoolClass[]
+  onSwitchClass?: (classId: string) => void
+  onAddSiblingSection?: (gradeName: string) => void
   onUpdate: (patch: Partial<ClassDraft>) => void
   onSave: (e: React.FormEvent) => void
   onClose: () => void
@@ -60,6 +72,10 @@ export default function ClassWorkspace({
   plans,
   subjects,
   activities = [],
+  availableGrades = [],
+  allClasses = [],
+  onSwitchClass,
+  onAddSiblingSection,
   onUpdate,
   onSave,
   onClose,
@@ -74,6 +90,17 @@ export default function ClassWorkspace({
   const d = editor.draft
   const isNew = !editor.id
 
+  const { grade, section } = parseGradeAndSection(d)
+
+  // Find other sections belonging to the same grade
+  const siblingSections = allClasses.filter(
+    (c) =>
+      c.id !== editor.id &&
+      !c.archived &&
+      parseGradeAndSection(c).grade.toLowerCase() === grade.toLowerCase() &&
+      grade.toLowerCase() !== 'general',
+  )
+
   // Enrolled participants
   const enrolledTeachers = d.guide_ids
     .map((id) => teachers.find((t) => t.id === id))
@@ -85,16 +112,20 @@ export default function ClassWorkspace({
 
   // Filtered roster for Canvas People tab
   const filteredRoster = [
-    ...(roleFilter === 'students' ? [] : enrolledTeachers.map((t, index) => ({
-      ...t,
-      roleType: 'teacher' as const,
-      roleLabel: index === 0 ? 'Teacher (Lead)' : 'Teacher (Guide)',
-    }))),
-    ...(roleFilter === 'teachers' ? [] : enrolledStudents.map((s) => ({
-      ...s,
-      roleType: 'student' as const,
-      roleLabel: 'Student',
-    }))),
+    ...(roleFilter === 'students'
+      ? []
+      : enrolledTeachers.map((t, index) => ({
+          ...t,
+          roleType: 'teacher' as const,
+          roleLabel: index === 0 ? 'Teacher (Lead)' : 'Teacher (Guide)',
+        }))),
+    ...(roleFilter === 'teachers'
+      ? []
+      : enrolledStudents.map((s) => ({
+          ...s,
+          roleType: 'student' as const,
+          roleLabel: 'Student',
+        }))),
   ].filter((p) => p.name.toLowerCase().includes(peopleSearch.toLowerCase()))
 
   // Add people handlers
@@ -154,25 +185,25 @@ export default function ClassWorkspace({
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
       {/* Top Breadcrumb & Action Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--line)] pb-5">
-        <div className="flex items-center gap-3">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onClose}
-            className="flex items-center gap-1.5 text-slate-600 hover:text-[var(--navy)]"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            All classes
-          </Button>
-          <div>
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onClose}
+              className="flex items-center gap-1.5 text-slate-600 hover:text-[var(--navy)]"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              All grades & sections
+            </Button>
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-bold text-[var(--navy)]">
-                {d.name.trim() || (isNew ? 'Untitled Class' : 'Class')}
+                {section || d.name.trim() || (isNew ? 'Untitled Section' : 'Section')}
               </h1>
-              {d.grade_notes && (
+              {grade && grade.toLowerCase() !== 'general' && (
                 <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
-                  {d.grade_notes}
+                  {grade}
                 </span>
               )}
               {d.archived && (
@@ -181,11 +212,57 @@ export default function ClassWorkspace({
                 </span>
               )}
             </div>
-            <p className="mt-0.5 text-xs text-slate-500">
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+            <span>
               {enrolledStudents.length} student(s) · {enrolledTeachers.length} teacher(s) ·{' '}
               {assignedPlanIds.length} subject(s)
-            </p>
+            </span>
+            {grade && grade.toLowerCase() !== 'general' && (
+              <>
+                <span className="text-slate-300">|</span>
+                <span className="font-medium text-slate-600">
+                  Grade: <strong className="text-[var(--navy)]">{grade}</strong>
+                </span>
+              </>
+            )}
           </div>
+
+          {/* Sibling Sections Quick-Switcher */}
+          {grade && grade.toLowerCase() !== 'general' && (siblingSections.length > 0 || onAddSiblingSection) && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="text-[11px] font-medium text-slate-500">Sections in {grade}:</span>
+              <span className="rounded bg-[var(--navy)] text-white px-2 py-0.5 text-[11px] font-semibold">
+                {section || 'Current'}
+              </span>
+              {siblingSections.map((sib) => {
+                const sibInfo = parseGradeAndSection(sib)
+                return (
+                  <button
+                    key={sib.id}
+                    type="button"
+                    onClick={() => {
+                      if (dirty && !window.confirm('Discard unsaved class changes?')) return
+                      onSwitchClass?.(sib.id)
+                    }}
+                    className="rounded border border-[var(--line)] bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100 hover:text-[var(--navy)] transition-colors"
+                  >
+                    {sibInfo.section}
+                  </button>
+                )
+              })}
+              {onAddSiblingSection && (
+                <button
+                  type="button"
+                  onClick={() => onAddSiblingSection(grade)}
+                  className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors ml-1"
+                >
+                  <Plus className="h-3 w-3" />
+                  Add Section
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Save Bar */}
@@ -203,20 +280,26 @@ export default function ClassWorkspace({
             className="flex items-center gap-2 bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)] disabled:opacity-50"
           >
             <Save className="h-4 w-4" />
-            {saving ? 'Saving…' : isNew ? 'Create class' : 'Save changes'}
+            {saving ? 'Saving…' : isNew ? 'Create section' : 'Save changes'}
           </Button>
         </div>
       </div>
 
       {/* Alerts */}
       {error && (
-        <div role="alert" className="flex items-center gap-2 rounded-lg bg-red-50 p-3.5 text-sm text-red-700 border border-red-200">
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-lg bg-red-50 p-3.5 text-sm text-red-700 border border-red-200"
+        >
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
       {notice && (
-        <div role="status" className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3.5 text-sm text-emerald-800 border border-emerald-200">
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3.5 text-sm text-emerald-800 border border-emerald-200"
+        >
           <ShieldCheck className="h-4 w-4 shrink-0" />
           <span>{notice}</span>
         </div>
@@ -266,7 +349,7 @@ export default function ClassWorkspace({
           }`}
         >
           <Settings className="h-4 w-4" />
-          Settings & Cohort
+          Grade & Section Settings
         </button>
       </nav>
 
@@ -288,7 +371,7 @@ export default function ClassWorkspace({
                   onClick={() => setRoleFilter('all')}
                   className={`rounded-md px-2.5 py-1.5 font-medium transition-all ${
                     roleFilter === 'all'
-                      ? 'bg-white text-[var(--navy)] shadow-sm'
+                      ? 'bg-white text-[var(--navy)] shadow-xs'
                       : 'text-slate-500 hover:text-[var(--navy)]'
                   }`}
                 >
@@ -299,7 +382,7 @@ export default function ClassWorkspace({
                   onClick={() => setRoleFilter('teachers')}
                   className={`rounded-md px-2.5 py-1.5 font-medium transition-all ${
                     roleFilter === 'teachers'
-                      ? 'bg-white text-[var(--navy)] shadow-sm'
+                      ? 'bg-white text-[var(--navy)] shadow-xs'
                       : 'text-slate-500 hover:text-[var(--navy)]'
                   }`}
                 >
@@ -310,7 +393,7 @@ export default function ClassWorkspace({
                   onClick={() => setRoleFilter('students')}
                   className={`rounded-md px-2.5 py-1.5 font-medium transition-all ${
                     roleFilter === 'students'
-                      ? 'bg-white text-[var(--navy)] shadow-sm'
+                      ? 'bg-white text-[var(--navy)] shadow-xs'
                       : 'text-slate-500 hover:text-[var(--navy)]'
                   }`}
                 >
@@ -322,119 +405,107 @@ export default function ClassWorkspace({
             <Button
               type="button"
               onClick={() => setAddPeopleOpen(true)}
-              className="flex items-center gap-2 bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]"
+              className="flex items-center gap-2 bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)] text-xs"
             >
               <UserPlus className="h-4 w-4" />
-              + Add People
+              + Add People to Section
             </Button>
           </div>
 
           {/* Roster Table */}
-          <div className="overflow-hidden rounded-[13px] border border-[var(--line)] bg-white shadow-sm">
+          <div className="overflow-hidden rounded-[13px] border border-[var(--line)] bg-white shadow-xs">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-[var(--line)] bg-[var(--bg-soft)] text-xs font-semibold text-slate-500">
+              <thead className="border-b border-[var(--line)] bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
                 <tr>
-                  <th scope="col" className="px-5 py-3">Name</th>
-                  <th scope="col" className="px-5 py-3">Role</th>
-                  <th scope="col" className="px-5 py-3">Section / Cohort</th>
-                  <th scope="col" className="px-5 py-3">Status</th>
-                  <th scope="col" className="px-5 py-3 text-right">Actions</th>
+                  <th scope="col" className="px-5 py-3">
+                    Name
+                  </th>
+                  <th scope="col" className="px-5 py-3">
+                    Role in Section
+                  </th>
+                  <th scope="col" className="px-5 py-3">
+                    Status
+                  </th>
+                  <th scope="col" className="px-5 py-3 text-right">
+                    Actions
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--line)]">
-                {filteredRoster.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="py-12 text-center text-slate-400">
-                      {peopleSearch
-                        ? `No roster members match "${peopleSearch}".`
-                        : 'No people assigned to this class yet. Click "+ Add People" to get started.'}
+                {filteredRoster.map((person) => (
+                  <tr key={person.id} className="hover:bg-slate-50/50 transition-colors">
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold text-white ${
+                            person.roleType === 'teacher'
+                              ? 'bg-[var(--navy)]'
+                              : 'bg-[var(--emerald-dark)]'
+                          }`}
+                        >
+                          {person.name.slice(0, 2).toUpperCase()}
+                        </div>
+                        <div>
+                          <p className="font-semibold text-[var(--navy)]">{person.name}</p>
+                          {person.roleType === 'student' && (
+                            <Link
+                              href={`/learners/${person.id}`}
+                              className="text-[11px] text-emerald-700 hover:underline flex items-center gap-0.5 mt-0.5"
+                            >
+                              View Learner Profile &rarr;
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+
+                    <td className="px-5 py-3.5">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                          person.roleType === 'teacher'
+                            ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                            : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        }`}
+                      >
+                        {person.roleType === 'teacher' ? (
+                          <Users className="h-3 w-3" />
+                        ) : (
+                          <GraduationCap className="h-3 w-3" />
+                        )}
+                        {person.roleLabel}
+                      </span>
+                    </td>
+
+                    <td className="px-5 py-3.5 text-xs text-slate-600">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                        Active
+                      </span>
+                    </td>
+
+                    <td className="px-5 py-3.5 text-right">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleRemovePerson(person.id, person.roleType)}
+                        className="text-slate-400 hover:text-red-600 hover:bg-red-50 text-xs"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Remove
+                      </Button>
                     </td>
                   </tr>
-                ) : (
-                  filteredRoster.map((person) => {
-                    const initials = person.name
-                      .split(' ')
-                      .map((n) => n[0])
-                      .slice(0, 2)
-                      .join('')
-                      .toUpperCase()
+                ))}
 
-                    return (
-                      <tr key={person.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="px-5 py-3.5">
-                          <div className="flex items-center gap-3">
-                            <div
-                              className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold ${
-                                person.roleType === 'teacher'
-                                  ? 'bg-blue-100 text-blue-800'
-                                  : 'bg-violet-100 text-violet-800'
-                              }`}
-                            >
-                              {initials}
-                            </div>
-                            <div>
-                              <p className="font-semibold text-[var(--navy)]">
-                                {person.name}
-                              </p>
-                              <p className="text-xs text-slate-400">
-                                {person.roleType === 'teacher'
-                                  ? person.email || 'Teacher'
-                                  : person.gradeLevel
-                                    ? `Grade ${person.gradeLevel}`
-                                    : 'Student'}
-                              </p>
-                            </div>
-                          </div>
-                        </td>
-
-                        <td className="px-5 py-3.5">
-                          <span
-                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                              person.roleType === 'teacher'
-                                ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                                : 'bg-purple-50 text-purple-700 border border-purple-200'
-                            }`}
-                          >
-                            {person.roleLabel}
-                          </span>
-                        </td>
-
-                        <td className="px-5 py-3.5 text-slate-600 text-xs">
-                          {d.name.trim() || 'Class'}
-                          {d.grade_notes && ` (${d.grade_notes})`}
-                        </td>
-
-                        <td className="px-5 py-3.5">
-                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                            Active
-                          </span>
-                        </td>
-
-                        <td className="px-5 py-3.5 text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            {person.roleType === 'student' && (
-                              <Link
-                                href={`/teacher-learners/${person.id}`}
-                                className="rounded p-1 text-slate-400 hover:text-[var(--navy)]"
-                                title="View learner profile"
-                              >
-                                <ExternalLink className="h-4 w-4" />
-                              </Link>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => handleRemovePerson(person.id, person.roleType)}
-                              className="rounded p-1 text-slate-400 hover:text-red-600 transition-colors"
-                              title="Remove from class"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })
+                {filteredRoster.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="p-8 text-center text-slate-500">
+                      {peopleSearch
+                        ? 'No people match your search in this section.'
+                        : 'No teachers or students enrolled yet. Click "+ Add People to Section" above.'}
+                    </td>
+                  </tr>
                 )}
               </tbody>
             </table>
@@ -442,108 +513,117 @@ export default function ClassWorkspace({
         </div>
       )}
 
-      {/* TAB 2: CURRICULUM & MODULES (Canvas Modules) */}
+      {/* TAB 2: MODULES & CURRICULUM (Canvas Modules) */}
       {activeTab === 'modules' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
+        <div className="space-y-5">
+          {/* Top Module Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="text-base font-semibold text-[var(--navy)]">
                 Assigned Curriculum Modules
               </h2>
               <p className="text-xs text-slate-500">
-                Subjects and unit learning blocks attached to this class.
+                Units, activities, and learning pacing assigned to this section.
               </p>
             </div>
-            <Button
-              type="button"
-              onClick={() => setManageSubjectsOpen(true)}
-              variant="outline"
-              className="flex items-center gap-2 border-[var(--line)]"
-            >
-              <BookOpen className="h-4 w-4 text-emerald-600" />
-              Manage Subjects
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setManageSubjectsOpen(true)}
+                className="text-xs"
+              >
+                Assign / Remove Subjects ({assignedPlanIds.length})
+              </Button>
+              <Button asChild size="sm" variant="outline" className="text-xs">
+                <Link href="/curriculum" className="flex items-center gap-1.5">
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Curriculum Studio
+                </Link>
+              </Button>
+            </div>
           </div>
 
+          {/* Canvas Modules Accordion List */}
           {assignedPlanIds.length === 0 ? (
-            <div className="rounded-[13px] border border-dashed border-slate-300 p-12 text-center">
+            <div className="rounded-[13px] border border-dashed border-slate-300 p-10 text-center bg-white">
               <BookOpen className="mx-auto h-8 w-8 text-slate-400" />
               <h3 className="mt-2 text-sm font-semibold text-[var(--navy)]">
                 No subjects assigned yet
               </h3>
               <p className="mt-1 text-xs text-slate-500">
-                Attach subjects and curriculum plans to make them accessible to this class's teachers.
+                Attach curriculum outlines and unit plans to organize this section's learning pathway.
               </p>
               <Button
                 type="button"
-                onClick={() => setManageSubjectsOpen(true)}
-                className="mt-4 bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]"
                 size="sm"
+                onClick={() => setManageSubjectsOpen(true)}
+                className="mt-3 bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)] text-xs"
               >
-                + Assign Subjects
+                Assign Subjects
               </Button>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-4">
               {assignedPlanIds.map((planId) => {
                 const plan = plans.find((p) => p.id === planId)
                 if (!plan) return null
-                const subjectName =
-                  subjects.find((s) => s.id === plan.subject_id)?.name || plan.title
+                const subject = subjects.find((s) => s.id === plan.subject_id)
                 const isExpanded = expandedPlans.has(planId)
                 const unitCount = plan.units?.length || 0
 
                 return (
                   <div
                     key={planId}
-                    className="overflow-hidden rounded-[13px] border border-[var(--line)] bg-white shadow-sm transition-all"
+                    className="overflow-hidden rounded-[13px] border border-[var(--line)] bg-white shadow-xs"
                   >
-                    {/* Module Header */}
+                    {/* Module Header Bar */}
                     <div
                       onClick={() => toggleExpandPlan(planId)}
-                      className="flex cursor-pointer items-center justify-between p-4 hover:bg-slate-50/70"
+                      className="flex cursor-pointer items-center justify-between bg-slate-50/70 p-4 hover:bg-slate-100/60 transition-colors"
                     >
                       <div className="flex items-center gap-3">
                         <button
                           type="button"
-                          className="text-slate-400 hover:text-[var(--navy)]"
-                          aria-label={isExpanded ? 'Collapse' : 'Expand'}
+                          className="text-slate-400 hover:text-slate-700"
+                          aria-label="Toggle module"
                         >
                           {isExpanded ? (
-                            <ChevronDown className="h-5 w-5" />
+                            <ChevronDown className="h-4 w-4" />
                           ) : (
-                            <ChevronRight className="h-5 w-5" />
+                            <ChevronRight className="h-4 w-4" />
                           )}
                         </button>
                         <div>
                           <div className="flex items-center gap-2">
-                            <h3 className="font-semibold text-[var(--navy)]">{subjectName}</h3>
-                            {plan.title !== subjectName && (
-                              <span className="text-xs text-slate-500">({plan.title})</span>
+                            <span className="font-bold text-[var(--navy)]">{plan.title}</span>
+                            {subject && (
+                              <span className="rounded bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 border border-[var(--line)]">
+                                {subject.name}
+                              </span>
                             )}
                           </div>
-                          <p className="text-xs text-slate-400">
-                            {unitCount} unit(s)
-                            {plan.source_name && ` · ${plan.source_name}`}
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            {unitCount} learning unit{unitCount === 1 ? '' : 's'}
+                            {plan.overview ? ` · ${plan.overview.slice(0, 50)}` : ''}
                           </p>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                          Assigned
-                        </span>
-                        <button
+                      <div className="flex items-center gap-3">
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="sm"
                           onClick={(e) => {
                             e.stopPropagation()
                             handleTogglePlan(planId)
                           }}
-                          className="rounded p-1 text-slate-400 hover:text-red-600"
-                          title="Remove from class"
+                          className="text-xs text-slate-400 hover:text-red-600 hover:bg-red-50"
                         >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                          Unassign
+                        </Button>
                       </div>
                     </div>
 
@@ -638,40 +718,155 @@ export default function ClassWorkspace({
         </div>
       )}
 
-      {/* TAB 3: SETTINGS & COHORT (Canvas Settings) */}
+      {/* TAB 3: GRADE & SECTION SETTINGS */}
       {activeTab === 'settings' && (
         <div className="rounded-[13px] border border-[var(--line)] bg-white p-6 space-y-6">
           <div>
-            <h2 className="text-base font-semibold text-[var(--navy)]">Class & Cohort Settings</h2>
+            <h2 className="text-base font-semibold text-[var(--navy)]">Grade & Section Settings</h2>
             <p className="text-xs text-slate-500">
-              Configure class naming, age bracket, and active status.
+              Configure the grade level, section name, cohort composition, and active status.
             </p>
           </div>
 
           <div className="grid gap-5 md:grid-cols-2">
-            <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-[var(--navy)]">Class Name *</span>
-              <Input
-                value={d.name}
-                maxLength={100}
-                required
-                placeholder="e.g. Casa 1 or Lower Elementary"
-                onChange={(e) => onUpdate({ name: e.target.value })}
-              />
-            </label>
+            <div className="space-y-2">
+              <label className="block space-y-1.5">
+                <span className="text-xs font-semibold text-[var(--navy)]">Grade *</span>
+                <Input
+                  value={d.grade_notes || ''}
+                  maxLength={100}
+                  placeholder="e.g. Grade 1, Kindergarten, Lower Elementary"
+                  onChange={(e) => {
+                    const newGrade = e.target.value
+                    const newFullName = formatClassSectionName(newGrade, section)
+                    onUpdate({
+                      grade_notes: newGrade,
+                      name: newFullName,
+                    })
+                  }}
+                />
+              </label>
+
+              {/* Quick Grade Suggestions */}
+              {availableGrades && availableGrades.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1 pt-1">
+                  <span className="text-[10px] text-slate-400">Suggestions:</span>
+                  {availableGrades.slice(0, 6).map((g) => (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() => {
+                        const newFullName = formatClassSectionName(g, section)
+                        onUpdate({
+                          grade_notes: g,
+                          name: newFullName,
+                        })
+                      }}
+                      className={`rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                        (d.grade_notes || '').toLowerCase() === g.toLowerCase()
+                          ? 'bg-[var(--navy)] text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      {g}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
 
             <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-[var(--navy)]">
-                Cohort / Age Bracket (optional)
-              </span>
+              <span className="text-xs font-semibold text-[var(--navy)]">Section Name *</span>
               <Input
-                value={d.grade_notes}
-                maxLength={300}
-                placeholder="e.g. Ages 3–6, Grades 1–3, or Morning Session"
-                onChange={(e) => onUpdate({ grade_notes: e.target.value })}
+                value={section}
+                maxLength={100}
+                required
+                placeholder="e.g. Section A, Room 101, Morning Cohort"
+                onChange={(e) => {
+                  const newSection = e.target.value
+                  const newFullName = formatClassSectionName(d.grade_notes || '', newSection)
+                  onUpdate({ name: newFullName })
+                }}
               />
+              <span className="block text-[11px] text-slate-500">
+                Full class identifier:{' '}
+                <code className="font-semibold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded">
+                  {d.name || '(empty)'}
+                </code>
+              </span>
             </label>
           </div>
+
+          {/* Sibling Sections in this grade */}
+          {grade && grade.toLowerCase() !== 'general' && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <GraduationCap className="h-4 w-4 text-slate-600" />
+                  <span className="text-xs font-semibold text-[var(--navy)]">
+                    All Sections in {grade} ({siblingSections.length + 1})
+                  </span>
+                </div>
+                {onAddSiblingSection && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onAddSiblingSection(grade)}
+                    className="text-xs h-7 text-emerald-700 hover:bg-white"
+                  >
+                    <Plus className="mr-1 h-3 w-3" />
+                    Add section to {grade}
+                  </Button>
+                )}
+              </div>
+
+              <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3">
+                {/* Current Section Card */}
+                <div className="rounded-lg border-2 border-[var(--navy)] bg-white p-3 text-xs shadow-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-[var(--navy)]">{section}</span>
+                    <span className="rounded bg-[var(--navy)] text-white px-1.5 py-0.5 text-[9px] font-semibold">
+                      Current
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    {enrolledStudents.length} student(s) · {enrolledTeachers.length} teacher(s)
+                  </p>
+                </div>
+
+                {/* Sibling Sections */}
+                {siblingSections.map((sib) => {
+                  const sibInfo = parseGradeAndSection(sib)
+                  const sibStudentCount = currentPersonIds(sib.student_ids, students, true).length
+                  const sibTeacherCount = currentPersonIds(sib.guide_ids, teachers, true).length
+                  return (
+                    <div
+                      key={sib.id}
+                      className="rounded-lg border border-[var(--line)] bg-white p-3 text-xs hover:border-slate-300 transition-colors"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-slate-800">{sibInfo.section}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (dirty && !window.confirm('Discard unsaved class changes?')) return
+                            onSwitchClass?.(sib.id)
+                          }}
+                          className="text-[11px] font-semibold text-emerald-700 hover:underline"
+                        >
+                          Switch &rarr;
+                        </button>
+                      </div>
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        {sibStudentCount} student(s) · {sibTeacherCount} teacher(s)
+                      </p>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="space-y-3 pt-2 border-t border-[var(--line)]">
             <span className="block text-xs font-semibold text-[var(--navy)]">
@@ -686,7 +881,7 @@ export default function ClassWorkspace({
                   onChange={() => onUpdate({ grouping: 'same_age' })}
                   className="accent-[var(--navy)]"
                 />
-                Same-age cohort
+                Same-age cohort (Standard grade level)
               </label>
               <label className="flex items-center gap-2 cursor-pointer text-sm">
                 <input
@@ -696,7 +891,7 @@ export default function ClassWorkspace({
                   onChange={() => onUpdate({ grouping: 'mixed_age' })}
                   className="accent-[var(--navy)]"
                 />
-                Mixed-age cohort
+                Mixed-age cohort (Multi-age classroom)
               </label>
             </div>
           </div>
@@ -709,10 +904,10 @@ export default function ClassWorkspace({
                 onChange={(e) => onUpdate({ archived: e.target.checked })}
                 className="h-4 w-4 rounded border-slate-300 accent-[var(--navy)]"
               />
-              Archive this class
+              Archive this section
             </label>
             <p className="text-xs text-slate-500">
-              Archiving hides this class from active schedules and rosters, but retains all student records, curriculum history, and attendance.
+              Archiving hides this section from active schedules and rosters, but retains all student records, curriculum history, and attendance.
             </p>
           </div>
         </div>
