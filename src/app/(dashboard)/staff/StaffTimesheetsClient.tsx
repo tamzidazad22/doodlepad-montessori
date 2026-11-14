@@ -38,6 +38,7 @@ import {
   exportWavePayrollCsv,
 } from '@/lib/payroll-export'
 import { calculatePrePayrollAudit } from '@/lib/operations-command'
+import { isStaleShift, suggestShiftEndTime } from '@/lib/operator-actions'
 
 interface StaffTimesheetsClientProps {
   initialStaff: StaffMember[]
@@ -75,7 +76,18 @@ export default function StaffTimesheetsClient({
   const [activeTab, setActiveTab] = useState<'roster' | 'timesheets'>(defaultTab)
   const [payPeriod, setPayPeriod] = useState<PayPeriodType>('current_week')
   const [periodRange, setPeriodRange] = useState(() => getPayPeriodRange('current_week'))
-  const [openEntries] = useState(initialOpenEntries)
+  const [openEntries, setOpenEntries] = useState(initialOpenEntries)
+
+  // Stale shift closure state
+  const [staleShiftToClose, setStaleShiftToClose] = useState<{
+    id: string
+    name: string
+    clock_in_at: string
+    suggestedOut: string
+  } | null>(null)
+  const [closeShiftTime, setCloseShiftTime] = useState('')
+  const [closeShiftNote, setCloseShiftNote] = useState('Operator shift close (stale shift auto-reconciliation)')
+  const [isClosingShift, setIsClosingShift] = useState(false)
 
   // Update period range when pay period selection changes
   useEffect(() => {
@@ -274,6 +286,48 @@ export default function StaffTimesheetsClient({
     })
   }, [staffTimesheets, openEntries])
 
+  // Map staff_member_id -> open entry
+  const openEntriesByStaffId = useMemo(() => {
+    const map = new Map<string, (typeof openEntries)[0]>()
+    for (const e of openEntries) {
+      if (e.staff_member_id) map.set(e.staff_member_id, e)
+    }
+    return map
+  }, [openEntries])
+
+  // Operator 1-tap stale shift close
+  const handleConfirmCloseStaleShift = async () => {
+    if (!staleShiftToClose) return
+    setIsClosingShift(true)
+    try {
+      const clockOutIso = closeShiftTime ? new Date(closeShiftTime).toISOString() : new Date().toISOString()
+      const res = await fetch(`/api/time-clock/${staleShiftToClose.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clock_out_at: clockOutIso,
+          note: closeShiftNote.trim() || 'Stale shift closed by operator',
+        }),
+      })
+
+      const data = await res.json()
+      if (!res.ok) {
+        setNotice(`⚠️ Error: ${data.error || 'Failed to close stale shift'}`)
+        setIsClosingShift(false)
+        return
+      }
+
+      setOpenEntries((prev) => prev.filter((e) => e.id !== staleShiftToClose.id))
+      setNotice(`✓ Closed stale shift for ${staleShiftToClose.name}. Shift finalized at ${new Date(clockOutIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`)
+      setStaleShiftToClose(null)
+      setTimeout(() => setNotice(''), 6000)
+    } catch {
+      setNotice('⚠️ Network error closing stale shift.')
+    } finally {
+      setIsClosingShift(false)
+    }
+  }
+
   // CSV Export Handlers
   const handleExportGusto = () => {
     const csv = exportGustoPayrollCsv(staffTimesheets)
@@ -391,10 +445,46 @@ export default function StaffTimesheetsClient({
             >
               <AlertCircle className="h-5 w-5 shrink-0 text-amber-600" />
               <div className="flex-1">
-                <span>{audit.warningMessage || 'Attention: Open shifts detected. Verify all staff have clocked out before finalizing payroll.'}</span>
-                <span className="ml-2 text-xs text-amber-700 font-normal">
-                  ({audit.openShiftsCount} {audit.openShiftsCount === 1 ? 'guide is' : 'guides are'} currently clocked in on duty)
-                </span>
+                <div>
+                  <span>{audit.warningMessage || 'Attention: Open shifts detected. Verify all staff have clocked out before finalizing payroll.'}</span>
+                  <span className="ml-2 text-xs text-amber-700 font-normal">
+                    ({audit.openShiftsCount} {audit.openShiftsCount === 1 ? 'guide is' : 'guides are'} currently clocked in on duty)
+                  </span>
+                </div>
+                {openEntries.some((e) => e.clock_in_at && isStaleShift(e.clock_in_at, 10)) && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 pt-2 border-t border-amber-200">
+                    <span className="rounded bg-amber-200 px-2 py-0.5 text-xs font-bold text-amber-900">
+                      Stale Shifts (&gt;10 hrs) Detected:
+                    </span>
+                    {openEntries
+                      .filter((e) => e.clock_in_at && isStaleShift(e.clock_in_at, 10))
+                      .map((e) => {
+                        const member = initialStaff.find((s) => s.id === e.staff_member_id)
+                        const name = member?.name || member?.email || 'Guide'
+                        return (
+                          <Button
+                            key={e.id}
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              const suggested = suggestShiftEndTime(e.clock_in_at!)
+                              setStaleShiftToClose({
+                                id: e.id,
+                                name,
+                                clock_in_at: e.clock_in_at!,
+                                suggestedOut: suggested,
+                              })
+                              setCloseShiftTime(suggested.slice(0, 16))
+                              setCloseShiftNote('Operator closed stale shift (>10 hrs open)')
+                            }}
+                            className="border-amber-400 bg-white text-amber-900 hover:bg-amber-100 text-xs font-semibold"
+                          >
+                            Close Shift for {name}
+                          </Button>
+                        )
+                      })}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -600,12 +690,21 @@ export default function StaffTimesheetsClient({
                     {staffTimesheets.map((ts) => {
                       const isApproved = ts.status === 'approved'
                       const hasOvertime = (ts.overtimeHours || 0) > 0
+                      const staffOpenEntry = openEntriesByStaffId.get(ts.staffId)
+                      const isStale = Boolean(staffOpenEntry?.clock_in_at && isStaleShift(staffOpenEntry.clock_in_at, 10))
 
                       return (
                         <tr key={ts.staffId} className="transition-colors hover:bg-slate-50/70">
                           {/* Guide details */}
                           <td className="px-5 py-4">
-                            <div className="font-semibold text-[var(--navy)]">{ts.staffName}</div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-semibold text-[var(--navy)]">{ts.staffName}</span>
+                              {isStale && (
+                                <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-900 text-[10px] font-bold">
+                                  Stale Shift (&gt;10 hrs)
+                                </Badge>
+                              )}
+                            </div>
                             <div className="text-xs text-[var(--slate)]">{ts.role}</div>
                           </td>
 
@@ -685,6 +784,26 @@ export default function StaffTimesheetsClient({
                           {/* Actions */}
                           <td className="px-5 py-4 text-right">
                             <div className="flex items-center justify-end gap-2">
+                              {isStale && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    const suggested = suggestShiftEndTime(staffOpenEntry!.clock_in_at!)
+                                    setStaleShiftToClose({
+                                      id: staffOpenEntry!.id,
+                                      name: ts.staffName,
+                                      clock_in_at: staffOpenEntry!.clock_in_at!,
+                                      suggestedOut: suggested,
+                                    })
+                                    setCloseShiftTime(suggested.slice(0, 16))
+                                    setCloseShiftNote('Operator closed stale shift (>10 hrs open)')
+                                  }}
+                                  className="border-amber-400 bg-amber-50 text-amber-900 hover:bg-amber-100 text-xs font-semibold"
+                                >
+                                  Close Shift
+                                </Button>
+                              )}
                               <Button
                                 size="sm"
                                 variant={isApproved ? 'outline' : 'default'}
@@ -807,6 +926,74 @@ export default function StaffTimesheetsClient({
               </Button>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Operator Stale Shift Close Dialog */}
+      <Dialog open={Boolean(staleShiftToClose)} onOpenChange={(open) => !open && setStaleShiftToClose(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-[var(--navy)]">
+              <AlertCircle className="h-5 w-5 text-amber-600" />
+              Close Stale Shift (&gt;10 hrs)
+            </DialogTitle>
+          </DialogHeader>
+          {staleShiftToClose && (
+            <div className="space-y-4 pt-2">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block">Staff Guide</span>
+                <p className="font-bold text-[var(--navy)] text-sm">{staleShiftToClose.name}</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Shift began: {new Date(staleShiftToClose.clock_in_at).toLocaleString()}
+                </p>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[var(--navy)]">
+                  Clock-Out Time (Local, Prefilled)
+                </label>
+                <Input
+                  type="datetime-local"
+                  value={closeShiftTime}
+                  onChange={(e) => setCloseShiftTime(e.target.value)}
+                  required
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Defaulted to standard shift completion (5:00 PM or +8 hrs).
+                </p>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[var(--navy)]">
+                  Correction Note
+                </label>
+                <Input
+                  value={closeShiftNote}
+                  onChange={(e) => setCloseShiftNote(e.target.value)}
+                  placeholder="e.g. Staff forgot to clock out"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-[var(--line)]">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setStaleShiftToClose(null)}
+                  disabled={isClosingShift}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleConfirmCloseStaleShift}
+                  disabled={isClosingShift}
+                  className="bg-amber-600 text-white hover:bg-amber-700 font-semibold"
+                >
+                  {isClosingShift ? 'Closing Shift...' : 'Close Shift Now'}
+                </Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>
