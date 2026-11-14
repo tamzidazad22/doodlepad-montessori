@@ -12,11 +12,14 @@ import {
   ClipboardCheck,
   CalendarDays,
   GraduationCap,
-  Rocket,
   KeyRound,
   FileText,
   Wallet,
   Mic,
+  Lightbulb,
+  MessageSquare,
+  Users,
+  Bot,
 } from 'lucide-react'
 
 // Minimal Web Speech API typings so dictation stays strictly typed without `any`.
@@ -72,43 +75,48 @@ type Chip = { icon: typeof Terminal; label: string; prompt: string }
 
 const CHIPS: Chip[] = [
   {
+    icon: Lightbulb,
+    label: 'Brainstorm a studio session',
+    prompt: 'Can you help me brainstorm an inquiry studio session?',
+  },
+  {
     icon: CreditCard,
-    label: '💳 Draft monthly tuition with sliding scale & vouchers',
-    prompt: 'Draft monthly tuition with sliding scale & vouchers',
+    label: 'Check tuition & voucher balance',
+    prompt: 'How are we doing on tuition and voucher balance?',
+  },
+  {
+    icon: MessageSquare,
+    label: 'Draft an update for families',
+    prompt: 'Draft an update for families',
   },
   {
     icon: ClipboardCheck,
-    label: '📋 Check school readiness & missing waivers',
-    prompt: 'Check school readiness & missing waivers',
+    label: 'Review licensing readiness',
+    prompt: 'Review school licensing and operational readiness',
+  },
+  {
+    icon: Users,
+    label: 'Review active cohorts',
+    prompt: 'What are our active cohorts?',
   },
   {
     icon: CalendarDays,
-    label: '📅 Schedule multi-age tutoring session',
-    prompt: 'Schedule a multi-age tutoring session',
+    label: 'Schedule a learning session',
+    prompt: 'Schedule a multi-age learning session',
   },
   {
     icon: GraduationCap,
-    label: '🎒 Quick enroll student with voucher',
-    prompt: 'Quick enroll a student with a voucher',
-  },
-  {
-    icon: Rocket,
-    label: '🚀 Set up starter curriculum (for new schools)',
-    prompt: 'Set up a starter curriculum for a new school',
-  },
-  {
-    icon: FileText,
-    label: '📄 Check missing parent forms',
-    prompt: 'Check missing parent forms across the roster',
+    label: 'Quick enroll student with voucher',
+    prompt: 'Quick enroll student Maya Lin with Step Up scholarship',
   },
   {
     icon: Wallet,
-    label: '🧾 Summarize this week’s staff hours for payroll',
+    label: 'Summarize staff hours for payroll',
     prompt: 'Summarize this week’s staff hours for payroll',
   },
   {
     icon: KeyRound,
-    label: '🔑 How to test student login',
+    label: 'Test student login guide',
     prompt: 'How do I test student login?',
   },
 ]
@@ -377,7 +385,7 @@ export default function SchoolCopilot({ role }: { role?: string }) {
                 </span>
                 <div className="leading-tight">
                   <p className="text-sm font-semibold">Copilot</p>
-                  <p className="text-[11px] text-white/60">Admin bot · runs your back office</p>
+                  <p className="text-[11px] text-white/70">Operator Copilot · Your AI school co-director</p>
                 </div>
               </div>
               <button
@@ -393,26 +401,35 @@ export default function SchoolCopilot({ role }: { role?: string }) {
             {/* Chat stream */}
             <div ref={streamRef} className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
               {messages.length === 0 && (
-                <div className="space-y-3">
-                  <p className="text-sm text-[#64748B]">
-                    Ask me to draft invoices, check readiness, schedule sessions, or set up a new
-                    school. I’ll show you exactly what will happen before anything runs.
-                  </p>
-                  <div className="grid gap-2">
-                    {CHIPS.map((chip) => {
-                      const Icon = chip.icon
-                      return (
-                        <button
-                          key={chip.label}
-                          type="button"
-                          onClick={() => void send(chip.prompt)}
-                          className="flex items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-2.5 text-left text-sm font-medium text-[#0F172A] shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#10B981] hover:bg-[#10B981]/5"
-                        >
-                          <Icon className="h-4 w-4 shrink-0 text-[#10B981]" />
-                          <span>{chip.label}</span>
-                        </button>
-                      )
-                    })}
+                <div className="space-y-4 py-2">
+                  <div className="rounded-2xl border border-[#E2E8F0] bg-slate-50/70 p-4">
+                    <p className="text-sm font-medium text-[#0F172A]">
+                      Hi! I’m your Operator Copilot.
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
+                      I’m here to partner with you as an AI co-director—brainstorming studio sessions, checking tuition and voucher balances, drafting family updates, or reviewing readiness. Ask me anything in plain conversational English.
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+                      Suggested Conversations
+                    </p>
+                    <div className="grid gap-2">
+                      {CHIPS.map((chip) => {
+                        const Icon = chip.icon
+                        return (
+                          <button
+                            key={chip.label}
+                            type="button"
+                            onClick={() => void send(chip.prompt)}
+                            className="flex items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-left text-xs font-medium text-[#0F172A] shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#10B981] hover:bg-[#10B981]/5"
+                          >
+                            <Icon className="h-4 w-4 shrink-0 text-[#10B981]" />
+                            <span>{chip.label}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
                   </div>
                 </div>
               )}
@@ -420,14 +437,14 @@ export default function SchoolCopilot({ role }: { role?: string }) {
               {messages.map((m) =>
                 m.role === 'user' ? (
                   <div key={m.id} className="flex justify-end">
-                    <div className="max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-sm bg-[#0F172A] px-3.5 py-2.5 text-sm text-white">
+                    <div className="max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-sm bg-[#0F172A] px-4 py-2.5 text-[13.5px] leading-relaxed text-white shadow-sm">
                       {m.text}
                     </div>
                   </div>
                 ) : (
                   <div key={m.id} className="space-y-2.5">
                     {m.text && (
-                      <div className="max-w-[90%] whitespace-pre-line rounded-2xl rounded-bl-sm bg-[#F1F5F9] px-3.5 py-2.5 text-sm text-[#0F172A]">
+                      <div className="max-w-[92%] whitespace-pre-line rounded-2xl rounded-bl-sm border border-[#E2E8F0]/60 bg-[#F8FAFC] p-4 text-[13.5px] leading-relaxed text-[#0F172A] shadow-sm">
                         {cleanCopilotText(m.text)}
                       </div>
                     )}
