@@ -4,7 +4,15 @@ import ScheduleView from '@/components/ScheduleView'
 import { isUuid } from '@/lib/curriculum'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { ArrowRight } from 'lucide-react'
+import {
+  ArrowRight,
+  Clock,
+  LogIn,
+  Users,
+  CreditCard,
+  ShieldCheck,
+  FileSpreadsheet,
+} from 'lucide-react'
 import Link from 'next/link'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { redirect } from 'next/navigation'
@@ -13,6 +21,12 @@ import { loadSetup } from '@/lib/onboarding-server'
 import { loadSchoolWeek } from '@/lib/school-week'
 import { addDays, localDateTime, mondayOf } from '@/lib/week-calendar'
 import { getRequestUser } from '@/lib/auth/request-user'
+import {
+  calculateAttendancePresenceStats,
+  calculateSafetyGuardianCompliance,
+} from '@/lib/operations-command'
+import { formatTimeInSchoolZone } from '@/lib/attendance-timeclock'
+import { loadFieldTripRoster } from '@/lib/field-trip-server'
 
 export default async function DashboardPage({
   searchParams,
@@ -79,8 +93,15 @@ export default async function DashboardPage({
   const viewOnly = viewQuery ? `?${viewQuery.slice(1)}` : ''
   const { week, today, timeZone } = schoolWeek
 
-  // Attendance figures are always for today, whichever week the calendar is showing.
-  const [todaysSessions, legacyAttendance] = await Promise.all([
+  // Attendance figures and operational telemetry are always for today, whichever week the calendar is showing.
+  const [
+    todaysSessions,
+    legacyAttendance,
+    openStaffEntries,
+    allStaffMembers,
+    familiesRows,
+    fieldTripRoster,
+  ] = await Promise.all([
     admin
       .from('learning_sessions')
       .select('id,starts_at')
@@ -88,7 +109,25 @@ export default async function DashboardPage({
       .in('status', ['planned', 'completed'])
       .gte('starts_at', `${addDays(today, -1)}T00:00:00Z`)
       .lt('starts_at', `${addDays(today, 2)}T00:00:00Z`),
-    db.from('attendance').select('student_id,status').eq('school_id', schoolId).eq('date', today),
+    db
+      .from('attendance')
+      .select('student_id,status,check_in_at,check_out_at')
+      .eq('school_id', schoolId)
+      .eq('date', today),
+    admin
+      .from('staff_time_entries')
+      .select('id,staff_member_id,clock_in_at,clock_out_at')
+      .eq('school_id', schoolId)
+      .is('clock_out_at', null),
+    admin
+      .from('staff_members')
+      .select('id,name,email')
+      .eq('school_id', schoolId),
+    admin
+      .from('families')
+      .select('id,name,secondary_parent_name,secondary_parent_email,secondary_parent_phone')
+      .eq('school_id', schoolId),
+    loadFieldTripRoster(admin, schoolId).catch(() => []),
   ])
   const todaysSessionIds = (todaysSessions.data ?? [])
     .filter((s) => localDateTime(s.starts_at as string, timeZone).date === today)
@@ -114,6 +153,58 @@ export default async function DashboardPage({
   ).size
   const todayWeekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7 // Monday = 0
   const activeStudents = students.count ?? 0
+
+  // Live door presence metrics
+  const attendanceRowsForStats = (legacyAttendance.data ?? []).map((r) => ({
+    student_id: r.student_id as string,
+    status: r.status as string,
+    check_in_at: r.check_in_at as string | null,
+    check_out_at: r.check_out_at as string | null,
+  }))
+  const doorPresence = calculateAttendancePresenceStats({
+    totalActive: activeStudents,
+    attendanceRows: attendanceRowsForStats,
+  })
+
+  // Live on-duty staff metrics
+  const staffMemberMap = new Map<string, { id: string; name: string; email: string }>()
+  for (const s of allStaffMembers.data ?? []) {
+    staffMemberMap.set(s.id as string, {
+      id: s.id as string,
+      name: (s.name as string) || (s.email as string),
+      email: s.email as string,
+    })
+  }
+
+  const activeStaffClockEntries = (openStaffEntries.data ?? []).map((entry) => {
+    const memberId =
+      (entry.staff_member_id as string) ||
+      ((entry as Record<string, unknown>).school_member_id as string) ||
+      ''
+    const member = staffMemberMap.get(memberId)
+    return {
+      id: entry.id as string,
+      staffMemberId: memberId,
+      name: member?.name || 'Staff Guide',
+      email: member?.email || '',
+      clockInAt: entry.clock_in_at as string,
+      clockInFormatted: formatTimeInSchoolZone(entry.clock_in_at as string, timeZone) || 'Shift started',
+    }
+  })
+
+  // Safety & guardian compliance
+  const missingEmergencyContactsCount = (fieldTripRoster || []).filter(
+    (s) => !s.emergencyContacts || s.emergencyContacts.length === 0
+  ).length
+
+  const safetyCompliance = calculateSafetyGuardianCompliance({
+    families: (familiesRows.data ?? []).map((f) => ({
+      id: f.id as string,
+      name: f.name as string,
+      secondary_parent_name: f.secondary_parent_name as string | null,
+    })),
+    studentsMissingEmergencyContactsCount: missingEmergencyContactsCount,
+  })
 
   const unpaid = invoices.data ?? []
   const overdue = unpaid.filter((i) => i.due_date && i.due_date < today).length
@@ -191,6 +282,231 @@ export default async function DashboardPage({
       </header>
 
       <OnboardingPrompt operatorId={user.id} state={setup} />
+
+      {/* Morning Operations Command Center */}
+      <section
+        aria-label="Morning Operations Command Center"
+        className="rounded-2xl border border-[var(--line)] bg-white p-5 shadow-sm space-y-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
+              <h2 className="text-base font-bold text-[var(--navy)] sm:text-lg">
+                Morning Operations Command Center
+              </h2>
+            </div>
+            <p className="mt-0.5 text-xs text-[var(--slate)]">
+              Live campus presence, staffing, pickup compliance, and billing health
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="rounded-full bg-[var(--bg-soft)] border border-[var(--line)] px-3 py-1 text-xs font-semibold text-[var(--navy)]">
+              {today}
+            </span>
+            <Link
+              href="/attendance"
+              className="inline-flex items-center gap-1 rounded-lg bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[var(--navy-light)]"
+            >
+              Open Door Tablet <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+
+        {/* 4 Operations Grid Tiles */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Tile 1: Live Door Presence */}
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-4 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between text-xs font-semibold text-[var(--slate)]">
+                <span className="flex items-center gap-1.5">
+                  <Users className="h-4 w-4 text-[var(--navy)]" />
+                  Live Door Presence
+                </span>
+                <span className="font-bold text-[var(--navy)]">{doorPresence.presencePercentage}%</span>
+              </div>
+              <div className="mt-2 text-xl font-bold tracking-tight text-[var(--navy)]">
+                {doorPresence.presentCount} / {doorPresence.totalActive}
+              </div>
+              <p className="text-xs text-[var(--slate)] mt-0.5">
+                {doorPresence.checkedInNow} checked in now
+                {doorPresence.checkedOut > 0 ? ` · ${doorPresence.checkedOut} checked out` : ''}
+              </p>
+
+              {/* Progress bar */}
+              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all"
+                  style={{ width: `${doorPresence.presencePercentage}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-[var(--line)]">
+              <Link
+                href="/attendance"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--navy)] hover:underline"
+              >
+                Open Door Tablet <ArrowRight className="h-3 w-3" />
+              </Link>
+            </div>
+          </div>
+
+          {/* Tile 2: On-Duty Staff */}
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-4 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between text-xs font-semibold text-[var(--slate)]">
+                <span className="flex items-center gap-1.5">
+                  <Clock className="h-4 w-4 text-[var(--navy)]" />
+                  On-Duty Staff
+                </span>
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                  {activeStaffClockEntries.length} Active
+                </span>
+              </div>
+              <div className="mt-2 text-xl font-bold tracking-tight text-[var(--navy)]">
+                {activeStaffClockEntries.length}{' '}
+                <span className="text-sm font-normal text-[var(--slate)]">
+                  {activeStaffClockEntries.length === 1 ? 'guide active' : 'guides active'}
+                </span>
+              </div>
+
+              {/* Active Guides List */}
+              <div className="mt-2.5 flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
+                {activeStaffClockEntries.length > 0 ? (
+                  activeStaffClockEntries.map((st) => (
+                    <span
+                      key={st.id}
+                      className="inline-flex items-center gap-1 rounded-md border border-[var(--line)] bg-white px-2 py-0.5 text-[11px] font-medium text-[var(--navy)] shadow-2xs"
+                      title={`Clocked in at ${st.clockInFormatted}`}
+                    >
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
+                      <span className="truncate max-w-[120px]">{st.name}</span>
+                      <span className="text-[10px] text-[var(--slate)]">({st.clockInFormatted})</span>
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-xs text-[var(--slate)] italic">No staff clocked in right now</span>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-[var(--line)]">
+              <Link
+                href="/staff?tab=timesheets"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--navy)] hover:underline"
+              >
+                View Staff Timesheets <ArrowRight className="h-3 w-3" />
+              </Link>
+            </div>
+          </div>
+
+          {/* Tile 3: Tuition & Subsidy Pulse */}
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-4 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between text-xs font-semibold text-[var(--slate)]">
+                <span className="flex items-center gap-1.5">
+                  <CreditCard className="h-4 w-4 text-[var(--navy)]" />
+                  Tuition & Subsidy Pulse
+                </span>
+                {overdue > 0 && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                    {overdue} Overdue
+                  </span>
+                )}
+              </div>
+              <div className="mt-2 text-xl font-bold tracking-tight text-[var(--navy)]">
+                {unpaidLabel}
+              </div>
+              <p className="text-xs text-[var(--slate)] mt-0.5">
+                {overdue > 0 ? `${overdue} overdue · ` : ''}
+                {unpaid.length} sent invoices
+              </p>
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-[var(--line)]">
+              <Link
+                href="/billing"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--navy)] hover:underline"
+              >
+                Review Invoices & Subsidies <ArrowRight className="h-3 w-3" />
+              </Link>
+            </div>
+          </div>
+
+          {/* Tile 4: Safety & Guardian Compliance */}
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-4 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between text-xs font-semibold text-[var(--slate)]">
+                <span className="flex items-center gap-1.5">
+                  <ShieldCheck className="h-4 w-4 text-[var(--navy)]" />
+                  Pickup & Safety
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    safetyCompliance.missingEmergencyContactsCount > 0
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-emerald-100 text-emerald-800'
+                  }`}
+                >
+                  {safetyCompliance.compliancePercentage}% Pickup Ready
+                </span>
+              </div>
+              <div className="mt-2 text-xl font-bold tracking-tight text-[var(--navy)]">
+                {safetyCompliance.familiesWithSecondaryGuardian} / {safetyCompliance.totalFamilies}
+              </div>
+              <p className="text-xs text-[var(--slate)] mt-0.5">
+                {safetyCompliance.missingEmergencyContactsCount > 0 ? (
+                  <span className="text-amber-700 font-medium">
+                    {safetyCompliance.missingEmergencyContactsCount} missing emergency contacts
+                  </span>
+                ) : (
+                  <span>All emergency contacts verified</span>
+                )}
+              </p>
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-[var(--line)]">
+              <Link
+                href="/families"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--navy)] hover:underline"
+              >
+                Manage Family Pickups <ArrowRight className="h-3 w-3" />
+              </Link>
+            </div>
+          </div>
+        </div>
+
+        {/* Quick Actions Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-3">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
+            Quick Actions:
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/attendance"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-sm transition hover:bg-slate-50"
+            >
+              <LogIn className="h-3.5 w-3.5 text-emerald-600" />
+              Door Tablet Mode
+            </Link>
+            <Link
+              href="/staff"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-sm transition hover:bg-slate-50"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5 text-blue-600" />
+              Export Payroll
+            </Link>
+            <Link
+              href="/billing"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-sm transition hover:bg-slate-50"
+            >
+              <CreditCard className="h-3.5 w-3.5 text-purple-600" />
+              Review Invoices
+            </Link>
+          </div>
+        </div>
+      </section>
 
       {v.scheduling && (
         <ScheduleView
