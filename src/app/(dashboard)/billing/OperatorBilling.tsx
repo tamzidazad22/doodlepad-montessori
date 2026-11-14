@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { CreditCard, Plus } from 'lucide-react'
+import { ArrowUpDown, Calculator, CreditCard, Download, Plus, Search } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -12,12 +12,19 @@ import { Textarea } from '@/components/ui/textarea'
 import {
   BILLING_FILTERS,
   FILTER_LABELS,
+  calculateTuitionBreakdown,
   countByFilter,
   dayString,
+  exportInvoicesCsv,
   isOverdue,
   matchesFilter,
+  searchInvoices,
+  sortInvoices,
   summarize,
   type BillingFilter,
+  type InvoiceSortDirection,
+  type InvoiceSortField,
+  type TuitionCalculationParams,
 } from '@/lib/billing'
 import { childName, type FamilyView } from '@/lib/families'
 import { PAYMENT_CURRENCIES } from '@/lib/payments'
@@ -102,16 +109,72 @@ export default function OperatorBilling({
   const [edit, setEdit] = useState({ title: '', description: '', amount: '', due_date: '' })
   const [editError, setEditError] = useState('')
 
+  const [search, setSearch] = useState('')
+  const [sortBy, setSortBy] = useState<InvoiceSortField>('due_date')
+  const [sortDir, setSortDir] = useState<InvoiceSortDirection>('asc')
+
+  const [showCalc, setShowCalc] = useState(false)
+  const [calcTarget, setCalcTarget] = useState<'create' | 'edit'>('create')
+  const [calcParams, setCalcParams] = useState<TuitionCalculationParams>({
+    baseTuition: 800,
+    period: 'monthly',
+    discountType: 'none',
+    discountLabel: '',
+    discountAmount: 0,
+    discountPercent: 0,
+    voucherProgram: 'none',
+    voucherName: '',
+    voucherReference: '',
+    voucherAmount: 0,
+    prorationAmount: 0,
+    prorationNote: '',
+  })
+
   const today = dayString()
   const counts = useMemo(() => countByFilter(invoices, today), [invoices, today])
   const sendable = invoices.filter((i) => i.status === 'draft' && Number(i.amount) > 0).length
   const totals = useMemo(() => summarize(invoices, today), [invoices, today])
-  const shown = invoices.filter((invoice) => matchesFilter(invoice, filter, today))
   const familyByEmail = useMemo(
     () => new Map(families.map((family) => [family.email.toLowerCase(), family.name])),
     [families],
   )
+  const shown = useMemo(() => {
+    const list = invoices.filter((invoice) => matchesFilter(invoice, filter, today))
+    const searched = search ? searchInvoices(list, search, familyByEmail) : list
+    return sortInvoices(searched, sortBy, sortDir, familyByEmail)
+  }, [invoices, filter, search, sortBy, sortDir, today, familyByEmail])
   const chosenFamily = families.find((family) => family.id === form.family_id)
+
+  const downloadCsv = () => {
+    const csvContent = exportInvoicesCsv(shown, familyByEmail)
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.setAttribute('href', url)
+    link.setAttribute('download', `doodlepad-invoices-${filter}-${today}.csv`)
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
+  const applyCalculation = () => {
+    const res = calculateTuitionBreakdown(calcParams)
+    if (calcTarget === 'create') {
+      setForm((prev) => ({
+        ...prev,
+        amount: String(res.finalAmount),
+        description: prev.description ? `${prev.description}\n\n${res.breakdownText}` : res.breakdownText,
+      }))
+    } else {
+      setEdit((prev) => ({
+        ...prev,
+        amount: String(res.finalAmount),
+        description: prev.description ? `${prev.description}\n\n${res.breakdownText}` : res.breakdownText,
+      }))
+    }
+    setShowCalc(false)
+  }
 
   const replace = (next: OperatorInvoice) =>
     setInvoices((current) => current.map((invoice) => (invoice.id === next.id ? next : invoice)))
@@ -381,6 +444,61 @@ export default function OperatorBilling({
         </p>
       )}
 
+      {/* Search, Sort, and CSV Export Toolbar */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-1 flex-wrap items-center gap-2 sm:max-w-md">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
+            <Input
+              placeholder="Search family, student, title, or reference…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-9 h-9 text-sm"
+            />
+          </div>
+          {search && (
+            <Button variant="ghost" size="sm" onClick={() => setSearch('')}>
+              Clear
+            </Button>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <label className="text-xs font-semibold text-gray-500 whitespace-nowrap">Sort:</label>
+          <select
+            className="h-9 rounded-lg border border-[var(--line)] bg-white px-2.5 text-xs font-medium text-gray-700"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as InvoiceSortField)}
+          >
+            <option value="due_date">Due date</option>
+            <option value="created_at">Issue date</option>
+            <option value="amount">Amount</option>
+            <option value="family">Family name</option>
+            <option value="status">Status</option>
+          </select>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9 px-2.5 text-xs"
+            onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+            title={sortDir === 'asc' ? 'Ascending (click for descending)' : 'Descending (click for ascending)'}
+          >
+            <ArrowUpDown className="h-3.5 w-3.5 mr-1" />
+            {sortDir.toUpperCase()}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9 text-xs"
+            onClick={downloadCsv}
+            disabled={shown.length === 0}
+            title="Export filtered invoices to CSV for Wave, QuickBooks, Sage, or accountant"
+          >
+            <Download className="h-3.5 w-3.5 mr-1" />
+            Export CSV
+          </Button>
+        </div>
+      </div>
+
       {filter === 'draft' && counts.draft > 0 && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[var(--bg-soft)] px-4 py-3">
           <p className="text-sm text-[var(--slate)]">
@@ -396,7 +514,9 @@ export default function OperatorBilling({
       {shown.length === 0 ? (
         <div className="rounded-xl border border-dashed border-gray-200 bg-white py-14 text-center">
           <CreditCard className="mx-auto mb-3 h-10 w-10 text-gray-300" />
-          <p className="font-medium text-gray-500">{emptyText[filter]}</p>
+          <p className="font-medium text-gray-500">
+            {search ? `No invoices matching "${search}" found in ${FILTER_LABELS[filter]}.` : emptyText[filter]}
+          </p>
         </div>
       ) : (
         <div className="flex flex-col gap-2">
@@ -617,7 +737,22 @@ export default function OperatorBilling({
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className={labelClass}>Amount *</label>
+                <div className="flex items-center justify-between">
+                  <label className={labelClass}>Amount *</label>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 px-1.5 text-xs text-[var(--navy)] hover:text-[var(--navy)]/80 flex items-center gap-1 font-semibold"
+                    onClick={() => {
+                      setCalcTarget('create')
+                      setShowCalc(true)
+                    }}
+                  >
+                    <Calculator className="h-3 w-3 text-[var(--emerald)]" />
+                    Calculator
+                  </Button>
+                </div>
                 <Input
                   type="number"
                   min="0.01"
@@ -718,7 +853,22 @@ export default function OperatorBilling({
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className={labelClass}>Amount ({editing?.currency || 'USD'}) *</label>
+                <div className="flex items-center justify-between">
+                  <label className={labelClass}>Amount ({editing?.currency || 'USD'}) *</label>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 px-1.5 text-xs text-[var(--navy)] hover:text-[var(--navy)]/80 flex items-center gap-1 font-semibold"
+                    onClick={() => {
+                      setCalcTarget('edit')
+                      setShowCalc(true)
+                    }}
+                  >
+                    <Calculator className="h-3 w-3 text-[var(--emerald)]" />
+                    Calculator
+                  </Button>
+                </div>
                 <Input
                   type="number"
                   min="0.01"
@@ -836,6 +986,221 @@ export default function OperatorBilling({
               {saving ? 'Recording…' : 'Record payment'}
             </Button>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Tuition Calculation Assistant Modal */}
+      <Dialog open={showCalc} onOpenChange={setShowCalc}>
+        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-lg font-bold text-[var(--navy)]">
+              <Calculator className="h-5 w-5 text-[var(--emerald)]" />
+              Tuition Calculation Assistant
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 pt-1">
+            <p className="text-xs text-[var(--slate)]">
+              Calculate base tuition, discounts (military, sibling, sliding-scale), state vouchers (EEC, Step Up / PEP), and proration, then auto-insert a transparent breakdown into the invoice description.
+            </p>
+
+            {/* Base Tuition & Frequency */}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className={labelClass}>Base Tuition ($) *</label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={calcParams.baseTuition || ''}
+                  onChange={(e) => setCalcParams({ ...calcParams, baseTuition: Number(e.target.value) || 0 })}
+                  placeholder="800.00"
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Billing Period</label>
+                <select
+                  className={fieldClass}
+                  value={calcParams.period || 'monthly'}
+                  onChange={(e) => setCalcParams({ ...calcParams, period: e.target.value as any })}
+                >
+                  <option value="monthly">Monthly</option>
+                  <option value="annual">Annual</option>
+                  <option value="term">Term / Semester</option>
+                  <option value="one_time">One-Time</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Discounts */}
+            <div className="rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-3 space-y-2.5">
+              <p className="text-xs font-bold text-[var(--navy)] uppercase tracking-wider">Discounts & Financial Aid</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-gray-700">Discount Category</label>
+                  <select
+                    className={fieldClass}
+                    value={calcParams.discountType || 'none'}
+                    onChange={(e) => setCalcParams({ ...calcParams, discountType: e.target.value as any })}
+                  >
+                    <option value="none">None</option>
+                    <option value="military">Active-Duty Military (e.g. 10%)</option>
+                    <option value="sibling">Sibling Discount</option>
+                    <option value="staff">Staff / Guide Discount</option>
+                    <option value="sliding_scale">Indexed Sliding-Scale Tier (Montessori)</option>
+                    <option value="financial_aid">Need-Based Financial Aid</option>
+                    <option value="custom">Custom Discount</option>
+                  </select>
+                </div>
+                {calcParams.discountType !== 'none' && (
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-gray-700">
+                      Discount Value ({calcParams.discountPercent ? '%' : '$'})
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        placeholder={calcParams.discountPercent ? '10' : '80.00'}
+                        value={calcParams.discountPercent || calcParams.discountAmount || ''}
+                        onChange={(e) => {
+                          const val = Number(e.target.value) || 0
+                          if (calcParams.discountPercent || (!calcParams.discountAmount && calcParams.discountType === 'military')) {
+                            setCalcParams({ ...calcParams, discountPercent: val, discountAmount: 0 })
+                          } else {
+                            setCalcParams({ ...calcParams, discountAmount: val, discountPercent: 0 })
+                          }
+                        }}
+                      />
+                      <select
+                        className={fieldClass}
+                        value={calcParams.discountPercent ? 'pct' : 'flat'}
+                        onChange={(e) => {
+                          const isPct = e.target.value === 'pct'
+                          const currentVal = calcParams.discountPercent || calcParams.discountAmount || 0
+                          setCalcParams({
+                            ...calcParams,
+                            discountPercent: isPct ? currentVal : 0,
+                            discountAmount: isPct ? 0 : currentVal,
+                          })
+                        }}
+                      >
+                        <option value="pct">Percent (%)</option>
+                        <option value="flat">Flat ($)</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+              </div>
+              {calcParams.discountType === 'custom' && (
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-gray-700">Custom Label</label>
+                  <Input
+                    placeholder="e.g. Founder Family Grant"
+                    value={calcParams.discountLabel || ''}
+                    onChange={(e) => setCalcParams({ ...calcParams, discountLabel: e.target.value })}
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Voucher & Scholarship Split-Pay */}
+            <div className="rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-3 space-y-2.5">
+              <p className="text-xs font-bold text-[var(--navy)] uppercase tracking-wider">State Voucher / Scholarship Co-Pay Credit</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-gray-700">Program</label>
+                  <select
+                    className={fieldClass}
+                    value={calcParams.voucherProgram || 'none'}
+                    onChange={(e) => setCalcParams({ ...calcParams, voucherProgram: e.target.value as any })}
+                  >
+                    <option value="none">None</option>
+                    <option value="fl_step_up_pep">FL Step Up / PEP Scholarship</option>
+                    <option value="fl_fes_ua">FL FES-UA Unique Abilities</option>
+                    <option value="ma_eec">MA EEC Childcare Voucher</option>
+                    <option value="private_scholarship">Private Foundation Scholarship</option>
+                    <option value="custom">Other State / Private Voucher</option>
+                  </select>
+                </div>
+                {calcParams.voucherProgram !== 'none' && (
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-gray-700">Voucher Credit Deducted ($)</label>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="500.00"
+                      value={calcParams.voucherAmount || ''}
+                      onChange={(e) => setCalcParams({ ...calcParams, voucherAmount: Number(e.target.value) || 0 })}
+                    />
+                  </div>
+                )}
+              </div>
+              {calcParams.voucherProgram !== 'none' && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-gray-700">Reference / Certificate #</label>
+                    <Input
+                      placeholder="e.g. PEP-2026-FL"
+                      value={calcParams.voucherReference || ''}
+                      onChange={(e) => setCalcParams({ ...calcParams, voucherReference: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-gray-700">Program Label</label>
+                    <Input
+                      placeholder="Custom voucher name"
+                      value={calcParams.voucherName || ''}
+                      onChange={(e) => setCalcParams({ ...calcParams, voucherName: e.target.value })}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Prorations */}
+            <div className="rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-3 space-y-2.5">
+              <p className="text-xs font-bold text-[var(--navy)] uppercase tracking-wider">Proration & Schedule Adjustment</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-gray-700">Adjustment Amount ($)</label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    placeholder="+45.00 or -50.00"
+                    value={calcParams.prorationAmount || ''}
+                    onChange={(e) => setCalcParams({ ...calcParams, prorationAmount: Number(e.target.value) || 0 })}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-gray-700">Proration Note</label>
+                  <Input
+                    placeholder="e.g. 3 mid-month start days"
+                    value={calcParams.prorationNote || ''}
+                    onChange={(e) => setCalcParams({ ...calcParams, prorationNote: e.target.value })}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Live Preview Box */}
+            <div className="rounded-lg border border-[var(--emerald)]/40 bg-[var(--emerald-tint)]/20 p-3.5 space-y-1.5">
+              <p className="text-xs font-bold text-[var(--emerald-dark)] uppercase">Calculated Math Preview</p>
+              <pre className="text-xs whitespace-pre-wrap font-mono text-[var(--navy)] bg-white/80 p-2.5 rounded border border-[var(--line)]">
+                {calculateTuitionBreakdown(calcParams).breakdownText}
+              </pre>
+            </div>
+
+            <div className="flex gap-3 pt-2">
+              <Button type="button" variant="outline" className="flex-1" onClick={() => setShowCalc(false)}>
+                Cancel
+              </Button>
+              <Button type="button" className="flex-1" onClick={applyCalculation}>
+                Apply & Insert Breakdown
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>
