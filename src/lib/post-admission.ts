@@ -156,7 +156,6 @@ export async function executePostAdmissionOnboarding(
       body: plan.welcomeAnnouncement.body,
       audience: plan.welcomeAnnouncement.audience,
       is_pinned: true,
-      created_by: params.actorId || null,
     })
 
     if (annError) {

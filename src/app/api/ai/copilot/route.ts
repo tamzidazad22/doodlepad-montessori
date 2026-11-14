@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
 
     const [schoolRes, familiesRes, classesRes, plansRes, invoicesRes] = await Promise.all([
       admin.from('schools').select('id, name, currency, time_zone').eq('id', schoolId).maybeSingle(),
-      admin.from('families').select('id, family_name, email, status, payment_split_notes').eq('school_id', schoolId).eq('status', 'active'),
+      admin.from('families').select('id, name, email, status, payment_split_notes').eq('school_id', schoolId).eq('status', 'active'),
       admin.from('school_classes').select('id, name, student_ids, guide_ids, archived').eq('school_id', schoolId).eq('archived', false),
       admin.from('curriculum_plans').select('id, title, subject_id, units').eq('school_id', schoolId),
       admin.from('invoices').select('id, amount, status').eq('school_id', schoolId),
@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
     const school = schoolRes.data
     const families = (familiesRes.data || []).map((f: any) => ({
       id: f.id,
-      name: f.family_name || f.email,
+      name: f.name || f.email,
       email: f.email,
       notes: f.notes || f.payment_split_notes || null,
     }))
@@ -219,11 +219,12 @@ export async function POST(req: NextRequest) {
     // Summarize pending / unsubmitted parent forms across the roster.
     if (lower.includes('form') && (lower.includes('missing') || lower.includes('pending') || lower.includes('unsubmitted') || lower.includes('outstanding') || lower.includes('who') || lower.includes('check'))) {
       const [studentsRes, formsRes] = await Promise.all([
-        admin.from('students').select('id, first_name, last_name, status').eq('school_id', schoolId).eq('status', 'active'),
-        admin.from('forms').select('id, title, status, form_responses(student_id)').eq('school_id', schoolId),
+        admin.from('students').select('id, first_name, last_name, parent_email, status').eq('school_id', schoolId).eq('status', 'active'),
+        admin.from('forms').select('id, title, status, form_responses(student_id, parent_email)').eq('school_id', schoolId),
       ])
 
-      const students = (studentsRes.data || []).map((s) => ({
+      const rawStudents = studentsRes.data || []
+      const students = rawStudents.map((s) => ({
         id: s.id,
         name: `${s.first_name || ''} ${s.last_name || ''}`.trim(),
       }))
@@ -233,8 +234,17 @@ export async function POST(req: NextRequest) {
       for (const form of formsRes.data || []) {
         const key = titleToKey.get(String(form.title || '').toLowerCase())
         if (!key) continue
-        for (const response of (form.form_responses || []) as Array<{ student_id: string | null }>) {
-          if (response.student_id) formSubmissions.push({ studentId: response.student_id, templateKey: key })
+        for (const response of (form.form_responses || []) as Array<{ student_id: string | null; parent_email?: string | null }>) {
+          if (response.student_id) {
+            formSubmissions.push({ studentId: response.student_id, templateKey: key })
+          } else if (response.parent_email) {
+            const emailLower = response.parent_email.toLowerCase()
+            for (const s of rawStudents) {
+              if (s.parent_email && s.parent_email.toLowerCase() === emailLower) {
+                formSubmissions.push({ studentId: s.id, templateKey: key })
+              }
+            }
+          }
         }
       }
 

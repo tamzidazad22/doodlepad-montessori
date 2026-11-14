@@ -287,7 +287,7 @@ export async function POST(req: NextRequest) {
             .from('families')
             .insert({
               school_id: schoolId,
-              family_name: familyName,
+              name: familyName,
               email: parentEmail,
               status: 'active',
             })
@@ -307,6 +307,8 @@ export async function POST(req: NextRequest) {
             first_name: firstName,
             last_name: lastName,
             grade_level: gradeLevel,
+            parent_name: familyName,
+            parent_email: parentEmail,
             status: 'active',
             admission_status: 'admitted',
             enrollment_date: new Date().toISOString().split('T')[0],
