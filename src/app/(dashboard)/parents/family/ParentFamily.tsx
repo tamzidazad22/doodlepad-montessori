@@ -2,9 +2,11 @@
 
 import { useState } from 'react'
 import FamilyManager from '@/components/FamilyManager'
-import type { FamilyView } from '@/lib/families'
+import { childName, type FamilyView } from '@/lib/families'
 import type { GradeChoice } from '@/lib/grades'
 import { EmptyNote } from '@/components/portal/PortalPage'
+import AuthorizedPickupsCard from '@/components/parents/AuthorizedPickupsCard'
+import AdvanceAbsenceSection from '@/components/parents/AdvanceAbsenceModal'
 
 export default function ParentFamily({
   initialFamilies,
@@ -18,6 +20,14 @@ export default function ParentFamily({
   const [families, setFamilies] = useState(initialFamilies)
   if (families.length === 0)
     return <EmptyNote>Your family isn’t linked to a school yet. Ask your school for an invitation.</EmptyNote>
+
+  // Admitted, active children a parent can file notices or link pickups for.
+  const allChildren = families.flatMap((family) =>
+    family.children
+      .filter((c) => c.active && c.admission === 'admitted')
+      .map((c) => ({ id: c.id, name: childName(c) })),
+  )
+
   return (
     <div className="space-y-5">
       {families.map((family) => (
@@ -37,6 +47,19 @@ export default function ParentFamily({
             onChange={(next) => setFamilies((current) => current.map((f) => (f.id === next.id ? next : f)))}
           />
         </section>
+      ))}
+
+      <AdvanceAbsenceSection children={allChildren} />
+
+      {families.map((family) => (
+        <AuthorizedPickupsCard
+          key={family.id}
+          familyId={family.id}
+          familyName={families.length > 1 ? family.name : undefined}
+          children={family.children
+            .filter((c) => c.active && c.admission === 'admitted')
+            .map((c) => ({ id: c.id, name: childName(c) }))}
+        />
       ))}
     </div>
   )

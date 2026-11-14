@@ -4,6 +4,11 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/auth/roles'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { schoolToday } from '@/lib/attendance-timeclock'
+import {
+  type AdvanceAbsence,
+  isDateCoveredByAbsence,
+  getInMemoryAbsences,
+} from '@/lib/advance-absences'
 
 export async function GET(req: NextRequest) {
   const supabase = await createClient()
@@ -66,10 +71,36 @@ export async function GET(req: NextRequest) {
   const { data, error } = await query
 
   if (error) {
-    return NextResponse.json({ attendance: [] })
+    return NextResponse.json({ attendance: [], advance_notices: [] })
   }
 
-  return NextResponse.json({ attendance: data || [] })
+  // Advance absence notices covering this date, so roll-call screens can badge
+  // children who are expected out, late, or leaving early without extra fetches.
+  let advanceNotices: AdvanceAbsence[] = []
+  try {
+    let noticeQuery = admin
+      .from('advance_absences')
+      .select('*')
+      .eq('school_id', schoolId)
+      .eq('status', 'acknowledged')
+      .lte('start_date', date)
+      .gte('end_date', date)
+    if (teacherStudentIds) {
+      noticeQuery = noticeQuery.in('student_id', teacherStudentIds)
+    }
+    const { data: notices, error: noticeError } = await noticeQuery.limit(500)
+    if (noticeError) {
+      advanceNotices = getInMemoryAbsences({ schoolId, studentIds: teacherStudentIds, date })
+    } else {
+      advanceNotices = ((notices || []) as AdvanceAbsence[]).filter((n) =>
+        isDateCoveredByAbsence(n, date),
+      )
+    }
+  } catch {
+    advanceNotices = getInMemoryAbsences({ schoolId, studentIds: teacherStudentIds, date })
+  }
+
+  return NextResponse.json({ attendance: data || [], advance_notices: advanceNotices })
 }
 
 export async function POST(req: NextRequest) {

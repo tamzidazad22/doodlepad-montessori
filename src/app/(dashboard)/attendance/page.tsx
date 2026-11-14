@@ -46,6 +46,7 @@ export default async function AttendancePage(props: {
     timeEntriesResult,
     familiesResult,
     fieldTripRoster,
+    advanceNoticesResult,
   ] = await Promise.all([
     admin
       .from('students')
@@ -81,6 +82,14 @@ export default async function AttendancePage(props: {
       .select('id, name, email, phone, secondary_parent_name, secondary_parent_phone, secondary_guardian_name, secondary_guardian_phone')
       .eq('school_id', schoolId),
     loadFieldTripRoster(admin, schoolId).catch(() => []),
+    admin
+      .from('advance_absences')
+      .select('*')
+      .eq('school_id', schoolId)
+      .eq('status', 'acknowledged')
+      .lte('start_date', initialDate)
+      .gte('end_date', initialDate)
+      .then((r) => r, () => ({ data: [] })),
   ])
 
   // Build family & emergency contact lookups
@@ -149,6 +158,7 @@ export default async function AttendancePage(props: {
       initialAttendance={attendanceResult.data || []}
       initialStaffEntries={timeEntriesResult.data || []}
       initialOpenEntries={openEntries || []}
+      initialAdvanceNotices={advanceNoticesResult.data || []}
     />
   )
 }

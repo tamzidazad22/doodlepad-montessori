@@ -38,6 +38,12 @@ import {
   filterAttendanceRoster,
   type AttendanceRosterFilter,
 } from '@/lib/ux-enhancements'
+import {
+  getStudentAdvanceNoticeForDate,
+  type AdvanceAbsence,
+} from '@/lib/advance-absences'
+import { AdvanceNoticeBadge } from '@/components/attendance/AdvanceNoticeBadge'
+import { PickupsDialog } from '@/components/attendance/PickupsDialog'
 
 type Student = {
   id: string
@@ -80,6 +86,7 @@ export default function AttendanceTimeclockClient({
   initialAttendance,
   initialStaffEntries,
   initialOpenEntries,
+  initialAdvanceNotices = [],
   initialShowHeadcount = false,
 }: {
   schoolId: string
@@ -94,11 +101,14 @@ export default function AttendanceTimeclockClient({
   initialAttendance: StudentAttendanceRow[]
   initialStaffEntries: StaffTimeEntryRow[]
   initialOpenEntries: StaffTimeEntryRow[]
+  initialAdvanceNotices?: AdvanceAbsence[]
   initialShowHeadcount?: boolean
 }) {
   const [activeTab, setActiveTab] = useState<'students' | 'staff'>(initialTab)
   const [currentDate, setCurrentDate] = useState<string>(initialDate)
   const [attendance, setAttendance] = useState<StudentAttendanceRow[]>(initialAttendance)
+  const [advanceNotices, setAdvanceNotices] = useState<AdvanceAbsence[]>(initialAdvanceNotices)
+  const [pickupsFor, setPickupsFor] = useState<Student | null>(null)
   const [staffEntries, setStaffEntries] = useState<StaffTimeEntryRow[]>(initialStaffEntries)
   const [openEntries, setOpenEntries] = useState<StaffTimeEntryRow[]>(initialOpenEntries)
 
@@ -251,6 +261,7 @@ export default function AttendanceTimeclockClient({
         if (attRes.ok) {
           const attJson = await attRes.json()
           setAttendance(attJson.attendance || [])
+          setAdvanceNotices(attJson.advance_notices || [])
         }
         if (timeRes.ok) {
           const timeJson = await timeRes.json()
@@ -782,6 +793,7 @@ export default function AttendanceTimeclockClient({
                   const isCheckedIn = Boolean(att?.check_in_at && !att?.check_out_at)
                   const isCheckedOut = Boolean(att?.check_out_at)
                   const classNames = studentClassesMap.get(student.id) || []
+                  const notice = getStudentAdvanceNoticeForDate(advanceNotices, student.id, currentDate)
 
                   return (
                     <div
