@@ -66,6 +66,24 @@ interface UserRecord {
 
 type RoleFilterTab = 'all' | 'admins' | 'school_admins' | 'teachers' | 'parents' | 'students'
 
+const ROLE_DOTS: Record<PlatformRole, string> = {
+  super_admin: 'bg-purple-500',
+  admin: 'bg-blue-500',
+  school_admin: 'bg-emerald-500',
+  teacher: 'bg-teal-500',
+  parent: 'bg-amber-500',
+  student: 'bg-indigo-500',
+}
+
+const ROLE_TEXT: Record<PlatformRole, string> = {
+  super_admin: 'text-purple-700',
+  admin: 'text-blue-700',
+  school_admin: 'text-emerald-700',
+  teacher: 'text-teal-700',
+  parent: 'text-amber-700',
+  student: 'text-indigo-700',
+}
+
 function generateSecurePassword() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*'
   let pass = ''
@@ -498,8 +516,8 @@ function AdminContent() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-white font-bold text-lg">Doodlepad Admin</h1>
-              <span className="bg-[#10B981]/20 text-[#10B981] border border-[#10B981]/30 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full">
-                Platform
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#10B981]">
+                • Platform
               </span>
             </div>
             <p className="text-white/50 text-xs">Hierarchy &amp; User Management</p>
@@ -540,8 +558,9 @@ function AdminContent() {
                 <span className="text-xs uppercase font-semibold text-purple-300 tracking-wider">
                   Active Operator
                 </span>
-                <span className="inline-flex items-center gap-1 text-xs px-2.5 py-0.5 rounded-full bg-purple-500/20 text-purple-200 border border-purple-400/30 font-semibold">
-                  {actorRole === 'super_admin' ? '👑 Level 1 · Super Admin' : 'Level 2 · Platform Admin'}
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-200">
+                  <span className="h-1.5 w-1.5 rounded-full bg-purple-400" />
+                  {actorRole === 'super_admin' ? 'Level 1 · Super Admin' : 'Level 2 · Platform Admin'}
                 </span>
               </div>
               <p className="text-sm font-bold text-white mt-0.5">
@@ -723,16 +742,17 @@ function AdminContent() {
                                   {user.fullName || user.email.split('@')[0]}
                                 </p>
                                 {user.isPrimarySuperAdmin && (
-                                  <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200 px-1.5 py-0.2 rounded-md">
-                                    <Crown className="h-3 w-3" /> Super Admin
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-700">
+                                    <Crown className="h-3 w-3 text-purple-600" /> Super Admin
                                   </span>
                                 )}
                               </div>
                               <p className="text-xs text-gray-500 font-mono">{user.email}</p>
                               <div>
                                 <span
-                                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${cfg.badgeBg} ${cfg.badgeText} ${cfg.badgeBorder}`}
+                                  className={`inline-flex items-center gap-1.5 text-xs font-semibold ${ROLE_TEXT[user.role] || 'text-slate-700'}`}
                                 >
+                                  <span className={`h-1.5 w-1.5 rounded-full ${ROLE_DOTS[user.role] || 'bg-slate-400'}`} />
                                   {cfg.levelName} · {cfg.label}
                                 </span>
                               </div>
@@ -779,17 +799,21 @@ function AdminContent() {
                         <td className="px-6 py-4">
                           <div className="flex flex-col gap-1">
                             <span
-                              className={`inline-flex text-xs font-medium px-2 py-0.5 rounded-full w-fit ${
-                                isConfirmed
-                                  ? 'bg-[rgba(16,185,129,0.13)] text-[#0E9E72]'
-                                  : 'bg-amber-50 text-amber-700'
+                              className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+                                isConfirmed ? 'text-emerald-700' : 'text-amber-700'
                               }`}
                             >
-                              {isConfirmed ? '✓ Confirmed' : '⚠ Unconfirmed'}
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  isConfirmed ? 'bg-emerald-500' : 'bg-amber-500'
+                                }`}
+                              />
+                              {isConfirmed ? 'Confirmed' : 'Unconfirmed'}
                             </span>
                             {isBanned && (
-                              <span className="inline-flex text-xs font-medium px-2 py-0.5 rounded-full w-fit bg-red-100 text-red-700">
-                                🚫 Banned
+                              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-red-600">
+                                <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
+                                Banned
                               </span>
                             )}
                           </div>

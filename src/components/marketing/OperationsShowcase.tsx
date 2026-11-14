@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
   ArrowRight,
-  BadgeCheck,
   BookOpen,
   Bot,
   CheckCircle2,
@@ -33,7 +32,7 @@ export function OperationsShowcase() {
   const [activeId, setActiveId] = useState<ShowcaseFeatureId>('portfolios')
   const [isPaused, setIsPaused] = useState<boolean>(false)
 
-  // Automated subtle cycle every 6s when not hovered or focused
+  // Subtle cycle every 6s when not hovered or focused
   useEffect(() => {
     if (isPaused) return
 
@@ -78,7 +77,7 @@ export function OperationsShowcase() {
         </p>
       </div>
 
-      {/* Interactive Tab Switcher */}
+      {/* Streamlined Tab Switcher: No nested icon boxes or duplicate pill badges */}
       <div
         className={styles.tabsNav}
         role="tablist"
@@ -100,288 +99,274 @@ export function OperationsShowcase() {
               }`}
               onClick={() => setActiveId(feature.id)}
             >
-              <div className={styles.tabIconWrapper}>
-                <Icon size={18} aria-hidden="true" />
-              </div>
-              <div className={styles.tabText}>
-                <span>{feature.tabLabel}</span>
-                <span className={styles.tabBadge}>{feature.badge}</span>
-              </div>
+              <Icon size={16} className={styles.tabIcon} aria-hidden="true" />
+              <span>{feature.tabLabel}</span>
             </button>
           )
         })}
       </div>
 
-      {/* Stage Area: UI Mockup + Feature Detail Card */}
+      {/* Stage Area: Framed Preview + Feature Detail Card */}
       <div
         id={`panel-${activeFeature.id}`}
         role="tabpanel"
         aria-labelledby={`tab-${activeFeature.id}`}
         className={styles.stageGrid}
       >
-        {/* Animated High-Fidelity UI Mockup Card */}
+        {/* Crisp, Minimal Preview Framing (Zero Faux OS Chrome) */}
         <div className={styles.mockupContainer}>
-          <div className={styles.mockupWindowBar}>
-            <span className={styles.windowDots} aria-hidden="true">
-              <i />
-              <i />
-              <i />
-            </span>
-            <span className={styles.windowTitle}>
-              Doodlepad Microschools · Willow Studio OS
-            </span>
-            <span className={styles.windowBadge}>Live Preview</span>
-          </div>
-
           <div className={styles.mockupBody}>
             {/* Scene 1: Mastery & Living Portfolios */}
             {activeFeature.id === 'portfolios' && activeFeature.portfolioMilestone && (
-              <>
-                <div className={styles.portfolioHeader}>
-                  <div className={styles.studentBadge}>
-                    <div className={styles.studentAvatar}>ML</div>
+              <div className="flex flex-col gap-4">
+                {/* Clean unboxed student header */}
+                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center">
+                      ML
+                    </div>
                     <div>
-                      <strong>{activeFeature.portfolioMilestone.studentName}</strong>
-                      <span>{activeFeature.portfolioMilestone.studioName}</span>
+                      <div className="text-sm font-bold text-slate-900 leading-tight">
+                        {activeFeature.portfolioMilestone.studentName}
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        {activeFeature.portfolioMilestone.studioName}
+                      </div>
                     </div>
                   </div>
-                  <span className={styles.verifiedBadge}>
-                    <BadgeCheck size={14} />
-                    {activeFeature.portfolioMilestone.statusBadge}
-                  </span>
+                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600">
+                    <CheckCircle2 size={13} className="text-emerald-500" />
+                    <span>{activeFeature.portfolioMilestone.statusBadge}</span>
+                  </div>
                 </div>
 
-                <div className={styles.milestoneCard}>
-                  <div className={styles.milestoneMetaRow}>
-                    <span className={styles.milestoneTag}>Inquiry Milestone</span>
-                    <span className={styles.milestoneTimestamp}>
-                      {activeFeature.portfolioMilestone.timestamp}
+                {/* Milestone details (no nested milestoneCard) */}
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between text-xs text-slate-400 font-medium">
+                    <span className="uppercase tracking-wider font-semibold text-slate-500">
+                      Inquiry Milestone
                     </span>
+                    <span>{activeFeature.portfolioMilestone.timestamp}</span>
                   </div>
 
-                  <h4 className={styles.milestoneProjectTitle}>
+                  <h4 className="text-base font-bold text-slate-900 tracking-tight">
                     {activeFeature.portfolioMilestone.projectTitle}
                   </h4>
 
-                  <div className={styles.competenciesList}>
-                    {activeFeature.portfolioMilestone.competencies.map((comp) => (
-                      <span key={comp} className={styles.competencyPill}>
-                        {comp}
+                  {/* Competency tags (no pill badges, clean subtle text with separator) */}
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600 mt-1">
+                    {activeFeature.portfolioMilestone.competencies.map((comp, idx) => (
+                      <span key={comp} className="inline-flex items-center gap-1.5">
+                        {idx > 0 && <span className="text-slate-300" aria-hidden="true">•</span>}
+                        <span className="font-medium text-slate-700">{comp}</span>
                       </span>
                     ))}
                   </div>
 
-                  <div className={styles.guideFeedbackBox}>
-                    <div className={styles.guideFeedbackHeader}>
-                      <span className={styles.guideFeedbackLabel}>Guide Narrative Feedback</span>
-                      <span className={styles.guideName}>
-                        {activeFeature.portfolioMilestone.guideName}
+                  {/* Guide feedback (no nested guideFeedbackBox, hairline divider) */}
+                  <div className="mt-3 pt-3 border-t border-slate-100">
+                    <div className="flex items-center justify-between text-xs text-slate-400 mb-1.5">
+                      <span className="font-semibold text-slate-500 uppercase tracking-wider">
+                        Guide Narrative Feedback
                       </span>
+                      <span>{activeFeature.portfolioMilestone.guideName}</span>
                     </div>
-                    <p className={styles.guideNoteText}>
+                    <p className="text-xs text-slate-700 italic leading-relaxed">
                       &ldquo;{activeFeature.portfolioMilestone.guideNote}&rdquo;
                     </p>
                   </div>
                 </div>
-
-                <div className={styles.floatingMicroCard}>
-                  <div>
-                    <strong>State Portfolio Ready:</strong> 100% Artifact-Backed Evidence
-                  </div>
-                  <span className={styles.floatingTag}>Mastery Verified</span>
-                </div>
-              </>
+              </div>
             )}
 
             {/* Scene 2: Smart Tuition & State Vouchers */}
             {activeFeature.id === 'tuition' && activeFeature.tuitionBreakdown && (
-              <>
-                <div className={styles.tuitionHeader}>
+              <div className="flex flex-col gap-4">
+                {/* Clean unboxed family header */}
+                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                   <div>
-                    <strong>{activeFeature.tuitionBreakdown.familyName}</strong>
-                    <span>{activeFeature.tuitionBreakdown.studentName} · {activeFeature.tuitionBreakdown.billingCycle}</span>
-                  </div>
-                  <span className={styles.tuitionStatusPill}>
-                    <CheckCircle2 size={13} />
-                    {activeFeature.tuitionBreakdown.statusBadge}
-                  </span>
-                </div>
-
-                <div className={styles.tuitionLedgerCard}>
-                  <div className={styles.ledgerRow}>
-                    <span>Base Monthly Studio Tuition</span>
-                    <strong>{activeFeature.tuitionBreakdown.baseTuition}</strong>
-                  </div>
-
-                  <div className={`${styles.ledgerRow} ${styles.ledgerDeduction}`}>
-                    <span>
-                      {activeFeature.tuitionBreakdown.slidingScaleTier}
-                    </span>
-                    <strong>{activeFeature.tuitionBreakdown.slidingScaleAdjustment}</strong>
-                  </div>
-
-                  <div className={`${styles.ledgerRow} ${styles.ledgerCredit}`}>
-                    <span>
-                      {activeFeature.tuitionBreakdown.voucherProgram}
-                    </span>
-                    <strong>{activeFeature.tuitionBreakdown.voucherCredit}</strong>
-                  </div>
-
-                  <div className={styles.ledgerDivider} />
-
-                  <div className={styles.ledgerTotalRow}>
-                    <div>
-                      <span className={styles.ledgerTotalLabel}>Net Family Remittance Due</span>
-                      <span className={styles.ledgerTotalSubtext}>Direct ACH auto-pay scheduled</span>
+                    <div className="text-sm font-bold text-slate-900 leading-tight">
+                      {activeFeature.tuitionBreakdown.familyName}
                     </div>
-                    <span className={styles.ledgerTotalAmount}>
-                      {activeFeature.tuitionBreakdown.familyBalanceDue}
+                    <div className="text-xs text-slate-500">
+                      {activeFeature.tuitionBreakdown.studentName} · {activeFeature.tuitionBreakdown.billingCycle}
+                    </div>
+                  </div>
+                  <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span>{activeFeature.tuitionBreakdown.statusBadge}</span>
+                  </div>
+                </div>
+
+                {/* Ledger items (no nested tuitionLedgerCard) */}
+                <div className="flex flex-col gap-2.5">
+                  <div className="flex justify-between items-center text-xs text-slate-600">
+                    <span>Base Monthly Studio Tuition</span>
+                    <span className="font-semibold text-slate-900">
+                      {activeFeature.tuitionBreakdown.baseTuition}
                     </span>
                   </div>
-                </div>
 
-                <div className={styles.voucherBadgeRow}>
-                  <span className={styles.voucherAutoCreditPill}>
-                    <ShieldCheck size={13} />
-                    Direct Voucher Credit Remitted
-                  </span>
-                  <span className={styles.splitBillingTag}>
-                    Split-Household Ready
-                  </span>
-                </div>
-
-                <div className={styles.floatingMicroCard}>
-                  <div>
-                    <strong>State Voucher Reconciliation:</strong> Reconciled without spreadsheets
+                  <div className="flex justify-between items-center text-xs text-emerald-700">
+                    <span>{activeFeature.tuitionBreakdown.slidingScaleTier}</span>
+                    <span className="font-semibold">
+                      {activeFeature.tuitionBreakdown.slidingScaleAdjustment}
+                    </span>
                   </div>
-                  <span className={styles.floatingTag}>Audit Clean</span>
+
+                  <div className="flex justify-between items-center text-xs text-blue-700">
+                    <span>{activeFeature.tuitionBreakdown.voucherProgram}</span>
+                    <span className="font-semibold">
+                      {activeFeature.tuitionBreakdown.voucherCredit}
+                    </span>
+                  </div>
+
+                  <div className="my-1 border-t border-slate-200" />
+
+                  <div className="flex justify-between items-end pt-1">
+                    <div>
+                      <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                        Net Family Remittance Due
+                      </div>
+                      <div className="text-xs text-slate-400 mt-0.5">
+                        Direct ACH auto-pay scheduled
+                      </div>
+                    </div>
+                    <div className="text-2xl font-extrabold text-slate-900 tracking-tight">
+                      {activeFeature.tuitionBreakdown.familyBalanceDue}
+                    </div>
+                  </div>
+
+                  {/* Clean text tags (no pill badges) */}
+                  <div className="mt-2 pt-3 border-t border-slate-100 flex items-center gap-4 text-xs text-slate-500">
+                    <span className="inline-flex items-center gap-1.5 text-emerald-700 font-medium">
+                      <ShieldCheck size={13} className="text-emerald-600" />
+                      Direct Voucher Credit Remitted
+                    </span>
+                    <span className="text-slate-300">•</span>
+                    <span>Split-Household Ready</span>
+                  </div>
                 </div>
-              </>
+              </div>
             )}
 
             {/* Scene 3: One Calm Home for Families */}
             {activeFeature.id === 'families' && activeFeature.learningStory && (
-              <>
-                <div className={styles.learningStoryCard}>
-                  <div className={styles.storyHeader}>
-                    <div>
-                      <span className={styles.storyStudioPill}>
-                        {activeFeature.learningStory.studioName}
-                      </span>
-                      <h4 className={styles.storyTitle}>
-                        {activeFeature.learningStory.momentTitle}
-                      </h4>
-                    </div>
-                    <span className={styles.storyGuideTag}>
-                      {activeFeature.learningStory.guideName}
+              <div className="flex flex-col gap-3">
+                {/* Story header (no nested card) */}
+                <div className="flex items-start justify-between pb-2 border-b border-slate-100">
+                  <div>
+                    <span className="text-xs font-semibold text-blue-600 uppercase tracking-wider">
+                      {activeFeature.learningStory.studioName}
                     </span>
+                    <h4 className="text-base font-bold text-slate-900 mt-0.5 leading-snug">
+                      {activeFeature.learningStory.momentTitle}
+                    </h4>
                   </div>
+                  <span className="text-xs text-slate-400">
+                    {activeFeature.learningStory.guideName}
+                  </span>
+                </div>
 
-                  <div className={styles.simulatedPhotoBox}>
-                    <div className={styles.photoSimInner}>
-                      <span className={styles.photoCaptionBadge}>
-                        Photo Moment · {activeFeature.learningStory.photoAlt}
-                      </span>
-                    </div>
-                    <p className={styles.photoCaption}>
-                      {activeFeature.learningStory.caption}
+                {/* Photo moment & caption (clean editorial presentation) */}
+                <div className="text-xs text-slate-700 leading-relaxed">
+                  <p>{activeFeature.learningStory.caption}</p>
+                </div>
+
+                {/* Subtle reaction counts (no pill buttons) */}
+                <div className="flex items-center gap-4 pt-1 text-xs text-slate-500">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-rose-600">
+                    <Heart size={13} /> {activeFeature.learningStory.reactions.hearts} Loves
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-medium text-amber-600">
+                    <Smile size={13} /> {activeFeature.learningStory.reactions.highFives} High Fives
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-medium text-slate-400 ml-auto">
+                    <MessageSquare size={13} /> {activeFeature.learningStory.reactions.comments} Comments
+                  </span>
+                </div>
+
+                {/* Direct guide chat snippet (hairline divider, clean typography) */}
+                <div className="mt-1 pt-3 border-t border-slate-100 flex flex-col gap-2">
+                  <div className="text-xs">
+                    <span className="font-semibold text-slate-500 uppercase tracking-wider text-[11px]">
+                      {activeFeature.learningStory.directMessage.parentName}
+                    </span>
+                    <p className="text-slate-700 mt-0.5">
+                      &ldquo;{activeFeature.learningStory.directMessage.parentMessage}&rdquo;
                     </p>
                   </div>
-
-                  <div className={styles.storyReactionsBar}>
-                    <span className={styles.reactionPill}>
-                      <Heart size={13} className={styles.heartIcon} />
-                      {activeFeature.learningStory.reactions.hearts} Loves
+                  <div className="text-xs pl-2.5 border-l-2 border-emerald-500">
+                    <span className="font-semibold text-slate-500 uppercase tracking-wider text-[11px]">
+                      {activeFeature.learningStory.directMessage.guideName}
                     </span>
-                    <span className={styles.reactionPill}>
-                      <Smile size={13} className={styles.smileIcon} />
-                      {activeFeature.learningStory.reactions.highFives} High Fives
-                    </span>
-                    <span className={styles.reactionPillMuted}>
-                      <MessageSquare size={13} />
-                      {activeFeature.learningStory.reactions.comments} Comments
-                    </span>
-                  </div>
-
-                  <div className={styles.directChatSnippet}>
-                    <div className={styles.parentBubble}>
-                      <span className={styles.chatAuthor}>
-                        {activeFeature.learningStory.directMessage.parentName}
-                      </span>
-                      <p>&ldquo;{activeFeature.learningStory.directMessage.parentMessage}&rdquo;</p>
-                    </div>
-                    <div className={styles.guideReplyBubble}>
-                      <span className={styles.chatAuthor}>
-                        {activeFeature.learningStory.directMessage.guideName}
-                      </span>
-                      <p>&ldquo;{activeFeature.learningStory.directMessage.guideReply}&rdquo;</p>
-                    </div>
+                    <p className="text-slate-700 mt-0.5">
+                      &ldquo;{activeFeature.learningStory.directMessage.guideReply}&rdquo;
+                    </p>
                   </div>
                 </div>
-
-                <div className={styles.floatingMicroCard}>
-                  <div>
-                    <strong>Zero Parent App Fatigue:</strong> 1 calm feed replacing 5 logins
-                  </div>
-                  <span className={styles.floatingTag}>Connected</span>
-                </div>
-              </>
+              </div>
             )}
 
             {/* Scene 4: Autonomous AI School Copilot */}
             {activeFeature.id === 'copilot' && activeFeature.copilotConversation && (
-              <>
-                <div className={styles.copilotChatContainer}>
-                  <div className={styles.copilotHeader}>
-                    <div className={styles.copilotIdentity}>
-                      <div className={styles.copilotBotAvatar}>
-                        <Bot size={16} />
+              <div className="flex flex-col gap-3">
+                {/* Clean unboxed Copilot header */}
+                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-7 h-7 rounded-md bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                      <Bot size={15} />
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-slate-900 leading-tight">
+                        Doodlepad School Copilot
                       </div>
-                      <div>
-                        <strong>Doodlepad School Copilot</strong>
-                        <span>{activeFeature.copilotConversation.studioScope}</span>
+                      <div className="text-xs text-slate-500">
+                        {activeFeature.copilotConversation.studioScope}
                       </div>
                     </div>
-                    <span className={styles.copilotStatusPill}>
-                      <span className={styles.liveDot} /> Context-Aware
-                    </span>
                   </div>
-
-                  <div className={styles.chatStream}>
-                    <div className={styles.userMessageBubble}>
-                      <span className={styles.bubbleAuthor}>Microschool Operator</span>
-                      <p>{activeFeature.copilotConversation.operatorPrompt}</p>
-                    </div>
-
-                    <div className={styles.copilotResponseBubble}>
-                      <span className={styles.bubbleAuthor}>
-                        <Bot size={12} /> AI Co-Director
-                      </span>
-                      <p>{activeFeature.copilotConversation.copilotResponse}</p>
-                      
-                      <div className={styles.copilotActionRow}>
-                        <Link
-                          href={activeFeature.copilotConversation.actionPillHref}
-                          className={styles.copilotActionPill}
-                        >
-                          <Send size={12} />
-                          <span>{activeFeature.copilotConversation.actionPillLabel}</span>
-                        </Link>
-                        <span className={styles.suggestedNote}>
-                          {activeFeature.copilotConversation.suggestedAction}
-                        </span>
-                      </div>
-                    </div>
+                  <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span>Context-Aware</span>
                   </div>
                 </div>
 
-                <div className={styles.floatingMicroCard}>
+                {/* Seamless stream with subtle divider rules (border-slate-100), no thick bubble boxes */}
+                <div className="flex flex-col gap-3">
                   <div>
-                    <strong>Operational Intelligence:</strong> Conversational inquiry planning & compliance
+                    <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                      Microschool Operator
+                    </div>
+                    <p className="text-sm text-slate-800 leading-relaxed mt-1">
+                      {activeFeature.copilotConversation.operatorPrompt}
+                    </p>
                   </div>
-                  <span className={styles.floatingTag}>Autonomous</span>
+
+                  <div className="pt-3 border-t border-slate-100">
+                    <div className="text-xs font-semibold text-emerald-700 uppercase tracking-wider flex items-center gap-1.5">
+                      <Bot size={13} />
+                      <span>AI Co-Director</span>
+                    </div>
+                    <p className="text-sm text-slate-800 leading-relaxed mt-1">
+                      {activeFeature.copilotConversation.copilotResponse}
+                    </p>
+
+                    <div className="mt-3 pt-3 border-t border-slate-100 flex items-center gap-3 flex-wrap">
+                      <Link
+                        href={activeFeature.copilotConversation.actionPillHref}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 px-3 py-1.5 rounded-md transition-colors"
+                      >
+                        <Send size={12} />
+                        <span>{activeFeature.copilotConversation.actionPillLabel}</span>
+                      </Link>
+                      <span className="text-xs text-slate-500">
+                        {activeFeature.copilotConversation.suggestedAction}
+                      </span>
+                    </div>
+                  </div>
                 </div>
-              </>
+              </div>
             )}
           </div>
         </div>
@@ -389,22 +374,23 @@ export function OperationsShowcase() {
         {/* Feature Detail & Action Highlights Card */}
         <div className={styles.detailsCard}>
           <div>
-            <div className={styles.featureEyebrowRow}>
-              <span className={styles.featureEyebrow}>{activeFeature.eyebrow}</span>
-              <span className={styles.featureBadge}>{activeFeature.badge}</span>
+            {/* Single, elegant typographic overline: NO duplicate pill badge */}
+            <div className="text-xs font-bold uppercase tracking-widest text-emerald-600">
+              {activeFeature.eyebrow}
             </div>
 
             <h3 className={styles.featureTitle}>{activeFeature.title}</h3>
             <p className={styles.featureSubtitle}>{activeFeature.subtitle}</p>
 
-            <div className={styles.metricBox}>
-              <div className={styles.metricBoxLabel}>
+            {/* Naked Metrics: Zero Box-in-Box */}
+            <div className="my-6">
+              <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
                 {activeFeature.metric.label}
               </div>
-              <div className={styles.metricBoxValue}>
+              <div className="text-4xl sm:text-5xl font-extrabold text-[#0F172A] tracking-tight my-1">
                 {activeFeature.metric.value}
               </div>
-              <div className={styles.metricBoxSubtext}>
+              <div className="text-sm text-slate-600 leading-snug">
                 {activeFeature.metric.subtext}
               </div>
             </div>
@@ -419,7 +405,7 @@ export function OperationsShowcase() {
             </ul>
 
             {activeFeature.foundationalNote && (
-              <div className={styles.foundationalCheck}>
+              <div className={styles.foundationalNote}>
                 <ShieldCheck size={14} className={styles.foundationalIcon} />
                 <span>{activeFeature.foundationalNote}</span>
               </div>

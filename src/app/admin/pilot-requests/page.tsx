@@ -22,12 +22,19 @@ interface PilotRequest {
 }
 
 const STATUSES = ['new', 'contacted', 'scheduled', 'won', 'lost'] as const
-const STATUS_STYLE: Record<string, string> = {
-  new: 'bg-[rgba(16,185,129,0.13)] text-[#0E9E72]',
-  contacted: 'bg-blue-50 text-blue-700',
-  scheduled: 'bg-amber-50 text-amber-700',
-  won: 'bg-emerald-600 text-white',
-  lost: 'bg-[#F1F5F9] text-[#64748B]',
+const STATUS_DOT: Record<string, string> = {
+  new: 'bg-emerald-500',
+  contacted: 'bg-blue-500',
+  scheduled: 'bg-amber-500',
+  won: 'bg-emerald-600',
+  lost: 'bg-slate-400',
+}
+const STATUS_TEXT: Record<string, string> = {
+  new: 'text-emerald-700',
+  contacted: 'text-blue-700',
+  scheduled: 'text-amber-700',
+  won: 'text-emerald-700',
+  lost: 'text-slate-500',
 }
 const MODULE_LABELS: Record<string, string> = {
   billing: 'Billing',
@@ -212,8 +219,9 @@ export default function PilotRequestsPage() {
                       {r.phone ? ` · ${r.phone}` : ''}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${STATUS_STYLE[r.status]}`}>
+                  <div className="flex items-center gap-3">
+                    <span className={`inline-flex items-center gap-1.5 text-xs font-semibold capitalize ${STATUS_TEXT[r.status] || 'text-slate-600'}`}>
+                      <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[r.status] || 'bg-slate-400'}`} />
                       {r.status}
                     </span>
                     <select
@@ -232,7 +240,7 @@ export default function PilotRequestsPage() {
                         <Building2 className="h-3.5 w-3.5" /> Provision school
                       </Link>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-[#0E9E72]">
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
                         Provisioned ✓
                       </span>
                     )}
@@ -247,12 +255,11 @@ export default function PilotRequestsPage() {
                 </div>
 
                 {r.modules.length > 0 && (
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {r.modules.map((m) => (
-                      <span key={m} className="rounded-full bg-[#F1F5F9] px-2.5 py-1 text-xs font-medium text-[#64748B]">
-                        {MODULE_LABELS[m] ?? m}
-                      </span>
-                    ))}
+                  <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#64748B]">
+                    <span className="font-semibold text-slate-500">Modules:</span>
+                    <span className="font-medium text-slate-700">
+                      {r.modules.map((m) => MODULE_LABELS[m] ?? m).join(' · ')}
+                    </span>
                   </div>
                 )}
 

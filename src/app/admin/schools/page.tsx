@@ -678,28 +678,23 @@ function SchoolsContent() {
                 {/* Top Tier: School Info, Health Badge & Primary Actions */}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <h2 className="text-base font-bold text-[#0F172A]">{s.name}</h2>
                       {s.philosophy && (
-                        <span className="shrink-0 rounded-full bg-[#F1F5F9] px-2 py-0.5 text-xs capitalize text-[#64748B]">
-                          {s.philosophy}
+                        <span className="text-xs text-[#64748B] capitalize">• {s.philosophy}</span>
+                      )}
+                      {/* Operational Health Indicator */}
+                      {s.activeStudents > 0 ? (
+                        <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-emerald-700">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                          {s.activeStudents} Active Students
+                        </span>
+                      ) : (
+                        <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-500">
+                          <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                          Onboarding
                         </span>
                       )}
-                      {/* Operational Health Badge */}
-                      <span
-                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                          s.activeStudents > 0
-                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                            : 'bg-slate-100 text-slate-700 border border-slate-200'
-                        }`}
-                      >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${
-                            s.activeStudents > 0 ? 'bg-emerald-500' : 'bg-slate-400'
-                          }`}
-                        />
-                        {s.activeStudents > 0 ? `${s.activeStudents} Active Students` : 'Onboarding'}
-                      </span>
                     </div>
                     <p className="mt-1 text-sm text-[#64748B]">
                       Operator:{' '}
@@ -776,18 +771,18 @@ function SchoolsContent() {
                       <strong className="font-semibold text-[#0F172A]">{s.mrr || '$0'}</strong>
                     </span>
 
-                    {/* Overdue invoices badge */}
+                    {/* Overdue invoices indicator */}
                     {(s.overdueInvoices ?? 0) > 0 ? (
                       <span
-                        className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-xs font-semibold text-amber-800"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700"
                         title={`${s.overdueInvoices} overdue invoice${s.overdueInvoices === 1 ? '' : 's'}`}
                       >
-                        <AlertCircle className="h-3 w-3 text-amber-600" />
+                        <AlertCircle className="h-3.5 w-3.5 text-amber-600" />
                         <span>{s.overdueInvoices} Overdue</span>
                       </span>
                     ) : (
                       <span
-                        className="inline-flex items-center gap-1 rounded-full bg-slate-50 border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-500"
+                        className="inline-flex items-center gap-1 text-xs font-normal text-slate-400"
                         title="No overdue invoices"
                       >
                         <span>0 Overdue</span>

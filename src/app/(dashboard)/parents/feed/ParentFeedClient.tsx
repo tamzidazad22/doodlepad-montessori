@@ -337,21 +337,7 @@ export default function ParentFeedClient({
                           {entry.entry_type === 'photo' && <Camera className="h-4 w-4" />}
                         </span>
                         <div>
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider ${
-                              entry.entry_type === 'meal'
-                                ? 'bg-amber-100 text-amber-900'
-                                : entry.entry_type === 'nap'
-                                  ? 'bg-indigo-100 text-indigo-900'
-                                  : entry.entry_type === 'potty'
-                                    ? 'bg-cyan-100 text-cyan-900'
-                                    : entry.entry_type === 'activity'
-                                      ? 'bg-rose-100 text-rose-900'
-                                      : entry.entry_type === 'milestone'
-                                        ? 'bg-purple-100 text-purple-900'
-                                        : 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
-                            }`}
-                          >
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
                             {entry.entry_type}
                           </span>
                         </div>
@@ -374,12 +360,12 @@ export default function ParentFeedClient({
 
                     {/* Rich Metadata Section */}
                     {entry.entry_type === 'meal' && entry.metadata && (
-                      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50/60 p-2.5 text-xs text-amber-950 border border-amber-100">
-                        <span className="font-bold">Meal Type:</span>
+                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-700">
+                        <span className="font-semibold text-[var(--navy)]">Meal:</span>
                         <span className="capitalize">{entry.metadata.meal_type}</span>
-                        <span>·</span>
-                        <span className="font-bold">Amount Consumed:</span>
-                        <span className="font-extrabold text-amber-900 underline underline-offset-2">
+                        <span className="text-slate-300">·</span>
+                        <span className="font-semibold text-[var(--navy)]">Consumed:</span>
+                        <span className="font-medium text-slate-900">
                           {entry.metadata.amount_consumed} (
                           {entry.metadata.amount_consumed === 'all'
                             ? '100%'
@@ -394,39 +380,39 @@ export default function ParentFeedClient({
                     )}
 
                     {entry.entry_type === 'nap' && entry.metadata && (
-                      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-indigo-50/60 p-2.5 text-xs text-indigo-950 border border-indigo-100">
-                        <span className="font-bold">Rest Period:</span>
+                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-700">
+                        <span className="font-semibold text-[var(--navy)]">Rest Period:</span>
                         <span>
                           {entry.metadata.start_time} – {entry.metadata.end_time} (
                           {entry.metadata.duration_minutes} mins)
                         </span>
-                        <span>·</span>
-                        <span className="font-bold">Quality:</span>
-                        <span className="font-semibold capitalize text-indigo-900">
+                        <span className="text-slate-300">·</span>
+                        <span className="font-semibold text-[var(--navy)]">Quality:</span>
+                        <span className="font-medium capitalize text-slate-900">
                           {entry.metadata.quality}
                         </span>
                       </div>
                     )}
 
                     {entry.entry_type === 'potty' && entry.metadata && (
-                      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-cyan-50/60 p-2.5 text-xs text-cyan-950 border border-cyan-100">
-                        <span className="font-bold">Check:</span>
+                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-700">
+                        <span className="font-semibold text-[var(--navy)]">Check:</span>
                         <span className="capitalize">{entry.metadata.event_type}</span>
-                        <span>·</span>
-                        <span className="font-bold">Result:</span>
-                        <span className="font-semibold capitalize">{entry.metadata.result}</span>
+                        <span className="text-slate-300">·</span>
+                        <span className="font-semibold text-[var(--navy)]">Result:</span>
+                        <span className="font-medium capitalize text-slate-900">{entry.metadata.result}</span>
                       </div>
                     )}
 
                     {entry.entry_type === 'milestone' && entry.metadata && (
-                      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-purple-50/60 p-2.5 text-xs text-purple-950 border border-purple-100">
-                        <span className="font-bold">Domain:</span>
+                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-700">
+                        <span className="font-semibold text-[var(--navy)]">Domain:</span>
                         <span className="capitalize">{entry.metadata.domain?.replace('_', ' ')}</span>
                         {entry.metadata.rating && (
                           <>
-                            <span>·</span>
-                            <span className="font-bold">Observation:</span>
-                            <span className="font-semibold">{entry.metadata.rating}</span>
+                            <span className="text-slate-300">·</span>
+                            <span className="font-semibold text-[var(--navy)]">Observation:</span>
+                            <span className="font-medium text-slate-900">{entry.metadata.rating}</span>
                           </>
                         )}
                       </div>

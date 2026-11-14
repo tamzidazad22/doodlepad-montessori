@@ -29,15 +29,27 @@ export type ParentInvoice = {
 const money = (amount: number | string, currency = 'USD') =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(Number(amount || 0))
 
-function getCategoryBadgeClasses(category: InvoiceCategory) {
+function getCategoryDotColor(category: InvoiceCategory) {
   switch (category) {
     case 'Materials/Activity':
-      return 'bg-amber-50 text-amber-800 border-amber-200'
+      return 'bg-amber-500'
     case 'Field Trip':
-      return 'bg-purple-50 text-purple-800 border-purple-200'
+      return 'bg-purple-500'
     case 'Tuition':
     default:
-      return 'bg-blue-50 text-blue-800 border-blue-200'
+      return 'bg-blue-500'
+  }
+}
+
+function getCategoryTextColor(category: InvoiceCategory) {
+  switch (category) {
+    case 'Materials/Activity':
+      return 'text-amber-800'
+    case 'Field Trip':
+      return 'text-purple-800'
+    case 'Tuition':
+    default:
+      return 'text-blue-800'
   }
 }
 
@@ -163,56 +175,32 @@ export default function ParentBilling({
                   key={invoice.id}
                   className="rounded-[13px] border border-[var(--line)] bg-white px-5 py-4 shadow-xs transition hover:border-[var(--slate-light)]"
                 >
-                  {/* Badges / Attribution row */}
-                  <div className="mb-3 flex flex-wrap items-center gap-2">
-                    {/* Category badge */}
-                    <span
-                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getCategoryBadgeClasses(category)}`}
-                    >
+                  {/* Category, status & attribution row */}
+                  <div className="mb-3 flex flex-wrap items-center gap-3">
+                    {/* Category indicator */}
+                    <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${getCategoryTextColor(category)}`}>
+                      <span className={`h-1.5 w-1.5 rounded-full ${getCategoryDotColor(category)}`} />
                       {category}
                     </span>
 
-                    {/* Status pill */}
+                    {/* Status dot indicator */}
                     {dueStatus.variant === 'overdue' ? (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-800">
-                        <svg
-                          className="h-3 w-3 text-red-700"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <circle cx="12" cy="12" r="10" />
-                          <line x1="12" y1="8" x2="12" y2="12" />
-                          <line x1="12" y1="16" x2="12.01" y2="16" />
-                        </svg>
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-700">
+                        <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
                         <span>{dueStatus.badgeText}</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
-                        <svg
-                          className="h-3 w-3 text-slate-500"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <circle cx="12" cy="12" r="10" />
-                          <polyline points="12 6 12 12 16 14" />
-                        </svg>
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                        <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
                         <span>{dueStatus.badgeText}</span>
                       </span>
                     )}
 
                     {/* Student attribution pill */}
                     {studentName && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--navy)]">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--slate)]">
                         <svg
-                          className="h-3 w-3 text-[var(--slate)]"
+                          className="h-3 w-3 text-[var(--slate-light)]"
                           viewBox="0 0 24 24"
                           fill="none"
                           stroke="currentColor"
@@ -351,35 +339,26 @@ export default function ParentBilling({
                   className="rounded-[13px] border border-[var(--line)] bg-white px-5 py-4 shadow-xs transition hover:border-[var(--slate-light)]"
                 >
                   <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {/* Category badge */}
+                    <div className="flex flex-wrap items-center gap-3">
+                      {/* Category indicator */}
                       <span
-                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getCategoryBadgeClasses(category)}`}
+                        className={`inline-flex items-center gap-1.5 text-xs font-semibold ${getCategoryTextColor(category)}`}
                       >
+                        <span className={`h-1.5 w-1.5 rounded-full ${getCategoryDotColor(category)}`} />
                         {category}
                       </span>
 
-                      {/* Emerald badge for "Paid" */}
-                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
-                        <svg
-                          className="h-3 w-3 text-emerald-600"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <polyline points="20 6 9 17 4 12" />
-                        </svg>
+                      {/* Status indicator for "Paid" */}
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                         <span>Paid</span>
                       </span>
 
-                      {/* Student attribution pill */}
+                      {/* Student attribution */}
                       {studentName && (
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--navy)]">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--slate)]">
                           <svg
-                            className="h-3 w-3 text-[var(--slate)]"
+                            className="h-3 w-3 text-[var(--slate-light)]"
                             viewBox="0 0 24 24"
                             fill="none"
                             stroke="currentColor"
@@ -473,7 +452,8 @@ export default function ParentBilling({
           <div className="w-full max-w-lg space-y-4 rounded-[13px] border border-[var(--line)] bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between border-b border-[var(--line)] pb-3">
               <div>
-                <span className="mb-1 inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                <span className="mb-1 inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                   Payment Receipt
                 </span>
                 <h3 id="receipt-title" className="text-lg font-bold text-[var(--navy)]">

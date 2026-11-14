@@ -582,7 +582,8 @@ export default function AttendanceTimeclockClient({
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold text-[var(--navy)]">Door Tablet & Attendance</h1>
-            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-[var(--emerald-dark)]">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
               {schoolName || 'School'}
             </span>
           </div>
@@ -599,8 +600,8 @@ export default function AttendanceTimeclockClient({
           >
             <span>⚡ Fast Check-In</span>
             {studentStats.notArrived > 0 && (
-              <span className="rounded-full bg-emerald-400/20 text-emerald-300 border border-emerald-400/30 px-2 py-0.5 text-xs font-bold">
-                {studentStats.notArrived} pending
+              <span className="text-xs font-medium text-emerald-300">
+                ({studentStats.notArrived} pending)
               </span>
             )}
           </button>
@@ -611,8 +612,8 @@ export default function AttendanceTimeclockClient({
           >
             <ShieldAlert className="h-4 w-4" />
             <span>Emergency Headcount / Roll Call</span>
-            <span className="rounded-full bg-red-800 px-2 py-0.5 text-xs font-bold text-white">
-              {emergencyHeadcount.totalCount}
+            <span className="text-xs font-bold text-red-200">
+              ({emergencyHeadcount.totalCount})
             </span>
           </button>
 
@@ -646,8 +647,8 @@ export default function AttendanceTimeclockClient({
             <Clock className="h-4 w-4" />
             Staff Time Clock
             {openEntries.length > 0 && (
-              <span className="ml-1 rounded-full bg-[var(--emerald)] px-1.5 py-0.2 text-[10px] font-bold text-white">
-                {openEntries.length}
+              <span className="ml-1 text-xs font-bold text-emerald-600">
+                ({openEntries.length})
               </span>
             )}
           </button>
@@ -846,15 +847,18 @@ export default function AttendanceTimeclockClient({
                             {student.last_name}, {student.first_name}
                           </h3>
                           {isCheckedOut ? (
-                            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                              <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
                               Departed {checkOutTime}
                             </span>
                           ) : isCheckedIn ? (
-                            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-[var(--emerald-dark)]">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                               Arrived {checkInTime}
                             </span>
                           ) : (
-                            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700">
+                              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                               Not Arrived
                             </span>
                           )}
@@ -866,7 +870,7 @@ export default function AttendanceTimeclockClient({
                             type="button"
                             onClick={() => setEmergencyStudent(student)}
                             title="Door-side emergency contact & authorized pickup quick-card"
-                            className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-600 hover:border-slate-300 hover:bg-slate-100 hover:text-[var(--navy)] transition"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-emerald-700 transition"
                           >
                             <Phone className="h-3 w-3 text-emerald-600" />
                             <span>Emergency / Pickup</span>
@@ -937,7 +941,8 @@ export default function AttendanceTimeclockClient({
                 <Clock className="h-5 w-5 text-[var(--emerald-dark)]" />
                 <h2 className="text-base font-bold text-[var(--navy)]">On the Clock Now</h2>
               </div>
-              <span className="rounded-full bg-[var(--emerald)] px-2.5 py-0.5 text-xs font-bold text-white">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                 {openEntries.length} Active
               </span>
             </div>
@@ -1028,11 +1033,13 @@ export default function AttendanceTimeclockClient({
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-slate-900">{member.name || member.email}</span>
                         {isOnClock ? (
-                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-[var(--emerald-dark)]">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                             On Clock
                           </span>
                         ) : (
-                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                            <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
                             Off Clock
                           </span>
                         )}
@@ -1120,7 +1127,8 @@ export default function AttendanceTimeclockClient({
                               <span className="text-slate-700">{outTime}</span>
                             ) : (
                               <div className="flex flex-col gap-1">
-                                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-[var(--emerald-dark)] inline-block w-fit">
+                                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                                   In Progress
                                 </span>
                                 {isStale && (
@@ -1464,7 +1472,8 @@ export default function AttendanceTimeclockClient({
                               {s.check_in_at ? formatTimeInSchoolZone(s.check_in_at, timeZone) : 'Present'}
                             </td>
                             <td className="px-3 py-2.5 text-center">
-                              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                              <span className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-emerald-700">
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                                 Present
                               </span>
                             </td>
@@ -1514,7 +1523,8 @@ export default function AttendanceTimeclockClient({
                               {st.clock_in_at ? formatTimeInSchoolZone(st.clock_in_at, timeZone) : 'Active'}
                             </td>
                             <td className="px-3 py-2.5 text-center">
-                              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                              <span className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-emerald-700">
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                                 On Duty
                               </span>
                             </td>

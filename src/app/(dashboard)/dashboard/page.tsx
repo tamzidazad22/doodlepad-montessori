@@ -198,8 +198,8 @@ export default async function DashboardPage({
 
       <OnboardingPrompt operatorId={user.id} state={setup} />
 
-      {/* 2. The Daily Pulse (3 Minimalist Cards) */}
-      <section aria-label="The Daily Pulse" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      {/* 2. Morning Operations Command Center (4 Telemetry Cards) */}
+      <section aria-label="Morning Operations Command Center" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {/* Card 1: Learners on Campus */}
         <div className="flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 shadow-xs">
           <div>
@@ -209,7 +209,9 @@ export default async function DashboardPage({
             <div className="mt-2 text-2xl font-bold tracking-tight text-[var(--navy)] sm:text-3xl">
               {doorPresence.checkedInNow} / {doorPresence.totalActive}
             </div>
-            <p className="mt-1 text-xs text-[var(--slate)]">Students checked in today</p>
+            <p className="mt-1 text-xs text-[var(--slate)]">
+              Students checked in today ({doorPresence.presencePercentage}%)
+            </p>
           </div>
           <div className="mt-4 border-t border-[var(--line)] pt-3">
             <Link
@@ -244,7 +246,34 @@ export default async function DashboardPage({
           </div>
         </div>
 
-        {/* Card 3: Campus Status / Attention */}
+        {/* Card 3: Tuition & Billing */}
+        <div className="flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 shadow-xs">
+          <div>
+            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
+              Tuition & Billing
+            </span>
+            <div className="mt-2 text-2xl font-bold tracking-tight text-[var(--navy)] sm:text-3xl">
+              {unpaid.length}
+            </div>
+            <p className="mt-1 text-xs text-[var(--slate)]">
+              {overdue > 0 ? (
+                <span className="font-medium text-amber-700">{overdue} overdue</span>
+              ) : (
+                'All accounts current'
+              )}
+            </p>
+          </div>
+          <div className="mt-4 border-t border-[var(--line)] pt-3">
+            <Link
+              href="/billing"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--navy)] hover:underline"
+            >
+              View Invoices →
+            </Link>
+          </div>
+        </div>
+
+        {/* Card 4: Campus Status */}
         <div className="flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 shadow-xs">
           <div>
             <span className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
@@ -268,33 +297,36 @@ export default async function DashboardPage({
         </div>
       </section>
 
-      {/* 3. Subtle Quick Links Bar */}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* 3. Quick Actions (clean text-driven actions without chunky pill wrappers) */}
+      <nav aria-label="Quick actions" className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
+        <span className="font-semibold uppercase tracking-wider text-[11px] text-[var(--slate)]">
+          Quick Actions:
+        </span>
         <Link
           href="/attendance"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-medium text-[var(--navy)] transition-colors hover:bg-[var(--bg-soft)]"
+          className="font-medium text-[var(--navy)] transition-colors hover:text-emerald-700 hover:underline"
         >
-          Door Tablet
+          Door Tablet →
         </Link>
         <Link
           href="/attendance?view=headcount"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-medium text-[var(--navy)] transition-colors hover:bg-[var(--bg-soft)]"
+          className="font-medium text-[var(--navy)] transition-colors hover:text-emerald-700 hover:underline"
         >
-          Emergency Headcount
+          Emergency Headcount →
         </Link>
         <Link
           href="/staff"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-medium text-[var(--navy)] transition-colors hover:bg-[var(--bg-soft)]"
+          className="font-medium text-[var(--navy)] transition-colors hover:text-emerald-700 hover:underline"
         >
-          Staff Roster
+          Staff Roster →
         </Link>
         <Link
           href="/schedule"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-medium text-[var(--navy)] transition-colors hover:bg-[var(--bg-soft)]"
+          className="font-medium text-[var(--navy)] transition-colors hover:text-emerald-700 hover:underline"
         >
-          Full Schedule
+          Full Schedule →
         </Link>
-      </div>
+      </nav>
 
       {/* Error alerts if any */}
       {schoolWeek.failed && (
@@ -328,44 +360,47 @@ export default async function DashboardPage({
           </div>
 
           {todayEvents.length > 0 ? (
-            <div className="space-y-2.5">
-              {todayEvents.map((event) => {
-                const timeString = `${formatTimeInSchoolZone(event.startsAt, timeZone)} - ${formatTimeInSchoolZone(event.endsAt, timeZone)}`
-                const teacherText = event.teachers.length ? event.teachers.join(', ') : 'No guide assigned'
+            <div className="overflow-hidden rounded-[13px] border border-[var(--line)] bg-white shadow-xs">
+              <div className="divide-y divide-slate-100">
+                {todayEvents.map((event) => {
+                  const timeString = `${formatTimeInSchoolZone(event.startsAt, timeZone)} - ${formatTimeInSchoolZone(event.endsAt, timeZone)}`
+                  const teacherText = event.teachers.length ? event.teachers.join(', ') : 'No guide assigned'
 
-                return (
-                  <div
-                    key={event.id}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[13px] border border-[var(--line)] bg-white p-4 transition-colors hover:border-[var(--line-strong)]"
-                  >
-                    <div className="flex items-start gap-3.5 min-w-0">
-                      <div className="mt-1 flex h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-semibold text-[var(--slate)]">
-                            {timeString}
-                          </span>
-                          <span className="rounded-md bg-[var(--bg-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--navy)]">
-                            {event.className}
-                          </span>
-                        </div>
-                        <h3 className="mt-1 truncate text-sm font-bold text-[var(--navy)] sm:text-base">
-                          {event.title}
-                        </h3>
-                        <p className="mt-0.5 text-xs text-[var(--slate)]">
-                          Guide: <span className="font-medium text-[var(--navy)]">{teacherText}</span>
-                        </p>
-                      </div>
-                    </div>
-                    <Link
-                      href="/sessions"
-                      className="shrink-0 text-xs font-medium text-[var(--slate)] hover:text-[var(--navy)] hover:underline sm:text-right"
+                  return (
+                    <div
+                      key={event.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 transition-colors hover:bg-slate-50/60"
                     >
-                      Details →
-                    </Link>
-                  </div>
-                )
-              })}
+                      <div className="flex items-start gap-3.5 min-w-0">
+                        <div className="mt-1 flex h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-semibold text-[var(--slate)]">
+                              {timeString}
+                            </span>
+                            <span className="text-xs text-slate-300">·</span>
+                            <span className="text-[11px] font-medium text-[var(--slate)]">
+                              {event.className}
+                            </span>
+                          </div>
+                          <h3 className="mt-1 truncate text-sm font-bold text-[var(--navy)] sm:text-base">
+                            {event.title}
+                          </h3>
+                          <p className="mt-0.5 text-xs text-[var(--slate)]">
+                            Guide: <span className="font-medium text-[var(--navy)]">{teacherText}</span>
+                          </p>
+                        </div>
+                      </div>
+                      <Link
+                        href="/sessions"
+                        className="shrink-0 text-xs font-medium text-[var(--slate)] hover:text-[var(--navy)] hover:underline sm:text-right"
+                      >
+                        Details →
+                      </Link>
+                    </div>
+                  )
+                })}
+              </div>
             </div>
           ) : (
             <div className="rounded-[13px] border border-[var(--line)] bg-white p-8 text-center">
