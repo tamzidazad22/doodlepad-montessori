@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useCallback, useEffect, useMemo, type FormEvent } from 'react'
+import { useState, useCallback, useEffect, useMemo, Suspense, type FormEvent } from 'react'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import {
   Trash2,
@@ -73,7 +74,9 @@ function generateSecurePassword() {
   return pass
 }
 
-export default function AdminPage() {
+function AdminContent() {
+  const searchParams = useSearchParams()
+  const querySchoolId = searchParams.get('schoolId')
   const [access, setAccess] = useState<'checking' | 'allowed' | 'signin' | 'denied'>('checking')
   const [users, setUsers] = useState<UserRecord[]>([])
   const [schools, setSchools] = useState<SchoolOption[]>([])
@@ -82,7 +85,7 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [selectedRoleTab, setSelectedRoleTab] = useState<RoleFilterTab>('all')
-  const [selectedSchoolFilter, setSelectedSchoolFilter] = useState<string>('all')
+  const [selectedSchoolFilter, setSelectedSchoolFilter] = useState<string>(querySchoolId || 'all')
   const [actionLoading, setActionLoading] = useState<string | null>(null)
   const [toast, setToast] = useState('')
 
@@ -157,6 +160,12 @@ export default function AdminPage() {
   useEffect(() => {
     fetchUsers()
   }, [fetchUsers])
+
+  useEffect(() => {
+    if (querySchoolId) {
+      setSelectedSchoolFilter(querySchoolId)
+    }
+  }, [querySchoolId])
 
   const refresh = () => {
     setLoading(true)
@@ -1408,5 +1417,13 @@ export default function AdminPage() {
         </div>
       )}
     </div>
+  )
+}
+
+export default function AdminPage() {
+  return (
+    <Suspense fallback={<div className="flex min-h-screen items-center justify-center text-sm text-[#64748B]">Loading admin…</div>}>
+      <AdminContent />
+    </Suspense>
   )
 }

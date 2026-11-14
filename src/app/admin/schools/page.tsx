@@ -21,6 +21,7 @@ import {
   KeyRound,
   ExternalLink,
   Settings,
+  Pencil,
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { createClient } from '@/lib/supabase/client'
@@ -30,11 +31,19 @@ interface School {
   name: string
   philosophy: string | null
   created_at: string
+  operator_id?: string | null
   operator_email: string | null
   students: number
   activeStudents: number
   teachers: number
   families: number
+}
+
+interface CandidateUser {
+  id: string
+  email: string
+  name: string | null
+  role?: string
 }
 
 interface PilotRequestSummary {
@@ -103,7 +112,7 @@ function SchoolsContent() {
   const [signingIn, setSigningIn] = useState(false)
   const [signInError, setSignInError] = useState('')
 
-  // Create Client Profile Modal State
+  // Create School Modal State
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [pilotRequests, setPilotRequests] = useState<PilotRequestSummary[]>([])
   const [schoolName, setSchoolName] = useState('')
@@ -117,14 +126,37 @@ function SchoolsContent() {
   const [createdProfile, setCreatedProfile] = useState<CreatedProfile | null>(null)
   const [copied, setCopied] = useState(false)
 
-  const applySchools = useCallback((status: number, data: { schools?: School[] }) => {
-    if (status === 401) setAccess('signin')
-    else if (status === 403) setAccess('denied')
-    else {
-      setSchools(data.schools || [])
-      setAccess('allowed')
-    }
-  }, [])
+  // Edit School Modal State
+  const [availableUsers, setAvailableUsers] = useState<CandidateUser[]>([])
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false)
+  const [editingSchool, setEditingSchool] = useState<School | null>(null)
+  const [editName, setEditName] = useState('')
+  const [editPhilosophy, setEditPhilosophy] = useState('classical')
+  const [editOperatorMode, setEditOperatorMode] = useState<'existing' | 'new'>('existing')
+  const [editOperatorId, setEditOperatorId] = useState('')
+  const [editOperatorEmail, setEditOperatorEmail] = useState('')
+  const [operatorSearch, setOperatorSearch] = useState('')
+  const [editSaving, setEditSaving] = useState(false)
+  const [editError, setEditError] = useState('')
+  const [toast, setToast] = useState('')
+
+  const showToast = (msg: string) => {
+    setToast(msg)
+    setTimeout(() => setToast(''), 3500)
+  }
+
+  const applySchools = useCallback(
+    (status: number, data: { schools?: School[]; users?: CandidateUser[] }) => {
+      if (status === 401) setAccess('signin')
+      else if (status === 403) setAccess('denied')
+      else {
+        setSchools(data.schools || [])
+        setAvailableUsers(data.users || [])
+        setAccess('allowed')
+      }
+    },
+    [],
+  )
 
   const fetchSchools = useCallback(
     () =>
@@ -237,7 +269,7 @@ function SchoolsContent() {
 
       const data = await res.json()
       if (!res.ok || data.error) {
-        setCreateError(data.error || 'Failed to create client profile.')
+        setCreateError(data.error || 'Failed to create school.')
         setCreating(false)
         return
       }
@@ -250,6 +282,80 @@ function SchoolsContent() {
       setCreating(false)
     }
   }
+
+  const openEditModal = (s: School) => {
+    setEditingSchool(s)
+    setEditName(s.name)
+    setEditPhilosophy(s.philosophy || 'classical')
+    setEditOperatorMode('existing')
+    setEditOperatorId(s.operator_id || '')
+    setEditOperatorEmail('')
+    setOperatorSearch('')
+    setEditError('')
+    setIsEditModalOpen(true)
+  }
+
+  const handleEditSchool = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!editingSchool) return
+
+    setEditSaving(true)
+    setEditError('')
+
+    try {
+      const payload: Record<string, unknown> = {
+        schoolId: editingSchool.id,
+        name: editName.trim(),
+        philosophy: editPhilosophy,
+      }
+
+      if (editOperatorMode === 'existing') {
+        if (editOperatorId === '__unassigned__') {
+          payload.operatorId = null
+        } else if (editOperatorId) {
+          payload.operatorId = editOperatorId
+        }
+      } else if (editOperatorMode === 'new') {
+        if (editOperatorEmail.trim()) {
+          payload.operatorEmail = editOperatorEmail.trim()
+        }
+      }
+
+      const res = await fetch('/api/admin/schools', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+
+      const data = await res.json()
+      if (!res.ok || data.error) {
+        setEditError(data.error || 'Failed to update school.')
+        setEditSaving(false)
+        return
+      }
+
+      if (data.school) {
+        setSchools((prev) =>
+          prev.map((s) => (s.id === data.school.id ? { ...s, ...data.school } : s)),
+        )
+      }
+
+      setIsEditModalOpen(false)
+      setEditingSchool(null)
+      showToast('School updated successfully ✓')
+      fetchSchools()
+    } catch {
+      setEditError('An unexpected network error occurred. Please try again.')
+    } finally {
+      setEditSaving(false)
+    }
+  }
+
+  const filteredUsers = availableUsers.filter((u) => {
+    if (!operatorSearch.trim()) return true
+    const term = operatorSearch.toLowerCase()
+    return u.email.toLowerCase().includes(term) || (u.name && u.name.toLowerCase().includes(term))
+  })
 
   const copyCredentials = () => {
     if (!createdProfile) return
@@ -368,9 +474,9 @@ function SchoolsContent() {
               <Shield className="h-4 w-4 text-white" />
             </div>
             <div>
-              <h1 className="text-lg font-bold text-white">Schools &amp; Client Profiles</h1>
+              <h1 className="text-lg font-bold text-white">Schools</h1>
               <p className="text-xs text-white/50">
-                {schools.length} client{schools.length === 1 ? '' : 's'} provisioned
+                {schools.length} {schools.length === 1 ? 'school' : 'schools'} provisioned
               </p>
             </div>
           </div>
@@ -379,7 +485,7 @@ function SchoolsContent() {
               onClick={openCreateModal}
               className="flex items-center gap-1.5 rounded-lg bg-[#10B981] px-3.5 py-1.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#0E9E72]"
             >
-              <Plus className="h-4 w-4" /> Create client profile
+              <Plus className="h-4 w-4" /> Create School
             </button>
             <button
               onClick={fetchSchools}
@@ -412,22 +518,16 @@ function SchoolsContent() {
       <div className="mx-auto max-w-6xl px-6 py-8 sm:px-8">
         <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-base font-bold text-[#0F172A]">Provisioned Client Schools</h2>
+            <h2 className="text-base font-bold text-[#0F172A]">Provisioned Schools</h2>
             <p className="text-xs text-[#64748B]">
-              Only administrators can create client schools. Self-serve signup is disabled.
+              Manage schools, operator assignments, and learning philosophies.
             </p>
           </div>
-          <button
-            onClick={openCreateModal}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0E9E72] hover:underline"
-          >
-            <Plus className="h-3.5 w-3.5" /> Provision a new school profile
-          </button>
         </div>
 
         {schools.length === 0 ? (
           <div className="rounded-[13px] border border-[#E2E8F0] bg-white p-12 text-center text-sm text-[#64748B]">
-            No client schools provisioned yet.
+            No schools provisioned yet.
           </div>
         ) : (
           <div className="divide-y divide-[#E2E8F0] overflow-hidden rounded-[13px] border border-[#E2E8F0] bg-white shadow-sm">
@@ -486,12 +586,20 @@ function SchoolsContent() {
                     <UsersRound className="h-4 w-4 text-[#94A3B8]" />
                     <strong className="font-semibold text-[#0F172A]">{s.families}</strong> families
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(s)}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] hover:border-[#10B981] hover:text-[#0E9E72] shadow-xs transition"
+                  >
+                    <Pencil className="h-3.5 w-3.5 text-[#64748B]" />
+                    <span>Edit School</span>
+                  </button>
                   <Link
                     href={`/settings?school_id=${s.id}`}
-                    className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 py-1 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC] hover:text-[#0E9E72] shadow-sm transition"
+                    className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 py-1 text-xs font-medium text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A] shadow-xs transition"
                     title="Open school settings"
                   >
-                    <Settings className="h-3.5 w-3.5 text-[#64748B]" />
+                    <Settings className="h-3.5 w-3.5 text-[#94A3B8]" />
                     <span>Settings</span>
                   </Link>
                   <span className="w-24 shrink-0 text-right text-xs text-[#94A3B8]">
@@ -504,7 +612,7 @@ function SchoolsContent() {
         )}
       </div>
 
-      {/* Modal: Create Client Profile */}
+      {/* Modal: Create School */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
           <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
@@ -515,7 +623,7 @@ function SchoolsContent() {
                     <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100">
                       <Check className="h-5 w-5 text-[#0E9E72]" />
                     </div>
-                    <h2 className="text-lg font-bold text-[#0F172A]">Client Profile Created!</h2>
+                    <h2 className="text-lg font-bold text-[#0F172A]">School Created!</h2>
                   </div>
                   <button
                     onClick={() => {
@@ -570,7 +678,7 @@ function SchoolsContent() {
                     className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#10B981] py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#0E9E72]"
                   >
                     {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                    {copied ? 'Copied to clipboard!' : 'Copy Client Login & Invite Details'}
+                    {copied ? 'Copied to clipboard!' : 'Copy School Login & Invite Details'}
                   </button>
                   <button
                     onClick={() => {
@@ -587,7 +695,7 @@ function SchoolsContent() {
               <form onSubmit={handleCreateProfile} className="space-y-4">
                 <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
                   <div>
-                    <h2 className="text-lg font-bold text-[#0F172A]">Create Client Profile</h2>
+                    <h2 className="text-lg font-bold text-[#0F172A]">Create School</h2>
                     <p className="text-xs text-[#64748B]">
                       Provision a new microschool and set up its operator account.
                     </p>
@@ -736,12 +844,210 @@ function SchoolsContent() {
                     disabled={creating}
                     className="rounded-lg bg-[#10B981] px-5 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-[#0E9E72] disabled:opacity-60"
                   >
-                    {creating ? 'Provisioning school…' : 'Create Client Profile'}
+                    {creating ? 'Creating school…' : 'Create School'}
                   </button>
                 </div>
               </form>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Modal: Edit School */}
+      {isEditModalOpen && editingSchool && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
+            <form onSubmit={handleEditSchool} className="space-y-4">
+              <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
+                <div>
+                  <h2 className="text-lg font-bold text-[#0F172A]">Edit School: {editingSchool.name}</h2>
+                  <p className="text-xs text-[#64748B]">
+                    Update school details, operator assignment, and permissions.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsEditModalOpen(false)
+                    setEditingSchool(null)
+                  }}
+                  className="rounded-lg p-1 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold text-[#0F172A]">
+                  School / Microschool Name <span className="text-red-500">*</span>
+                </label>
+                <div className="relative mt-1">
+                  <Building2 className="absolute left-3 top-2.5 h-4 w-4 text-[#94A3B8]" />
+                  <input
+                    type="text"
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    required
+                    maxLength={120}
+                    placeholder="e.g. Willow Creek Microschool"
+                    className="w-full rounded-lg border border-[#E2E8F0] pl-9 pr-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold text-[#0F172A]">Learning Philosophy</label>
+                <select
+                  value={editPhilosophy}
+                  onChange={(e) => setEditPhilosophy(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
+                >
+                  {PHILOSOPHIES.map((p) => (
+                    <option key={p.value} value={p.value}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+                {PHILOSOPHY_DESCRIPTIONS[editPhilosophy] && (
+                  <p className="mt-1.5 text-xs text-slate-500 leading-relaxed">
+                    {PHILOSOPHY_DESCRIPTIONS[editPhilosophy]}
+                  </p>
+                )}
+              </div>
+
+              {/* Operator Assignment Section */}
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                    Operator Assignment
+                  </label>
+                  <span className="text-xs text-[#64748B]">
+                    Current:{' '}
+                    <strong className="text-[#0F172A] font-semibold">
+                      {editingSchool.operator_email || 'Unassigned'}
+                    </strong>
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-4 text-xs font-medium text-[#0F172A]">
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="operatorMode"
+                      value="existing"
+                      checked={editOperatorMode === 'existing'}
+                      onChange={() => setEditOperatorMode('existing')}
+                      className="text-[#10B981] focus:ring-[#10B981]"
+                    />
+                    <span>Select Platform User</span>
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="operatorMode"
+                      value="new"
+                      checked={editOperatorMode === 'new'}
+                      onChange={() => setEditOperatorMode('new')}
+                      className="text-[#10B981] focus:ring-[#10B981]"
+                    />
+                    <span>Enter New Operator Email</span>
+                  </label>
+                </div>
+
+                {editOperatorMode === 'existing' ? (
+                  <div className="space-y-2">
+                    {availableUsers.length > 8 && (
+                      <input
+                        type="text"
+                        placeholder="Search users by name or email…"
+                        value={operatorSearch}
+                        onChange={(e) => setOperatorSearch(e.target.value)}
+                        className="w-full rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs text-[#0F172A] outline-none focus:border-[#10B981]"
+                      />
+                    )}
+                    <select
+                      value={editOperatorId}
+                      onChange={(e) => setEditOperatorId(e.target.value)}
+                      className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-semibold text-[#0F172A] outline-none focus:border-[#10B981]"
+                    >
+                      <option value="">-- Keep Current Operator --</option>
+                      <option value="__unassigned__">Remove Operator (Unassign)</option>
+                      {filteredUsers.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name ? `${u.name} (${u.email})` : u.email}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <div className="relative">
+                    <Mail className="absolute left-3 top-2.5 h-4 w-4 text-[#94A3B8]" />
+                    <input
+                      type="email"
+                      value={editOperatorEmail}
+                      onChange={(e) => setEditOperatorEmail(e.target.value)}
+                      placeholder="operator@school.org"
+                      className="w-full rounded-lg border border-[#E2E8F0] bg-white pl-9 pr-3 py-2 text-xs text-[#0F172A] outline-none focus:border-[#10B981]"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Manage School Users & Permissions Quick Link */}
+              <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-3.5 text-xs text-emerald-950">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <p className="font-bold text-emerald-900">Manage School Staff &amp; User Permissions</p>
+                    <p className="text-emerald-700">
+                      View and manage all guides, students, and family accounts assigned to this school.
+                    </p>
+                  </div>
+                  <Link
+                    href={`/admin?schoolId=${editingSchool.id}`}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F172A] px-3 py-1.5 font-bold text-white hover:bg-[#1B2A4A] transition shrink-0 shadow-xs"
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    <span>Manage Users</span>
+                    <ExternalLink className="h-3 w-3 opacity-70" />
+                  </Link>
+                </div>
+              </div>
+
+              {editError && (
+                <div className="rounded-lg bg-red-50 border border-red-200 p-3 text-xs font-medium text-red-700">
+                  {editError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#E2E8F0]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsEditModalOpen(false)
+                    setEditingSchool(null)
+                  }}
+                  className="rounded-lg border border-[#E2E8F0] px-4 py-2 text-sm font-semibold text-[#64748B] hover:bg-[#F8FAFC]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={editSaving}
+                  className="rounded-lg bg-[#10B981] px-5 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-[#0E9E72] disabled:opacity-60"
+                >
+                  {editSaving ? 'Saving changes…' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="fixed bottom-6 right-6 bg-[#0F172A] text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium z-50 flex items-center gap-2 border border-slate-700 animate-in slide-in-from-bottom-2 duration-150">
+          <Check className="h-4 w-4 text-[#10B981]" />
+          <span>{toast}</span>
         </div>
       )}
     </div>
