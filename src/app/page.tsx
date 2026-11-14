@@ -3,6 +3,7 @@ import { ArrowRight, CalendarDays, CreditCard, LineChart, MessageSquare } from '
 import { createClient } from '@/lib/supabase/server'
 import { PublicFooter, PublicHeader } from '@/components/marketing/PublicChrome'
 import { HeroPreview } from '@/components/marketing/HeroPreview'
+import { OperationsShowcase } from '@/components/marketing/OperationsShowcase'
 import styles from '@/components/marketing/marketing.module.css'
 
 const essentials = [
@@ -46,6 +47,8 @@ export default async function LandingPage() {
         </div>
         <div className={styles.rolesNote}><span className={styles.roleDots}><i /><i /><i /><i /></span><p>One platform. A clear view for every operator, guide, student and parent.</p></div>
       </section>
+
+      <OperationsShowcase />
 
       <section className={styles.pricingTeaser} aria-labelledby="pricing-teaser-title">
         <div><p className={styles.eyebrow}>ROOM FOR YOUR SCHOOL TO GROW</p><h2 id="pricing-teaser-title">Simple pricing for small schools.</h2><p>Start with a hands-on founding pilot, then choose one straightforward plan based on enrollment. Every plan includes the complete Doodlepad Microschools platform.</p></div>
