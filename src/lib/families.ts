@@ -15,6 +15,7 @@ export type FamilyRow = {
   secondary_parent_name?: string | null
   secondary_parent_email?: string | null
   secondary_parent_phone?: string | null
+  payment_split_notes?: string | null
 }
 
 export type ChildRow = {
@@ -50,6 +51,7 @@ export type FamilyView = {
   secondary_parent_name?: string
   secondary_parent_email?: string
   secondary_parent_phone?: string
+  payment_split_notes?: string
   active: boolean
   /** The parent has accepted the invitation and can sign in. */
   joined: boolean
@@ -142,6 +144,7 @@ export function buildFamilyViews(input: {
       secondary_parent_name: clean(f.secondary_parent_name),
       secondary_parent_email: clean(f.secondary_parent_email).toLowerCase(),
       secondary_parent_phone: clean(f.secondary_parent_phone),
+      payment_split_notes: clean(f.payment_split_notes),
       active: f.status === 'active',
       joined: Boolean(f.user_id),
       invited: !f.user_id && input.invitedFamilyIds.has(f.id),

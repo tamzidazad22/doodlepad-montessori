@@ -33,6 +33,14 @@ import {
   type ClassUnitActivity,
   type SchoolClass,
 } from '@/lib/classes'
+import {
+  classifyCohortType,
+  formatCohortBadge,
+  getStudentCohorts,
+  stripCohortTag,
+  injectCohortTag,
+  type CohortType,
+} from '@/lib/dual-rostering'
 import type { CurriculumPlan, Subject } from '@/lib/curriculum'
 import AddPeopleDialog from './AddPeopleDialog'
 import ManageSubjectsDialog from './ManageSubjectsDialog'
@@ -469,12 +477,28 @@ export default function ClassWorkspace({
                         <div>
                           <p className="font-semibold text-[var(--navy)]">{person.name}</p>
                           {person.roleType === 'student' && (
-                            <Link
-                              href={`/learners/${person.id}`}
-                              className="text-[11px] text-emerald-700 hover:underline flex items-center gap-0.5 mt-0.5"
-                            >
-                              View Learner Profile &rarr;
-                            </Link>
+                            <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                              <Link
+                                href={`/learners/${person.id}`}
+                                className="text-[11px] text-emerald-700 hover:underline flex items-center gap-0.5"
+                              >
+                                View Learner Profile &rarr;
+                              </Link>
+                              {(() => {
+                                const sc = getStudentCohorts(person.id, allClasses)
+                                if (!sc.isDualRostered) return null
+                                return (
+                                  <span
+                                    className="inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 border border-indigo-200"
+                                    title={sc.summaryText}
+                                  >
+                                    Dual-Rostered ({sc.homeroom ? 'Homeroom' : ''}
+                                    {sc.skillGroups.length > 0 ? ` + ${sc.skillGroups.length} Skill Group${sc.skillGroups.length > 1 ? 's' : ''}` : ''}
+                                    {sc.enrichmentGroups.length > 0 ? ` + ${sc.enrichmentGroups.length} Enrichment` : ''})
+                                  </span>
+                                )
+                              })()}
+                            </div>
                           )}
                         </div>
                       </div>
@@ -942,6 +966,90 @@ export default function ClassWorkspace({
                 Mixed-age cohort (Multi-age classroom)
               </label>
             </div>
+          </div>
+
+          <div className="space-y-3 pt-2 border-t border-[var(--line)]">
+            <div>
+              <span className="block text-xs font-semibold text-[var(--navy)]">
+                Dual-Rostering Cohort Purpose
+              </span>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Designate whether this section is a social peer homeroom or a targeted cross-grade skill tutoring / enrichment pod.
+              </p>
+            </div>
+            {(() => {
+              const currentCohortType = classifyCohortType({
+                name: d.name,
+                grade_notes: d.grade_notes,
+              })
+              const handleSelectCohortType = (nextType: CohortType) => {
+                const nextGradeNotes = injectCohortTag(d.grade_notes, nextType)
+                onUpdate({ grade_notes: nextGradeNotes })
+              }
+              return (
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCohortType('homeroom')}
+                    className={`rounded-lg border p-3 text-left transition-all ${
+                      currentCohortType === 'homeroom'
+                        ? 'border-blue-500 bg-blue-50/70 ring-1 ring-blue-500'
+                        : 'border-[var(--line)] bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-blue-900">Homeroom</span>
+                      {currentCohortType === 'homeroom' && (
+                        <span className="h-2 w-2 rounded-full bg-blue-600" />
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      Primary social & multi-age classroom cohort (e.g. Grades 3–5, Lower Elementary).
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCohortType('skill_tutoring')}
+                    className={`rounded-lg border p-3 text-left transition-all ${
+                      currentCohortType === 'skill_tutoring'
+                        ? 'border-amber-500 bg-amber-50/70 ring-1 ring-amber-500'
+                        : 'border-[var(--line)] bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-amber-900">Skill Tutoring</span>
+                      {currentCohortType === 'skill_tutoring' && (
+                        <span className="h-2 w-2 rounded-full bg-amber-600" />
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      Cross-grade literacy clinic, math intervention, or targeted foundational tutoring.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCohortType('enrichment')}
+                    className={`rounded-lg border p-3 text-left transition-all ${
+                      currentCohortType === 'enrichment'
+                        ? 'border-purple-500 bg-purple-50/70 ring-1 ring-purple-500'
+                        : 'border-[var(--line)] bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-purple-900">Enrichment</span>
+                      {currentCohortType === 'enrichment' && (
+                        <span className="h-2 w-2 rounded-full bg-purple-600" />
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      Electives, STEM lab, robotics, visual arts, or after-school project pods.
+                    </p>
+                  </button>
+                </div>
+              )
+            })()}
           </div>
 
           <div className="space-y-2 pt-2 border-t border-[var(--line)]">

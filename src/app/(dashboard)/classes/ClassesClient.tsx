@@ -30,6 +30,11 @@ import {
   type ClassPerson,
   type ClassUnitActivity,
 } from '@/lib/classes'
+import {
+  classifyCohortType,
+  formatCohortBadge,
+  getStudentCohorts,
+} from '@/lib/dual-rostering'
 import type { CurriculumPlan, Subject } from '@/lib/curriculum'
 import ClassWorkspace from './ClassWorkspace'
 import CreateGradeDialog from './CreateGradeDialog'
@@ -367,6 +372,18 @@ export default function ClassesClient({
                     Mixed-age
                   </span>
                 )}
+                {(() => {
+                  const cohortType = classifyCohortType(c)
+                  const badge = formatCohortBadge(cohortType)
+                  return (
+                    <span
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold border ${badge.colorClass}`}
+                      title={badge.description}
+                    >
+                      {badge.label}
+                    </span>
+                  )
+                })()}
               </div>
             </div>
 
@@ -386,6 +403,23 @@ export default function ClassesClient({
                 {enrolledStudentCount === 1 ? '' : 's'} enrolled
               </span>
             </div>
+
+            {(() => {
+              const enrolledIds = currentPersonIds(c.student_ids, students, true)
+              const dualCount = enrolledIds.filter((sid) => {
+                const sc = getStudentCohorts(sid, classes)
+                return sc.isDualRostered
+              }).length
+              if (dualCount === 0) return null
+              return (
+                <div className="flex items-center gap-2">
+                  <Layers className="h-4 w-4 text-indigo-500 shrink-0" />
+                  <span className="inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 border border-indigo-200">
+                    {dualCount} cross-grade dual-rostered
+                  </span>
+                </div>
+              )
+            })()}
 
             <div className="flex items-center gap-2">
               <Users className="h-4 w-4 text-[var(--role-operator)] shrink-0" />

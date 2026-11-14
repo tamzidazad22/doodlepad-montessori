@@ -4,7 +4,7 @@ import { buildFamilyViews, type ChildRow, type FamilyRow, type FamilyView } from
 import { isAdmitted, isMissingColumn } from '@/lib/admission-access'
 
 const FAMILY_COLUMNS = 'id,school_id,name,email,phone,user_id,status'
-const FAMILY_COLUMNS_WITH_SECONDARY = `${FAMILY_COLUMNS},secondary_parent_name,secondary_parent_email,secondary_parent_phone`
+const FAMILY_COLUMNS_WITH_SECONDARY = `${FAMILY_COLUMNS},secondary_parent_name,secondary_parent_email,secondary_parent_phone,payment_split_notes`
 const CHILD_COLUMNS = 'id,family_id,first_name,last_name,grade_level,date_of_birth,status'
 // Rows from before the admission update have no status; they count as admitted.
 const CHILD_COLUMNS_WITH_ADMISSION = `${CHILD_COLUMNS},admission_status`

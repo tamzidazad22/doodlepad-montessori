@@ -197,7 +197,9 @@ export function validateClass(value: unknown): ClassDraft {
 export const SHOW_CLASS_GROUPING = false
 
 export function parseGradeAndSection(schoolClass: { name: string; grade_notes?: string | null }) {
-  const grade = (schoolClass.grade_notes || '').trim() || 'General'
+  const rawGrade = (schoolClass.grade_notes || '').trim()
+  const cleanGrade = rawGrade.replace(/\[cohort:[a-z_]+\]/gi, '').replace(/\[(skill_tutoring|enrichment|homeroom|tutoring|skill_group)\]/gi, '').trim()
+  const grade = cleanGrade || (rawGrade ? rawGrade : 'General')
   let section = (schoolClass.name || '').trim()
   if (grade && grade.toLowerCase() !== 'general') {
     const escaped = grade.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

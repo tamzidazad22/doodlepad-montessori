@@ -5,6 +5,12 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import FamilyManager, { ChildFields, emptyChild, initials, type ChildForm } from '@/components/FamilyManager'
+import FamilyBillingProfileCard from '@/app/(dashboard)/families/FamilyBillingProfileCard'
+import {
+  parseFamilyBillingProfile,
+  SLIDING_SCALE_TIERS,
+  VOUCHER_PROGRAMS,
+} from '@/lib/family-billing-profile'
 import { activeChildren, searchFamilies, type FamilyView } from '@/lib/families'
 import type { GradeChoice } from '@/lib/grades'
 
@@ -290,10 +296,29 @@ export default function FamiliesClient({
                     onClick={() => setOpen(isOpen ? null : family.id)}
                     className="min-w-0 flex-1 basis-48 text-left"
                   >
-                    <p className="truncate font-semibold text-[var(--navy)]">
-                      {family.name}
-                      {!family.active && ' · Archived'}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="truncate font-semibold text-[var(--navy)]">
+                        {family.name}
+                        {!family.active && ' · Archived'}
+                      </p>
+                      {(() => {
+                        const prof = parseFamilyBillingProfile(family.payment_split_notes, family.id)
+                        return (
+                          <>
+                            {prof.tier !== 'tier_1_full' && (
+                              <span className="rounded bg-purple-50 px-1.5 py-0.2 text-[10px] font-semibold text-purple-700 border border-purple-200">
+                                {prof.tier === 'custom' ? 'Custom Aid' : SLIDING_SCALE_TIERS[prof.tier]?.label.split(' - ')[0]}
+                              </span>
+                            )}
+                            {prof.voucherProgram !== 'none' && (
+                              <span className="rounded bg-amber-50 px-1.5 py-0.2 text-[10px] font-semibold text-amber-800 border border-amber-200">
+                                {VOUCHER_PROGRAMS[prof.voucherProgram]?.defaultCode || 'Voucher'}
+                              </span>
+                            )}
+                          </>
+                        )
+                      })()}
+                    </div>
                     <p className="truncate text-sm text-[var(--slate)]">
                       {kidsNow.length
                         ? kidsNow.map((c) => `${c.first_name}${c.grade_level ? ` (${c.grade_level})` : ''}`).join(', ')
@@ -318,6 +343,7 @@ export default function FamiliesClient({
                 {isOpen && (
                   <div className="space-y-4 border-t border-[var(--line)] bg-[var(--bg)] px-4 py-4">
                     <FamilyManager family={family} actor="operator" onChange={replace} grades={grades} currency={currency} />
+                    <FamilyBillingProfileCard family={family} onUpdate={replace} currency={currency} />
                     <div className="border-t border-[var(--line)] pt-3">
                       <button
                         type="button"
