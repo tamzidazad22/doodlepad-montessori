@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { ResourceEditor, ResourceLinks } from '@/components/LearningResources'
 import MasteryRubricView from '@/components/mastery/MasteryRubricView'
-import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink } from 'lucide-react'
+import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw } from 'lucide-react'
 import { detectMeetingProvider, detectInteractiveResource } from '@/lib/virtual-classroom'
 import {
   ATTENDANCE,
@@ -191,6 +191,53 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
   const [boardUrl, setBoardUrl] = useState('')
   const [boardPreview, setBoardPreview] = useState(false)
   const [artifactGrid, setArtifactGrid] = useState(false)
+  const [revisionPrompt, setRevisionPrompt] = useState<{
+    session_id: string
+    student_id: string
+    note: string
+    busy: boolean
+  } | null>(null)
+
+  async function handleRequestRevision(sessionId: string, studentId: string, revisionNote: string) {
+    if (!revisionNote.trim()) return
+    setRevisionPrompt((prev) => (prev ? { ...prev, busy: true } : null))
+    setError('')
+    try {
+      const res = await fetch('/api/teacher/work/revision', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          session_id: sessionId,
+          student_id: studentId,
+          revision_note: revisionNote.trim(),
+        }),
+      })
+      const body = await res.json()
+      if (!res.ok) throw new Error(body.error || 'Could not request revision.')
+      setData((d) =>
+        d
+          ? {
+              ...d,
+              work: d.work.map((w) =>
+                w.session_id === sessionId && w.student_id === studentId
+                  ? {
+                      ...w,
+                      status: 'revision_requested',
+                      revision_note: revisionNote.trim(),
+                      revision_requested_at: new Date().toISOString(),
+                    }
+                  : w,
+              ),
+            }
+          : d,
+      )
+      setRevisionPrompt(null)
+      setNotice('Revision request sent to the student.')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not request revision.')
+      setRevisionPrompt((prev) => (prev ? { ...prev, busy: false } : null))
+    }
+  }
   const refresh = useCallback(async () => {
     const res = await fetch('/api/learning-workspace', { cache: 'no-store' })
     const body = await res.json()
@@ -1582,15 +1629,148 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
                       </div>
                       {data.work
                         .filter((w) => w.session_id === s.id)
-                        .map((w) => (
-                          <div key={w.id} className="rounded-lg bg-slate-50 p-3 text-sm">
-                            <p className="font-medium">
-                              Student work · {name(data.students.find((p) => p.id === w.student_id))}
-                            </p>
-                            <p className="my-2 whitespace-pre-wrap">{w.response}</p>
-                            <ResourceLinks items={w.resources} />
-                          </div>
-                        ))}
+                        .map((w) => {
+                          const isPrompting =
+                            revisionPrompt?.session_id === s.id &&
+                            revisionPrompt?.student_id === w.student_id
+                          return (
+                            <div key={w.id} className="space-y-2 rounded-lg bg-slate-50 p-3 text-sm">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="font-medium">
+                                  Student work · {name(data.students.find((p) => p.id === w.student_id))}
+                                </p>
+                                {w.status && (
+                                  <span
+                                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                      w.status === 'revision_requested'
+                                        ? 'bg-amber-100 text-amber-900'
+                                        : w.status === 'resubmitted'
+                                        ? 'bg-blue-100 text-blue-900'
+                                        : w.status === 'reviewed'
+                                        ? 'bg-slate-200 text-slate-800'
+                                        : 'bg-emerald-100 text-emerald-900'
+                                    }`}
+                                  >
+                                    {label(w.status)}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="whitespace-pre-wrap">{w.response}</p>
+                              <ResourceLinks items={w.resources} />
+
+                              {w.revision_note && (
+                                <p className="rounded bg-amber-50 p-2 text-xs text-amber-900 border border-amber-200">
+                                  <span className="font-semibold">Revision note sent:</span> {w.revision_note}
+                                </p>
+                              )}
+
+                              {w.self_reflection &&
+                                (w.self_reflection.challenged_by ||
+                                  w.self_reflection.proud_of ||
+                                  w.self_reflection.next_goal) && (
+                                  <div className="rounded-md border border-emerald-100 bg-emerald-50/70 p-2.5 text-xs text-emerald-950">
+                                    <p className="font-semibold text-emerald-900">Student Self-Reflection:</p>
+                                    {w.self_reflection.challenged_by && (
+                                      <p className="mt-0.5">
+                                        <span className="font-medium">Challenged by:</span>{' '}
+                                        {w.self_reflection.challenged_by}
+                                      </p>
+                                    )}
+                                    {w.self_reflection.proud_of && (
+                                      <p className="mt-0.5">
+                                        <span className="font-medium">Proud of:</span> {w.self_reflection.proud_of}
+                                      </p>
+                                    )}
+                                    {w.self_reflection.next_goal && (
+                                      <p className="mt-0.5">
+                                        <span className="font-medium">Next goal:</span> {w.self_reflection.next_goal}
+                                      </p>
+                                    )}
+                                  </div>
+                                )}
+
+                              {w.revision_history && w.revision_history.length > 0 && (
+                                <details className="text-xs text-slate-500">
+                                  <summary className="cursor-pointer font-medium text-slate-600">
+                                    Previous attempts ({w.revision_history.length})
+                                  </summary>
+                                  <div className="mt-2 space-y-2 border-l-2 border-slate-200 pl-2">
+                                    {w.revision_history.map((h, i) => (
+                                      <div key={i}>
+                                        <p className="font-semibold">
+                                          Attempt {h.version} · {new Date(h.submitted_at).toLocaleDateString()}
+                                        </p>
+                                        <p className="whitespace-pre-wrap text-slate-700">{h.response}</p>
+                                        {h.teacher_note && (
+                                          <p className="italic text-amber-800">Your prior note: {h.teacher_note}</p>
+                                        )}
+                                      </div>
+                                    ))}
+                                  </div>
+                                </details>
+                              )}
+
+                              {!isPrompting ? (
+                                <div className="pt-1">
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="text-xs"
+                                    onClick={() =>
+                                      setRevisionPrompt({
+                                        session_id: s.id,
+                                        student_id: w.student_id,
+                                        note: w.revision_note || '',
+                                        busy: false,
+                                      })
+                                    }
+                                  >
+                                    <RotateCcw className="mr-1 h-3.5 w-3.5" />
+                                    {w.status === 'revision_requested'
+                                      ? 'Update revision request'
+                                      : 'Request Revision'}
+                                  </Button>
+                                </div>
+                              ) : (
+                                <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/50 p-3">
+                                  <label className="block text-xs font-semibold text-amber-950">
+                                    Feedback for student revision
+                                    <textarea
+                                      className="mt-1 block w-full rounded-md border border-[var(--line)] bg-white p-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+                                      rows={3}
+                                      placeholder="Explain what the student should review, retry, or add to their work..."
+                                      value={revisionPrompt.note}
+                                      onChange={(e) =>
+                                        setRevisionPrompt({ ...revisionPrompt, note: e.target.value })
+                                      }
+                                    />
+                                  </label>
+                                  <div className="flex gap-2">
+                                    <Button
+                                      size="sm"
+                                      className="bg-amber-700 hover:bg-amber-800 text-white text-xs"
+                                      disabled={revisionPrompt.busy || !revisionPrompt.note.trim()}
+                                      onClick={() =>
+                                        handleRequestRevision(s.id, w.student_id, revisionPrompt.note)
+                                      }
+                                    >
+                                      {revisionPrompt.busy ? 'Sending…' : 'Send Revision Request'}
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      className="text-xs"
+                                      disabled={revisionPrompt.busy}
+                                      onClick={() => setRevisionPrompt(null)}
+                                    >
+                                      Cancel
+                                    </Button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })}
                       {data.history.some((h) => h.session_id === s.id) && (
                         <details>
                           <summary className="cursor-pointer text-xs text-slate-500">

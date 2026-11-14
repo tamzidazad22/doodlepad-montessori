@@ -53,6 +53,21 @@ export type LearningWork = {
   resources: LearningResource[]
   version: number
   submitted_at: string
+  status?: 'submitted' | 'revision_requested' | 'resubmitted' | 'reviewed'
+  revision_note?: string | null
+  revision_requested_at?: string | null
+  revision_history?: {
+    version: number
+    response: string
+    resources: any[]
+    submitted_at: string
+    teacher_note?: string
+  }[]
+  self_reflection?: {
+    challenged_by?: string
+    proud_of?: string
+    next_goal?: string
+  }
 }
 export type FamilyUpdate = {
   id: string

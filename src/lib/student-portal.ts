@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isExpired } from '@/lib/announcements'
 import { isAdmitted, isMissingColumn } from '@/lib/admission-access'
+import { getInMemoryStudentMode } from '@/lib/student-work-revisions'
 
 export type StudentProfile = {
   id: string
@@ -10,6 +11,8 @@ export type StudentProfile = {
   last_name: string
   grade_level: string | null
   parent_email: string | null
+  date_of_birth?: string | null
+  interface_mode?: 'young_learner' | 'standard' | null
 }
 
 /** The learner record for a signed-in student account, found through the school's link. */
@@ -32,7 +35,11 @@ export async function getStudentProfile(userId?: string | null) {
   if (result.error || !data?.school_id) return null
   // A child who has not completed admission cannot use the student portal.
   if (!isAdmitted(data)) return null
-  return data as StudentProfile
+  const inMemMode = getInMemoryStudentMode(data.id)
+  return {
+    ...data,
+    ...(inMemMode ? { interface_mode: inMemMode } : {}),
+  } as StudentProfile
 }
 
 /** Announcements a student sees: school-wide ones for everyone or for students. Class notes go to families. */

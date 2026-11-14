@@ -5,6 +5,7 @@ import { loadStudentWorkspace } from '@/lib/student-workspace-server'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getStudentProfile } from '@/lib/student-portal'
 import { getRequestUser } from '@/lib/auth/request-user'
+import { determineInterfaceMode } from '@/lib/student-work-revisions'
 export default async function StudentWorkPage() {
   const user = await getRequestUser()
   if (!user) redirect('/login')
@@ -32,7 +33,13 @@ export default async function StudentWorkPage() {
           Your sessions could not be loaded. Refresh to try again.
         </p>
       )}
-      {sessions && <StudentSessions initial={sessions} />}
+      {sessions && (
+        <StudentSessions
+          initial={sessions}
+          studentId={student?.id}
+          initialMode={student ? determineInterfaceMode(student) : 'standard'}
+        />
+      )}
       {!student && (
         <p className="text-sm text-slate-500">
           Ask your school to connect this login to your student record.
