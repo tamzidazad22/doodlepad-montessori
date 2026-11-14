@@ -27,6 +27,7 @@ import {
   ChevronDown,
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
+import { BrandLoader } from '@/components/brand/BrandLoader'
 import {
   PlatformRole,
   RoleConfig,
@@ -1422,7 +1423,7 @@ function AdminContent() {
 
 export default function AdminPage() {
   return (
-    <Suspense fallback={<div className="flex min-h-screen items-center justify-center text-sm text-[#64748B]">Loading admin…</div>}>
+    <Suspense fallback={<BrandLoader fullPage message="Loading platform admin…" submessage="Verifying credentials" />}>
       <AdminContent />
     </Suspense>
   )

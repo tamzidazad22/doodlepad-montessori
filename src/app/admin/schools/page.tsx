@@ -28,6 +28,7 @@ import {
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { createClient } from '@/lib/supabase/client'
+import { BrandLoader } from '@/components/brand/BrandLoader'
 
 interface School {
   id: string
@@ -511,9 +512,7 @@ function SchoolsContent() {
           </div>
           <div className="rounded-2xl bg-white p-8 shadow-2xl">
             {access === 'checking' && (
-              <p role="status" className="text-center text-sm text-[#64748B]">
-                Checking access…
-              </p>
+              <BrandLoader size="sm" message="Checking admin access…" />
             )}
             {access === 'signin' && (
               <form onSubmit={handleSignIn} className="space-y-4">
@@ -1352,7 +1351,7 @@ function SchoolsContent() {
 
 export default function SchoolsPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-sm text-[#64748B]">Loading schools…</div>}>
+    <Suspense fallback={<BrandLoader fullPage message="Loading schools…" submessage="Syncing campus directory" />}>
       <SchoolsContent />
     </Suspense>
   )
