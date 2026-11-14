@@ -8,6 +8,7 @@ import {
   type LearningWork,
 } from '@/lib/learning-workflow'
 import { getSchoolTimeZone } from '@/lib/school-week'
+import { getInMemoryRevision } from '@/lib/student-work-revisions'
 
 /** A student's own sessions, teacher records and submitted work. Only this student's rows are read. */
 export async function loadStudentWorkspace(
@@ -43,6 +44,16 @@ export async function loadStudentWorkspace(
     timeZone,
     sessions: sessions.map(safeStudentSession),
     records: ((records.data || []) as LearningRecord[]).map(studentRecord),
-    work: (work.data || []) as LearningWork[],
+    work: ((work.data || []) as LearningWork[]).map((w) => {
+      const fallback = getInMemoryRevision(w.session_id, w.student_id)
+      return {
+        ...w,
+        status: w.status ?? fallback?.status ?? 'submitted',
+        revision_note: w.revision_note ?? fallback?.revision_note ?? null,
+        revision_requested_at: w.revision_requested_at ?? fallback?.revision_requested_at ?? null,
+        revision_history: w.revision_history ?? fallback?.revision_history ?? [],
+        self_reflection: w.self_reflection ?? fallback?.self_reflection ?? {},
+      }
+    }),
   }
 }

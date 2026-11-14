@@ -1,14 +1,20 @@
 'use client'
 import { useState } from 'react'
 import Link from 'next/link'
-import { Pencil, Mic, Type as TypeIcon } from 'lucide-react'
+import { Pencil, Mic, Type as TypeIcon, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { ResourceEditor, ResourceLinks } from '@/components/LearningResources'
 import StudentCanvas from '@/components/student/StudentCanvas'
 import VoiceRecorder from '@/components/student/VoiceRecorder'
 import { label, type LearningResource, type LearningWork } from '@/lib/learning-workflow'
-import { groupStudentWork, isOverdue } from '@/lib/student-work'
+import { isOverdue } from '@/lib/student-work'
+import {
+  groupStudentWorkWithRevisions,
+  getSectionLabels,
+  type SelfReflectionData,
+  type StudentInterfaceMode,
+} from '@/lib/student-work-revisions'
 
 type WorkMode = 'type' | 'draw' | 'voice'
 type Session = {
@@ -58,23 +64,46 @@ function writeDraft(sessionId: string, draft: Draft | null) {
 export default function StudentSessions({
   compact = false,
   initial,
+  initialMode = 'standard',
+  studentId,
 }: {
   compact?: boolean
   initial: StudentSessionsData
+  initialMode?: StudentInterfaceMode
+  studentId?: string
 }) {
   const [now] = useState(() => Date.now())
   const [data, setData] = useState<Data>(initial),
+    [interfaceMode, setInterfaceMode] = useState<StudentInterfaceMode>(initialMode),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false),
     [restored, setRestored] = useState(false),
     [mode, setMode] = useState<WorkMode>('type'),
+    [selfReflection, setSelfReflection] = useState<SelfReflectionData>({}),
     [editor, setEditor] = useState<{
       session: string
       response: string
       resources: LearningResource[]
       version: number
     } | null>(null)
+
+  async function handleModeChange(nextMode: StudentInterfaceMode) {
+    setInterfaceMode(nextMode)
+    try {
+      await fetch('/api/student/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          interface_mode: nextMode,
+          ...(studentId ? { student_id: studentId } : {}),
+        }),
+      })
+    } catch {
+      // Graceful fallback
+    }
+  }
+
   // Uploads a drawing or voice memo as a work attachment, reusing the learning-files endpoint.
   async function attach(file: File) {
     if (!editor) return
@@ -100,6 +129,7 @@ export default function StudentSessions({
     writeDraft(sessionId, null)
     setEditor(null)
     setRestored(false)
+    setSelfReflection({})
   }
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -115,17 +145,33 @@ export default function StudentSessions({
     setBusy(true)
     setError('')
     try {
-      const res = await fetch('/api/learning-workspace', {
+      let res = await fetch('/api/student/work', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'work',
           session_id: editor.session,
           response,
           resources: editor.resources,
           version: editor.version,
+          self_reflection: selfReflection,
         }),
       })
+
+      if (!res.ok && res.status !== 400 && res.status !== 409) {
+        // Fall back to /api/learning-workspace if dedicated route is not reachable
+        res = await fetch('/api/learning-workspace', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'work',
+            session_id: editor.session,
+            response,
+            resources: editor.resources,
+            version: editor.version,
+          }),
+        })
+      }
+
       const body = await res.json()
       if (!res.ok) throw new Error(body.error || 'Your work could not be submitted.')
       setData((d) =>
@@ -141,26 +187,50 @@ export default function StudentSessions({
       setBusy(false)
     }
   }
-  const groups = groupStudentWork(data.sessions, data.records, data.work)
+  const groups = groupStudentWorkWithRevisions(data.sessions, data.records, data.work)
+  const labels = getSectionLabels(interfaceMode)
   const sections: { key: string; title: string; items: Session[] }[] = compact
-    ? [{ key: 'todo', title: 'Your learning sessions', items: groups.todo.slice(0, 4) }]
+    ? [{ key: 'todo', title: labels.todo, items: groups.todo.slice(0, 4) }]
     : [
-        { key: 'todo', title: 'To do', items: groups.todo },
-        { key: 'submitted', title: 'Submitted, waiting for your teacher', items: groups.submitted },
-        { key: 'reviewed', title: 'Reviewed', items: groups.reviewed },
+        { key: 'needs_revision', title: labels.needs_revision, items: groups.needs_revision },
+        { key: 'todo', title: labels.todo, items: groups.todo },
+        { key: 'submitted', title: labels.submitted, items: groups.submitted },
+        { key: 'reviewed', title: labels.reviewed, items: groups.reviewed },
       ]
   const shown = sections.reduce((n, g) => n + g.items.length, 0)
   return (
     <section className="space-y-4">
-      <div className="flex justify-between gap-4">
-        <h2 className="font-semibold">
-          {compact ? 'Your learning sessions' : 'Session work and feedback'}
-        </h2>
-        {compact && (
-          <Link href="/student-work" className="text-sm underline">
-            All my work →
-          </Link>
-        )}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="font-semibold text-lg text-[var(--navy)]">
+            {compact ? 'Your learning sessions' : 'Session work and feedback'}
+          </h2>
+          {interfaceMode === 'young_learner' && !compact && (
+            <p className="text-xs font-medium text-emerald-700">
+              Children&apos;s House Mode · Big tactile cards for young explorers
+            </p>
+          )}
+        </div>
+        <div className="flex items-center gap-3">
+          {!compact && (
+            <label className="flex items-center gap-2 text-sm text-slate-600">
+              <span className="text-xs font-medium text-slate-500">View mode:</span>
+              <select
+                className="rounded-lg border border-[var(--line)] bg-white px-2.5 py-1 text-sm font-medium text-[var(--navy)] focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+                value={interfaceMode}
+                onChange={(e) => handleModeChange(e.target.value as StudentInterfaceMode)}
+              >
+                <option value="standard">Standard Studio</option>
+                <option value="young_learner">Young Explorer</option>
+              </select>
+            </label>
+          )}
+          {compact && (
+            <Link href="/student-work" className="text-sm underline">
+              All my work →
+            </Link>
+          )}
+        </div>
       </div>
       {error && (
         <p role="alert" className="text-sm text-red-700">
@@ -190,9 +260,15 @@ export default function StudentSessions({
         return (
           <article
             key={s.id}
-            className="space-y-3 rounded-[13px] border border-[var(--line)] bg-white p-5"
+            className={`space-y-4 rounded-2xl bg-white p-6 transition-all ${
+              interfaceMode === 'young_learner'
+                ? 'border-2 border-emerald-300 shadow-sm'
+                : 'border border-[var(--line)]'
+            }`}
           >
-            <h3 className="font-semibold">{s.activity.title}</h3>
+            <h3 className={interfaceMode === 'young_learner' ? 'text-lg font-bold text-[var(--navy)]' : 'font-semibold'}>
+              {s.activity.title}
+            </h3>
             <p className="text-xs text-slate-500">
               {new Intl.DateTimeFormat('en-CA', {
                 timeZone: s.timezone,
@@ -233,6 +309,23 @@ export default function StudentSessions({
                 )}
               </div>
             )}
+
+            {work?.status === 'revision_requested' && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+                <div className="flex items-start gap-2.5">
+                  <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                  <div className="space-y-1">
+                    <p className="font-semibold text-sm">
+                      Guide requested revisions{work.revision_note ? `: ${work.revision_note}` : ''}
+                    </p>
+                    <p className="text-xs text-amber-800">
+                      Your guide reviewed your work and asked for a few updates. Click &ldquo;Revise & Resubmit&rdquo; below to update and send it back.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {work && (
               <details>
                 <summary className="cursor-pointer text-sm font-medium">
@@ -242,12 +335,47 @@ export default function StudentSessions({
                 <ResourceLinks items={work.resources} />
               </details>
             )}
+
+            {work?.revision_history && work.revision_history.length > 0 && (
+              <details className="rounded-lg border border-[var(--line)] bg-slate-50 p-3 text-sm">
+                <summary className="cursor-pointer font-medium text-slate-700">
+                  Previous Submissions ({work.revision_history.length})
+                </summary>
+                <div className="mt-3 space-y-3">
+                  {work.revision_history.map((h, idx) => (
+                    <div key={idx} className="border-t border-slate-200 pt-2 first:border-0 first:pt-0">
+                      <p className="text-xs font-semibold text-slate-500">
+                        Attempt {h.version} · {new Date(h.submitted_at).toLocaleString()}
+                      </p>
+                      <p className="my-1 whitespace-pre-wrap text-sm text-slate-800">{h.response}</p>
+                      {h.teacher_note && (
+                        <p className="text-xs italic text-amber-900 bg-amber-50/80 rounded px-2 py-1 mt-1 border border-amber-100">
+                          Guide note: {h.teacher_note}
+                        </p>
+                      )}
+                      {h.resources && h.resources.length > 0 && <ResourceLinks items={h.resources} />}
+                    </div>
+                  ))}
+                </div>
+              </details>
+            )}
+
             {!compact && (
               <Button
-                variant="outline"
+                variant={work?.status === 'revision_requested' ? 'default' : 'outline'}
+                className={
+                  work?.status === 'revision_requested'
+                    ? 'bg-amber-600 hover:bg-amber-700 text-white font-medium'
+                    : ''
+                }
                 disabled={busy}
                 onClick={() => {
-                  if (editor && editor.session !== s.id && !window.confirm('Switch to another session? Your draft stays saved on this device.')) return
+                  if (
+                    editor &&
+                    editor.session !== s.id &&
+                    !window.confirm('Switch to another session? Your draft stays saved on this device.')
+                  )
+                    return
                   const draft = readDraft(s.id)
                   setRestored(Boolean(draft))
                   setEditor({
@@ -256,13 +384,20 @@ export default function StudentSessions({
                     resources: draft?.resources ?? (work?.resources || []),
                     version: work?.version || 0,
                   })
+                  if (work?.self_reflection) {
+                    setSelfReflection(work.self_reflection)
+                  }
                 }}
               >
-                {work ? 'Revise your work' : 'Submit work'}
+                {work?.status === 'revision_requested'
+                  ? 'Revise & Resubmit'
+                  : work
+                  ? 'Revise your work'
+                  : 'Submit work'}
               </Button>
             )}
             {editor?.session === s.id && (
-              <form onSubmit={submit} className="space-y-3 border-t border-[var(--line)] pt-3">
+              <form onSubmit={submit} className="space-y-4 border-t border-[var(--line)] pt-4">
                 {restored && (
                   <p role="status" className="text-xs text-slate-500">
                     We saved your draft on this device. It is not sent until you submit.
@@ -291,13 +426,17 @@ export default function StudentSessions({
                           role="tab"
                           aria-selected={on}
                           onClick={() => setMode(m.key)}
-                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-semibold transition-colors ${
+                          className={`inline-flex items-center gap-2 rounded-xl border font-semibold transition-all ${
+                            interfaceMode === 'young_learner'
+                              ? 'px-5 py-3 text-base shadow-sm'
+                              : 'px-3.5 py-2 text-sm'
+                          } ${
                             on
                               ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
                               : 'border-[var(--line)] bg-white text-[var(--navy)] hover:bg-[var(--bg-soft)]'
                           }`}
                         >
-                          <Icon className="h-4 w-4" />
+                          <Icon className={interfaceMode === 'young_learner' ? 'h-5 w-5' : 'h-4 w-4'} />
                           {m.label}
                         </button>
                       )
@@ -321,6 +460,51 @@ export default function StudentSessions({
                   onChange={(resources) => update({ ...editor, resources })}
                   sessionId={s.id}
                 />
+
+                <details className="rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-3.5">
+                  <summary className="cursor-pointer text-sm font-semibold text-[var(--navy)]">
+                    Montessori Reflection: What challenged you? What are you proud of? What&apos;s your next goal?
+                  </summary>
+                  <div className="mt-3 space-y-3">
+                    <label className="block text-xs font-medium text-slate-700">
+                      What challenged you?
+                      <input
+                        type="text"
+                        className="mt-1 block w-full rounded-md border border-[var(--line)] bg-white px-3 py-1.5 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+                        placeholder="e.g. Measuring the water carefully or writing new vocabulary"
+                        value={selfReflection.challenged_by || ''}
+                        onChange={(e) =>
+                          setSelfReflection((prev) => ({ ...prev, challenged_by: e.target.value }))
+                        }
+                      />
+                    </label>
+                    <label className="block text-xs font-medium text-slate-700">
+                      What are you proud of?
+                      <input
+                        type="text"
+                        className="mt-1 block w-full rounded-md border border-[var(--line)] bg-white px-3 py-1.5 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+                        placeholder="e.g. I worked through the whole exercise independently"
+                        value={selfReflection.proud_of || ''}
+                        onChange={(e) =>
+                          setSelfReflection((prev) => ({ ...prev, proud_of: e.target.value }))
+                        }
+                      />
+                    </label>
+                    <label className="block text-xs font-medium text-slate-700">
+                      What&apos;s your next goal?
+                      <input
+                        type="text"
+                        className="mt-1 block w-full rounded-md border border-[var(--line)] bg-white px-3 py-1.5 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+                        placeholder="e.g. Try the extended exploration tomorrow"
+                        value={selfReflection.next_goal || ''}
+                        onChange={(e) =>
+                          setSelfReflection((prev) => ({ ...prev, next_goal: e.target.value }))
+                        }
+                      />
+                    </label>
+                  </div>
+                </details>
+
                 <div className="flex gap-3">
                   <Button disabled={busy}>{busy ? 'Submitting…' : 'Submit to teacher'}</Button>
                   <Button
