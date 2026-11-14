@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireOperatorSchool } from '@/lib/auth/operator'
 import { executePostAdmissionOnboarding } from '@/lib/post-admission'
+import { getSchoolEnrolmentSettings } from '@/lib/enrolment-settings-server'
 
 /**
  * 1-Click Post-Admission Provisioning Endpoint (Epic 6.3)
@@ -21,6 +22,11 @@ export async function POST(req: NextRequest) {
 
   const admin = createAdminClient()
   try {
+    const settings = await getSchoolEnrolmentSettings(admin, access.schoolId)
+    const templateIds = Array.isArray(body.templateIds) && body.templateIds.length > 0
+      ? body.templateIds
+      : settings.auto_packet_templates
+
     const summary = await executePostAdmissionOnboarding(admin, {
       schoolId: access.schoolId,
       applicantName,
@@ -30,6 +36,7 @@ export async function POST(req: NextRequest) {
       baseMonthlyTuitionCents: body.baseMonthlyTuitionCents ? Number(body.baseMonthlyTuitionCents) : undefined,
       currency: body.currency ? String(body.currency).toUpperCase() : 'USD',
       actorId: access.user.id,
+      templateIds,
     })
 
     return NextResponse.json({ ok: true, summary })

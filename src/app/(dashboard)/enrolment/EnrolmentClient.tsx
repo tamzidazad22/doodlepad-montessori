@@ -1,10 +1,10 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { ArrowRight, Check, CheckCircle2, Copy, Link2, Loader2, X, Zap } from 'lucide-react'
+import { ArrowRight, Check, CheckCircle2, Copy, Link2, Loader2, Plus, Trash2, X, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { buildPostAdmissionOnboardingPlan } from '@/lib/form-templates'
+import { buildPostAdmissionOnboardingPlan, STARTER_FORM_TEMPLATES } from '@/lib/form-templates'
 import {
   ageFromBirthday,
   DEFAULT_PROGRAM_DETAILS,
@@ -14,6 +14,13 @@ import {
   PAYMENT_METHOD_LABELS,
   type EnrolmentFormSettings,
 } from '@/lib/enrolment'
+import {
+  STARTER_INTAKE_QUESTIONS,
+  formatCustomAnswersSummary,
+  type EnrolmentQuestion,
+  type QuestionType,
+  type SchoolEnrolmentSettings,
+} from '@/lib/enrolment-custom-questions'
 import type { ApplicationView } from '@/lib/enrolment-review-server'
 
 type FormState = EnrolmentFormSettings & { id: string; token: string }
@@ -29,25 +36,38 @@ const label = 'mb-1 block text-sm font-medium text-[var(--navy)]'
 const dateLabel = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 
+const DEFAULT_SETTINGS: SchoolEnrolmentSettings = {
+  school_id: '',
+  custom_questions: [],
+  auto_packet_templates: ['medical-emergency', 'field-trip-waiver', 'media-release'],
+  auto_assign_packet_on_approval: true,
+}
+
 export default function EnrolmentClient({
   initialForm,
   initialApplications,
+  initialSettings,
   grades,
   currency,
 }: {
   initialForm: FormState
   initialApplications: ApplicationView[]
+  initialSettings?: SchoolEnrolmentSettings
   /** The school's grades with their admission fees; empty until the school sets them up. */
   grades: GradeOption[]
   currency: string
 }) {
   const [form, setForm] = useState(initialForm)
   const [applications, setApplications] = useState(initialApplications)
+  const [settings, setSettings] = useState<SchoolEnrolmentSettings>(initialSettings || DEFAULT_SETTINGS)
   const [tab, setTab] = useState<'pending' | 'reviewed'>('pending')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [showingQuestions, setShowingQuestions] = useState(false)
+  const [settingsSaving, setSettingsSaving] = useState(false)
+  const [settingsSaved, setSettingsSaved] = useState(false)
   const [busy, setBusy] = useState('')
 
   const link = typeof window === 'undefined' ? '' : `${window.location.origin}/enrol/${form.token}`
@@ -69,6 +89,32 @@ export default function EnrolmentClient({
     }
     setForm(data.form)
     return true
+  }
+
+  async function saveEnrolmentSettings(patch: Partial<SchoolEnrolmentSettings>) {
+    setSettingsSaving(true)
+    setSettingsSaved(false)
+    setError('')
+    try {
+      const res = await fetch('/api/enrolment/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.settings) {
+        setError(data.error || 'Failed to save settings.')
+        return false
+      }
+      setSettings(data.settings)
+      setSettingsSaved(true)
+      return true
+    } catch {
+      setError('Failed to save settings. Please check your connection.')
+      return false
+    } finally {
+      setSettingsSaving(false)
+    }
   }
 
   async function toggleOpen() {
@@ -148,11 +194,39 @@ export default function EnrolmentClient({
             {copied ? 'Copied' : 'Copy'}
           </Button>
         </div>
-        <button type="button" onClick={() => setEditing((v) => !v)}
-          className="mt-4 text-sm font-semibold text-[var(--emerald-dark)] hover:underline">
-          {editing ? 'Hide form wording' : 'Edit form wording'}
-        </button>
+
+        <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-[var(--line)] pt-3">
+          <button
+            type="button"
+            onClick={() => setEditing((v) => !v)}
+            className="text-sm font-semibold text-[var(--emerald-dark)] hover:underline"
+          >
+            {editing ? 'Hide form wording' : 'Edit form wording'}
+          </button>
+          <span className="text-xs text-[var(--slate)]">·</span>
+          <button
+            type="button"
+            onClick={() => setShowingQuestions((v) => !v)}
+            className="text-sm font-semibold text-[var(--emerald-dark)] hover:underline"
+          >
+            {showingQuestions ? 'Hide questions & auto-packets' : 'Custom questions & auto-packets'}
+            {settings.custom_questions.length > 0 && (
+              <span className="ml-1.5 rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-xs text-[var(--slate)]">
+                {settings.custom_questions.length}
+              </span>
+            )}
+          </button>
+        </div>
+
         {editing && <WordingEditor form={form} onSave={saveSettings} />}
+        {showingQuestions && (
+          <CustomQuestionsAndPacketsSettings
+            settings={settings}
+            onSave={saveEnrolmentSettings}
+            saving={settingsSaving}
+            saved={settingsSaved}
+          />
+        )}
       </section>
 
       <div className="flex items-center gap-2">
@@ -177,7 +251,15 @@ export default function EnrolmentClient({
         </p>
       )}
       {(tab === 'pending' ? pending : reviewed).map((app) => (
-        <ApplicationCard key={app.id} app={app} busy={busy === app.id} onReview={review} grades={grades} currency={currency} />
+        <ApplicationCard
+          key={app.id}
+          app={app}
+          busy={busy === app.id}
+          onReview={review}
+          grades={grades}
+          currency={currency}
+          settings={settings}
+        />
       ))}
     </div>
   )
@@ -246,17 +328,332 @@ function WordingEditor({
   )
 }
 
+function CustomQuestionsAndPacketsSettings({
+  settings,
+  onSave,
+  saving,
+  saved,
+}: {
+  settings: SchoolEnrolmentSettings
+  onSave: (patch: Partial<SchoolEnrolmentSettings>) => Promise<boolean>
+  saving: boolean
+  saved: boolean
+}) {
+  const [questions, setQuestions] = useState<EnrolmentQuestion[]>(settings.custom_questions || [])
+  const [autoTemplates, setAutoTemplates] = useState<string[]>(settings.auto_packet_templates || [])
+  const [autoAssign, setAutoAssign] = useState<boolean>(settings.auto_assign_packet_on_approval ?? true)
+
+  // Custom question form inputs
+  const [newLabel, setNewLabel] = useState('')
+  const [newDesc, setNewDesc] = useState('')
+  const [newType, setNewType] = useState<QuestionType>('text')
+  const [newOptions, setNewOptions] = useState('')
+  const [newRequired, setNewRequired] = useState(false)
+  const [validationError, setValidationError] = useState('')
+
+  function addPresetQuestion(preset: EnrolmentQuestion) {
+    setValidationError('')
+    if (questions.some((q) => q.id === preset.id || q.label.toLowerCase() === preset.label.toLowerCase())) {
+      setValidationError(`"${preset.label}" is already in your custom questions.`)
+      return
+    }
+    setQuestions((prev) => [...prev, preset])
+  }
+
+  function handleAddCustomQuestion() {
+    setValidationError('')
+    const trimmedLabel = newLabel.trim()
+    if (!trimmedLabel) {
+      setValidationError('Please enter a question label.')
+      return
+    }
+
+    const id =
+      trimmedLabel
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || `q-${Date.now()}`
+
+    if (questions.some((q) => q.id === id)) {
+      setValidationError('A question with this label already exists.')
+      return
+    }
+
+    let parsedOptions: string[] | undefined = undefined
+    if (newType === 'select') {
+      parsedOptions = newOptions
+        .split(',')
+        .map((o) => o.trim())
+        .filter(Boolean)
+      if (parsedOptions.length === 0) {
+        setValidationError('Please specify at least one option for a dropdown question (comma-separated).')
+        return
+      }
+    }
+
+    const newQ: EnrolmentQuestion = {
+      id,
+      label: trimmedLabel,
+      description: newDesc.trim() || undefined,
+      type: newType,
+      options: parsedOptions,
+      required: newRequired,
+    }
+
+    setQuestions((prev) => [...prev, newQ])
+    setNewLabel('')
+    setNewDesc('')
+    setNewType('text')
+    setNewOptions('')
+    setNewRequired(false)
+  }
+
+  function removeQuestion(id: string) {
+    setQuestions((prev) => prev.filter((q) => q.id !== id))
+  }
+
+  function toggleTemplate(templateId: string) {
+    setAutoTemplates((prev) =>
+      prev.includes(templateId) ? prev.filter((id) => id !== templateId) : [...prev, templateId],
+    )
+  }
+
+  async function handleSave() {
+    await onSave({
+      custom_questions: questions,
+      auto_packet_templates: autoTemplates,
+      auto_assign_packet_on_approval: autoAssign,
+    })
+  }
+
+  return (
+    <div className="mt-4 space-y-6 border-t border-[var(--line)] pt-5">
+      {/* Question Builder Section */}
+      <div>
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-bold text-[var(--navy)]">Custom Intake Questions</h3>
+          <span className="text-xs text-[var(--slate)]">{questions.length} questions configured</span>
+        </div>
+        <p className="mt-1 text-xs text-[var(--slate)]">
+          Ask prospective parents additional questions on the public enrolment form.
+        </p>
+
+        {/* Current Questions List */}
+        <div className="mt-4 space-y-2">
+          {questions.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-[var(--line)] p-4 text-center text-xs text-[var(--slate)]">
+              No custom questions yet. Add from presets below or create your own.
+            </p>
+          ) : (
+            questions.map((q) => (
+              <div
+                key={q.id}
+                className="flex items-start justify-between gap-3 rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-3 text-sm"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-[var(--navy)]">{q.label}</span>
+                    <span className="rounded-md border border-[var(--line)] bg-white px-2 py-0.5 text-[11px] font-mono text-[var(--navy)]">
+                      {q.type}
+                    </span>
+                    {q.required ? (
+                      <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                        Required
+                      </span>
+                    ) : (
+                      <span className="rounded-md bg-white px-2 py-0.5 text-[11px] text-[var(--slate)]">
+                        Optional
+                      </span>
+                    )}
+                  </div>
+                  {q.description && <p className="text-xs text-[var(--slate)]">{q.description}</p>}
+                  {q.type === 'select' && q.options && (
+                    <p className="text-xs text-[var(--slate)]">
+                      <span className="font-medium text-[var(--navy)]">Options:</span> {q.options.join(', ')}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeQuestion(q.id)}
+                  aria-label={`Delete question ${q.label}`}
+                  className="rounded p-1 text-[var(--slate)] hover:bg-white hover:text-red-600 transition-colors"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Preset Buttons */}
+        <div className="mt-4 rounded-xl border border-[var(--line)] bg-white p-4">
+          <p className="text-xs font-bold uppercase tracking-wide text-[var(--slate)]">Quick Preset Library</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {STARTER_INTAKE_QUESTIONS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => addPresetQuestion(preset)}
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] px-2.5 py-1.5 text-xs font-medium text-[var(--navy)] hover:border-[var(--emerald)] hover:bg-white transition-colors"
+              >
+                <Plus className="h-3.5 w-3.5 text-[var(--emerald-dark)]" />
+                {preset.label.length > 28 ? `${preset.label.slice(0, 26)}…` : preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Add Custom Question Form */}
+        <div className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-4 space-y-3">
+          <p className="text-xs font-bold uppercase tracking-wide text-[var(--slate)]">Add a Custom Question</p>
+          {validationError && (
+            <p className="rounded-md bg-red-50 p-2 text-xs text-red-700">{validationError}</p>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label className={label} htmlFor="new-q-label">Question Label *</label>
+              <input
+                id="new-q-label"
+                type="text"
+                placeholder="e.g. Swimming proficiency or comfort in water"
+                value={newLabel}
+                onChange={(e) => setNewLabel(e.target.value)}
+                className="h-9 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm focus:outline-hidden focus:ring-1 focus:ring-[var(--navy)]"
+              />
+            </div>
+            <div>
+              <label className={label} htmlFor="new-q-type">Question Type</label>
+              <select
+                id="new-q-type"
+                aria-label="Question type"
+                value={newType}
+                onChange={(e) => setNewType(e.target.value as QuestionType)}
+                className="h-9 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm font-medium text-[var(--navy)] focus:outline-hidden focus:ring-1 focus:ring-[var(--navy)]"
+              >
+                <option value="text">Single-line text</option>
+                <option value="textarea">Multi-line text (paragraph)</option>
+                <option value="select">Dropdown selection</option>
+                <option value="checkbox">Yes / No checkbox</option>
+              </select>
+            </div>
+            <div>
+              <label className={label} htmlFor="new-q-desc">Description (optional)</label>
+              <input
+                id="new-q-desc"
+                type="text"
+                placeholder="Help text shown under label"
+                value={newDesc}
+                onChange={(e) => setNewDesc(e.target.value)}
+                className="h-9 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm focus:outline-hidden focus:ring-1 focus:ring-[var(--navy)]"
+              />
+            </div>
+            {newType === 'select' && (
+              <div className="sm:col-span-2">
+                <label className={label} htmlFor="new-q-options">Dropdown Options (comma-separated) *</label>
+                <input
+                  id="new-q-options"
+                  type="text"
+                  placeholder="e.g. Non-swimmer, Beginner, Confident swimmer"
+                  value={newOptions}
+                  onChange={(e) => setNewOptions(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm focus:outline-hidden focus:ring-1 focus:ring-[var(--navy)]"
+                />
+              </div>
+            )}
+            <div className="sm:col-span-2 flex items-center justify-between pt-1">
+              <label className="flex items-center gap-2 text-sm text-[var(--navy)] font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={newRequired}
+                  onChange={(e) => setNewRequired(e.target.checked)}
+                  className="h-4 w-4 rounded border-[var(--line)] text-[var(--navy)] focus:ring-[var(--navy)]"
+                />
+                Mark as required
+              </label>
+              <Button type="button" size="sm" onClick={handleAddCustomQuestion}>
+                <Plus className="mr-1 h-3.5 w-3.5" />
+                Add Question
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Auto-Packet Onboarding Configuration */}
+      <div className="border-t border-[var(--line)] pt-5">
+        <h3 className="text-base font-bold text-[var(--navy)]">Auto-Packet Onboarding</h3>
+        <p className="mt-1 text-xs text-[var(--slate)]">
+          Configure paperwork automatically assigned to parents upon application approval.
+        </p>
+
+        <div className="mt-3">
+          <label className="flex items-center gap-2.5 text-sm font-semibold text-[var(--navy)] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={autoAssign}
+              onChange={(e) => setAutoAssign(e.target.checked)}
+              className="h-4 w-4 rounded border-[var(--line)] text-[var(--navy)] focus:ring-[var(--navy)]"
+            />
+            Automatically assign onboarding packet when an application is approved
+          </label>
+        </div>
+
+        <div className="mt-4 space-y-2">
+          <p className="text-xs font-semibold text-[var(--slate)]">Starter paperwork templates included in auto-packet:</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {STARTER_FORM_TEMPLATES.map((tmpl) => {
+              const isChecked = autoTemplates.includes(tmpl.id)
+              return (
+                <label
+                  key={tmpl.id}
+                  className={`flex items-start gap-3 rounded-lg border p-3 cursor-pointer transition-colors ${
+                    isChecked
+                      ? 'border-[var(--emerald)] bg-[var(--emerald-tint)]/30'
+                      : 'border-[var(--line)] bg-white hover:bg-[var(--bg-soft)]'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() => toggleTemplate(tmpl.id)}
+                    className="mt-0.5 h-4 w-4 rounded border-[var(--line)] text-[var(--navy)] focus:ring-[var(--navy)]"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[var(--navy)]">{tmpl.title}</p>
+                    <p className="mt-0.5 text-xs text-[var(--slate)] line-clamp-2">{tmpl.description}</p>
+                  </div>
+                </label>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Save Settings Bar */}
+      <div className="flex items-center gap-3 border-t border-[var(--line)] pt-4">
+        <Button disabled={saving} onClick={handleSave}>
+          {saving ? 'Saving…' : 'Save questions & packet settings'}
+        </Button>
+        {saved && <span className="text-sm font-medium text-[var(--emerald-dark)]">Saved successfully</span>}
+      </div>
+    </div>
+  )
+}
+
 function ApplicationCard({
   app,
   busy,
   onReview,
   grades,
   currency,
+  settings,
 }: {
   app: ApplicationView
   busy: boolean
   grades: GradeOption[]
   currency: string
+  settings?: SchoolEnrolmentSettings
   onReview: (app: ApplicationView, action: 'approve' | 'reject', extra?: Record<string, unknown>) => void
 }) {
   const [declining, setDeclining] = useState(false)
@@ -285,6 +682,7 @@ function ApplicationCard({
           familyName: app.parent_name,
           parentEmail: app.parent_email,
           gradeLabel: app.children[0]?.start_date ? `Studio (${app.children[0].start_date})` : undefined,
+          templateIds: settings?.auto_packet_templates,
         }),
       })
       const data = await res.json().catch(() => ({}))
@@ -322,12 +720,19 @@ function ApplicationCard({
         <div className="text-right text-xs text-[var(--slate)]">
           <p>Applied {dateLabel(app.created_at)}</p>
           {app.status !== 'pending' && (
-            <p className={`mt-1 inline-block rounded-full px-2.5 py-0.5 font-semibold ${
-              app.status === 'approved' ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'bg-[var(--bg-soft)] text-[var(--slate)]'
-            }`}>
-              {app.status === 'approved' ? 'Approved' : 'Declined'}
-              {app.reviewed_at ? ` · ${dateLabel(app.reviewed_at)}` : ''}
-            </p>
+            <div className="mt-1 flex flex-col items-end gap-1">
+              <p className={`inline-block rounded-full px-2.5 py-0.5 font-semibold ${
+                app.status === 'approved' ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'bg-[var(--bg-soft)] text-[var(--slate)]'
+              }`}>
+                {app.status === 'approved' ? 'Approved' : 'Declined'}
+                {app.reviewed_at ? ` · ${dateLabel(app.reviewed_at)}` : ''}
+              </p>
+              {app.status === 'approved' && settings?.auto_assign_packet_on_approval && (
+                <span className="inline-flex items-center gap-1 rounded-md bg-[var(--emerald-tint)] px-2 py-0.5 text-[11px] font-semibold text-[var(--emerald-dark)]">
+                  <CheckCircle2 className="h-3 w-3" /> Auto-packet assigned
+                </span>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -472,6 +877,41 @@ function ApplicationCard({
           <dd className="inline">{app.acknowledgements.signed_name}</dd>
         </div>
       </dl>
+
+      {/* Intake Answers Badge & Details */}
+      {app.custom_answers && Object.keys(app.custom_answers).length > 0 && (
+        <div className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-3.5">
+          <div className="mb-2.5 flex items-center justify-between">
+            <span className="inline-flex items-center rounded-md bg-[var(--emerald-tint)] px-2.5 py-0.5 text-xs font-bold text-[var(--emerald-dark)]">
+              Intake Answers
+            </span>
+            <span className="text-xs text-[var(--slate)]">Custom answers submitted by family</span>
+          </div>
+          <dl className="grid gap-2 sm:grid-cols-2">
+            {(() => {
+              const questionsList = settings?.custom_questions || []
+              const summary = formatCustomAnswersSummary(questionsList, app.custom_answers)
+              if (summary.length > 0) {
+                return summary.map((item, idx) => (
+                  <div key={idx} className="rounded-lg border border-[var(--line)] bg-white p-2.5">
+                    <dt className="text-xs font-semibold text-[var(--navy)]">{item.label}</dt>
+                    <dd className="mt-0.5 text-xs text-[var(--slate)]">{item.answer}</dd>
+                  </div>
+                ))
+              }
+              return Object.entries(app.custom_answers).map(([key, val]) => (
+                <div key={key} className="rounded-lg border border-[var(--line)] bg-white p-2.5">
+                  <dt className="text-xs font-semibold text-[var(--navy)]">{key}</dt>
+                  <dd className="mt-0.5 text-xs text-[var(--slate)]">
+                    {typeof val === 'boolean' ? (val ? 'Yes' : 'No') : String(val ?? '')}
+                  </dd>
+                </div>
+              ))
+            })()}
+          </dl>
+        </div>
+      )}
+
       {app.review_note && (
         <p className="mt-3 text-sm text-[var(--slate)]">Note: {app.review_note}</p>
       )}
@@ -568,19 +1008,30 @@ function ApplicationCard({
       )}
 
       {app.status === 'pending' && !declining && (
-        <div className="mt-5 flex flex-wrap items-center gap-2">
-          <Button disabled={busy || !ready} onClick={() => onReview(app, 'approve', { gradeIds })}>
-            {busy ? 'Working…' : app.notes.some((n) => n.startsWith('Existing family')) ? 'Approve and add to family' : 'Approve and invite'}
-          </Button>
-          <Button variant="outline" disabled={busy} onClick={() => setDeclining(true)}>Decline</Button>
-          {needsGrades && !ready && (
-            <p className="text-sm text-[var(--slate)]">Choose a grade for each child to approve.</p>
+        <div className="mt-5 space-y-2">
+          {settings?.auto_assign_packet_on_approval && (
+            <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--emerald-dark)]">
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                Auto-packet active: {settings.auto_packet_templates.length} starter form
+                {settings.auto_packet_templates.length === 1 ? '' : 's'} will be assigned on approval
+              </span>
+            </div>
           )}
-          {needsGrades && ready && owed > 0 && (
-            <p className="text-sm text-[var(--slate)]">
-              {money(owed, currency)} in admission fees will be invoiced. Children join once it is paid.
-            </p>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button disabled={busy || !ready} onClick={() => onReview(app, 'approve', { gradeIds })}>
+              {busy ? 'Working…' : app.notes.some((n) => n.startsWith('Existing family')) ? 'Approve and add to family' : 'Approve and invite'}
+            </Button>
+            <Button variant="outline" disabled={busy} onClick={() => setDeclining(true)}>Decline</Button>
+            {needsGrades && !ready && (
+              <p className="text-sm text-[var(--slate)]">Choose a grade for each child to approve.</p>
+            )}
+            {needsGrades && ready && owed > 0 && (
+              <p className="text-sm text-[var(--slate)]">
+                {money(owed, currency)} in admission fees will be invoiced. Children join once it is paid.
+              </p>
+            )}
+          </div>
         </div>
       )}
       {app.status === 'pending' && declining && (

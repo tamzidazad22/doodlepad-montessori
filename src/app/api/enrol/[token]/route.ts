@@ -10,6 +10,11 @@ import {
   PHOTO_BUCKET,
 } from '@/lib/enrolment-server'
 import { imageKind } from '@/lib/image-kind'
+import { getSchoolEnrolmentSettings } from '@/lib/enrolment-settings-server'
+import {
+  validateCustomAnswers,
+  saveInMemoryCustomAnswers,
+} from '@/lib/enrolment-custom-questions'
 
 type Params = { params: Promise<{ token: string }> }
 
@@ -18,6 +23,30 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 const FORM_PER_HOUR = 60
 const EMAIL_PER_DAY = 3
 const MAX_BODY_BYTES = 4 * 1024 * 1024
+
+/**
+ * Public endpoint: get public enrolment form details and custom intake questions.
+ */
+export async function GET(req: NextRequest, { params }: Params) {
+  const { token } = await params
+  const admin = createAdminClient()
+  let row
+  try {
+    row = await findFormByToken(admin, token)
+  } catch {
+    return fail('The form could not be loaded. Try again shortly.', 503)
+  }
+  if (!row) return fail('This enrolment link is not valid.', 404)
+
+  const settings = await getSchoolEnrolmentSettings(admin, row.school_id)
+  return NextResponse.json({
+    form: {
+      is_open: row.is_open,
+      content: formContent(row),
+    },
+    custom_questions: settings.custom_questions,
+  })
+}
 
 /**
  * Public endpoint: a parent submits an application through the school's shared link. Nothing is
@@ -54,6 +83,19 @@ export async function POST(req: NextRequest, { params }: Params) {
   const parsed = parseApplication(data, formContent(row).activities)
   if ('error' in parsed) return fail(parsed.error, 400)
   const { application } = parsed
+
+  // Validate custom answers
+  const settings = await getSchoolEnrolmentSettings(admin, row.school_id)
+  const rawDataObj = data && typeof data === 'object' ? (data as Record<string, unknown>) : {}
+  const customAnswers =
+    rawDataObj.custom_answers && typeof rawDataObj.custom_answers === 'object'
+      ? (rawDataObj.custom_answers as Record<string, unknown>)
+      : {}
+  const answerValidation = validateCustomAnswers(settings.custom_questions, customAnswers)
+  if (!answerValidation.valid) {
+    const firstErr = Object.values(answerValidation.errors)[0]
+    return fail(firstErr || 'Please check your answers to the intake questions.', 400)
+  }
 
   // Gentle throttles in place of a captcha: per form per hour, and per email per day.
   const hourAgo = new Date(Date.now() - 3_600_000).toISOString()
@@ -112,13 +154,30 @@ export async function POST(req: NextRequest, { params }: Params) {
     return fail('A photo could not be uploaded. Try again, or leave the photo out.', 500)
   }
 
-  const { error } = await admin.from('enrolment_applications').insert({
+  saveInMemoryCustomAnswers(id, customAnswers)
+
+  let insertResult = await admin.from('enrolment_applications').insert({
     id,
     school_id: row.school_id,
     form_id: row.id,
     ...application,
+    custom_answers: customAnswers,
   })
-  if (error) {
+
+  // If column custom_answers is not present yet in schema, fallback to insert without it
+  if (
+    insertResult.error &&
+    (insertResult.error.code === '42703' || insertResult.error.code === 'PGRST204')
+  ) {
+    insertResult = await admin.from('enrolment_applications').insert({
+      id,
+      school_id: row.school_id,
+      form_id: row.id,
+      ...application,
+    })
+  }
+
+  if (insertResult.error) {
     await cleanup()
     return fail('Your application could not be saved. Please try again.', 500)
   }

@@ -16,9 +16,13 @@ import { enrolmentUpdateEmail, invitationEmail } from '@/lib/email-templates'
 import { getOrCreateInvite, INVITE_DAYS } from '@/lib/invitations'
 import { draftFirstInvoice } from '@/lib/recurring-billing-server'
 import { getSchoolProfile } from '@/lib/school-profile'
+import { getSchoolEnrolmentSettings } from '@/lib/enrolment-settings-server'
+import { getInMemoryCustomAnswers } from '@/lib/enrolment-custom-questions'
+import { executePostAdmissionOnboarding } from '@/lib/post-admission'
 
 const APPLICATION_COLUMNS =
   'id,status,parent_name,parent_email,parent_phone,home_address,work_address,second_guardian,payment_method,payment_split,payment_split_notes,details,children,acknowledgements,review_note,reviewed_at,family_id,created_at'
+const APPLICATION_COLUMNS_WITH_CUSTOM = `${APPLICATION_COLUMNS},custom_answers`
 
 export type ApplicationView = ApplicationRow & {
   /** Notes about families already at the school that share this email. */
@@ -29,14 +33,32 @@ export type ApplicationView = ApplicationRow & {
 
 /** The school's applications, newest first, each with notes about matching families and photo links. */
 export async function listApplications(admin: SupabaseClient, schoolId: string) {
-  const { data, error } = await admin
+  let queryData: any[] | null = null
+  let queryError: any = null
+
+  const initial = await admin
     .from('enrolment_applications')
-    .select(APPLICATION_COLUMNS)
+    .select(APPLICATION_COLUMNS_WITH_CUSTOM)
     .eq('school_id', schoolId)
     .order('created_at', { ascending: false })
     .limit(300)
-  if (error) throw new Error('Applications could not be loaded.')
-  const rows = (data ?? []) as unknown as ApplicationRow[]
+
+  if (initial.error && (initial.error.code === '42703' || initial.error.code === 'PGRST204')) {
+    const fallback = await admin
+      .from('enrolment_applications')
+      .select(APPLICATION_COLUMNS)
+      .eq('school_id', schoolId)
+      .order('created_at', { ascending: false })
+      .limit(300)
+    queryData = fallback.data
+    queryError = fallback.error
+  } else {
+    queryData = initial.data
+    queryError = initial.error
+  }
+
+  if (queryError) throw new Error('Applications could not be loaded.')
+  const rows = (queryData ?? []) as unknown as ApplicationRow[]
 
   const emails = [...new Set(rows.map((r) => r.parent_email.toLowerCase()))]
   const familiesByEmail = new Map<string, { id: string; name: string; childCount: number }>()
@@ -84,6 +106,7 @@ export async function listApplications(admin: SupabaseClient, schoolId: string) 
     const family = familiesByEmail.get(email) ?? null
     return {
       ...r,
+      custom_answers: r.custom_answers || getInMemoryCustomAnswers(r.id),
       notes:
         r.status === 'pending'
           ? describeExistingFamily(family, (pendingByEmail.get(email) ?? 1) - 1)
@@ -340,6 +363,26 @@ export async function approveApplication(
     // in Billing once they have joined.
     if (family.user_id && invoiceIds.length)
       await emailInvoices(admin, input.schoolId, invoiceIds, 'new', input.origin).catch(() => null)
+
+    // Auto-provision onboarding packet if enabled in school enrolment settings
+    try {
+      const settings = await getSchoolEnrolmentSettings(admin, input.schoolId)
+      if (settings.auto_assign_packet_on_approval) {
+        const applicantName = names.join(', ') || app.parent_name
+        await executePostAdmissionOnboarding(admin, {
+          schoolId: input.schoolId,
+          applicantName,
+          familyName: app.parent_name,
+          parentEmail: email,
+          gradeLabel: plans[0]?.gradeName || undefined,
+          actorId: input.reviewerId,
+          templateIds: settings.auto_packet_templates,
+        }).catch(() => null)
+      }
+    } catch {
+      // Non-blocking: onboarding failure does not revert admission
+    }
+
     return {
       ok: true,
       emailed: sent.sent,
