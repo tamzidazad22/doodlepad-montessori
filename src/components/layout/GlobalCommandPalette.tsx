@@ -20,6 +20,7 @@ import {
   BookOpen,
   Keyboard,
   AlertTriangle,
+  DollarSign,
 } from 'lucide-react'
 import {
   filterCommandPaletteItems,
@@ -43,7 +44,8 @@ function getItemIcon(id: string) {
     case 'staff-timeclock':
       return Clock
     case 'pre-payroll-audit':
-      return FileText
+    case 'operator-payroll':
+      return DollarSign
     case 'family-household-360':
       return Users
     case 'tuition-billing':

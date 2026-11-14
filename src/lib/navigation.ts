@@ -25,6 +25,7 @@ export function navigationSection(role: UserRole, path: string, tab = '') {
     if (teachingPaths.some((p) => matchesPath(path, p))) return 'teaching'
     if (['/people', '/families', '/students', '/staff', '/enrolment', '/attendance'].some((p) => matchesPath(path, p)))
       return 'people'
+    if (path === '/payroll' || matchesPath(path, '/payroll')) return 'payroll'
     if (path === '/billing') return 'billing'
     if (path === '/parents' || path === '/forms') return 'families'
     return path === '/settings' ? 'settings' : 'home'
@@ -100,6 +101,13 @@ export function workspaceNavigation(
         { href: '/activities', label: 'Activities', section },
         { href: '/sessions', label: 'Schedule', section, module: 'scheduling' },
         { href: '/learning-progress', label: 'Progress', section },
+      ]
+    }
+    if (section === 'payroll') {
+      links = [
+        { href: '/payroll', label: 'Payroll Overview', section },
+        { href: '/payroll?tab=compensation', label: 'Staff Compensation', section },
+        { href: '/staff?tab=timesheets', label: 'Timesheets', section },
       ]
     }
     if (section === 'people')

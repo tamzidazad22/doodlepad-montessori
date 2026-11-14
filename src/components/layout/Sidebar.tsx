@@ -16,6 +16,7 @@ import {
   TrendingUp,
   CreditCard,
   Clock,
+  DollarSign,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { createClient } from '@/lib/supabase/client'
@@ -38,6 +39,7 @@ const icons = {
   schedule: Calendar,
   messages: MessageSquare,
   billing: CreditCard,
+  payroll: DollarSign,
   family: Users,
   attendance: Clock,
 }
@@ -151,15 +153,26 @@ export function Sidebar({
         </nav>
         <div className="space-y-1 border-t border-white/10 px-3 py-4">
           {role === 'operator' && (
-            <Link
-              href="/settings"
-              onClick={() => setOpen(false)}
-              aria-current={section === 'settings' ? 'page' : undefined}
-              className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm ${section === 'settings' ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]' : 'text-slate-400 hover:text-white'}`}
-            >
-              <Settings className="h-4 w-4" />
-              Settings
-            </Link>
+            <>
+              <Link
+                href="/payroll"
+                onClick={() => setOpen(false)}
+                aria-current={section === 'payroll' ? 'page' : undefined}
+                className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium ${section === 'payroll' ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]' : 'text-slate-400 hover:text-white'}`}
+              >
+                <DollarSign className="h-4 w-4" />
+                Payroll
+              </Link>
+              <Link
+                href="/settings"
+                onClick={() => setOpen(false)}
+                aria-current={section === 'settings' ? 'page' : undefined}
+                className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm ${section === 'settings' ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]' : 'text-slate-400 hover:text-white'}`}
+              >
+                <Settings className="h-4 w-4" />
+                Settings
+              </Link>
+            </>
           )}
           {(role === 'teacher_guide' || role === 'student') && (
             <Link

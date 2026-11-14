@@ -189,11 +189,19 @@ export const STANDARD_COMMAND_ITEMS: CommandItem[] = [
     keywords: ['staff', 'shift', 'clock', 'time clock', 'hours', 'timesheet', 'guide'],
   },
   {
+    id: 'operator-payroll',
+    title: 'Payroll & ADP Integration',
+    description: 'Operator payroll center, earning codes, audits & direct ADP sync',
+    category: '⚡ Quick Actions',
+    href: '/payroll',
+    keywords: ['payroll', 'adp', 'gross pay', 'compensation', 'timesheets', 'gusto', 'wave', 'audit'],
+  },
+  {
     id: 'pre-payroll-audit',
     title: 'Pre-Payroll Audit',
     description: 'Review timesheets, overtime & export payroll CSV',
     category: '⚡ Quick Actions',
-    href: '/staff',
+    href: '/payroll',
     keywords: ['staff', 'payroll', 'pre-payroll', 'audit', 'overtime', 'timesheets', 'gusto', 'adp'],
   },
   {

@@ -1,0 +1,692 @@
+/**
+ * Doodlepad Microschools - Dedicated Operator Payroll Engine
+ *
+ * Interfaces, pay period generators, earning code categorization (REG, OVT, PREP, MEET),
+ * FLSA weekly overtime calculations (1.5x), gross pay computation, and pre-flight anomaly audits.
+ */
+
+import type { SessionRecord } from './timesheets'
+
+export type PayCycleType = 'weekly' | 'biweekly' | 'semimonthly' | 'monthly'
+
+export type PayrollCycleStatus = 'draft' | 'review' | 'approved' | 'synced'
+
+export type PayrollItemStatus = 'ready' | 'missing_adp_id' | 'approved' | 'synced'
+
+export type EarningCode = 'REG' | 'OVT' | 'PREP' | 'MEET'
+
+export interface StaffCompensationProfile {
+  staff_id: string
+  staff_name: string
+  email?: string
+  role?: string
+  hourly_rate: number // Regular instructional rate (REG)
+  prep_rate?: number // Lesson prep & curriculum rate (PREP), defaults to hourly_rate
+  meeting_rate?: number // Staff meeting & PD rate (MEET), defaults to hourly_rate
+  overtime_rate?: number // Overtime rate (OVT), defaults to 1.5x hourly_rate
+  adp_associate_oid?: string | null // ADP Associate OID (AOID)
+  employee_id?: string | null
+  pay_type?: 'hourly' | 'salary' | 'stipend'
+  stipend_amount?: number
+  is_exempt?: boolean
+}
+
+export interface PayrollEarningBreakdown {
+  earning_code: EarningCode
+  hours: number
+  rate: number
+  amount: number
+}
+
+export interface PayrollItem {
+  id?: string
+  payroll_cycle_id?: string
+  staff_id: string
+  staff_name: string
+  email?: string
+  role?: string
+  adp_associate_oid?: string | null
+  employee_id?: string | null
+  regular_hours: number // REG: instructional up to 40 hrs/wk
+  overtime_hours: number // OVT: hours > 40 hrs/wk at 1.5x regular rate
+  prep_hours: number // PREP: lesson prep & curriculum hours
+  meeting_hours: number // MEET: staff meetings & PD
+  total_hours: number
+  hourly_rate: number
+  prep_rate: number
+  meeting_rate: number
+  overtime_rate: number
+  regular_pay: number
+  overtime_pay: number
+  prep_pay: number
+  meeting_pay: number
+  stipend_pay: number
+  gross_pay: number
+  status: PayrollItemStatus
+  audit_flags: string[]
+  earnings?: PayrollEarningBreakdown[]
+}
+
+export interface PayrollAuditAlert {
+  code: 'MISSING_ADP_OID' | 'UNCLOSED_SHIFT' | 'NEGATIVE_HOURS' | 'UNAUTHORIZED_OVERTIME' | string
+  severity: 'error' | 'warning' | 'info'
+  staff_id?: string
+  staff_name?: string
+  message: string
+  action_label?: string
+  action_href?: string
+}
+
+export interface PayrollCycle {
+  id: string
+  school_id: string
+  cycle_type: PayCycleType
+  start_date: string // YYYY-MM-DD
+  end_date: string // YYYY-MM-DD
+  status: PayrollCycleStatus
+  total_gross_pay: number
+  total_hours: number
+  total_regular_hours: number
+  total_overtime_hours: number
+  total_prep_hours: number
+  total_meeting_hours: number
+  total_staff_count: number
+  adp_batch_id?: string | null
+  synced_at?: string | null
+  items: PayrollItem[]
+  audit_alerts: PayrollAuditAlert[]
+  created_at?: string
+  updated_at?: string
+}
+
+export interface AdpSyncResult {
+  success: boolean
+  batch_id: string
+  synced_at: string
+  worker_count: number
+  total_gross_pay: number
+  total_hours: number
+  adp_status: string
+  errors?: string[]
+  warnings?: string[]
+}
+
+export interface PayPeriodDefinition {
+  id: string
+  cycleType: PayCycleType
+  startDate: string
+  endDate: string
+  label: string
+}
+
+/**
+ * Format a Date object to YYYY-MM-DD string using local calendar parts.
+ */
+export function formatDateLocal(date: Date): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+/**
+ * Parse YYYY-MM-DD date safely in local time.
+ */
+export function parseDateLocal(dateStr: string): Date {
+  const parts = dateStr.slice(0, 10).split('-')
+  if (parts.length === 3) {
+    const y = parseInt(parts[0], 10)
+    const m = parseInt(parts[1], 10) - 1
+    const d = parseInt(parts[2], 10)
+    return new Date(y, m, d)
+  }
+  return new Date(dateStr)
+}
+
+/**
+ * Friendly label for date range (e.g. "Nov 1 – Nov 14, 2026")
+ */
+export function formatPeriodRangeLabel(startDateStr: string, endDateStr: string): string {
+  const start = parseDateLocal(startDateStr)
+  const end = parseDateLocal(endDateStr)
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  const startMonth = monthNames[start.getMonth()]
+  const endMonth = monthNames[end.getMonth()]
+
+  if (start.getFullYear() === end.getFullYear()) {
+    if (start.getMonth() === end.getMonth()) {
+      return `${startMonth} ${start.getDate()} – ${end.getDate()}, ${start.getFullYear()}`
+    }
+    return `${startMonth} ${start.getDate()} – ${endMonth} ${end.getDate()}, ${start.getFullYear()}`
+  }
+  return `${startMonth} ${start.getDate()}, ${start.getFullYear()} – ${endMonth} ${end.getDate()}, ${end.getFullYear()}`
+}
+
+/**
+ * Pay period generator supporting Weekly, Bi-Weekly, Semi-Monthly, and Monthly cycles.
+ */
+export function generatePayPeriod(
+  cycleType: PayCycleType,
+  referenceDate: Date | string = new Date()
+): PayPeriodDefinition {
+  const ref = typeof referenceDate === 'string' ? parseDateLocal(referenceDate) : new Date(referenceDate)
+  let start = new Date(ref)
+  let end = new Date(ref)
+
+  switch (cycleType) {
+    case 'weekly': {
+      // Monday to Sunday of the current week
+      const day = ref.getDay()
+      const diffToMonday = day === 0 ? -6 : 1 - day
+      start = new Date(ref)
+      start.setDate(ref.getDate() + diffToMonday)
+      end = new Date(start)
+      end.setDate(start.getDate() + 6)
+      break
+    }
+    case 'biweekly': {
+      // 14 days period aligned to Monday
+      const day = ref.getDay()
+      const diffToMonday = day === 0 ? -6 : 1 - day
+      start = new Date(ref)
+      start.setDate(ref.getDate() + diffToMonday - 7) // 2-week block
+      end = new Date(start)
+      end.setDate(start.getDate() + 13)
+      break
+    }
+    case 'semimonthly': {
+      // 1st - 15th OR 16th - end of month
+      const day = ref.getDate()
+      const y = ref.getFullYear()
+      const m = ref.getMonth()
+      if (day <= 15) {
+        start = new Date(y, m, 1)
+        end = new Date(y, m, 15)
+      } else {
+        start = new Date(y, m, 16)
+        end = new Date(y, m + 1, 0)
+      }
+      break
+    }
+    case 'monthly': {
+      // 1st to last day of month
+      const y = ref.getFullYear()
+      const m = ref.getMonth()
+      start = new Date(y, m, 1)
+      end = new Date(y, m + 1, 0)
+      break
+    }
+  }
+
+  const startDate = formatDateLocal(start)
+  const endDate = formatDateLocal(end)
+  const label = `${formatPeriodRangeLabel(startDate, endDate)} (${cycleType.charAt(0).toUpperCase() + cycleType.slice(1)})`
+
+  return {
+    id: `${cycleType}-${startDate}_${endDate}`,
+    cycleType,
+    startDate,
+    endDate,
+    label,
+  }
+}
+
+/**
+ * Generate a list of recent and upcoming pay periods for `<select>` picker.
+ */
+export function listPayPeriods(
+  cycleType: PayCycleType,
+  count = 6,
+  referenceDate: Date | string = new Date()
+): PayPeriodDefinition[] {
+  const periods: PayPeriodDefinition[] = []
+  const ref = typeof referenceDate === 'string' ? parseDateLocal(referenceDate) : new Date(referenceDate)
+
+  for (let i = 0; i < count; i++) {
+    const periodRef = new Date(ref)
+    if (cycleType === 'weekly') {
+      periodRef.setDate(ref.getDate() - i * 7)
+    } else if (cycleType === 'biweekly') {
+      periodRef.setDate(ref.getDate() - i * 14)
+    } else if (cycleType === 'semimonthly') {
+      periodRef.setDate(ref.getDate() - i * 15)
+    } else if (cycleType === 'monthly') {
+      periodRef.setMonth(ref.getMonth() - i)
+    }
+
+    const period = generatePayPeriod(cycleType, periodRef)
+    if (!periods.some((p) => p.startDate === period.startDate && p.endDate === period.endDate)) {
+      periods.push(period)
+    }
+  }
+
+  return periods
+}
+
+/**
+ * Calculates weekly overtime (>40 hours/week) according to standard FLSA rules.
+ * Breaks down entries by Monday-Sunday calendar week.
+ */
+export function calculateWeeklyOvertime(
+  entries: Array<{ date?: string; hours: number }>,
+  threshold = 40
+): { regularHours: number; overtimeHours: number } {
+  let regularHours = 0
+  let overtimeHours = 0
+
+  const weekBuckets = new Map<string, number>()
+  let hasValidDates = false
+
+  for (const entry of entries) {
+    const hrs = typeof entry.hours === 'number' && !isNaN(entry.hours) ? entry.hours : 0
+    if (entry.date && entry.date.length >= 10) {
+      hasValidDates = true
+      const d = parseDateLocal(entry.date)
+      if (!isNaN(d.getTime())) {
+        const day = d.getDay()
+        const diff = day === 0 ? -6 : 1 - day
+        const mon = new Date(d)
+        mon.setDate(d.getDate() + diff)
+        const weekKey = formatDateLocal(mon)
+        weekBuckets.set(weekKey, (weekBuckets.get(weekKey) || 0) + hrs)
+      }
+    }
+  }
+
+  if (hasValidDates && weekBuckets.size > 0) {
+    weekBuckets.forEach((weekTotal) => {
+      if (weekTotal > threshold) {
+        const ot = weekTotal - threshold
+        overtimeHours += ot
+        regularHours += threshold
+      } else {
+        regularHours += weekTotal
+      }
+    })
+  } else {
+    // If no dates provided, evaluate aggregate sum against threshold
+    const total = entries.reduce((acc, curr) => acc + (curr.hours || 0), 0)
+    if (total > threshold) {
+      overtimeHours = total - threshold
+      regularHours = threshold
+    } else {
+      regularHours = total
+      overtimeHours = 0
+    }
+  }
+
+  return {
+    regularHours: Math.round(regularHours * 100) / 100,
+    overtimeHours: Math.round(overtimeHours * 100) / 100,
+  }
+}
+
+/**
+ * Calculates gross pay with granular rate breakdowns and support for flat stipends.
+ */
+export function calculateGrossPay(params: {
+  regularHours: number
+  overtimeHours: number
+  prepHours: number
+  meetingHours?: number
+  hourlyRate: number
+  prepRate?: number
+  meetingRate?: number
+  overtimeRate?: number
+  stipendAmount?: number
+}): {
+  regularPay: number
+  overtimePay: number
+  prepPay: number
+  meetingPay: number
+  stipendPay: number
+  grossPay: number
+} {
+  const {
+    regularHours,
+    overtimeHours,
+    prepHours,
+    meetingHours = 0,
+    hourlyRate,
+    prepRate = hourlyRate,
+    meetingRate = hourlyRate,
+    stipendAmount = 0,
+  } = params
+
+  const overtimeRate = params.overtimeRate !== undefined ? params.overtimeRate : Math.round(hourlyRate * 1.5 * 100) / 100
+
+  const regularPay = Math.round(regularHours * hourlyRate * 100) / 100
+  const overtimePay = Math.round(overtimeHours * overtimeRate * 100) / 100
+  const prepPay = Math.round(prepHours * prepRate * 100) / 100
+  const meetingPay = Math.round(meetingHours * meetingRate * 100) / 100
+  const stipendPay = Math.round(stipendAmount * 100) / 100
+
+  const grossPay = Math.round((regularPay + overtimePay + prepPay + meetingPay + stipendPay) * 100) / 100
+
+  return {
+    regularPay,
+    overtimePay,
+    prepPay,
+    meetingPay,
+    stipendPay,
+    grossPay,
+  }
+}
+
+/**
+ * Aggregates teaching sessions, timeclock punches, and manual prep entries
+ * into structured PayrollItem objects categorized by earning codes:
+ * REG (Regular teaching), OVT (Overtime), PREP (Lesson preparation), MEET (Staff meetings).
+ */
+export function aggregatePayrollItems(params: {
+  staff: Array<{ id: string; name: string | null; email?: string; role?: string }>
+  compensationProfiles?: Record<string, Partial<StaffCompensationProfile>>
+  sessions?: SessionRecord[]
+  timeEntries?: Array<{
+    staff_member_id: string
+    clock_in_at: string
+    clock_out_at?: string | null
+    note?: string
+  }>
+  manualEntries?: Array<{
+    staffId: string
+    date: string
+    category: 'teaching' | 'prep' | 'meeting' | 'field_trip' | string
+    hours: number
+    notes?: string
+  }>
+  startDate: string
+  endDate: string
+}): PayrollItem[] {
+  const {
+    staff,
+    compensationProfiles = {},
+    sessions = [],
+    timeEntries = [],
+    manualEntries = [],
+    startDate,
+    endDate,
+  } = params
+
+  const items: PayrollItem[] = []
+
+  for (const member of staff) {
+    const profile = compensationProfiles[member.id] || {}
+    const hourlyRate = profile.hourly_rate ?? 40
+    const prepRate = profile.prep_rate ?? hourlyRate
+    const meetingRate = profile.meeting_rate ?? hourlyRate
+    const overtimeRate = profile.overtime_rate ?? Math.round(hourlyRate * 1.5 * 100) / 100
+    const stipendAmount = profile.stipend_amount ?? 0
+    const adpAssociateOid = profile.adp_associate_oid || null
+    const employeeId = profile.employee_id || null
+
+    const instructionalEntries: Array<{ date: string; hours: number }> = []
+    let prepHours = 0
+    let meetingHours = 0
+
+    // 1. Process learning sessions assigned to this staff member
+    for (const session of sessions) {
+      if (!session || !session.starts_at || !session.ends_at || session.status === 'cancelled') continue
+
+      const isAssigned =
+        (Array.isArray(session.guide_ids) && session.guide_ids.includes(member.id)) ||
+        session.guide_id === member.id ||
+        session.teacher_id === member.id ||
+        session.staff_id === member.id
+
+      if (!isAssigned) continue
+
+      const sessionDate = session.starts_at.slice(0, 10)
+      if (sessionDate < startDate || sessionDate > endDate) continue
+
+      const startMs = new Date(session.starts_at).getTime()
+      const endMs = new Date(session.ends_at).getTime()
+      if (endMs > startMs) {
+        const hours = (endMs - startMs) / (1000 * 60 * 60)
+        instructionalEntries.push({ date: sessionDate, hours })
+      }
+    }
+
+    // 2. Process timeclock punches (shift clock-ins)
+    for (const shift of timeEntries) {
+      if (shift.staff_member_id !== member.id || !shift.clock_in_at || !shift.clock_out_at) continue
+
+      const shiftDate = shift.clock_in_at.slice(0, 10)
+      if (shiftDate < startDate || shiftDate > endDate) continue
+
+      const inMs = new Date(shift.clock_in_at).getTime()
+      const outMs = new Date(shift.clock_out_at).getTime()
+      if (outMs > inMs) {
+        const hours = (outMs - inMs) / (1000 * 60 * 60)
+        // If notes mention prep or meeting, categorize accordingly; else instructional
+        const noteLower = (shift.note || '').toLowerCase()
+        if (noteLower.includes('prep') || noteLower.includes('curriculum') || noteLower.includes('lesson plan')) {
+          prepHours += hours
+        } else if (noteLower.includes('meeting') || noteLower.includes('pd') || noteLower.includes('staff')) {
+          meetingHours += hours
+        } else {
+          instructionalEntries.push({ date: shiftDate, hours })
+        }
+      }
+    }
+
+    // 3. Process manual prep & meeting entries
+    for (const manual of manualEntries) {
+      if (manual.staffId !== member.id) continue
+      if (manual.date < startDate || manual.date > endDate) continue
+
+      const hrs = typeof manual.hours === 'number' && !isNaN(manual.hours) ? manual.hours : 0
+      if (manual.category === 'prep') {
+        prepHours += hrs
+      } else if (manual.category === 'meeting') {
+        meetingHours += hrs
+      } else if (manual.category === 'teaching') {
+        instructionalEntries.push({ date: manual.date, hours: hrs })
+      } else {
+        prepHours += hrs
+      }
+    }
+
+    // Calculate weekly overtime on instructional teaching hours
+    const { regularHours, overtimeHours } = calculateWeeklyOvertime(instructionalEntries, 40)
+
+    prepHours = Math.round(prepHours * 100) / 100
+    meetingHours = Math.round(meetingHours * 100) / 100
+    const totalHours = Math.round((regularHours + overtimeHours + prepHours + meetingHours) * 100) / 100
+
+    const payCalculations = calculateGrossPay({
+      regularHours,
+      overtimeHours,
+      prepHours,
+      meetingHours,
+      hourlyRate,
+      prepRate,
+      meetingRate,
+      overtimeRate,
+      stipendAmount,
+    })
+
+    const auditFlags: string[] = []
+    let status: PayrollItemStatus = 'ready'
+
+    if (!adpAssociateOid || adpAssociateOid.trim().length === 0) {
+      status = 'missing_adp_id'
+      auditFlags.push('MISSING_ADP_OID')
+    }
+
+    if (overtimeHours > 0) {
+      auditFlags.push('OVERTIME_DETECTED')
+    }
+
+    const earnings: PayrollEarningBreakdown[] = []
+    if (regularHours > 0) {
+      earnings.push({
+        earning_code: 'REG',
+        hours: regularHours,
+        rate: hourlyRate,
+        amount: payCalculations.regularPay,
+      })
+    }
+    if (overtimeHours > 0) {
+      earnings.push({
+        earning_code: 'OVT',
+        hours: overtimeHours,
+        rate: overtimeRate,
+        amount: payCalculations.overtimePay,
+      })
+    }
+    if (prepHours > 0) {
+      earnings.push({
+        earning_code: 'PREP',
+        hours: prepHours,
+        rate: prepRate,
+        amount: payCalculations.prepPay,
+      })
+    }
+    if (meetingHours > 0) {
+      earnings.push({
+        earning_code: 'MEET',
+        hours: meetingHours,
+        rate: meetingRate,
+        amount: payCalculations.meetingPay,
+      })
+    }
+
+    items.push({
+      staff_id: member.id,
+      staff_name: member.name || 'Unnamed Guide',
+      email: member.email,
+      role: member.role || 'Teacher Guide',
+      adp_associate_oid: adpAssociateOid,
+      employee_id: employeeId,
+      regular_hours: regularHours,
+      overtime_hours: overtimeHours,
+      prep_hours: prepHours,
+      meeting_hours: meetingHours,
+      total_hours: totalHours,
+      hourly_rate: hourlyRate,
+      prep_rate: prepRate,
+      meeting_rate: meetingRate,
+      overtime_rate: overtimeRate,
+      regular_pay: payCalculations.regularPay,
+      overtime_pay: payCalculations.overtimePay,
+      prep_pay: payCalculations.prepPay,
+      meeting_pay: payCalculations.meetingPay,
+      stipend_pay: payCalculations.stipendPay,
+      gross_pay: payCalculations.grossPay,
+      status,
+      audit_flags: auditFlags,
+      earnings,
+    })
+  }
+
+  return items
+}
+
+/**
+ * Pre-flight anomaly audit:
+ * Detects missing employee/AOID numbers, unclosed shifts, negative hours, or unauthorized overtime.
+ */
+export function auditPayrollItems(
+  items: PayrollItem[],
+  openShifts:
+    | Array<{ id?: string; staff_member_id?: string; clock_in_at?: string; clock_out_at?: string | null }>
+    | number = 0
+): {
+  alerts: PayrollAuditAlert[]
+  status: 'clean' | 'has_warnings' | 'blocked'
+  missingAoidCount: number
+  openShiftsCount: number
+  overtimeCount: number
+  negativeHoursCount: number
+  totalGrossPay: number
+  totalHours: number
+} {
+  const alerts: PayrollAuditAlert[] = []
+
+  let missingAoidCount = 0
+  let overtimeCount = 0
+  let negativeHoursCount = 0
+  let totalGrossPay = 0
+  let totalHours = 0
+
+  const openShiftsCount =
+    typeof openShifts === 'number'
+      ? Math.max(0, openShifts)
+      : Array.isArray(openShifts)
+        ? openShifts.filter((s) => !s.clock_out_at).length
+        : 0
+
+  if (openShiftsCount > 0) {
+    alerts.push({
+      code: 'UNCLOSED_SHIFT',
+      severity: 'error',
+      message: `${openShiftsCount} open timeclock shift${openShiftsCount > 1 ? 's' : ''} detected. Ensure all staff clock out before payroll finalization.`,
+      action_label: 'Resolve Open Shifts',
+      action_href: '/attendance#staff-timeclock',
+    })
+  }
+
+  for (const item of items) {
+    totalGrossPay += item.gross_pay || 0
+    totalHours += item.total_hours || 0
+
+    // 1. Missing ADP Associate OID
+    if (!item.adp_associate_oid || item.adp_associate_oid.trim().length === 0) {
+      missingAoidCount++
+      alerts.push({
+        code: 'MISSING_ADP_OID',
+        severity: 'warning',
+        staff_id: item.staff_id,
+        staff_name: item.staff_name,
+        message: `${item.staff_name} is missing ADP Associate OID (AOID). Required before direct ADP transmission.`,
+        action_label: 'Set AOID',
+      })
+    }
+
+    // 2. Negative hours check
+    if (item.regular_hours < 0 || item.prep_hours < 0 || item.overtime_hours < 0 || item.total_hours < 0) {
+      negativeHoursCount++
+      alerts.push({
+        code: 'NEGATIVE_HOURS',
+        severity: 'error',
+        staff_id: item.staff_id,
+        staff_name: item.staff_name,
+        message: `${item.staff_name} has invalid negative hours (${item.total_hours} hrs). Review time entries.`,
+      })
+    }
+
+    // 3. Overtime detection
+    if (item.overtime_hours > 0) {
+      overtimeCount++
+      alerts.push({
+        code: 'UNAUTHORIZED_OVERTIME',
+        severity: 'warning',
+        staff_id: item.staff_id,
+        staff_name: item.staff_name,
+        message: `${item.staff_name} logged ${item.overtime_hours} hrs of overtime (>40 hrs/wk). Verify approval.`,
+      })
+    }
+  }
+
+  totalGrossPay = Math.round(totalGrossPay * 100) / 100
+  totalHours = Math.round(totalHours * 100) / 100
+
+  let status: 'clean' | 'has_warnings' | 'blocked' = 'clean'
+  if (openShiftsCount > 0 || negativeHoursCount > 0) {
+    status = 'blocked'
+  } else if (missingAoidCount > 0 || overtimeCount > 0) {
+    status = 'has_warnings'
+  }
+
+  return {
+    alerts,
+    status,
+    missingAoidCount,
+    openShiftsCount,
+    overtimeCount,
+    negativeHoursCount,
+    totalGrossPay,
+    totalHours,
+  }
+}
