@@ -13,6 +13,8 @@ import {
   buildMissingFormsResponse,
   buildPayrollSummaryCard,
   buildQueryResponse,
+  cleanConversationalText,
+  buildConversationalResponse,
   type CopilotSchoolContext,
   type StaffWeeklyHours,
   type ActionCard,
@@ -39,6 +41,12 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json().catch(() => ({}))
     const userMessage: string = (body.message || body.prompt || '').trim()
+    const history = Array.isArray(body.history)
+      ? body.history
+      : Array.isArray(body.messages)
+      ? body.messages
+      : []
+    const lastActionCard: ActionCard | undefined = body.lastActionCard || undefined
 
     if (!userMessage) {
       return NextResponse.json({ error: 'Please enter a message or command.' }, { status: 400 })
@@ -302,30 +310,42 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ reply: replyText, actionCard, schoolContext: context })
     }
 
-    // 3. Fallback to Gemini 2.0 Flash for complex natural language queries
+    // 3. Natural language queries & conversational fallback
     if (genAI) {
       try {
         const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' })
-        const prompt = `You are the Doodlepad Microschool Operator Copilot, an agentic AI assistant embedded in the school portal for School Admins and Lead Guides.
-The operator's question is: "${userMessage}".
-Current school status:
+        const historyText = history
+          .slice(-4)
+          .map((m: any) => `${m.role === 'user' ? 'Operator' : 'Copilot'}: ${m.content || m.text || ''}`)
+          .join('\n')
+
+        const prompt = `You are the Doodlepad Microschool Operator Copilot, a calm, helpful AI colleague assisting school admins and lead guides.
+The operator says: "${userMessage}".
+${historyText ? `Recent conversation:\n${historyText}\n` : ''}
+${lastActionCard ? `Current action card on screen: ${lastActionCard.title} (${lastActionCard.summary})\n` : ''}
+School context:
 - School: ${context.schoolName}
-- Families enrolled: ${context.families.length}
-- Active classes: ${context.activeClasses.map((c) => c.name).join(', ') || 'None yet'}
-- Curriculum plans: ${context.curriculumPlans.map((p) => p.title).join(', ') || 'None yet'}
+- Families: ${context.families.length}
+- Classes: ${context.activeClasses.map((c) => c.name).join(', ') || 'None'}
 - Unpaid invoices: ${context.unpaidInvoicesCount} ($${context.unpaidTotal})
 
-Answer directly, professionally, and concisely in 2-4 sentences. If they want to perform an administrative action, advise them to use one of the action buttons.`
+Rules for your response:
+1. Speak naturally like a human colleague in 1 to 3 plain conversational sentences.
+2. DO NOT use markdown headers (###), bold asterisks (**), bulleted lists, or emojis/sparkles.
+3. If they ask about the current action card or follow up on a previous action, explain it directly and simply.
+4. Keep it concise, direct, and conversational.`
 
         const result = await model.generateContent(prompt)
-        replyText = result.response.text()
+        replyText = cleanConversationalText(result.response.text())
       } catch (geminiError) {
-        console.error('Gemini copilot query error:', geminiError)
-        replyText = buildQueryResponse('overview', context).message
+        console.warn('Gemini copilot query error (using smart conversational fallback):', geminiError)
+        replyText = buildConversationalResponse(userMessage, context, lastActionCard, history)
       }
     } else {
-      replyText = buildQueryResponse('overview', context).message
+      replyText = buildConversationalResponse(userMessage, context, lastActionCard, history)
     }
+
+    replyText = cleanConversationalText(replyText)
 
     return NextResponse.json({
       reply: replyText,

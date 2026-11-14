@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Bell, CheckCircle2, ClipboardList, FileText, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react'
+import { Bell, CheckCircle2, ClipboardList, FileText, Plus, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -202,7 +202,7 @@ export default function FormsClient({ viewerRole, initialForms }: FormsClientPro
         <section className="mb-6 rounded-[13px] border border-[var(--line)] bg-white p-5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--emerald-tint)] text-[var(--emerald-dark)]">
-              <Sparkles className="h-4 w-4" />
+              <ClipboardList className="h-4 w-4" />
             </span>
             <div>
               <h2 className="text-sm font-bold text-[var(--navy)]">Starter microschool templates</h2>
@@ -225,7 +225,7 @@ export default function FormsClient({ viewerRole, initialForms }: FormsClientPro
                 <p className="mt-2 text-[11px] font-medium text-[var(--slate)]">{template.fields.length} fields</p>
                 <div className="mt-3 flex gap-2">
                   <Button size="sm" className="flex-1 gap-1.5" onClick={() => prefillTemplate(template)}>
-                    <Wand2 className="h-3.5 w-3.5" /> Use
+                    <Plus className="h-3.5 w-3.5" /> Use
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => setTemplatePreview(template)}>
                     Preview
@@ -444,7 +444,7 @@ export default function FormsClient({ viewerRole, initialForms }: FormsClientPro
                   Close
                 </Button>
                 <Button className="gap-1.5" onClick={() => prefillTemplate(templatePreview)}>
-                  <Wand2 className="h-4 w-4" /> Use this template
+                  <Plus className="h-4 w-4" /> Use this template
                 </Button>
               </div>
             </div>

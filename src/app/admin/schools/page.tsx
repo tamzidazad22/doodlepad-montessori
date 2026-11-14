@@ -19,7 +19,6 @@ import {
   Mail,
   User,
   KeyRound,
-  Sparkles,
   ExternalLink,
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
@@ -662,7 +661,7 @@ function SchoolsContent() {
                         onClick={() => setInitialPassword(generateSecurePassword())}
                         className="inline-flex items-center gap-1 text-xs font-semibold text-[#0E9E72] hover:underline"
                       >
-                        <Sparkles className="h-3 w-3" /> Auto-generate
+                        <KeyRound className="h-3 w-3" /> Auto-generate
                       </button>
                     </div>
                     <div className="relative mt-1">

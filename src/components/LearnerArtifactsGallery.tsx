@@ -10,7 +10,6 @@ import {
   FileText,
   Image as ImageIcon,
   Maximize2,
-  Sparkles,
   X,
 } from 'lucide-react'
 import type { LearnerArtifact } from '@/lib/learner-profile-server'
@@ -200,7 +199,7 @@ export function LearnerArtifactsGallery({
                       <div className="flex items-center justify-between gap-1 mb-1">
                         {item.source === 'student_work' ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-[var(--emerald-tint)] px-2 py-0.5 text-[10px] font-medium text-[var(--emerald-dark)]">
-                            <Sparkles size={10} />
+                            <FileText size={10} />
                             Student work
                           </span>
                         ) : (
@@ -249,7 +248,7 @@ export function LearnerArtifactsGallery({
                   <div className="flex items-center justify-between gap-1 mb-2">
                     {item.source === 'student_work' ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-[var(--emerald-tint)] px-2 py-0.5 text-[10px] font-medium text-[var(--emerald-dark)]">
-                        <Sparkles size={10} />
+                        <FileText size={10} />
                         Student work
                       </span>
                     ) : (

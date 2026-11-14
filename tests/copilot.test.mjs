@@ -24,6 +24,8 @@ const {
   buildMissingFormsResponse,
   buildPayrollSummaryCard,
   buildQueryResponse,
+  cleanConversationalText,
+  buildConversationalResponse,
 } = tools
 
 const mockContext = {
@@ -296,3 +298,44 @@ test('buildPayrollSummaryCard handles a week with no recorded hours', () => {
   assert.equal(card.payload.totalHours, 0)
   assert.match(card.summary, /No staff teaching hours recorded/)
 })
+
+test('cleanConversationalText strips markdown headers, asterisks, and sparkle tokens', () => {
+  const raw = '### 🏫 Welcome to **School**! ✨ Click *here* for `help`.'
+  const cleaned = cleanConversationalText(raw)
+  assert.equal(cleaned, 'Welcome to School!  Click here for help.')
+  assert.doesNotMatch(cleaned, /###|\*\*|\*|`|✨/)
+})
+
+test('buildConversationalResponse answers greetings conversationally', () => {
+  const reply = buildConversationalResponse('hi copilot', mockContext)
+  assert.match(reply, /Hello! I am your Operator Copilot/)
+  assert.doesNotMatch(reply, /###|\*\*|✨/)
+})
+
+test('buildConversationalResponse explains active action card on "what is that?" follow-up', () => {
+  const card = buildDraftInvoicesCard(
+    { familyId: 'fam-1', title: 'Monthly Tuition', baseTuition: 1000 },
+    mockContext,
+  )
+  const reply = buildConversationalResponse('what is that?', mockContext, card)
+  assert.match(reply, /That is a draft to issue tuition invoices for your families/)
+  assert.match(reply, /Confirm & Send Invoices/)
+  assert.doesNotMatch(reply, /###|\*\*|✨/)
+})
+
+test('buildConversationalResponse handles "what is that?" with no card gracefully', () => {
+  const reply = buildConversationalResponse('what is that?', mockContext, undefined)
+  assert.match(reply, /I do not see an active action card right now/)
+})
+
+test('buildConversationalResponse answers unpaid invoices query in natural conversational sentence', () => {
+  const reply = buildConversationalResponse('how many unpaid invoices?', mockContext)
+  assert.match(reply, /2 unpaid invoice\(s\) totaling \$300\.00/)
+  assert.doesNotMatch(reply, /###|\*\*|✨/)
+})
+
+test('buildConversationalResponse answers parameter change inquiries politely', () => {
+  const reply = buildConversationalResponse('change the time please', mockContext)
+  assert.match(reply, /To change the time or details/)
+})
+

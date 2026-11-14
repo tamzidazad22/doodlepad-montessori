@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Sparkles,
+  Terminal,
   X,
   Send,
   Loader2,
@@ -68,7 +68,7 @@ type ChatMessage = {
   execError?: string
 }
 
-type Chip = { icon: typeof Sparkles; label: string; prompt: string }
+type Chip = { icon: typeof Terminal; label: string; prompt: string }
 
 const CHIPS: Chip[] = [
   {
@@ -117,6 +117,19 @@ const uid = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+
+function cleanCopilotText(text?: string): string {
+  if (!text) return ''
+  return text
+    .replace(/^#+\s+/gm, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/_([^_]+)_/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/[\u2728\u2B50\u{1F31F}\u{1F4AB}\u{1FA84}]/gu, '')
+    .trim()
+}
 
 export default function SchoolCopilot({ role }: { role?: string }) {
   const [open, setOpen] = useState(false)
@@ -223,6 +236,7 @@ export default function SchoolCopilot({ role }: { role?: string }) {
         /* no-op */
       }
       setInput('')
+      const lastActionCard = [...messages].reverse().find((m) => m.actionCard)?.actionCard
       const history = messages
         .filter((m) => m.text)
         .map((m) => ({ role: m.role, content: m.text as string }))
@@ -233,7 +247,12 @@ export default function SchoolCopilot({ role }: { role?: string }) {
         const res = await fetch('/api/ai/copilot', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: trimmed, history }),
+          body: JSON.stringify({
+            message: trimmed,
+            history,
+            messages: history,
+            lastActionCard,
+          }),
         })
         const data = await res.json().catch(() => ({}))
         if (!res.ok) {
@@ -329,7 +348,7 @@ export default function SchoolCopilot({ role }: { role?: string }) {
           aria-label="Open Copilot admin assistant"
           className="group fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 rounded-full bg-[#0F172A] py-3 pl-4 pr-3 text-sm font-semibold text-white shadow-lg shadow-slate-900/25 transition-all hover:-translate-y-0.5 hover:bg-[#1B2A4A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981] focus-visible:ring-offset-2"
         >
-          <Sparkles className="h-4 w-4 text-[#10B981]" />
+          <Terminal className="h-4 w-4 text-[#10B981]" />
           Copilot
           <span className="ml-1 hidden rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-white/70 sm:inline">
             ⌘K
@@ -354,7 +373,7 @@ export default function SchoolCopilot({ role }: { role?: string }) {
             <div className="flex items-center justify-between gap-3 bg-[#0F172A] px-5 py-4 text-white">
               <div className="flex items-center gap-2.5">
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#10B981]/15">
-                  <Sparkles className="h-4 w-4 text-[#10B981]" />
+                  <Terminal className="h-4 w-4 text-[#10B981]" />
                 </span>
                 <div className="leading-tight">
                   <p className="text-sm font-semibold">Copilot</p>
@@ -401,15 +420,15 @@ export default function SchoolCopilot({ role }: { role?: string }) {
               {messages.map((m) =>
                 m.role === 'user' ? (
                   <div key={m.id} className="flex justify-end">
-                    <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-[#0F172A] px-3.5 py-2.5 text-sm text-white">
+                    <div className="max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-sm bg-[#0F172A] px-3.5 py-2.5 text-sm text-white">
                       {m.text}
                     </div>
                   </div>
                 ) : (
                   <div key={m.id} className="space-y-2.5">
                     {m.text && (
-                      <div className="max-w-[90%] rounded-2xl rounded-bl-sm bg-[#F1F5F9] px-3.5 py-2.5 text-sm text-[#0F172A]">
-                        {m.text}
+                      <div className="max-w-[90%] whitespace-pre-line rounded-2xl rounded-bl-sm bg-[#F1F5F9] px-3.5 py-2.5 text-sm text-[#0F172A]">
+                        {cleanCopilotText(m.text)}
                       </div>
                     )}
                     {m.actionCard && (
@@ -508,7 +527,7 @@ function ActionCardView({
     <div className="max-w-[92%] rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-sm">
       <div className="flex items-start gap-2">
         <span className="mt-0.5 flex h-6 w-6 items-center justify-center rounded-md bg-[#10B981]/15">
-          <Sparkles className="h-3.5 w-3.5 text-[#10B981]" />
+          <Terminal className="h-3.5 w-3.5 text-[#10B981]" />
         </span>
         <div className="min-w-0">
           <p className="text-sm font-semibold text-[#0F172A]">

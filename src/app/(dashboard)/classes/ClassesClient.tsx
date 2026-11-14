@@ -17,7 +17,6 @@ import {
   FolderPlus,
   LayoutGrid,
   List,
-  Sparkles,
 } from 'lucide-react'
 import {
   cleanClassRoster,

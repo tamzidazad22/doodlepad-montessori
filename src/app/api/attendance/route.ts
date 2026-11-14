@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { getUserRole } from '@/lib/auth/roles'
+import { getTeacherWorkspace } from '@/lib/portal-server'
+import { schoolToday } from '@/lib/attendance-timeclock'
 
 export async function GET(req: NextRequest) {
   const supabase = await createClient()
@@ -8,21 +12,62 @@ export async function GET(req: NextRequest) {
   } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: school } = await supabase
-    .from('schools')
-    .select('id')
-    .eq('operator_id', user.id)
-    .single()
-  if (!school) return NextResponse.json({ attendance: [] })
+  const role = getUserRole(user)
+  if (role !== 'operator' && role !== 'teacher_guide') {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+
+  const admin = createAdminClient()
+  let schoolId: string | null = null
+  let timeZone = 'America/New_York'
+  let teacherStudentIds: string[] | null = null
+
+  if (role === 'operator') {
+    const { data: school } = await admin
+      .from('schools')
+      .select('id, time_zone')
+      .eq('operator_id', user.id)
+      .maybeSingle()
+    if (!school) return NextResponse.json({ attendance: [] })
+    schoolId = school.id
+    if (school.time_zone) timeZone = school.time_zone
+  } else {
+    // teacher_guide: filter strictly to assigned classes
+    const workspace = await getTeacherWorkspace(user)
+    if (!workspace.schoolId) return NextResponse.json({ attendance: [] })
+    schoolId = workspace.schoolId
+    teacherStudentIds = workspace.studentIds
+
+    const { data: school } = await admin
+      .from('schools')
+      .select('time_zone')
+      .eq('id', schoolId)
+      .maybeSingle()
+    if (school?.time_zone) timeZone = school.time_zone
+
+    if (!teacherStudentIds.length) {
+      return NextResponse.json({ attendance: [] })
+    }
+  }
 
   const { searchParams } = new URL(req.url)
-  const date = searchParams.get('date') || new Date().toISOString().split('T')[0]
+  const date = searchParams.get('date') || schoolToday(timeZone)
 
-  const { data } = await supabase
+  let query = admin
     .from('attendance')
     .select('*, students(first_name, last_name, grade_level)')
-    .eq('school_id', school.id)
+    .eq('school_id', schoolId)
     .eq('date', date)
+
+  if (teacherStudentIds) {
+    query = query.in('student_id', teacherStudentIds)
+  }
+
+  const { data, error } = await query
+
+  if (error) {
+    return NextResponse.json({ attendance: [] })
+  }
 
   return NextResponse.json({ attendance: data || [] })
 }
@@ -34,7 +79,13 @@ export async function POST(req: NextRequest) {
   } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: school } = await supabase
+  const role = getUserRole(user)
+  if (role !== 'operator') {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+
+  const admin = createAdminClient()
+  const { data: school } = await admin
     .from('schools')
     .select('id')
     .eq('operator_id', user.id)
@@ -57,8 +108,9 @@ export async function POST(req: NextRequest) {
     )
   )
     return NextResponse.json({ error: 'Valid attendance records are required.' }, { status: 400 })
+
   const ids = [...new Set(records.map((r) => r.student_id))]
-  const { data: students, error: studentError } = await supabase
+  const { data: students, error: studentError } = await admin
     .from('students')
     .select('id')
     .eq('school_id', school.id)
@@ -68,6 +120,7 @@ export async function POST(req: NextRequest) {
       { error: 'Attendance must belong to students in your school.' },
       { status: 403 },
     )
+
   const toUpsert = records.map(
     (r: { student_id: string; date: string; status: string; notes?: string }) => ({
       student_id: r.student_id,
@@ -78,7 +131,7 @@ export async function POST(req: NextRequest) {
     }),
   )
 
-  const { data, error } = await supabase
+  const { data, error } = await admin
     .from('attendance')
     .upsert(toUpsert, { onConflict: 'student_id,date' })
     .select()
