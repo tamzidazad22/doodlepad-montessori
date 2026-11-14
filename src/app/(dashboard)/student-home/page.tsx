@@ -6,6 +6,8 @@ import { loadStudentWorkspace } from '@/lib/student-workspace-server'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getStudentProfile } from '@/lib/student-portal'
 import { getRequestUser } from '@/lib/auth/request-user'
+import { determineNextUpActivity } from '@/lib/student-wayfinding'
+
 export default async function StudentHomePage() {
   const user = await getRequestUser()
   if (!user) redirect('/login')
@@ -20,42 +22,158 @@ export default async function StudentHomePage() {
       loadFailed = true
     }
   }
+
+  const nextUp = sessions ? determineNextUpActivity(sessions) : null
+
   return (
     <div className="mx-auto max-w-4xl space-y-8 p-6 md:p-8">
       <header>
-        <h1 className="text-2xl font-semibold">
+        <h1 className="text-2xl font-semibold text-[var(--navy)]">
           {student ? `Hello, ${student.first_name}` : 'Today'}
         </h1>
         <p className="mt-2 text-sm text-slate-500">Choose what to work on next.</p>
       </header>
+
       {loadFailed && (
         <p role="alert" className="text-sm text-red-700">
           Your sessions could not be loaded. Refresh to try again.
         </p>
       )}
-      {sessions && <StudentSessions compact initial={sessions} />}
+
+      {/* Next Up Priority Hero Card */}
+      {nextUp && (
+        <section
+          aria-labelledby="next-up-heading"
+          className="relative overflow-hidden rounded-[13px] border border-[var(--line)] bg-white p-6 shadow-sm"
+        >
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1.5 max-w-xl">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-[var(--role-student-text)] border border-violet-100">
+                  {nextUp.status === 'needs_revision'
+                    ? 'Revision requested'
+                    : nextUp.isOverdue
+                    ? 'Past due'
+                    : 'Next up'}
+                </span>
+                {nextUp.subject && (
+                  <span className="text-xs font-medium text-slate-500">
+                    {nextUp.subject}
+                  </span>
+                )}
+              </div>
+              <h2 id="next-up-heading" className="text-xl font-bold text-[var(--navy)]">
+                {nextUp.title}
+              </h2>
+              {nextUp.instructions && (
+                <p className="line-clamp-2 text-sm text-slate-600">
+                  {nextUp.instructions}
+                </p>
+              )}
+              {nextUp.revisionNote && (
+                <p className="rounded-md border border-amber-200 bg-amber-50 p-2.5 text-xs font-medium text-amber-900">
+                  Guide note: {nextUp.revisionNote}
+                </p>
+              )}
+            </div>
+            <div className="shrink-0">
+              <Link
+                href={nextUp.ctaHref}
+                className="inline-flex items-center justify-center rounded-lg bg-[var(--navy)] px-5 py-2.5 text-sm font-semibold text-white shadow hover:bg-[var(--navy-hover)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--navy)] focus:ring-offset-2"
+              >
+                {nextUp.ctaLabel}
+              </Link>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Progressive Hierarchy: 1. Today's Focus */}
+      <section className="space-y-4" aria-labelledby="todays-focus-heading">
+        <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
+          <div>
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Today&apos;s Focus
+            </span>
+            <h2 id="todays-focus-heading" className="text-lg font-semibold text-[var(--navy)]">
+              Today&apos;s sessions &amp; work
+            </h2>
+          </div>
+          <Link
+            href="/student-work"
+            className="text-xs font-medium text-slate-500 hover:text-slate-900 underline"
+          >
+            All my work →
+          </Link>
+        </div>
+        {sessions && <StudentSessions compact initial={sessions} />}
+      </section>
+
+      {/* Progressive Hierarchy: 2. Subjects and 3. Portfolio */}
       {!student ? (
         <p className="text-sm text-slate-500">
           Ask your school to connect this login to your student record.
         </p>
       ) : (
-        <>
-          <Link
-            href="/student-learning"
-            className="flex justify-between rounded-[13px] border border-[var(--line)] bg-white p-5"
-          >
-            <div>
-              <h2 className="font-semibold">My learning</h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Open your subjects, goals and materials.
-              </p>
-            </div>
-            <span aria-hidden="true">→</span>
-          </Link>
-          <Link href="/student-work" className="inline-block text-sm text-slate-500 hover:text-slate-900">
-            All my work →
-          </Link>
-        </>
+        <section className="space-y-4" aria-labelledby="learning-areas-heading">
+          <div className="border-b border-[var(--line)] pb-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Learning Path
+            </span>
+            <h2 id="learning-areas-heading" className="text-lg font-semibold text-[var(--navy)]">
+              Subjects &amp; Portfolio
+            </h2>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {/* Subjects Card */}
+            <Link
+              href="/student-learning"
+              className="group flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 transition-all hover:border-slate-300 hover:shadow-sm"
+            >
+              <div>
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Subjects
+                </span>
+                <h3 className="mt-1 font-semibold text-[var(--navy)] group-hover:text-slate-900">
+                  My subjects &amp; goals
+                </h3>
+                <p className="mt-1 text-sm text-slate-500">
+                  Open your learning areas, active goals and materials.
+                </p>
+              </div>
+              <div className="mt-4 flex items-center text-xs font-medium text-slate-600 group-hover:text-[var(--navy)]">
+                <span>View subjects</span>
+                <span aria-hidden="true" className="ml-1 transition-transform group-hover:translate-x-0.5">
+                  →
+                </span>
+              </div>
+            </Link>
+
+            {/* Portfolio Card */}
+            <Link
+              href="/student-work"
+              className="group flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 transition-all hover:border-slate-300 hover:shadow-sm"
+            >
+              <div>
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Portfolio
+                </span>
+                <h3 className="mt-1 font-semibold text-[var(--navy)] group-hover:text-slate-900">
+                  Showcase portfolio
+                </h3>
+                <p className="mt-1 text-sm text-slate-500">
+                  Celebrate your completed work, teacher feedback, and reflections.
+                </p>
+              </div>
+              <div className="mt-4 flex items-center text-xs font-medium text-slate-600 group-hover:text-[var(--navy)]">
+                <span>View portfolio</span>
+                <span aria-hidden="true" className="ml-1 transition-transform group-hover:translate-x-0.5">
+                  →
+                </span>
+              </div>
+            </Link>
+          </div>
+        </section>
       )}
     </div>
   )

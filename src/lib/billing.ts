@@ -517,3 +517,180 @@ export function exportVoucherClaimsCsv(claims: VoucherClaimRecord[]): string {
 
   return [headers.map(escapeCsv).join(','), ...rows.map((r) => r.join(','))].join('\r\n')
 }
+
+export type InvoiceCategory = 'Tuition' | 'Materials/Activity' | 'Field Trip'
+
+/**
+ * Classifies an invoice into clear microschool billing categories based on title/description keywords:
+ * - "Field Trip": field trips, excursions, camp, zoo visits, museum outings.
+ * - "Materials/Activity": supplies, materials, art kits, activity fees, books, lab fees.
+ * - "Tuition": tuition terms, monthly tuition, enrollment fees, or default.
+ */
+export function classifyInvoiceCategory(invoice: {
+  title?: string | null
+  description?: string | null
+}): InvoiceCategory {
+  const text = `${invoice.title || ''} ${invoice.description || ''}`.toLowerCase()
+
+  if (
+    text.includes('field trip') ||
+    text.includes('excursion') ||
+    text.includes('zoo') ||
+    text.includes('museum') ||
+    text.includes('outing') ||
+    text.includes('camp') ||
+    text.includes('planetarium')
+  ) {
+    return 'Field Trip'
+  }
+
+  if (
+    text.includes('material') ||
+    text.includes('supplies') ||
+    text.includes('supply') ||
+    text.includes('activity') ||
+    text.includes('activities') ||
+    text.includes('art kit') ||
+    text.includes('lab fee') ||
+    text.includes('curriculum') ||
+    text.includes('textbook') ||
+    text.includes('workbook') ||
+    text.includes('uniform')
+  ) {
+    return 'Materials/Activity'
+  }
+
+  return 'Tuition'
+}
+
+/**
+ * Calculates how many whole days an invoice is overdue relative to reference date (today).
+ * Returns positive integer for overdue days (e.g. 5 days overdue -> 5).
+ * Returns 0 if due today or not overdue, or if due_date is missing / status is not 'sent'.
+ */
+export function calculateOverdueDays(
+  invoice: { due_date: string | null; status?: string },
+  today = dayString(),
+): number {
+  if (!invoice.due_date || (invoice.status && invoice.status !== 'sent')) return 0
+  const due = new Date(`${invoice.due_date}T00:00:00Z`).getTime()
+  const ref = new Date(`${today}T00:00:00Z`).getTime()
+  const diffDays = Math.floor((ref - due) / (1000 * 60 * 60 * 24))
+  return diffDays > 0 ? diffDays : 0
+}
+
+/**
+ * Calculates days remaining until the invoice due date.
+ * Returns positive integer for days in the future (e.g. due in 3 days -> 3).
+ * Returns 0 if due today or past due, or if no due_date.
+ */
+export function calculateDaysUntilDue(
+  invoice: { due_date: string | null },
+  today = dayString(),
+): number {
+  if (!invoice.due_date) return 0
+  const due = new Date(`${invoice.due_date}T00:00:00Z`).getTime()
+  const ref = new Date(`${today}T00:00:00Z`).getTime()
+  const diffDays = Math.floor((due - ref) / (1000 * 60 * 60 * 24))
+  return diffDays > 0 ? diffDays : 0
+}
+
+export type DueStatusVariant = 'paid' | 'overdue' | 'due' | 'neutral'
+
+export type InvoiceDueStatus = {
+  label: string
+  badgeText: string
+  variant: DueStatusVariant
+  overdueDays: number
+  daysUntilDue: number
+}
+
+/**
+ * Determines clean status pill metadata for an invoice:
+ * - Emerald badge for "Paid"
+ * - High-contrast red badge for "Overdue" (e.g. "Overdue (3 days)" or "Overdue")
+ * - Slate badge for "Due in X days" (or "Due today")
+ */
+export function getInvoiceDueStatus(
+  invoice: { status: string; due_date: string | null },
+  today = dayString(),
+): InvoiceDueStatus {
+  if (invoice.status === 'paid') {
+    return {
+      label: 'Paid',
+      badgeText: 'Paid',
+      variant: 'paid',
+      overdueDays: 0,
+      daysUntilDue: 0,
+    }
+  }
+
+  if (!invoice.due_date) {
+    return {
+      label: 'No due date',
+      badgeText: 'No due date',
+      variant: 'neutral',
+      overdueDays: 0,
+      daysUntilDue: 0,
+    }
+  }
+
+  const overdue = calculateOverdueDays(invoice, today)
+  if (overdue > 0) {
+    return {
+      label: `Overdue by ${overdue} ${overdue === 1 ? 'day' : 'days'}`,
+      badgeText: overdue === 1 ? 'Overdue (1 day)' : `Overdue (${overdue} days)`,
+      variant: 'overdue',
+      overdueDays: overdue,
+      daysUntilDue: 0,
+    }
+  }
+
+  const daysRemaining = calculateDaysUntilDue(invoice, today)
+  if (daysRemaining === 0) {
+    return {
+      label: 'Due today',
+      badgeText: 'Due today',
+      variant: 'due',
+      overdueDays: 0,
+      daysUntilDue: 0,
+    }
+  }
+
+  return {
+    label: `Due in ${daysRemaining} ${daysRemaining === 1 ? 'day' : 'days'}`,
+    badgeText: `Due in ${daysRemaining} ${daysRemaining === 1 ? 'day' : 'days'}`,
+    variant: 'due',
+    overdueDays: 0,
+    daysUntilDue: daysRemaining,
+  }
+}
+
+/**
+ * Resolves a reliable receipt URL for an invoice.
+ * - For paid invoices with a valid receipt_url (e.g. Stripe checkout receipt), returns that URL.
+ * - For paid invoices without an external receipt_url (e.g. offline recorded payment), generates
+ *   the school portal internal printable receipt path (`/parents/billing/receipt/${invoice.id}`).
+ * - For unpaid or draft/void invoices, returns null since no receipt is generated.
+ * - Rejects insecure schemes (e.g. javascript:).
+ */
+export function getInvoiceReceiptUrl(invoice: {
+  id: string
+  status: string
+  receipt_url?: string | null
+}): string | null {
+  if (invoice.status !== 'paid') return null
+
+  if (invoice.receipt_url && typeof invoice.receipt_url === 'string') {
+    const trimmed = invoice.receipt_url.trim()
+    if (
+      (trimmed.startsWith('https://') || trimmed.startsWith('http://') || trimmed.startsWith('/')) &&
+      !trimmed.toLowerCase().startsWith('javascript:')
+    ) {
+      return trimmed
+    }
+  }
+
+  return `/parents/billing/receipt/${encodeURIComponent(invoice.id)}`
+}
+

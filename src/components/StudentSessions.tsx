@@ -1,7 +1,7 @@
 'use client'
 import { useState } from 'react'
 import Link from 'next/link'
-import { Pencil, Mic, Type as TypeIcon, RotateCcw } from 'lucide-react'
+import { Pencil, Mic, Type as TypeIcon, RotateCcw, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { ResourceEditor, ResourceLinks } from '@/components/LearningResources'
@@ -180,7 +180,7 @@ export default function StudentSessions({
           : d,
       )
       closeEditor(editor.session)
-      setNotice('Your work was submitted to your teacher.')
+      setNotice('Work submitted · Sent to guide. Your guide will review your work.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Your work could not be submitted.')
     } finally {
@@ -190,7 +190,12 @@ export default function StudentSessions({
   const groups = groupStudentWorkWithRevisions(data.sessions, data.records, data.work)
   const labels = getSectionLabels(interfaceMode)
   const sections: { key: string; title: string; items: Session[] }[] = compact
-    ? [{ key: 'todo', title: labels.todo, items: groups.todo.slice(0, 4) }]
+    ? [
+        ...(groups.needs_revision.length > 0
+          ? [{ key: 'needs_revision', title: labels.needs_revision, items: groups.needs_revision }]
+          : []),
+        { key: 'todo', title: labels.todo, items: groups.todo.slice(0, 4) },
+      ]
     : [
         { key: 'needs_revision', title: labels.needs_revision, items: groups.needs_revision },
         { key: 'todo', title: labels.todo, items: groups.todo },
@@ -238,9 +243,13 @@ export default function StudentSessions({
         </p>
       )}
       {notice && (
-        <p role="status" className="text-sm text-[var(--emerald-dark)]">
-          {notice}
-        </p>
+        <div
+          role="status"
+          className="flex items-center gap-2.5 rounded-[13px] border border-emerald-200 bg-[var(--emerald-tint)] p-3.5 text-sm font-medium text-[var(--emerald-dark)] shadow-sm"
+        >
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-[var(--emerald)]" aria-hidden="true" />
+          <span>{notice}</span>
+        </div>
       )}
       {!shown && (
         <p className="text-sm text-slate-500">
@@ -260,6 +269,7 @@ export default function StudentSessions({
         return (
           <article
             key={s.id}
+            id={`session-${s.id}`}
             className={`space-y-4 rounded-2xl bg-white p-6 transition-all ${
               interfaceMode === 'young_learner'
                 ? 'border-2 border-emerald-300 shadow-sm'
@@ -322,6 +332,19 @@ export default function StudentSessions({
                       Your guide reviewed your work and asked for a few updates. Click &ldquo;Revise & Resubmit&rdquo; below to update and send it back.
                     </p>
                   </div>
+                </div>
+              </div>
+            )}
+
+            {work && work.status !== 'revision_requested' && (
+              <div className="flex items-center gap-2 pt-1">
+                <div
+                  role="status"
+                  aria-label="Work submitted · Sent to guide"
+                  className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-[var(--emerald-tint)] px-3 py-1 text-xs font-semibold text-[var(--emerald-dark)] shadow-sm"
+                >
+                  <CheckCircle2 className="h-4 w-4 text-[var(--emerald)] shrink-0" aria-hidden="true" />
+                  <span>Work submitted · Sent to guide</span>
                 </div>
               </div>
             )}
@@ -395,6 +418,52 @@ export default function StudentSessions({
                   ? 'Revise your work'
                   : 'Submit work'}
               </Button>
+            )}
+
+            {compact && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                <Button
+                  size="sm"
+                  variant={work?.status === 'revision_requested' ? 'default' : 'outline'}
+                  className={
+                    work?.status === 'revision_requested'
+                      ? 'bg-amber-600 hover:bg-amber-700 text-white font-medium text-xs'
+                      : 'text-xs'
+                  }
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      editor &&
+                      editor.session !== s.id &&
+                      !window.confirm('Switch to another session? Your draft stays saved on this device.')
+                    )
+                      return
+                    const draft = readDraft(s.id)
+                    setRestored(Boolean(draft))
+                    setEditor({
+                      session: s.id,
+                      response: draft?.response ?? (work?.response || ''),
+                      resources: draft?.resources ?? (work?.resources || []),
+                      version: work?.version || 0,
+                    })
+                    if (work?.self_reflection) {
+                      setSelfReflection(work.self_reflection)
+                    }
+                  }}
+                >
+                  {work?.status === 'revision_requested'
+                    ? 'Revise & Resubmit'
+                    : work
+                    ? 'Revise your work'
+                    : 'Start session'}
+                </Button>
+                <Link
+                  href="/student-work"
+                  className="text-xs text-slate-500 hover:text-slate-900 underline"
+                >
+                  Open in studio →
+                </Link>
+              </div>
             )}
             {editor?.session === s.id && (
               <form onSubmit={submit} className="space-y-4 border-t border-[var(--line)] pt-4">
