@@ -155,15 +155,20 @@ export default function EnrolmentClient({
         {editing && <WordingEditor form={form} onSave={saveSettings} />}
       </section>
 
-      <div className="flex gap-2" role="tablist">
-        {(['pending', 'reviewed'] as const).map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-            className={`rounded-full px-4 py-1.5 text-sm font-semibold ${
-              tab === t ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'bg-[var(--bg-soft)] text-[var(--slate)]'
-            }`}>
-            {t === 'pending' ? `To review (${pending.length})` : `Reviewed (${reviewed.length})`}
-          </button>
-        ))}
+      <div className="flex items-center gap-2">
+        <label htmlFor="enrolment-status-filter" className="text-sm font-medium text-[var(--navy)]">
+          Application status:
+        </label>
+        <select
+          id="enrolment-status-filter"
+          aria-label="Filter applications by status"
+          value={tab}
+          onChange={(e) => setTab(e.target.value as 'pending' | 'reviewed')}
+          className="h-9 rounded-lg border border-[var(--line)] bg-white px-3 text-sm font-medium text-[var(--navy)] shadow-xs transition hover:border-[var(--navy)] focus:border-[var(--navy)] focus:outline-hidden focus:ring-1 focus:ring-[var(--navy)]"
+        >
+          <option value="pending">To review ({pending.length})</option>
+          <option value="reviewed">Reviewed ({reviewed.length})</option>
+        </select>
       </div>
 
       {(tab === 'pending' ? pending : reviewed).length === 0 && (

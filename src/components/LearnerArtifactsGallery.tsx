@@ -92,48 +92,21 @@ export function LearnerArtifactsGallery({
         </div>
 
         {artifacts.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filter artifacts">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === 'all'}
-              onClick={() => setFilter('all')}
-              className={`rounded-full px-3 py-1 text-xs transition ${
-                filter === 'all'
-                  ? 'bg-[var(--navy)] font-medium text-white shadow-xs'
-                  : 'bg-[var(--bg-soft)] text-[var(--slate)] hover:text-[var(--navy)]'
-              }`}
+          <div className="flex items-center gap-2">
+            <label htmlFor="artifacts-filter" className="text-xs font-medium text-[var(--slate)]">
+              Filter:
+            </label>
+            <select
+              id="artifacts-filter"
+              aria-label="Filter artifacts"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value as 'all' | 'images' | 'documents')}
+              className="h-8 rounded-lg border border-[var(--line)] bg-white px-2.5 text-xs font-medium text-[var(--navy)] shadow-xs transition hover:border-[var(--navy)] focus:border-[var(--navy)] focus:outline-hidden focus:ring-1 focus:ring-[var(--navy)]"
             >
-              All ({artifacts.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === 'images'}
-              onClick={() => setFilter('images')}
-              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs transition ${
-                filter === 'images'
-                  ? 'bg-[var(--navy)] font-medium text-white shadow-xs'
-                  : 'bg-[var(--bg-soft)] text-[var(--slate)] hover:text-[var(--navy)]'
-              }`}
-            >
-              <Camera size={12} />
-              Screenshots ({imageCount})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === 'documents'}
-              onClick={() => setFilter('documents')}
-              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs transition ${
-                filter === 'documents'
-                  ? 'bg-[var(--navy)] font-medium text-white shadow-xs'
-                  : 'bg-[var(--bg-soft)] text-[var(--slate)] hover:text-[var(--navy)]'
-              }`}
-            >
-              <FileText size={12} />
-              Documents ({docCount})
-            </button>
+              <option value="all">All Artifacts ({artifacts.length})</option>
+              <option value="images">Screenshots ({imageCount})</option>
+              <option value="documents">Documents ({docCount})</option>
+            </select>
           </div>
         )}
       </div>

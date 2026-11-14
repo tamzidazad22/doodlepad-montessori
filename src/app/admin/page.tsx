@@ -23,6 +23,7 @@ import {
   Check,
   AlertCircle,
   Sliders,
+  ChevronDown,
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import {
@@ -594,7 +595,7 @@ export default function AdminPage() {
         {/* Main Users Card */}
         <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-sm overflow-hidden">
           {/* Controls Bar */}
-          <div className="p-5 border-b border-[#E2E8F0] space-y-4">
+          <div className="p-5 border-b border-[#E2E8F0]">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h2 className="font-bold text-lg text-[#0F172A]">User Management</h2>
@@ -602,14 +603,32 @@ export default function AdminPage() {
                   Manage platform users, roles, school associations, and permission sets.
                 </p>
               </div>
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                {/* Role Selector Filter */}
+                <div className="relative flex items-center gap-1.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-2.5 py-1.5 shadow-xs">
+                  <Shield className="h-4 w-4 text-[#64748B] shrink-0" />
+                  <select
+                    value={selectedRoleTab}
+                    onChange={(e) => setSelectedRoleTab(e.target.value as RoleFilterTab)}
+                    className="appearance-none bg-transparent text-xs font-semibold text-[#0F172A] outline-none cursor-pointer pr-5"
+                  >
+                    <option value="all">All Roles ({users.length})</option>
+                    <option value="admins">Platform Admins ({stats.platformAdmins})</option>
+                    <option value="school_admins">School Admins ({stats.schoolAdmins})</option>
+                    <option value="teachers">Teachers ({stats.teachers})</option>
+                    <option value="parents">Parents ({stats.parents})</option>
+                    <option value="students">Students ({stats.students})</option>
+                  </select>
+                  <ChevronDown className="h-3.5 w-3.5 text-[#64748B] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
+                </div>
+
                 {/* School Selector Filter */}
-                <div className="flex items-center gap-1.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl px-2.5 py-1.5">
-                  <School className="h-4 w-4 text-[#64748B]" />
+                <div className="relative flex items-center gap-1.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-2.5 py-1.5 shadow-xs">
+                  <School className="h-4 w-4 text-[#64748B] shrink-0" />
                   <select
                     value={selectedSchoolFilter}
                     onChange={(e) => setSelectedSchoolFilter(e.target.value)}
-                    className="bg-transparent text-xs font-medium text-[#0F172A] outline-none cursor-pointer"
+                    className="appearance-none bg-transparent text-xs font-semibold text-[#0F172A] outline-none cursor-pointer pr-5"
                   >
                     <option value="all">All Schools ({schools.length})</option>
                     {schools.map((s) => (
@@ -618,6 +637,7 @@ export default function AdminPage() {
                       </option>
                     ))}
                   </select>
+                  <ChevronDown className="h-3.5 w-3.5 text-[#64748B] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
                 </div>
 
                 {/* Search */}
@@ -627,60 +647,18 @@ export default function AdminPage() {
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Search name, email, school..."
-                    className="pl-9 pr-4 py-1.5 text-xs border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#10B981] w-60"
+                    className="pl-9 pr-4 py-1.5 text-xs border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#10B981] w-56 shadow-xs"
                   />
                 </div>
 
                 <button
                   onClick={refresh}
                   title="Refresh list"
-                  className="p-2 text-gray-400 hover:text-gray-600 rounded-xl hover:bg-gray-100 transition"
+                  className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100 transition"
                 >
                   <RefreshCw className="h-4 w-4" />
                 </button>
               </div>
-            </div>
-
-            {/* Role Filter Tabs */}
-            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100">
-              {[
-                { id: 'all', label: 'All Users', count: users.length },
-                {
-                  id: 'admins',
-                  label: '👑 Platform Admins',
-                  count: stats.platformAdmins,
-                },
-                {
-                  id: 'school_admins',
-                  label: '🏫 School Admins',
-                  count: stats.schoolAdmins,
-                },
-                { id: 'teachers', label: '🎓 Teachers', count: stats.teachers },
-                { id: 'parents', label: '👨‍👩‍👧 Parents', count: stats.parents },
-                { id: 'students', label: '🎒 Students', count: stats.students },
-              ].map((tab) => {
-                const active = selectedRoleTab === tab.id
-                return (
-                  <button
-                    key={tab.id}
-                    onClick={() => setSelectedRoleTab(tab.id as RoleFilterTab)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                      active
-                        ? 'bg-[#0F172A] text-white shadow-xs'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                    }`}
-                  >
-                    <span>{tab.label}</span>
-                    <span
-                      className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                        active ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-                      }`}
-                    >
-                      {tab.count}
-                    </span>
-                  </button>
-                )
-              })}
             </div>
           </div>
 

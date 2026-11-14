@@ -394,41 +394,16 @@ export default function ClassWorkspace({
                 onChange={(e) => setPeopleSearch(e.target.value)}
                 className="w-64"
               />
-              <div className="flex rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-0.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setRoleFilter('all')}
-                  className={`rounded-md px-2.5 py-1.5 font-medium transition-all ${
-                    roleFilter === 'all'
-                      ? 'bg-white text-[var(--navy)] shadow-xs'
-                      : 'text-slate-500 hover:text-[var(--navy)]'
-                  }`}
-                >
-                  All ({enrolledTeachers.length + enrolledStudents.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRoleFilter('teachers')}
-                  className={`rounded-md px-2.5 py-1.5 font-medium transition-all ${
-                    roleFilter === 'teachers'
-                      ? 'bg-white text-[var(--navy)] shadow-xs'
-                      : 'text-slate-500 hover:text-[var(--navy)]'
-                  }`}
-                >
-                  Teachers ({enrolledTeachers.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRoleFilter('students')}
-                  className={`rounded-md px-2.5 py-1.5 font-medium transition-all ${
-                    roleFilter === 'students'
-                      ? 'bg-white text-[var(--navy)] shadow-xs'
-                      : 'text-slate-500 hover:text-[var(--navy)]'
-                  }`}
-                >
-                  Students ({enrolledStudents.length})
-                </button>
-              </div>
+              <select
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value as 'all' | 'teachers' | 'students')}
+                className="h-10 rounded-[10px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+                aria-label="Filter roster by role"
+              >
+                <option value="all">All Roles ({enrolledTeachers.length + enrolledStudents.length})</option>
+                <option value="teachers">Teachers ({enrolledTeachers.length})</option>
+                <option value="students">Students ({enrolledStudents.length})</option>
+              </select>
             </div>
 
             <Button

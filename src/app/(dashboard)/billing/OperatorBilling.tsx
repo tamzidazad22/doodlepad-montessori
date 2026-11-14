@@ -517,22 +517,23 @@ export default function OperatorBilling({
         </Card>
       )}
 
-      <div role="tablist" aria-label="Invoice status" className="mb-4 flex flex-wrap gap-2">
-        {BILLING_FILTERS.map((f) => (
-          <button
-            key={f}
-            role="tab"
-            aria-selected={filter === f}
-            onClick={() => setFilter(f)}
-            className={`rounded-full border px-3.5 py-1.5 text-sm font-medium ${
-              filter === f
-                ? 'border-[var(--navy)] bg-[var(--navy)] text-white'
-                : 'border-[var(--line)] bg-white text-[var(--slate)] hover:bg-[var(--bg-soft)]'
-            }`}
-          >
-            {FILTER_LABELS[f]} {counts[f]}
-          </button>
-        ))}
+      <div className="mb-4 flex items-center gap-2">
+        <label htmlFor="billing-status-filter" className="text-sm font-medium text-[var(--navy)]">
+          Status:
+        </label>
+        <select
+          id="billing-status-filter"
+          aria-label="Filter by invoice status"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value as BillingFilter)}
+          className="h-9 rounded-lg border border-[var(--line)] bg-white px-3 text-sm font-medium text-[var(--navy)] shadow-xs transition hover:border-[var(--navy)] focus:border-[var(--navy)] focus:outline-hidden focus:ring-1 focus:ring-[var(--navy)]"
+        >
+          {BILLING_FILTERS.map((f) => (
+            <option key={f} value={f}>
+              {FILTER_LABELS[f]} ({counts[f]})
+            </option>
+          ))}
+        </select>
       </div>
 
       {notice && (

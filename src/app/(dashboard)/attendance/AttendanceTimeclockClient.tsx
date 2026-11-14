@@ -723,7 +723,7 @@ export default function AttendanceTimeclockClient({
                 className="w-full rounded-lg border border-[var(--line)] bg-white py-2 pl-9 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
               />
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Filter className="h-4 w-4 text-slate-400" />
               <select
                 value={selectedClassId}
@@ -738,6 +738,17 @@ export default function AttendanceTimeclockClient({
                 ))}
               </select>
 
+              <select
+                value={rosterFilter}
+                onChange={(e) => setRosterFilter(e.target.value as AttendanceRosterFilter)}
+                className="rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+              >
+                <option value="all">All Statuses ({studentStats.total})</option>
+                <option value="present">On Site ({studentStats.checkedIn})</option>
+                <option value="absent">Not Checked In ({studentStats.notArrived})</option>
+                <option value="checked_out">Checked Out ({studentStats.checkedOut})</option>
+              </select>
+
               {notCheckedInVisibleStudents.length > 0 && (
                 <button
                   type="button"
@@ -750,83 +761,6 @@ export default function AttendanceTimeclockClient({
                 </button>
               )}
             </div>
-          </div>
-
-          {/* Door-Tablet Quick Filter Tabs */}
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setRosterFilter('all')}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition active:scale-98 ${
-                rosterFilter === 'all'
-                  ? 'bg-slate-900 text-white shadow-2xs'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <span>All</span>
-              <span
-                className={`rounded-full px-1.5 py-0.2 text-[11px] font-mono ${
-                  rosterFilter === 'all' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600'
-                }`}
-              >
-                {studentStats.total}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setRosterFilter('present')}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition active:scale-98 ${
-                rosterFilter === 'present'
-                  ? 'bg-emerald-600 text-white shadow-2xs'
-                  : 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
-              }`}
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-current" />
-              <span>On Site</span>
-              <span
-                className={`rounded-full px-1.5 py-0.2 text-[11px] font-mono ${
-                  rosterFilter === 'present' ? 'bg-emerald-700 text-white' : 'bg-emerald-200 text-emerald-900'
-                }`}
-              >
-                {studentStats.checkedIn}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setRosterFilter('absent')}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition active:scale-98 ${
-                rosterFilter === 'absent'
-                  ? 'bg-amber-600 text-white shadow-2xs'
-                  : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
-              }`}
-            >
-              <span>Not Checked In</span>
-              <span
-                className={`rounded-full px-1.5 py-0.2 text-[11px] font-mono ${
-                  rosterFilter === 'absent' ? 'bg-amber-700 text-white' : 'bg-amber-200 text-amber-900'
-                }`}
-              >
-                {studentStats.notArrived}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setRosterFilter('checked_out')}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition active:scale-98 ${
-                rosterFilter === 'checked_out'
-                  ? 'bg-sky-600 text-white shadow-2xs'
-                  : 'bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100'
-              }`}
-            >
-              <span>Checked Out</span>
-              <span
-                className={`rounded-full px-1.5 py-0.2 text-[11px] font-mono ${
-                  rosterFilter === 'checked_out' ? 'bg-sky-700 text-white' : 'bg-sky-200 text-sky-900'
-                }`}
-              >
-                {studentStats.checkedOut}
-              </span>
-            </button>
           </div>
 
           {/* Roster Cards / Table (1-Tap Big Touch Targets for Classroom Door Tablet) */}

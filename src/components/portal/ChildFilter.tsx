@@ -1,9 +1,11 @@
-import Link from 'next/link'
-import { childColor } from '@/components/portal/PortalPage'
+'use client'
+
+import { useRouter } from 'next/navigation'
 
 /**
- * "All children" plus one chip per child, as plain links to `?child=<id>`. Shown only for
- * families with more than one child. The page reads the choice with `pickChild` from parent-view.
+ * Child selector dropdown. Shown only for families with more than one child.
+ * When changed, navigates to `path` or `${path}?child=${id}` via Next.js `useRouter`.
+ * The page reads the choice with `pickChild` from parent-view.
  */
 export function ChildFilter({
   path,
@@ -14,37 +16,37 @@ export function ChildFilter({
   kids: { id: string; first_name: string }[]
   selected: string | null
 }) {
+  const router = useRouter()
+
   if (kids.length < 2) return null
-  const chip = (active: boolean) =>
-    `inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-semibold ${
-      active
-        ? 'border-[var(--navy)] bg-[var(--navy)] text-white'
-        : 'border-[var(--line)] bg-white text-[var(--slate)] hover:bg-[var(--bg-soft)]'
-    }`
+
+  function handleChange(id: string) {
+    if (!id) {
+      router.push(path)
+    } else {
+      router.push(`${path}?child=${encodeURIComponent(id)}`)
+    }
+  }
+
   return (
-    <nav aria-label="Show" className="mb-6 flex flex-wrap gap-2">
-      <Link
-        href={path}
-        aria-current={selected === null ? 'page' : undefined}
-        className={chip(selected === null)}
+    <div className="mb-6 flex items-center gap-2">
+      <label htmlFor="portal-child-filter" className="text-sm font-medium text-[var(--navy)]">
+        Child:
+      </label>
+      <select
+        id="portal-child-filter"
+        aria-label="Filter by child"
+        value={selected ?? ''}
+        onChange={(e) => handleChange(e.target.value)}
+        className="h-9 rounded-lg border border-[var(--line)] bg-white px-3 text-sm font-medium text-[var(--navy)] shadow-xs transition hover:border-[var(--navy)] focus:border-[var(--navy)] focus:outline-hidden focus:ring-1 focus:ring-[var(--navy)]"
       >
-        All children
-      </Link>
-      {kids.map((child, index) => (
-        <Link
-          key={child.id}
-          href={`${path}?child=${child.id}`}
-          aria-current={selected === child.id ? 'page' : undefined}
-          className={chip(selected === child.id)}
-        >
-          <span
-            aria-hidden
-            className="h-2 w-2 rounded-full"
-            style={{ background: childColor(index) }}
-          />
-          {child.first_name}
-        </Link>
-      ))}
-    </nav>
+        <option value="">All children</option>
+        {kids.map((child) => (
+          <option key={child.id} value={child.id}>
+            {child.first_name}
+          </option>
+        ))}
+      </select>
+    </div>
   )
 }
