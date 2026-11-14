@@ -1738,11 +1738,19 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
                                     <textarea
                                       className="mt-1 block w-full rounded-md border border-[var(--line)] bg-white p-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
                                       rows={3}
-                                      placeholder="Explain what the student should review, retry, or add to their work..."
+                                      placeholder="Explain what the student should review, retry, or add to their work... (Cmd+Enter to submit)"
                                       value={revisionPrompt.note}
                                       onChange={(e) =>
                                         setRevisionPrompt({ ...revisionPrompt, note: e.target.value })
                                       }
+                                      onKeyDown={(e) => {
+                                        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                                          e.preventDefault()
+                                          if (!revisionPrompt.busy && revisionPrompt.note.trim()) {
+                                            handleRequestRevision(s.id, w.student_id, revisionPrompt.note)
+                                          }
+                                        }
+                                      }}
                                     />
                                   </label>
                                   <div className="flex gap-2">
