@@ -33,6 +33,11 @@ import {
   isStaleShift,
   suggestShiftEndTime,
 } from '@/lib/operator-actions'
+import { useToast } from '@/components/ui/ToastProvider'
+import {
+  filterAttendanceRoster,
+  type AttendanceRosterFilter,
+} from '@/lib/ux-enhancements'
 
 type Student = {
   id: string
@@ -96,6 +101,9 @@ export default function AttendanceTimeclockClient({
   const [attendance, setAttendance] = useState<StudentAttendanceRow[]>(initialAttendance)
   const [staffEntries, setStaffEntries] = useState<StaffTimeEntryRow[]>(initialStaffEntries)
   const [openEntries, setOpenEntries] = useState<StaffTimeEntryRow[]>(initialOpenEntries)
+
+  const { toast } = useToast()
+  const [rosterFilter, setRosterFilter] = useState<AttendanceRosterFilter>('all')
 
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedClassId, setSelectedClassId] = useState<string>('all')
@@ -173,7 +181,7 @@ export default function AttendanceTimeclockClient({
     return map
   }, [classes])
 
-  // Filter students
+  // Filter students by search and class
   const filteredStudents = useMemo(() => {
     return students.filter((s) => {
       const fullName = `${s.first_name} ${s.last_name}`.toLowerCase()
@@ -185,6 +193,11 @@ export default function AttendanceTimeclockClient({
       return targetClass ? targetClass.student_ids?.includes(s.id) : true
     })
   }, [students, searchQuery, selectedClassId, classes])
+
+  // Filter students by door check-in status (all / present / absent / checked_out)
+  const rosterStudents = useMemo(() => {
+    return filterAttendanceRoster(filteredStudents, rosterFilter, attendanceMap)
+  }, [filteredStudents, rosterFilter, attendanceMap])
 
   // Student Attendance Statistics
   const studentStats = useMemo(() => {
@@ -262,6 +275,11 @@ export default function AttendanceTimeclockClient({
   // Student 1-Tap Check-In / Check-Out
   const handleStudentCheck = async (studentId: string, direction: 'in' | 'out') => {
     setActionMessage(null)
+    const targetStudent = students.find((s) => s.id === studentId)
+    const studentName = targetStudent
+      ? `${targetStudent.first_name} ${targetStudent.last_name}`
+      : 'Student'
+
     startTransition(async () => {
       try {
         const res = await fetch('/api/attendance/check', {
@@ -276,7 +294,9 @@ export default function AttendanceTimeclockClient({
 
         const data = await res.json()
         if (!res.ok) {
-          setActionMessage({ type: 'error', text: data.error || 'Failed to record check.' })
+          const err = data.error || 'Failed to record check.'
+          setActionMessage({ type: 'error', text: err })
+          toast({ title: 'Attendance Error', description: err, type: 'error' })
           return
         }
 
@@ -289,9 +309,24 @@ export default function AttendanceTimeclockClient({
             type: 'success',
             text: `Recorded check-${direction} successfully.`,
           })
+          if (direction === 'in') {
+            toast({
+              title: 'Student Checked In',
+              description: `${studentName} marked present on campus.`,
+              type: 'success',
+            })
+          } else {
+            toast({
+              title: 'Student Checked Out',
+              description: `${studentName} marked departed.`,
+              type: 'info',
+            })
+          }
         }
       } catch {
-        setActionMessage({ type: 'error', text: 'Network error recording check.' })
+        const err = 'Network error recording check.'
+        setActionMessage({ type: 'error', text: err })
+        toast({ title: 'Network Error', description: err, type: 'error' })
       }
     })
   }
@@ -315,7 +350,9 @@ export default function AttendanceTimeclockClient({
 
         const data = await res.json()
         if (!res.ok) {
-          setActionMessage({ type: 'error', text: data.error || 'Failed to check in batch.' })
+          const err = data.error || 'Failed to check in batch.'
+          setActionMessage({ type: 'error', text: err })
+          toast({ title: 'Batch Check-In Error', description: err, type: 'error' })
           return
         }
 
@@ -329,10 +366,17 @@ export default function AttendanceTimeclockClient({
             type: 'success',
             text: `Checked in ${data.records.length} students successfully.`,
           })
+          toast({
+            title: 'Batch Check-In Complete',
+            description: `Checked in ${data.records.length} visible students`,
+            type: 'success',
+          })
         }
         setShowBatchCheckInModal(false)
       } catch {
-        setActionMessage({ type: 'error', text: 'Network error during batch check-in.' })
+        const err = 'Network error during batch check-in.'
+        setActionMessage({ type: 'error', text: err })
+        toast({ title: 'Network Error', description: err, type: 'error' })
       }
     })
   }
@@ -341,6 +385,7 @@ export default function AttendanceTimeclockClient({
   const handleConfirmCloseStaleShift = async () => {
     if (!staleShiftToClose) return
     const clockOutIso = closeShiftTime ? new Date(closeShiftTime).toISOString() : new Date().toISOString()
+    const guideName = staleShiftToClose.name || 'Guide'
 
     startTransition(async () => {
       try {
@@ -355,7 +400,9 @@ export default function AttendanceTimeclockClient({
 
         const data = await res.json()
         if (!res.ok) {
-          setActionMessage({ type: 'error', text: data.error || 'Failed to close stale shift.' })
+          const err = data.error || 'Failed to close stale shift.'
+          setActionMessage({ type: 'error', text: err })
+          toast({ title: 'Shift Closure Error', description: err, type: 'error' })
           return
         }
 
@@ -364,9 +411,16 @@ export default function AttendanceTimeclockClient({
           prev.map((e) => (e.id === staleShiftToClose.id ? (data.entry as StaffTimeEntryRow) : e)),
         )
         setStaleShiftToClose(null)
-        setActionMessage({ type: 'success', text: `Closed shift for ${staleShiftToClose.name}.` })
+        setActionMessage({ type: 'success', text: `Closed shift for ${guideName}.` })
+        toast({
+          title: 'Stale Shift Closed',
+          description: `Closed shift for ${guideName}`,
+          type: 'info',
+        })
       } catch {
-        setActionMessage({ type: 'error', text: 'Network error closing shift.' })
+        const err = 'Network error closing shift.'
+        setActionMessage({ type: 'error', text: err })
+        toast({ title: 'Network Error', description: err, type: 'error' })
       }
     })
   }
@@ -374,6 +428,9 @@ export default function AttendanceTimeclockClient({
   // Staff 1-Tap Clock-In / Clock-Out
   const handleStaffClock = async (staffMemberId: string, direction: 'in' | 'out') => {
     setActionMessage(null)
+    const targetStaff = staff.find((s) => s.id === staffMemberId)
+    const staffName = targetStaff?.name || 'Staff'
+
     startTransition(async () => {
       try {
         const res = await fetch('/api/time-clock', {
@@ -387,7 +444,9 @@ export default function AttendanceTimeclockClient({
 
         const data = await res.json()
         if (!res.ok) {
-          setActionMessage({ type: 'error', text: data.error || 'Failed to update time clock.' })
+          const err = data.error || 'Failed to update time clock.'
+          setActionMessage({ type: 'error', text: err })
+          toast({ title: 'Time Clock Error', description: err, type: 'error' })
           return
         }
 
@@ -403,8 +462,23 @@ export default function AttendanceTimeclockClient({
           type: 'success',
           text: `Staff clocked ${direction} successfully.`,
         })
+        if (direction === 'in') {
+          toast({
+            title: 'Staff Clocked In',
+            description: `${staffName} clocked in for today's shift.`,
+            type: 'success',
+          })
+        } else {
+          toast({
+            title: 'Staff Clocked Out',
+            description: `${staffName} clocked out. Shift logged.`,
+            type: 'info',
+          })
+        }
       } catch {
-        setActionMessage({ type: 'error', text: 'Network error updating time clock.' })
+        const err = 'Network error updating time clock.'
+        setActionMessage({ type: 'error', text: err })
+        toast({ title: 'Network Error', description: err, type: 'error' })
       }
     })
   }
@@ -678,15 +752,92 @@ export default function AttendanceTimeclockClient({
             </div>
           </div>
 
+          {/* Door-Tablet Quick Filter Tabs */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setRosterFilter('all')}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition active:scale-98 ${
+                rosterFilter === 'all'
+                  ? 'bg-slate-900 text-white shadow-2xs'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <span>All</span>
+              <span
+                className={`rounded-full px-1.5 py-0.2 text-[11px] font-mono ${
+                  rosterFilter === 'all' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {studentStats.total}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRosterFilter('present')}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition active:scale-98 ${
+                rosterFilter === 'present'
+                  ? 'bg-emerald-600 text-white shadow-2xs'
+                  : 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
+              }`}
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-current" />
+              <span>On Site</span>
+              <span
+                className={`rounded-full px-1.5 py-0.2 text-[11px] font-mono ${
+                  rosterFilter === 'present' ? 'bg-emerald-700 text-white' : 'bg-emerald-200 text-emerald-900'
+                }`}
+              >
+                {studentStats.checkedIn}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRosterFilter('absent')}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition active:scale-98 ${
+                rosterFilter === 'absent'
+                  ? 'bg-amber-600 text-white shadow-2xs'
+                  : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
+              }`}
+            >
+              <span>Not Checked In</span>
+              <span
+                className={`rounded-full px-1.5 py-0.2 text-[11px] font-mono ${
+                  rosterFilter === 'absent' ? 'bg-amber-700 text-white' : 'bg-amber-200 text-amber-900'
+                }`}
+              >
+                {studentStats.notArrived}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRosterFilter('checked_out')}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition active:scale-98 ${
+                rosterFilter === 'checked_out'
+                  ? 'bg-sky-600 text-white shadow-2xs'
+                  : 'bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100'
+              }`}
+            >
+              <span>Checked Out</span>
+              <span
+                className={`rounded-full px-1.5 py-0.2 text-[11px] font-mono ${
+                  rosterFilter === 'checked_out' ? 'bg-sky-700 text-white' : 'bg-sky-200 text-sky-900'
+                }`}
+              >
+                {studentStats.checkedOut}
+              </span>
+            </button>
+          </div>
+
           {/* Roster Cards / Table (1-Tap Big Touch Targets for Classroom Door Tablet) */}
           <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-white shadow-sm">
             <div className="divide-y divide-[var(--line)]">
-              {filteredStudents.length === 0 ? (
+              {rosterStudents.length === 0 ? (
                 <div className="p-8 text-center text-sm text-slate-500">
                   No students found matching your search or filter.
                 </div>
               ) : (
-                filteredStudents.map((student) => {
+                rosterStudents.map((student) => {
                   const att = attendanceMap.get(student.id)
                   const checkInTime = att?.check_in_at
                     ? formatTimeInSchoolZone(att.check_in_at, timeZone)
