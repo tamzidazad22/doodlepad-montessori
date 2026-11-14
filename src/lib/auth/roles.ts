@@ -14,6 +14,10 @@ export function getUserRole(user: UserLike): UserRole {
     return rawRole
   }
 
+  if (rawRole === 'teacher') {
+    return 'teacher_guide'
+  }
+
   return 'operator'
 }
 
