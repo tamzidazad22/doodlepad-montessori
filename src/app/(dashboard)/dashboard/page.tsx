@@ -1,33 +1,18 @@
 import OnboardingPrompt from '@/components/OnboardingPrompt'
-import WeekCalendar from '@/components/WeekCalendar'
-import ScheduleView from '@/components/ScheduleView'
 import { isUuid } from '@/lib/curriculum'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import {
-  ArrowRight,
-  Clock,
-  LogIn,
-  Users,
-  CreditCard,
-  ShieldCheck,
-  ShieldAlert,
-  FileSpreadsheet,
-} from 'lucide-react'
+import { ArrowRight, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { redirect } from 'next/navigation'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { loadSetup } from '@/lib/onboarding-server'
 import { loadSchoolWeek } from '@/lib/school-week'
-import { addDays, localDateTime, mondayOf } from '@/lib/week-calendar'
+import { addDays, localDateTime } from '@/lib/week-calendar'
 import { getRequestUser } from '@/lib/auth/request-user'
-import {
-  calculateAttendancePresenceStats,
-  calculateSafetyGuardianCompliance,
-} from '@/lib/operations-command'
+import { calculateAttendancePresenceStats } from '@/lib/operations-command'
 import { formatTimeInSchoolZone } from '@/lib/attendance-timeclock'
-import { loadFieldTripRoster } from '@/lib/field-trip-server'
 
 export default async function DashboardPage({
   searchParams,
@@ -50,11 +35,10 @@ export default async function DashboardPage({
 
   const { week: weekParam, class: classParam, teacher: teacherParam } = await searchParams
   const admin = createAdminClient()
-  // One view at a time: a class wins over a teacher, and anything that is not an id is ignored.
   const classFilter = isUuid(classParam) ? classParam : ''
   const teacherFilter = !classFilter && isUuid(teacherParam) ? teacherParam : ''
 
-  const [school, schoolWeek, students, setup, invoices, classRows, teacherRows] = await Promise.all([
+  const [school, schoolWeek, students, setup, invoices] = await Promise.all([
     db.from('schools').select('name').eq('id', schoolId).single(),
     loadSchoolWeek(admin, schoolId, weekParam, undefined, {
       classId: classFilter || undefined,
@@ -72,36 +56,16 @@ export default async function DashboardPage({
       .eq('school_id', schoolId)
       .eq('status', 'sent')
       .limit(1000),
-    admin
-      .from('school_classes')
-      .select('id,name')
-      .eq('school_id', schoolId)
-      .eq('archived', false)
-      .order('name'),
-    admin
-      .from('staff_members')
-      .select('id,name,email')
-      .eq('school_id', schoolId)
-      .eq('role', 'teacher_guide')
-      .order('name'),
   ])
-  const classChoices = (classRows.data ?? []).map((c) => ({ id: c.id as string, name: c.name as string }))
-  const teacherChoices = (teacherRows.data ?? []).map((t) => ({
-    id: t.id as string,
-    name: (t.name as string) || (t.email as string),
-  }))
-  const viewQuery = classFilter ? `&class=${classFilter}` : teacherFilter ? `&teacher=${teacherFilter}` : ''
-  const viewOnly = viewQuery ? `?${viewQuery.slice(1)}` : ''
-  const { week, today, timeZone } = schoolWeek
 
-  // Attendance figures and operational telemetry are always for today, whichever week the calendar is showing.
+  const { today, timeZone } = schoolWeek
+
+  // Attendance figures and operational telemetry are always for today
   const [
     todaysSessions,
     legacyAttendance,
     openStaffEntries,
     allStaffMembers,
-    familiesRows,
-    fieldTripRoster,
   ] = await Promise.all([
     admin
       .from('learning_sessions')
@@ -124,15 +88,12 @@ export default async function DashboardPage({
       .from('staff_members')
       .select('id,name,email')
       .eq('school_id', schoolId),
-    admin
-      .from('families')
-      .select('id,name,secondary_parent_name,secondary_parent_email,secondary_parent_phone')
-      .eq('school_id', schoolId),
-    loadFieldTripRoster(admin, schoolId).catch(() => []),
   ])
+
   const todaysSessionIds = (todaysSessions.data ?? [])
     .filter((s) => localDateTime(s.starts_at as string, timeZone).date === today)
     .map((s) => s.id as string)
+
   const records = todaysSessionIds.length
     ? await admin
         .from('learning_records')
@@ -141,17 +102,8 @@ export default async function DashboardPage({
         .in('session_id', todaysSessionIds)
     : { data: [], error: null }
 
-  // Attendance can be taken from the Students page or per session by a teacher; count both.
   const todaysRecords = (records.data ?? []).filter((r) => r.attendance !== 'unknown')
   const attendanceTaken = (legacyAttendance.data?.length ?? 0) > 0 || todaysRecords.length > 0
-  const present = new Set(
-    [
-      ...(legacyAttendance.data ?? []).map((r) => ({ studentId: r.student_id as string, status: r.status as string })),
-      ...todaysRecords.map((r) => ({ studentId: r.student_id as string, status: r.attendance as string })),
-    ]
-      .filter((r) => r.status === 'present' || r.status === 'late')
-      .map((r) => r.studentId),
-  ).size
   const todayWeekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7 // Monday = 0
   const activeStudents = students.count ?? 0
 
@@ -193,36 +145,9 @@ export default async function DashboardPage({
     }
   })
 
-  // Safety & guardian compliance
-  const missingEmergencyContactsCount = (fieldTripRoster || []).filter(
-    (s) => !s.emergencyContacts || s.emergencyContacts.length === 0
-  ).length
-
-  const safetyCompliance = calculateSafetyGuardianCompliance({
-    families: (familiesRows.data ?? []).map((f) => ({
-      id: f.id as string,
-      name: f.name as string,
-      secondary_parent_name: f.secondary_parent_name as string | null,
-    })),
-    studentsMissingEmergencyContactsCount: missingEmergencyContactsCount,
-  })
-
   const unpaid = invoices.data ?? []
   const overdue = unpaid.filter((i) => i.due_date && i.due_date < today).length
-  const currencies = new Set(unpaid.map((i) => i.currency || 'USD'))
-  const unpaidTotal = unpaid.reduce((sum, i) => sum + Number(i.amount || 0), 0)
-  const unpaidLabel =
-    currencies.size === 1
-      ? new Intl.NumberFormat('en-CA', {
-          style: 'currency',
-          currency: [...currencies][0],
-          currencyDisplay: 'narrowSymbol',
-          maximumFractionDigits: 0,
-        }).format(unpaidTotal)
-      : `${unpaid.length} invoice${unpaid.length === 1 ? '' : 's'}`
 
-  // Review of submitted work is not listed here yet: the older assignment and quiz reviews no
-  // longer have a screen to open, and the newer student submissions are reviewed under Progress.
   const attention = [
     {
       count: overdue,
@@ -242,334 +167,267 @@ export default async function DashboardPage({
   const pending = attention.filter((t) => !t.failed && t.count > 0)
   const failed = attention.some((t) => t.failed) || Boolean(students.error)
 
-  const facts = [
-    {
-      key: 'students',
-      href: '/students',
-      text: `${activeStudents} active ${activeStudents === 1 ? 'student' : 'students'}`,
-    },
-    ...(attendanceTaken
-      ? [{ key: 'present', href: '/students', text: `${present} present today` }]
-      : []),
-    ...(v.billing && unpaid.length
-      ? [
-          {
-            key: 'unpaid',
-            href: '/billing',
-            text: `${unpaidLabel} unpaid${overdue ? ` · ${overdue} overdue` : ''}`,
-          },
-        ]
-      : []),
-  ]
+  // Calm header greeting & date
+  const localMinutes = localDateTime(new Date().toISOString(), timeZone).minutes
+  const currentHour = Math.floor(localMinutes / 60)
+  const greeting =
+    currentHour < 12 ? 'Good morning' : currentHour < 17 ? 'Good afternoon' : 'Good evening'
+
+  const formattedToday = new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${today}T12:00:00Z`))
+
+  // Today's Rhythm events
+  const todayEvents = schoolWeek.week.days.find((d) => d.date === today)?.events ?? []
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:p-8">
+      {/* 1. Calm Header */}
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h1 className="truncate text-2xl font-bold tracking-tight text-[var(--navy)] sm:text-3xl">
-            {school.data?.name || 'Your school'}
+            {greeting}, {school.data?.name || 'Oak Grove'}
           </h1>
-          <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-sm text-[var(--slate)]">
-            {facts.map((f, i) => (
-              <span key={f.key} className="inline-flex items-center gap-2">
-                {i > 0 && <span aria-hidden>·</span>}
-                <Link href={f.href} className="hover:text-[var(--navy)] hover:underline">
-                  {f.text}
-                </Link>
-              </span>
-            ))}
-          </p>
+          <p className="mt-1 text-sm text-[var(--slate)]">{formattedToday}</p>
         </div>
       </header>
 
       <OnboardingPrompt operatorId={user.id} state={setup} />
 
-      {/* Morning Operations Command Center */}
-      <section
-        aria-label="Morning Operations Command Center"
-        className="rounded-2xl border border-[var(--line)] bg-white p-5 shadow-sm space-y-5"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
+      {/* 2. The Daily Pulse (3 Minimalist Cards) */}
+      <section aria-label="The Daily Pulse" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        {/* Card 1: Learners on Campus */}
+        <div className="flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 shadow-xs">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
-              <h2 className="text-base font-bold text-[var(--navy)] sm:text-lg">
-                Morning Operations Command Center
-              </h2>
+            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
+              Learners on Campus
+            </span>
+            <div className="mt-2 text-2xl font-bold tracking-tight text-[var(--navy)] sm:text-3xl">
+              {doorPresence.checkedInNow} / {doorPresence.totalActive}
             </div>
-            <p className="mt-0.5 text-xs text-[var(--slate)]">
-              Live campus presence, staffing, pickup compliance, and billing health
+            <p className="mt-1 text-xs text-[var(--slate)]">Students checked in today</p>
+          </div>
+          <div className="mt-4 border-t border-[var(--line)] pt-3">
+            <Link
+              href="/attendance"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--navy)] hover:underline"
+            >
+              View Attendance →
+            </Link>
+          </div>
+        </div>
+
+        {/* Card 2: Guides on Duty */}
+        <div className="flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 shadow-xs">
+          <div>
+            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
+              Guides on Duty
+            </span>
+            <div className="mt-2 text-2xl font-bold tracking-tight text-[var(--navy)] sm:text-3xl">
+              {activeStaffClockEntries.length}
+            </div>
+            <p className="mt-1 text-xs text-[var(--slate)]">
+              {activeStaffClockEntries.length === 1 ? 'guide active' : 'guides active'}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="rounded-full bg-[var(--bg-soft)] border border-[var(--line)] px-3 py-1 text-xs font-semibold text-[var(--navy)]">
-              {today}
+          <div className="mt-4 border-t border-[var(--line)] pt-3">
+            <Link
+              href="/staff?tab=timesheets"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--navy)] hover:underline"
+            >
+              View Timesheets →
+            </Link>
+          </div>
+        </div>
+
+        {/* Card 3: Campus Status / Attention */}
+        <div className="flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 shadow-xs">
+          <div>
+            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
+              Campus Status
             </span>
-            <Link
-              href="/attendance"
-              className="inline-flex items-center gap-1 rounded-lg bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[var(--navy-light)]"
-            >
-              Open Door Tablet <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
+            <div className="mt-2 text-2xl font-bold tracking-tight text-[var(--navy)] sm:text-3xl">
+              {pending.length}
+            </div>
+            <p className="mt-1 text-xs text-[var(--slate)]">
+              {pending.length === 0 ? 'All systems clear' : 'Items need review'}
+            </p>
           </div>
-        </div>
-
-        {/* 4 Operations Grid Tiles */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {/* Tile 1: Live Door Presence */}
-          <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-4 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between text-xs font-semibold text-[var(--slate)]">
-                <span className="flex items-center gap-1.5">
-                  <Users className="h-4 w-4 text-[var(--navy)]" />
-                  Live Door Presence
-                </span>
-                <span className="font-bold text-[var(--navy)]">{doorPresence.presencePercentage}%</span>
-              </div>
-              <div className="mt-2 text-xl font-bold tracking-tight text-[var(--navy)]">
-                {doorPresence.presentCount} / {doorPresence.totalActive}
-              </div>
-              <p className="text-xs text-[var(--slate)] mt-0.5">
-                {doorPresence.checkedInNow} checked in now
-                {doorPresence.checkedOut > 0 ? ` · ${doorPresence.checkedOut} checked out` : ''}
-              </p>
-
-              {/* Progress bar */}
-              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
-                <div
-                  className="h-full rounded-full bg-emerald-500 transition-all"
-                  style={{ width: `${doorPresence.presencePercentage}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="mt-4 pt-3 border-t border-[var(--line)]">
-              <Link
-                href="/attendance"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--navy)] hover:underline"
-              >
-                Open Door Tablet <ArrowRight className="h-3 w-3" />
-              </Link>
-            </div>
-          </div>
-
-          {/* Tile 2: On-Duty Staff */}
-          <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-4 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between text-xs font-semibold text-[var(--slate)]">
-                <span className="flex items-center gap-1.5">
-                  <Clock className="h-4 w-4 text-[var(--navy)]" />
-                  On-Duty Staff
-                </span>
-                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                  {activeStaffClockEntries.length} Active
-                </span>
-              </div>
-              <div className="mt-2 text-xl font-bold tracking-tight text-[var(--navy)]">
-                {activeStaffClockEntries.length}{' '}
-                <span className="text-sm font-normal text-[var(--slate)]">
-                  {activeStaffClockEntries.length === 1 ? 'guide active' : 'guides active'}
-                </span>
-              </div>
-
-              {/* Active Guides List */}
-              <div className="mt-2.5 flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
-                {activeStaffClockEntries.length > 0 ? (
-                  activeStaffClockEntries.map((st) => (
-                    <span
-                      key={st.id}
-                      className="inline-flex items-center gap-1 rounded-md border border-[var(--line)] bg-white px-2 py-0.5 text-[11px] font-medium text-[var(--navy)] shadow-2xs"
-                      title={`Clocked in at ${st.clockInFormatted}`}
-                    >
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
-                      <span className="truncate max-w-[120px]">{st.name}</span>
-                      <span className="text-[10px] text-[var(--slate)]">({st.clockInFormatted})</span>
-                    </span>
-                  ))
-                ) : (
-                  <span className="text-xs text-[var(--slate)] italic">No staff clocked in right now</span>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-4 pt-3 border-t border-[var(--line)]">
-              <Link
-                href="/staff?tab=timesheets"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--navy)] hover:underline"
-              >
-                View Staff Timesheets <ArrowRight className="h-3 w-3" />
-              </Link>
-            </div>
-          </div>
-
-          {/* Tile 3: Tuition & Subsidy Pulse */}
-          <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-4 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between text-xs font-semibold text-[var(--slate)]">
-                <span className="flex items-center gap-1.5">
-                  <CreditCard className="h-4 w-4 text-[var(--navy)]" />
-                  Tuition & Subsidy Pulse
-                </span>
-                {overdue > 0 && (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                    {overdue} Overdue
-                  </span>
-                )}
-              </div>
-              <div className="mt-2 text-xl font-bold tracking-tight text-[var(--navy)]">
-                {unpaidLabel}
-              </div>
-              <p className="text-xs text-[var(--slate)] mt-0.5">
-                {overdue > 0 ? `${overdue} overdue · ` : ''}
-                {unpaid.length} sent invoices
-              </p>
-            </div>
-
-            <div className="mt-4 pt-3 border-t border-[var(--line)]">
-              <Link
-                href="/billing"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--navy)] hover:underline"
-              >
-                Review Invoices & Subsidies <ArrowRight className="h-3 w-3" />
-              </Link>
-            </div>
-          </div>
-
-          {/* Tile 4: Safety & Guardian Compliance */}
-          <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-4 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between text-xs font-semibold text-[var(--slate)]">
-                <span className="flex items-center gap-1.5">
-                  <ShieldCheck className="h-4 w-4 text-[var(--navy)]" />
-                  Pickup & Safety
-                </span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                    safetyCompliance.missingEmergencyContactsCount > 0
-                      ? 'bg-amber-100 text-amber-800'
-                      : 'bg-emerald-100 text-emerald-800'
-                  }`}
-                >
-                  {safetyCompliance.compliancePercentage}% Pickup Ready
-                </span>
-              </div>
-              <div className="mt-2 text-xl font-bold tracking-tight text-[var(--navy)]">
-                {safetyCompliance.familiesWithSecondaryGuardian} / {safetyCompliance.totalFamilies}
-              </div>
-              <p className="text-xs text-[var(--slate)] mt-0.5">
-                {safetyCompliance.missingEmergencyContactsCount > 0 ? (
-                  <span className="text-amber-700 font-medium">
-                    {safetyCompliance.missingEmergencyContactsCount} missing emergency contacts
-                  </span>
-                ) : (
-                  <span>All emergency contacts verified</span>
-                )}
-              </p>
-            </div>
-
-            <div className="mt-4 pt-3 border-t border-[var(--line)]">
-              <Link
-                href="/families"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--navy)] hover:underline"
-              >
-                Manage Family Pickups <ArrowRight className="h-3 w-3" />
-              </Link>
-            </div>
-          </div>
-        </div>
-
-        {/* Quick Actions Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-3">
-          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
-            Quick Actions:
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="mt-4 border-t border-[var(--line)] pt-3">
             <Link
-              href="/attendance?view=headcount"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50/80 px-3 py-1.5 text-xs font-semibold text-red-800 shadow-sm transition hover:bg-red-100"
+              href={pending.length > 0 ? (pending[0]?.href || '#attention') : '#attention'}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--navy)] hover:underline"
             >
-              <ShieldAlert className="h-3.5 w-3.5 text-red-600" />
-              Emergency Headcount
-            </Link>
-            <Link
-              href="/attendance"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-sm transition hover:bg-slate-50"
-            >
-              <LogIn className="h-3.5 w-3.5 text-emerald-600" />
-              Door Tablet Mode
-            </Link>
-            <Link
-              href="/staff"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-sm transition hover:bg-slate-50"
-            >
-              <FileSpreadsheet className="h-3.5 w-3.5 text-blue-600" />
-              Export Payroll
-            </Link>
-            <Link
-              href="/billing"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-sm transition hover:bg-slate-50"
-            >
-              <CreditCard className="h-3.5 w-3.5 text-purple-600" />
-              Review Invoices
+              {pending.length === 0 ? 'All clear →' : 'Review items →'}
             </Link>
           </div>
         </div>
       </section>
 
-      {v.scheduling && (
-        <ScheduleView
-          classes={classChoices}
-          teachers={teacherChoices}
-          classId={classFilter}
-          teacherId={teacherFilter}
-          week={weekParam && week.start !== mondayOf(today) ? week.start : ''}
-        />
-      )}
-      {v.scheduling && (
-        <WeekCalendar
-          week={week}
-          today={today}
-          prevHref={`/dashboard?week=${addDays(week.start, -7)}${viewQuery}`}
-          nextHref={`/dashboard?week=${addDays(week.start, 7)}${viewQuery}`}
-          todayHref={`/dashboard${viewOnly}`}
-          scheduleHref="/sessions"
-        />
-      )}
-      {v.scheduling && schoolWeek.failed && (
+      {/* 3. Subtle Quick Links Bar */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Link
+          href="/attendance"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-medium text-[var(--navy)] transition-colors hover:bg-[var(--bg-soft)]"
+        >
+          Door Tablet
+        </Link>
+        <Link
+          href="/attendance?view=headcount"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-medium text-[var(--navy)] transition-colors hover:bg-[var(--bg-soft)]"
+        >
+          Emergency Headcount
+        </Link>
+        <Link
+          href="/staff"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-medium text-[var(--navy)] transition-colors hover:bg-[var(--bg-soft)]"
+        >
+          Staff Roster
+        </Link>
+        <Link
+          href="/schedule"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-medium text-[var(--navy)] transition-colors hover:bg-[var(--bg-soft)]"
+        >
+          Full Schedule
+        </Link>
+      </div>
+
+      {/* Error alerts if any */}
+      {schoolWeek.failed && (
         <p role="alert" className="text-sm text-red-700">
           Some sessions could not be loaded. Refresh to try again.
         </p>
       )}
-
       {failed && (
         <p role="alert" className="text-sm text-red-700">
           Some figures could not be loaded. Refresh to try again.
         </p>
       )}
 
-      {pending.length > 0 && (
-        <section aria-label="Needs attention">
-          <h2 className="text-sm font-semibold text-[var(--navy)]">Needs attention</h2>
-          <ul className="mt-2 divide-y divide-[var(--line)] rounded-[13px] border border-[var(--line)] bg-white">
-            {pending.map((t) => (
-              <li key={t.label}>
+      {/* 4. Main Layout: Today's Rhythm + Action Items */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        {/* Today's Rhythm (2/3 width) */}
+        <section aria-label="Today's Rhythm" className="space-y-3 lg:col-span-2">
+          <div className="flex items-center justify-between pb-1">
+            <div>
+              <h2 className="text-base font-bold text-[var(--navy)] sm:text-lg">Today&apos;s Rhythm</h2>
+              <p className="text-xs text-[var(--slate)]">
+                {todayEvents.length === 1 ? '1 session scheduled' : `${todayEvents.length} sessions scheduled`}
+              </p>
+            </div>
+            <Link
+              href="/schedule"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--navy)] hover:underline"
+            >
+              View Full Week Schedule →
+            </Link>
+          </div>
+
+          {todayEvents.length > 0 ? (
+            <div className="space-y-2.5">
+              {todayEvents.map((event) => {
+                const timeString = `${formatTimeInSchoolZone(event.startsAt, timeZone)} - ${formatTimeInSchoolZone(event.endsAt, timeZone)}`
+                const teacherText = event.teachers.length ? event.teachers.join(', ') : 'No guide assigned'
+
+                return (
+                  <div
+                    key={event.id}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[13px] border border-[var(--line)] bg-white p-4 transition-colors hover:border-[var(--line-strong)]"
+                  >
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      <div className="mt-1 flex h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-semibold text-[var(--slate)]">
+                            {timeString}
+                          </span>
+                          <span className="rounded-md bg-[var(--bg-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--navy)]">
+                            {event.className}
+                          </span>
+                        </div>
+                        <h3 className="mt-1 truncate text-sm font-bold text-[var(--navy)] sm:text-base">
+                          {event.title}
+                        </h3>
+                        <p className="mt-0.5 text-xs text-[var(--slate)]">
+                          Guide: <span className="font-medium text-[var(--navy)]">{teacherText}</span>
+                        </p>
+                      </div>
+                    </div>
+                    <Link
+                      href="/sessions"
+                      className="shrink-0 text-xs font-medium text-[var(--slate)] hover:text-[var(--navy)] hover:underline sm:text-right"
+                    >
+                      Details →
+                    </Link>
+                  </div>
+                )
+              })}
+            </div>
+          ) : (
+            <div className="rounded-[13px] border border-[var(--line)] bg-white p-8 text-center">
+              <p className="text-sm font-medium text-[var(--navy)]">No scheduled sessions today. Enjoy your day!</p>
+              <p className="mt-1 text-xs text-[var(--slate)]">Check the full weekly schedule to plan upcoming classes.</p>
+              <div className="mt-4">
                 <Link
-                  href={t.href}
-                  className="flex items-center justify-between gap-4 px-4 py-3 text-sm transition-colors hover:bg-[var(--bg)]"
+                  href="/schedule"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] px-3 py-1.5 text-xs font-medium text-[var(--navy)] transition-colors hover:bg-slate-100"
                 >
-                  <span className="flex items-center gap-3">
-                    <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-amber-50 px-1.5 text-xs font-bold text-amber-800">
-                      {t.count}
-                    </span>
-                    <span className="font-medium text-[var(--navy)]">{t.label}</span>
-                  </span>
-                  <ArrowRight className="h-4 w-4 text-[var(--slate-light)]" aria-hidden />
+                  View Full Week Schedule <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
-              </li>
-            ))}
-          </ul>
+              </div>
+            </div>
+          )}
         </section>
-      )}
+
+        {/* Needs Attention Panel (1/3 width) */}
+        <section id="attention" aria-label="Needs attention" className="space-y-3 lg:col-span-1">
+          <div className="flex items-center justify-between pb-1">
+            <div>
+              <h2 className="text-base font-bold text-[var(--navy)] sm:text-lg">Needs Attention</h2>
+              <p className="text-xs text-[var(--slate)]">
+                {pending.length === 0
+                  ? 'All systems clear'
+                  : `${pending.length} ${pending.length === 1 ? 'item requires review' : 'items require review'}`}
+              </p>
+            </div>
+          </div>
+
+          {pending.length > 0 ? (
+            <ul className="divide-y divide-[var(--line)] rounded-[13px] border border-[var(--line)] bg-white shadow-xs">
+              {pending.map((t) => (
+                <li key={t.label}>
+                  <Link
+                    href={t.href}
+                    className="flex items-center justify-between gap-3 p-3.5 text-sm transition-colors hover:bg-[var(--bg-soft)]"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-amber-50 px-1.5 text-xs font-semibold text-amber-800">
+                        {t.count}
+                      </span>
+                      <span className="font-medium text-[var(--navy)]">{t.label}</span>
+                    </span>
+                    <ArrowRight className="h-4 w-4 text-[var(--slate-light)]" aria-hidden />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="rounded-[13px] border border-[var(--line)] bg-white p-5 text-center shadow-xs">
+              <div className="mx-auto flex h-8 w-8 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 mb-2">
+                <ShieldCheck className="h-4 w-4" />
+              </div>
+              <p className="text-sm font-semibold text-[var(--navy)]">All systems clear</p>
+              <p className="mt-1 text-xs text-[var(--slate)]">
+                No pending operational items require your attention right now.
+              </p>
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   )
 }
