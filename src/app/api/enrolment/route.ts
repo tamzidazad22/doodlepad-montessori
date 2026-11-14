@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { requireOperatorSchool } from '@/lib/auth/operator'
 import { getOrCreateForm } from '@/lib/enrolment-server'
 import { settingsFromBody } from '@/lib/enrolment'
+import { getSchoolEnrolmentSettings } from '@/lib/enrolment-settings-server'
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
 
@@ -11,8 +12,17 @@ export async function GET() {
   const access = await requireOperatorSchool()
   if ('error' in access) return fail(access.error, access.status)
   try {
-    const form = await getOrCreateForm(createAdminClient(), access.schoolId)
-    return NextResponse.json({ form, path: `/enrol/${form.token}` })
+    const admin = createAdminClient()
+    const [form, enrolmentSettings] = await Promise.all([
+      getOrCreateForm(admin, access.schoolId),
+      getSchoolEnrolmentSettings(admin, access.schoolId),
+    ])
+    return NextResponse.json({
+      form,
+      path: `/enrol/${form.token}`,
+      custom_questions: enrolmentSettings.custom_questions,
+      settings: enrolmentSettings,
+    })
   } catch {
     return fail('The enrolment form could not be loaded.', 503)
   }

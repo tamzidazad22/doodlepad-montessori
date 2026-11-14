@@ -4,6 +4,7 @@ import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { getOrCreateForm } from '@/lib/enrolment-server'
 import { listApplications } from '@/lib/enrolment-review-server'
+import { getSchoolEnrolmentSettings } from '@/lib/enrolment-settings-server'
 import { loadGrades } from '@/lib/grades-server'
 import { DEFAULT_CURRENCY } from '@/lib/school-settings'
 import EnrolmentClient from './EnrolmentClient'
@@ -22,6 +23,7 @@ export default async function EnrolmentPage() {
   const loaded = await Promise.all([
     getOrCreateForm(admin, school.id as string),
     listApplications(admin, school.id as string),
+    getSchoolEnrolmentSettings(admin, school.id as string),
   ]).catch(() => null)
   if (!loaded)
     return (
@@ -36,8 +38,10 @@ export default async function EnrolmentPage() {
     <EnrolmentClient
       initialForm={loaded[0]}
       initialApplications={loaded[1]}
+      initialSettings={loaded[2]}
       grades={grades.map((g) => ({ id: g.id, name: g.name, admission_fee: g.admission_fee }))}
       currency={String(school.currency || DEFAULT_CURRENCY).toUpperCase()}
     />
   )
 }
+

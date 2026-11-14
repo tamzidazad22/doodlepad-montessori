@@ -11,6 +11,10 @@ import {
   PAYMENT_METHOD_LABELS,
   type PaymentMethod,
 } from '@/lib/enrolment'
+import {
+  validateCustomAnswers,
+  type EnrolmentQuestion,
+} from '@/lib/enrolment-custom-questions'
 
 type Content = {
   intro: string
@@ -257,10 +261,12 @@ export function EnrolmentForm({
   token,
   schoolName,
   content,
+  customQuestions = [],
 }: {
   token: string
   schoolName: string
   content: Content
+  customQuestions?: EnrolmentQuestion[]
 }) {
   const [children, setChildren] = useState<ChildDraft[]>([blankChild()])
   const [secondParent, setSecondParent] = useState(false)
@@ -270,6 +276,7 @@ export function EnrolmentForm({
   const [payment, setPayment] = useState<PaymentMethod | ''>('')
   const [subsidy, setSubsidy] = useState<YesNo>('no')
   const [ack, setAck] = useState({ program: false, waiver: false, terms: false })
+  const [customAnswers, setCustomAnswers] = useState<Record<string, unknown>>({})
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
@@ -300,6 +307,18 @@ export function EnrolmentForm({
     e.preventDefault()
     setSubmitting(true)
     setError('')
+
+    if (customQuestions.length > 0) {
+      const customValidation = validateCustomAnswers(customQuestions, customAnswers)
+      if (!customValidation.valid) {
+        const firstErr = Object.values(customValidation.errors)[0]
+        setError(firstErr || 'Please check your answers to the intake questions.')
+        setSubmitting(false)
+        topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        return
+      }
+    }
+
     const f = new FormData(e.currentTarget)
     const value = (name: string) => String(f.get(name) ?? '')
     const people = (list: PersonDraft[]) =>
@@ -330,6 +349,7 @@ export function EnrolmentForm({
       subsidy: subsidy === 'yes',
       subsidy_reference: value('subsidy_reference'),
       siblings_at_school: value('siblings_at_school'),
+      custom_answers: customAnswers,
       children: children.map((c) => ({
         first_name: c.first_name,
         last_name: c.last_name,
@@ -394,7 +414,9 @@ export function EnrolmentForm({
   const childStep = (index: number) => firstSection + 1 + index
   const contactsStep = firstSection + 1 + childCount
   const paymentStep = contactsStep + 1
-  const agreementStep = paymentStep + 1
+  const hasCustomQuestions = customQuestions.length > 0
+  const intakeStep = paymentStep + 1
+  const agreementStep = hasCustomQuestions ? intakeStep + 1 : paymentStep + 1
 
   return (
     <form onSubmit={handleSubmit} className="mt-6 space-y-6" ref={topRef}>
@@ -756,6 +778,98 @@ export function EnrolmentForm({
           </div>
         </div>
       </Section>
+
+      {hasCustomQuestions && (
+        <Section
+          step={intakeStep}
+          title="Intake questions"
+          note={`Additional questions from ${schoolName || 'the school'}.`}
+        >
+          <div className="space-y-4">
+            {customQuestions.map((q) => {
+              const value = customAnswers[q.id]
+              return (
+                <div key={q.id}>
+                  {q.type === 'checkbox' ? (
+                    <label className="flex cursor-pointer items-start gap-2.5 text-sm font-semibold text-[#0F172A]">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 h-4 w-4 rounded border-[#CBD5E1] text-[#10B981] focus:ring-[#10B981]"
+                        required={q.required}
+                        checked={Boolean(value)}
+                        onChange={(e) =>
+                          setCustomAnswers((prev) => ({ ...prev, [q.id]: e.target.checked }))
+                        }
+                      />
+                      <div>
+                        <span>{q.label}</span>
+                        {q.required ? (
+                          <span className="ml-1 font-bold text-red-500">*</span>
+                        ) : (
+                          <Optional />
+                        )}
+                        {q.description && <p className={hintClass}>{q.description}</p>}
+                      </div>
+                    </label>
+                  ) : (
+                    <div>
+                      <label htmlFor={`cq-${q.id}`} className={labelClass}>
+                        {q.label}
+                        {q.required ? (
+                          <span className="ml-1 font-bold text-red-500">*</span>
+                        ) : (
+                          <Optional />
+                        )}
+                      </label>
+                      {q.description && <p className={hintClass}>{q.description}</p>}
+                      {q.type === 'textarea' ? (
+                        <textarea
+                          id={`cq-${q.id}`}
+                          rows={3}
+                          className={inputClass}
+                          required={q.required}
+                          value={(value as string) || ''}
+                          onChange={(e) =>
+                            setCustomAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                          }
+                        />
+                      ) : q.type === 'select' ? (
+                        <select
+                          id={`cq-${q.id}`}
+                          className={inputClass}
+                          required={q.required}
+                          value={(value as string) || ''}
+                          onChange={(e) =>
+                            setCustomAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                          }
+                        >
+                          <option value="">Select an option...</option>
+                          {q.options?.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          id={`cq-${q.id}`}
+                          type="text"
+                          className={inputClass}
+                          required={q.required}
+                          value={(value as string) || ''}
+                          onChange={(e) =>
+                            setCustomAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                          }
+                        />
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </Section>
+      )}
 
       <Section step={agreementStep} title="Agreement and signature">
         <div className="space-y-5">

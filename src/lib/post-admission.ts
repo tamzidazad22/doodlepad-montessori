@@ -19,6 +19,7 @@ export interface PostAdmissionParams {
   baseMonthlyTuitionCents?: number
   currency?: string
   actorId?: string
+  templateIds?: string[]
 }
 
 export interface PostAdmissionSummary {
@@ -44,7 +45,7 @@ export interface PostAdmissionPlan {
  */
 export function planPostAdmissionOnboarding(
   params: PostAdmissionParams,
-  existingForms: Array<{ title: string }>,
+  existingForms: Array<{ title: string }> = [],
 ): PostAdmissionPlan {
   const applicantName = (params.applicantName || '').trim() || 'New Student'
   const familyName = (params.familyName || '').trim() || applicantName
@@ -54,7 +55,11 @@ export function planPostAdmissionOnboarding(
     existingForms.map((f) => (f.title || '').trim().toLowerCase()),
   )
 
-  const missingForms = STARTER_FORM_TEMPLATES.filter(
+  const templatesToUse = params.templateIds && params.templateIds.length > 0
+    ? STARTER_FORM_TEMPLATES.filter((tpl) => params.templateIds!.includes(tpl.id))
+    : STARTER_FORM_TEMPLATES
+
+  const missingForms = templatesToUse.filter(
     (tpl) => !existingTitles.has(tpl.title.trim().toLowerCase()),
   )
 

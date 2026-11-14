@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { formContent } from '@/lib/enrolment'
 import { findFormByToken } from '@/lib/enrolment-server'
 import { getSchoolProfile } from '@/lib/school-profile'
+import { getSchoolEnrolmentSettings } from '@/lib/enrolment-settings-server'
 import { EnrolmentForm } from './EnrolmentForm'
 
 export const metadata = {
@@ -17,7 +18,10 @@ export default async function EnrolPage({ params }: { params: Promise<{ token: s
   const admin = createAdminClient()
   const form = await findFormByToken(admin, token).catch(() => null)
   if (!form) notFound()
-  const school = await getSchoolProfile(admin, form.school_id)
+  const [school, settings] = await Promise.all([
+    getSchoolProfile(admin, form.school_id),
+    getSchoolEnrolmentSettings(admin, form.school_id),
+  ])
 
   return (
     <main className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
@@ -40,7 +44,12 @@ export default async function EnrolPage({ params }: { params: Promise<{ token: s
         </h1>
 
         {form.is_open ? (
-          <EnrolmentForm token={token} schoolName={school.name} content={formContent(form)} />
+          <EnrolmentForm
+            token={token}
+            schoolName={school.name}
+            content={formContent(form)}
+            customQuestions={settings.custom_questions}
+          />
         ) : (
           <div className="mt-8 rounded-[13px] border border-[#E2E8F0] bg-white p-8">
             <h2 className="text-lg font-bold">Applications are closed right now</h2>

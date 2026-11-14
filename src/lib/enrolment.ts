@@ -339,6 +339,7 @@ export type ApplicationRow = {
   reviewed_at: string | null
   family_id: string | null
   created_at: string
+  custom_answers?: Record<string, unknown> | null
 }
 
 /**
