@@ -181,6 +181,9 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
     [showAll, setShowAll] = useState(false),
     [legacy, setLegacy] = useState('')
   const [dirty, setDirty] = useState(false)
+  // One-click unblocker: generates a starter curriculum plan so new guides are never stuck
+  // at the "curriculum required" wall before they can add activities.
+  const [starting, setStarting] = useState(false)
   const refresh = useCallback(async () => {
     const res = await fetch('/api/learning-workspace', { cache: 'no-store' })
     const body = await res.json()
@@ -238,6 +241,36 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
       return false
     } finally {
       setBusy(false)
+    }
+  }
+  async function startStarterCurriculum() {
+    setStarting(true)
+    setError('')
+    setNotice('')
+    try {
+      // Reuses the same backend action the Copilot runs for new schools, so there is one path.
+      const res = await fetch('/api/ai/copilot/execute', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actionId: 'setup_curriculum', payload: {} }),
+      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(
+          body?.error ||
+            'Starter curriculum could not be created. Open Curriculum Setup to build one.',
+        )
+      }
+      await refresh()
+      setNotice('Starter curriculum plan created. You can add activities now.')
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'Starter curriculum could not be created. Open Curriculum Setup to build one.',
+      )
+    } finally {
+      setStarting(false)
     }
   }
   function close() {
@@ -497,12 +530,22 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
               Activities belong inside curriculum units. Create at least one curriculum plan before adding activities.
             </p>
           </div>
-          <Link
-            href="/curriculum"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[var(--navy)]/90"
-          >
-            Go to Curriculum Setup →
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={starting}
+              onClick={() => void startStarterCurriculum()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--emerald)] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[var(--emerald-dark)] disabled:pointer-events-none disabled:opacity-60"
+            >
+              {starting ? 'Creating starter plan…' : '⚡ Create starter curriculum plan'}
+            </button>
+            <Link
+              href="/curriculum"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3.5 py-2 text-xs font-semibold text-amber-900 shadow-xs hover:bg-amber-50"
+            >
+              Go to Curriculum Setup →
+            </Link>
+          </div>
         </div>
       )}
       {mode === 'sessions' && !data.classes.some((c) => !c.archived) && (

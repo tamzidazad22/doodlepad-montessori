@@ -1,0 +1,456 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  Sparkles,
+  X,
+  Send,
+  Loader2,
+  Check,
+  ArrowRight,
+  CreditCard,
+  ClipboardCheck,
+  CalendarDays,
+  GraduationCap,
+  Rocket,
+  KeyRound,
+} from 'lucide-react'
+
+// The Operator Copilot talks to a small assistant API. Any side-effecting step the
+// assistant proposes comes back as an `actionCard` that the guide must confirm before
+// anything runs, so the chat never mutates school data on its own.
+type ActionCard = {
+  // The backend may send an explicit action id; we fall back to `type` when it does not.
+  id?: string
+  type: string
+  title?: string
+  summary?: string
+  // Human-readable breakdown of what "Confirm & Execute" will do.
+  breakdown?: { label: string; value?: string }[]
+  confirmLabel?: string
+  payload?: Record<string, unknown>
+  // Where to send the guide after a successful execution.
+  successHref?: string
+  successLabel?: string
+}
+
+type ChatMessage = {
+  id: string
+  role: 'user' | 'assistant'
+  text?: string
+  actionCard?: ActionCard
+  // Execution lifecycle for a message that carries an action card.
+  exec?: 'idle' | 'running' | 'done' | 'error'
+  execHref?: string
+  execLabel?: string
+  execError?: string
+}
+
+type Chip = { icon: typeof Sparkles; label: string; prompt: string }
+
+const CHIPS: Chip[] = [
+  {
+    icon: CreditCard,
+    label: '💳 Draft monthly tuition with sliding scale & vouchers',
+    prompt: 'Draft monthly tuition with sliding scale & vouchers',
+  },
+  {
+    icon: ClipboardCheck,
+    label: '📋 Check school readiness & missing waivers',
+    prompt: 'Check school readiness & missing waivers',
+  },
+  {
+    icon: CalendarDays,
+    label: '📅 Schedule multi-age tutoring session',
+    prompt: 'Schedule a multi-age tutoring session',
+  },
+  {
+    icon: GraduationCap,
+    label: '🎒 Quick enroll student with voucher',
+    prompt: 'Quick enroll a student with a voucher',
+  },
+  {
+    icon: Rocket,
+    label: '🚀 Set up starter curriculum (for new schools)',
+    prompt: 'Set up a starter curriculum for a new school',
+  },
+  {
+    icon: KeyRound,
+    label: '🔑 How to test student login',
+    prompt: 'How do I test student login?',
+  },
+]
+
+const uid = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+
+export default function SchoolCopilot({ role }: { role?: string }) {
+  const [open, setOpen] = useState(false)
+  const [input, setInput] = useState('')
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [loading, setLoading] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const streamRef = useRef<HTMLDivElement>(null)
+
+  // Cmd+K / Ctrl+K toggles the drawer; Escape closes it.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setOpen((v) => !v)
+      } else if (e.key === 'Escape') {
+        setOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  useEffect(() => {
+    if (open) setTimeout(() => inputRef.current?.focus(), 50)
+  }, [open])
+
+  // Keep the newest message in view as the conversation grows.
+  useEffect(() => {
+    streamRef.current?.scrollTo({ top: streamRef.current.scrollHeight, behavior: 'smooth' })
+  }, [messages, loading])
+
+  const send = useCallback(
+    async (text: string) => {
+      const trimmed = text.trim()
+      if (!trimmed || loading) return
+      setInput('')
+      const history = messages
+        .filter((m) => m.text)
+        .map((m) => ({ role: m.role, content: m.text as string }))
+      const userMsg: ChatMessage = { id: uid(), role: 'user', text: trimmed }
+      setMessages((prev) => [...prev, userMsg])
+      setLoading(true)
+      try {
+        const res = await fetch('/api/ai/copilot', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: trimmed, history }),
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+          throw new Error(
+            data?.error || 'The copilot could not respond right now. Please try again.',
+          )
+        }
+        const reply: string | undefined = data.reply ?? data.message ?? data.text
+        const actionCard: ActionCard | undefined = data.actionCard ?? data.action_card
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: uid(),
+            role: 'assistant',
+            text: reply || (actionCard ? 'Here is what I can do — review and confirm below.' : ''),
+            actionCard,
+            exec: actionCard ? 'idle' : undefined,
+          },
+        ])
+      } catch (e) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: uid(),
+            role: 'assistant',
+            text:
+              e instanceof Error
+                ? e.message
+                : 'The copilot could not respond right now. Please try again.',
+          },
+        ])
+      } finally {
+        setLoading(false)
+      }
+    },
+    [loading, messages],
+  )
+
+  const execute = useCallback(async (msgId: string, card: ActionCard) => {
+    setMessages((prev) =>
+      prev.map((m) => (m.id === msgId ? { ...m, exec: 'running', execError: undefined } : m)),
+    )
+    try {
+      const res = await fetch('/api/ai/copilot/execute', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actionId: card.id ?? card.type, payload: card.payload ?? {} }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(data?.error || 'This action could not be completed. Please try again.')
+      }
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === msgId
+            ? {
+                ...m,
+                exec: 'done',
+                execHref: data.href ?? data.link ?? card.successHref,
+                execLabel: data.label ?? card.successLabel,
+              }
+            : m,
+        ),
+      )
+    } catch (e) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === msgId
+            ? {
+                ...m,
+                exec: 'error',
+                execError:
+                  e instanceof Error
+                    ? e.message
+                    : 'This action could not be completed. Please try again.',
+              }
+            : m,
+        ),
+      )
+    }
+  }, [])
+
+  // Only Lead Guides and operators get the admin copilot.
+  if (role && role !== 'operator' && role !== 'teacher_guide') return null
+
+  return (
+    <>
+      {/* Floating pill launcher */}
+      {!open && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Open Copilot admin assistant"
+          className="group fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 rounded-full bg-[#0F172A] py-3 pl-4 pr-3 text-sm font-semibold text-white shadow-lg shadow-slate-900/25 transition-all hover:-translate-y-0.5 hover:bg-[#1B2A4A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981] focus-visible:ring-offset-2"
+        >
+          <Sparkles className="h-4 w-4 text-[#10B981]" />
+          Copilot
+          <span className="ml-1 hidden rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-white/70 sm:inline">
+            ⌘K
+          </span>
+        </button>
+      )}
+
+      {/* Slide-over drawer */}
+      {open && (
+        <div
+          className="fixed inset-0 z-50"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Copilot admin assistant"
+        >
+          <div
+            className="absolute inset-0 bg-slate-900/40 backdrop-blur-[1px]"
+            onClick={() => setOpen(false)}
+          />
+          <div className="absolute inset-y-0 right-0 flex w-full max-w-md translate-x-0 flex-col bg-white shadow-2xl transition-transform duration-200 ease-out">
+            {/* Header */}
+            <div className="flex items-center justify-between gap-3 bg-[#0F172A] px-5 py-4 text-white">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#10B981]/15">
+                  <Sparkles className="h-4 w-4 text-[#10B981]" />
+                </span>
+                <div className="leading-tight">
+                  <p className="text-sm font-semibold">Copilot</p>
+                  <p className="text-[11px] text-white/60">Admin bot · runs your back office</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close Copilot"
+                className="rounded-md p-1.5 text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Chat stream */}
+            <div ref={streamRef} className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+              {messages.length === 0 && (
+                <div className="space-y-3">
+                  <p className="text-sm text-[#64748B]">
+                    Ask me to draft invoices, check readiness, schedule sessions, or set up a new
+                    school. I’ll show you exactly what will happen before anything runs.
+                  </p>
+                  <div className="grid gap-2">
+                    {CHIPS.map((chip) => {
+                      const Icon = chip.icon
+                      return (
+                        <button
+                          key={chip.label}
+                          type="button"
+                          onClick={() => void send(chip.prompt)}
+                          className="flex items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-2.5 text-left text-sm font-medium text-[#0F172A] shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#10B981] hover:bg-[#10B981]/5"
+                        >
+                          <Icon className="h-4 w-4 shrink-0 text-[#10B981]" />
+                          <span>{chip.label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {messages.map((m) =>
+                m.role === 'user' ? (
+                  <div key={m.id} className="flex justify-end">
+                    <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-[#0F172A] px-3.5 py-2.5 text-sm text-white">
+                      {m.text}
+                    </div>
+                  </div>
+                ) : (
+                  <div key={m.id} className="space-y-2.5">
+                    {m.text && (
+                      <div className="max-w-[90%] rounded-2xl rounded-bl-sm bg-[#F1F5F9] px-3.5 py-2.5 text-sm text-[#0F172A]">
+                        {m.text}
+                      </div>
+                    )}
+                    {m.actionCard && (
+                      <ActionCardView
+                        card={m.actionCard}
+                        exec={m.exec ?? 'idle'}
+                        href={m.execHref}
+                        doneLabel={m.execLabel}
+                        error={m.execError}
+                        onExecute={() => void execute(m.id, m.actionCard as ActionCard)}
+                      />
+                    )}
+                  </div>
+                ),
+              )}
+
+              {loading && (
+                <div className="flex items-center gap-2 text-sm text-[#64748B]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#10B981]" />
+                  Thinking…
+                </div>
+              )}
+            </div>
+
+            {/* Composer */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                void send(input)
+              }}
+              className="flex items-center gap-2 border-t border-[#E2E8F0] px-4 py-3"
+            >
+              <input
+                ref={inputRef}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="Ask the copilot…"
+                className="h-10 flex-1 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] outline-none placeholder:text-[#94A3B8] focus:border-[#10B981] focus:ring-2 focus:ring-[#10B981]/20"
+              />
+              <button
+                type="submit"
+                disabled={!input.trim() || loading}
+                aria-label="Send message"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0F172A] text-white transition-all hover:bg-[#1B2A4A] disabled:pointer-events-none disabled:opacity-40"
+              >
+                <Send className="h-4 w-4" />
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
+function ActionCardView({
+  card,
+  exec,
+  href,
+  doneLabel,
+  error,
+  onExecute,
+}: {
+  card: ActionCard
+  exec: 'idle' | 'running' | 'done' | 'error'
+  href?: string
+  doneLabel?: string
+  error?: string
+  onExecute: () => void
+}) {
+  return (
+    <div className="max-w-[92%] rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-sm">
+      <div className="flex items-start gap-2">
+        <span className="mt-0.5 flex h-6 w-6 items-center justify-center rounded-md bg-[#10B981]/15">
+          <Sparkles className="h-3.5 w-3.5 text-[#10B981]" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-[#0F172A]">
+            {card.title || 'Proposed action'}
+          </p>
+          {card.summary && <p className="mt-0.5 text-xs text-[#64748B]">{card.summary}</p>}
+        </div>
+      </div>
+
+      {card.breakdown && card.breakdown.length > 0 && (
+        <dl className="mt-3 space-y-1.5 rounded-lg bg-[#F8FAFC] p-3 text-xs">
+          {card.breakdown.map((row, i) => (
+            <div key={i} className="flex items-baseline justify-between gap-3">
+              <dt className="text-[#64748B]">{row.label}</dt>
+              {row.value != null && (
+                <dd className="text-right font-medium text-[#0F172A]">{row.value}</dd>
+              )}
+            </div>
+          ))}
+        </dl>
+      )}
+
+      <div className="mt-3">
+        {exec === 'done' ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--emerald-tint,rgba(16,185,129,0.13))] px-2.5 py-1 text-xs font-semibold text-[#0E9E72]">
+              <Check className="h-3.5 w-3.5" />
+              Executed live
+            </span>
+            {href && (
+              <a
+                href={href}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0E9E72] underline-offset-2 hover:underline"
+              >
+                {doneLabel || 'View result'}
+                <ArrowRight className="h-3.5 w-3.5" />
+              </a>
+            )}
+          </div>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={onExecute}
+              disabled={exec === 'running'}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#10B981] px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#0E9E72] disabled:pointer-events-none disabled:opacity-60"
+            >
+              {exec === 'running' ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Executing…
+                </>
+              ) : (
+                <>
+                  <Check className="h-4 w-4" />
+                  {card.confirmLabel || 'Confirm & Execute'}
+                </>
+              )}
+            </button>
+            {exec === 'error' && error && (
+              <p role="alert" className="mt-2 text-xs text-red-700">
+                {error}
+              </p>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
