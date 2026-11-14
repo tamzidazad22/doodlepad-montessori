@@ -516,19 +516,20 @@ export function buildPayrollSummaryCard(
  * Generates an informative markdown reply for query prompts (readiness, testing, overview).
  */
 export function buildQueryResponse(
-  queryType: 'overview' | 'invoices' | 'readiness' | 'student_testing',
+  queryType: 'overview' | 'invoices' | 'readiness' | 'student_testing' | { intent?: string; notes?: string },
   context: CopilotSchoolContext,
 ): { message: string; actionCard?: ActionCard } {
-  switch (queryType) {
+  const type = typeof queryType === 'string' ? queryType : queryType?.intent || 'overview'
+  switch (type) {
     case 'invoices': {
       return {
-        message: `### 💳 Financial & Invoice Summary
-- **Active Families Enrolled**: ${context.families.length}
-- **Total Invoices Recorded**: ${context.invoicesCount}
-- **Open / Unpaid Invoices**: ${context.unpaidInvoicesCount}
-- **Outstanding Parent Balance**: $${context.unpaidTotal.toFixed(2)} ${context.currency}
+        message: `Financial & Invoice Summary
+Active Families Enrolled: ${context.families.length}
+Total Invoices Recorded: ${context.invoicesCount}
+Open / Unpaid Invoices: ${context.unpaidInvoicesCount}
+Outstanding Parent Balance: $${context.unpaidTotal.toFixed(2)} ${context.currency}
 
-You can draft new monthly tuition invoices with sliding scale tiers or state voucher credits anytime by saying *"Draft monthly tuition"*.`,
+You can draft new monthly tuition invoices with sliding scale tiers or state voucher credits anytime by saying "Draft monthly tuition".`,
         actionCard: buildDraftInvoicesCard(
           {
             baseTuition: 1000,
@@ -547,61 +548,151 @@ You can draft new monthly tuition invoices with sliding scale tiers or state vou
       const hasStudents = context.families.length > 0
 
       const checks = [
-        hasStudents ? '✅ Families & Students enrolled' : '⚠️ No students enrolled yet',
-        hasClasses ? '✅ Active classes and cohorts configured' : '⚠️ No active classes set up',
-        hasCurriculum ? '✅ Curriculum outlines and units ready' : '❌ Curriculum plan required for activities',
+        hasStudents ? 'Families & Students enrolled' : 'No students enrolled yet',
+        hasClasses ? 'Active classes and cohorts configured' : 'No active classes set up',
+        hasCurriculum ? 'Curriculum outlines and units ready' : 'Curriculum plan required for activities',
       ]
 
       let advice = ''
       let actionCard: ActionCard | undefined
 
       if (!hasCurriculum) {
-        advice = '\n\n👉 **Immediate Step**: To schedule sessions and activities without friction, create a starter curriculum plan below:'
+        advice = '\n\nImmediate Step: To schedule sessions and activities without friction, create a starter curriculum plan below.'
         actionCard = buildSetupCurriculumCard({}, context)
       } else if (!hasClasses) {
-        advice = '\n\n👉 **Next Step**: Create your first multi-age cohort in `/classes`.'
+        advice = '\n\nNext Step: Create your first multi-age cohort in Classes.'
       } else {
-        advice = '\n\n🎉 **All systems operational!** Your microschool is ready for daily sessions and mastery tracking.'
+        advice = '\n\nAll systems operational. Your microschool is ready for daily sessions and mastery tracking.'
       }
 
       return {
-        message: `### 📋 School Readiness Assessment\n${checks.join('\n')}${advice}`,
+        message: `School Readiness Assessment\n${checks.join('\n')}${advice}`,
         actionCard,
       }
     }
 
     case 'student_testing': {
       return {
-        message: `### 🔑 How to Test as a Student (QA Guide for Dhvani)
+        message: `How to Test as a Student (QA Guide)
 
-Students sign in at \`/login\` using a dedicated username (or username@students.doodlepad.invalid) and password.
+Students sign in at /login using a dedicated username and password.
 
-#### Quick 3-Step Setup:
-1. **Navigate to Families**: Go to \`/families\` and select any admitted student (or create one).
-2. **Set Student Login**: In the student drawer, scroll to **Student Login**. Type a username (e.g. \`maya101\`) and set a password of at least 8 characters (e.g. \`TestStudent123!\`).
-3. **Log in as Student**:
+Quick 3-Step Setup:
+1. Navigate to Families: Go to /families and select any admitted student (or create one).
+2. Set Student Login: In the student drawer, scroll to Student Login. Type a username (e.g. maya101) and set a password of at least 8 characters (e.g. TestStudent123!).
+3. Log in as Student:
    - Open an incognito window or sign out.
-   - Go to \`/login\`.
-   - Enter username \`maya101\` and password \`TestStudent123!\`.
-   - You will land directly in the **Student Portal** with today's timetable, assignments, and submitted work!`,
+   - Go to /login.
+   - Enter username maya101 and password TestStudent123!.
+   - You will land directly in the Student Portal with today's timetable, assignments, and submitted work!`,
       }
     }
 
     case 'overview':
     default: {
       return {
-        message: `### 🏫 ${context.schoolName} Overview
-- **Active Cohorts & Classes**: ${context.activeClasses.length}
-- **Enrolled Families**: ${context.families.length}
-- **Curriculum Plans**: ${context.curriculumPlans.length}
-- **Unpaid Invoices**: ${context.unpaidInvoicesCount} ($${context.unpaidTotal.toFixed(2)})
+        message: `${context.schoolName} Overview
+Active Cohorts & Classes: ${context.activeClasses.length}
+Enrolled Families: ${context.families.length}
+Curriculum Plans: ${context.curriculumPlans.length}
+Unpaid Invoices: ${context.unpaidInvoicesCount} ($${context.unpaidTotal.toFixed(2)})
 
-I am your **Operator Copilot**. Tell me what you'd like to do in plain English:
-- *"Draft tuition with 20% sliding scale and EEC voucher"*
-- *"Schedule Grade 3-5 Math session for Tuesday"*
-- *"Quick enroll Maya Lin with Step Up scholarship"*
-- *"Check school readiness & missing waivers"*`,
+I am your Operator Copilot. Tell me what you would like to do in plain English:
+- Draft tuition with 20% sliding scale and EEC voucher
+- Schedule Grade 3-5 Math session for Tuesday
+- Quick enroll Maya Lin with Step Up scholarship
+- Check school readiness & missing waivers`,
       }
     }
   }
+}
+
+/**
+ * Strips raw markdown headers, bold/italic markers, and forbidden sparkle emojis
+ * so copilot responses read like a natural human colleague.
+ */
+export function cleanConversationalText(text: string): string {
+  if (!text) return ''
+  return text
+    .replace(/\p{Extended_Pictographic}/gu, '')
+    .replace(/^#+\s+/gm, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/_([^_]+)_/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .trim()
+}
+
+/**
+ * Generates natural, human conversational answers for common queries and follow-ups
+ * when Gemini API key is absent/invalid or for instant contextual explanations.
+ */
+export function buildConversationalResponse(
+  userMessage: string,
+  context: CopilotSchoolContext,
+  lastActionCard?: ActionCard,
+  _history?: Array<{ role: string; content?: string; text?: string }>,
+): string {
+  const lower = userMessage.toLowerCase().trim()
+
+  // 1. Greetings
+  if (/^(hi|hello|hey|good\s+(morning|afternoon|evening)|howdy|sup)\b/i.test(lower) || lower === 'who are you') {
+    return 'Hello! I am your Operator Copilot. I can help you draft tuition with sliding scale discounts or state vouchers, schedule learning sessions, enroll students, check school readiness, or pull staff hours. What would you like to work on?'
+  }
+
+  // 2. Explanations of active action card or follow-up
+  if (/(what is that|what is this|what does this do|what does that do|explain|tell me more|can you explain|what does that mean)/i.test(lower)) {
+    if (lastActionCard) {
+      if (lastActionCard.type === 'draft_invoices' || lastActionCard.id === 'draft_invoices') {
+        return `That is a draft to issue tuition invoices for your families. It calculates any sliding scale discounts or state voucher credits before anything is sent. If it looks right, click "${lastActionCard.confirmLabel || 'Confirm & Send Invoices'}" to issue them.`
+      }
+      if (lastActionCard.type === 'schedule_session' || lastActionCard.id === 'schedule_session') {
+        return `That is a learning session scheduling card. It sets up the session on your calendar with an integrated Google Meet room and attendance tracking. Click "${lastActionCard.confirmLabel || 'Confirm & Schedule Session'}" when you are ready to post it.`
+      }
+      if (lastActionCard.type === 'quick_enroll' || lastActionCard.id === 'quick_enroll') {
+        return `That is a quick enrollment card to register a new student with their grade level and scholarship voucher tracking. Confirming it will create their student and family records.`
+      }
+      if (lastActionCard.type === 'setup_curriculum' || lastActionCard.id === 'setup_curriculum') {
+        return `That is a starter curriculum plan with inquiry units so you can begin scheduling sessions and student activities immediately.`
+      }
+      if (lastActionCard.type === 'draft_form_template' || lastActionCard.id === 'draft_form_template') {
+        return `That is a draft parent form ready to be published to your families. Once confirmed, parents will receive it in their portal to fill out.`
+      }
+      if (lastActionCard.type === 'summarize_payroll_hours' || lastActionCard.id === 'summarize_payroll_hours') {
+        return `That is a summary of your staff teaching hours and estimated gross pay for the week. You can click Open Payroll Export to download the CSV for Gusto or ADP.`
+      }
+      return `That card is for ${lastActionCard.title || 'your school action'}: ${lastActionCard.summary || ''} You can review the details and click "${lastActionCard.confirmLabel || 'Confirm'}" to proceed.`
+    }
+    return 'I do not see an active action card right now. Tell me what you would like to do, such as drafting tuition, scheduling a class session, or enrolling a student, and I will prepare a card for you.'
+  }
+
+  // 3. Modifying parameters / time
+  if (/(change the time|change time|different time|change date|reschedule|update time)/i.test(lower)) {
+    return 'To change the time or details, tell me the exact session and time you prefer (for example, "Schedule Math session for tomorrow at 2:00 PM"), and I will generate an updated card for you.'
+  }
+
+  // 4. Invoices / billing questions
+  if (/(how many unpaid invoices|unpaid invoices|how much is owed|who owes money|unpaid balance|outstanding balance)/i.test(lower)) {
+    if (context.unpaidInvoicesCount === 0) {
+      return 'You currently have zero unpaid invoices; all family accounts are up to date.'
+    }
+    return `You currently have ${context.unpaidInvoicesCount} unpaid invoice(s) totaling $${context.unpaidTotal.toFixed(2)}. Would you like me to draft monthly tuition or review family balances in Billing?`
+  }
+
+  // 5. Classes / cohorts questions
+  if (/(how many classes|what classes|active cohorts|list classes)/i.test(lower)) {
+    if (context.activeClasses.length > 0) {
+      return `You have ${context.activeClasses.length} active class cohort(s): ${context.activeClasses.map((c) => c.name).join(', ')}. Let me know if you would like to schedule a session for any of them.`
+    }
+    return 'You do not have any active class cohorts configured yet. You can create your first cohort in Classes.'
+  }
+
+  // 6. Families / student count questions
+  if (/(how many students|how many families|who is enrolled|enrolled families)/i.test(lower)) {
+    return `You currently have ${context.families.length} enrolled family/families in ${context.schoolName}. You can manage student records in Families or tell me to enroll a new student anytime.`
+  }
+
+  // 7. General conversational overview
+  return `Here is a quick overview of ${context.schoolName}: you have ${context.activeClasses.length} active class cohort(s), ${context.families.length} enrolled family/families, and ${context.unpaidInvoicesCount} unpaid invoice(s) totaling $${context.unpaidTotal.toFixed(2)}. What would you like to work on?`
 }

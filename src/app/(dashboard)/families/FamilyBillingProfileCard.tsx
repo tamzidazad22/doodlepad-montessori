@@ -12,7 +12,6 @@ import {
   FileCheck,
   HelpCircle,
   Receipt,
-  Sparkles,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -411,7 +410,7 @@ export default function FamilyBillingProfileCard({
             {/* LIVE PREVIEW BOX */}
             <div className="rounded-lg border border-indigo-200 bg-indigo-50/50 p-3 space-y-1.5">
               <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-900 flex items-center gap-1">
-                <Sparkles className="h-3 w-3 text-indigo-600" />
+                <Receipt className="h-3 w-3 text-indigo-600" />
                 Live Parent Copay Calculation Preview
               </span>
               <p className="text-xs text-indigo-950 font-mono">

@@ -1,0 +1,157 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { getUserRole } from '@/lib/auth/roles'
+import { getTeacherWorkspace } from '@/lib/portal-server'
+import {
+  buildStudentCheckMutation,
+  schoolToday,
+  validateCheckDirection,
+} from '@/lib/attendance-timeclock'
+
+export async function POST(req: NextRequest) {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const role = getUserRole(user)
+  if (role !== 'operator' && role !== 'teacher_guide') {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+
+  const admin = createAdminClient()
+  let schoolId: string | null = null
+  let timeZone = 'America/New_York'
+  let teacherStudentIds: string[] | null = null
+
+  if (role === 'operator') {
+    const { data: school } = await admin
+      .from('schools')
+      .select('id, time_zone')
+      .eq('operator_id', user.id)
+      .maybeSingle()
+    if (!school) return NextResponse.json({ error: 'No school found' }, { status: 404 })
+    schoolId = school.id
+    if (school.time_zone) timeZone = school.time_zone
+  } else {
+    // teacher_guide
+    const workspace = await getTeacherWorkspace(user)
+    if (!workspace.schoolId) {
+      return NextResponse.json({ error: 'No school assigned to teacher' }, { status: 404 })
+    }
+    schoolId = workspace.schoolId
+    teacherStudentIds = workspace.studentIds
+
+    const { data: school } = await admin
+      .from('schools')
+      .select('time_zone')
+      .eq('id', schoolId)
+      .maybeSingle()
+    if (school?.time_zone) timeZone = school.time_zone
+  }
+
+  let body: Record<string, unknown>
+  try {
+    body = await req.json()
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 })
+  }
+
+  const { student_id, direction, date: requestedDate, at } = body
+
+  if (typeof student_id !== 'string' || !student_id) {
+    return NextResponse.json({ error: 'student_id is required' }, { status: 400 })
+  }
+
+  let validDirection: 'in' | 'out'
+  try {
+    validDirection = validateCheckDirection(direction)
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Invalid direction'
+    return NextResponse.json({ error: message }, { status: 400 })
+  }
+
+  const todayDate = schoolToday(timeZone)
+  const targetDate = typeof requestedDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate)
+    ? requestedDate
+    : todayDate
+
+  // Teachers may only record check in / out for today
+  if (role === 'teacher_guide' && targetDate !== todayDate) {
+    return NextResponse.json(
+      { error: 'Teachers may only record attendance for today.' },
+      { status: 403 },
+    )
+  }
+
+  // Verify student belongs to this school
+  const { data: student, error: studentError } = await admin
+    .from('students')
+    .select('id, school_id')
+    .eq('id', student_id)
+    .eq('school_id', schoolId)
+    .maybeSingle()
+
+  if (studentError || !student) {
+    return NextResponse.json({ error: 'Student not found in this school.' }, { status: 404 })
+  }
+
+  // If teacher, verify student belongs to their assigned classes
+  if (role === 'teacher_guide' && (!teacherStudentIds || !teacherStudentIds.includes(student_id))) {
+    return NextResponse.json(
+      { error: 'Student is not in your assigned classes.' },
+      { status: 403 },
+    )
+  }
+
+  if (!schoolId) {
+    return NextResponse.json({ error: 'No school found for user.' }, { status: 404 })
+  }
+
+  // Stamp time: operator may pass custom ISO `at`, teacher always uses now
+  let nowIso = new Date().toISOString()
+  if (role === 'operator' && typeof at === 'string' && !isNaN(new Date(at).getTime())) {
+    nowIso = new Date(at).toISOString()
+  }
+
+  // Fetch existing attendance row for (student_id, date) if present
+  const { data: existingRow } = await admin
+    .from('attendance')
+    .select('*')
+    .eq('student_id', student_id)
+    .eq('date', targetDate)
+    .maybeSingle()
+
+  let mutation
+  try {
+    mutation = buildStudentCheckMutation({
+      existingRow,
+      direction: validDirection,
+      nowIso,
+      actorId: user.id,
+      schoolId,
+      studentId: student_id,
+      date: targetDate,
+    })
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to build check mutation'
+    return NextResponse.json({ error: message }, { status: 400 })
+  }
+
+  const { data: updatedRecord, error: upsertError } = await admin
+    .from('attendance')
+    .upsert(mutation, { onConflict: 'student_id,date' })
+    .select('*, students(first_name, last_name, grade_level)')
+    .single()
+
+  if (upsertError) {
+    return NextResponse.json({ error: upsertError.message }, { status: 400 })
+  }
+
+  return NextResponse.json({
+    success: true,
+    record: updatedRecord,
+  })
+}

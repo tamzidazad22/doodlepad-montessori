@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { ArrowRight, Check, CheckCircle2, Copy, Link2, Loader2, Sparkles, X, Zap } from 'lucide-react'
+import { ArrowRight, Check, CheckCircle2, Copy, Link2, Loader2, X, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { buildPostAdmissionOnboardingPlan } from '@/lib/form-templates'
@@ -554,7 +554,7 @@ function ApplicationCard({
                 onClick={() => window.dispatchEvent(new CustomEvent('doodlepad:open-copilot'))}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--navy)] transition-colors hover:border-[var(--emerald)] hover:text-[var(--emerald-dark)]"
               >
-                <Sparkles className="h-3.5 w-3.5 text-[var(--emerald)]" />
+                <ArrowRight className="h-3.5 w-3.5 text-[var(--emerald)]" />
                 Ask Copilot to run these steps
               </button>
             </div>

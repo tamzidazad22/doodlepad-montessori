@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { BookOpen, Sparkles, Clock, ChevronDown, ChevronUp, Trash2 } from 'lucide-react'
+import { BookOpen, Plus, Clock, ChevronDown, ChevronUp, Trash2 } from 'lucide-react'
 
 const GRADE_OPTIONS = ['Pre-K', 'K', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th']
 const PHILOSOPHY_OPTIONS = [
@@ -105,7 +105,7 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
           <p className="mt-1 text-[var(--slate)]">Instructional planning for subjects, lesson plans, assessments, and teaching materials.</p>
         </div>
         <Button onClick={() => { setShowGenerator(!showGenerator); setGeneratedPlan(null) }}>
-          <Sparkles className="mr-2 h-4 w-4 text-[var(--emerald)]" />Create lesson plan
+          <Plus className="mr-2 h-4 w-4 text-[var(--emerald)]" />Create lesson plan
         </Button>
       </div>
 
@@ -113,7 +113,7 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
         <Card className="mb-8 border-[var(--emerald)] bg-white">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--emerald-tint)]"><Sparkles className="h-4 w-4 text-[var(--emerald-dark)]" /></div>
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--emerald-tint)]"><BookOpen className="h-4 w-4 text-[var(--emerald-dark)]" /></div>
               <div><CardTitle>Lesson plan builder</CardTitle><p className="mt-0.5 text-sm text-[var(--slate)]">Describe your class and get a complete, ready-to-teach lesson plan.</p></div>
             </div>
           </CardHeader>
@@ -170,7 +170,7 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
               </div>
               {generateError && <div className="rounded-lg bg-red-50 border border-red-100 px-4 py-3 text-sm text-red-600">{generateError}</div>}
               <Button type="submit" disabled={generating || !subject || !topic || gradeLevels.length === 0} size="lg" className="w-full">
-                {generating ? <><span className="mr-2 animate-spin">⟳</span> Creating your lesson plan...</> : <><Sparkles className="mr-2 h-4 w-4 text-[var(--emerald)]" /> Create lesson plan</>}
+                {generating ? <><span className="mr-2 animate-spin">⟳</span> Creating your lesson plan...</> : <><Plus className="mr-2 h-4 w-4 text-[var(--emerald)]" /> Create lesson plan</>}
               </Button>
             </form>
 
@@ -219,7 +219,7 @@ export default function LessonPlanningClient({ initialLessonPlans }: Props) {
             <BookOpen className="h-10 w-10 text-gray-300 mx-auto mb-3" />
             <p className="text-gray-500 font-medium">No lesson plans yet</p>
             <p className="mt-1 text-sm text-gray-400">Use the builder to create your first lesson plan.</p>
-            <Button className="mt-4" onClick={() => setShowGenerator(true)}><Sparkles className="mr-2 h-4 w-4 text-[var(--emerald)]" />Create first lesson</Button>
+            <Button className="mt-4" onClick={() => setShowGenerator(true)}><Plus className="mr-2 h-4 w-4 text-[var(--emerald)]" />Create first lesson</Button>
           </div>
         ) : (
           <div className="space-y-3">

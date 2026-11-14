@@ -4,6 +4,11 @@ import { redirect } from 'next/navigation'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { getRequestUser } from '@/lib/auth/request-user'
+import { getPrimarySchoolContextForUser } from '@/lib/school-context'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { schoolToday } from '@/lib/attendance-timeclock'
+import { TeacherDoorAttendanceCard } from '@/components/teacher/TeacherDoorAttendanceCard'
+
 export default async function TeacherHomePage() {
   const user = await getRequestUser()
   if (!user) redirect('/login')
@@ -28,6 +33,37 @@ export default async function TeacherHomePage() {
         </p>
       </div>
     )
+
+  const { moduleVisibility } = await getPrimarySchoolContextForUser(user, 'teacher_guide')
+  const showAttendance = moduleVisibility.attendance !== false
+
+  let teacherStudents: { id: string; first_name: string; last_name: string; grade_level?: string | null }[] = []
+  let timeZone = 'America/New_York'
+  let today = ''
+
+  if (showAttendance && workspace.schoolId) {
+    const admin = createAdminClient()
+    const { data: school } = await admin
+      .from('schools')
+      .select('time_zone')
+      .eq('id', workspace.schoolId)
+      .maybeSingle()
+
+    if (school?.time_zone) timeZone = school.time_zone
+    today = schoolToday(timeZone)
+
+    if (workspace.studentIds.length > 0) {
+      const { data: learners } = await admin
+        .from('students')
+        .select('id, first_name, last_name, grade_level')
+        .eq('school_id', workspace.schoolId)
+        .in('id', workspace.studentIds)
+        .order('last_name')
+
+      teacherStudents = learners || []
+    }
+  }
+
   return (
     <div className="mx-auto max-w-4xl space-y-8 p-6 md:p-8">
       <header>
@@ -36,7 +72,17 @@ export default async function TeacherHomePage() {
           Your classes and today’s sessions.
         </p>
       </header>
+
+      {showAttendance && (
+        <TeacherDoorAttendanceCard
+          students={teacherStudents}
+          timeZone={timeZone}
+          today={today}
+        />
+      )}
+
       <LearningWorkspace mode="today" />
+
       <section>
         <div className="flex justify-between">
           <h2 className="font-semibold">My classes</h2>

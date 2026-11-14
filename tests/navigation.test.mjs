@@ -92,3 +92,17 @@ test('no future progress placeholder is exposed to operator', () =>
     n.primaryNavigation('operator').some((l) => l.section === 'progress'),
     false,
   ))
+test('attendance tab appears in people workspace when attendance module is enabled', () => {
+  const withAttendance = { ...visibility, attendance: true }
+  assert.deepEqual(
+    n.workspaceNavigation('operator', '/attendance', '', withAttendance).links.map((l) => [l.label, l.href]),
+    [
+      ['Families', '/families'],
+      ['Students', '/students'],
+      ['Attendance', '/attendance'],
+      ['Teachers', '/staff'],
+      ['Enrolment', '/enrolment'],
+    ],
+  )
+  assert.equal(n.navigationSection('operator', '/attendance'), 'people')
+})

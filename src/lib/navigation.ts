@@ -23,7 +23,7 @@ export const matchesPath = (path: string, prefix: string) =>
 export function navigationSection(role: UserRole, path: string, tab = '') {
   if (role === 'operator') {
     if (teachingPaths.some((p) => matchesPath(path, p))) return 'teaching'
-    if (['/people', '/families', '/students', '/staff', '/enrolment'].some((p) => matchesPath(path, p)))
+    if (['/people', '/families', '/students', '/staff', '/enrolment', '/attendance'].some((p) => matchesPath(path, p)))
       return 'people'
     if (path === '/billing') return 'billing'
     if (path === '/parents' || path === '/forms') return 'families'
@@ -106,6 +106,7 @@ export function workspaceNavigation(
       links = [
         { href: '/families', label: 'Families', section },
         { href: '/students', label: 'Students', section },
+        { href: '/attendance', label: 'Attendance', section, module: 'attendance' },
         { href: '/staff', label: 'Teachers', section },
         { href: '/enrolment', label: 'Enrolment', section },
       ]

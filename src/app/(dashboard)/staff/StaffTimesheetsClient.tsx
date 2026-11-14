@@ -11,7 +11,6 @@ import {
   Plus,
   Check,
   Calendar,
-  Sparkles,
   FileSpreadsheet,
   AlertCircle,
   Briefcase,
@@ -332,7 +331,7 @@ export default function StaffTimesheetsClient({
               <div className="flex items-center gap-2">
                 <h1 className="text-2xl font-bold text-[var(--navy)]">Timesheets & Hours</h1>
                 <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-800">
-                  <Sparkles className="mr-1 h-3 w-3 text-emerald-600" />
+                  <FileSpreadsheet className="mr-1 h-3 w-3 text-emerald-600" />
                   Turnkey Payroll
                 </Badge>
               </div>
@@ -660,7 +659,7 @@ export default function StaffTimesheetsClient({
           {/* Turnkey Pitch Target Callout */}
           <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4 text-xs leading-5 text-blue-900">
             <div className="flex items-center gap-1.5 font-semibold text-blue-950">
-              <Sparkles className="h-4 w-4 text-blue-600" />
+              <FileSpreadsheet className="h-4 w-4 text-blue-600" />
               Turnkey Payroll Replacement for ABC Montessori & Sage Montessori
             </div>
             <p className="mt-1 text-blue-800">

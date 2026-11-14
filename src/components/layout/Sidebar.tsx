@@ -15,6 +15,7 @@ import {
   X,
   TrendingUp,
   CreditCard,
+  Clock,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { createClient } from '@/lib/supabase/client'
@@ -38,6 +39,7 @@ const icons = {
   messages: MessageSquare,
   billing: CreditCard,
   family: Users,
+  attendance: Clock,
 }
 export function Sidebar({
   role,
