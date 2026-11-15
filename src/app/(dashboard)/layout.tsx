@@ -7,7 +7,6 @@ import { getUserRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { ToastProvider } from '@/components/ui/ToastProvider'
-import { TopUtilityHeader } from '@/components/layout/TopUtilityHeader'
 import { GlobalCommandPalette } from '@/components/layout/GlobalCommandPalette'
 import { KeyboardShortcutsModal } from '@/components/layout/KeyboardShortcutsModal'
 import { getSupportImpersonation } from '@/lib/support-impersonation'
@@ -32,7 +31,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
         </Suspense>
         <main className="min-w-0 flex-1 pt-14 md:ml-60 md:pt-0 min-h-screen flex flex-col">
           {impersonation && <SupportImpersonationBanner impersonation={impersonation} />}
-          <TopUtilityHeader role={role} />
           <Suspense>
             <WorkspaceNav role={role} moduleVisibility={moduleVisibility} />
           </Suspense>
