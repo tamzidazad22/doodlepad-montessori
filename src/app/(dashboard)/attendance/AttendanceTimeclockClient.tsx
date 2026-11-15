@@ -865,16 +865,6 @@ export default function AttendanceTimeclockClient({
 
                           {notice && <AdvanceNoticeBadge notice={notice} />}
                           <AttendanceHealthAlerts student={student} />
-
-                          <button
-                            type="button"
-                            onClick={() => setEmergencyStudent(student)}
-                            title="Door-side emergency contact & authorized pickup quick-card"
-                            className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-emerald-700 transition"
-                          >
-                            <Phone className="h-3 w-3 text-emerald-600" />
-                            <span>Emergency / Pickup</span>
-                          </button>
                         </div>
 
                         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
@@ -891,6 +881,18 @@ export default function AttendanceTimeclockClient({
                               <span className="italic text-slate-600">{att.notes}</span>
                             </>
                           )}
+                          {(student.grade_level || classNames.length > 0 || att?.notes) && (
+                            <span>·</span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setEmergencyStudent(student)}
+                            title="Door-side emergency contact & authorized pickup quick-card"
+                            className="inline-flex items-center gap-1 rounded-md border border-[var(--line)] bg-white px-2 py-0.5 text-xs font-medium text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 transition shadow-xs"
+                          >
+                            <Phone className="h-3 w-3 text-slate-500" />
+                            <span>Contacts & Pickup</span>
+                          </button>
                         </div>
                       </div>
 

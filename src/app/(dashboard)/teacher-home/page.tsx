@@ -73,7 +73,7 @@ export default async function TeacherHomePage() {
           last_name: s.last_name,
           grade_level: s.grade_level,
           allergies: ft?.allergies || (s as { allergies?: string | null }).allergies || null,
-          medical_notes: ft?.medicalNotes || s.notes || null,
+          medical_notes: ft?.medicalNotes || null,
           carries_epipen: ft?.carriesEpipen || false,
           epipen_location: ft?.epipenLocation || null,
           notes: s.notes || null,

@@ -133,7 +133,7 @@ export default async function AttendancePage(props: {
       pickup_people: pickupPeople,
       emergency_contacts: emergencyContacts,
       allergies: ft?.allergies || (s as { allergies?: string | null }).allergies || null,
-      medical_notes: ft?.medicalNotes || (s as { notes?: string | null }).notes || null,
+      medical_notes: ft?.medicalNotes || null,
       carries_epipen: ft?.carriesEpipen || false,
       epipen_location: ft?.epipenLocation || null,
       notes: (s as { notes?: string | null }).notes || null,

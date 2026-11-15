@@ -215,6 +215,42 @@ test('deriveHealthAlerts flags medical notes from general notes when dedicated f
   assert.equal(alerts[0].category, 'medical')
 })
 
+test('deriveHealthAlerts does NOT trigger health alert for general administrative or onboarding notes', () => {
+  const cases = [
+    'Loves building blocks and LEGO',
+    'Transitioning from Montessori environment',
+    'Sibling enrolled in Grade 3',
+    'Arrives by bicycle with older brother',
+    'Enjoys quiet reading corner and drawing',
+    'Parent requested extra math worksheets',
+  ]
+
+  for (const note of cases) {
+    const student = {
+      id: 'stu-non-med',
+      first_name: 'Alex',
+      last_name: 'Rivera',
+      notes: note,
+      medical_notes: null,
+    }
+    const alerts = health.deriveHealthAlerts(student)
+    assert.deepEqual(alerts, [], `General note "${note}" should not trigger health alerts`)
+    assert.equal(health.hasHealthAlerts(student), false)
+  }
+})
+
+test('deriveHealthAlerts ignores general notes when medical_notes is null and notes has no medical keywords', () => {
+  const student = {
+    first_name: 'Sam',
+    last_name: 'Taylor',
+    notes: 'Transferred from previous campus. Very enthusiastic about science.',
+    medical_notes: null,
+    allergies: null,
+  }
+  const alerts = health.deriveHealthAlerts(student)
+  assert.deepEqual(alerts, [])
+})
+
 // ---------------------------------------------------------------------------
 // Summary Formatting for Screen Readers / Tooltips
 // ---------------------------------------------------------------------------
