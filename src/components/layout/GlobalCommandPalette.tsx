@@ -27,6 +27,7 @@ import {
   STANDARD_COMMAND_ITEMS,
   type CommandItem,
 } from '@/lib/ux-enhancements'
+import type { ModuleVisibility } from '@/lib/modules'
 
 const CATEGORY_ORDER = [
   '🚨 Emergency',
@@ -108,7 +109,11 @@ export function CommandPaletteTrigger({
 
 export { CommandPaletteTrigger as GlobalCommandPaletteTrigger }
 
-export function GlobalCommandPalette() {
+export function GlobalCommandPalette({
+  moduleVisibility,
+}: {
+  moduleVisibility?: ModuleVisibility
+} = {}) {
   const [isOpen, setIsOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -116,10 +121,20 @@ export function GlobalCommandPalette() {
   const listRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
 
+  // Base available items filtered by module visibility
+  const availableItems = useMemo(() => {
+    return STANDARD_COMMAND_ITEMS.filter((item) => {
+      if (moduleVisibility?.health_safety === false && item.id === 'emergency-evacuation') {
+        return false
+      }
+      return true
+    })
+  }, [moduleVisibility])
+
   // Filter items
   const filteredItems = useMemo(() => {
-    return filterCommandPaletteItems(query, STANDARD_COMMAND_ITEMS)
-  }, [query])
+    return filterCommandPaletteItems(query, availableItems)
+  }, [query, availableItems])
 
   // Group filtered items by category according to CATEGORY_ORDER
   const groupedItems = useMemo(() => {
@@ -184,6 +199,9 @@ export function GlobalCommandPalette() {
   }, [isOpen])
 
   const handleSelectItem = (item: CommandItem) => {
+    if (moduleVisibility?.health_safety === false && item.id === 'emergency-evacuation') {
+      return
+    }
     setIsOpen(false)
     if (item.actionId === 'open-shortcuts') {
       window.dispatchEvent(new CustomEvent('open-shortcuts-modal'))

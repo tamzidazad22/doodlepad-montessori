@@ -113,16 +113,16 @@ export function primaryNavigation(role: UserRole): NavGroup[] {
       {
         groupTitle: 'Academics',
         links: [
-          { href: '/classes', label: 'Classes', section: 'classes', icon: 'classes' },
-          { href: '/curriculum', label: 'Curriculum', section: 'curriculum', icon: 'teaching' },
+          { href: '/classes', label: 'Classes', section: 'classes', icon: 'classes', module: 'scheduling' },
+          { href: '/curriculum', label: 'Curriculum', section: 'curriculum', icon: 'teaching', module: 'curriculum' },
           { href: '/sessions', label: 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
-          { href: '/learning-progress', label: 'Progress', section: 'progress', icon: 'progress' },
+          { href: '/learning-progress', label: 'Progress', section: 'progress', icon: 'progress', module: 'portfolios' },
         ],
       },
       {
         groupTitle: 'Communication',
         links: [
-          { href: '/parents', label: 'Announcements', section: 'announcements', icon: 'messages' },
+          { href: '/parents', label: 'Announcements', section: 'announcements', icon: 'messages', module: 'feed' },
         ],
       },
       {
@@ -142,15 +142,15 @@ export function primaryNavigation(role: UserRole): NavGroup[] {
         groupTitle: 'Today',
         links: [
           { href: '/teacher-home', label: "Today's Hub", section: 'today', icon: 'home' },
-          { href: '/sessions', label: 'Sessions Calendar', section: 'schedule', icon: 'schedule' },
+          { href: '/sessions', label: 'Sessions Calendar', section: 'schedule', icon: 'schedule', module: 'scheduling' },
         ],
       },
       {
         groupTitle: 'My Learners',
         links: [
-          { href: '/teacher-classes', label: 'My Classes', section: 'classes', icon: 'classes' },
-          { href: '/activities', label: 'Activities', section: 'planning', icon: 'planning' },
-          { href: '/teacher-progress', label: 'Student Progress', section: 'progress', icon: 'progress' },
+          { href: '/teacher-classes', label: 'My Classes', section: 'classes', icon: 'classes', module: 'scheduling' },
+          { href: '/activities', label: 'Activities', section: 'planning', icon: 'planning', module: 'curriculum' },
+          { href: '/teacher-progress', label: 'Student Progress', section: 'progress', icon: 'progress', module: 'portfolios' },
         ],
       },
       {
@@ -167,8 +167,8 @@ export function primaryNavigation(role: UserRole): NavGroup[] {
         groupTitle: 'My Learning',
         links: [
           { href: '/student-home', label: 'Today', section: 'today', icon: 'home' },
-          { href: '/student-learning', label: 'My Learning', section: 'learning', icon: 'learning' },
-          { href: '/student-work', label: 'My Work', section: 'work', icon: 'work' },
+          { href: '/student-learning', label: 'My Learning', section: 'learning', icon: 'learning', module: 'curriculum' },
+          { href: '/student-work', label: 'My Work', section: 'work', icon: 'work', module: 'portfolios' },
           { href: '/student-messages', label: 'Messages', section: 'messages', icon: 'messages' },
         ],
       },
@@ -180,8 +180,8 @@ export function primaryNavigation(role: UserRole): NavGroup[] {
       groupTitle: 'My Child',
       links: [
         { href: '/parents', label: 'Home', section: 'home', icon: 'home' },
-        { href: '/parents/feed', label: 'Daily Feed', section: 'feed', icon: 'feed' },
-        { href: '/parents/schedule', label: 'Schedule', section: 'schedule', icon: 'schedule' },
+        { href: '/parents/feed', label: 'Daily Feed', section: 'feed', icon: 'feed', module: 'feed' },
+        { href: '/parents/schedule', label: 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
       ],
     },
     {
@@ -194,6 +194,18 @@ export function primaryNavigation(role: UserRole): NavGroup[] {
       ],
     },
   ]
+}
+
+export function filterNavigationByModules(
+  groups: NavGroup[],
+  visibility: ModuleVisibility,
+): NavGroup[] {
+  return groups
+    .map((group) => ({
+      ...group,
+      links: group.links.filter((link) => !link.module || Boolean(visibility[link.module])),
+    }))
+    .filter((group) => group.links.length > 0)
 }
 
 export function flatPrimaryNavigation(role: UserRole): NavLink[] {

@@ -9,6 +9,11 @@ import {
   calculateOverdueInvoices,
   calculateLastActivityAt,
 } from '@/lib/admin-school-health'
+import {
+  normalizeModuleVisibility,
+  ARCHETYPE_PRESETS,
+  type ModuleVisibility,
+} from '@/lib/modules'
 
 function generateTemporaryPassword(): string {
   const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz'
@@ -39,7 +44,7 @@ export async function GET() {
     attendanceRes,
   ] = await Promise.all([
     adminClient.auth.admin.listUsers(),
-    adminClient.from('schools').select('id, name, philosophy, operator_id, created_at'),
+    adminClient.from('schools').select('id, name, philosophy, operator_id, created_at, module_visibility'),
     adminClient.from('students').select('school_id, status'),
     adminClient.from('staff_members').select('school_id'),
     adminClient.from('families').select('school_id'),
@@ -88,6 +93,7 @@ export async function GET() {
         mrrAmount,
         overdueInvoices,
         lastActivityAt,
+        module_visibility: (s as { module_visibility?: unknown }).module_visibility ?? null,
       }
     })
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
@@ -127,6 +133,9 @@ export async function POST(req: NextRequest) {
     philosophy?: unknown
     password?: unknown
     pilotRequestId?: unknown
+    archetype?: unknown
+    module_visibility?: unknown
+    moduleVisibility?: unknown
   }
   try {
     body = await req.json()
@@ -216,6 +225,13 @@ export async function POST(req: NextRequest) {
     operatorUserId = newUser.user.id
   }
 
+  let initialVisibility: ModuleVisibility = ARCHETYPE_PRESETS.microschool
+  if (body.module_visibility !== undefined || body.moduleVisibility !== undefined) {
+    initialVisibility = normalizeModuleVisibility(body.module_visibility ?? body.moduleVisibility)
+  } else if (typeof body.archetype === 'string' && body.archetype in ARCHETYPE_PRESETS) {
+    initialVisibility = ARCHETYPE_PRESETS[body.archetype as keyof typeof ARCHETYPE_PRESETS]
+  }
+
   // Create the school record linked to this operator
   const { data: school, error: schoolError } = await adminClient
     .from('schools')
@@ -223,8 +239,9 @@ export async function POST(req: NextRequest) {
       name: schoolName,
       philosophy,
       operator_id: operatorUserId,
+      module_visibility: initialVisibility,
     })
-    .select('id, name, philosophy, created_at, operator_id')
+    .select('id, name, philosophy, created_at, operator_id, module_visibility')
     .single()
 
   if (schoolError || !school) {
@@ -293,6 +310,8 @@ export async function PATCH(req: NextRequest) {
     operatorId?: unknown
     operatorEmail?: unknown
     operatorName?: unknown
+    module_visibility?: unknown
+    moduleVisibility?: unknown
   }
   try {
     body = await req.json()
@@ -310,7 +329,7 @@ export async function PATCH(req: NextRequest) {
   // Verify school exists
   const { data: existingSchool, error: schoolFetchErr } = await adminClient
     .from('schools')
-    .select('id, name, philosophy, operator_id, created_at')
+    .select('id, name, philosophy, operator_id, created_at, module_visibility')
     .eq('id', schoolId)
     .maybeSingle()
 
@@ -322,7 +341,19 @@ export async function PATCH(req: NextRequest) {
     name?: string
     philosophy?: string
     operator_id?: string | null
+    module_visibility?: ModuleVisibility
   } = {}
+
+  let rawVisibility: unknown = undefined
+  if (body.module_visibility !== undefined) {
+    rawVisibility = body.module_visibility
+  } else if (body.moduleVisibility !== undefined) {
+    rawVisibility = body.moduleVisibility
+  }
+
+  if (rawVisibility !== undefined) {
+    updates.module_visibility = normalizeModuleVisibility(rawVisibility)
+  }
 
   let newName = existingSchool.name
   if (typeof body.name === 'string') {
@@ -462,7 +493,7 @@ export async function PATCH(req: NextRequest) {
   // Fetch enriched school details
   const [{ data: { users } }, updatedSchoolRes, studentsRes, staffRes, familiesRes] = await Promise.all([
     adminClient.auth.admin.listUsers(),
-    adminClient.from('schools').select('id, name, philosophy, operator_id, created_at').eq('id', schoolId).single(),
+    adminClient.from('schools').select('id, name, philosophy, operator_id, created_at, module_visibility').eq('id', schoolId).single(),
     adminClient.from('students').select('school_id, status').eq('school_id', schoolId),
     adminClient.from('staff_members').select('school_id').eq('school_id', schoolId),
     adminClient.from('families').select('school_id').eq('school_id', schoolId),
@@ -485,6 +516,7 @@ export async function PATCH(req: NextRequest) {
     activeStudents: students.filter((st) => st.status === 'active').length,
     teachers: staff.length,
     families: families.length,
+    module_visibility: (schoolRow as { module_visibility?: unknown }).module_visibility ?? null,
   }
 
   return NextResponse.json({

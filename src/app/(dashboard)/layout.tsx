@@ -37,7 +37,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <div className="flex-1">{children}</div>
         </main>
         {(role === 'operator' || role === 'teacher_guide') && <SchoolCopilot role={role} />}
-        <GlobalCommandPalette />
+        <GlobalCommandPalette moduleVisibility={moduleVisibility} />
         <KeyboardShortcutsModal />
       </div>
     </ToastProvider>

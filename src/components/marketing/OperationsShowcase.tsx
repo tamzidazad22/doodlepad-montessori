@@ -129,6 +129,17 @@ export function OperationsShowcase() {
             {/* Scene 1: Living Portfolios Card (Direct fix for user's screenshot) */}
             {activeFeature.id === 'portfolios' && activeFeature.portfolioMilestone && (
               <div className="rounded-[12px] border border-slate-200 bg-white p-5 shadow-xs flex flex-col gap-4">
+                {/* Top Studio Header Bar */}
+                <div className="flex items-center justify-between pb-3 border-b border-slate-100 text-xs">
+                  <div className="flex items-center gap-2 font-semibold text-slate-700">
+                    <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
+                    <span>Studio Beta (Ages 9–12) • Living Portfolio Review</span>
+                  </div>
+                  <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                    Spring Term 2026
+                  </span>
+                </div>
+
                 {/* Author Shelf */}
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                   <div className="flex items-center gap-3">
@@ -186,6 +197,25 @@ export function OperationsShowcase() {
                   <p className="text-xs text-slate-700 italic leading-relaxed">
                     &ldquo;{activeFeature.portfolioMilestone.guideNote}&rdquo;
                   </p>
+                </div>
+
+                {/* Evidence & Artifacts Attachment Bar */}
+                <div className="rounded-[10px] border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col gap-2">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                    <span>Evidence &amp; Artifacts</span>
+                    <span className="text-emerald-700 font-semibold lowercase">100% artifact-backed</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-2xs">
+                      <span>📐 Passive Solar Drafting (CAD)</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-2xs">
+                      <span>📊 Thermal R-Value Analysis (PDF)</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-2xs">
+                      <span>🎥 3-Min Student Defense (Video)</span>
+                    </span>
+                  </div>
                 </div>
               </div>
             )}

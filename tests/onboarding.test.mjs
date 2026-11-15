@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { loadTypescript, fakeDatabase } from './helpers/load-typescript.mjs'
 const load = (file, deps = {}) => loadTypescript(path.join(process.cwd(), file), deps)
+const modules = load('src/lib/modules.ts')
 const onboarding = load('src/lib/onboarding.ts'),
   { setupProgress } = onboarding
 const fixture = () => ({
@@ -373,7 +374,11 @@ test('first school creation derives its owner from the session, never the submit
     ).status,
     200,
   )
-  assert.deepEqual(inserted, { name: 'New School', operator_id: 'owner' })
+  assert.deepEqual(inserted, {
+    name: 'New School',
+    operator_id: 'owner',
+    module_visibility: modules.ARCHETYPE_PRESETS.microschool,
+  })
 })
 test('first student save normalizes optional blank dates rather than failing PostgreSQL date conversion', async () => {
   let added

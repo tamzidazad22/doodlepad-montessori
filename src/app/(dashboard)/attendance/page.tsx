@@ -157,6 +157,7 @@ export default async function AttendancePage(props: {
       initialDate={initialDate}
       initialTab={initialTab}
       initialShowHeadcount={initialShowHeadcount}
+      moduleVisibility={moduleVisibility}
       students={enrichedStudents}
       classes={classesResult.data || []}
       staff={staffResult.data || []}

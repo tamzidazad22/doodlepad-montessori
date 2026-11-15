@@ -9,6 +9,9 @@ export function loadTypescript(path, dependencies = {}) {
     if (name === '@/lib/student-work-revisions') {
       return loadTypescript(new URL('../../src/lib/student-work-revisions.ts', import.meta.url).pathname, dependencies)
     }
+    if (name === '@/lib/modules') {
+      return loadTypescript(new URL('../../src/lib/modules.ts', import.meta.url).pathname, dependencies)
+    }
     throw new Error(`Unexpected import ${name}`)
   }
   mod._compile(

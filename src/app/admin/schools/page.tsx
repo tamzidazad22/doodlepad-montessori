@@ -29,6 +29,16 @@ import {
 import { formatDistanceToNow } from 'date-fns'
 import { createClient } from '@/lib/supabase/client'
 import { BrandLoader } from '@/components/brand/BrandLoader'
+import {
+  MODULE_SETTINGS,
+  ARCHETYPE_PRESETS,
+  ARCHETYPE_LABELS,
+  DEFAULT_MODULE_VISIBILITY,
+  detectArchetype,
+  normalizeModuleVisibility,
+  type ModuleVisibility,
+  type SchoolArchetype,
+} from '@/lib/modules'
 
 interface School {
   id: string
@@ -45,6 +55,7 @@ interface School {
   mrrAmount?: number
   overdueInvoices?: number
   lastActivityAt?: string | null
+  module_visibility?: Record<string, unknown> | null
 }
 
 interface CandidateUser {
@@ -113,6 +124,36 @@ function generateSecurePassword(): string {
   return `Doodlepad-${random}!`
 }
 
+function archetypeBadge(visibility: Record<string, unknown> | null | undefined): {
+  label: string
+  className: string
+} {
+  const arch = detectArchetype(normalizeModuleVisibility(visibility))
+  switch (arch) {
+    case 'microschool':
+      return {
+        label: '🎒 Microschool',
+        className: 'border-emerald-300 bg-emerald-50 text-emerald-800',
+      }
+    case 'childcare':
+      return {
+        label: '🧸 Childcare',
+        className: 'border-amber-300 bg-amber-50 text-amber-800',
+      }
+    case 'elementary':
+      return {
+        label: '🏫 Elementary',
+        className: 'border-blue-300 bg-blue-50 text-blue-800',
+      }
+    case 'custom':
+    default:
+      return {
+        label: '🧩 Custom Stack',
+        className: 'border-purple-300 bg-purple-50 text-purple-800',
+      }
+  }
+}
+
 function SchoolsContent() {
   const searchParams = useSearchParams()
   const [access, setAccess] = useState<'checking' | 'allowed' | 'signin' | 'denied'>('checking')
@@ -129,6 +170,7 @@ function SchoolsContent() {
   const [operatorEmail, setOperatorEmail] = useState('')
   const [contactName, setContactName] = useState('')
   const [philosophy, setPhilosophy] = useState('classical')
+  const [selectedArchetype, setSelectedArchetype] = useState<Exclude<SchoolArchetype, 'custom'>>('microschool')
   const [initialPassword, setInitialPassword] = useState('')
   const [selectedPilotId, setSelectedPilotId] = useState('')
   const [creating, setCreating] = useState(false)
@@ -147,6 +189,9 @@ function SchoolsContent() {
   const [editOperatorId, setEditOperatorId] = useState('')
   const [editOperatorEmail, setEditOperatorEmail] = useState('')
   const [operatorSearch, setOperatorSearch] = useState('')
+  const [editModuleVisibility, setEditModuleVisibility] = useState<ModuleVisibility>(
+    DEFAULT_MODULE_VISIBILITY,
+  )
   const [editSaving, setEditSaving] = useState(false)
   const [editError, setEditError] = useState('')
 
@@ -282,6 +327,7 @@ function SchoolsContent() {
     setOperatorEmail('')
     setContactName('')
     setPhilosophy('classical')
+    setSelectedArchetype('microschool')
     setSelectedPilotId('')
     setInitialPassword(generateSecurePassword())
     setCreateError('')
@@ -341,6 +387,8 @@ function SchoolsContent() {
           philosophy,
           password: initialPassword,
           pilotRequestId: selectedPilotId || undefined,
+          archetype: selectedArchetype,
+          module_visibility: ARCHETYPE_PRESETS[selectedArchetype],
         }),
       })
 
@@ -368,6 +416,7 @@ function SchoolsContent() {
     setEditOperatorId(s.operator_id || '')
     setEditOperatorEmail('')
     setOperatorSearch('')
+    setEditModuleVisibility(normalizeModuleVisibility(s.module_visibility))
     setEditError('')
     setIsEditModalOpen(true)
   }
@@ -384,6 +433,7 @@ function SchoolsContent() {
         schoolId: editingSchool.id,
         name: editName.trim(),
         philosophy: editPhilosophy,
+        module_visibility: editModuleVisibility,
       }
 
       if (editOperatorMode === 'existing') {
@@ -695,6 +745,16 @@ function SchoolsContent() {
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <h2 className="text-base font-bold text-[var(--navy)]">{s.name}</h2>
+                          {(() => {
+                            const badge = archetypeBadge(s.module_visibility)
+                            return (
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold ${badge.className}`}
+                              >
+                                {badge.label}
+                              </span>
+                            )
+                          })()}
                           {s.philosophy && (
                             <span className="border border-slate-200 bg-slate-50 text-slate-700 rounded-[6px] px-2 py-0.5 text-xs font-semibold capitalize">
                               {s.philosophy}
@@ -1007,6 +1067,27 @@ function SchoolsContent() {
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
+                    <label className="block text-sm font-semibold text-[#0F172A]">
+                      Operational Archetype Preset
+                    </label>
+                    <select
+                      value={selectedArchetype}
+                      onChange={(e) =>
+                        setSelectedArchetype(e.target.value as Exclude<SchoolArchetype, 'custom'>)
+                      }
+                      className="mt-1 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
+                    >
+                      <option value="microschool">🎒 Microschool &amp; Studio (Default)</option>
+                      <option value="childcare">🧸 Early Childhood &amp; Daycare</option>
+                      <option value="elementary">🏫 Elementary Academy</option>
+                    </select>
+                    {ARCHETYPE_LABELS[selectedArchetype] && (
+                      <p className="mt-1.5 text-xs text-slate-500 leading-relaxed">
+                        {ARCHETYPE_LABELS[selectedArchetype].description}
+                      </p>
+                    )}
+                  </div>
+                  <div>
                     <label className="block text-sm font-semibold text-[#0F172A]">Learning Philosophy</label>
                     <select
                       value={philosophy}
@@ -1025,28 +1106,29 @@ function SchoolsContent() {
                       </p>
                     )}
                   </div>
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <label className="block text-sm font-semibold text-[#0F172A]">Initial Password</label>
-                      <button
-                        type="button"
-                        onClick={() => setInitialPassword(generateSecurePassword())}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#0E9E72] hover:underline"
-                      >
-                        <KeyRound className="h-3 w-3" /> Auto-generate
-                      </button>
-                    </div>
-                    <div className="relative mt-1">
-                      <KeyRound className="absolute left-3 top-2.5 h-4 w-4 text-[#94A3B8]" />
-                      <input
-                        type="text"
-                        value={initialPassword}
-                        onChange={(e) => setInitialPassword(e.target.value)}
-                        required
-                        minLength={8}
-                        className="w-full rounded-lg border border-[#E2E8F0] pl-9 pr-3 py-2 font-mono text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
-                      />
-                    </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className="block text-sm font-semibold text-[#0F172A]">Initial Password</label>
+                    <button
+                      type="button"
+                      onClick={() => setInitialPassword(generateSecurePassword())}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#0E9E72] hover:underline"
+                    >
+                      <KeyRound className="h-3 w-3" /> Auto-generate
+                    </button>
+                  </div>
+                  <div className="relative mt-1">
+                    <KeyRound className="absolute left-3 top-2.5 h-4 w-4 text-[#94A3B8]" />
+                    <input
+                      type="text"
+                      value={initialPassword}
+                      onChange={(e) => setInitialPassword(e.target.value)}
+                      required
+                      minLength={8}
+                      className="w-full rounded-lg border border-[#E2E8F0] pl-9 pr-3 py-2 font-mono text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
+                    />
                   </div>
                 </div>
 
@@ -1081,7 +1163,7 @@ function SchoolsContent() {
       {/* Modal: Edit School */}
       {isEditModalOpen && editingSchool && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
             <form onSubmit={handleEditSchool} className="space-y-4">
               <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
                 <div>
@@ -1235,6 +1317,130 @@ function SchoolsContent() {
                     <span>Manage Users</span>
                     <ExternalLink className="h-3 w-3 opacity-70" />
                   </Link>
+                </div>
+              </div>
+
+              {/* Operational Archetype & Lego Modules */}
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                      Operational Archetype &amp; Lego Modules
+                    </label>
+                    <p className="text-[11px] text-[#64748B]">
+                      Configure enabled surfaces and feature modules for this school tenant.
+                    </p>
+                  </div>
+                  {(() => {
+                    const badge = archetypeBadge(editModuleVisibility)
+                    return (
+                      <span
+                        className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${badge.className}`}
+                      >
+                        {badge.label}
+                      </span>
+                    )
+                  })()}
+                </div>
+
+                {/* Archetype Quick Presets */}
+                <div>
+                  <div className="text-[11px] font-semibold text-[#0F172A] mb-1.5">
+                    Apply Archetype Preset:
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditModuleVisibility(ARCHETYPE_PRESETS.microschool)}
+                      className={`flex flex-col items-center justify-center rounded-lg border p-2 text-center transition ${
+                        detectArchetype(editModuleVisibility) === 'microschool'
+                          ? 'border-emerald-500 bg-emerald-50/80 text-emerald-950 font-semibold ring-1 ring-emerald-500'
+                          : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-slate-50'
+                      }`}
+                    >
+                      <span className="text-sm">🎒</span>
+                      <span className="text-xs font-bold">Microschool</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditModuleVisibility(ARCHETYPE_PRESETS.childcare)}
+                      className={`flex flex-col items-center justify-center rounded-lg border p-2 text-center transition ${
+                        detectArchetype(editModuleVisibility) === 'childcare'
+                          ? 'border-amber-500 bg-amber-50/80 text-amber-950 font-semibold ring-1 ring-amber-500'
+                          : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-slate-50'
+                      }`}
+                    >
+                      <span className="text-sm">🧸</span>
+                      <span className="text-xs font-bold">Childcare</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditModuleVisibility(ARCHETYPE_PRESETS.elementary)}
+                      className={`flex flex-col items-center justify-center rounded-lg border p-2 text-center transition ${
+                        detectArchetype(editModuleVisibility) === 'elementary'
+                          ? 'border-blue-500 bg-blue-50/80 text-blue-950 font-semibold ring-1 ring-blue-500'
+                          : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-slate-50'
+                      }`}
+                    >
+                      <span className="text-sm">🏫</span>
+                      <span className="text-xs font-bold">Elementary</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Individual Module Toggles */}
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-[#64748B]">
+                    <span>Lego Modules</span>
+                    <span>
+                      {MODULE_SETTINGS.filter((m) => editModuleVisibility[m.key]).length} of{' '}
+                      {MODULE_SETTINGS.length} enabled
+                    </span>
+                  </div>
+                  <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
+                    {MODULE_SETTINGS.map((item) => {
+                      const enabled = Boolean(editModuleVisibility[item.key])
+                      return (
+                        <div
+                          key={item.key}
+                          className="flex items-center justify-between rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5"
+                        >
+                          <div className="pr-2 min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-bold text-[#0F172A] truncate">
+                                {item.label}
+                              </span>
+                              <span className="text-[9px] font-semibold uppercase tracking-wider text-[#64748B] bg-slate-100 px-1 py-0.5 rounded shrink-0">
+                                {item.category}
+                              </span>
+                            </div>
+                            <p className="text-[10px] text-[#64748B] truncate">{item.description}</p>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={enabled}
+                            aria-label={`Toggle ${item.label}`}
+                            onClick={() =>
+                              setEditModuleVisibility((prev) => ({
+                                ...prev,
+                                [item.key]: !prev[item.key],
+                              }))
+                            }
+                            className={`relative inline-flex h-4 w-7 shrink-0 cursor-pointer rounded-full border border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                              enabled ? 'bg-[#10B981]' : 'bg-slate-300'
+                            }`}
+                          >
+                            <span
+                              className={`pointer-events-none inline-block h-3 w-3 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                                enabled ? 'translate-x-3' : 'translate-x-0'
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
                 </div>
               </div>
 

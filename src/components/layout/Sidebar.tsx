@@ -24,7 +24,7 @@ import { Logo } from '@/components/brand/Logo'
 import { createClient } from '@/lib/supabase/client'
 import type { UserRole } from '@/lib/auth/roles'
 import { DEFAULT_MODULE_VISIBILITY, type ModuleVisibility } from '@/lib/modules'
-import { navigationSection, primaryNavigation } from '@/lib/navigation'
+import { filterNavigationByModules, navigationSection, primaryNavigation } from '@/lib/navigation'
 import { areaForPath, badgeText, type Badges } from '@/lib/badges'
 
 const icons = {
@@ -90,7 +90,7 @@ export function Sidebar({
   }, [path, role])
 
   const section = navigationSection(role, path, tab)
-  const groups = primaryNavigation(role)
+  const groups = filterNavigationByModules(primaryNavigation(role), moduleVisibility)
   const homeHref = groups[0]?.links[0]?.href ?? '/dashboard'
 
   const signOut = async () => {
@@ -142,18 +142,14 @@ export function Sidebar({
         </div>
 
         <nav aria-label="Main sections" className="flex-1 space-y-3 overflow-y-auto px-3 py-4">
-          {groups.map((group, groupIdx) => {
-            const visibleLinks = group.links.filter((l) => !l.module || moduleVisibility[l.module])
-            if (visibleLinks.length === 0) return null
-
-            return (
-              <div key={group.groupTitle ?? groupIdx} className="space-y-1">
-                {group.groupTitle && (
-                  <div className="px-4 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    {group.groupTitle}
-                  </div>
-                )}
-                {visibleLinks.map((l) => {
+          {groups.map((group, groupIdx) => (
+            <div key={group.groupTitle ?? groupIdx} className="space-y-1">
+              {group.groupTitle && (
+                <div className="px-4 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  {group.groupTitle}
+                </div>
+              )}
+              {group.links.map((l) => {
                   const Icon =
                     (l.icon && icons[l.icon as keyof typeof icons]) ||
                     icons[l.section as keyof typeof icons] ||
@@ -187,8 +183,8 @@ export function Sidebar({
                   )
                 })}
               </div>
-            )
-          })}
+            ))
+          }
         </nav>
 
         <div className="space-y-1 border-t border-white/10 px-3 py-4">

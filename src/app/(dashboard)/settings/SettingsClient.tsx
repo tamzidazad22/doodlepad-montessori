@@ -10,7 +10,17 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { MODULE_SETTINGS, normalizeModuleVisibility, type ModuleVisibility } from '@/lib/modules'
+import {
+  MODULE_CATEGORIES,
+  MODULE_SETTINGS,
+  ARCHETYPE_PRESETS,
+  ARCHETYPE_LABELS,
+  detectArchetype,
+  normalizeModuleVisibility,
+  type ModuleKey,
+  type ModuleVisibility,
+  type SchoolArchetype,
+} from '@/lib/modules'
 import { PAYMENT_CURRENCIES } from '@/lib/payments'
 import { GENERATE_FROM_DAY, GENERATION_DAYS } from '@/lib/recurring-billing'
 import {
@@ -44,6 +54,65 @@ type School = {
 const fieldClass = 'h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm'
 const labelClass = 'mb-1 block text-sm font-medium text-[var(--navy)]'
 const hintClass = 'mt-1 text-xs text-[var(--slate)]'
+
+const ARCHETYPE_CARDS: Array<{
+  id: SchoolArchetype
+  emoji: string
+  title: string
+  subtitle: string
+  description: string
+}> = [
+  {
+    id: 'microschool',
+    emoji: '🎒',
+    title: 'Microschool & Studio',
+    subtitle: 'Hero Model',
+    description: 'Living portfolios, mixed-age mastery, Socratic inquiry & ESA vouchers.',
+  },
+  {
+    id: 'childcare',
+    emoji: '🧸',
+    title: 'Early Childhood & Daycare',
+    subtitle: 'Care Focus',
+    description: 'Daily infant/toddler care logs, door kiosk PIN, photo feed & tuition.',
+  },
+  {
+    id: 'elementary',
+    emoji: '🏫',
+    title: 'Elementary Academy',
+    subtitle: 'Academic Focus',
+    description: 'Traditional gradebook & report cards, subject timetables, state compliance.',
+  },
+  {
+    id: 'custom',
+    emoji: '🧩',
+    title: 'Custom Lego Stack',
+    subtitle: 'Tailored',
+    description: 'Fully bespoke stack tailored to hybrid learning or co-op models.',
+  },
+]
+
+const CATEGORY_META: Record<string, { emoji: string; title: string }> = {
+  academics: { emoji: '📚', title: 'Academics & Pedagogy' },
+  care: { emoji: '🧸', title: 'Daily Care & Well-being' },
+  operations: { emoji: '⏰', title: 'Operations & Rhythms' },
+  finances: { emoji: '💳', title: 'Finances & Tuition' },
+  community: { emoji: '🤝', title: 'Community & Compliance' },
+}
+
+const MODULE_ICONS: Record<ModuleKey, string> = {
+  portfolios: '📁',
+  curriculum: '🧭',
+  gradebook: '📊',
+  daily_care: '🍼',
+  health_safety: '🛡️',
+  attendance: '⏰',
+  scheduling: '📅',
+  billing: '💳',
+  vouchers_esa: '🏛️',
+  feed: '📸',
+  forms: '📝',
+}
 
 /** Every IANA time zone the browser knows, with the school's current one always included. */
 function timeZoneOptions(current: string) {
@@ -106,6 +175,7 @@ export default function SettingsClient({
   const [moduleVisibility, setModuleVisibility] = useState<ModuleVisibility>(
     normalizeModuleVisibility(initialSchool?.module_visibility),
   )
+  const currentArchetype = detectArchetype(moduleVisibility)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
@@ -511,41 +581,158 @@ export default function SettingsClient({
         </Section>
 
         <Section
-          title="Features"
-          description="Hide features your school does not use. They disappear from menus for you, teachers, students and families."
+          title="School Model & Lego Modules"
+          description="Choose an operational archetype preset or configure custom Lego bricks for your school. Disabled modules are gracefully hidden across all staff, student, and family portals."
         >
-          <div className="grid gap-3 md:grid-cols-2">
-            {MODULE_SETTINGS.map((item) => {
-              const on = moduleVisibility[item.key]
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  role="switch"
-                  aria-checked={on}
-                  onClick={() => {
-                    setModuleVisibility((current) => ({
-                      ...current,
-                      [item.key]: !current[item.key],
-                    }))
-                    setSaved(false)
-                  }}
-                  className={`rounded-xl border p-4 text-left transition-colors ${on ? 'border-[var(--emerald)] bg-[var(--emerald-tint)]' : 'border-[var(--line)] bg-white'}`}
-                >
-                  <div className="flex items-start justify-between gap-4">
+          {/* Archetype Preset Cards */}
+          <div className="mb-6 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
+                Operational Archetype Preset
+              </p>
+              <span className="text-xs font-semibold text-[var(--navy)]">
+                Active Archetype:{' '}
+                <span className="font-bold text-[var(--emerald-dark)] capitalize">
+                  {ARCHETYPE_LABELS[currentArchetype]?.name || currentArchetype}
+                </span>
+              </span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {ARCHETYPE_CARDS.map((card) => {
+                const isActive = currentArchetype === card.id
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    onClick={() => {
+                      if (card.id !== 'custom') {
+                        setModuleVisibility(ARCHETYPE_PRESETS[card.id])
+                        setSaved(false)
+                      }
+                    }}
+                    className={`relative flex flex-col justify-between rounded-xl border p-4 text-left transition-all ${
+                      isActive
+                        ? 'border-2 border-[var(--emerald)] bg-[var(--emerald-tint)]/40 shadow-xs'
+                        : 'border-[var(--line)] bg-white hover:border-[var(--navy)] hover:shadow-xs cursor-pointer'
+                    }`}
+                  >
                     <div>
-                      <p className="font-bold text-[var(--navy)]">{item.label}</p>
-                      <p className="mt-1 text-sm leading-6 text-[var(--slate)]">
-                        {item.description}
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-2xl">{card.emoji}</span>
+                        {isActive ? (
+                          <span className="rounded-full bg-[var(--emerald)] px-2 py-0.5 text-[10px] font-bold text-white uppercase tracking-wider">
+                            Active
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--slate)]">
+                            {card.subtitle}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-2.5 text-sm font-bold text-[var(--navy)]">{card.title}</p>
+                      <p className="mt-1 text-xs leading-relaxed text-[var(--slate)]">
+                        {card.description}
                       </p>
                     </div>
-                    <span
-                      className={`mt-0.5 rounded-full px-2.5 py-1 text-xs font-bold ${on ? 'bg-white text-[var(--emerald-dark)]' : 'bg-[var(--bg-soft)] text-[var(--slate)]'}`}
-                    >
-                      {on ? 'On' : 'Hidden'}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Categorized Lego Module Bricks */}
+          <div className="space-y-6">
+            {MODULE_CATEGORIES.map((category) => {
+              const meta = CATEGORY_META[category.id] || { emoji: '🧩', title: category.label }
+              const categoryModules = MODULE_SETTINGS.filter((m) => category.modules.includes(m.key))
+              const activeCount = category.modules.filter((key) => moduleVisibility[key]).length
+              const totalCount = category.modules.length
+
+              return (
+                <div
+                  key={category.id}
+                  className="rounded-xl border border-[var(--line)] bg-[var(--bg-soft)]/50 p-4 sm:p-5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
+                    <div className="flex items-center gap-2">
+                      <span className="text-lg">{meta.emoji}</span>
+                      <div>
+                        <h3 className="text-sm font-bold text-[var(--navy)]">{meta.title}</h3>
+                        <p className="text-xs text-[var(--slate)]">{category.description}</p>
+                      </div>
+                    </div>
+                    <span className="rounded-full border border-[var(--line)] bg-white px-2.5 py-0.5 text-xs font-bold text-[var(--navy)] shadow-xs">
+                      {activeCount} of {totalCount} active
                     </span>
                   </div>
-                </button>
+
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {categoryModules.map((item) => {
+                      const on = Boolean(moduleVisibility[item.key])
+                      const icon = MODULE_ICONS[item.key] || '🧩'
+
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          role="switch"
+                          aria-checked={on}
+                          onClick={() => {
+                            setModuleVisibility((current) => ({
+                              ...current,
+                              [item.key]: !current[item.key],
+                            }))
+                            setSaved(false)
+                          }}
+                          className={`flex flex-col justify-between rounded-xl border p-3.5 text-left transition-all cursor-pointer ${
+                            on
+                              ? 'border-[var(--emerald)] bg-white shadow-xs'
+                              : 'border-[var(--line)] bg-white/70 opacity-70 hover:opacity-100 hover:border-slate-300'
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="text-xl shrink-0">{icon}</span>
+                              {/* Tactile Toggle Switch */}
+                              <div
+                                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200 ease-in-out ${
+                                  on ? 'bg-[var(--emerald)]' : 'bg-slate-200'
+                                }`}
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition duration-200 ease-in-out ${
+                                    on ? 'translate-x-4.5' : 'translate-x-1'
+                                  }`}
+                                />
+                              </div>
+                            </div>
+                            <div className="mt-2.5">
+                              <p className="text-sm font-bold text-[var(--navy)]">{item.label}</p>
+                              <p className="mt-1 text-xs leading-relaxed text-[var(--slate)]">
+                                {item.description}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2 text-[11px]">
+                            <span className="font-medium text-slate-400 capitalize">
+                              {item.category}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 font-bold ${
+                                on
+                                  ? 'bg-emerald-50 text-[var(--emerald-dark)]'
+                                  : 'bg-slate-100 text-slate-500'
+                              }`}
+                            >
+                              {on ? 'Active' : 'Suppressed'}
+                            </span>
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
               )
             })}
           </div>

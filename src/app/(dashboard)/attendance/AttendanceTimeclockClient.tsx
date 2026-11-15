@@ -46,6 +46,7 @@ import { AdvanceNoticeBadge } from '@/components/attendance/AdvanceNoticeBadge'
 import { PickupsDialog } from '@/components/attendance/PickupsDialog'
 import { AttendanceHealthAlerts } from '@/components/attendance/AttendanceHealthAlerts'
 import { FastCheckInModal } from '@/components/attendance/FastCheckInModal'
+import type { ModuleVisibility } from '@/lib/modules'
 
 type Student = {
   id: string
@@ -99,6 +100,7 @@ export default function AttendanceTimeclockClient({
   initialOpenEntries,
   initialAdvanceNotices = [],
   initialShowHeadcount = false,
+  moduleVisibility,
 }: {
   schoolId: string
   schoolName: string
@@ -114,6 +116,7 @@ export default function AttendanceTimeclockClient({
   initialOpenEntries: StaffTimeEntryRow[]
   initialAdvanceNotices?: AdvanceAbsence[]
   initialShowHeadcount?: boolean
+  moduleVisibility?: ModuleVisibility
 }) {
   const [activeTab, setActiveTab] = useState<'students' | 'staff'>(initialTab)
   const [currentDate, setCurrentDate] = useState<string>(initialDate)
@@ -132,7 +135,8 @@ export default function AttendanceTimeclockClient({
   const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
   // Emergency Headcount & Evacuation Roll Call state
-  const [showHeadcountModal, setShowHeadcountModal] = useState(initialShowHeadcount)
+  const isHealthSafetyActive = moduleVisibility?.health_safety !== false
+  const [showHeadcountModal, setShowHeadcountModal] = useState(isHealthSafetyActive && initialShowHeadcount)
 
   // Morning Fast Check-In state
   const [showFastCheckInModal, setShowFastCheckInModal] = useState(false)
@@ -155,13 +159,13 @@ export default function AttendanceTimeclockClient({
 
   // Check URL query param ?view=headcount on mount
   useEffect(() => {
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && isHealthSafetyActive) {
       const params = new URLSearchParams(window.location.search)
       if (params.get('view') === 'headcount') {
         setShowHeadcountModal(true)
       }
     }
-  }, [])
+  }, [isHealthSafetyActive])
 
   // Modal for editing staff time entry
   const [editingEntry, setEditingEntry] = useState<StaffTimeEntryRow | null>(null)
@@ -606,16 +610,18 @@ export default function AttendanceTimeclockClient({
             )}
           </button>
 
-          <button
-            onClick={() => setShowHeadcountModal(true)}
-            className="flex items-center gap-2 border-2 border-[var(--navy)] bg-red-600 rounded-[7px] px-3.5 py-2 text-sm font-bold text-white shadow-2xs hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 transition-all"
-          >
-            <ShieldAlert className="h-4 w-4" />
-            <span>Emergency Headcount / Roll Call</span>
-            <span className="text-xs font-bold text-red-100">
-              ({emergencyHeadcount.totalCount})
-            </span>
-          </button>
+          {isHealthSafetyActive && (
+            <button
+              onClick={() => setShowHeadcountModal(true)}
+              className="flex items-center gap-2 border-2 border-[var(--navy)] bg-red-600 rounded-[7px] px-3.5 py-2 text-sm font-bold text-white shadow-2xs hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 transition-all"
+            >
+              <ShieldAlert className="h-4 w-4" />
+              <span>Emergency Headcount / Roll Call</span>
+              <span className="text-xs font-bold text-red-100">
+                ({emergencyHeadcount.totalCount})
+              </span>
+            </button>
+          )}
 
           {/* Tab Switcher */}
           <div className="flex items-center gap-1 rounded-[7px] border border-[var(--line)] bg-slate-100 p-1">
@@ -869,7 +875,12 @@ export default function AttendanceTimeclockClient({
                             )}
 
                             {notice && <AdvanceNoticeBadge notice={notice} />}
-                            <AttendanceHealthAlerts student={student} />
+                            {isHealthSafetyActive && <AttendanceHealthAlerts student={student} />}
+                            {moduleVisibility?.daily_care && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-200 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                                🍼 Daily Care
+                              </span>
+                            )}
                           </div>
 
                           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
@@ -886,18 +897,22 @@ export default function AttendanceTimeclockClient({
                                 <span className="italic text-slate-600">{att.notes}</span>
                               </>
                             )}
-                            {(student.grade_level || classNames.length > 0 || att?.notes) && (
-                              <span>·</span>
+                            {isHealthSafetyActive && (
+                              <>
+                                {(student.grade_level || classNames.length > 0 || att?.notes) && (
+                                  <span>·</span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setEmergencyStudent(student)}
+                                  title="Door-side emergency contact & authorized pickup quick-card"
+                                  className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--line)] bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 hover:border-[var(--navy)] hover:text-[var(--navy)] transition shadow-2xs"
+                                >
+                                  <Phone className="h-3 w-3 text-slate-500" />
+                                  <span>Contacts & Pickup</span>
+                                </button>
+                              </>
                             )}
-                            <button
-                              type="button"
-                              onClick={() => setEmergencyStudent(student)}
-                              title="Door-side emergency contact & authorized pickup quick-card"
-                              className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--line)] bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 hover:border-[var(--navy)] hover:text-[var(--navy)] transition shadow-2xs"
-                            >
-                              <Phone className="h-3 w-3 text-slate-500" />
-                              <span>Contacts & Pickup</span>
-                            </button>
                           </div>
                         </div>
                       </div>
@@ -1350,7 +1365,7 @@ export default function AttendanceTimeclockClient({
       )}
 
       {/* 1. Emergency Headcount / Evacuation Roll Call Modal */}
-      {showHeadcountModal && (
+      {showHeadcountModal && isHealthSafetyActive && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-2 sm:p-4 overflow-y-auto">
           <style>{`
             @media print {
@@ -1694,7 +1709,7 @@ export default function AttendanceTimeclockClient({
       )}
 
       {/* 4. Door-Side Guardian Emergency Quick-Card Modal */}
-      {emergencyStudent && (
+      {emergencyStudent && isHealthSafetyActive && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between border-b border-[var(--line)] pb-4">

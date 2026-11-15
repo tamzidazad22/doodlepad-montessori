@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/auth/roles'
+import {
+  ARCHETYPE_PRESETS,
+  DEFAULT_MODULE_VISIBILITY,
+  normalizeModuleVisibility,
+  type SchoolArchetype,
+} from '@/lib/modules'
 export async function POST(req: NextRequest) {
   const auth = await createClient()
   const {
@@ -25,9 +31,23 @@ export async function POST(req: NextRequest) {
       .eq('operator_id', user.id)
       .maybeSingle()
     if (readError) throw readError
+    const archetype =
+      typeof body.archetype === 'string' && body.archetype in ARCHETYPE_PRESETS
+        ? (body.archetype as SchoolArchetype)
+        : undefined
+
+    const initialVisibility =
+      body.module_visibility !== undefined || body.moduleVisibility !== undefined
+        ? normalizeModuleVisibility(body.module_visibility ?? body.moduleVisibility)
+        : ARCHETYPE_PRESETS[(archetype || 'microschool') as Exclude<SchoolArchetype, 'custom'>] || DEFAULT_MODULE_VISIBILITY
+
     const query = school
       ? db.from('schools').update({ name }).eq('id', school.id).eq('operator_id', user.id)
-      : db.from('schools').insert({ name, operator_id: user.id })
+      : db.from('schools').insert({
+          name,
+          operator_id: user.id,
+          module_visibility: initialVisibility,
+        })
     const { data, error } = await query.select('id,name').single()
     if (error) throw error
     return NextResponse.json({ school: data })
