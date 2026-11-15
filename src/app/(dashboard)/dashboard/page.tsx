@@ -201,22 +201,27 @@ export default async function DashboardPage({
       {/* 2. Morning Operations Command Center (4 Telemetry Cards) */}
       <section aria-label="Morning Operations Command Center" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {/* Card 1: Learners on Campus */}
-        <div className="flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 shadow-xs">
+        <div className="flex flex-col justify-between rounded-[12px] border border-[var(--line)] bg-white p-5 transition-all hover:border-[var(--navy)] hover:shadow-md">
           <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
-              Learners on Campus
-            </span>
-            <div className="mt-2 text-2xl font-bold tracking-tight text-[var(--navy)] sm:text-3xl">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
+                Learners on Campus
+              </span>
+              <span className="inline-flex items-center min-h-[20px] rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                {doorPresence.presencePercentage}% presence
+              </span>
+            </div>
+            <div className="mt-3 text-3xl font-extrabold tracking-tight text-[var(--navy)]">
               {doorPresence.checkedInNow} / {doorPresence.totalActive}
             </div>
             <p className="mt-1 text-xs text-[var(--slate)]">
               Students checked in today ({doorPresence.presencePercentage}%)
             </p>
           </div>
-          <div className="mt-4 border-t border-[var(--line)] pt-3">
+          <div className="mt-4 border-t border-slate-100 pt-3">
             <Link
               href="/attendance"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--navy)] hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-bold text-[var(--navy)] hover:text-emerald-700 hover:underline"
             >
               View Attendance →
             </Link>
@@ -224,22 +229,27 @@ export default async function DashboardPage({
         </div>
 
         {/* Card 2: Guides on Duty */}
-        <div className="flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 shadow-xs">
+        <div className="flex flex-col justify-between rounded-[12px] border border-[var(--line)] bg-white p-5 transition-all hover:border-[var(--navy)] hover:shadow-md">
           <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
-              Guides on Duty
-            </span>
-            <div className="mt-2 text-2xl font-bold tracking-tight text-[var(--navy)] sm:text-3xl">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
+                Guides on Duty
+              </span>
+              <span className="inline-flex items-center min-h-[20px] rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                Active
+              </span>
+            </div>
+            <div className="mt-3 text-3xl font-extrabold tracking-tight text-[var(--navy)]">
               {activeStaffClockEntries.length}
             </div>
             <p className="mt-1 text-xs text-[var(--slate)]">
               {activeStaffClockEntries.length === 1 ? 'guide active' : 'guides active'}
             </p>
           </div>
-          <div className="mt-4 border-t border-[var(--line)] pt-3">
+          <div className="mt-4 border-t border-slate-100 pt-3">
             <Link
               href="/staff?tab=timesheets"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--navy)] hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-bold text-[var(--navy)] hover:text-emerald-700 hover:underline"
             >
               View Timesheets →
             </Link>
@@ -247,26 +257,37 @@ export default async function DashboardPage({
         </div>
 
         {/* Card 3: Tuition & Billing */}
-        <div className="flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 shadow-xs">
+        <div className="flex flex-col justify-between rounded-[12px] border border-[var(--line)] bg-white p-5 transition-all hover:border-[var(--navy)] hover:shadow-md">
           <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
-              Tuition & Billing
-            </span>
-            <div className="mt-2 text-2xl font-bold tracking-tight text-[var(--navy)] sm:text-3xl">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
+                Tuition &amp; Billing
+              </span>
+              {overdue > 0 ? (
+                <span className="inline-flex items-center min-h-[20px] rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
+                  {overdue} overdue
+                </span>
+              ) : (
+                <span className="inline-flex items-center min-h-[20px] rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                  Current
+                </span>
+              )}
+            </div>
+            <div className="mt-3 text-3xl font-extrabold tracking-tight text-[var(--navy)]">
               {unpaid.length}
             </div>
             <p className="mt-1 text-xs text-[var(--slate)]">
               {overdue > 0 ? (
-                <span className="font-medium text-amber-700">{overdue} overdue</span>
+                <span className="font-semibold text-amber-700">{overdue} overdue</span>
               ) : (
                 'All accounts current'
               )}
             </p>
           </div>
-          <div className="mt-4 border-t border-[var(--line)] pt-3">
+          <div className="mt-4 border-t border-slate-100 pt-3">
             <Link
               href="/billing"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--navy)] hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-bold text-[var(--navy)] hover:text-emerald-700 hover:underline"
             >
               View Invoices →
             </Link>
@@ -274,22 +295,33 @@ export default async function DashboardPage({
         </div>
 
         {/* Card 4: Campus Status */}
-        <div className="flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 shadow-xs">
+        <div className="flex flex-col justify-between rounded-[12px] border border-[var(--line)] bg-white p-5 transition-all hover:border-[var(--navy)] hover:shadow-md">
           <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
-              Campus Status
-            </span>
-            <div className="mt-2 text-2xl font-bold tracking-tight text-[var(--navy)] sm:text-3xl">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
+                Campus Status
+              </span>
+              {pending.length === 0 ? (
+                <span className="inline-flex items-center min-h-[20px] rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                  All clear
+                </span>
+              ) : (
+                <span className="inline-flex items-center min-h-[20px] rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
+                  {pending.length} review
+                </span>
+              )}
+            </div>
+            <div className="mt-3 text-3xl font-extrabold tracking-tight text-[var(--navy)]">
               {pending.length}
             </div>
             <p className="mt-1 text-xs text-[var(--slate)]">
               {pending.length === 0 ? 'All systems clear' : 'Items need review'}
             </p>
           </div>
-          <div className="mt-4 border-t border-[var(--line)] pt-3">
+          <div className="mt-4 border-t border-slate-100 pt-3">
             <Link
               href={pending.length > 0 ? (pending[0]?.href || '#attention') : '#attention'}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--navy)] hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-bold text-[var(--navy)] hover:text-emerald-700 hover:underline"
             >
               {pending.length === 0 ? 'All clear →' : 'Review items →'}
             </Link>
@@ -297,34 +329,38 @@ export default async function DashboardPage({
         </div>
       </section>
 
-      {/* 3. Quick Actions (clean text-driven actions without chunky pill wrappers) */}
-      <nav aria-label="Quick actions" className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
-        <span className="font-semibold uppercase tracking-wider text-[11px] text-[var(--slate)]">
+      {/* 3. Quick Actions Bar */}
+      <nav aria-label="Quick actions" className="flex flex-wrap items-center gap-2.5">
+        <span className="mr-1 font-bold uppercase tracking-wider text-[11px] text-[var(--slate)]">
           Quick Actions:
         </span>
         <Link
           href="/attendance"
-          className="font-medium text-[var(--navy)] transition-colors hover:text-emerald-700 hover:underline"
+          className="inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[var(--navy)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] shadow-2xs transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] active:translate-x-0 active:translate-y-0"
         >
-          Door Tablet →
+          <span>Door Tablet</span>
+          <ArrowRight className="h-3 w-3" />
         </Link>
         <Link
           href="/attendance?view=headcount"
-          className="font-medium text-[var(--navy)] transition-colors hover:text-emerald-700 hover:underline"
+          className="inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[var(--navy)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] shadow-2xs transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] active:translate-x-0 active:translate-y-0"
         >
-          Emergency Headcount →
+          <span>Emergency Headcount</span>
+          <ArrowRight className="h-3 w-3" />
         </Link>
         <Link
           href="/staff"
-          className="font-medium text-[var(--navy)] transition-colors hover:text-emerald-700 hover:underline"
+          className="inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[var(--navy)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] shadow-2xs transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] active:translate-x-0 active:translate-y-0"
         >
-          Staff Roster →
+          <span>Staff Roster</span>
+          <ArrowRight className="h-3 w-3" />
         </Link>
         <Link
           href="/schedule"
-          className="font-medium text-[var(--navy)] transition-colors hover:text-emerald-700 hover:underline"
+          className="inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[var(--navy)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] shadow-2xs transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] active:translate-x-0 active:translate-y-0"
         >
-          Full Schedule →
+          <span>Full Schedule</span>
+          <ArrowRight className="h-3 w-3" />
         </Link>
       </nav>
 
@@ -360,10 +396,14 @@ export default async function DashboardPage({
           </div>
 
           {todayEvents.length > 0 ? (
-            <div className="overflow-hidden rounded-[13px] border border-[var(--line)] bg-white shadow-xs">
+            <div className="overflow-hidden rounded-[12px] border border-[var(--line)] bg-white shadow-xs">
               <div className="divide-y divide-slate-100">
                 {todayEvents.map((event) => {
-                  const timeString = `${formatTimeInSchoolZone(event.startsAt, timeZone)} - ${formatTimeInSchoolZone(event.endsAt, timeZone)}`
+                  const startTimeStr = formatTimeInSchoolZone(event.startsAt, timeZone)
+                  const endTimeStr = formatTimeInSchoolZone(event.endsAt, timeZone)
+                  const timeParts = startTimeStr.split(' ')
+                  const timeDigits = timeParts[0] || startTimeStr
+                  const timeAmPm = timeParts[1] || ''
                   const teacherText = event.teachers.length ? event.teachers.join(', ') : 'No guide assigned'
 
                   return (
@@ -371,15 +411,24 @@ export default async function DashboardPage({
                       key={event.id}
                       className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 transition-colors hover:bg-slate-50/60"
                     >
-                      <div className="flex items-start gap-3.5 min-w-0">
-                        <div className="mt-1 flex h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <div className="w-[48px] py-1 border-2 border-[var(--navy)] rounded-[8px] text-center shrink-0 bg-slate-50">
+                          <span className="block text-[11px] font-extrabold leading-tight text-[var(--navy)]">
+                            {timeDigits}
+                          </span>
+                          {timeAmPm && (
+                            <span className="block text-[9px] font-bold uppercase tracking-wider text-[var(--slate)]">
+                              {timeAmPm}
+                            </span>
+                          )}
+                        </div>
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-xs font-semibold text-[var(--slate)]">
-                              {timeString}
+                              {startTimeStr} - {endTimeStr}
                             </span>
                             <span className="text-xs text-slate-300">·</span>
-                            <span className="text-[11px] font-medium text-[var(--slate)]">
+                            <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-[5px] border border-emerald-200">
                               {event.className}
                             </span>
                           </div>
@@ -387,13 +436,13 @@ export default async function DashboardPage({
                             {event.title}
                           </h3>
                           <p className="mt-0.5 text-xs text-[var(--slate)]">
-                            Guide: <span className="font-medium text-[var(--navy)]">{teacherText}</span>
+                            Guide: <span className="font-semibold text-[var(--navy)]">{teacherText}</span>
                           </p>
                         </div>
                       </div>
                       <Link
                         href="/sessions"
-                        className="shrink-0 text-xs font-medium text-[var(--slate)] hover:text-[var(--navy)] hover:underline sm:text-right"
+                        className="shrink-0 text-xs font-bold text-[var(--navy)] hover:text-emerald-700 hover:underline sm:text-right"
                       >
                         Details →
                       </Link>
@@ -403,13 +452,13 @@ export default async function DashboardPage({
               </div>
             </div>
           ) : (
-            <div className="rounded-[13px] border border-[var(--line)] bg-white p-8 text-center">
-              <p className="text-sm font-medium text-[var(--navy)]">No scheduled sessions today. Enjoy your day!</p>
+            <div className="rounded-[12px] border border-[var(--line)] bg-white p-8 text-center shadow-xs">
+              <p className="text-sm font-bold text-[var(--navy)]">No scheduled sessions today. Enjoy your day!</p>
               <p className="mt-1 text-xs text-[var(--slate)]">Check the full weekly schedule to plan upcoming classes.</p>
               <div className="mt-4">
                 <Link
                   href="/schedule"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] px-3 py-1.5 text-xs font-medium text-[var(--navy)] transition-colors hover:bg-slate-100"
+                  className="inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[var(--navy)] bg-white px-3.5 py-1.5 text-xs font-bold text-[var(--navy)] shadow-2xs transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] active:translate-x-0 active:translate-y-0"
                 >
                   View Full Week Schedule <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
@@ -432,7 +481,7 @@ export default async function DashboardPage({
           </div>
 
           {pending.length > 0 ? (
-            <ul className="divide-y divide-[var(--line)] rounded-[13px] border border-[var(--line)] bg-white shadow-xs">
+            <ul className="divide-y divide-slate-100 rounded-[12px] border border-[var(--line)] bg-white shadow-xs overflow-hidden">
               {pending.map((t) => (
                 <li key={t.label}>
                   <Link
@@ -440,10 +489,10 @@ export default async function DashboardPage({
                     className="flex items-center justify-between gap-3 p-3.5 text-sm transition-colors hover:bg-[var(--bg-soft)]"
                   >
                     <span className="flex items-center gap-2.5">
-                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-amber-50 px-1.5 text-xs font-semibold text-amber-800">
+                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-amber-300 bg-amber-50 px-1.5 text-xs font-extrabold text-amber-800">
                         {t.count}
                       </span>
-                      <span className="font-medium text-[var(--navy)]">{t.label}</span>
+                      <span className="font-bold text-[var(--navy)]">{t.label}</span>
                     </span>
                     <ArrowRight className="h-4 w-4 text-[var(--slate-light)]" aria-hidden />
                   </Link>
@@ -451,11 +500,11 @@ export default async function DashboardPage({
               ))}
             </ul>
           ) : (
-            <div className="rounded-[13px] border border-[var(--line)] bg-white p-5 text-center shadow-xs">
-              <div className="mx-auto flex h-8 w-8 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 mb-2">
+            <div className="rounded-[12px] border border-[var(--line)] bg-white p-5 text-center shadow-xs">
+              <div className="mx-auto flex h-8 w-8 items-center justify-center rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 mb-2">
                 <ShieldCheck className="h-4 w-4" />
               </div>
-              <p className="text-sm font-semibold text-[var(--navy)]">All systems clear</p>
+              <p className="text-sm font-bold text-[var(--navy)]">All systems clear</p>
               <p className="mt-1 text-xs text-[var(--slate)]">
                 No pending operational items require your attention right now.
               </p>

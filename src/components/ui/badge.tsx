@@ -3,16 +3,17 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const badgeVariants = cva(
-  'inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors',
+  'inline-flex items-center min-h-[24px] rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold tracking-tight transition-colors',
   {
     variants: {
       variant: {
-        default: 'border-transparent bg-[var(--emerald-tint)] text-[var(--emerald-dark)]',
-        secondary: 'border-transparent bg-[var(--bg-soft)] text-[var(--slate)]',
-        success: 'border-transparent bg-[var(--emerald-tint)] text-[var(--emerald-dark)]',
-        warning: 'border-transparent bg-yellow-100 text-yellow-700',
-        destructive: 'border-transparent bg-red-100 text-red-700',
-        outline: 'border-[var(--line)] text-[var(--slate)]',
+        default: 'border-emerald-300 bg-emerald-50 text-emerald-800',
+        success: 'border-emerald-300 bg-emerald-50 text-emerald-800',
+        navy: 'border-[var(--navy)] bg-white text-[var(--navy)]',
+        secondary: 'border-slate-200 bg-[var(--bg-soft)] text-slate-700',
+        warning: 'border-amber-300 bg-amber-50 text-amber-800',
+        destructive: 'border-red-300 bg-red-50 text-red-800',
+        outline: 'border-[var(--line)] text-slate-700',
       },
     },
     defaultVariants: {

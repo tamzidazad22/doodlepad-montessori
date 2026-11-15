@@ -508,54 +508,53 @@ function AdminContent() {
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
       {/* Top Header */}
-      <header className="bg-[#0F172A] px-8 py-4 flex items-center justify-between border-b border-white/10">
+      <header className="bg-[var(--navy)] px-6 py-4 sm:px-8 flex items-center justify-between border-b border-white/10">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#10B981] flex items-center justify-center shadow-sm">
-            <Shield className="h-5 w-5 text-white" />
+          <div className="h-9 w-9 rounded-[8px] bg-[var(--emerald)] flex items-center justify-center border-2 border-white/20 shadow-xs text-white">
+            <Shield className="h-4.5 w-4.5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-white font-bold text-lg">Doodlepad Admin</h1>
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#10B981]">
+              <h1 className="text-white font-bold text-lg tracking-tight">Doodlepad Admin</h1>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--emerald)]">
                 • Platform
               </span>
             </div>
-            <p className="text-white/50 text-xs">Hierarchy &amp; User Management</p>
+            <p className="text-white/50 text-xs font-medium">Hierarchy &amp; User Management</p>
           </div>
         </div>
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-2.5 sm:gap-3">
           <Link
             href="/admin/schools"
-            className="text-sm font-medium text-white/70 transition-colors hover:text-white"
+            className="px-3 py-1.5 rounded-[7px] border border-white/10 bg-white/5 hover:border-white/25 hover:bg-white/10 transition-all text-xs font-semibold text-white/80 hover:text-white"
           >
             Schools
           </Link>
           <Link
             href="/admin/pilot-requests"
-            className="text-sm font-medium text-white/70 transition-colors hover:text-white"
+            className="px-3 py-1.5 rounded-[7px] border border-white/10 bg-white/5 hover:border-white/25 hover:bg-white/10 transition-all text-xs font-semibold text-white/80 hover:text-white"
           >
             Pilot Requests
           </Link>
-          <div className="h-4 w-px bg-white/20" />
           <button
             onClick={handleSignOut}
-            className="flex items-center gap-1.5 text-sm font-medium text-white/70 transition-colors hover:text-white"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] border border-white/10 bg-white/5 hover:border-white/25 hover:bg-white/10 transition-all text-xs font-semibold text-white/80 hover:text-white cursor-pointer"
           >
-            <LogOut className="h-4 w-4" /> Sign out
+            <LogOut className="h-3.5 w-3.5" /> Sign out
           </button>
         </div>
       </header>
 
-      <div className="p-8 max-w-7xl mx-auto space-y-6">
+      <div className="p-6 sm:p-8 max-w-7xl mx-auto space-y-6">
         {/* Signed In Hierarchy Status Banner */}
-        <div className="bg-gradient-to-r from-[#0F172A] to-[#1E293B] text-white rounded-2xl p-5 shadow-sm border border-slate-700/60 flex flex-wrap items-center justify-between gap-4">
+        <div className="bg-gradient-to-r from-[var(--navy)] to-[#1E293B] text-white rounded-[12px] p-5 shadow-sm border border-slate-700/60 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-purple-500/20 border border-purple-400/30 flex items-center justify-center text-purple-300">
-              <Crown className="h-6 w-6" />
+            <div className="w-10 h-10 rounded-[8px] bg-purple-500/20 border border-purple-400/30 flex items-center justify-center text-purple-300 shrink-0">
+              <Crown className="h-5 w-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xs uppercase font-semibold text-purple-300 tracking-wider">
+                <span className="text-xs uppercase font-bold text-purple-300 tracking-wider">
                   Active Operator
                 </span>
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-200">
@@ -574,7 +573,7 @@ function AdminContent() {
           <div className="flex items-center gap-2">
             <button
               onClick={openAddUserModal}
-              className="inline-flex items-center gap-2 bg-[#10B981] hover:bg-[#0E9E72] text-white px-4 py-2.5 rounded-xl font-semibold text-sm transition shadow-sm"
+              className="inline-flex items-center gap-1.5 bg-[var(--emerald)] text-white border-2 border-[var(--navy)] rounded-[7px] font-bold px-4 py-2 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] transition-all text-xs sm:text-sm cursor-pointer shadow-sm"
             >
               <UserPlus className="h-4 w-4" />
               Add User
@@ -589,7 +588,7 @@ function AdminContent() {
               label: 'Total Users',
               value: stats.total,
               sub: `${stats.confirmed} confirmed`,
-              color: 'text-[#0F172A]',
+              color: 'text-[var(--navy)]',
             },
             {
               label: 'Platform & School Admins',
@@ -601,7 +600,7 @@ function AdminContent() {
               label: 'Teachers & Guides',
               value: stats.teachers,
               sub: 'Across all schools',
-              color: 'text-[#0E9E72]',
+              color: 'text-[var(--emerald-dark)]',
             },
             {
               label: 'Families & Students',
@@ -612,34 +611,34 @@ function AdminContent() {
           ].map((stat) => (
             <div
               key={stat.label}
-              className="bg-white rounded-[14px] border border-[#E2E8F0] p-4 shadow-xs"
+              className="bg-white rounded-[12px] border border-[var(--line)] p-4 shadow-xs transition-all hover:border-[var(--navy)]"
             >
-              <p className="text-xs font-medium text-[#64748B] mb-1">{stat.label}</p>
-              <p className={`text-2xl font-bold ${stat.color}`}>{stat.value}</p>
-              <p className="text-[11px] text-[#94A3B8] mt-1">{stat.sub}</p>
+              <p className="text-xs font-semibold text-[var(--slate)] mb-1">{stat.label}</p>
+              <p className={`text-2xl font-extrabold ${stat.color}`}>{stat.value}</p>
+              <p className="text-[11px] text-[var(--slate-light)] mt-1 font-medium">{stat.sub}</p>
             </div>
           ))}
         </div>
 
         {/* Main Users Card */}
-        <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-sm overflow-hidden">
+        <div className="bg-white rounded-[12px] border border-[var(--line)] shadow-sm overflow-hidden">
           {/* Controls Bar */}
-          <div className="p-5 border-b border-[#E2E8F0]">
+          <div className="p-4 sm:p-5 border-b border-[var(--line)]">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h2 className="font-bold text-lg text-[#0F172A]">User Management</h2>
-                <p className="text-xs text-[#64748B]">
+                <h2 className="font-bold text-base sm:text-lg text-[var(--navy)]">User Management</h2>
+                <p className="text-xs text-[var(--slate)] font-medium">
                   Manage platform users, roles, school associations, and permission sets.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
                 {/* Role Selector Filter */}
-                <div className="relative flex items-center gap-1.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-2.5 py-1.5 shadow-xs">
-                  <Shield className="h-4 w-4 text-[#64748B] shrink-0" />
+                <div className="relative flex items-center gap-1.5 bg-[var(--bg)] border border-[var(--line)] rounded-[7px] px-2.5 py-1.5 shadow-2xs hover:border-slate-400 transition-all">
+                  <Shield className="h-4 w-4 text-[var(--slate)] shrink-0" />
                   <select
                     value={selectedRoleTab}
                     onChange={(e) => setSelectedRoleTab(e.target.value as RoleFilterTab)}
-                    className="appearance-none bg-transparent text-xs font-semibold text-[#0F172A] outline-none cursor-pointer pr-5"
+                    className="appearance-none bg-transparent text-xs font-bold text-[var(--navy)] outline-none cursor-pointer pr-5"
                   >
                     <option value="all">All Roles ({users.length})</option>
                     <option value="admins">Platform Admins ({stats.platformAdmins})</option>
@@ -648,16 +647,16 @@ function AdminContent() {
                     <option value="parents">Parents ({stats.parents})</option>
                     <option value="students">Students ({stats.students})</option>
                   </select>
-                  <ChevronDown className="h-3.5 w-3.5 text-[#64748B] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
+                  <ChevronDown className="h-3.5 w-3.5 text-[var(--slate)] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
                 </div>
 
                 {/* School Selector Filter */}
-                <div className="relative flex items-center gap-1.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-2.5 py-1.5 shadow-xs">
-                  <School className="h-4 w-4 text-[#64748B] shrink-0" />
+                <div className="relative flex items-center gap-1.5 bg-[var(--bg)] border border-[var(--line)] rounded-[7px] px-2.5 py-1.5 shadow-2xs hover:border-slate-400 transition-all">
+                  <School className="h-4 w-4 text-[var(--slate)] shrink-0" />
                   <select
                     value={selectedSchoolFilter}
                     onChange={(e) => setSelectedSchoolFilter(e.target.value)}
-                    className="appearance-none bg-transparent text-xs font-semibold text-[#0F172A] outline-none cursor-pointer pr-5"
+                    className="appearance-none bg-transparent text-xs font-bold text-[var(--navy)] outline-none cursor-pointer pr-5"
                   >
                     <option value="all">All Schools ({schools.length})</option>
                     {schools.map((s) => (
@@ -666,24 +665,24 @@ function AdminContent() {
                       </option>
                     ))}
                   </select>
-                  <ChevronDown className="h-3.5 w-3.5 text-[#64748B] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
+                  <ChevronDown className="h-3.5 w-3.5 text-[var(--slate)] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
                 </div>
 
                 {/* Search */}
                 <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
                   <input
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Search name, email, school..."
-                    className="pl-9 pr-4 py-1.5 text-xs border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#10B981] w-56 shadow-xs"
+                    className="pl-8 pr-3 py-1.5 text-xs font-medium border border-[var(--line)] rounded-[7px] focus:outline-none focus:border-[var(--navy)] w-48 sm:w-56 shadow-2xs transition-all"
                   />
                 </div>
 
                 <button
                   onClick={refresh}
                   title="Refresh list"
-                  className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100 transition"
+                  className="p-1.5 text-slate-500 hover:text-[var(--navy)] rounded-[7px] border border-[var(--line)] bg-white hover:border-[var(--navy)] transition-all cursor-pointer shadow-2xs"
                 >
                   <RefreshCw className="h-4 w-4" />
                 </button>
@@ -695,65 +694,84 @@ function AdminContent() {
           {loading ? (
             <div className="p-8 space-y-3">
               {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="h-16 bg-gray-100 rounded-xl animate-pulse" />
+                <div key={i} className="h-16 bg-slate-100 rounded-[8px] animate-pulse" />
               ))}
             </div>
           ) : filtered.length === 0 ? (
-            <div className="p-12 text-center text-gray-400">
+            <div className="p-12 text-center text-slate-400">
               <Users className="h-8 w-8 mx-auto mb-2 opacity-40" />
               <p className="text-sm font-medium">No users match your filters.</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <table className="w-full text-left">
                 <thead>
-                  <tr className="bg-gray-50/80 text-[11px] font-semibold text-gray-500 uppercase tracking-wide border-b border-gray-100">
-                    <th className="px-6 py-3.5 text-left">User &amp; Hierarchy Level</th>
-                    <th className="px-6 py-3.5 text-left">School Affiliation</th>
-                    <th className="px-6 py-3.5 text-left">Permissions</th>
-                    <th className="px-6 py-3.5 text-left">Status</th>
-                    <th className="px-6 py-3.5 text-left">Joined</th>
-                    <th className="px-6 py-3.5 text-right">Actions</th>
+                  <tr className="bg-[var(--bg-soft)] text-[11px] font-bold text-slate-600 uppercase tracking-wider border-b border-[var(--line)]">
+                    <th className="px-5 py-3.5 text-left">User &amp; Hierarchy Level</th>
+                    <th className="px-5 py-3.5 text-left">School Affiliation</th>
+                    <th className="px-5 py-3.5 text-left">Permissions</th>
+                    <th className="px-5 py-3.5 text-left">Status</th>
+                    <th className="px-5 py-3.5 text-left">Joined</th>
+                    <th className="px-5 py-3.5 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100 text-sm">
+                <tbody className="divide-y divide-[var(--line)] text-sm">
                   {filtered.map((user) => {
                     const isBanned = user.banned_until && new Date(user.banned_until) > new Date()
                     const isConfirmed = !!user.email_confirmed_at
                     const cfg = user.roleConfig || ROLE_CONFIGS[user.role]
                     const isLoading = (a: string) => actionLoading === `${user.id}-${a}`
+                    const initials = user.fullName
+                      ? user.fullName
+                          .split(/\s+/)
+                          .filter(Boolean)
+                          .map((w) => w[0])
+                          .slice(0, 2)
+                          .join('')
+                          .toUpperCase()
+                      : user.email.slice(0, 2).toUpperCase()
+
+                    const roleBadgeStyle: Record<PlatformRole, string> = {
+                      super_admin: 'border-purple-200 bg-purple-50 text-purple-800',
+                      admin: 'border-blue-200 bg-blue-50 text-blue-800',
+                      school_admin: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+                      teacher: 'border-teal-200 bg-teal-50 text-teal-800',
+                      parent: 'border-amber-200 bg-amber-50 text-amber-800',
+                      student: 'border-indigo-200 bg-indigo-50 text-indigo-800',
+                    }
 
                     return (
                       <tr
                         key={user.id}
-                        className={`hover:bg-slate-50/60 transition-colors ${
+                        className={`hover:bg-slate-50/80 transition-colors ${
                           isBanned ? 'opacity-60 bg-red-50/20' : ''
                         }`}
                       >
                         {/* User Column */}
-                        <td className="px-6 py-4">
+                        <td className="px-5 py-3.5">
                           <div className="flex items-start gap-3">
-                            <div className="w-10 h-10 rounded-full bg-[#10B981]/10 flex items-center justify-center text-[#10B981] font-bold text-sm shrink-0 border border-[#10B981]/20 mt-0.5">
-                              {user.fullName ? user.fullName[0].toUpperCase() : user.email[0].toUpperCase()}
+                            {/* User Monogram (36x36px rounded-[8px] bg-slate-100 text-slate-800 font-bold) */}
+                            <div className="w-9 h-9 rounded-[8px] bg-slate-100 text-slate-800 font-bold text-xs flex items-center justify-center shrink-0 border border-slate-200 shadow-2xs mt-0.5">
+                              {initials}
                             </div>
                             <div className="space-y-1">
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <p className="font-semibold text-gray-900 leading-snug">
+                                <p className="font-bold text-[var(--navy)] leading-snug">
                                   {user.fullName || user.email.split('@')[0]}
                                 </p>
                                 {user.isPrimarySuperAdmin && (
-                                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-700">
+                                  <span className="inline-flex items-center gap-1 rounded-[6px] border border-purple-200 bg-purple-50 px-2 py-0.5 text-[11px] font-bold text-purple-700">
                                     <Crown className="h-3 w-3 text-purple-600" /> Super Admin
                                   </span>
                                 )}
                               </div>
-                              <p className="text-xs text-gray-500 font-mono">{user.email}</p>
+                              <p className="text-xs text-slate-500 font-mono">{user.email}</p>
                               <div>
                                 <span
-                                  className={`inline-flex items-center gap-1.5 text-xs font-semibold ${ROLE_TEXT[user.role] || 'text-slate-700'}`}
+                                  className={`inline-flex items-center gap-1.5 rounded-[6px] border px-2 py-0.5 text-xs font-bold ${roleBadgeStyle[user.role] || 'border-slate-200 bg-slate-50 text-slate-700'}`}
                                 >
                                   <span className={`h-1.5 w-1.5 rounded-full ${ROLE_DOTS[user.role] || 'bg-slate-400'}`} />
-                                  {cfg.levelName} · {cfg.label}
+                                  {cfg.label}
                                 </span>
                               </div>
                             </div>
@@ -761,34 +779,34 @@ function AdminContent() {
                         </td>
 
                         {/* School Column */}
-                        <td className="px-6 py-4">
+                        <td className="px-5 py-3.5">
                           {user.school ? (
                             <div className="space-y-0.5">
-                              <div className="flex items-center gap-1.5 text-gray-900 font-medium">
-                                <School className="h-3.5 w-3.5 text-gray-400" />
+                              <div className="flex items-center gap-1.5 text-[var(--navy)] font-semibold text-xs">
+                                <School className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                                 <span>{user.school.name}</span>
                               </div>
-                              <p className="text-xs text-gray-400 capitalize pl-5">
+                              <p className="text-[11px] text-slate-500 capitalize pl-5 font-medium">
                                 {user.school.philosophy}
                               </p>
                               {user.studentCount > 0 && (
-                                <p className="text-[11px] text-gray-500 pl-5">
+                                <p className="text-[11px] text-slate-500 pl-5 font-medium">
                                   {user.activeStudents} active / {user.studentCount} students
                                 </p>
                               )}
                             </div>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-xs text-gray-400 italic">
+                            <span className="inline-flex items-center gap-1 text-xs text-slate-400 italic font-medium">
                               Platform-wide / Unassigned
                             </span>
                           )}
                         </td>
 
                         {/* Permissions Column */}
-                        <td className="px-6 py-4">
+                        <td className="px-5 py-3.5">
                           <button
                             onClick={() => openEditModal(user)}
-                            className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-2.5 py-1 rounded-lg transition"
+                            className="inline-flex items-center gap-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-[var(--line)] text-xs font-bold px-2.5 py-1 rounded-[7px] transition-all shadow-2xs cursor-pointer hover:border-slate-300"
                           >
                             <Sliders className="h-3 w-3 text-slate-500" />
                             <span>{user.permissions.length} granted</span>
@@ -796,11 +814,13 @@ function AdminContent() {
                         </td>
 
                         {/* Status Column */}
-                        <td className="px-6 py-4">
-                          <div className="flex flex-col gap-1">
+                        <td className="px-5 py-3.5">
+                          <div className="flex flex-col gap-1 items-start">
                             <span
-                              className={`inline-flex items-center gap-1.5 text-xs font-medium ${
-                                isConfirmed ? 'text-emerald-700' : 'text-amber-700'
+                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold ${
+                                isConfirmed
+                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                                  : 'border-amber-300 bg-amber-50 text-amber-800'
                               }`}
                             >
                               <span
@@ -808,10 +828,10 @@ function AdminContent() {
                                   isConfirmed ? 'bg-emerald-500' : 'bg-amber-500'
                                 }`}
                               />
-                              {isConfirmed ? 'Confirmed' : 'Unconfirmed'}
+                              {isConfirmed ? 'Active' : 'Unconfirmed'}
                             </span>
                             {isBanned && (
-                              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-red-600">
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-red-300 bg-red-50 px-2.5 py-0.5 text-xs font-bold text-red-700">
                                 <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
                                 Banned
                               </span>
@@ -820,22 +840,22 @@ function AdminContent() {
                         </td>
 
                         {/* Joined Column */}
-                        <td className="px-6 py-4 text-xs text-gray-500 whitespace-nowrap">
+                        <td className="px-5 py-3.5 text-xs text-slate-500 font-medium whitespace-nowrap">
                           {formatDistanceToNow(new Date(user.created_at), { addSuffix: true })}
                         </td>
 
                         {/* Actions Column */}
-                        <td className="px-6 py-4 text-right">
-                          <div className="flex items-center gap-1 justify-end flex-wrap">
+                        <td className="px-5 py-3.5 text-right">
+                          <div className="flex items-center gap-1.5 justify-end flex-wrap">
                             {/* Edit Role & Permissions */}
                             <button
                               onClick={() => openEditModal(user)}
                               disabled={!user.canEdit}
                               title={user.canEdit ? 'Edit Role & Permissions' : user.editDisabledReason || 'Cannot edit this user'}
-                              className={`p-1.5 rounded-lg transition-colors ${
+                              className={`p-1.5 rounded-[7px] border transition-all shadow-2xs ${
                                 user.canEdit
-                                  ? 'text-purple-600 hover:bg-purple-50'
-                                  : 'text-gray-300 cursor-not-allowed'
+                                  ? 'border-[var(--line)] bg-white text-purple-700 hover:border-[var(--navy)] hover:bg-slate-50 cursor-pointer'
+                                  : 'border-slate-100 bg-slate-50 text-gray-300 cursor-not-allowed'
                               }`}
                             >
                               <UserCog className="h-4 w-4" />
@@ -847,7 +867,7 @@ function AdminContent() {
                                 onClick={() => handleAction(user.id, 'confirm_email')}
                                 disabled={!user.canEdit || !!actionLoading}
                                 title={user.canEdit ? 'Confirm email' : user.editDisabledReason || 'Not permitted'}
-                                className="p-1.5 rounded-lg text-[#0E9E72] hover:bg-[rgba(16,185,129,0.13)] transition-colors disabled:opacity-40"
+                                className="p-1.5 rounded-[7px] border border-[var(--line)] bg-white text-[var(--emerald-dark)] hover:border-[var(--navy)] hover:bg-slate-50 transition-all shadow-2xs disabled:opacity-40 cursor-pointer"
                               >
                                 {isLoading('confirm_email') ? (
                                   <RefreshCw className="h-4 w-4 animate-spin" />
@@ -862,7 +882,7 @@ function AdminContent() {
                               onClick={() => setResetModal(user)}
                               disabled={!user.canEdit || !!actionLoading}
                               title={user.canEdit ? 'Reset password' : user.editDisabledReason || 'Not permitted'}
-                              className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 transition-colors disabled:opacity-40"
+                              className="p-1.5 rounded-[7px] border border-[var(--line)] bg-white text-blue-700 hover:border-[var(--navy)] hover:bg-slate-50 transition-all shadow-2xs disabled:opacity-40 cursor-pointer"
                             >
                               <KeyRound className="h-4 w-4" />
                             </button>
@@ -880,8 +900,10 @@ function AdminContent() {
                                     : 'Ban user'
                                   : user.editDisabledReason || 'Not permitted'
                               }
-                              className={`p-1.5 rounded-lg transition-colors disabled:opacity-40 ${
-                                isBanned ? 'text-amber-600 hover:bg-amber-50' : 'text-gray-400 hover:bg-gray-100'
+                              className={`p-1.5 rounded-[7px] border transition-all shadow-2xs disabled:opacity-40 ${
+                                isBanned
+                                  ? 'border-amber-200 bg-amber-50 text-amber-700 hover:border-amber-400'
+                                  : 'border-[var(--line)] bg-white text-slate-500 hover:border-[var(--navy)] hover:bg-slate-50 cursor-pointer'
                               }`}
                             >
                               {isLoading('ban') ? (
@@ -898,7 +920,7 @@ function AdminContent() {
                               onClick={() => handleDelete(user)}
                               disabled={!user.canDelete || !!actionLoading}
                               title={user.canDelete ? 'Delete user' : user.editDisabledReason || 'Cannot delete this user'}
-                              className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 transition-colors disabled:opacity-30 disabled:hover:bg-transparent"
+                              className="p-1.5 rounded-[7px] border border-red-200 bg-white text-red-600 hover:bg-red-50 hover:border-red-300 transition-all shadow-2xs disabled:opacity-30 disabled:hover:bg-white cursor-pointer"
                             >
                               {isLoading('delete') ? (
                                 <RefreshCw className="h-4 w-4 animate-spin" />
@@ -1120,7 +1142,7 @@ function AdminContent() {
               <button
                 type="button"
                 onClick={() => setEditingUser(null)}
-                className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 hover:bg-gray-100"
+                className="rounded-[7px] border border-[var(--line,#E2E8F0)] bg-white px-4 py-2 text-xs font-bold text-slate-600 transition hover:border-[var(--navy,#0F172A)] hover:text-[var(--navy,#0F172A)]"
               >
                 Cancel
               </button>
@@ -1128,7 +1150,7 @@ function AdminContent() {
                 type="button"
                 onClick={handleSaveEdit}
                 disabled={editSaving}
-                className="px-5 py-2 bg-[#0F172A] hover:bg-[#1E293B] text-white rounded-xl text-xs font-bold transition shadow-xs disabled:opacity-50"
+                className="rounded-[7px] border-2 border-[var(--navy,#0F172A)] bg-[var(--navy,#0F172A)] px-5 py-2 text-xs font-bold text-white transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy,#0F172A)] disabled:opacity-50"
               >
                 {editSaving ? 'Saving Changes…' : 'Save Changes'}
               </button>
@@ -1366,14 +1388,14 @@ function AdminContent() {
                 <button
                   type="button"
                   onClick={() => setIsAddUserOpen(false)}
-                  className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 hover:bg-gray-100"
+                  className="rounded-[7px] border border-[var(--line,#E2E8F0)] bg-white px-4 py-2 text-xs font-bold text-slate-600 transition hover:border-[var(--navy,#0F172A)] hover:text-[var(--navy,#0F172A)]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={addSaving}
-                  className="px-5 py-2 bg-[#10B981] hover:bg-[#0E9E72] text-white rounded-xl text-xs font-bold transition shadow-xs disabled:opacity-50"
+                  className="rounded-[7px] border-2 border-[var(--navy,#0F172A)] bg-[var(--emerald,#10B981)] px-5 py-2 text-xs font-bold text-white transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy,#0F172A)] disabled:opacity-50"
                 >
                   {addSaving ? 'Creating User…' : 'Create User'}
                 </button>
@@ -1418,14 +1440,14 @@ function AdminContent() {
             <div className="flex gap-3">
               <button
                 onClick={() => setResetModal(null)}
-                className="flex-1 py-2 border border-gray-200 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-50"
+                className="flex-1 rounded-[7px] border border-[var(--line,#E2E8F0)] bg-white py-2 text-xs font-bold text-slate-600 transition hover:border-[var(--navy,#0F172A)] hover:text-[var(--navy,#0F172A)]"
               >
                 Cancel
               </button>
               <button
                 onClick={handleResetPassword}
                 disabled={newPassword.length < 8}
-                className="flex-1 py-2 bg-[#0F172A] text-white rounded-xl text-sm font-medium hover:bg-[#1B2A4A] disabled:opacity-50"
+                className="flex-1 rounded-[7px] border-2 border-[var(--navy,#0F172A)] bg-[var(--navy,#0F172A)] py-2 text-xs font-bold text-white transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy,#0F172A)] disabled:opacity-50"
               >
                 Set Password
               </button>

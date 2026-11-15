@@ -596,11 +596,11 @@ export default function AttendanceTimeclockClient({
           <button
             type="button"
             onClick={() => setShowFastCheckInModal(true)}
-            className="flex items-center gap-2 rounded-lg bg-[var(--navy)] px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[var(--navy-hover)] transition active:scale-95"
+            className="flex items-center gap-2 border-2 border-[var(--navy)] bg-[var(--navy)] rounded-[7px] px-3.5 py-2 text-sm font-bold text-white shadow-2xs hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 transition-all"
           >
             <span>⚡ Fast Check-In</span>
             {studentStats.notArrived > 0 && (
-              <span className="text-xs font-medium text-emerald-300">
+              <span className="text-xs font-bold text-emerald-300">
                 ({studentStats.notArrived} pending)
               </span>
             )}
@@ -608,25 +608,25 @@ export default function AttendanceTimeclockClient({
 
           <button
             onClick={() => setShowHeadcountModal(true)}
-            className="flex items-center gap-2 rounded-lg bg-red-600 px-3.5 py-2 text-sm font-bold text-white shadow-sm hover:bg-red-700 transition active:scale-95"
+            className="flex items-center gap-2 border-2 border-[var(--navy)] bg-red-600 rounded-[7px] px-3.5 py-2 text-sm font-bold text-white shadow-2xs hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 transition-all"
           >
             <ShieldAlert className="h-4 w-4" />
             <span>Emergency Headcount / Roll Call</span>
-            <span className="text-xs font-bold text-red-200">
+            <span className="text-xs font-bold text-red-100">
               ({emergencyHeadcount.totalCount})
             </span>
           </button>
 
           {/* Tab Switcher */}
-          <div className="flex items-center gap-1 rounded-lg bg-slate-200/80 p-1">
+          <div className="flex items-center gap-1 rounded-[7px] border border-[var(--line)] bg-slate-100 p-1">
           <button
             onClick={() => {
               setActiveTab('students')
               setActionMessage(null)
             }}
-            className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition ${
+            className={`flex items-center gap-2 rounded-[5px] px-3.5 py-1.5 text-sm font-bold transition ${
               activeTab === 'students'
-                ? 'bg-white text-[var(--navy)] shadow-sm'
+                ? 'bg-white text-[var(--navy)] border border-slate-200 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -638,9 +638,9 @@ export default function AttendanceTimeclockClient({
               setActiveTab('staff')
               setActionMessage(null)
             }}
-            className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition ${
+            className={`flex items-center gap-2 rounded-[5px] px-3.5 py-1.5 text-sm font-bold transition ${
               activeTab === 'staff'
-                ? 'bg-white text-[var(--navy)] shadow-sm'
+                ? 'bg-white text-[var(--navy)] border border-slate-200 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -723,9 +723,9 @@ export default function AttendanceTimeclockClient({
               setExportRange({ from: currentDate, to: currentDate })
               setShowExportModal(true)
             }}
-            className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="flex items-center gap-2 border-2 border-[var(--navy)] bg-white rounded-[7px] px-3.5 py-1.5 text-sm font-bold text-[var(--navy)] shadow-2xs hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 transition-all"
           >
-            <Download className="h-4 w-4 text-slate-500" />
+            <Download className="h-4 w-4 text-[var(--navy)]" />
             Export CSV
           </button>
         </div>
@@ -795,7 +795,7 @@ export default function AttendanceTimeclockClient({
               <button
                 type="button"
                 onClick={() => setShowFastCheckInModal(true)}
-                className="flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[var(--navy-hover)] transition active:scale-95 shrink-0"
+                className="flex items-center gap-1.5 border-2 border-[var(--navy)] bg-[var(--navy)] rounded-[7px] px-3.5 py-2 text-sm font-bold text-white shadow-2xs hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 transition-all shrink-0"
               >
                 <span>⚡ Fast Check-In</span>
               </button>
@@ -805,7 +805,7 @@ export default function AttendanceTimeclockClient({
                   type="button"
                   onClick={() => setShowBatchCheckInModal(true)}
                   disabled={isPending}
-                  className="flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 transition active:scale-95 disabled:opacity-50 shrink-0"
+                  className="flex items-center gap-1.5 border-2 border-[var(--navy)] bg-[var(--emerald)] rounded-[7px] px-3.5 py-2 text-sm font-bold text-white shadow-2xs hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 transition-all disabled:opacity-50 shrink-0"
                 >
                   <UserCheck className="h-4 w-4" />
                   <span>Check In All Visible ({notCheckedInVisibleStudents.length})</span>
@@ -815,7 +815,7 @@ export default function AttendanceTimeclockClient({
           </div>
 
           {/* Roster Cards / Table (1-Tap Big Touch Targets for Classroom Door Tablet) */}
-          <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-white shadow-sm">
+          <div className="overflow-hidden rounded-[12px] border border-[var(--line)] bg-white shadow-xs">
             <div className="divide-y divide-[var(--line)]">
               {rosterStudents.length === 0 ? (
                 <div className="p-8 text-center text-sm text-slate-500">
@@ -834,6 +834,7 @@ export default function AttendanceTimeclockClient({
                   const isCheckedOut = Boolean(att?.check_out_at)
                   const classNames = studentClassesMap.get(student.id) || []
                   const notice = getStudentAdvanceNoticeForDate(advanceNotices, student.id, currentDate)
+                  const initials = `${student.first_name?.[0] || ''}${student.last_name?.[0] || ''}`.toUpperCase()
 
                   return (
                     <div
@@ -841,69 +842,74 @@ export default function AttendanceTimeclockClient({
                       className="flex flex-col gap-4 p-4 transition hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between"
                     >
                       {/* Learner Info */}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                          <h3 className="font-semibold text-[var(--navy)] text-base">
-                            {student.last_name}, {student.first_name}
-                          </h3>
-                          {isCheckedOut ? (
-                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
-                              <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
-                              Departed {checkOutTime}
-                            </span>
-                          ) : isCheckedIn ? (
-                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                              Arrived {checkInTime}
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700">
-                              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                              Not Arrived
-                            </span>
-                          )}
-
-                          {notice && <AdvanceNoticeBadge notice={notice} />}
-                          <AttendanceHealthAlerts student={student} />
+                      <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                        <div className="w-8 h-8 rounded-[6px] border border-slate-200 bg-slate-100 text-slate-800 font-extrabold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                          {initials}
                         </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                            <h3 className="font-bold text-[var(--navy)] text-base">
+                              {student.last_name}, {student.first_name}
+                            </h3>
+                            {isCheckedOut ? (
+                              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                                <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                                Departed {checkOutTime}
+                              </span>
+                            ) : isCheckedIn ? (
+                              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                                Arrived {checkInTime}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800">
+                                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                                Not Arrived
+                              </span>
+                            )}
 
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                          {student.grade_level && <span>Grade {student.grade_level}</span>}
-                          {classNames.length > 0 && (
-                            <>
+                            {notice && <AdvanceNoticeBadge notice={notice} />}
+                            <AttendanceHealthAlerts student={student} />
+                          </div>
+
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                            {student.grade_level && <span>Grade {student.grade_level}</span>}
+                            {classNames.length > 0 && (
+                              <>
+                                <span>·</span>
+                                <span>{classNames.join(', ')}</span>
+                              </>
+                            )}
+                            {att?.notes && (
+                              <>
+                                <span>·</span>
+                                <span className="italic text-slate-600">{att.notes}</span>
+                              </>
+                            )}
+                            {(student.grade_level || classNames.length > 0 || att?.notes) && (
                               <span>·</span>
-                              <span>{classNames.join(', ')}</span>
-                            </>
-                          )}
-                          {att?.notes && (
-                            <>
-                              <span>·</span>
-                              <span className="italic text-slate-600">{att.notes}</span>
-                            </>
-                          )}
-                          {(student.grade_level || classNames.length > 0 || att?.notes) && (
-                            <span>·</span>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setEmergencyStudent(student)}
-                            title="Door-side emergency contact & authorized pickup quick-card"
-                            className="inline-flex items-center gap-1 rounded-md border border-[var(--line)] bg-white px-2 py-0.5 text-xs font-medium text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 transition shadow-xs"
-                          >
-                            <Phone className="h-3 w-3 text-slate-500" />
-                            <span>Contacts & Pickup</span>
-                          </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setEmergencyStudent(student)}
+                              title="Door-side emergency contact & authorized pickup quick-card"
+                              className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--line)] bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 hover:border-[var(--navy)] hover:text-[var(--navy)] transition shadow-2xs"
+                            >
+                              <Phone className="h-3 w-3 text-slate-500" />
+                              <span>Contacts & Pickup</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
 
                       {/* Big Touch-Friendly Door Tablet Action Buttons */}
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 shrink-0">
                         <button
                           onClick={() => handleStudentCheck(student.id, 'in')}
                           disabled={isPending}
-                          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition active:scale-95 disabled:opacity-50 ${
+                          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-[7px] border-2 border-[var(--navy)] font-bold px-5 py-2 text-sm shadow-2xs hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 transition-all disabled:opacity-50 ${
                             isCheckedIn
-                              ? 'bg-emerald-50 text-[var(--emerald-dark)] border border-emerald-300 hover:bg-emerald-100'
+                              ? 'bg-emerald-50 text-[var(--emerald-dark)] hover:bg-emerald-100'
                               : 'bg-[var(--emerald)] text-white hover:bg-[var(--emerald-dark)]'
                           }`}
                         >
@@ -914,10 +920,10 @@ export default function AttendanceTimeclockClient({
                         <button
                           onClick={() => handleStudentCheck(student.id, 'out')}
                           disabled={isPending || (!att?.check_in_at && !isCheckedIn)}
-                          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition active:scale-95 disabled:opacity-40 ${
+                          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-[7px] border-2 border-[var(--navy)] font-bold px-5 py-2 text-sm shadow-2xs hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 transition-all disabled:opacity-40 ${
                             isCheckedOut
-                              ? 'bg-slate-100 text-slate-800 border border-slate-300'
-                              : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                              ? 'bg-slate-100 text-slate-800'
+                              : 'bg-white text-[var(--navy)] hover:bg-slate-100'
                           }`}
                         >
                           <LogOut className="h-4 w-4" />

@@ -112,7 +112,7 @@ export default function ParentFeedClient({
   return (
     <div className="space-y-6">
       {/* Selector Toolbar: Child Dropdown & Date Dropdown — STRICT NO PILL FILTERS */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[13px] border border-[var(--line)] bg-white p-4 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[var(--line)] bg-white p-4 shadow-xs">
         {/* Child Selector */}
         {childrenList.length > 1 ? (
           <div className="flex items-center gap-2">
@@ -179,7 +179,7 @@ export default function ParentFeedClient({
       {/* "Today's Summary Card" */}
       <section
         aria-label="Today's daily sheet summary"
-        className="overflow-hidden rounded-[13px] border border-[var(--line)] bg-white shadow-xs"
+        className="overflow-hidden rounded-[12px] border border-[var(--line)] bg-white shadow-xs"
       >
         <div className="border-b border-[var(--line)] bg-[var(--bg-soft)] px-5 py-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -199,7 +199,7 @@ export default function ParentFeedClient({
 
         <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
           {/* 1. Arrival & Check-In */}
-          <div className="rounded-[10px] border border-[var(--line)] bg-[var(--bg)] p-3.5">
+          <div className="rounded-[8px] border border-[var(--line)] bg-[var(--bg)] p-3.5">
             <div className="flex items-center justify-between text-emerald-700">
               <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
                 Arrival
@@ -215,7 +215,7 @@ export default function ParentFeedClient({
           </div>
 
           {/* 2. Total Nap & Rest Time */}
-          <div className="rounded-[10px] border border-[var(--line)] bg-[var(--bg)] p-3.5">
+          <div className="rounded-[8px] border border-[var(--line)] bg-[var(--bg)] p-3.5">
             <div className="flex items-center justify-between text-indigo-600">
               <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
                 Rest &amp; Nap
@@ -237,7 +237,7 @@ export default function ParentFeedClient({
           </div>
 
           {/* 3. Meals Eaten */}
-          <div className="rounded-[10px] border border-[var(--line)] bg-[var(--bg)] p-3.5">
+          <div className="rounded-[8px] border border-[var(--line)] bg-[var(--bg)] p-3.5">
             <div className="flex items-center justify-between text-amber-600">
               <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
                 Meals &amp; Nutrition
@@ -255,7 +255,7 @@ export default function ParentFeedClient({
           </div>
 
           {/* 4. Milestones & Activities */}
-          <div className="rounded-[10px] border border-[var(--line)] bg-[var(--bg)] p-3.5">
+          <div className="rounded-[8px] border border-[var(--line)] bg-[var(--bg)] p-3.5">
             <div className="flex items-center justify-between text-purple-600">
               <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
                 Learning &amp; Growth
@@ -304,42 +304,37 @@ export default function ParentFeedClient({
                 hour: '2-digit',
                 minute: '2-digit',
               })
+              const authorName = currentChild?.teachers?.[0] || 'Classroom Guide'
+              const authorMonogram = currentChild?.teachers?.[0]
+                ? currentChild.teachers[0].split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
+                : currentChild?.first_name
+                  ? `${currentChild.first_name[0]}${currentChild.last_name[0] || ''}`.toUpperCase()
+                  : 'DP'
 
               return (
                 <article
                   key={entry.id}
-                  className="overflow-hidden rounded-[13px] border border-[var(--line)] bg-white shadow-xs transition hover:shadow-md"
+                  className="rounded-[12px] border border-[var(--line)] bg-white p-5 shadow-xs transition-all hover:border-slate-300"
                 >
-                  <div className="p-5">
-                    {/* Header: Badge & Timestamp */}
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`flex h-8 w-8 items-center justify-center rounded-lg text-white ${
-                            entry.entry_type === 'meal'
-                              ? 'bg-amber-500'
-                              : entry.entry_type === 'nap'
-                                ? 'bg-indigo-600'
-                                : entry.entry_type === 'potty'
-                                  ? 'bg-cyan-600'
-                                  : entry.entry_type === 'activity'
-                                    ? 'bg-rose-500'
-                                    : entry.entry_type === 'milestone'
-                                      ? 'bg-purple-600'
-                                      : 'bg-[var(--emerald)]'
-                          }`}
-                        >
-                          {entry.entry_type === 'meal' && <Apple className="h-4 w-4" />}
-                          {entry.entry_type === 'nap' && <Moon className="h-4 w-4" />}
-                          {entry.entry_type === 'potty' && <Droplets className="h-4 w-4" />}
-                          {entry.entry_type === 'activity' && <Palette className="h-4 w-4" />}
-                          {entry.entry_type === 'milestone' && <Award className="h-4 w-4" />}
-                          {entry.entry_type === 'photo' && <Camera className="h-4 w-4" />}
-                        </span>
+                  <div>
+                    {/* Author Header with Monogram Tile & Timestamp */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[7px] border-2 border-[var(--navy)] bg-slate-100 text-xs font-bold text-[var(--navy)] shadow-2xs">
+                          {authorMonogram}
+                        </div>
                         <div>
-                          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
-                            {entry.entry_type}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-[var(--navy)]">
+                              {authorName}
+                            </span>
+                            <span className="inline-flex items-center min-h-[20px] rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+                              {entry.entry_type}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[var(--slate)]">
+                            {currentChild ? `${currentChild.first_name}'s Guide` : 'Doodlepad Microschool'}
+                          </p>
                         </div>
                       </div>
 
@@ -358,62 +353,69 @@ export default function ParentFeedClient({
                       )}
                     </div>
 
-                    {/* Rich Metadata Section */}
+                    {/* Framed Tag Chips for Rich Metadata */}
                     {entry.entry_type === 'meal' && entry.metadata && (
-                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-700">
-                        <span className="font-semibold text-[var(--navy)]">Meal:</span>
-                        <span className="capitalize">{entry.metadata.meal_type}</span>
-                        <span className="text-slate-300">·</span>
-                        <span className="font-semibold text-[var(--navy)]">Consumed:</span>
-                        <span className="font-medium text-slate-900">
-                          {entry.metadata.amount_consumed} (
-                          {entry.metadata.amount_consumed === 'all'
-                            ? '100%'
-                            : entry.metadata.amount_consumed === 'most'
-                              ? '75%'
-                              : entry.metadata.amount_consumed === 'some'
-                                ? '50%'
-                                : '0%'}
-                          )
+                      <div className="mt-3.5 flex flex-wrap items-center gap-2 pt-1">
+                        <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                          <span className="font-normal text-slate-400">Meal:</span>
+                          <span className="capitalize font-bold text-[var(--navy)]">{entry.metadata.meal_type}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                          <span className="font-normal text-slate-400">Consumed:</span>
+                          <span className="font-bold text-[var(--navy)]">
+                            {entry.metadata.amount_consumed} (
+                            {entry.metadata.amount_consumed === 'all'
+                              ? '100%'
+                              : entry.metadata.amount_consumed === 'most'
+                                ? '75%'
+                                : entry.metadata.amount_consumed === 'some'
+                                  ? '50%'
+                                  : '0%'}
+                            )
+                          </span>
                         </span>
                       </div>
                     )}
 
                     {entry.entry_type === 'nap' && entry.metadata && (
-                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-700">
-                        <span className="font-semibold text-[var(--navy)]">Rest Period:</span>
-                        <span>
-                          {entry.metadata.start_time} – {entry.metadata.end_time} (
-                          {entry.metadata.duration_minutes} mins)
+                      <div className="mt-3.5 flex flex-wrap items-center gap-2 pt-1">
+                        <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                          <span className="font-normal text-slate-400">Rest:</span>
+                          <span className="font-bold text-[var(--navy)]">
+                            {entry.metadata.start_time} – {entry.metadata.end_time} ({entry.metadata.duration_minutes} mins)
+                          </span>
                         </span>
-                        <span className="text-slate-300">·</span>
-                        <span className="font-semibold text-[var(--navy)]">Quality:</span>
-                        <span className="font-medium capitalize text-slate-900">
-                          {entry.metadata.quality}
+                        <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                          <span className="font-normal text-slate-400">Quality:</span>
+                          <span className="capitalize font-bold text-[var(--navy)]">{entry.metadata.quality}</span>
                         </span>
                       </div>
                     )}
 
                     {entry.entry_type === 'potty' && entry.metadata && (
-                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-700">
-                        <span className="font-semibold text-[var(--navy)]">Check:</span>
-                        <span className="capitalize">{entry.metadata.event_type}</span>
-                        <span className="text-slate-300">·</span>
-                        <span className="font-semibold text-[var(--navy)]">Result:</span>
-                        <span className="font-medium capitalize text-slate-900">{entry.metadata.result}</span>
+                      <div className="mt-3.5 flex flex-wrap items-center gap-2 pt-1">
+                        <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                          <span className="font-normal text-slate-400">Check:</span>
+                          <span className="capitalize font-bold text-[var(--navy)]">{entry.metadata.event_type}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                          <span className="font-normal text-slate-400">Result:</span>
+                          <span className="capitalize font-bold text-[var(--navy)]">{entry.metadata.result}</span>
+                        </span>
                       </div>
                     )}
 
                     {entry.entry_type === 'milestone' && entry.metadata && (
-                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-700">
-                        <span className="font-semibold text-[var(--navy)]">Domain:</span>
-                        <span className="capitalize">{entry.metadata.domain?.replace('_', ' ')}</span>
+                      <div className="mt-3.5 flex flex-wrap items-center gap-2 pt-1">
+                        <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                          <span className="font-normal text-slate-400">Domain:</span>
+                          <span className="capitalize font-bold text-[var(--navy)]">{entry.metadata.domain?.replace('_', ' ')}</span>
+                        </span>
                         {entry.metadata.rating && (
-                          <>
-                            <span className="text-slate-300">·</span>
-                            <span className="font-semibold text-[var(--navy)]">Observation:</span>
-                            <span className="font-medium text-slate-900">{entry.metadata.rating}</span>
-                          </>
+                          <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                            <span className="font-normal text-slate-400">Observation:</span>
+                            <span className="font-bold text-[var(--navy)]">{entry.metadata.rating}</span>
+                          </span>
                         )}
                       </div>
                     )}
@@ -426,14 +428,14 @@ export default function ParentFeedClient({
                           onClick={() =>
                             setSelectedPhoto({ url: entry.media_url!, title: entry.title })
                           }
-                          className="group relative block w-full overflow-hidden rounded-xl border border-[var(--line)] bg-slate-50 transition hover:opacity-95"
+                          className="group relative block w-full overflow-hidden rounded-[8px] border border-[var(--line)] bg-slate-50 transition hover:opacity-95"
                         >
                           <img
                             src={entry.media_url}
                             alt={entry.title}
                             className="max-h-80 w-full object-cover transition duration-300 group-hover:scale-101"
                           />
-                          <div className="absolute bottom-2 right-2 rounded-lg bg-slate-900/60 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-xs">
+                          <div className="absolute bottom-2 right-2 rounded-[6px] bg-slate-900/60 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-xs">
                             Tap to expand
                           </div>
                         </button>

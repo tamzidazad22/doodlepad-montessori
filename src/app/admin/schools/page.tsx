@@ -587,50 +587,50 @@ function SchoolsContent() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
-      <header className="bg-[#0F172A] px-6 py-4 sm:px-8">
+    <div className="min-h-screen bg-[var(--bg)]">
+      <header className="bg-[var(--navy)] px-6 py-4 sm:px-8 border-b border-white/10">
         <div className="mx-auto flex max-w-6xl items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#10B981]">
-              <Shield className="h-4 w-4 text-white" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[var(--emerald)] border-2 border-white/20 shadow-xs">
+              <Shield className="h-4.5 w-4.5 text-white" />
             </div>
             <div>
-              <h1 className="text-lg font-bold text-white">Schools</h1>
-              <p className="text-xs text-white/50">
+              <h1 className="text-lg font-bold text-white tracking-tight">Schools</h1>
+              <p className="text-xs text-white/50 font-medium">
                 {schools.length} {schools.length === 1 ? 'school' : 'schools'} provisioned
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-4 sm:gap-5">
+          <div className="flex items-center gap-2.5 sm:gap-3">
             <button
               onClick={openCreateModal}
-              className="flex items-center gap-1.5 rounded-lg bg-[#10B981] px-3.5 py-1.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#0E9E72]"
+              className="flex items-center gap-1.5 bg-[var(--emerald)] text-white border-2 border-[var(--navy)] rounded-[7px] font-bold px-4 py-2 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] transition-all text-xs sm:text-sm cursor-pointer shadow-sm"
             >
               <Plus className="h-4 w-4" /> Create School
             </button>
             <button
               onClick={fetchSchools}
-              className="flex items-center gap-1.5 text-sm font-semibold text-white/70 hover:text-white"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] border border-white/10 bg-white/5 hover:border-white/25 hover:bg-white/10 transition-all text-xs font-semibold text-white/80 hover:text-white cursor-pointer"
             >
-              <RefreshCw className="h-4 w-4" /> Refresh
+              <RefreshCw className="h-3.5 w-3.5" /> Refresh
             </button>
             <Link
               href="/admin/pilot-requests"
-              className="text-sm font-semibold text-white/70 hover:text-white"
+              className="px-3 py-1.5 rounded-[7px] border border-white/10 bg-white/5 hover:border-white/25 hover:bg-white/10 transition-all text-xs font-semibold text-white/80 hover:text-white"
             >
               Pilot requests
             </Link>
             <Link
               href="/admin"
-              className="flex items-center gap-1.5 text-sm font-semibold text-white/70 hover:text-white"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] border border-white/10 bg-white/5 hover:border-white/25 hover:bg-white/10 transition-all text-xs font-semibold text-white/80 hover:text-white"
             >
-              <ArrowLeft className="h-4 w-4" /> Users
+              <ArrowLeft className="h-3.5 w-3.5" /> Users
             </Link>
             <button
               onClick={handleSignOut}
-              className="flex items-center gap-1.5 text-sm font-semibold text-white/70 hover:text-white"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] border border-white/10 bg-white/5 hover:border-white/25 hover:bg-white/10 transition-all text-xs font-semibold text-white/80 hover:text-white cursor-pointer"
             >
-              <LogOut className="h-4 w-4" /> Sign out
+              <LogOut className="h-3.5 w-3.5" /> Sign out
             </button>
           </div>
         </div>
@@ -638,169 +638,189 @@ function SchoolsContent() {
 
       <div className="mx-auto max-w-6xl px-6 py-8 sm:px-8">
         {activeImpersonation && (
-          <div className="mb-6 flex items-center justify-between gap-4 rounded-xl border border-amber-600/20 bg-amber-500 px-4 py-2.5 text-sm font-medium text-black shadow-xs">
-            <div className="flex items-center gap-2 min-w-0">
-              <Building2 className="h-4 w-4 shrink-0 text-black/80" />
+          <div className="mb-6 flex items-center justify-between gap-4 rounded-[12px] border-2 border-amber-500 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-950 shadow-xs">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Building2 className="h-4.5 w-4.5 shrink-0 text-amber-700" />
               <span className="truncate">
-                Viewing as Operator for <strong className="font-bold">{activeImpersonation.schoolName}</strong> (Platform Support Mode)
+                Viewing as Operator for <strong className="font-bold text-amber-950">{activeImpersonation.schoolName}</strong> (Platform Support Mode)
               </span>
             </div>
             <button
               type="button"
               onClick={handleExitSupport}
-              className="shrink-0 rounded-md bg-black px-2.5 py-1 text-xs font-semibold text-white shadow-2xs transition hover:bg-slate-900"
+              className="shrink-0 rounded-[7px] bg-[var(--navy)] border border-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[var(--navy-hover)] cursor-pointer"
             >
               Exit Support View
             </button>
           </div>
         )}
 
-        <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mb-6 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-base font-bold text-[#0F172A]">Provisioned Schools</h2>
-            <p className="text-xs text-[#64748B]">
+            <h2 className="text-base font-bold text-[var(--navy)]">Provisioned Schools</h2>
+            <p className="text-xs text-[var(--slate)] font-medium">
               Manage schools, operator assignments, and learning philosophies.
             </p>
           </div>
         </div>
 
         {schools.length === 0 ? (
-          <div className="rounded-[13px] border border-[#E2E8F0] bg-white p-12 text-center text-sm text-[#64748B]">
+          <div className="rounded-[12px] border border-[var(--line)] bg-white p-12 text-center text-sm text-[var(--slate)]">
             No schools provisioned yet.
           </div>
         ) : (
-          <div className="divide-y divide-[#E2E8F0] overflow-hidden rounded-[13px] border border-[#E2E8F0] bg-white shadow-sm">
-            {schools.map((s) => (
-              <article
-                key={s.id}
-                className="flex flex-col gap-2.5 px-5 py-4 transition hover:bg-[#F8FAFC]"
-              >
-                {/* Top Tier: School Info, Health Badge & Primary Actions */}
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <h2 className="text-base font-bold text-[#0F172A]">{s.name}</h2>
-                      {s.philosophy && (
-                        <span className="text-xs text-[#64748B] capitalize">• {s.philosophy}</span>
+          <div className="grid grid-cols-1 gap-3.5">
+            {schools.map((s) => {
+              const initials = s.name
+                .split(/\s+/)
+                .filter(Boolean)
+                .map((w) => w[0])
+                .slice(0, 2)
+                .join('')
+                .toUpperCase() || 'SC'
+
+              return (
+                <article
+                  key={s.id}
+                  className="rounded-[12px] border border-[var(--line)] bg-white p-4.5 transition-all hover:border-[var(--navy)] hover:shadow-md"
+                >
+                  {/* Top Tier: School Info, Health Badge & Primary Actions */}
+                  <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      {/* Monogram School Tile */}
+                      <div className="w-10 h-10 rounded-[8px] border border-slate-200 bg-slate-100 text-slate-800 font-extrabold text-sm flex items-center justify-center shrink-0 shadow-xs">
+                        {initials}
+                      </div>
+
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="text-base font-bold text-[var(--navy)]">{s.name}</h2>
+                          {s.philosophy && (
+                            <span className="border border-slate-200 bg-slate-50 text-slate-700 rounded-[6px] px-2 py-0.5 text-xs font-semibold capitalize">
+                              {s.philosophy}
+                            </span>
+                          )}
+                          {/* Operational Health Indicator */}
+                          {s.activeStudents > 0 ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                              {s.activeStudents} Active Students
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-bold text-slate-700">
+                              <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                              Onboarding
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-xs text-slate-500 font-medium">
+                          Operator:{' '}
+                          {s.operator_email ? (
+                            <a href={`mailto:${s.operator_email}`} className="font-semibold text-[var(--navy)] hover:text-[var(--emerald-dark)] underline transition-colors">
+                              {s.operator_email}
+                            </a>
+                          ) : (
+                            <span className="italic text-slate-400">unassigned</span>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      {/* View as Operator button */}
+                      <button
+                        type="button"
+                        onClick={() => handleViewAsOperator(s)}
+                        disabled={impersonatingSchoolId === s.id}
+                        className="bg-[var(--navy)] text-white border-2 border-[var(--navy)] rounded-[7px] px-3 py-1.5 text-xs font-bold hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] transition-all inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer shadow-xs"
+                        title={`View workspace as operator for ${s.name}`}
+                      >
+                        <Building2 className="h-3.5 w-3.5 text-[var(--emerald)]" />
+                        <span>{impersonatingSchoolId === s.id ? 'Connecting...' : 'View as Operator'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(s)}
+                        className="bg-white text-[var(--navy)] border border-[var(--line)] rounded-[7px] px-3 py-1.5 text-xs font-bold hover:border-[var(--navy)] transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                      >
+                        <Pencil className="h-3.5 w-3.5 text-slate-500" />
+                        <span>Edit School</span>
+                      </button>
+                      <Link
+                        href={`/settings?school_id=${s.id}`}
+                        className="bg-white text-[var(--navy)] border border-[var(--line)] rounded-[7px] px-3 py-1.5 text-xs font-bold hover:border-[var(--navy)] transition-all inline-flex items-center gap-1.5 shadow-xs"
+                        title="Open school settings"
+                      >
+                        <Settings className="h-3.5 w-3.5 text-slate-400" />
+                        <span>Settings</span>
+                      </Link>
+
+                      {isSuperAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => openDeleteModal(s)}
+                          className="bg-white text-red-600 border border-red-200 rounded-[7px] px-3 py-1.5 text-xs font-bold hover:bg-red-50 hover:border-red-300 transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                          title={`Delete ${s.name}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-red-600" />
+                          <span>Delete</span>
+                        </button>
                       )}
-                      {/* Operational Health Indicator */}
-                      {s.activeStudents > 0 ? (
-                        <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-emerald-700">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                          {s.activeStudents} Active Students
+                    </div>
+                  </div>
+
+                  {/* Bottom Tier: Metrics & Timestamp */}
+                  <div className="mt-3.5 flex flex-col gap-2 border-t border-[var(--line)] pt-3 sm:flex-row sm:items-center sm:justify-between text-xs font-medium text-slate-600">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+                      <span className="inline-flex items-center gap-1.5" title="Active students">
+                        <GraduationCap className="h-3.5 w-3.5 text-slate-400" />
+                        <strong className="font-bold text-[var(--navy)]">{s.activeStudents}</strong>
+                        {s.students > s.activeStudents ? `/${s.students}` : ''} students
+                      </span>
+                      <span className="inline-flex items-center gap-1.5" title="Families">
+                        <UsersRound className="h-3.5 w-3.5 text-slate-400" />
+                        <strong className="font-bold text-[var(--navy)]">{s.families}</strong> families
+                      </span>
+
+                      {/* 30-day MRR */}
+                      <span className="inline-flex items-center gap-1.5" title="30-day MRR from paid tuition invoices">
+                        <DollarSign className="h-3.5 w-3.5 text-slate-400" />
+                        <span className="text-xs text-slate-500 font-medium">MRR:</span>
+                        <strong className="font-bold text-[var(--navy)]">{s.mrr || '$0'}</strong>
+                      </span>
+
+                      {/* Overdue invoices indicator */}
+                      {(s.overdueInvoices ?? 0) > 0 ? (
+                        <span
+                          className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800"
+                          title={`${s.overdueInvoices} overdue invoice${s.overdueInvoices === 1 ? '' : 's'}`}
+                        >
+                          <AlertCircle className="h-3.5 w-3.5 text-amber-600" />
+                          <span>{s.overdueInvoices} Overdue</span>
                         </span>
                       ) : (
-                        <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-500">
-                          <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
-                          Onboarding
+                        <span
+                          className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-500"
+                          title="No overdue invoices"
+                        >
+                          <span>0 Overdue</span>
                         </span>
                       )}
                     </div>
-                    <p className="mt-1 text-sm text-[#64748B]">
-                      Operator:{' '}
-                      {s.operator_email ? (
-                        <a href={`mailto:${s.operator_email}`} className="font-medium text-[#0E9E72] hover:underline">
-                          {s.operator_email}
-                        </a>
-                      ) : (
-                        <span className="italic text-[#94A3B8]">unassigned</span>
-                      )}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    {/* View as Operator button */}
-                    <button
-                      type="button"
-                      onClick={() => handleViewAsOperator(s)}
-                      disabled={impersonatingSchoolId === s.id}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-[#0F172A] bg-[#0F172A] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#1E293B] shadow-xs transition disabled:opacity-50"
-                      title={`View workspace as operator for ${s.name}`}
+
+                    <span
+                      className="shrink-0 text-left sm:text-right text-xs text-slate-400 font-medium"
+                      title={s.lastActivityAt ? `Last active: ${new Date(s.lastActivityAt).toLocaleString()}` : undefined}
                     >
-                      <Building2 className="h-3.5 w-3.5 text-emerald-400" />
-                      <span>{impersonatingSchoolId === s.id ? 'Connecting...' : 'View as Operator'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(s)}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] hover:border-[#10B981] hover:text-[#0E9E72] shadow-xs transition"
-                    >
-                      <Pencil className="h-3.5 w-3.5 text-[#64748B]" />
-                      <span>Edit School</span>
-                    </button>
-                    <Link
-                      href={`/settings?school_id=${s.id}`}
-                      className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 py-1 text-xs font-medium text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A] shadow-xs transition"
-                      title="Open school settings"
-                    >
-                      <Settings className="h-3.5 w-3.5 text-[#94A3B8]" />
-                      <span>Settings</span>
-                    </Link>
-
-                    {isSuperAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => openDeleteModal(s)}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 hover:border-red-300 shadow-xs transition"
-                        title={`Delete ${s.name}`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5 text-red-600" />
-                        <span>Delete</span>
-                      </button>
-                    )}
+                      {s.lastActivityAt
+                        ? `Active ${formatDistanceToNow(new Date(s.lastActivityAt), { addSuffix: true })}`
+                        : formatDistanceToNow(new Date(s.created_at), { addSuffix: true })}
+                    </span>
                   </div>
-                </div>
-
-                {/* Bottom Tier: Metrics & Timestamp */}
-                <div className="mt-1 flex flex-col gap-2 border-t border-[#F1F5F9] pt-2.5 sm:flex-row sm:items-center sm:justify-between text-xs text-[#64748B]">
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#64748B]">
-                    <span className="inline-flex items-center gap-1.5" title="Active students">
-                      <GraduationCap className="h-3.5 w-3.5 text-[#94A3B8]" />
-                      <strong className="font-semibold text-[#0F172A]">{s.activeStudents}</strong>
-                      {s.students > s.activeStudents ? `/${s.students}` : ''} students
-                    </span>
-                    <span className="inline-flex items-center gap-1.5" title="Families">
-                      <UsersRound className="h-3.5 w-3.5 text-[#94A3B8]" />
-                      <strong className="font-semibold text-[#0F172A]">{s.families}</strong> families
-                    </span>
-
-                    {/* 30-day MRR */}
-                    <span className="inline-flex items-center gap-1.5" title="30-day MRR from paid tuition invoices">
-                      <DollarSign className="h-3.5 w-3.5 text-[#94A3B8]" />
-                      <span className="text-xs text-[#64748B]">MRR:</span>
-                      <strong className="font-semibold text-[#0F172A]">{s.mrr || '$0'}</strong>
-                    </span>
-
-                    {/* Overdue invoices indicator */}
-                    {(s.overdueInvoices ?? 0) > 0 ? (
-                      <span
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700"
-                        title={`${s.overdueInvoices} overdue invoice${s.overdueInvoices === 1 ? '' : 's'}`}
-                      >
-                        <AlertCircle className="h-3.5 w-3.5 text-amber-600" />
-                        <span>{s.overdueInvoices} Overdue</span>
-                      </span>
-                    ) : (
-                      <span
-                        className="inline-flex items-center gap-1 text-xs font-normal text-slate-400"
-                        title="No overdue invoices"
-                      >
-                        <span>0 Overdue</span>
-                      </span>
-                    )}
-                  </div>
-
-                  <span
-                    className="shrink-0 text-left sm:text-right text-xs text-[#94A3B8]"
-                    title={s.lastActivityAt ? `Last active: ${new Date(s.lastActivityAt).toLocaleString()}` : undefined}
-                  >
-                    {s.lastActivityAt
-                      ? `Active ${formatDistanceToNow(new Date(s.lastActivityAt), { addSuffix: true })}`
-                      : formatDistanceToNow(new Date(s.created_at), { addSuffix: true })}
-                  </span>
-                </div>
-              </article>
-            ))}
+                </article>
+              )
+            })}
           </div>
         )}
       </div>

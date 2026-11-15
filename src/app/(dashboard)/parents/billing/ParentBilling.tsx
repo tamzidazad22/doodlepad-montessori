@@ -173,32 +173,32 @@ export default function ParentBilling({
               return (
                 <article
                   key={invoice.id}
-                  className="rounded-[13px] border border-[var(--line)] bg-white px-5 py-4 shadow-xs transition hover:border-[var(--slate-light)]"
+                  className="rounded-[12px] border border-[var(--line)] bg-white p-5 shadow-xs transition-all hover:border-[var(--navy)] hover:shadow-md"
                 >
                   {/* Category, status & attribution row */}
-                  <div className="mb-3 flex flex-wrap items-center gap-3">
+                  <div className="mb-3 flex flex-wrap items-center gap-2.5">
                     {/* Category indicator */}
-                    <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${getCategoryTextColor(category)}`}>
-                      <span className={`h-1.5 w-1.5 rounded-full ${getCategoryDotColor(category)}`} />
+                    <span className={`inline-flex items-center min-h-[22px] rounded-[6px] border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-bold ${getCategoryTextColor(category)}`}>
+                      <span className={`mr-1.5 h-1.5 w-1.5 rounded-full ${getCategoryDotColor(category)}`} />
                       {category}
                     </span>
 
-                    {/* Status dot indicator */}
+                    {/* Crisp status micro-badge */}
                     {dueStatus.variant === 'overdue' ? (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-700">
-                        <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
+                      <span className="inline-flex items-center min-h-[22px] rounded-full border border-red-300 bg-red-50 px-2.5 py-0.5 text-[11px] font-extrabold text-red-800">
+                        <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-red-500" />
                         <span>{dueStatus.badgeText}</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
-                        <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                      <span className="inline-flex items-center min-h-[22px] rounded-full border border-slate-200 bg-[var(--bg-soft)] px-2.5 py-0.5 text-[11px] font-extrabold text-slate-700">
+                        <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-slate-400" />
                         <span>{dueStatus.badgeText}</span>
                       </span>
                     )}
 
                     {/* Student attribution pill */}
                     {studentName && (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--slate)]">
+                      <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-[var(--line)] bg-white px-2 py-0.5 text-xs font-semibold text-[var(--slate)]">
                         <svg
                           className="h-3 w-3 text-[var(--slate-light)]"
                           viewBox="0 0 24 24"
@@ -216,7 +216,7 @@ export default function ParentBilling({
                     )}
                   </div>
 
-                  {/* Title & Amount header */}
+                  {/* Title & Amount header with High-contrast amount tile */}
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
                       <h3 className="text-base font-bold text-[var(--navy)]">{invoice.title}</h3>
@@ -233,11 +233,13 @@ export default function ParentBilling({
                         </p>
                       )}
                     </div>
-                    <div className="shrink-0 text-right">
-                      <p className="text-xl font-extrabold text-[var(--navy)]">
+                    <div className="shrink-0 rounded-[8px] border-2 border-[var(--navy)] bg-slate-50 px-3.5 py-2 text-right shadow-2xs">
+                      <p className="text-xl font-extrabold leading-tight text-[var(--navy)]">
                         {money(invoice.amount, invoice.currency || 'USD')}
                       </p>
-                      <span className="text-[11px] font-medium text-[var(--slate)]">Amount due</span>
+                      <span className="block text-[10px] font-extrabold uppercase tracking-wider text-[var(--slate)]">
+                        Amount due
+                      </span>
                     </div>
                   </div>
 
@@ -248,7 +250,7 @@ export default function ParentBilling({
                         <Button
                           disabled={paying !== null}
                           onClick={() => pay(invoice.id)}
-                          className="inline-flex items-center gap-2.5 rounded-[13px] bg-[var(--navy)] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[var(--navy-hover)] disabled:opacity-60"
+                          className="inline-flex items-center gap-2.5 rounded-[7px] border-2 border-[var(--navy)] bg-[var(--emerald)] px-4 py-2 text-sm font-bold text-white shadow-2xs transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 disabled:opacity-60"
                         >
                           {paying === invoice.id ? (
                             <>
@@ -336,27 +338,27 @@ export default function ParentBilling({
               return (
                 <article
                   key={invoice.id}
-                  className="rounded-[13px] border border-[var(--line)] bg-white px-5 py-4 shadow-xs transition hover:border-[var(--slate-light)]"
+                  className="rounded-[12px] border border-[var(--line)] bg-white p-5 shadow-xs transition-all hover:border-[var(--navy)] hover:shadow-md"
                 >
                   <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       {/* Category indicator */}
                       <span
-                        className={`inline-flex items-center gap-1.5 text-xs font-semibold ${getCategoryTextColor(category)}`}
+                        className={`inline-flex items-center min-h-[22px] rounded-[6px] border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-bold ${getCategoryTextColor(category)}`}
                       >
-                        <span className={`h-1.5 w-1.5 rounded-full ${getCategoryDotColor(category)}`} />
+                        <span className={`mr-1.5 h-1.5 w-1.5 rounded-full ${getCategoryDotColor(category)}`} />
                         {category}
                       </span>
 
                       {/* Status indicator for "Paid" */}
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      <span className="inline-flex items-center min-h-[22px] rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
+                        <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-emerald-500" />
                         <span>Paid</span>
                       </span>
 
                       {/* Student attribution */}
                       {studentName && (
-                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--slate)]">
+                        <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-[var(--line)] bg-white px-2 py-0.5 text-xs font-semibold text-[var(--slate)]">
                           <svg
                             className="h-3 w-3 text-[var(--slate-light)]"
                             viewBox="0 0 24 24"
@@ -374,9 +376,14 @@ export default function ParentBilling({
                       )}
                     </div>
 
-                    <p className="text-lg font-extrabold text-[var(--navy)]">
-                      {money(invoice.amount, invoice.currency || 'USD')}
-                    </p>
+                    <div className="shrink-0 rounded-[8px] border-2 border-emerald-600 bg-emerald-50/50 px-3 py-1.5 text-right">
+                      <p className="text-lg font-extrabold leading-tight text-[var(--navy)]">
+                        {money(invoice.amount, invoice.currency || 'USD')}
+                      </p>
+                      <span className="block text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+                        Paid in full
+                      </span>
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-2.5">
@@ -403,7 +410,7 @@ export default function ParentBilling({
                       <button
                         type="button"
                         onClick={() => setSelectedReceipt(invoice)}
-                        className="inline-flex items-center gap-1.5 rounded-[13px] border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-xs transition hover:border-[var(--slate-light)] hover:bg-[var(--bg-soft)]"
+                        className="inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[var(--navy)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] shadow-2xs transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] active:translate-x-0 active:translate-y-0"
                       >
                         <svg
                           className="h-3.5 w-3.5 text-[var(--navy)]"

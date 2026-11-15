@@ -60,62 +60,51 @@
   margin-top: 14px;
 }
 
-/* Tabs Navigation: Clean & Streamlined */
+/* Numbered Editorial Tabs Navigation */
 .tabsNav {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
+  gap: 8px;
   margin-top: 36px;
   background: #f8fafc;
-  padding: 5px;
+  padding: 6px;
   border-radius: 10px;
   border: 1px solid #e2e8f0;
 }
 
 .tabButton {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 11px 16px;
-  border-radius: 7px;
+  padding: 10px 14px 6px;
+  border-radius: 8px;
   background: transparent;
   border: 1px solid transparent;
   color: #64748b;
   font-size: 13.5px;
-  font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
   text-align: center;
+  width: 100%;
 }
 
 .tabButton:hover {
   color: #0f172a;
-  background: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.7);
 }
 
 .tabButtonActive {
   background: #ffffff;
   border-color: #e2e8f0;
   color: #0f172a;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
-  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
 }
 
 .tabButtonActive:hover {
   background: #ffffff;
   border-color: #e2e8f0;
   color: #0f172a;
-}
-
-.tabIcon {
-  flex-shrink: 0;
-  color: #94a3b8;
-  transition: color 0.15s ease;
-}
-
-.tabButtonActive .tabIcon {
-  color: #059669;
 }
 
 /* Stage Area: Framed Preview + Feature Detail Card */
@@ -127,10 +116,10 @@
   align-items: stretch;
 }
 
-/* Crisp, minimal preview framing (No fake macOS chrome) */
+/* Crisp, minimal preview framing */
 .mockupContainer {
   position: relative;
-  background: #ffffff;
+  background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.04), 0 1px 2px -1px rgba(15, 23, 42, 0.04);
@@ -142,7 +131,7 @@
 .mockupBody {
   flex: 1;
   padding: 24px;
-  background: #fafbfc;
+  background: #f8fafc;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -229,25 +218,6 @@
   flex-wrap: wrap;
 }
 
-.actionButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: #0f172a;
-  color: #ffffff;
-  padding: 11px 18px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-  transition: background 0.15s ease, transform 0.15s ease;
-}
-
-.actionButton:hover {
-  background: #1e293b;
-  transform: translateY(-1px);
-}
-
 .cycleIndicators {
   display: flex;
   align-items: center;
@@ -290,7 +260,7 @@
   }
 
   .tabButton {
-    padding: 10px 14px;
+    padding: 10px 14px 6px;
   }
 
   .detailsCard {
