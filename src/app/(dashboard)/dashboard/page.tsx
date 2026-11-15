@@ -13,6 +13,8 @@ import { addDays, localDateTime } from '@/lib/week-calendar'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { calculateAttendancePresenceStats } from '@/lib/operations-command'
 import { formatTimeInSchoolZone } from '@/lib/attendance-timeclock'
+import { detectArchetype } from '@/lib/modules'
+import { getArchetypeTaxonomy, getArchetypeQuickActions } from '@/lib/archetype-taxonomy'
 
 export default async function DashboardPage({
   searchParams,
@@ -38,7 +40,7 @@ export default async function DashboardPage({
   const classFilter = isUuid(classParam) ? classParam : ''
   const teacherFilter = !classFilter && isUuid(teacherParam) ? teacherParam : ''
 
-  const [school, schoolWeek, students, setup, invoices] = await Promise.all([
+  const [school, schoolWeek, students, setup, invoices, curriculumPlans] = await Promise.all([
     db.from('schools').select('name').eq('id', schoolId).single(),
     loadSchoolWeek(admin, schoolId, weekParam, undefined, {
       classId: classFilter || undefined,
@@ -56,7 +58,19 @@ export default async function DashboardPage({
       .eq('school_id', schoolId)
       .eq('status', 'sent')
       .limit(1000),
+    Promise.resolve(
+      admin
+        .from('curriculum_plans')
+        .select('id', { count: 'exact', head: true })
+        .eq('school_id', schoolId),
+    )
+      .then((res) => res.count ?? 0)
+      .catch(() => 0),
   ])
+
+  const archetype = detectArchetype(v)
+  const taxonomy = getArchetypeTaxonomy(archetype)
+  const quickActions = getArchetypeQuickActions(archetype, v)
 
   const { today, timeZone } = schoolWeek
 
@@ -146,7 +160,7 @@ export default async function DashboardPage({
   })
 
   const unpaid = invoices.data ?? []
-  const overdue = unpaid.filter((i) => i.due_date && i.due_date < today).length
+  const overdue = unpaid.filter((i: { due_date: string | null }) => i.due_date && i.due_date < today).length
 
   const attention = [
     {
@@ -182,16 +196,29 @@ export default async function DashboardPage({
   }).format(new Date(`${today}T12:00:00Z`))
 
   // Today's Rhythm events
-  const todayEvents = schoolWeek.week.days.find((d) => d.date === today)?.events ?? []
+  const todayEvents = ((schoolWeek.week.days as Array<{ date: string; events: any[] }>).find((d) => d.date === today)?.events ?? []) as any[]
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:p-8">
       {/* 1. Calm Header */}
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="truncate text-2xl font-bold tracking-tight text-[var(--navy)] sm:text-3xl">
-            {greeting}, {school.data?.name || 'Oak Grove'}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="truncate text-2xl font-bold tracking-tight text-[var(--navy)] sm:text-3xl">
+              {greeting}, {school.data?.name || 'Oak Grove'}
+            </h1>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-white px-2.5 py-0.5 text-xs font-bold text-[var(--navy)] shadow-2xs">
+              <span aria-hidden="true">{taxonomy.modelEmoji}</span>
+              <span>{taxonomy.modelLabel}</span>
+              <span className="text-slate-300" aria-hidden="true">·</span>
+              <Link
+                href="/settings"
+                className="text-[11px] font-semibold text-[var(--slate)] hover:text-[var(--navy)] hover:underline"
+              >
+                Configure model
+              </Link>
+            </span>
+          </div>
           <p className="mt-1 text-sm text-[var(--slate)]">{formattedToday}</p>
         </div>
       </header>
@@ -200,68 +227,130 @@ export default async function DashboardPage({
 
       {/* 2. Morning Operations Command Center (4 Telemetry Cards) */}
       <section aria-label="Morning Operations Command Center" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {/* Card 1: Learners on Campus */}
+        {/* Card 1: Attendance / Presence */}
         <div className="flex flex-col justify-between rounded-[12px] border border-[var(--line)] bg-white p-5 transition-all hover:border-[var(--navy)] hover:shadow-md">
           <div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
-                Learners on Campus
+                {taxonomy.telemetry.card1.title}
               </span>
               <span className="inline-flex items-center min-h-[20px] rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
-                {doorPresence.presencePercentage}% presence
+                {doorPresence.presencePercentage}% {archetype === 'childcare' || archetype === 'elementary' ? 'present' : 'presence'}
               </span>
             </div>
             <div className="mt-3 text-3xl font-extrabold tracking-tight text-[var(--navy)]">
               {doorPresence.checkedInNow} / {doorPresence.totalActive}
             </div>
             <p className="mt-1 text-xs text-[var(--slate)]">
-              Students checked in today ({doorPresence.presencePercentage}%)
+              {archetype === 'microschool'
+                ? `Learners checked in today (${doorPresence.presencePercentage}%)`
+                : archetype === 'childcare'
+                  ? `Children present in care (${doorPresence.presencePercentage}%)`
+                  : archetype === 'elementary'
+                    ? `Students present for period attendance (${doorPresence.presencePercentage}%)`
+                    : `Students checked in today (${doorPresence.presencePercentage}%)`}
             </p>
           </div>
           <div className="mt-4 border-t border-slate-100 pt-3">
             <Link
-              href="/attendance"
+              href={taxonomy.telemetry.card1.actionHref}
               className="inline-flex items-center gap-1 text-xs font-bold text-[var(--navy)] hover:text-emerald-700 hover:underline"
             >
-              View Attendance →
+              {taxonomy.telemetry.card1.actionLabel}
             </Link>
           </div>
         </div>
 
-        {/* Card 2: Guides on Duty */}
+        {/* Card 2: Staff / Guides / Caregivers / Faculty on Duty */}
         <div className="flex flex-col justify-between rounded-[12px] border border-[var(--line)] bg-white p-5 transition-all hover:border-[var(--navy)] hover:shadow-md">
           <div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
-                Guides on Duty
+                {taxonomy.telemetry.card2.title}
               </span>
-              <span className="inline-flex items-center min-h-[20px] rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
-                Active
-              </span>
+              {archetype === 'childcare' ? (
+                activeStaffClockEntries.length === 0 && doorPresence.checkedInNow > 0 ? (
+                  <span className="inline-flex items-center min-h-[20px] rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
+                    Needs Caregiver
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center min-h-[20px] rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                    Ratio Compliant
+                  </span>
+                )
+              ) : (
+                <span className="inline-flex items-center min-h-[20px] rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                  {archetype === 'elementary' ? 'Clocked In' : 'Active'}
+                </span>
+              )}
             </div>
             <div className="mt-3 text-3xl font-extrabold tracking-tight text-[var(--navy)]">
               {activeStaffClockEntries.length}
             </div>
             <p className="mt-1 text-xs text-[var(--slate)]">
-              {activeStaffClockEntries.length === 1 ? 'guide active' : 'guides active'}
+              {archetype === 'microschool'
+                ? activeStaffClockEntries.length === 1 ? '1 guide active on clock' : `${activeStaffClockEntries.length} guides active on clock`
+                : archetype === 'childcare'
+                  ? activeStaffClockEntries.length === 1 ? '1 caregiver on shift · Live ratio' : `${activeStaffClockEntries.length} caregivers on shift · Live ratio`
+                  : archetype === 'elementary'
+                    ? activeStaffClockEntries.length === 1 ? '1 teacher clocked in' : `${activeStaffClockEntries.length} teachers clocked in`
+                    : activeStaffClockEntries.length === 1 ? '1 staff active' : `${activeStaffClockEntries.length} staff active`}
             </p>
           </div>
           <div className="mt-4 border-t border-slate-100 pt-3">
             <Link
-              href="/staff?tab=timesheets"
+              href={taxonomy.telemetry.card2.actionHref}
               className="inline-flex items-center gap-1 text-xs font-bold text-[var(--navy)] hover:text-emerald-700 hover:underline"
             >
-              View Timesheets →
+              {taxonomy.telemetry.card2.actionLabel}
             </Link>
           </div>
         </div>
 
-        {/* Card 3: Tuition & Billing */}
+        {/* Card 3: Pedagogy / Daily Care / Portfolios / Gradebook */}
         <div className="flex flex-col justify-between rounded-[12px] border border-[var(--line)] bg-white p-5 transition-all hover:border-[var(--navy)] hover:shadow-md">
           <div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
-                Tuition &amp; Billing
+                {taxonomy.telemetry.card3.title}
+              </span>
+              <span className="inline-flex items-center min-h-[20px] rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                {archetype === 'microschool'
+                  ? 'Inquiry Led'
+                  : archetype === 'childcare'
+                    ? 'Daily Logs'
+                    : archetype === 'elementary'
+                      ? 'Standards'
+                      : 'Active'}
+              </span>
+            </div>
+            <div className="mt-3 text-3xl font-extrabold tracking-tight text-[var(--navy)]">
+              {archetype === 'childcare'
+                ? doorPresence.checkedInNow
+                : curriculumPlans > 0
+                  ? curriculumPlans
+                  : activeStudents}
+            </div>
+            <p className="mt-1 text-xs text-[var(--slate)]">
+              {taxonomy.telemetry.card3.subtext}
+            </p>
+          </div>
+          <div className="mt-4 border-t border-slate-100 pt-3">
+            <Link
+              href={taxonomy.telemetry.card3.actionHref}
+              className="inline-flex items-center gap-1 text-xs font-bold text-[var(--navy)] hover:text-emerald-700 hover:underline"
+            >
+              {taxonomy.telemetry.card3.actionLabel}
+            </Link>
+          </div>
+        </div>
+
+        {/* Card 4: Tuition & Billing / ESA Vouchers / Fees */}
+        <div className="flex flex-col justify-between rounded-[12px] border border-[var(--line)] bg-white p-5 transition-all hover:border-[var(--navy)] hover:shadow-md">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
+                {taxonomy.telemetry.card4.title}
               </span>
               {overdue > 0 ? (
                 <span className="inline-flex items-center min-h-[20px] rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
@@ -278,52 +367,24 @@ export default async function DashboardPage({
             </div>
             <p className="mt-1 text-xs text-[var(--slate)]">
               {overdue > 0 ? (
-                <span className="font-semibold text-amber-700">{overdue} overdue</span>
+                <span className="font-semibold text-amber-700">
+                  {archetype === 'microschool'
+                    ? `${overdue} overdue · Voucher tracking`
+                    : `${overdue} accounts overdue`}
+                </span>
               ) : (
-                'All accounts current'
+                archetype === 'microschool'
+                  ? 'All accounts current · ESA eligible'
+                  : 'All accounts current'
               )}
             </p>
           </div>
           <div className="mt-4 border-t border-slate-100 pt-3">
             <Link
-              href="/billing"
+              href={taxonomy.telemetry.card4.actionHref}
               className="inline-flex items-center gap-1 text-xs font-bold text-[var(--navy)] hover:text-emerald-700 hover:underline"
             >
-              View Invoices →
-            </Link>
-          </div>
-        </div>
-
-        {/* Card 4: Campus Status */}
-        <div className="flex flex-col justify-between rounded-[12px] border border-[var(--line)] bg-white p-5 transition-all hover:border-[var(--navy)] hover:shadow-md">
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
-                Campus Status
-              </span>
-              {pending.length === 0 ? (
-                <span className="inline-flex items-center min-h-[20px] rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
-                  All clear
-                </span>
-              ) : (
-                <span className="inline-flex items-center min-h-[20px] rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
-                  {pending.length} review
-                </span>
-              )}
-            </div>
-            <div className="mt-3 text-3xl font-extrabold tracking-tight text-[var(--navy)]">
-              {pending.length}
-            </div>
-            <p className="mt-1 text-xs text-[var(--slate)]">
-              {pending.length === 0 ? 'All systems clear' : 'Items need review'}
-            </p>
-          </div>
-          <div className="mt-4 border-t border-slate-100 pt-3">
-            <Link
-              href={pending.length > 0 ? (pending[0]?.href || '#attention') : '#attention'}
-              className="inline-flex items-center gap-1 text-xs font-bold text-[var(--navy)] hover:text-emerald-700 hover:underline"
-            >
-              {pending.length === 0 ? 'All clear →' : 'Review items →'}
+              {taxonomy.telemetry.card4.actionLabel}
             </Link>
           </div>
         </div>
@@ -334,34 +395,16 @@ export default async function DashboardPage({
         <span className="mr-1 font-bold uppercase tracking-wider text-[11px] text-[var(--slate)]">
           Quick Actions:
         </span>
-        <Link
-          href="/attendance"
-          className="inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[var(--navy)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] shadow-2xs transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] active:translate-x-0 active:translate-y-0"
-        >
-          <span>Door Tablet</span>
-          <ArrowRight className="h-3 w-3" />
-        </Link>
-        <Link
-          href="/attendance?view=headcount"
-          className="inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[var(--navy)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] shadow-2xs transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] active:translate-x-0 active:translate-y-0"
-        >
-          <span>Emergency Headcount</span>
-          <ArrowRight className="h-3 w-3" />
-        </Link>
-        <Link
-          href="/staff"
-          className="inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[var(--navy)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] shadow-2xs transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] active:translate-x-0 active:translate-y-0"
-        >
-          <span>Staff Roster</span>
-          <ArrowRight className="h-3 w-3" />
-        </Link>
-        <Link
-          href="/schedule"
-          className="inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[var(--navy)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] shadow-2xs transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] active:translate-x-0 active:translate-y-0"
-        >
-          <span>Full Schedule</span>
-          <ArrowRight className="h-3 w-3" />
-        </Link>
+        {quickActions.map((action) => (
+          <Link
+            key={action.label}
+            href={action.href}
+            className="inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[var(--navy)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] shadow-2xs transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] active:translate-x-0 active:translate-y-0"
+          >
+            <span>{action.label}</span>
+            <ArrowRight className="h-3 w-3" />
+          </Link>
+        ))}
       </nav>
 
       {/* Error alerts if any */}
@@ -384,14 +427,16 @@ export default async function DashboardPage({
             <div>
               <h2 className="text-base font-bold text-[var(--navy)] sm:text-lg">Today&apos;s Rhythm</h2>
               <p className="text-xs text-[var(--slate)]">
-                {todayEvents.length === 1 ? '1 session scheduled' : `${todayEvents.length} sessions scheduled`}
+                {todayEvents.length === 1
+                  ? `1 ${taxonomy.groupLabel.toLowerCase()} session scheduled`
+                  : `${todayEvents.length} ${taxonomy.groupsLabel.toLowerCase()} sessions scheduled`}
               </p>
             </div>
             <Link
-              href="/schedule"
+              href="/sessions"
               className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--navy)] hover:underline"
             >
-              View Full Week Schedule →
+              View Full {taxonomy.scheduleLabel} →
             </Link>
           </div>
 
@@ -404,7 +449,9 @@ export default async function DashboardPage({
                   const timeParts = startTimeStr.split(' ')
                   const timeDigits = timeParts[0] || startTimeStr
                   const timeAmPm = timeParts[1] || ''
-                  const teacherText = event.teachers.length ? event.teachers.join(', ') : 'No guide assigned'
+                  const teacherText = event.teachers.length
+                    ? event.teachers.join(', ')
+                    : `No ${taxonomy.teacherLabel.toLowerCase()} assigned`
 
                   return (
                     <div
@@ -436,7 +483,7 @@ export default async function DashboardPage({
                             {event.title}
                           </h3>
                           <p className="mt-0.5 text-xs text-[var(--slate)]">
-                            Guide: <span className="font-semibold text-[var(--navy)]">{teacherText}</span>
+                            {taxonomy.teacherLabel}: <span className="font-semibold text-[var(--navy)]">{teacherText}</span>
                           </p>
                         </div>
                       </div>
@@ -453,14 +500,14 @@ export default async function DashboardPage({
             </div>
           ) : (
             <div className="rounded-[12px] border border-[var(--line)] bg-white p-8 text-center shadow-xs">
-              <p className="text-sm font-bold text-[var(--navy)]">No scheduled sessions today. Enjoy your day!</p>
-              <p className="mt-1 text-xs text-[var(--slate)]">Check the full weekly schedule to plan upcoming classes.</p>
+              <p className="text-sm font-bold text-[var(--navy)]">No scheduled {taxonomy.groupsLabel.toLowerCase()} sessions today. Enjoy your day!</p>
+              <p className="mt-1 text-xs text-[var(--slate)]">Check the full {taxonomy.scheduleLabel.toLowerCase()} to plan upcoming routines.</p>
               <div className="mt-4">
                 <Link
-                  href="/schedule"
+                  href="/sessions"
                   className="inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[var(--navy)] bg-white px-3.5 py-1.5 text-xs font-bold text-[var(--navy)] shadow-2xs transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] active:translate-x-0 active:translate-y-0"
                 >
-                  View Full Week Schedule <ArrowRight className="h-3.5 w-3.5" />
+                  View Full {taxonomy.scheduleLabel} <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
             </div>

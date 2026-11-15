@@ -6,10 +6,10 @@ export function loadTypescript(path, dependencies = {}) {
   mod.filename = path
   mod.require = (name) => {
     if (Object.hasOwn(dependencies, name)) return dependencies[name]
-    if (name === '@/lib/student-work-revisions') {
+    if (name === '@/lib/student-work-revisions' || name === './student-work-revisions') {
       return loadTypescript(new URL('../../src/lib/student-work-revisions.ts', import.meta.url).pathname, dependencies)
     }
-    if (name === '@/lib/modules') {
+    if (name === '@/lib/modules' || name === './modules') {
       return loadTypescript(new URL('../../src/lib/modules.ts', import.meta.url).pathname, dependencies)
     }
     throw new Error(`Unexpected import ${name}`)

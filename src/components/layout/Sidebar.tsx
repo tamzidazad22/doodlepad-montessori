@@ -19,12 +19,14 @@ import {
   Clock,
   DollarSign,
   Camera,
+  ShieldCheck,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { createClient } from '@/lib/supabase/client'
 import type { UserRole } from '@/lib/auth/roles'
-import { DEFAULT_MODULE_VISIBILITY, type ModuleVisibility } from '@/lib/modules'
+import { DEFAULT_MODULE_VISIBILITY, detectArchetype, type ModuleVisibility } from '@/lib/modules'
 import { filterNavigationByModules, navigationSection, primaryNavigation } from '@/lib/navigation'
+import { getArchetypePillLabel } from '@/lib/archetype-taxonomy'
 import { areaForPath, badgeText, type Badges } from '@/lib/badges'
 
 const icons = {
@@ -43,6 +45,7 @@ const icons = {
   billing: CreditCard,
   payroll: DollarSign,
   settings: Settings,
+  roles: ShieldCheck,
   account: Settings,
   family: Users,
   feed: Camera,
@@ -90,7 +93,8 @@ export function Sidebar({
   }, [path, role])
 
   const section = navigationSection(role, path, tab)
-  const groups = filterNavigationByModules(primaryNavigation(role), moduleVisibility)
+  const archetype = detectArchetype(moduleVisibility)
+  const groups = filterNavigationByModules(primaryNavigation(role, archetype), moduleVisibility, archetype)
   const homeHref = groups[0]?.links[0]?.href ?? '/dashboard'
 
   const signOut = async () => {
@@ -128,17 +132,31 @@ export function Sidebar({
         }}
         className={`fixed left-0 top-0 z-50 h-dvh w-60 flex-col bg-[var(--navy)] ${open ? 'flex' : 'hidden md:flex'}`}
       >
-        <div className="flex items-center justify-between border-b border-white/10 px-5 py-6">
-          <Link href={homeHref} onClick={() => setOpen(false)}>
-            <Logo variant="reversed" height={30} />
-          </Link>
-          <button
-            aria-label="Close navigation"
-            className="text-white md:hidden"
-            onClick={() => setOpen(false)}
-          >
-            <X className="h-5 w-5" />
-          </button>
+        <div className="border-b border-white/10 px-5 py-5">
+          <div className="flex items-center justify-between">
+            <Link href={homeHref} onClick={() => setOpen(false)}>
+              <Logo variant="reversed" height={30} />
+            </Link>
+            <button
+              aria-label="Close navigation"
+              className="text-white md:hidden"
+              onClick={() => setOpen(false)}
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+          {role === 'operator' && (
+            <div className="mt-3">
+              <Link
+                href="/settings"
+                onClick={() => setOpen(false)}
+                title="Switch School Model"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-[11px] font-medium text-slate-300 transition-colors hover:border-emerald-400/50 hover:bg-white/10 hover:text-white"
+              >
+                <span>{getArchetypePillLabel(archetype)}</span>
+              </Link>
+            </div>
+          )}
         </div>
 
         <nav aria-label="Main sections" className="flex-1 space-y-3 overflow-y-auto px-3 py-4">

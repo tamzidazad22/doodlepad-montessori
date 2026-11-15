@@ -61,6 +61,8 @@ const ARCHETYPE_CARDS: Array<{
   title: string
   subtitle: string
   description: string
+  navPreview: string
+  dashboardPreview: string
 }> = [
   {
     id: 'microschool',
@@ -68,6 +70,8 @@ const ARCHETYPE_CARDS: Array<{
     title: 'Microschool & Studio',
     subtitle: 'Hero Model',
     description: 'Living portfolios, mixed-age mastery, Socratic inquiry & ESA vouchers.',
+    navPreview: 'Studio Operations & Inquiry',
+    dashboardPreview: 'Portfolios, Quests & ESA',
   },
   {
     id: 'childcare',
@@ -75,6 +79,8 @@ const ARCHETYPE_CARDS: Array<{
     title: 'Early Childhood & Daycare',
     subtitle: 'Care Focus',
     description: 'Daily infant/toddler care logs, door kiosk PIN, photo feed & tuition.',
+    navPreview: 'Care & Kiosk',
+    dashboardPreview: 'Caregivers, Ratios & Daily Logs',
   },
   {
     id: 'elementary',
@@ -82,6 +88,8 @@ const ARCHETYPE_CARDS: Array<{
     title: 'Elementary Academy',
     subtitle: 'Academic Focus',
     description: 'Traditional gradebook & report cards, subject timetables, state compliance.',
+    navPreview: 'Academics & Gradebook',
+    dashboardPreview: 'Period Attendance & Standards',
   },
   {
     id: 'custom',
@@ -89,6 +97,8 @@ const ARCHETYPE_CARDS: Array<{
     title: 'Custom Lego Stack',
     subtitle: 'Tailored',
     description: 'Fully bespoke stack tailored to hybrid learning or co-op models.',
+    navPreview: 'Custom Layout',
+    dashboardPreview: 'Tailored to Active Modules',
   },
 ]
 
@@ -176,6 +186,7 @@ export default function SettingsClient({
     normalizeModuleVisibility(initialSchool?.module_visibility),
   )
   const currentArchetype = detectArchetype(moduleVisibility)
+  const [archetypeFeedback, setArchetypeFeedback] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
@@ -584,6 +595,32 @@ export default function SettingsClient({
           title="School Model & Lego Modules"
           description="Choose an operational archetype preset or configure custom Lego bricks for your school. Disabled modules are gracefully hidden across all staff, student, and family portals."
         >
+          {/* Holistic Configuration Visual Banner */}
+          <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-[var(--emerald)]/30 bg-[var(--emerald-tint)]/40 p-3.5 text-xs text-[var(--navy)]">
+            <span className="text-base select-none">🧩</span>
+            <p className="leading-relaxed">
+              <strong className="font-semibold text-[var(--navy)]">Holistic Operator Experience:</strong>{' '}
+              Selecting an archetype configures both your module Lego-bricks and your entire Operator Experience
+              (sidebar navigation groupings, dashboard telemetry cards, and terminology).
+            </p>
+          </div>
+
+          {archetypeFeedback && (
+            <div className="mb-4 flex items-center justify-between rounded-xl border border-[var(--emerald)] bg-white p-3 text-xs text-[var(--emerald-dark)] shadow-xs">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold">✓</span>
+                <span className="font-medium">{archetypeFeedback}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setArchetypeFeedback(null)}
+                className="px-1 text-xs font-bold text-[var(--slate)] hover:text-[var(--navy)]"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
           {/* Archetype Preset Cards */}
           <div className="mb-6 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -608,6 +645,9 @@ export default function SettingsClient({
                       if (card.id !== 'custom') {
                         setModuleVisibility(ARCHETYPE_PRESETS[card.id])
                         setSaved(false)
+                        setArchetypeFeedback(
+                          `Applied ${card.title} preset! Sidebar navigation, morning telemetry cards, and operational terminology adapted to this model.`,
+                        )
                       }
                     }}
                     className={`relative flex flex-col justify-between rounded-xl border p-4 text-left transition-all ${
@@ -633,6 +673,17 @@ export default function SettingsClient({
                       <p className="mt-1 text-xs leading-relaxed text-[var(--slate)]">
                         {card.description}
                       </p>
+                    </div>
+
+                    <div className="mt-3 space-y-1 border-t border-[var(--line)]/60 pt-2.5 text-[11px]">
+                      <div className="flex items-center gap-1 text-[var(--slate)]">
+                        <span className="font-semibold text-[var(--navy)]">Nav:</span>
+                        <span className="truncate">{card.navPreview}</span>
+                      </div>
+                      <div className="flex items-center gap-1 text-[var(--slate)]">
+                        <span className="font-semibold text-[var(--navy)]">Dashboard:</span>
+                        <span className="truncate">{card.dashboardPreview}</span>
+                      </div>
                     </div>
                   </button>
                 )

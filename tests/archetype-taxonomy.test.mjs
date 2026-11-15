@@ -1,0 +1,445 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
+import fs from 'node:fs'
+import path from 'node:path'
+import { loadTypescript } from './helpers/load-typescript.mjs'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const root = path.resolve(__dirname, '..')
+const readSource = (rel) => fs.readFileSync(path.join(root, rel), 'utf8')
+
+const taxonomyPath = fileURLToPath(new URL('../src/lib/archetype-taxonomy.ts', import.meta.url))
+const navigationPath = fileURLToPath(new URL('../src/lib/navigation.ts', import.meta.url))
+const modulesPath = fileURLToPath(new URL('../src/lib/modules.ts', import.meta.url))
+
+const tax = loadTypescript(taxonomyPath)
+const nav = loadTypescript(navigationPath)
+const mod = loadTypescript(modulesPath)
+
+test('getArchetypeVocabulary returns correct vocabulary per archetype', () => {
+  // 1. Microschool
+  const microVocab = tax.getArchetypeVocabulary('microschool')
+  assert.equal(microVocab.learnerSingular, 'Learner')
+  assert.equal(microVocab.learnerPlural, 'Learners')
+  assert.equal(microVocab.educatorSingular, 'Guide')
+  assert.equal(microVocab.educatorPlural, 'Guides')
+  assert.equal(microVocab.classGroupSingular, 'Studio')
+  assert.equal(microVocab.classGroupPlural, 'Studios')
+  assert.equal(microVocab.calendarUnit, 'Studio Schedule')
+  assert.equal(microVocab.assessment, 'Living Portfolios')
+  assert.equal(microVocab.badgeLabel, '🎒 Microschool Studio')
+  assert.equal(microVocab.badgeDescription, 'Inquiry studios, living portfolios, guides & ESA vouchers')
+  assert.equal(microVocab.pillLabel, '🎒 Microschool')
+
+  // 2. Childcare
+  const childVocab = tax.getArchetypeVocabulary('childcare')
+  assert.equal(childVocab.learnerSingular, 'Child')
+  assert.equal(childVocab.learnerPlural, 'Children')
+  assert.equal(childVocab.educatorSingular, 'Caregiver')
+  assert.equal(childVocab.educatorPlural, 'Caregivers')
+  assert.equal(childVocab.classGroupSingular, 'Room')
+  assert.equal(childVocab.classGroupPlural, 'Rooms')
+  assert.equal(childVocab.calendarUnit, 'Daily Routine')
+  assert.equal(childVocab.assessment, 'Daily Care & Milestones')
+  assert.equal(childVocab.badgeLabel, '🧸 Early Childhood & Care')
+  assert.equal(childVocab.badgeDescription, 'Caregiver ratios, check-in kiosk, daily care logs & family feed')
+  assert.equal(childVocab.pillLabel, '🧸 Childcare')
+
+  // 3. Elementary
+  const elemVocab = tax.getArchetypeVocabulary('elementary')
+  assert.equal(elemVocab.learnerSingular, 'Student')
+  assert.equal(elemVocab.learnerPlural, 'Students')
+  assert.equal(elemVocab.educatorSingular, 'Teacher')
+  assert.equal(elemVocab.educatorPlural, 'Teachers')
+  assert.equal(elemVocab.classGroupSingular, 'Classroom')
+  assert.equal(elemVocab.classGroupPlural, 'Classrooms')
+  assert.equal(elemVocab.calendarUnit, 'Bell Schedule')
+  assert.equal(elemVocab.assessment, 'Gradebook & Standards')
+  assert.equal(elemVocab.badgeLabel, '🏫 Elementary Academy')
+  assert.equal(elemVocab.badgeDescription, 'Grade levels, curriculum units, formal gradebook & period attendance')
+  assert.equal(elemVocab.pillLabel, '🏫 Elementary')
+
+  // 4. Custom
+  const customVocab = tax.getArchetypeVocabulary('custom')
+  assert.equal(customVocab.learnerSingular, 'Student')
+  assert.equal(customVocab.learnerPlural, 'Students')
+  assert.equal(customVocab.educatorSingular, 'Staff')
+  assert.equal(customVocab.educatorPlural, 'Staff')
+  assert.equal(customVocab.classGroupSingular, 'Class')
+  assert.equal(customVocab.classGroupPlural, 'Classes')
+  assert.equal(customVocab.calendarUnit, 'Schedule')
+  assert.equal(customVocab.assessment, 'Academic Progress')
+  assert.equal(customVocab.badgeLabel, '🧩 Custom Stack')
+  assert.equal(customVocab.badgeDescription, 'Tailored modular configuration')
+  assert.equal(customVocab.pillLabel, '🧩 Custom')
+
+  // 5. Fallback for null / undefined / unknown
+  assert.deepEqual(tax.getArchetypeVocabulary(null), customVocab)
+  assert.deepEqual(tax.getArchetypeVocabulary(undefined), customVocab)
+  assert.deepEqual(tax.getArchetypeVocabulary('nonexistent'), customVocab)
+})
+
+test('getArchetypePillLabel returns concise archetype pills', () => {
+  assert.equal(tax.getArchetypePillLabel('microschool'), '🎒 Microschool')
+  assert.equal(tax.getArchetypePillLabel('childcare'), '🧸 Childcare')
+  assert.equal(tax.getArchetypePillLabel('elementary'), '🏫 Elementary')
+  assert.equal(tax.getArchetypePillLabel('custom'), '🧩 Custom')
+  assert.equal(tax.getArchetypePillLabel(null), '🧩 Custom')
+})
+
+test('operator primaryNavigation adapts structure and labels for childcare archetype', () => {
+  const groups = nav.primaryNavigation('operator', 'childcare')
+  assert.deepEqual(
+    groups.map((g) => g.groupTitle),
+    [
+      'Care & Kiosk',
+      'Children & Families',
+      'Family Connection',
+      'Care Center Operations',
+      'Administration',
+    ],
+  )
+
+  const group1 = groups[0]
+  assert.equal(group1.groupTitle, 'Care & Kiosk')
+  assert.deepEqual(
+    group1.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    [
+      { label: 'Home', href: '/dashboard', module: undefined },
+      { label: 'Attendance & Kiosk', href: '/attendance', module: 'attendance' },
+    ],
+  )
+
+  const group2 = groups[1]
+  assert.equal(group2.groupTitle, 'Children & Families')
+  assert.deepEqual(
+    group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    [
+      { label: 'Enrolment', href: '/enrolment', module: undefined },
+      { label: 'Families', href: '/families', module: undefined },
+      { label: 'Children', href: '/students', module: undefined },
+      { label: 'Forms', href: '/forms', module: 'forms' },
+    ],
+  )
+
+  const group3 = groups[2]
+  assert.equal(group3.groupTitle, 'Family Connection')
+  assert.deepEqual(
+    group3.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    [
+      { label: 'Daily Moments', href: '/parents/feed', module: 'feed' },
+      { label: 'Announcements', href: '/parents', module: undefined },
+    ],
+  )
+
+  const group4 = groups[3]
+  assert.equal(group4.groupTitle, 'Care Center Operations')
+  assert.deepEqual(
+    group4.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    [
+      { label: 'Tuition & Billing', href: '/billing', module: 'billing' },
+      { label: 'Caregivers', href: '/staff', module: undefined },
+      { label: 'Payroll', href: '/payroll', module: undefined },
+    ],
+  )
+
+  const group5 = groups[4]
+  assert.equal(group5.groupTitle, 'Administration')
+  assert.deepEqual(
+    group5.links.map((l) => ({ label: l.label, href: l.href })),
+    [
+      { label: 'Settings', href: '/settings' },
+      { label: 'Roles', href: '/roles' },
+    ],
+  )
+})
+
+test('operator primaryNavigation adapts structure and labels for microschool archetype', () => {
+  const groups = nav.primaryNavigation('operator', 'microschool')
+  assert.deepEqual(
+    groups.map((g) => g.groupTitle),
+    [
+      'Studio Operations',
+      'Inquiry & Mastery',
+      'Learners & Families',
+      'Tuition & ESAs',
+      'Guides & Payroll',
+      'Administration',
+    ],
+  )
+
+  const group1 = groups[0]
+  assert.equal(group1.groupTitle, 'Studio Operations')
+  assert.deepEqual(
+    group1.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    [
+      { label: 'Home', href: '/dashboard', module: undefined },
+      { label: 'Attendance', href: '/attendance', module: 'attendance' },
+      { label: 'Studio Calendar', href: '/sessions', module: 'scheduling' },
+    ],
+  )
+
+  const group2 = groups[1]
+  assert.equal(group2.groupTitle, 'Inquiry & Mastery')
+  assert.deepEqual(
+    group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    [
+      { label: 'Living Portfolios', href: '/learning-progress', module: 'portfolios' },
+      { label: 'Curriculum & Quests', href: '/curriculum', module: 'curriculum' },
+      { label: 'Studios', href: '/classes', module: 'scheduling' },
+    ],
+  )
+
+  const group3 = groups[2]
+  assert.equal(group3.groupTitle, 'Learners & Families')
+  assert.deepEqual(
+    group3.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    [
+      { label: 'Enrolment', href: '/enrolment', module: undefined },
+      { label: 'Families', href: '/families', module: undefined },
+      { label: 'Learners', href: '/students', module: undefined },
+      { label: 'Forms', href: '/forms', module: 'forms' },
+    ],
+  )
+
+  const group4 = groups[3]
+  assert.equal(group4.groupTitle, 'Tuition & ESAs')
+  assert.deepEqual(
+    group4.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    [
+      { label: 'Invoicing & Billing', href: '/billing', module: 'billing' },
+    ],
+  )
+
+  const group5 = groups[4]
+  assert.equal(group5.groupTitle, 'Guides & Payroll')
+  assert.deepEqual(
+    group5.links.map((l) => ({ label: l.label, href: l.href })),
+    [
+      { label: 'Guides & Staff', href: '/staff' },
+      { label: 'Payroll', href: '/payroll' },
+    ],
+  )
+
+  const group6 = groups[5]
+  assert.equal(group6.groupTitle, 'Administration')
+  assert.deepEqual(
+    group6.links.map((l) => ({ label: l.label, href: l.href })),
+    [
+      { label: 'Settings', href: '/settings' },
+      { label: 'Roles', href: '/roles' },
+    ],
+  )
+})
+
+test('operator primaryNavigation adapts structure and labels for elementary archetype', () => {
+  const groups = nav.primaryNavigation('operator', 'elementary')
+  assert.deepEqual(
+    groups.map((g) => g.groupTitle),
+    [
+      'School Operations',
+      'Academics & Standards',
+      'Students & Records',
+      'Tuition & Finance',
+      'Faculty & Payroll',
+      'Administration',
+    ],
+  )
+
+  const group1 = groups[0]
+  assert.equal(group1.groupTitle, 'School Operations')
+  assert.deepEqual(
+    group1.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    [
+      { label: 'Home', href: '/dashboard', module: undefined },
+      { label: 'Period Attendance', href: '/attendance', module: 'attendance' },
+      { label: 'Bell Schedule', href: '/sessions', module: 'scheduling' },
+    ],
+  )
+
+  const group2 = groups[1]
+  assert.equal(group2.groupTitle, 'Academics & Standards')
+  assert.deepEqual(
+    group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    [
+      { label: 'Curriculum & Units', href: '/curriculum', module: 'curriculum' },
+      { label: 'Gradebook & Progress', href: '/learning-progress', module: 'gradebook' },
+      { label: 'Classrooms', href: '/classes', module: 'scheduling' },
+    ],
+  )
+
+  const group3 = groups[2]
+  assert.equal(group3.groupTitle, 'Students & Records')
+  assert.deepEqual(
+    group3.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    [
+      { label: 'Enrolment', href: '/enrolment', module: undefined },
+      { label: 'Families', href: '/families', module: undefined },
+      { label: 'Students', href: '/students', module: undefined },
+      { label: 'Forms', href: '/forms', module: 'forms' },
+    ],
+  )
+
+  const group4 = groups[3]
+  assert.equal(group4.groupTitle, 'Tuition & Finance')
+  assert.deepEqual(
+    group4.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    [
+      { label: 'Invoicing & Billing', href: '/billing', module: 'billing' },
+    ],
+  )
+
+  const group5 = groups[4]
+  assert.equal(group5.groupTitle, 'Faculty & Payroll')
+  assert.deepEqual(
+    group5.links.map((l) => ({ label: l.label, href: l.href })),
+    [
+      { label: 'Teachers & Faculty', href: '/staff' },
+      { label: 'Payroll', href: '/payroll' },
+    ],
+  )
+
+  const group6 = groups[5]
+  assert.equal(group6.groupTitle, 'Administration')
+  assert.deepEqual(
+    group6.links.map((l) => ({ label: l.label, href: l.href })),
+    [
+      { label: 'Settings', href: '/settings' },
+      { label: 'Roles', href: '/roles' },
+    ],
+  )
+})
+
+test('primaryNavigation fallback maintains default 5 groups when archetype is omitted or custom', () => {
+  const groupsWithoutArch = nav.primaryNavigation('operator')
+  const groupsWithCustom = nav.primaryNavigation('operator', 'custom')
+
+  assert.deepEqual(
+    groupsWithoutArch.map((g) => g.groupTitle),
+    ['Daily Operations', 'Students & Families', 'Academics', 'Communication', 'Finances & Admin'],
+  )
+  assert.deepEqual(
+    groupsWithCustom.map((g) => g.groupTitle),
+    ['Daily Operations', 'Students & Families', 'Academics', 'Communication', 'Finances & Admin'],
+  )
+})
+
+test('filterNavigationByModules respects archetype preset module toggles', () => {
+  const microPreset = mod.ARCHETYPE_PRESETS.microschool
+  const microGroups = nav.filterNavigationByModules(
+    nav.primaryNavigation('operator', 'microschool'),
+    microPreset,
+    'microschool',
+  )
+  // Living Portfolios and Curriculum are present
+  const flatLabels = microGroups.flatMap((g) => g.links.map((l) => l.label))
+  assert.ok(flatLabels.includes('Living Portfolios'))
+  assert.ok(flatLabels.includes('Curriculum & Quests'))
+  assert.ok(flatLabels.includes('Studio Calendar'))
+
+  // Childcare has feed, daily care, but no curriculum or portfolios
+  const childPreset = mod.ARCHETYPE_PRESETS.childcare
+  const childGroups = nav.filterNavigationByModules(
+    nav.primaryNavigation('operator', 'childcare'),
+    childPreset,
+    'childcare',
+  )
+  const childLabels = childGroups.flatMap((g) => g.links.map((l) => l.label))
+  assert.ok(childLabels.includes('Attendance & Kiosk'))
+  assert.ok(childLabels.includes('Daily Moments'))
+  assert.ok(childLabels.includes('Caregivers'))
+  assert.ok(!childLabels.includes('Living Portfolios'))
+  assert.ok(!childLabels.includes('Curriculum & Quests'))
+})
+
+test('getArchetypeTaxonomy, telemetry cards, and quick actions work properly', () => {
+  const taxonomy = tax.getArchetypeTaxonomy('microschool')
+  assert.equal(taxonomy.modelEmoji, '🎒')
+  assert.equal(taxonomy.modelLabel, 'Microschool Studio')
+  assert.equal(taxonomy.learnerLabel, 'Learner')
+  assert.equal(taxonomy.learnersLabel, 'Learners')
+  assert.equal(taxonomy.teacherLabel, 'Guide')
+  assert.equal(taxonomy.teachersLabel, 'Guides')
+  assert.equal(taxonomy.groupLabel, 'Studio')
+  assert.equal(taxonomy.groupsLabel, 'Studios')
+  assert.equal(taxonomy.scheduleLabel, 'Studio Schedule')
+  assert.equal(taxonomy.assessmentLabel, 'Living Portfolios')
+  assert.ok(taxonomy.telemetry.card1.title.includes('Learners'))
+
+  const cards = tax.getArchetypeTelemetryCards('childcare')
+  assert.ok(cards.length > 0)
+  assert.ok(cards.some((c) => c.id === 'presence' && c.title === 'Children in Care'))
+  assert.ok(cards.some((c) => c.id === 'staff' && c.title === 'Caregivers on Shift'))
+
+  const allActions = tax.getArchetypeQuickActions('microschool')
+  assert.ok(allActions.length > 0)
+  assert.ok(allActions.some((a) => a.id === 'portfolios'))
+
+  // With module filtering
+  const filteredActions = tax.getArchetypeQuickActions('microschool', {
+    portfolios: false,
+    scheduling: false,
+  })
+  assert.ok(!filteredActions.some((a) => a.id === 'portfolios'))
+  assert.ok(!filteredActions.some((a) => a.id === 'calendar'))
+  assert.ok(filteredActions.some((a) => a.id === 'guides'))
+})
+
+test('Dashboard page integrates archetype model pill, dynamic telemetry, and vocabulary', () => {
+  const dashboardContent = readSource('src/app/(dashboard)/dashboard/page.tsx')
+
+  // Header model badge
+  assert.ok(dashboardContent.includes('taxonomy.modelEmoji'), 'Header shows model emoji')
+  assert.ok(dashboardContent.includes('taxonomy.modelLabel'), 'Header shows model label')
+  assert.ok(dashboardContent.includes('Configure model'), 'Header includes Configure model link')
+  assert.ok(dashboardContent.includes('href="/settings"'), 'Links to /settings')
+
+  // Telemetry cards
+  assert.ok(dashboardContent.includes('taxonomy.telemetry.card1.title'), 'Card 1 uses taxonomy title')
+  assert.ok(dashboardContent.includes('taxonomy.telemetry.card2.title'), 'Card 2 uses taxonomy title')
+  assert.ok(dashboardContent.includes('taxonomy.telemetry.card3.title'), 'Card 3 uses taxonomy title')
+  assert.ok(dashboardContent.includes('taxonomy.telemetry.card4.title'), 'Card 4 uses taxonomy title')
+
+  // Childcare live ratio indicator
+  assert.ok(dashboardContent.includes('Ratio Compliant'), 'Includes Ratio Compliant indicator')
+  assert.ok(dashboardContent.includes('Needs Caregiver'), 'Includes Needs Caregiver indicator')
+
+  // Quick actions
+  assert.ok(
+    dashboardContent.includes('getArchetypeQuickActions(archetype, v)'),
+    'Quick actions adapted by archetype and visibility',
+  )
+
+  // Today Rhythm vocabulary
+  assert.ok(dashboardContent.includes('taxonomy.groupLabel'), 'Rhythm uses dynamic group label')
+  assert.ok(dashboardContent.includes('taxonomy.scheduleLabel'), 'Rhythm uses dynamic schedule label')
+  assert.ok(dashboardContent.includes('taxonomy.teacherLabel'), 'Rhythm uses dynamic teacher label')
+})
+
+test('Settings page integrates holistic configuration banner, preview tags, and tactile feedback', () => {
+  const settingsContent = readSource('src/app/(dashboard)/settings/SettingsClient.tsx')
+
+  // Holistic configuration visual banner
+  assert.ok(
+    settingsContent.includes('Holistic Operator Experience'),
+    'Settings includes Holistic Operator Experience banner',
+  )
+  assert.ok(
+    settingsContent.includes(
+      'Selecting an archetype configures both your module Lego-bricks and your entire Operator Experience',
+    ),
+    'Banner describes entire Operator Experience customization',
+  )
+
+  // Archetype card preview tags
+  assert.ok(settingsContent.includes('navPreview:'), 'ARCHETYPE_CARDS defines navPreview')
+  assert.ok(settingsContent.includes('dashboardPreview:'), 'ARCHETYPE_CARDS defines dashboardPreview')
+  assert.ok(settingsContent.includes('card.navPreview'), 'Renders card.navPreview tag')
+  assert.ok(settingsContent.includes('card.dashboardPreview'), 'Renders card.dashboardPreview tag')
+
+  // Tactile feedback alert
+  assert.ok(settingsContent.includes('archetypeFeedback'), 'Declares archetypeFeedback state')
+  assert.ok(settingsContent.includes('setArchetypeFeedback'), 'Updates archetypeFeedback on selection')
+})
+

@@ -1,5 +1,5 @@
 import type { UserRole } from './auth/roles'
-import type { ModuleVisibility, ModuleKey } from './modules'
+import { detectArchetype, type ModuleVisibility, type ModuleKey, type SchoolArchetype } from './modules'
 
 export type NavLink = {
   href: string
@@ -61,6 +61,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     if (matchesPath(path, '/staff')) return 'staff'
     if (matchesPath(path, '/payroll')) return 'payroll'
     if (matchesPath(path, '/settings')) return 'settings'
+    if (matchesPath(path, '/roles')) return 'roles'
     return 'home'
   }
 
@@ -91,8 +92,152 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
   return 'home'
 }
 
-export function primaryNavigation(role: UserRole): NavGroup[] {
-  if (role === 'operator')
+export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): NavGroup[] {
+  if (role === 'operator') {
+    if (archetype === 'childcare') {
+      return [
+        {
+          groupTitle: 'Care & Kiosk',
+          links: [
+            { href: '/dashboard', label: 'Home', section: 'home', icon: 'home' },
+            { href: '/attendance', label: 'Attendance & Kiosk', section: 'attendance', icon: 'attendance', module: 'attendance' },
+          ],
+        },
+        {
+          groupTitle: 'Children & Families',
+          links: [
+            { href: '/enrolment', label: 'Enrolment', section: 'enrolment', icon: 'work' },
+            { href: '/families', label: 'Families', section: 'families', icon: 'people' },
+            { href: '/students', label: 'Children', section: 'students', icon: 'people' },
+            { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
+          ],
+        },
+        {
+          groupTitle: 'Family Connection',
+          links: [
+            { href: '/parents/feed', label: 'Daily Moments', section: 'feed', icon: 'feed', module: 'feed' },
+            { href: '/parents', label: 'Announcements', section: 'announcements', icon: 'announcements' },
+          ],
+        },
+        {
+          groupTitle: 'Care Center Operations',
+          links: [
+            { href: '/billing', label: 'Tuition & Billing', section: 'billing', icon: 'billing', module: 'billing' },
+            { href: '/staff', label: 'Caregivers', section: 'staff', icon: 'people' },
+            { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll' },
+          ],
+        },
+        {
+          groupTitle: 'Administration',
+          links: [
+            { href: '/settings', label: 'Settings', section: 'settings', icon: 'settings' },
+            { href: '/roles', label: 'Roles', section: 'roles', icon: 'roles' },
+          ],
+        },
+      ]
+    }
+
+    if (archetype === 'microschool') {
+      return [
+        {
+          groupTitle: 'Studio Operations',
+          links: [
+            { href: '/dashboard', label: 'Home', section: 'home', icon: 'home' },
+            { href: '/attendance', label: 'Attendance', section: 'attendance', icon: 'attendance', module: 'attendance' },
+            { href: '/sessions', label: 'Studio Calendar', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+          ],
+        },
+        {
+          groupTitle: 'Inquiry & Mastery',
+          links: [
+            { href: '/learning-progress', label: 'Living Portfolios', section: 'progress', icon: 'progress', module: 'portfolios' },
+            { href: '/curriculum', label: 'Curriculum & Quests', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
+            { href: '/classes', label: 'Studios', section: 'classes', icon: 'classes', module: 'scheduling' },
+          ],
+        },
+        {
+          groupTitle: 'Learners & Families',
+          links: [
+            { href: '/enrolment', label: 'Enrolment', section: 'enrolment', icon: 'work' },
+            { href: '/families', label: 'Families', section: 'families', icon: 'people' },
+            { href: '/students', label: 'Learners', section: 'students', icon: 'people' },
+            { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
+          ],
+        },
+        {
+          groupTitle: 'Tuition & ESAs',
+          links: [
+            { href: '/billing', label: 'Invoicing & Billing', section: 'billing', icon: 'billing', module: 'billing' },
+          ],
+        },
+        {
+          groupTitle: 'Guides & Payroll',
+          links: [
+            { href: '/staff', label: 'Guides & Staff', section: 'staff', icon: 'people' },
+            { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll' },
+          ],
+        },
+        {
+          groupTitle: 'Administration',
+          links: [
+            { href: '/settings', label: 'Settings', section: 'settings', icon: 'settings' },
+            { href: '/roles', label: 'Roles', section: 'roles', icon: 'roles' },
+          ],
+        },
+      ]
+    }
+
+    if (archetype === 'elementary') {
+      return [
+        {
+          groupTitle: 'School Operations',
+          links: [
+            { href: '/dashboard', label: 'Home', section: 'home', icon: 'home' },
+            { href: '/attendance', label: 'Period Attendance', section: 'attendance', icon: 'attendance', module: 'attendance' },
+            { href: '/sessions', label: 'Bell Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+          ],
+        },
+        {
+          groupTitle: 'Academics & Standards',
+          links: [
+            { href: '/curriculum', label: 'Curriculum & Units', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
+            { href: '/learning-progress', label: 'Gradebook & Progress', section: 'progress', icon: 'progress', module: 'gradebook' },
+            { href: '/classes', label: 'Classrooms', section: 'classes', icon: 'classes', module: 'scheduling' },
+          ],
+        },
+        {
+          groupTitle: 'Students & Records',
+          links: [
+            { href: '/enrolment', label: 'Enrolment', section: 'enrolment', icon: 'work' },
+            { href: '/families', label: 'Families', section: 'families', icon: 'people' },
+            { href: '/students', label: 'Students', section: 'students', icon: 'people' },
+            { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
+          ],
+        },
+        {
+          groupTitle: 'Tuition & Finance',
+          links: [
+            { href: '/billing', label: 'Invoicing & Billing', section: 'billing', icon: 'billing', module: 'billing' },
+          ],
+        },
+        {
+          groupTitle: 'Faculty & Payroll',
+          links: [
+            { href: '/staff', label: 'Teachers & Faculty', section: 'staff', icon: 'people' },
+            { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll' },
+          ],
+        },
+        {
+          groupTitle: 'Administration',
+          links: [
+            { href: '/settings', label: 'Settings', section: 'settings', icon: 'settings' },
+            { href: '/roles', label: 'Roles', section: 'roles', icon: 'roles' },
+          ],
+        },
+      ]
+    }
+
+    // Default / custom fallback: keep clean logical groups for backwards compatibility
     return [
       {
         groupTitle: 'Daily Operations',
@@ -135,6 +280,7 @@ export function primaryNavigation(role: UserRole): NavGroup[] {
         ],
       },
     ]
+  }
 
   if (role === 'teacher_guide')
     return [
@@ -199,7 +345,9 @@ export function primaryNavigation(role: UserRole): NavGroup[] {
 export function filterNavigationByModules(
   groups: NavGroup[],
   visibility: ModuleVisibility,
+  archetype?: SchoolArchetype,
 ): NavGroup[] {
+  const _archetype = archetype ?? (visibility ? detectArchetype(visibility) : 'custom')
   return groups
     .map((group) => ({
       ...group,
@@ -208,8 +356,8 @@ export function filterNavigationByModules(
     .filter((group) => group.links.length > 0)
 }
 
-export function flatPrimaryNavigation(role: UserRole): NavLink[] {
-  return primaryNavigation(role).flatMap((group) => group.links)
+export function flatPrimaryNavigation(role: UserRole, archetype?: SchoolArchetype): NavLink[] {
+  return primaryNavigation(role, archetype).flatMap((group) => group.links)
 }
 
 export function workspaceNavigation(
