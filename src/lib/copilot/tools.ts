@@ -655,16 +655,39 @@ export function buildConversationalResponse(
   context: CopilotSchoolContext,
   lastActionCard?: ActionCard,
   _history?: Array<{ role: string; content?: string; text?: string }>,
+  role?: string,
 ): string {
   const lower = userMessage.toLowerCase().trim()
+  const clean = lower.replace(/[?!.,;]/g, '').trim()
 
-  // 1. Greetings
-  if (/^(hi|hello|hey|good\s+(morning|afternoon|evening)|howdy|sup)\b/i.test(lower) || lower === 'who are you') {
+  // 1. Identity / "Who are you" questions
+  if (/(who are you|what are you|who r u|what is your name|tell me about yourself|introduce yourself)\b/i.test(clean)) {
+    if (role === 'teacher_guide') {
+      return `I am your Teacher Copilot, an AI classroom co-guide for ${context.schoolName}. I can help you brainstorm studio sessions, plan differentiated inquiry quests, draft student observations and family updates, and track learner progress. What would you like to explore today?`
+    }
+    return `I am your Operator Copilot, an AI school co-director for ${context.schoolName}. I can help you check tuition and voucher balances, review licensing readiness, manage cohort enrollment, summarize payroll hours, or draft school-wide announcements. What would you like to work on?`
+  }
+
+  // 2. Greetings
+  if (/^(hi|hello|hey|good\s+(morning|afternoon|evening)|howdy|sup)\b/i.test(clean)) {
+    if (role === 'teacher_guide') {
+      return `Hello! I am your Teacher Copilot, an AI classroom co-guide for ${context.schoolName}. I can help you brainstorm studio sessions, plan differentiated inquiry quests, draft student observations and family updates, and track learner progress. What would you like to explore today?`
+    }
     return 'Hello! I am your Operator Copilot and AI school co-director. I can help you brainstorm studio sessions and curriculum plans, check tuition collections and state voucher balances, draft family updates, review school readiness, or schedule upcoming classes. What would you like to work on?'
   }
 
-  // 2. Explanations of active action card or follow-up
-  if (/(what is that|what is this|what does this do|what does that do|explain|tell me more|can you explain|what does that mean)/i.test(lower)) {
+  // 3. Gratitude / Pleasantries
+  if (/^(thanks|thank you|awesome|great|cool|perfect|sounds good)\b/i.test(clean)) {
+    return `You're very welcome! Let me know if there's anything else you'd like to work on for ${context.schoolName}.`
+  }
+
+  // 4. How are you
+  if (/^(how are you|how's it going|how are things)\b/i.test(clean)) {
+    return `I'm doing well, ready to help you with ${context.schoolName}! What's on your agenda today?`
+  }
+
+  // 5. Explanations of active action card or follow-up
+  if (/(what is that|what is this|what does this do|what does that do|explain|tell me more|can you explain|what does that mean)/i.test(clean)) {
     if (lastActionCard) {
       if (lastActionCard.type === 'draft_invoices' || lastActionCard.id === 'draft_invoices') {
         return `That is a draft to issue tuition invoices for your families. It calculates any sliding scale discounts or state voucher credits before anything is sent. If it looks right, click "${lastActionCard.confirmLabel || 'Confirm & Send Invoices'}" to issue them.`
@@ -689,21 +712,21 @@ export function buildConversationalResponse(
     return 'I do not see an active action card right now. Tell me what you would like to do, such as drafting tuition, scheduling a class session, or enrolling a student, and I will prepare a card for you.'
   }
 
-  // 3. Modifying parameters / time
-  if (/(change the time|change time|different time|change date|reschedule|update time)/i.test(lower)) {
+  // 6. Modifying parameters / time
+  if (/(change the time|change time|different time|change date|reschedule|update time)/i.test(clean)) {
     return 'To change the time or details, tell me the exact session and time you prefer (for example, "Schedule Math session for tomorrow at 2:00 PM"), and I will generate an updated card for you.'
   }
 
-  // 4. Session Planning & Studio Brainstorming (Conversational inquiry - NO action card)
+  // 7. Session Planning & Studio Brainstorming (Conversational inquiry - NO action card)
   if (
-    lower.includes('brainstorm') ||
-    lower.includes('plan a session') ||
-    lower.includes('plan a science') ||
-    lower.includes('studio idea') ||
-    lower.includes('science workshop') ||
-    lower.includes('activity idea') ||
-    lower.includes('help me plan') ||
-    (lower.includes('plan') && (lower.includes('studio') || lower.includes('workshop') || lower.includes('session')))
+    clean.includes('brainstorm') ||
+    clean.includes('plan a session') ||
+    clean.includes('plan a science') ||
+    clean.includes('studio idea') ||
+    clean.includes('science workshop') ||
+    clean.includes('activity idea') ||
+    clean.includes('help me plan') ||
+    (clean.includes('plan') && (clean.includes('studio') || clean.includes('workshop') || clean.includes('session')))
   ) {
     const cohortHint = context.activeClasses[0]?.name ? `for ${context.activeClasses[0].name}` : 'for your multi-age cohorts'
     return `I would love to help you plan and brainstorm an inquiry studio session! Here are three hands-on concepts tailored for cross-grade exploration:
@@ -713,31 +736,31 @@ export function buildConversationalResponse(
 Which cohort should we run this ${cohortHint}, and what day and time were you thinking? Let me know if you would like this held in the studio or with a remote Google Meet link, and once you confirm the details, I can prepare the calendar schedule for you.`
   }
 
-  // 5. Tuition & Voucher Status / Financial Inquiries (Conversational inquiry - NO action card)
+  // 8. Tuition & Voucher Status / Financial Inquiries (Conversational inquiry - NO action card)
   if (
-    (lower.includes('tuition') && (lower.includes('how') || lower.includes('check') || lower.includes('balance') || lower.includes('status') || lower.includes('doing'))) ||
-    lower.includes('voucher balance') ||
-    lower.includes('financial status') ||
-    lower.includes('billing status')
+    (clean.includes('tuition') && (clean.includes('how') || clean.includes('check') || clean.includes('balance') || clean.includes('status') || clean.includes('doing'))) ||
+    clean.includes('voucher balance') ||
+    clean.includes('financial status') ||
+    clean.includes('billing status')
   ) {
     return `Here is our financial and tuition summary for ${context.schoolName}: We currently have ${context.families.length} enrolled family/families and ${context.invoicesCount} total invoice(s) recorded. There are ${context.unpaidInvoicesCount} unpaid invoice(s) totaling $${context.unpaidTotal.toFixed(2)}. Our state voucher remittance tracking (like Florida Step Up / PEP and Massachusetts EEC) and sliding-scale tiers are ready. Would you like me to draft tuition invoices for this cycle, or look into specific family accounts?`
   }
 
-  // 6. Invoices / billing questions (e.g. "how many unpaid invoices?")
-  if (/(how many unpaid invoices|unpaid invoices|how much is owed|who owes money|unpaid balance|outstanding balance)/i.test(lower)) {
+  // 9. Invoices / billing questions (e.g. "how many unpaid invoices?")
+  if (/(how many unpaid invoices|unpaid invoices|how much is owed|who owes money|unpaid balance|outstanding balance)/i.test(clean)) {
     if (context.unpaidInvoicesCount === 0) {
       return 'You currently have zero unpaid invoices; all family accounts are up to date.'
     }
     return `You currently have ${context.unpaidInvoicesCount} unpaid invoice(s) totaling $${context.unpaidTotal.toFixed(2)}. Would you like me to draft monthly tuition or review family balances in Billing?`
   }
 
-  // 7. Family Update / Announcement Drafting (Conversational inquiry - NO action card)
+  // 10. Family Update / Announcement Drafting (Conversational inquiry - NO action card)
   if (
-    lower.includes('update for families') ||
-    lower.includes('message for parents') ||
-    lower.includes('announcement') ||
-    lower.includes('newsletter') ||
-    (lower.includes('draft') && (lower.includes('update') || lower.includes('email') || lower.includes('note') || lower.includes('announcement')))
+    clean.includes('update for families') ||
+    clean.includes('message for parents') ||
+    clean.includes('announcement') ||
+    clean.includes('newsletter') ||
+    (clean.includes('draft') && (clean.includes('update') || clean.includes('email') || clean.includes('note') || clean.includes('announcement')))
   ) {
     return `Here is a warm, thoughtfully structured draft update you can share with your school families:
 
@@ -758,13 +781,13 @@ The Lead Guide Team
 Feel free to customize any specific announcements or dates, or let me know if you would like me to tailor this for a specific cohort!`
   }
 
-  // 8. Licensing & School Readiness (Conversational inquiry - NO action card)
+  // 11. Licensing & School Readiness (Conversational inquiry - NO action card)
   if (
-    lower.includes('licensing') ||
-    lower.includes('readiness') ||
-    lower.includes('checklist') ||
-    lower.includes('check school') ||
-    lower.includes('are we ready')
+    clean.includes('licensing') ||
+    clean.includes('readiness') ||
+    clean.includes('checklist') ||
+    clean.includes('check school') ||
+    clean.includes('are we ready')
   ) {
     return `Here is your school readiness and licensing assessment for ${context.schoolName}:
 - Cohorts & Classrooms: ${context.activeClasses.length > 0 ? `${context.activeClasses.length} active class cohort(s) configured (${context.activeClasses.map((c) => c.name).join(', ')}).` : 'No active classes configured yet; create your first cohort in Classes.'}
@@ -774,29 +797,40 @@ Feel free to customize any specific announcements or dates, or let me know if yo
 ${context.activeClasses.length > 0 && context.families.length > 0 ? 'Your operational foundations are strong and ready for daily studio sessions!' : 'You are well on your way—let me know if you would like help setting up starter curriculum or adding your cohorts.'}`
   }
 
-  // 9. Classes / cohorts questions
-  if (/(how many classes|what classes|what are our cohorts|active cohorts|list classes|cohorts)/i.test(lower)) {
+  // 12. Classes / cohorts questions
+  if (/(how many classes|what classes|what are our cohorts|active cohorts|list classes|cohorts)/i.test(clean)) {
     if (context.activeClasses.length > 0) {
       return `You have ${context.activeClasses.length} active class cohort(s): ${context.activeClasses.map((c) => c.name).join(', ')}. Let me know if you would like to schedule a session for any of them.`
     }
     return 'You do not have any active class cohorts configured yet. You can create your first cohort in Classes.'
   }
 
-  // 10. Families / student count questions
-  if (/(how many students|how many families|who is enrolled|enrolled families)/i.test(lower)) {
+  // 13. Families / student count questions
+  if (/(how many students|how many families|who is enrolled|enrolled families)/i.test(clean)) {
     return `You currently have ${context.families.length} enrolled family/families in ${context.schoolName}. You can manage student records in Families or tell me to enroll a new student anytime.`
   }
 
-  // 11. Testing student login guide
-  if (lower.includes('test student login') || lower.includes('how to test student') || lower.includes('student portal')) {
+  // 14. Testing student login guide
+  if (clean.includes('test student login') || clean.includes('how to test student') || clean.includes('student portal')) {
     return `To test student login in QA:
 1. Navigate to Families: Open any admitted student drawer.
 2. Set Credentials: Under Student Login, enter a username (e.g. maya101) and password (e.g. TestStudent123!).
 3. Sign In: Open an incognito window, navigate to /login, and enter the student credentials to access the Student Portal with timetables and assignments.`
   }
 
-  // 12. General conversational overview
-  return `Here is a quick overview of ${context.schoolName}: you have ${context.activeClasses.length} active class cohort(s), ${context.families.length} enrolled family/families, and ${context.unpaidInvoicesCount} unpaid invoice(s) totaling $${context.unpaidTotal.toFixed(2)}. What would you like to work on?`
+  // 15. Capabilities / "What can you do" questions
+  if (/(what can you do|how can you help|how do you work|what are your capabilities|help me)\b/i.test(clean)) {
+    if (role === 'teacher_guide') {
+      return `I can help you brainstorm studio sessions, plan differentiated inquiry quests, draft student observations and family updates, and track learner progress for ${context.schoolName}. What would you like to explore today?`
+    }
+    return `I can help you check tuition and voucher balances, review licensing readiness, manage cohort enrollment, summarize payroll hours, or draft school-wide announcements for ${context.schoolName}. What would you like to work on?`
+  }
+
+  // 16. Catch-all fallback
+  if (role === 'teacher_guide') {
+    return `I'm here to support your teaching studio at ${context.schoolName}. We can brainstorm hands-on project ideas, draft family updates, or organize upcoming sessions. What's on your mind?`
+  }
+  return `I'm here to partner with you on running ${context.schoolName}. We can check tuition and vouchers, review licensing readiness, or plan upcoming sessions. What would you like to tackle?`
 }
 
 /**

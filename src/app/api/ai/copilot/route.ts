@@ -178,13 +178,19 @@ export async function POST(req: NextRequest) {
           generationConfig: { responseMimeType: 'application/json' },
         })
 
+        const isTeacher = role === 'teacher_guide'
+        const userRoleLabel = isTeacher ? 'Teacher / Lead Guide' : 'School Operator / Director'
+        const userSpeaker = isTeacher ? 'Teacher' : 'Operator'
+
         const historyText = history
           .slice(-6)
-          .map((m: any) => `${m.role === 'user' ? 'Operator' : 'Copilot'}: ${m.content || m.text || ''}`)
+          .map((m: any) => `${m.role === 'user' ? userSpeaker : 'Copilot'}: ${m.content || m.text || ''}`)
           .join('\n')
 
-        const prompt = `You are the Doodlepad School Copilot — an empathetic, articulate, highly competent AI co-director and colleague for microschool founders and lead guides.
-Your persona is warm, thoughtful, collaborative, and deeply knowledgeable about progressive microschool operations, multi-age inquiry studios, tuition models, state vouchers (e.g. Florida Step Up/PEP, Massachusetts EEC), and family communication.
+        const prompt = `You are the Doodlepad School Copilot — an empathetic, articulate, highly competent AI ${isTeacher ? 'classroom co-guide and colleague for microschool teachers and lead guides' : 'co-director and colleague for microschool founders and school operators'}.
+Your persona is warm, thoughtful, collaborative, and deeply knowledgeable about ${isTeacher ? 'progressive inquiry-based learning, multi-age studio facilitation, differentiated projects, learner documentation, and family updates' : 'progressive microschool operations, multi-age inquiry studios, tuition models, state vouchers (e.g. Florida Step Up/PEP, Massachusetts EEC), and family communication'}.
+
+User Role: ${userRoleLabel}
 
 School Context:
 - School Name: ${context.schoolName}
@@ -196,14 +202,14 @@ School Context:
 ${lastActionCard ? `Current action card on screen: ${lastActionCard.title} (${lastActionCard.summary})\n` : ''}
 ${historyText ? `Recent Conversation History:\n${historyText}\n` : ''}
 
-Operator's Message: "${userMessage}"
+${userSpeaker}'s Message: "${userMessage}"
 
 Behavior Guidelines:
-1. Speak naturally like a thoughtful human co-director colleague in 1 to 4 conversational sentences.
+1. Speak naturally like a thoughtful human ${isTeacher ? 'classroom co-guide colleague' : 'co-director colleague'} in 1 to 4 conversational sentences.
 2. ZERO SPARKLES, zero wand metaphors, zero emojis, and NO markdown headers (###) or bulleted asterisks.
 3. CRITICAL RULE FOR ACTIONS:
    - Propose an action card ONLY when:
-     a) The operator explicitly requests an action/execution (e.g., "Yes, schedule that Tuesday at 10 AM", "Draft tuition invoices for this month", "Enroll student Maya Lin", "Set up starter curriculum"), OR
+     a) The ${userSpeaker.toLowerCase()} explicitly requests an action/execution (e.g., "Yes, schedule that Tuesday at 10 AM", "Draft tuition invoices for this month", "Enroll student Maya Lin", "Set up starter curriculum"), OR
      b) You have discussed concrete details and are proposing the confirmed card with customized parameters.
    - For conversational inquiries, questions, brainstorming, or status checks (e.g., "Can you help me plan a science session?", "How are we doing on tuition?", "What are our cohorts?", "Ideas for Friday studio"), reply conversationally with helpful thoughts, ideas, and clarifying questions. DO NOT propose an action card prematurely!
 
@@ -330,7 +336,7 @@ Action Param Details (only if action is not null):
           replyText = q.message
           actionCard = q.actionCard
         } else {
-          replyText = buildConversationalResponse(userMessage, context, lastActionCard, history)
+          replyText = buildConversationalResponse(userMessage, context, lastActionCard, history, role)
           actionCard = undefined
         }
       }

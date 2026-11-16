@@ -240,3 +240,71 @@ test('buildConversationalResponse explains active action card on follow-up quest
   assert.match(reply, /learning session scheduling card/i)
   assert.match(reply, /Confirm & Schedule Session/i)
 })
+
+// ---------------------------------------------------------------------------
+// 4. Role-aware identity, capabilities, gratitude, and fallback responses
+// ---------------------------------------------------------------------------
+
+test('buildConversationalResponse handles "Who are you?" with punctuation for operator role', () => {
+  const queries = ['Who are you?', 'who are you', 'What are you?', 'Who r u?', 'What is your name?', 'Tell me about yourself', 'Introduce yourself']
+  for (const q of queries) {
+    const reply = buildConversationalResponse(q, mockSchoolContext, undefined, undefined, 'operator')
+    assert.match(reply, /I am your Operator Copilot, an AI school co-director for Doodlepad Innovation Microschool/i)
+    assert.match(reply, /tuition and voucher balances/i)
+    assert.doesNotMatch(reply, /0 active class cohort/i)
+    assert.doesNotMatch(reply, /Here is a quick overview/i)
+  }
+})
+
+test('buildConversationalResponse handles "Who are you?" with punctuation for teacher_guide role', () => {
+  const queries = ['Who are you?', 'Who are you?!', 'Introduce yourself']
+  for (const q of queries) {
+    const reply = buildConversationalResponse(q, mockSchoolContext, undefined, undefined, 'teacher_guide')
+    assert.match(reply, /I am your Teacher Copilot, an AI classroom co-guide for Doodlepad Innovation Microschool/i)
+    assert.match(reply, /brainstorm studio sessions, plan differentiated inquiry quests/i)
+    assert.match(reply, /What would you like to explore today\?/i)
+    assert.doesNotMatch(reply, /Here is a quick overview/i)
+  }
+})
+
+test('buildConversationalResponse handles capabilities questions based on role', () => {
+  const opReply = buildConversationalResponse('What can you do?', mockSchoolContext, undefined, undefined, 'operator')
+  assert.match(opReply, /I can help you check tuition and voucher balances/i)
+
+  const teacherReply = buildConversationalResponse('How can you help?', mockSchoolContext, undefined, undefined, 'teacher_guide')
+  assert.match(teacherReply, /I can help you brainstorm studio sessions/i)
+  assert.match(teacherReply, /What would you like to explore today\?/i)
+
+  const helpReply = buildConversationalResponse('help me', mockSchoolContext)
+  assert.match(helpReply, /I can help you check tuition/i)
+})
+
+test('buildConversationalResponse handles pleasantries and gratitude', () => {
+  const thanksReplies = ['Thanks!', 'Thank you', 'awesome', 'great', 'cool', 'perfect', 'sounds good']
+  for (const t of thanksReplies) {
+    const reply = buildConversationalResponse(t, mockSchoolContext)
+    assert.match(reply, /You're very welcome! Let me know if there's anything else you'd like to work on for Doodlepad Innovation Microschool\./i)
+  }
+})
+
+test('buildConversationalResponse handles "How are you?"', () => {
+  const queries = ['How are you?', "How's it going?", 'How are things?']
+  for (const q of queries) {
+    const reply = buildConversationalResponse(q, mockSchoolContext)
+    assert.equal(reply, "I'm doing well, ready to help you with Doodlepad Innovation Microschool! What's on your agenda today?")
+  }
+})
+
+test('buildConversationalResponse catch-all fallback is collaborative and role-aware, without metric dump', () => {
+  const query = 'I am reflecting on our philosophy and community vibes'
+  
+  const opReply = buildConversationalResponse(query, mockSchoolContext, undefined, undefined, 'operator')
+  assert.equal(opReply, "I'm here to partner with you on running Doodlepad Innovation Microschool. We can check tuition and vouchers, review licensing readiness, or plan upcoming sessions. What would you like to tackle?")
+  assert.doesNotMatch(opReply, /Here is a quick overview/i)
+  assert.doesNotMatch(opReply, /unpaid invoice/i)
+
+  const teacherReply = buildConversationalResponse(query, mockSchoolContext, undefined, undefined, 'teacher_guide')
+  assert.equal(teacherReply, "I'm here to support your teaching studio at Doodlepad Innovation Microschool. We can brainstorm hands-on project ideas, draft family updates, or organize upcoming sessions. What's on your mind?")
+  assert.doesNotMatch(teacherReply, /Here is a quick overview/i)
+  assert.doesNotMatch(teacherReply, /unpaid invoice/i)
+})
