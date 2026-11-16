@@ -20,12 +20,13 @@ import {
   DollarSign,
   Camera,
   ShieldCheck,
+  ChevronDown,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { createClient } from '@/lib/supabase/client'
 import type { UserRole } from '@/lib/auth/roles'
 import { DEFAULT_MODULE_VISIBILITY, detectArchetype, type ModuleVisibility } from '@/lib/modules'
-import { filterNavigationByModules, navigationSection, primaryNavigation } from '@/lib/navigation'
+import { filterNavigationByModules, matchesPath, navigationSection, primaryNavigation, type NavGroup } from '@/lib/navigation'
 import { getArchetypePillLabel } from '@/lib/archetype-taxonomy'
 import { areaForPath, badgeText, type Badges } from '@/lib/badges'
 
@@ -97,6 +98,55 @@ export function Sidebar({
   const groups = filterNavigationByModules(primaryNavigation(role, archetype), moduleVisibility, archetype)
   const homeHref = groups[0]?.links[0]?.href ?? '/dashboard'
 
+  // Helper to determine if a group contains the current active route
+  const isGroupActive = (group: NavGroup) =>
+    group.links.some((l) => section === l.section || path === l.href || matchesPath(path, l.href))
+
+  // Collapsed by default: only the section containing the currently active route is expanded
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {}
+    groups.forEach((g, idx) => {
+      const key = g.groupTitle || `group-${idx}`
+      initial[key] = isGroupActive(g)
+    })
+    return initial
+  })
+
+  // When active route/section changes, ensure the active section expands
+  useEffect(() => {
+    const activeGroup = groups.find((g) => isGroupActive(g))
+    if (activeGroup?.groupTitle) {
+      setExpandedSections((prev) => {
+        if (!prev[activeGroup.groupTitle!]) {
+          return { ...prev, [activeGroup.groupTitle!]: true }
+        }
+        return prev
+      })
+    }
+  }, [section, path])
+
+  const toggleSection = (key: string) => {
+    setExpandedSections((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }))
+  }
+
+  const getGroupBadgeCount = (group: NavGroup) => {
+    const seenSections = new Set<string>()
+    let count = 0
+    for (const l of group.links) {
+      if (!seenSections.has(l.section)) {
+        seenSections.add(l.section)
+        count += badges[l.section] ?? 0
+      }
+    }
+    return count
+  }
+
+  const slugify = (text: string) =>
+    text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+
   const signOut = async () => {
     await createClient().auth.signOut()
     router.push('/login')
@@ -159,50 +209,109 @@ export function Sidebar({
           )}
         </div>
 
-        <nav aria-label="Main sections" className="flex-1 space-y-3 overflow-y-auto px-3 py-4">
-          {groups.map((group, groupIdx) => (
-            <div key={group.groupTitle ?? groupIdx} className="space-y-1">
-              {group.groupTitle && (
-                <div className="px-4 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  {group.groupTitle}
-                </div>
-              )}
-              {group.links.map((l) => {
-                  const Icon =
-                    (l.icon && icons[l.icon as keyof typeof icons]) ||
-                    icons[l.section as keyof typeof icons] ||
-                    BookOpen
-                  const isActive = section === l.section
-                  const badgeCount = badges[l.section] ?? 0
+        <nav aria-label="Main sections" className="flex-1 space-y-1.5 overflow-y-auto px-3 py-3">
+          {groups.map((group, groupIdx) => {
+            const groupKey = group.groupTitle || `group-${groupIdx}`
+            const hasTitle = Boolean(group.groupTitle)
+            const isOpen = hasTitle ? Boolean(expandedSections[groupKey]) : true
+            const sectionSlug = slugify(groupKey)
+            const headerId = `nav-header-${sectionSlug}`
+            const contentId = `nav-section-${sectionSlug}`
+            const groupActive = isGroupActive(group)
+            const groupBadgeCount = getGroupBadgeCount(group)
 
-                  return (
-                    <Link
-                      key={l.href}
-                      href={l.href}
-                      onClick={() => setOpen(false)}
-                      aria-current={isActive ? 'page' : undefined}
-                      className={`flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors ${
-                        isActive
-                          ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]'
-                          : 'text-slate-400 hover:bg-white/5 hover:text-white'
-                      }`}
-                    >
-                      <Icon className="h-4 w-4 shrink-0" />
-                      <span className="truncate">{l.label}</span>
-                      {badgeCount > 0 && (
+            return (
+              <div key={groupKey} className="space-y-1">
+                {group.groupTitle && (
+                  <button
+                    type="button"
+                    id={headerId}
+                    aria-controls={contentId}
+                    aria-expanded={isOpen}
+                    onClick={() => toggleSection(groupKey)}
+                    className={`group flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-400/50 ${
+                      groupActive
+                        ? 'text-slate-200 hover:bg-white/10'
+                        : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <span className="truncate">{group.groupTitle}</span>
+                      {!isOpen && groupActive && (
                         <span
-                          className="ml-auto min-w-5 rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-center text-[11px] font-bold leading-none text-white"
-                          aria-label={`${badgeCount} ${role === 'operator' ? 'to review' : 'new'}`}
+                          className="h-1.5 w-1.5 rounded-full bg-[var(--emerald)] shrink-0"
+                          aria-label="Active section"
+                        />
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                      {!isOpen && groupBadgeCount > 0 && (
+                        <span
+                          className="min-w-4 rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-center text-[10px] font-bold leading-none text-white shadow-xs"
+                          aria-label={`${groupBadgeCount} ${role === 'operator' ? 'to review' : 'unread'}`}
                         >
-                          {badgeText(badgeCount)}
+                          {badgeText(groupBadgeCount)}
                         </span>
                       )}
-                    </Link>
-                  )
-                })}
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-200 ease-in-out group-hover:text-slate-200 ${
+                          isOpen ? 'rotate-0 text-slate-300' : '-rotate-90'
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </button>
+                )}
+
+                <div
+                  id={contentId}
+                  role="region"
+                  aria-labelledby={group.groupTitle ? headerId : undefined}
+                  aria-hidden={!isOpen}
+                  className={`grid transition-[grid-template-rows,opacity] duration-200 ease-in-out ${
+                    isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                  }`}
+                >
+                  <div className="overflow-hidden space-y-1">
+                    {group.links.map((l) => {
+                      const Icon =
+                        (l.icon && icons[l.icon as keyof typeof icons]) ||
+                        icons[l.section as keyof typeof icons] ||
+                        BookOpen
+                      const isActive = section === l.section
+                      const badgeCount = badges[l.section] ?? 0
+
+                      return (
+                        <Link
+                          key={l.href}
+                          href={l.href}
+                          tabIndex={isOpen ? 0 : -1}
+                          onClick={() => setOpen(false)}
+                          aria-current={isActive ? 'page' : undefined}
+                          className={`flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors ${
+                            isActive
+                              ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]'
+                              : 'text-slate-400 hover:bg-white/5 hover:text-white'
+                          }`}
+                        >
+                          <Icon className="h-4 w-4 shrink-0" />
+                          <span className="truncate">{l.label}</span>
+                          {badgeCount > 0 && (
+                            <span
+                              className="ml-auto min-w-5 rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-center text-[11px] font-bold leading-none text-white"
+                              aria-label={`${badgeCount} ${role === 'operator' ? 'to review' : 'new'}`}
+                            >
+                              {badgeText(badgeCount)}
+                            </span>
+                          )}
+                        </Link>
+                      )
+                    })}
+                  </div>
+                </div>
               </div>
-            ))
-          }
+            )
+          })}
         </nav>
 
         <div className="space-y-1 border-t border-white/10 px-3 py-4">

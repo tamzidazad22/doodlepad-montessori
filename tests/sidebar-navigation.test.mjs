@@ -1,0 +1,114 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { loadTypescript } from './helpers/load-typescript.mjs'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const root = path.resolve(__dirname, '..')
+const readSource = (relPath) => fs.readFileSync(path.join(root, relPath), 'utf8')
+
+const nav = loadTypescript(fileURLToPath(new URL('../src/lib/navigation.ts', import.meta.url)))
+const badgesLib = loadTypescript(fileURLToPath(new URL('../src/lib/badges.ts', import.meta.url)))
+
+test('Sidebar source implements collapsible accordion headers and full accessibility', () => {
+  const source = readSource('src/components/layout/Sidebar.tsx')
+
+  // Button header accessibility
+  assert.ok(source.includes('type="button"'), 'Section header must be type="button"')
+  assert.ok(source.includes('aria-expanded={isOpen}'), 'Section header must provide aria-expanded')
+  assert.ok(source.includes('aria-controls={contentId}'), 'Section header must provide aria-controls matching region id')
+
+  // Region container accessibility
+  assert.ok(source.includes('role="region"'), 'Collapsible content container must have role="region"')
+  assert.ok(source.includes('aria-labelledby'), 'Collapsible content container must have aria-labelledby')
+  assert.ok(source.includes('aria-hidden={!isOpen}'), 'Collapsible content container must indicate aria-hidden when collapsed')
+
+  // Keyboard navigation protection when collapsed
+  assert.ok(source.includes('tabIndex={isOpen ? 0 : -1}'), 'Links inside section must not receive keyboard tab focus when collapsed')
+
+  // Rotating Chevron icon
+  assert.ok(source.includes('ChevronDown'), 'Must import and use ChevronDown')
+  assert.ok(source.includes('rotate-0') && source.includes('-rotate-90'), 'Chevron must rotate between expanded and collapsed state')
+
+  // Smooth transition classes
+  assert.ok(source.includes('grid-rows-[1fr]'), 'Must support CSS grid transition 1fr')
+  assert.ok(source.includes('grid-rows-[0fr]'), 'Must support CSS grid transition 0fr')
+  assert.ok(source.includes('transition-[grid-template-rows,opacity]'), 'Must transition grid-template-rows and opacity smoothly')
+
+  // Collapsed badge rollup indicator
+  assert.ok(source.includes('!isOpen && groupBadgeCount > 0'), 'Must show unread badge rollup when section is collapsed')
+})
+
+test('Collapsible navigation initializes with only active section expanded by default', () => {
+  const groups = nav.primaryNavigation('operator', 'microschool')
+
+  // Simulated active section: /dashboard -> section 'home'
+  const currentSection = 'home'
+  const currentPath = '/dashboard'
+
+  const isGroupActive = (g) =>
+    g.links.some((l) => currentSection === l.section || currentPath === l.href || nav.matchesPath(currentPath, l.href))
+
+  const initial = {}
+  groups.forEach((g, idx) => {
+    const key = g.groupTitle || `group-${idx}`
+    initial[key] = isGroupActive(g)
+  })
+
+  // 'Studio Operations' contains Home (/dashboard)
+  assert.equal(initial['Studio Operations'], true, 'Studio Operations must be expanded')
+  assert.equal(initial['Inquiry & Mastery'], false, 'Inquiry & Mastery must be collapsed by default')
+  assert.equal(initial['Learners & Families'], false, 'Learners & Families must be collapsed by default')
+  assert.equal(initial['Tuition & ESAs'], false, 'Tuition & ESAs must be collapsed by default')
+  assert.equal(initial['Guides & Payroll'], false, 'Guides & Payroll must be collapsed by default')
+  assert.equal(initial['Administration'], false, 'Administration must be collapsed by default')
+})
+
+test('Collapsible navigation expands active section when on deeper pages', () => {
+  const groups = nav.primaryNavigation('operator', 'microschool')
+
+  // Deeper page: /curriculum -> section 'curriculum'
+  const currentSection = nav.navigationSection('operator', '/curriculum')
+  const currentPath = '/curriculum'
+
+  const isGroupActive = (g) =>
+    g.links.some((l) => currentSection === l.section || currentPath === l.href || nav.matchesPath(currentPath, l.href))
+
+  const state = {}
+  groups.forEach((g, idx) => {
+    const key = g.groupTitle || `group-${idx}`
+    state[key] = isGroupActive(g)
+  })
+
+  assert.equal(state['Studio Operations'], false, 'Studio Operations must be collapsed')
+  assert.equal(state['Inquiry & Mastery'], true, 'Inquiry & Mastery must be expanded because /curriculum is active')
+  assert.equal(state['Learners & Families'], false, 'Learners & Families must be collapsed')
+})
+
+test('Badge rollup sums unread counts across collapsed group links', () => {
+  const groups = nav.primaryNavigation('operator', 'microschool')
+  const learnersGroup = groups.find((g) => g.groupTitle === 'Learners & Families')
+  assert.ok(learnersGroup, 'Learners & Families group must exist')
+
+  const sampleBadges = {
+    forms: 4,
+    enrolment: 2,
+  }
+
+  const getGroupBadgeCount = (group) => {
+    const seenSections = new Set()
+    let count = 0
+    for (const l of group.links) {
+      if (!seenSections.has(l.section)) {
+        seenSections.add(l.section)
+        count += sampleBadges[l.section] ?? 0
+      }
+    }
+    return count
+  }
+
+  assert.equal(getGroupBadgeCount(learnersGroup), 6, 'Total badges in collapsed group must be 6')
+  assert.equal(badgesLib.badgeText(getGroupBadgeCount(learnersGroup)), '6')
+})
