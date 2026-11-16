@@ -248,28 +248,28 @@ export const ARCHETYPE_TELEMETRY_CARDS: Record<SchoolArchetype, ArchetypeTelemet
 export const ARCHETYPE_QUICK_ACTIONS: Record<SchoolArchetype, ArchetypeQuickActionDef[]> = {
   microschool: [
     { id: 'kiosk', label: 'Door Tablet', href: '/attendance', module: 'attendance' },
-    { id: 'headcount', label: 'Emergency Headcount', href: '/attendance?view=headcount', module: 'health_safety' },
+    { id: 'roster', label: 'Learner Roster', href: '/students' },
     { id: 'portfolios', label: 'Living Portfolios', href: '/learning-progress', module: 'portfolios' },
     { id: 'calendar', label: 'Studio Schedule', href: '/sessions', module: 'scheduling' },
     { id: 'guides', label: 'Guides & Staff', href: '/staff' },
   ],
   childcare: [
     { id: 'kiosk', label: 'Check-in Kiosk', href: '/attendance', module: 'attendance' },
-    { id: 'headcount', label: 'Emergency Headcount', href: '/attendance?view=headcount', module: 'health_safety' },
+    { id: 'roster', label: 'Child Roster', href: '/students' },
     { id: 'moments', label: 'Daily Moments', href: '/parents/feed', module: 'feed' },
     { id: 'caregivers', label: 'Caregiver Roster', href: '/staff' },
     { id: 'forms', label: 'Medical Packets', href: '/forms', module: 'forms' },
   ],
   elementary: [
     { id: 'period_attendance', label: 'Period Attendance', href: '/attendance', module: 'attendance' },
-    { id: 'headcount', label: 'Emergency Headcount', href: '/attendance?view=headcount', module: 'health_safety' },
+    { id: 'roster', label: 'Student Roster', href: '/students' },
     { id: 'gradebook', label: 'Gradebook & Standards', href: '/learning-progress', module: 'gradebook' },
     { id: 'bell_schedule', label: 'Bell Schedule', href: '/sessions', module: 'scheduling' },
     { id: 'curriculum', label: 'Curriculum & Units', href: '/curriculum', module: 'curriculum' },
   ],
   custom: [
     { id: 'kiosk', label: 'Attendance Tablet', href: '/attendance', module: 'attendance' },
-    { id: 'headcount', label: 'Emergency Headcount', href: '/attendance?view=headcount', module: 'health_safety' },
+    { id: 'roster', label: 'Student Roster', href: '/students' },
     { id: 'schedule', label: 'Schedule Calendar', href: '/sessions', module: 'scheduling' },
     { id: 'staff', label: 'Staff Directory', href: '/staff' },
   ],

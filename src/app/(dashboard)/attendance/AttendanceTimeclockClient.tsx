@@ -20,6 +20,7 @@ import {
   Printer,
   Phone,
   ShieldCheck,
+  ClipboardCheck,
 } from 'lucide-react'
 import {
   formatTimeInSchoolZone,
@@ -610,19 +611,6 @@ export default function AttendanceTimeclockClient({
             )}
           </button>
 
-          {isHealthSafetyActive && (
-            <button
-              onClick={() => setShowHeadcountModal(true)}
-              className="flex items-center gap-2 border-2 border-[var(--navy)] bg-red-600 rounded-[7px] px-3.5 py-2 text-sm font-bold text-white shadow-2xs hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 transition-all"
-            >
-              <ShieldAlert className="h-4 w-4" />
-              <span>Emergency Headcount / Roll Call</span>
-              <span className="text-xs font-bold text-red-100">
-                ({emergencyHeadcount.totalCount})
-              </span>
-            </button>
-          )}
-
           {/* Tab Switcher */}
           <div className="flex items-center gap-1 rounded-[7px] border border-[var(--line)] bg-slate-100 p-1">
           <button
@@ -724,6 +712,20 @@ export default function AttendanceTimeclockClient({
         </div>
 
         <div className="flex items-center gap-2">
+          {isHealthSafetyActive && (
+            <button
+              onClick={() => setShowHeadcountModal(true)}
+              className="flex items-center gap-1.5 border border-[var(--line)] bg-white text-slate-600 hover:text-[var(--navy)] text-xs font-medium px-3 py-1.5 rounded-lg shadow-sm transition-colors"
+              title="State licensing roll call & emergency safety manifest"
+            >
+              <ClipboardCheck className="h-3.5 w-3.5 text-slate-400" />
+              <span>Safety Manifest</span>
+              <span className="text-[11px] font-semibold text-slate-400">
+                ({emergencyHeadcount.totalCount})
+              </span>
+            </button>
+          )}
+
           <button
             onClick={() => {
               setExportRange({ from: currentDate, to: currentDate })
