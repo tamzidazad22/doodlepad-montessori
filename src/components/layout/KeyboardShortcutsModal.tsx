@@ -162,6 +162,13 @@ export function KeyboardShortcutsModal() {
                     </div>
                   </div>
                   <div className="flex items-center justify-between px-3.5 py-2.5 bg-white">
+                    <span className="text-slate-700 font-medium">Toggle School Copilot</span>
+                    <div className="flex items-center gap-1">
+                      <kbd className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700 shadow-xs">⌘</kbd>
+                      <kbd className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700 shadow-xs">J</kbd>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between px-3.5 py-2.5 bg-white">
                     <span className="text-slate-700 font-medium">Open Shortcuts Cheatsheet</span>
                     <kbd className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-xs">?</kbd>
                   </div>

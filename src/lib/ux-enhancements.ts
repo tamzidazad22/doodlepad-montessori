@@ -173,6 +173,15 @@ export const STANDARD_COMMAND_ITEMS: CommandItem[] = [
   },
   // Quick Actions
   {
+    id: 'school-copilot',
+    title: 'School Copilot',
+    description: 'AI microschool co-director for inquiry studios, tuition & compliance',
+    category: '⚡ Quick Actions',
+    actionId: 'open-copilot',
+    keywords: ['copilot', 'ai', 'assistant', 'bot', 'brainstorm', 'chat'],
+    badge: '⌘J',
+  },
+  {
     id: 'door-check-in',
     title: 'Door Check-In Tablet',
     description: '1-tap student kiosk check-in and check-out',

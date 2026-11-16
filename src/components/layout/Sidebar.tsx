@@ -21,6 +21,7 @@ import {
   Camera,
   ShieldCheck,
   ChevronDown,
+  Bot,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { createClient } from '@/lib/supabase/client'
@@ -315,6 +316,25 @@ export function Sidebar({
         </nav>
 
         <div className="space-y-1 border-t border-white/10 px-3 py-4">
+          {(role === 'operator' || role === 'teacher_guide') && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                window.dispatchEvent(new CustomEvent('open-copilot'))
+              }}
+              aria-label="Open Copilot"
+              className="flex w-full items-center justify-between rounded-lg px-4 py-2.5 text-sm font-medium text-slate-400 transition-colors hover:bg-white/5 hover:text-white"
+            >
+              <div className="flex items-center gap-3">
+                <Bot className="h-4 w-4 shrink-0 text-[#10B981]" />
+                <span>Copilot</span>
+              </div>
+              <kbd className="hidden sm:inline-flex items-center rounded border border-white/15 bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400">
+                ⌘J
+              </kbd>
+            </button>
+          )}
           {(role === 'teacher_guide' || role === 'student') && (
             <Link
               href={role === 'student' ? '/student-account' : '/teacher-account'}

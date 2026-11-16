@@ -360,6 +360,10 @@ export function flatPrimaryNavigation(role: UserRole, archetype?: SchoolArchetyp
   return primaryNavigation(role, archetype).flatMap((group) => group.links)
 }
 
+/**
+ * @deprecated Workspace navigation (top horizontal sub-nav) has been retired in favor of
+ * unified sidebar navigation. Retained for backwards compatibility and test parity.
+ */
 export function workspaceNavigation(
   role: UserRole,
   path: string,

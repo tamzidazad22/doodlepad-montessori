@@ -1,5 +1,4 @@
 import { Suspense } from 'react'
-import { WorkspaceNav } from '@/components/layout/WorkspaceNav'
 import { redirect } from 'next/navigation'
 import { Sidebar } from '@/components/layout/Sidebar'
 import SchoolCopilot from '@/components/copilot/SchoolCopilot'
@@ -31,9 +30,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
         </Suspense>
         <main className="min-w-0 flex-1 pt-14 md:ml-60 md:pt-0 min-h-screen flex flex-col">
           {impersonation && <SupportImpersonationBanner impersonation={impersonation} />}
-          <Suspense>
-            <WorkspaceNav role={role} moduleVisibility={moduleVisibility} />
-          </Suspense>
           <div className="flex-1">{children}</div>
         </main>
         {(role === 'operator' || role === 'teacher_guide') && <SchoolCopilot role={role} />}

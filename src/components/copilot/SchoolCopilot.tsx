@@ -205,10 +205,10 @@ export default function SchoolCopilot({ role }: { role?: string }) {
     }
   }, [input, listening])
 
-  // Cmd+K / Ctrl+K toggles the drawer; Escape closes it.
+  // Cmd+J / Ctrl+J toggles the drawer; Escape closes it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
         e.preventDefault()
         setOpen((v) => !v)
       } else if (e.key === 'Escape') {
@@ -216,12 +216,17 @@ export default function SchoolCopilot({ role }: { role?: string }) {
       }
     }
     window.addEventListener('keydown', onKey)
-    // Other pages (e.g. enrolment onboarding) can open the copilot programmatically.
+    // Programmatic triggers to open or toggle Copilot.
     const onOpen = () => setOpen(true)
+    const onToggle = () => setOpen((v) => !v)
+    window.addEventListener('open-copilot', onOpen)
     window.addEventListener('doodlepad:open-copilot', onOpen)
+    window.addEventListener('toggle-copilot', onToggle)
     return () => {
       window.removeEventListener('keydown', onKey)
+      window.removeEventListener('open-copilot', onOpen)
       window.removeEventListener('doodlepad:open-copilot', onOpen)
+      window.removeEventListener('toggle-copilot', onToggle)
     }
   }, [])
 
@@ -348,22 +353,6 @@ export default function SchoolCopilot({ role }: { role?: string }) {
 
   return (
     <>
-      {/* Floating pill launcher */}
-      {!open && (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label="Open Copilot admin assistant"
-          className="group fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 rounded-full bg-[#0F172A] py-3 pl-4 pr-3 text-sm font-semibold text-white shadow-lg shadow-slate-900/25 transition-all hover:-translate-y-0.5 hover:bg-[#1B2A4A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981] focus-visible:ring-offset-2"
-        >
-          <Terminal className="h-4 w-4 text-[#10B981]" />
-          Copilot
-          <span className="ml-1 hidden rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-white/70 sm:inline">
-            ⌘K
-          </span>
-        </button>
-      )}
-
       {/* Slide-over drawer */}
       {open && (
         <div
@@ -384,7 +373,12 @@ export default function SchoolCopilot({ role }: { role?: string }) {
                   <Terminal className="h-4 w-4 text-[#10B981]" />
                 </span>
                 <div className="leading-tight">
-                  <p className="text-sm font-semibold">Copilot</p>
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-semibold">Copilot</p>
+                    <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-white/70">
+                      ⌘J
+                    </span>
+                  </div>
                   <p className="text-[11px] text-white/70">Operator Copilot · Your AI school co-director</p>
                 </div>
               </div>

@@ -21,6 +21,7 @@ import {
   Keyboard,
   AlertTriangle,
   DollarSign,
+  Bot,
 } from 'lucide-react'
 import {
   filterCommandPaletteItems,
@@ -67,6 +68,8 @@ function getItemIcon(id: string) {
       return BookOpen
     case 'keyboard-shortcuts':
       return Keyboard
+    case 'school-copilot':
+      return Bot
     default:
       return ArrowRight
   }
@@ -205,6 +208,10 @@ export function GlobalCommandPalette({
     setIsOpen(false)
     if (item.actionId === 'open-shortcuts') {
       window.dispatchEvent(new CustomEvent('open-shortcuts-modal'))
+      return
+    }
+    if (item.actionId === 'open-copilot') {
+      window.dispatchEvent(new CustomEvent('open-copilot'))
       return
     }
     if (item.href) {

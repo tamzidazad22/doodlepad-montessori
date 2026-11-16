@@ -1,6 +1,6 @@
 'use client'
 
-import { AlertTriangle } from 'lucide-react'
+import { HeartPulse } from 'lucide-react'
 import {
   deriveHealthAlerts,
   type StudentHealthData,
@@ -23,20 +23,19 @@ export function AttendanceHealthAlerts({
       role="group"
       aria-label="Student health & safety alerts"
     >
-      {alerts.map((alert: HealthAlertBadge) => (
-        <span
-          key={alert.id}
-          title={alert.detail}
-          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold tracking-tight transition-colors ${
-            alert.severity === 'critical'
-              ? 'border-red-200 bg-red-50 text-red-700'
-              : 'border-amber-200 bg-amber-50 text-amber-800'
-          }`}
-        >
-          <AlertTriangle className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-          <span>{alert.label}</span>
-        </span>
-      ))}
+      {alerts.map((alert: HealthAlertBadge) => {
+        const cleanLabel = alert.label.replace(/^⚠\s*/, '')
+        return (
+          <span
+            key={alert.id}
+            title={alert.detail || alert.label}
+            className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700 transition-colors hover:bg-slate-100 shadow-2xs"
+          >
+            <HeartPulse className="h-3 w-3 shrink-0 text-slate-500" aria-hidden="true" />
+            <span>{cleanLabel}</span>
+          </span>
+        )
+      })}
     </div>
   )
 }
