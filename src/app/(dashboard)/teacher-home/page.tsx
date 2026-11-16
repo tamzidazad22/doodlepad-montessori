@@ -7,6 +7,7 @@ import { getRequestUser } from '@/lib/auth/request-user'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { schoolToday } from '@/lib/attendance-timeclock'
+import { detectArchetype } from '@/lib/modules'
 import { loadFieldTripRoster } from '@/lib/field-trip-server'
 import { TeacherDoorAttendanceCard } from '@/components/teacher/TeacherDoorAttendanceCard'
 
@@ -36,6 +37,7 @@ export default async function TeacherHomePage() {
     )
 
   const { moduleVisibility } = await getPrimarySchoolContextForUser(user, 'teacher_guide')
+  const isChildcare = detectArchetype(moduleVisibility) === 'childcare'
   const showAttendance = moduleVisibility.attendance !== false
 
   let teacherStudents: { id: string; first_name: string; last_name: string; grade_level?: string | null }[] = []
@@ -87,7 +89,7 @@ export default async function TeacherHomePage() {
       <header>
         <h1 className="text-2xl font-semibold">Today</h1>
         <p className="mt-2 text-sm text-slate-500">
-          Your classes and today’s sessions.
+          {isChildcare ? 'Check in children and open your assigned room logs.' : 'Your classes and today’s sessions.'}
         </p>
       </header>
 
@@ -99,13 +101,13 @@ export default async function TeacherHomePage() {
         />
       )}
 
-      <LearningWorkspace mode="today" />
+      {!isChildcare && <LearningWorkspace mode="today" />}
 
       <section>
         <div className="flex justify-between">
-          <h2 className="font-semibold">My classes</h2>
-          <Link href="/teacher-classes" className="text-sm text-slate-500">
-            View plans →
+          <h2 className="font-semibold">{isChildcare ? 'My rooms' : 'My classes'}</h2>
+          <Link href={isChildcare ? "/classes/room-log" : "/teacher-classes"} className="text-sm text-slate-500">
+            {isChildcare ? 'Room Log →' : 'View plans →'}
           </Link>
         </div>
         {workspace.classes.length ? (
@@ -113,12 +115,12 @@ export default async function TeacherHomePage() {
             {workspace.classes.map((c) => (
               <li key={c.id}>
                 <Link
-                  href={`/teacher-classes#class-${c.id}`}
+                  href={isChildcare ? `/classes/${c.id}/daily-feed` : `/teacher-classes#class-${c.id}`}
                   className="flex justify-between gap-4 py-4 text-sm"
                 >
                   <span>{c.name}</span>
                   <span className="text-slate-500">
-                    {c.student_ids.length} learners · {c.assignments.length} subjects
+                    {isChildcare ? 'Open log →' : `${c.student_ids.length} learners · ${c.assignments.length} subjects`}
                   </span>
                 </Link>
               </li>
@@ -126,7 +128,7 @@ export default async function TeacherHomePage() {
           </ul>
         ) : (
           <p className="mt-3 text-sm text-slate-500">
-            No classes assigned yet. Ask your operator to add you as a teacher.
+            {isChildcare ? 'No rooms are assigned to you yet. Ask your operator to add you to a room.' : 'No classes assigned yet. Ask your operator to add you as a teacher.'}
           </p>
         )}
       </section>

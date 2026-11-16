@@ -60,6 +60,7 @@ interface TeacherDailyFeedClientProps {
   timeZone: string
   backLink: string
   userRole: 'operator' | 'teacher_guide'
+  isRoomLog?: boolean
 }
 
 type ModalType = 'meal' | 'nap' | 'potty' | 'activity' | 'milestone' | 'photo' | null
@@ -71,6 +72,7 @@ export default function TeacherDailyFeedClient({
   timeZone,
   backLink,
   userRole,
+  isRoomLog = false,
 }: TeacherDailyFeedClientProps) {
   const [entries, setEntries] = useState<DailyFeedEntry[]>([])
   const [loading, setLoading] = useState(true)
@@ -90,7 +92,7 @@ export default function TeacherDailyFeedClient({
   const [editingEntry, setEditingEntry] = useState<DailyFeedEntry | null>(null)
 
   // Quick-Log Form States
-  const [targetStudentMode, setTargetStudentMode] = useState<'all' | 'specific'>('all')
+  const [targetStudentMode, setTargetStudentMode] = useState<'all' | 'specific' | null>(null)
   const [taggedStudentIds, setTaggedStudentIds] = useState<string[]>([])
 
   // Meal Form
@@ -207,7 +209,7 @@ export default function TeacherDailyFeedClient({
       }
     } else {
       // Default reset
-      setTargetStudentMode('all')
+      setTargetStudentMode(null)
       setTaggedStudentIds([])
       const now = new Date()
       const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
@@ -215,7 +217,7 @@ export default function TeacherDailyFeedClient({
       if (type === 'meal') {
         setMealType('lunch')
         setAmountConsumed('all')
-        setMealTitle('Lunch: Nutritious Meal')
+        setMealTitle('')
         setMealNotes('')
       } else if (type === 'nap') {
         setNapStartTime('12:30')
@@ -231,7 +233,7 @@ export default function TeacherDailyFeedClient({
         setPottyNotes('')
       } else if (type === 'activity') {
         setActivityCategory('circle_time')
-        setActivityTitle('Morning Circle Time & Calendar')
+        setActivityTitle('')
         setActivityNotes('')
       } else if (type === 'milestone') {
         setMilestoneDomain('practical_life')
@@ -261,6 +263,11 @@ export default function TeacherDailyFeedClient({
   // Handle Submit
   const handleSaveEntry = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (
+      targetStudentMode === null ||
+      (targetStudentMode === 'specific' && !taggedStudentIds.length) ||
+      (activeModal === 'photo' && !photoUrl.trim())
+    ) return
     setSubmitting(true)
     setError(null)
 
@@ -339,7 +346,7 @@ export default function TeacherDailyFeedClient({
         ...payload,
         title: photoCaption.trim() || 'Classroom Moment',
         description: photoCaption.trim(),
-        media_url: photoUrl.trim() || 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=800&auto=format&fit=crop',
+        media_url: photoUrl.trim(),
         metadata: {
           caption: photoCaption.trim(),
         },
@@ -441,14 +448,11 @@ export default function TeacherDailyFeedClient({
             className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--slate)] hover:text-[var(--navy)]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Back to classes
+            {isRoomLog ? 'Back to rooms' : 'Back to classes'}
           </Link>
           <h1 className="text-2xl font-bold text-[var(--navy)] md:text-3xl">
-            {classInfo.name} — Daily Activity Feed
+            {classInfo.name} · {isRoomLog ? 'Room Log' : 'Daily activity feed'}
           </h1>
-          <p className="text-sm text-[var(--slate)]">
-            Brightwheel-grade daily sheet, nap tracker, meal logging, and live parent photo stream.
-          </p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -500,142 +504,42 @@ export default function TeacherDailyFeedClient({
         </div>
       )}
 
-      {/* Tablet-Friendly Quick Action Bar */}
-      <section
-        aria-label="Classroom quick log actions"
-        className="rounded-[13px] border border-[var(--line)] bg-white p-5 shadow-xs"
-      >
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
-            Fast Tablet Logger — One-Tap Classroom Record
-          </h2>
-          <span className="text-xs text-[var(--slate)]">
-            {students.length} student{students.length === 1 ? '' : 's'} enrolled
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
-          {/* 1. Log Meal */}
-          <button
+      <section aria-label="Add a daily log entry" className="flex flex-wrap gap-2">
+        {[
+          { type: 'meal', label: 'Log meal', Icon: Apple },
+          { type: 'nap', label: 'Log nap', Icon: Moon },
+          { type: 'potty', label: 'Log toileting', Icon: Droplets },
+          { type: 'activity', label: 'Log activity', Icon: Palette },
+          { type: 'photo', label: 'Add photo', Icon: Camera },
+        ].map(({ type, label, Icon }) => (
+          <Button
+            key={type}
             type="button"
-            onClick={() => openModal('meal')}
-            className="group flex flex-col items-center justify-center rounded-[12px] border border-amber-200 bg-amber-50/70 p-4 text-center transition-all hover:border-amber-400 hover:bg-amber-100/70 hover:shadow-sm active:scale-98"
+            variant="secondary"
+            className="min-h-11 gap-2"
+            onClick={() => openModal(type as ModalType)}
           >
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-500 text-white shadow-xs transition-transform group-hover:scale-105">
-              <Apple className="h-6 w-6" />
-            </div>
-            <span className="mt-2.5 font-bold text-amber-950">Log Meal</span>
-            <span className="text-[11px] font-medium text-amber-700">Breakfast, lunch, snack</span>
-          </button>
-
-          {/* 2. Log Nap */}
-          <button
-            type="button"
-            onClick={() => openModal('nap')}
-            className="group flex flex-col items-center justify-center rounded-[12px] border border-indigo-200 bg-indigo-50/70 p-4 text-center transition-all hover:border-indigo-400 hover:bg-indigo-100/70 hover:shadow-sm active:scale-98"
-          >
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-indigo-600 text-white shadow-xs transition-transform group-hover:scale-105">
-              <Moon className="h-6 w-6" />
-            </div>
-            <span className="mt-2.5 font-bold text-indigo-950">Log Nap / Rest</span>
-            <span className="text-[11px] font-medium text-indigo-700">Sleep time &amp; quality</span>
-          </button>
-
-          {/* 3. Log Potty */}
-          <button
-            type="button"
-            onClick={() => openModal('potty')}
-            className="group flex flex-col items-center justify-center rounded-[12px] border border-cyan-200 bg-cyan-50/70 p-4 text-center transition-all hover:border-cyan-400 hover:bg-cyan-100/70 hover:shadow-sm active:scale-98"
-          >
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-cyan-600 text-white shadow-xs transition-transform group-hover:scale-105">
-              <Droplets className="h-6 w-6" />
-            </div>
-            <span className="mt-2.5 font-bold text-cyan-950">Log Potty</span>
-            <span className="text-[11px] font-medium text-cyan-700">Toilet &amp; diaper checks</span>
-          </button>
-
-          {/* 4. Log Activity / Circle */}
-          <button
-            type="button"
-            onClick={() => openModal('activity')}
-            className="group flex flex-col items-center justify-center rounded-[12px] border border-rose-200 bg-rose-50/70 p-4 text-center transition-all hover:border-rose-400 hover:bg-rose-100/70 hover:shadow-sm active:scale-98"
-          >
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-500 text-white shadow-xs transition-transform group-hover:scale-105">
-              <Palette className="h-6 w-6" />
-            </div>
-            <span className="mt-2.5 font-bold text-rose-950">Log Activity</span>
-            <span className="text-[11px] font-medium text-rose-700">Circle, nature, STEM, art</span>
-          </button>
-
-          {/* 5. Photo Burst */}
-          <button
-            type="button"
-            onClick={() => openModal('photo')}
-            className="group flex flex-col items-center justify-center rounded-[12px] border border-emerald-200 bg-emerald-50/70 p-4 text-center transition-all hover:border-emerald-400 hover:bg-emerald-100/70 hover:shadow-sm active:scale-98"
-          >
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--emerald)] text-white shadow-xs transition-transform group-hover:scale-105">
-              <Camera className="h-6 w-6" />
-            </div>
-            <span className="mt-2.5 font-bold text-emerald-950">Photo Burst</span>
-            <span className="text-[11px] font-medium text-emerald-700">Live moments to parents</span>
-          </button>
-        </div>
+            <Icon className="h-4 w-4" aria-hidden />
+            {label}
+          </Button>
+        ))}
       </section>
 
-      {/* Today's Summary KPI Counters */}
-      <section
-        aria-label="Daily summary overview"
-        className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5"
-      >
-        <div className="rounded-[13px] border border-[var(--line)] bg-white p-4 shadow-xs">
-          <div className="flex items-center justify-between text-indigo-600">
-            <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">Rest Time</span>
-            <Moon className="h-4 w-4" />
+      <dl aria-label="Daily summary" className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-[var(--slate)]">
+        {[
+          ['Meals', summary.mealCount],
+          ['Naps', summary.napCount],
+          ['Rest', `${Math.floor(summary.totalNapMinutes / 60)}h ${summary.totalNapMinutes % 60}m`],
+          ['Toileting', summary.pottyCount],
+          ['Activities', summary.activityCount],
+          ['Photos', summary.photoCount],
+        ].map(([label, count]) => (
+          <div key={label} className="flex gap-1.5">
+            <dt>{label}</dt>
+            <dd className="font-semibold tabular-nums text-[var(--navy)]">{count}</dd>
           </div>
-          <p className="mt-2 text-2xl font-extrabold text-[var(--navy)]">
-            {Math.floor(summary.totalNapMinutes / 60)}h {summary.totalNapMinutes % 60}m
-          </p>
-          <span className="text-xs text-[var(--slate)]">{summary.napCount} rest interval(s)</span>
-        </div>
-
-        <div className="rounded-[13px] border border-[var(--line)] bg-white p-4 shadow-xs">
-          <div className="flex items-center justify-between text-amber-600">
-            <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">Meals</span>
-            <Apple className="h-4 w-4" />
-          </div>
-          <p className="mt-2 text-2xl font-extrabold text-[var(--navy)]">{summary.mealCount}</p>
-          <span className="text-xs text-[var(--slate)]">logged today</span>
-        </div>
-
-        <div className="rounded-[13px] border border-[var(--line)] bg-white p-4 shadow-xs">
-          <div className="flex items-center justify-between text-cyan-600">
-            <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">Potty</span>
-            <Droplets className="h-4 w-4" />
-          </div>
-          <p className="mt-2 text-2xl font-extrabold text-[var(--navy)]">{summary.pottyCount}</p>
-          <span className="text-xs text-[var(--slate)]">
-            {summary.pottyResults.wet} wet · {summary.pottyResults.bm} BM
-          </span>
-        </div>
-
-        <div className="rounded-[13px] border border-[var(--line)] bg-white p-4 shadow-xs">
-          <div className="flex items-center justify-between text-rose-600">
-            <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">Activities</span>
-            <Palette className="h-4 w-4" />
-          </div>
-          <p className="mt-2 text-2xl font-extrabold text-[var(--navy)]">{summary.activityCount}</p>
-          <span className="text-xs text-[var(--slate)]">lessons &amp; play</span>
-        </div>
-
-        <div className="rounded-[13px] border border-[var(--line)] bg-white p-4 shadow-xs">
-          <div className="flex items-center justify-between text-emerald-600">
-            <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">Photos</span>
-            <Camera className="h-4 w-4" />
-          </div>
-          <p className="mt-2 text-2xl font-extrabold text-[var(--navy)]">{summary.photoCount}</p>
-          <span className="text-xs text-[var(--slate)]">shared with parents</span>
-        </div>
-      </section>
+        ))}
+      </dl>
 
       {/* Filter Toolbar — NO PILL FILTERS, STRICT <select> USAGE */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[13px] border border-[var(--line)] bg-white p-4 shadow-xs">
@@ -952,7 +856,7 @@ export default function TeacherDailyFeedClient({
                       onChange={() => setTargetStudentMode('all')}
                       className="h-4 w-4 text-[var(--navy)] focus:ring-[var(--navy)]"
                     />
-                    All Students in Class ({students.length})
+                    {isRoomLog ? 'Whole room' : 'Whole class'} ({students.length})
                   </label>
                   <label className="flex items-center gap-2 text-sm font-semibold text-[var(--navy)] cursor-pointer">
                     <input
@@ -962,10 +866,15 @@ export default function TeacherDailyFeedClient({
                       onChange={() => setTargetStudentMode('specific')}
                       className="h-4 w-4 text-[var(--navy)] focus:ring-[var(--navy)]"
                     />
-                    Specific Students
+                    {isRoomLog ? 'Selected children' : 'Selected students'}
                   </label>
                 </div>
 
+                {(targetStudentMode === null || (targetStudentMode === 'specific' && !taggedStudentIds.length)) && (
+                  <p className="mt-2 text-xs text-[var(--slate)]">
+                    Choose the whole group or select at least one recipient.
+                  </p>
+                )}
                 {targetStudentMode === 'specific' && (
                   <div className="mt-3 grid max-h-36 grid-cols-2 gap-2 overflow-y-auto rounded-lg border border-[var(--line)] bg-white p-2 sm:grid-cols-3">
                     {students.map((student) => {
@@ -1255,11 +1164,11 @@ export default function TeacherDailyFeedClient({
                       type="url"
                       value={photoUrl}
                       onChange={(e) => setPhotoUrl(e.target.value)}
-                      placeholder="https://images.unsplash.com/photo-1503676260728-1c00da094a0b"
+                      required
                       className="mt-1 h-10 w-full rounded-lg border border-[var(--line)] px-3 text-sm font-medium text-[var(--navy)]"
                     />
                     <p className="mt-1 text-xs text-slate-500">
-                      Paste an image URL, or leave blank to use the classroom moment camera snapshot.
+                      Paste the link to the photo you are sharing.
                     </p>
                   </div>
                   {photoUrl && (
@@ -1300,7 +1209,7 @@ export default function TeacherDailyFeedClient({
                 </Button>
                 <Button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || targetStudentMode === null || (targetStudentMode === 'specific' && !taggedStudentIds.length)}
                   className="bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]"
                 >
                   {submitting ? 'Saving…' : editingEntry ? 'Save Changes' : 'Post to Daily Feed'}

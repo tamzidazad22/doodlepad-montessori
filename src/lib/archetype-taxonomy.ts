@@ -49,9 +49,9 @@ export const ARCHETYPE_VOCABULARIES: Record<SchoolArchetype, ArchetypeVocabulary
     classGroupSingular: 'Classroom',
     classGroupPlural: 'Classrooms',
     calendarUnit: 'Bell Schedule',
-    assessment: 'Gradebook & Standards',
+    assessment: 'Student Progress',
     badgeLabel: '🏫 Elementary Academy',
-    badgeDescription: 'Grade levels, curriculum units, formal gradebook & period attendance',
+    badgeDescription: 'Grade levels, curriculum units, student progress & period attendance',
     pillLabel: '🏫 Elementary',
   },
   custom: {
@@ -148,7 +148,7 @@ export const ARCHETYPE_TELEMETRY_CARDS: Record<SchoolArchetype, ArchetypeTelemet
     {
       id: 'staff',
       title: 'Caregivers on Shift',
-      description: 'Room staff actively maintaining care ratios',
+      description: 'Caregivers with an open time-clock entry',
       href: '/staff?tab=timesheets',
       actionLabel: 'View Timeclock →',
       metricType: 'staff',
@@ -164,8 +164,8 @@ export const ARCHETYPE_TELEMETRY_CARDS: Record<SchoolArchetype, ArchetypeTelemet
     },
     {
       id: 'status',
-      title: 'Center Safety & Ratios',
-      description: 'Allergy alerts, medical forms & caregiver-to-child ratios',
+      title: 'Center Safety',
+      description: 'Allergy alerts, medical forms and emergency headcount',
       href: '/attendance?view=headcount',
       actionLabel: 'Center Check →',
       metricType: 'status',
@@ -256,14 +256,14 @@ export const ARCHETYPE_QUICK_ACTIONS: Record<SchoolArchetype, ArchetypeQuickActi
   childcare: [
     { id: 'kiosk', label: 'Check-in Kiosk', href: '/attendance', module: 'attendance' },
     { id: 'roster', label: 'Child Roster', href: '/students' },
-    { id: 'moments', label: 'Daily Moments', href: '/parents/feed', module: 'feed' },
+    { id: 'room_log', label: 'Room Log', href: '/classes/room-log', module: 'daily_care' },
     { id: 'caregivers', label: 'Caregiver Roster', href: '/staff' },
     { id: 'forms', label: 'Medical Packets', href: '/forms', module: 'forms' },
   ],
   elementary: [
     { id: 'period_attendance', label: 'Period Attendance', href: '/attendance', module: 'attendance' },
     { id: 'roster', label: 'Student Roster', href: '/students' },
-    { id: 'gradebook', label: 'Gradebook & Standards', href: '/learning-progress', module: 'gradebook' },
+    { id: 'gradebook', label: 'Student Progress', href: '/learning-progress', module: 'gradebook' },
     { id: 'bell_schedule', label: 'Bell Schedule', href: '/sessions', module: 'scheduling' },
     { id: 'curriculum', label: 'Curriculum & Units', href: '/curriculum', module: 'curriculum' },
   ],
@@ -383,8 +383,8 @@ export const ARCHETYPE_TAXONOMIES: Record<SchoolArchetype, ArchetypeTaxonomy> = 
       card3: {
         title: 'Daily Activity & Care',
         subtext: 'Infant & toddler routine activity logs',
-        actionHref: '/parents/feed',
-        actionLabel: 'View Daily Feed →',
+        actionHref: '/classes/room-log',
+        actionLabel: 'Open Room Log →',
       },
       card4: {
         title: 'Tuition & Subsidies',
@@ -403,7 +403,7 @@ export const ARCHETYPE_TAXONOMIES: Record<SchoolArchetype, ArchetypeTaxonomy> = 
     learnerLabel: 'Student',
     learnersLabel: 'Students',
     scheduleLabel: 'Bell Schedule',
-    assessmentLabel: 'Gradebook & Standards',
+    assessmentLabel: 'Student Progress',
     telemetry: {
       card1: {
         title: 'Students in Attendance',
@@ -416,10 +416,10 @@ export const ARCHETYPE_TAXONOMIES: Record<SchoolArchetype, ArchetypeTaxonomy> = 
         actionLabel: 'Faculty Timesheets →',
       },
       card3: {
-        title: 'Gradebook & Units',
-        subtext: 'Curriculum competencies & grade metrics',
+        title: 'Student Progress',
+        subtext: 'Learning records and curriculum units',
         actionHref: '/learning-progress',
-        actionLabel: 'View Gradebook →',
+        actionLabel: 'View Student Progress →',
       },
       card4: {
         title: 'Tuition & Accounts',

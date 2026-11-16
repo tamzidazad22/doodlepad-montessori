@@ -34,6 +34,7 @@ export default function WeekCalendar({
   nextHref,
   todayHref,
   scheduleHref,
+  sessionQuery,
 }: {
   week: CalendarWeek
   today: string
@@ -42,6 +43,7 @@ export default function WeekCalendar({
   todayHref: string
   /** Where to send the operator to add a session. Leave out on the page where sessions are added. */
   scheduleHref?: string
+  sessionQuery?: string
 }) {
   const hours = Array.from(
     { length: week.endHour - week.startHour },
@@ -136,7 +138,7 @@ export default function WeekCalendar({
                 return (
                   <Link
                     key={e.id}
-                    href={`/sessions?session=${e.id}`}
+                    href={`/sessions?${sessionQuery ? `${sessionQuery}&` : ''}session=${e.id}`}
                     aria-label={describe(e, d.weekday, d.day)}
                     title={describe(e, d.weekday, d.day)}
                     className={`absolute overflow-hidden rounded-md border border-[var(--line)] border-l-[3px] px-2 py-1 transition-colors hover:bg-white ${e.status === 'completed' ? 'border-l-[var(--slate-light)] bg-[var(--bg)] text-[var(--slate)]' : 'border-l-[var(--navy)] bg-[var(--bg-soft)] text-[var(--navy)]'}`}
@@ -237,7 +239,7 @@ export default function WeekCalendar({
                       .map((e) => (
                         <li key={e.id}>
                           <Link
-                            href={`/sessions?session=${e.id}`}
+                            href={`/sessions?${sessionQuery ? `${sessionQuery}&` : ''}session=${e.id}`}
                             className={`block rounded-lg border border-[var(--line)] border-l-[3px] px-3 py-2 ${e.status === 'completed' ? 'border-l-[var(--slate-light)] bg-[var(--bg)] text-[var(--slate)]' : 'border-l-[var(--navy)] bg-[var(--bg-soft)] text-[var(--navy)]'}`}
                           >
                             <p className="text-sm font-semibold">{e.className}</p>

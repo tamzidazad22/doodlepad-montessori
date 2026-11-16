@@ -3,6 +3,7 @@ import { getRequestUser } from '@/lib/auth/request-user'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getTeacherWorkspace } from '@/lib/portal-server'
+import { normalizeModuleVisibility } from '@/lib/modules'
 import TeacherDailyFeedClient from './TeacherDailyFeedClient'
 
 export default async function ClassDailyFeedPage({
@@ -24,8 +25,9 @@ export default async function ClassDailyFeedPage({
   // Load class
   const { data: schoolClass, error: classError } = await admin
     .from('school_classes')
-    .select('id, name, grouping, school_id, student_ids, guide_ids')
+    .select('id, name, grouping, school_id, student_ids')
     .eq('id', classId)
+    .eq('archived', false)
     .maybeSingle()
 
   if (classError || !schoolClass) {
@@ -50,12 +52,8 @@ export default async function ClassDailyFeedPage({
       if (workspace.schoolId !== schoolClass.school_id) {
         redirect(getRoleHomePath(role))
       }
-      const canAccess =
-        workspace.classes.some((c) => c.id === classId) ||
-        (Array.isArray(schoolClass.guide_ids) &&
-          workspace.classes.some((c) => schoolClass.guide_ids.includes(c.id)))
-      if (!canAccess) {
-        // Teachers are permitted if in this school, or specifically check class assignment
+      if (!workspace.classes.some((c) => c.id === classId)) {
+        redirect(getRoleHomePath(role))
       }
     } catch {
       redirect(getRoleHomePath(role))
@@ -65,7 +63,7 @@ export default async function ClassDailyFeedPage({
   // Load school info
   const { data: school } = await admin
     .from('schools')
-    .select('id, name, time_zone')
+    .select('id, name, time_zone, module_visibility')
     .eq('id', schoolClass.school_id)
     .maybeSingle()
 
@@ -84,7 +82,8 @@ export default async function ClassDailyFeedPage({
     students = (studentRows || []).filter((s) => s.status !== 'inactive')
   }
 
-  const backLink = role === 'teacher_guide' ? '/teacher-classes' : '/classes'
+  const isRoomLog = normalizeModuleVisibility(school?.module_visibility).daily_care
+  const backLink = isRoomLog ? '/classes/room-log' : role === 'teacher_guide' ? '/teacher-classes' : '/classes'
   const timeZone = school?.time_zone || 'America/New_York'
 
   return (
@@ -100,6 +99,7 @@ export default async function ClassDailyFeedPage({
       schoolName={school?.name || 'Microschool'}
       timeZone={timeZone}
       backLink={backLink}
+      isRoomLog={isRoomLog}
       userRole={role}
     />
   )

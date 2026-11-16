@@ -12,7 +12,7 @@ import { loadSchoolWeek } from '@/lib/school-week'
 import { addDays, localDateTime } from '@/lib/week-calendar'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { calculateAttendancePresenceStats } from '@/lib/operations-command'
-import { formatTimeInSchoolZone } from '@/lib/attendance-timeclock'
+import { formatTimeInSchoolZone, schoolToday } from '@/lib/attendance-timeclock'
 import { detectArchetype } from '@/lib/modules'
 import { getArchetypeTaxonomy, getArchetypeQuickActions } from '@/lib/archetype-taxonomy'
 
@@ -40,12 +40,14 @@ export default async function DashboardPage({
   const classFilter = isUuid(classParam) ? classParam : ''
   const teacherFilter = !classFilter && isUuid(teacherParam) ? teacherParam : ''
 
+  const archetype = detectArchetype(v)
+  const isChildcare = archetype === 'childcare'
   const [school, schoolWeek, students, setup, invoices, curriculumPlans] = await Promise.all([
-    db.from('schools').select('name').eq('id', schoolId).single(),
-    loadSchoolWeek(admin, schoolId, weekParam, undefined, {
+    db.from('schools').select('name,time_zone').eq('id', schoolId).single(),
+    !isChildcare && v.scheduling ? loadSchoolWeek(admin, schoolId, weekParam, undefined, {
       classId: classFilter || undefined,
       teacherId: teacherFilter || undefined,
-    }),
+    }) : null,
     db
       .from('students')
       .select('id', { count: 'exact', head: true })
@@ -68,11 +70,11 @@ export default async function DashboardPage({
       .catch(() => 0),
   ])
 
-  const archetype = detectArchetype(v)
   const taxonomy = getArchetypeTaxonomy(archetype)
   const quickActions = getArchetypeQuickActions(archetype, v)
 
-  const { today, timeZone } = schoolWeek
+  const timeZone = schoolWeek?.timeZone || school.data?.time_zone || 'America/New_York'
+  const today = schoolWeek?.today || schoolToday(timeZone)
 
   // Attendance figures and operational telemetry are always for today
   const [
@@ -81,13 +83,13 @@ export default async function DashboardPage({
     openStaffEntries,
     allStaffMembers,
   ] = await Promise.all([
-    admin
+    !isChildcare && v.scheduling ? admin
       .from('learning_sessions')
       .select('id,starts_at')
       .eq('school_id', schoolId)
       .in('status', ['planned', 'completed'])
       .gte('starts_at', `${addDays(today, -1)}T00:00:00Z`)
-      .lt('starts_at', `${addDays(today, 2)}T00:00:00Z`),
+      .lt('starts_at', `${addDays(today, 2)}T00:00:00Z`) : { data: [] },
     db
       .from('attendance')
       .select('student_id,status,check_in_at,check_out_at')
@@ -100,7 +102,7 @@ export default async function DashboardPage({
       .is('clock_out_at', null),
     admin
       .from('staff_members')
-      .select('id,name,email')
+      .select('id,name,email,role,status')
       .eq('school_id', schoolId),
   ])
 
@@ -159,6 +161,13 @@ export default async function DashboardPage({
     }
   })
 
+  const activeCaregiverIds = new Set((allStaffMembers.data ?? [])
+    .filter((member) => member.role === 'teacher_guide' && member.status === 'active')
+    .map((member) => member.id))
+  const clockedInCaregivers = new Set(activeStaffClockEntries
+    .map((entry) => entry.staffMemberId)
+    .filter((memberId) => activeCaregiverIds.has(memberId))).size
+
   const unpaid = invoices.data ?? []
   const overdue = unpaid.filter((i: { due_date: string | null }) => i.due_date && i.due_date < today).length
 
@@ -171,10 +180,18 @@ export default async function DashboardPage({
       failed: Boolean(invoices.error),
     },
     {
+      count: isChildcare && !legacyAttendance.error && !openStaffEntries.error && !allStaffMembers.error &&
+        doorPresence.checkedInNow > 0 && clockedInCaregivers === 0 ? 1 : 0,
+      label: 'Children on site with no caregivers clocked in',
+      href: '/attendance',
+      visible: v.attendance,
+      failed: false,
+    },
+    {
       count: todayWeekday < 5 && activeStudents > 0 && !attendanceTaken ? 1 : 0,
       label: 'Attendance not taken today',
-      href: '/students',
-      visible: true,
+      href: isChildcare ? '/attendance' : '/students',
+      visible: v.attendance,
       failed: false,
     },
   ].filter((t) => t.visible)
@@ -196,7 +213,7 @@ export default async function DashboardPage({
   }).format(new Date(`${today}T12:00:00Z`))
 
   // Today's Rhythm events
-  const todayEvents = ((schoolWeek.week.days as Array<{ date: string; events: any[] }>).find((d) => d.date === today)?.events ?? []) as any[]
+  const todayEvents = ((schoolWeek?.week.days as Array<{ date: string; events: any[] }>)?.find((d) => d.date === today)?.events ?? []) as any[]
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:p-8">
@@ -225,6 +242,30 @@ export default async function DashboardPage({
 
       <OnboardingPrompt operatorId={user.id} state={setup} />
 
+      {isChildcare ? (
+        <section aria-label="Live care and staffing" className="flex flex-wrap items-center justify-between gap-4 rounded-[13px] border border-[var(--line)] bg-white p-4">
+          <dl className="flex flex-wrap gap-x-6 gap-y-2">
+            {v.attendance && (
+              <div>
+                <dt className="text-sm text-[var(--slate)]">Children on site</dt>
+                <dd className="font-semibold tabular-nums text-[var(--navy)]">{legacyAttendance.error ? 'Unavailable' : doorPresence.checkedInNow}</dd>
+              </div>
+            )}
+            <div>
+              <dt className="text-sm text-[var(--slate)]">Caregivers clocked in</dt>
+              <dd className="font-semibold tabular-nums text-[var(--navy)]">
+                {openStaffEntries.error || allStaffMembers.error ? 'Unavailable' : clockedInCaregivers}
+              </dd>
+            </div>
+          </dl>
+          {v.daily_care && (
+            <Link href="/classes/room-log" className="rounded-[9px] bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--navy-hover)]">
+              Open Room Log
+            </Link>
+          )}
+        </section>
+      ) : (
+      <>
       {/* 2. Morning Operations Command Center (4 Telemetry Cards) */}
       <section aria-label="Morning Operations Command Center" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {/* Card 1: Attendance / Presence */}
@@ -235,7 +276,7 @@ export default async function DashboardPage({
                 {taxonomy.telemetry.card1.title}
               </span>
               <span className="inline-flex items-center min-h-[20px] rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
-                {doorPresence.presencePercentage}% {archetype === 'childcare' || archetype === 'elementary' ? 'present' : 'presence'}
+                {doorPresence.presencePercentage}% {archetype === 'elementary' ? 'present' : 'presence'}
               </span>
             </div>
             <div className="mt-3 text-3xl font-extrabold tracking-tight text-[var(--navy)]">
@@ -244,9 +285,7 @@ export default async function DashboardPage({
             <p className="mt-1 text-xs text-[var(--slate)]">
               {archetype === 'microschool'
                 ? `Learners checked in today (${doorPresence.presencePercentage}%)`
-                : archetype === 'childcare'
-                  ? `Children present in care (${doorPresence.presencePercentage}%)`
-                  : archetype === 'elementary'
+                : archetype === 'elementary'
                     ? `Students present for period attendance (${doorPresence.presencePercentage}%)`
                     : `Students checked in today (${doorPresence.presencePercentage}%)`}
             </p>
@@ -268,21 +307,9 @@ export default async function DashboardPage({
               <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
                 {taxonomy.telemetry.card2.title}
               </span>
-              {archetype === 'childcare' ? (
-                activeStaffClockEntries.length === 0 && doorPresence.checkedInNow > 0 ? (
-                  <span className="inline-flex items-center min-h-[20px] rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
-                    Needs Caregiver
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center min-h-[20px] rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
-                    Ratio Compliant
-                  </span>
-                )
-              ) : (
-                <span className="inline-flex items-center min-h-[20px] rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
-                  {archetype === 'elementary' ? 'Clocked In' : 'Active'}
-                </span>
-              )}
+              <span className="inline-flex items-center min-h-[20px] rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                {archetype === 'elementary' ? 'Clocked In' : 'Active'}
+              </span>
             </div>
             <div className="mt-3 text-3xl font-extrabold tracking-tight text-[var(--navy)]">
               {activeStaffClockEntries.length}
@@ -290,9 +317,7 @@ export default async function DashboardPage({
             <p className="mt-1 text-xs text-[var(--slate)]">
               {archetype === 'microschool'
                 ? activeStaffClockEntries.length === 1 ? '1 guide active on clock' : `${activeStaffClockEntries.length} guides active on clock`
-                : archetype === 'childcare'
-                  ? activeStaffClockEntries.length === 1 ? '1 caregiver on shift · Live ratio' : `${activeStaffClockEntries.length} caregivers on shift · Live ratio`
-                  : archetype === 'elementary'
+                : archetype === 'elementary'
                     ? activeStaffClockEntries.length === 1 ? '1 teacher clocked in' : `${activeStaffClockEntries.length} teachers clocked in`
                     : activeStaffClockEntries.length === 1 ? '1 staff active' : `${activeStaffClockEntries.length} staff active`}
             </p>
@@ -317,19 +342,13 @@ export default async function DashboardPage({
               <span className="inline-flex items-center min-h-[20px] rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
                 {archetype === 'microschool'
                   ? 'Inquiry Led'
-                  : archetype === 'childcare'
-                    ? 'Daily Logs'
-                    : archetype === 'elementary'
+                  : archetype === 'elementary'
                       ? 'Standards'
                       : 'Active'}
               </span>
             </div>
             <div className="mt-3 text-3xl font-extrabold tracking-tight text-[var(--navy)]">
-              {archetype === 'childcare'
-                ? doorPresence.checkedInNow
-                : curriculumPlans > 0
-                  ? curriculumPlans
-                  : activeStudents}
+              {curriculumPlans > 0 ? curriculumPlans : activeStudents}
             </div>
             <p className="mt-1 text-xs text-[var(--slate)]">
               {taxonomy.telemetry.card3.subtext}
@@ -406,9 +425,11 @@ export default async function DashboardPage({
           </Link>
         ))}
       </nav>
+      </>
+      )}
 
       {/* Error alerts if any */}
-      {schoolWeek.failed && (
+      {schoolWeek?.failed && (
         <p role="alert" className="text-sm text-red-700">
           Some sessions could not be loaded. Refresh to try again.
         </p>
@@ -420,9 +441,9 @@ export default async function DashboardPage({
       )}
 
       {/* 4. Main Layout: Today's Rhythm + Action Items */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <div className={isChildcare ? "space-y-6" : "grid grid-cols-1 gap-6 lg:grid-cols-3"}>
         {/* Today's Rhythm (2/3 width) */}
-        <section aria-label="Today's Rhythm" className="space-y-3 lg:col-span-2">
+        {v.scheduling && !isChildcare && <section aria-label="Today's Rhythm" className="space-y-3 lg:col-span-2">
           <div className="flex items-center justify-between pb-1">
             <div>
               <h2 className="text-base font-bold text-[var(--navy)] sm:text-lg">Today&apos;s Rhythm</h2>
@@ -512,7 +533,7 @@ export default async function DashboardPage({
               </div>
             </div>
           )}
-        </section>
+        </section>}
 
         {/* Needs Attention Panel (1/3 width) */}
         <section id="attention" aria-label="Needs attention" className="space-y-3 lg:col-span-1">

@@ -3,67 +3,103 @@ import WeekCalendar from '@/components/WeekCalendar'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole, getRoleHomePath } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
+import { detectArchetype } from '@/lib/modules'
 import { loadSchoolWeek } from '@/lib/school-week'
 import { addDays } from '@/lib/week-calendar'
 import { getTeacherWorkspace } from '@/lib/portal-server'
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getRequestUser } from '@/lib/auth/request-user'
 
 export default async function SessionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ week?: string }>
+  searchParams: Promise<{ week?: string; class?: string; view?: string }>
 }) {
   const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
-  if (!['operator', 'teacher_guide'].includes(role)) redirect(getRoleHomePath(role))
+  if (role !== 'operator' && role !== 'teacher_guide') redirect(getRoleHomePath(role))
 
-  // Operators see the whole school's week; teachers see only the classes they teach.
+  const { schoolId, moduleVisibility } = await getPrimarySchoolContextForUser(user, role)
+  const isElementary = detectArchetype(moduleVisibility) === 'elementary'
+  const params = await searchParams
+
+  if (isElementary && moduleVisibility.attendance && params.view === 'attendance') {
+    return (
+      <div className="mx-auto max-w-6xl p-4 md:p-8">
+        <LearningWorkspace mode="period-attendance" />
+      </div>
+    )
+  }
+
   let calendar = null
-  {
-    let schoolId: string | null = null
-    let onlyClassIds: string[] | undefined
-    if (role === 'operator') {
-      schoolId = (await getPrimarySchoolContextForUser(user, role)).schoolId
-    } else {
-      try {
-        const w = await getTeacherWorkspace(user)
-        schoolId = w.schoolId
-        onlyClassIds = w.classes.map((c) => c.id)
-      } catch {
-        schoolId = null
-      }
+  let classroomId = ''
+  if (schoolId) {
+    const admin = createAdminClient()
+    const teacherWorkspace = role === 'teacher_guide' ? await getTeacherWorkspace(user).catch(() => null) : null
+    const assignedClasses = teacherWorkspace && teacherWorkspace.schoolId === schoolId ? teacherWorkspace.classes : []
+    const schoolClasses = role === 'operator'
+      ? await admin.from('school_classes').select('id, name').eq('school_id', schoolId).eq('archived', false).order('name')
+      : null
+    const classrooms = role === 'operator' ? schoolClasses?.data ?? [] : assignedClasses
+    classroomId = classrooms.find((classroom) => classroom.id === params.class)?.id ?? ''
+
+    const { week, today, failed } = await loadSchoolWeek(
+      admin,
+      schoolId,
+      params.week,
+      role === 'teacher_guide' ? assignedClasses.map((classroom) => classroom.id) : undefined,
+      { classId: classroomId || undefined },
+    )
+    function scheduleHref(weekStart?: string) {
+      const query = new URLSearchParams()
+      if (weekStart) query.set('week', weekStart)
+      if (classroomId) query.set('class', classroomId)
+      return query.size ? `/sessions?${query}` : '/sessions'
     }
-    if (schoolId) {
-      const { week: weekParam } = await searchParams
-      const { week, today, failed } = await loadSchoolWeek(
-        createAdminClient(),
-        schoolId,
-        weekParam,
-        onlyClassIds,
-      )
-      calendar = (
-        <>
-          <WeekCalendar
-            week={week}
-            today={today}
-            prevHref={`/sessions?week=${addDays(week.start, -7)}`}
-            nextHref={`/sessions?week=${addDays(week.start, 7)}`}
-            todayHref="/sessions"
-          />
-          {failed && (
-            <p role="alert" className="text-sm text-red-700">
-              Some sessions could not be loaded. Refresh to try again.
-            </p>
-          )}
-        </>
-      )
-    }
+    const attendanceQuery = new URLSearchParams({ view: 'attendance' })
+    if (classroomId) attendanceQuery.set('class', classroomId)
+    calendar = (
+      <>
+        {isElementary && (
+          <form action="/sessions" method="get" className="flex flex-wrap items-end gap-3">
+            <input type="hidden" name="week" value={week.start} />
+            <label className="space-y-1 text-sm font-medium" htmlFor="bell-schedule-class">
+              <span className="block">Classroom</span>
+              <select id="bell-schedule-class" name="class" defaultValue={classroomId} className="rounded-lg border border-[var(--line)] bg-white px-3 py-2">
+                <option value="">All classrooms</option>
+                {classrooms.map((classroom) => <option key={classroom.id} value={classroom.id}>{classroom.name}</option>)}
+              </select>
+            </label>
+            <button type="submit" className="rounded-lg bg-[var(--navy)] px-3 py-2 text-sm font-semibold text-white">Apply</button>
+            {moduleVisibility.attendance && (
+              <Link className="self-end px-2 py-2 text-sm font-medium underline" href={`/sessions?${attendanceQuery}`}>Period attendance</Link>
+            )}
+          </form>
+        )}
+        <WeekCalendar
+          week={week}
+          today={today}
+          prevHref={scheduleHref(addDays(week.start, -7))}
+          nextHref={scheduleHref(addDays(week.start, 7))}
+          todayHref={scheduleHref()}
+          sessionQuery={new URLSearchParams({
+            week: week.start,
+            ...(classroomId ? { class: classroomId } : {}),
+          }).toString()}
+        />
+        {(failed || schoolClasses?.error) && (
+          <p role="alert" className="text-sm text-red-700">
+            Some sessions or classrooms could not be loaded. Refresh to try again.
+          </p>
+        )}
+      </>
+    )
   }
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
-      <LearningWorkspace calendar={calendar} />
+      <LearningWorkspace calendar={calendar} classId={classroomId} heading={isElementary ? 'Bell schedule' : undefined} />
     </div>
   )
 }

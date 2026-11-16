@@ -7,6 +7,7 @@ export type NavLink = {
   section: string
   icon?: string
   module?: ModuleKey
+  alternateModule?: ModuleKey
 }
 
 export type NavGroup = {
@@ -37,6 +38,9 @@ export const matchesPath = (path: string, prefix: string) =>
   path === prefix || path.startsWith(prefix + '/')
 
 export function navigationSection(role: UserRole, path: string, tab = ''): string {
+  if ((role === 'operator' || role === 'teacher_guide') && matchesPath(path, '/classes/room-log')) {
+    return 'room-log'
+  }
   if (role === 'operator') {
     if (matchesPath(path, '/dashboard')) return 'home'
     if (matchesPath(path, '/attendance')) return 'attendance'
@@ -101,6 +105,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           links: [
             { href: '/dashboard', label: 'Home', section: 'home', icon: 'home' },
             { href: '/attendance', label: 'Attendance & Kiosk', section: 'attendance', icon: 'attendance', module: 'attendance' },
+            { href: '/classes/room-log', label: 'Room Log', section: 'room-log', icon: 'feed', module: 'daily_care' },
           ],
         },
         {
@@ -115,7 +120,6 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         {
           groupTitle: 'Family Connection',
           links: [
-            { href: '/parents/feed', label: 'Daily Moments', section: 'feed', icon: 'feed', module: 'feed' },
             { href: '/parents', label: 'Announcements', section: 'announcements', icon: 'announcements' },
           ],
         },
@@ -201,7 +205,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           groupTitle: 'Academics & Standards',
           links: [
             { href: '/curriculum', label: 'Curriculum & Units', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
-            { href: '/learning-progress', label: 'Gradebook & Progress', section: 'progress', icon: 'progress', module: 'gradebook' },
+            { href: '/learning-progress', label: 'Student Progress', section: 'progress', icon: 'progress', module: 'gradebook' },
             { href: '/classes', label: 'Classrooms', section: 'classes', icon: 'classes', module: 'scheduling' },
           ],
         },
@@ -282,13 +286,31 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
     ]
   }
 
+  if (role === 'teacher_guide' && archetype === 'childcare') {
+    return [
+      {
+        groupTitle: 'Care',
+        links: [
+          { href: '/teacher-home', label: 'Today', section: 'today', icon: 'home' },
+          { href: '/classes/room-log', label: 'Room Log', section: 'room-log', icon: 'feed', module: 'daily_care' },
+        ],
+      },
+      {
+        groupTitle: 'Communication',
+        links: [
+          { href: '/teacher-messages', label: 'Messages', section: 'messages', icon: 'messages' },
+        ],
+      },
+    ]
+  }
+
   if (role === 'teacher_guide')
     return [
       {
         groupTitle: 'Today',
         links: [
           { href: '/teacher-home', label: "Today's Hub", section: 'today', icon: 'home' },
-          { href: '/sessions', label: 'Sessions Calendar', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+          { href: '/sessions', label: archetype === 'elementary' ? 'Bell Schedule' : 'Sessions Calendar', section: 'schedule', icon: 'schedule', module: 'scheduling' },
         ],
       },
       {
@@ -296,7 +318,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         links: [
           { href: '/teacher-classes', label: 'My Classes', section: 'classes', icon: 'classes', module: 'scheduling' },
           { href: '/activities', label: 'Activities', section: 'planning', icon: 'planning', module: 'curriculum' },
-          { href: '/teacher-progress', label: 'Student Progress', section: 'progress', icon: 'progress', module: 'portfolios' },
+          { href: '/teacher-progress', label: 'Student Progress', section: 'progress', icon: 'progress', module: 'portfolios', alternateModule: 'gradebook' },
         ],
       },
       {
@@ -314,7 +336,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         links: [
           { href: '/student-home', label: 'Today', section: 'today', icon: 'home' },
           { href: '/student-learning', label: 'My Learning', section: 'learning', icon: 'learning', module: 'curriculum' },
-          { href: '/student-work', label: 'My Work', section: 'work', icon: 'work', module: 'portfolios' },
+          { href: '/student-work', label: 'My Work', section: 'work', icon: 'work' },
           { href: '/student-messages', label: 'Messages', section: 'messages', icon: 'messages' },
         ],
       },
@@ -351,7 +373,7 @@ export function filterNavigationByModules(
   return groups
     .map((group) => ({
       ...group,
-      links: group.links.filter((link) => !link.module || Boolean(visibility[link.module])),
+      links: group.links.filter((link) => !link.module || Boolean(visibility[link.module]) || Boolean(link.alternateModule && visibility[link.alternateModule])),
     }))
     .filter((group) => group.links.length > 0)
 }

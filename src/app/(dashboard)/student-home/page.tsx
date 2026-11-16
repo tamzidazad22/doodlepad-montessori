@@ -6,13 +6,17 @@ import { loadStudentWorkspace } from '@/lib/student-workspace-server'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getStudentProfile } from '@/lib/student-portal'
 import { getRequestUser } from '@/lib/auth/request-user'
+import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { determineNextUpActivity } from '@/lib/student-wayfinding'
 
 export default async function StudentHomePage() {
   const user = await getRequestUser()
   if (!user) redirect('/login')
   if (getUserRole(user) !== 'student') redirect(getRoleHomePath(getUserRole(user)))
-  const student = await getStudentProfile(user.id)
+  const [student, { moduleVisibility }] = await Promise.all([
+    getStudentProfile(user.id),
+    getPrimarySchoolContextForUser(user, 'student'),
+  ])
   let sessions = null
   let loadFailed = false
   if (student) {
@@ -149,29 +153,30 @@ export default async function StudentHomePage() {
               </div>
             </Link>
 
-            {/* Portfolio Card */}
-            <Link
-              href="/student-work"
-              className="group flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 transition-all hover:border-slate-300 hover:shadow-sm"
-            >
-              <div>
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Portfolio
-                </span>
-                <h3 className="mt-1 font-semibold text-[var(--navy)] group-hover:text-slate-900">
-                  Showcase portfolio
-                </h3>
-                <p className="mt-1 text-sm text-slate-500">
-                  Celebrate your completed work, teacher feedback, and reflections.
-                </p>
-              </div>
-              <div className="mt-4 flex items-center text-xs font-medium text-slate-600 group-hover:text-[var(--navy)]">
-                <span>View portfolio</span>
-                <span aria-hidden="true" className="ml-1 transition-transform group-hover:translate-x-0.5">
-                  →
-                </span>
-              </div>
-            </Link>
+            {moduleVisibility.portfolios && (
+              <Link
+                href="/student-work"
+                className="group flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 transition-all hover:border-slate-300 hover:shadow-sm"
+              >
+                <div>
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    Portfolio
+                  </span>
+                  <h3 className="mt-1 font-semibold text-[var(--navy)] group-hover:text-slate-900">
+                    Showcase portfolio
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Celebrate your completed work, teacher feedback, and reflections.
+                  </p>
+                </div>
+                <div className="mt-4 flex items-center text-xs font-medium text-slate-600 group-hover:text-[var(--navy)]">
+                  <span>View portfolio</span>
+                  <span aria-hidden="true" className="ml-1 transition-transform group-hover:translate-x-0.5">
+                    →
+                  </span>
+                </div>
+              </Link>
+            )}
           </div>
         </section>
       )}

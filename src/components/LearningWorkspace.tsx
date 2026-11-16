@@ -1,5 +1,6 @@
 'use client'
 import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
+import { isDateString, localDateTime, todayIn } from '@/lib/week-calendar'
 import { Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
@@ -134,11 +135,12 @@ function stamp(s: LearningSession) {
     s.timezone
   )
 }
-type WorkspaceMode = 'activities' | 'sessions' | 'today' | 'progress'
+type WorkspaceMode = 'activities' | 'sessions' | 'today' | 'progress' | 'period-attendance'
+type WorkspaceProps = { mode?: WorkspaceMode; calendar?: ReactNode; classId?: string; heading?: string }
 // Activities can number in the hundreds (imported lessons), so the list loads a page at a time.
 const ACTIVITY_PAGE = 20
 // `calendar` is an optional server-rendered week view shown above the session list.
-export default function LearningWorkspace(props: { mode?: WorkspaceMode; calendar?: ReactNode }) {
+export default function LearningWorkspace(props: WorkspaceProps) {
   return (
     <Suspense
       fallback={
@@ -159,10 +161,13 @@ function when(s: LearningSession) {
     timeStyle: 'short',
   }).format(new Date(s.starts_at))
 }
-function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; calendar?: ReactNode }) {
+function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverride }: WorkspaceProps) {
   const search = useSearchParams()
   const urlSession = search.get('session') || ''
-  const classParam = search.get('class') || ''
+  const classParam = classId ?? search.get('class') ?? ''
+  const [attendanceClass, setAttendanceClass] = useState(classParam)
+  const [attendanceDate, setAttendanceDate] = useState(search.get('date') || '')
+  const [attendancePeriod, setAttendancePeriod] = useState(urlSession)
   const [picked, setPicked] = useState<{ from: string; id: string } | null>(null),
     [showPast, setShowPast] = useState(false),
     [progressClass, setProgressClass] = useState(''),
@@ -440,6 +445,86 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
         )}
       </div>
     )
+  if (mode === 'period-attendance') {
+    const timeZone = data.timeZone || DEFAULT_TIME_ZONE
+    const classrooms = data.classes.filter((classroom) => !classroom.archived)
+    const classroomId = classrooms.some((classroom) => classroom.id === attendanceClass)
+      ? attendanceClass
+      : classrooms[0]?.id || ''
+    const date = isDateString(attendanceDate) ? attendanceDate : todayIn(timeZone)
+    const periods = data.sessions.filter((period) =>
+      period.class_id === classroomId && period.status !== 'cancelled' &&
+      localDateTime(period.starts_at, timeZone).date === date,
+    )
+    const period = periods.find((candidate) => candidate.id === attendancePeriod) || periods[0]
+    const periodTime = new Intl.DateTimeFormat('en-CA', { timeZone, timeStyle: 'short' })
+
+    return (
+      <div className="space-y-4">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold text-[var(--navy)]">Period attendance</h1>
+          <div className="flex flex-wrap items-center gap-4 text-sm font-medium">
+            <Link className="underline" href={classroomId ? `/sessions?class=${encodeURIComponent(classroomId)}` : '/sessions'}>Bell schedule</Link>
+            {data.role === 'operator' && (
+              <Link className="underline" href="/attendance?view=door">Door tablet &amp; staff clock</Link>
+            )}
+          </div>
+        </header>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="space-y-1 text-sm font-medium">
+            <span>Classroom</span>
+            <select className={select} value={classroomId} disabled={busy} onChange={(e) => setAttendanceClass(e.target.value)}>
+              {!classrooms.length && <option value="">No classrooms</option>}
+              {classrooms.map((classroom) => <option key={classroom.id} value={classroom.id}>{classroom.name}</option>)}
+            </select>
+          </label>
+          <label className="space-y-1 text-sm font-medium">
+            <span>Date</span>
+            <input className={select} type="date" value={date} disabled={busy} onChange={(e) => setAttendanceDate(e.target.value)} />
+          </label>
+          <label className="space-y-1 text-sm font-medium">
+            <span>Period</span>
+            <select className={select} value={period?.id || ''} disabled={busy} onChange={(e) => setAttendancePeriod(e.target.value)}>
+              {!periods.length && <option value="">No scheduled periods</option>}
+              {periods.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {periodTime.format(new Date(item.starts_at))} · {item.activity_snapshot.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        {notice && <p role="status" className="text-sm text-[var(--emerald-dark)]">{notice}</p>}
+        {period?.student_ids.length ? (
+          <section aria-label="Period roster" className="divide-y divide-[var(--line)] rounded-[13px] border border-[var(--line)] bg-white">
+            {period.student_ids.map((studentId) => {
+              const student = data.students.find((person) => person.id === studentId)
+              if (!student) return null
+              const current = data.records.find((item) => item.session_id === period.id && item.student_id === studentId)
+                || blankRecord(period.id, studentId)
+              return (
+                <label key={studentId} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                  <span className="font-medium">{name(student)}</span>
+                  <select
+                    className={`${select} max-w-40`}
+                    aria-label={`Attendance for ${name(student)}`}
+                    value={current.attendance}
+                    disabled={busy}
+                    onChange={(e) => void save({ ...current, action: 'record', attendance: e.target.value })}
+                  >
+                    {ATTENDANCE.map((status) => <option key={status} value={status}>{status === 'unknown' ? 'Not recorded' : label(status)}</option>)}
+                  </select>
+                </label>
+              )
+            })}
+          </section>
+        ) : (
+          <p className={panel}>{period ? 'No students are assigned to this period.' : 'No periods are scheduled for this classroom and date.'}</p>
+        )}
+      </div>
+    )
+  }
   const sessions =
     mode === 'today' && !showAll
       ? data.sessions.filter(
@@ -452,7 +537,7 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
       : data.sessions
   const isOperator = data.role === 'operator'
   const compact = mode !== 'today'
-  const heading =
+  const heading = headingOverride ?? (
     mode === 'activities'
       ? isOperator
         ? 'Activities'
@@ -465,14 +550,14 @@ function Workspace({ mode = 'sessions', calendar }: { mode?: WorkspaceMode; cale
           ? 'Today’s sessions'
           : isOperator
             ? 'Schedule'
-            : 'Learning sessions'
+            : 'Learning sessions')
   const Title = isOperator && mode !== 'today' ? 'h1' : 'h2'
   const nowMs = new Date().getTime()
   const startMs = (s: LearningSession) => Date.parse(s.starts_at)
   const scoped = classParam ? data.sessions.filter((s) => s.class_id === classParam) : data.sessions
   const upcoming = scoped.filter((s) => Date.parse(s.ends_at) >= nowMs).sort((a, b) => startMs(a) - startMs(b))
   const past = scoped.filter((s) => Date.parse(s.ends_at) < nowMs).sort((a, b) => startMs(b) - startMs(a))
-  const openSession = data.sessions.find((s) => s.id === openId)
+  const openSession = scoped.find((s) => s.id === openId)
   const listed = compact
     ? [
         ...(openSession && !upcoming.includes(openSession) && !(showPast && past.includes(openSession))

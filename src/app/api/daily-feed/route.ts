@@ -11,9 +11,6 @@ import {
   aggregateDailySummary,
 } from '@/lib/daily-feed'
 
-// In-memory fallback for environments where DB table migration hasn't run yet or in test mocks
-const inMemoryDailyFeedStore: DailyFeedEntry[] = []
-
 export async function GET(req: NextRequest) {
   const supabase = await createClient()
   const {
@@ -85,13 +82,6 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Forbidden: Access denied.' }, { status: 403 })
   }
 
-  const inMemoryEntries = () => inMemoryDailyFeedStore.filter((entry) => {
-    if (entry.school_id !== schoolId) return false
-    if (classId && entry.class_id !== classId) return false
-    return !allowedClassIds || allowedClassIds.includes(entry.class_id)
-  })
-
-  // Attempt database query with in-memory fallback
   let fetchedEntries: DailyFeedEntry[] = []
   try {
     let query = admin.from('daily_feed_entries').select('*').eq('school_id', schoolId)
@@ -102,16 +92,10 @@ export async function GET(req: NextRequest) {
     }
 
     const { data, error } = await query.order('timestamp', { ascending: false }).limit(200)
-
-    if (error) {
-      console.warn('daily_feed_entries table query notice:', error.message)
-      fetchedEntries = inMemoryEntries()
-    } else {
-      fetchedEntries = (data || []) as DailyFeedEntry[]
-    }
-  } catch (err) {
-    console.warn('daily_feed_entries error, using fallback:', err)
-    fetchedEntries = inMemoryEntries()
+    if (error) return NextResponse.json({ error: 'Could not load the daily feed.' }, { status: 500 })
+    fetchedEntries = (data || []) as DailyFeedEntry[]
+  } catch {
+    return NextResponse.json({ error: 'Could not load the daily feed.' }, { status: 500 })
   }
 
   let relevantEntries = childId ? filterDailyFeedForChild(fetchedEntries, childId) : fetchedEntries
@@ -131,209 +115,136 @@ export async function GET(req: NextRequest) {
   })
 }
 
-export async function POST(req: NextRequest) {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+const feedError = (error: string, status: number) => NextResponse.json({ error }, { status })
 
-  if (!user) {
-    return NextResponse.json({ error: 'Unauthorized: Sign in required.' }, { status: 401 })
-  }
+async function getFeedWriter() {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { response: feedError('Sign in required.', 401) }
 
   const role = getUserRole(user)
   if (role !== 'operator' && role !== 'teacher_guide') {
-    return NextResponse.json(
-      { error: 'Forbidden: Only teachers and operators can post daily feed updates.' },
-      { status: 403 },
-    )
+    return { response: feedError('Only operators and assigned staff can update the room log.', 403) }
   }
 
   const admin = createAdminClient()
-  let schoolId: string | null = null
-
-  if (role === 'operator') {
-    const { data: school } = await admin
-      .from('schools')
-      .select('id')
-      .eq('operator_id', user.id)
-      .maybeSingle()
-    if (!school) {
-      return NextResponse.json({ error: 'School not found.' }, { status: 404 })
-    }
-    schoolId = school.id
+  let schoolId: string
+  let assignedClasses: Set<string> | null = null
+  if (role === 'teacher_guide') {
+    const workspace = await getTeacherWorkspace(user)
+    if (!workspace.schoolId) return { response: feedError('School not found.', 404) }
+    schoolId = workspace.schoolId
+    assignedClasses = new Set(workspace.classes.map((room) => room.id))
   } else {
-    try {
-      const w = await getTeacherWorkspace(user)
-      if (!w.schoolId) {
-        return NextResponse.json({ error: 'Teacher not associated with a school.' }, { status: 403 })
-      }
-      schoolId = w.schoolId
-    } catch {
-      return NextResponse.json({ error: 'Could not load teacher workspace.' }, { status: 500 })
-    }
+    const { data, error } = await admin.from('schools').select('id').eq('operator_id', user.id).maybeSingle()
+    if (error) throw new Error('School lookup failed')
+    if (!data) return { response: feedError('School not found.', 404) }
+    schoolId = data.id
   }
 
-  const raw = await req.json().catch(() => null)
-  const validation = validateDailyFeedPayload(raw)
-
-  if (!validation.valid) {
-    return NextResponse.json({ error: validation.errors.join(' ') }, { status: 400 })
+  async function getRoom(classId: string) {
+    if (assignedClasses && !assignedClasses.has(classId)) return null
+    const { data, error } = await admin.from('school_classes').select('id,student_ids')
+      .eq('school_id', schoolId).eq('id', classId).eq('archived', false).maybeSingle()
+    if (error) throw new Error('Room lookup failed')
+    return data
   }
 
-  const entryData = validation.value
-  const entryId = entryData.id || crypto.randomUUID()
-  const nowIso = new Date().toISOString()
-
-  const completeEntry: DailyFeedEntry = {
-    ...entryData,
-    id: entryId,
-    school_id: entryData.school_id || schoolId || '',
-    author_id: entryData.author_id || user.id,
-    created_at: nowIso,
-    updated_at: nowIso,
+  async function getEntryRoom(entryId: string) {
+    const { data, error } = await admin.from('daily_feed_entries').select('class_id')
+      .eq('school_id', schoolId).eq('id', entryId).maybeSingle()
+    if (error) throw new Error('Entry lookup failed')
+    return data ? getRoom(data.class_id) : null
   }
 
-  // Write to DB or store in memory
+  return { admin, schoolId, authorId: user.id, getRoom, getEntryRoom, response: undefined }
+}
+
+function isRosterSelection(studentIds: unknown, roster: string[]): studentIds is string[] {
+  return Array.isArray(studentIds) && studentIds.every((id) => typeof id === 'string' && roster.includes(id))
+}
+
+export async function POST(req: NextRequest) {
   try {
-    const { data, error } = await admin
-      .from('daily_feed_entries')
-      .insert({
-        id: completeEntry.id,
-        school_id: completeEntry.school_id,
-        class_id: completeEntry.class_id,
-        student_ids: completeEntry.student_ids,
-        entry_type: completeEntry.entry_type,
-        timestamp: completeEntry.timestamp,
-        author_id: completeEntry.author_id,
-        title: completeEntry.title,
-        description: completeEntry.description,
-        media_url: completeEntry.media_url,
-        metadata: completeEntry.metadata,
-      })
-      .select('*')
-      .maybeSingle()
+    const writer = await getFeedWriter()
+    if (writer.response) return writer.response
 
-    if (error) {
-      console.warn('Could not insert into daily_feed_entries table:', error.message)
-      inMemoryDailyFeedStore.unshift(completeEntry)
-      return NextResponse.json({ ok: true, entry: completeEntry })
+    const raw = await req.json().catch(() => null)
+    const validation = validateDailyFeedPayload(raw)
+    if (!validation.valid) return feedError(validation.errors.join(' '), 400)
+
+    const entry = validation.value
+    const room = await writer.getRoom(entry.class_id)
+    if (!room) return feedError('Room not found.', 404)
+    if (!isRosterSelection(raw.student_ids === undefined ? [] : raw.student_ids, room.student_ids || [])) {
+      return feedError('Choose children from the room roster.', 400)
     }
 
-    inMemoryDailyFeedStore.unshift(data as DailyFeedEntry)
+    const { data, error } = await writer.admin.from('daily_feed_entries').insert({
+      ...entry,
+      school_id: writer.schoolId,
+      author_id: writer.authorId,
+    }).select('*').maybeSingle()
+    if (error || !data) return feedError('Could not save the room log entry.', 500)
     return NextResponse.json({ ok: true, entry: data })
-  } catch (err) {
-    console.warn('Error saving daily feed entry, using fallback:', err)
-    inMemoryDailyFeedStore.unshift(completeEntry)
-    return NextResponse.json({ ok: true, entry: completeEntry })
+  } catch {
+    return feedError('Could not save the room log entry.', 500)
   }
 }
 
 export async function DELETE(req: NextRequest) {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
-  const role = getUserRole(user)
-  if (role !== 'operator' && role !== 'teacher_guide') {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
-
-  const { searchParams } = new URL(req.url)
-  let id = searchParams.get('id')
-
-  if (!id) {
-    const body = await req.json().catch(() => null)
-    id = body?.id
-  }
-
-  if (!id) {
-    return NextResponse.json({ error: 'Missing entry id to delete.' }, { status: 400 })
-  }
-
-  const admin = createAdminClient()
   try {
-    const { error } = await admin.from('daily_feed_entries').delete().eq('id', id)
-    if (error) {
-      console.warn('DB delete warning:', error.message)
-    }
-  } catch (e) {
-    console.warn('DB delete exception:', e)
-  }
+    const writer = await getFeedWriter()
+    if (writer.response) return writer.response
 
-  // Also remove from in-memory cache
-  const idx = inMemoryDailyFeedStore.findIndex((e) => e.id === id)
-  if (idx !== -1) {
-    inMemoryDailyFeedStore.splice(idx, 1)
-  }
+    const { searchParams } = new URL(req.url)
+    const body = searchParams.has('id') ? null : await req.json().catch(() => null)
+    const id = searchParams.get('id') ?? body?.id
+    if (typeof id !== 'string' || !id.trim()) return feedError('Missing entry id to delete.', 400)
 
-  return NextResponse.json({ ok: true, deletedId: id })
+    const room = await writer.getEntryRoom(id)
+    if (!room) return feedError('Room log entry not found.', 404)
+
+    const { data, error } = await writer.admin.from('daily_feed_entries').delete()
+      .eq('school_id', writer.schoolId).eq('class_id', room.id).eq('id', id).select('id').maybeSingle()
+    if (error) return feedError('Could not delete the room log entry.', 500)
+    if (!data) return feedError('Room log entry not found.', 404)
+    return NextResponse.json({ ok: true, deletedId: data.id })
+  } catch {
+    return feedError('Could not delete the room log entry.', 500)
+  }
 }
 
 export async function PATCH(req: NextRequest) {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
-  const role = getUserRole(user)
-  if (role !== 'operator' && role !== 'teacher_guide') {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
-
-  const body = await req.json().catch(() => null)
-  if (!body || !body.id) {
-    return NextResponse.json({ error: 'Missing entry id to update.' }, { status: 400 })
-  }
-
-  const patchFields: Partial<DailyFeedEntry> = {}
-  if (typeof body.title === 'string' && body.title.trim()) {
-    patchFields.title = body.title.trim()
-  }
-  if (typeof body.description === 'string') {
-    patchFields.description = body.description.trim()
-  }
-  if (body.metadata && typeof body.metadata === 'object') {
-    patchFields.metadata = body.metadata
-  }
-  if (Array.isArray(body.student_ids)) {
-    patchFields.student_ids = body.student_ids
-  }
-
-  const admin = createAdminClient()
   try {
-    const { data, error } = await admin
-      .from('daily_feed_entries')
-      .update({
-        ...patchFields,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', body.id)
-      .select('*')
-      .maybeSingle()
+    const writer = await getFeedWriter()
+    if (writer.response) return writer.response
 
-    if (!error && data) {
-      return NextResponse.json({ ok: true, entry: data })
+    const body = await req.json().catch(() => null)
+    const id = body?.id
+    if (typeof id !== 'string' || !id.trim()) return feedError('Missing entry id to update.', 400)
+
+    const room = await writer.getEntryRoom(id)
+    if (!room) return feedError('Room log entry not found.', 404)
+
+    const fields: Partial<DailyFeedEntry> = {}
+    if (typeof body.title === 'string' && body.title.trim()) fields.title = body.title.trim()
+    if (typeof body.description === 'string') fields.description = body.description.trim()
+    if (body.metadata && typeof body.metadata === 'object' && !Array.isArray(body.metadata)) fields.metadata = body.metadata
+    if (body.student_ids !== undefined) {
+      if (!isRosterSelection(body.student_ids, room.student_ids || [])) {
+        return feedError('Choose children from the room roster.', 400)
+      }
+      fields.student_ids = body.student_ids
     }
-  } catch (err) {
-    console.warn('DB update exception:', err)
-  }
 
-  // Update in memory if present
-  const existing = inMemoryDailyFeedStore.find((e) => e.id === body.id)
-  if (existing) {
-    Object.assign(existing, patchFields, { updated_at: new Date().toISOString() })
-    return NextResponse.json({ ok: true, entry: existing })
+    const { data, error } = await writer.admin.from('daily_feed_entries')
+      .update({ ...fields, updated_at: new Date().toISOString() })
+      .eq('school_id', writer.schoolId).eq('class_id', room.id).eq('id', id).select('*').maybeSingle()
+    if (error) return feedError('Could not update the room log entry.', 500)
+    if (!data) return feedError('Room log entry not found.', 404)
+    return NextResponse.json({ ok: true, entry: data })
+  } catch {
+    return feedError('Could not update the room log entry.', 500)
   }
-
-  return NextResponse.json({ ok: true, entry: { id: body.id, ...patchFields } })
 }

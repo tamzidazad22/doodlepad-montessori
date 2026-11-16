@@ -151,3 +151,118 @@ test('unassigned teacher GET does not query the feed', async () => {
   })
   assert.deepEqual((await route.GET(request(''))).body.entries, [])
 })
+
+function writeDatabase({ failWrite = false } = {}) {
+  const writes = []
+  const rows = [
+    entry('editable', 'shared', ['child-a']),
+    entry('unassigned', 'sibling-room', ['sibling-a']),
+    entry('foreign', 'spoofed-room', [], 'other-school'),
+  ]
+  const ownedRooms = tables.school_classes
+  return {
+    writes,
+    rows,
+    from(table) {
+      const predicates = []
+      let mutation
+      let fields
+      const query = {
+        select: () => query,
+        eq(key, value) { predicates.push((row) => row[key] === value); return query },
+        insert(value) { mutation = 'insert'; fields = value; return query },
+        update(value) { mutation = 'update'; fields = value; return query },
+        delete() { mutation = 'delete'; return query },
+        async maybeSingle() {
+          const source = table === 'daily_feed_entries'
+            ? rows
+            : table === 'school_classes' ? ownedRooms : [{ id: 'school', operator_id: 'operator' }]
+          const index = source.findIndex((row) => predicates.every((predicate) => predicate(row)))
+          if (!mutation) return { data: source[index] || null, error: null }
+          if (failWrite) return { data: null, error: { message: 'Simulated write failure' } }
+          if (mutation === 'insert') {
+            const created = { id: 'new-entry', ...fields }
+            writes.push(['insert', created])
+            rows.push(created)
+            return { data: created, error: null }
+          }
+          if (index === -1) return { data: null, error: null }
+          if (mutation === 'delete') {
+            const [removed] = rows.splice(index, 1)
+            writes.push(['delete', removed])
+            return { data: removed, error: null }
+          }
+          Object.assign(rows[index], fields)
+          writes.push(['update', rows[index]])
+          return { data: rows[index], error: null }
+        },
+      }
+      return query
+    },
+  }
+}
+
+function writeRequest(method, payload, query = '') {
+  return new Request(`https://example.test/api/daily-feed${query}`, {
+    method,
+    ...(payload ? { body: JSON.stringify(payload) } : {}),
+  })
+}
+const post = { class_id: 'shared', entry_type: 'activity', title: 'Outdoor work', metadata: { category: 'outdoor_nature' } }
+const assignedTeacher = { id: 'guide', role: 'teacher_guide', classes: [{ id: 'shared' }] }
+
+test('room log creation uses the signed-in actor and rejects unassigned rooms and nonmembers', async () => {
+  const db = writeDatabase()
+  const teacher = dailyFeedRoute(db, assignedTeacher)
+  assert.equal((await teacher.POST(writeRequest('POST', { ...post, class_id: 'sibling-room' }))).status, 404)
+  assert.equal((await teacher.POST(writeRequest('POST', { ...post, student_ids: ['sibling-a'] }))).status, 400)
+  assert.equal((await teacher.POST(writeRequest('POST', { ...post, student_ids: [''] }))).status, 400)
+  assert.equal((await teacher.POST(writeRequest('POST', { ...post, student_ids: 'child-a' }))).status, 400)
+  assert.equal(db.writes.length, 0)
+
+  const response = await teacher.POST(writeRequest('POST', {
+    ...post, student_ids: ['child-a'], school_id: 'other-school', author_id: 'spoofed-user',
+  }))
+  assert.equal(response.status, 200)
+  assert.equal(response.body.entry.school_id, 'school')
+  assert.equal(response.body.entry.author_id, 'guide')
+  assert.deepEqual(response.body.entry.student_ids, ['child-a'])
+
+  const operator = dailyFeedRoute(db, { id: 'operator', role: 'operator' })
+  assert.equal((await operator.POST(writeRequest('POST', { ...post, class_id: 'spoofed-room' }))).status, 404)
+  assert.equal((await operator.POST(writeRequest('POST', { ...post, class_id: 'archived' }))).status, 404)
+  const group = await operator.POST(writeRequest('POST', { ...post, class_id: 'sibling-room', student_ids: [] }))
+  assert.equal(group.status, 200)
+  assert.deepEqual(group.body.entry.student_ids, [])
+})
+
+test('room log updates and removals require a scoped row and return a real write result', async () => {
+  const db = writeDatabase()
+  const teacher = dailyFeedRoute(db, assignedTeacher)
+  for (const id of ['foreign', 'unassigned', 'missing']) {
+    assert.equal((await teacher.PATCH(writeRequest('PATCH', { id, title: 'Wrong scope' }))).status, 404)
+    assert.equal((await teacher.DELETE(writeRequest('DELETE', { id }))).status, 404)
+  }
+  const operator = dailyFeedRoute(db, { id: 'operator', role: 'operator' })
+  assert.equal((await operator.DELETE(writeRequest('DELETE', { id: 'foreign' }))).status, 404)
+  assert.equal((await teacher.PATCH(writeRequest('PATCH', { id: 'editable', student_ids: ['sibling-a'] }))).status, 400)
+  assert.equal(db.writes.length, 0)
+
+  const updated = await teacher.PATCH(writeRequest('PATCH', {
+    id: 'editable', title: 'Updated title', school_id: 'other-school', class_id: 'sibling-room', student_ids: [],
+  }))
+  assert.equal(updated.status, 200)
+  assert.equal(updated.body.entry.title, 'Updated title')
+  assert.equal(updated.body.entry.class_id, 'shared')
+  assert.equal(updated.body.entry.school_id, 'school')
+  assert.deepEqual(updated.body.entry.student_ids, [])
+  assert.deepEqual((await teacher.DELETE(writeRequest('DELETE', null, '?id=editable'))).body, {
+    ok: true, deletedId: 'editable',
+  })
+  assert.equal((await teacher.DELETE(writeRequest('DELETE', { id: 'editable' }))).status, 404)
+
+  const unavailable = dailyFeedRoute(writeDatabase({ failWrite: true }), assignedTeacher)
+  assert.equal((await unavailable.POST(writeRequest('POST', post))).status, 500)
+  assert.equal((await unavailable.PATCH(writeRequest('PATCH', { id: 'editable', title: 'Attempt' }))).status, 500)
+  assert.equal((await unavailable.DELETE(writeRequest('DELETE', { id: 'editable' }))).status, 500)
+})

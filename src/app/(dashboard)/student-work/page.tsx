@@ -5,12 +5,16 @@ import { loadStudentWorkspace } from '@/lib/student-workspace-server'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getStudentProfile } from '@/lib/student-portal'
 import { getRequestUser } from '@/lib/auth/request-user'
+import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { determineInterfaceMode } from '@/lib/student-work-revisions'
 export default async function StudentWorkPage() {
   const user = await getRequestUser()
   if (!user) redirect('/login')
   if (getUserRole(user) !== 'student') redirect(getRoleHomePath(getUserRole(user)))
-  const student = await getStudentProfile(user.id)
+  const [student, { moduleVisibility }] = await Promise.all([
+    getStudentProfile(user.id),
+    getPrimarySchoolContextForUser(user, 'student'),
+  ])
   let sessions = null
   let loadFailed = false
   if (student) {
@@ -36,6 +40,7 @@ export default async function StudentWorkPage() {
       {sessions && (
         <StudentWorkClient
           initial={sessions}
+          showPortfolio={moduleVisibility.portfolios}
           studentId={student?.id}
           initialMode={student ? determineInterfaceMode(student) : 'standard'}
           studentName={student ? `${student.first_name} ${student.last_name}` : undefined}

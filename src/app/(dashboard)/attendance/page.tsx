@@ -6,11 +6,14 @@ import { getRequestUser } from '@/lib/auth/request-user'
 import { schoolToday } from '@/lib/attendance-timeclock'
 import { loadFieldTripRoster } from '@/lib/field-trip-server'
 import AttendanceTimeclockClient from './AttendanceTimeclockClient'
+import LearningWorkspace from '@/components/LearningWorkspace'
+import { detectArchetype } from '@/lib/modules'
 
 export default async function AttendancePage(props: {
   searchParams?: Promise<{ tab?: string; date?: string; view?: string }> | { tab?: string; date?: string; view?: string }
 }) {
   const user = await getRequestUser()
+  if (!user) redirect('/login')
   const role = getUserRole(user)
 
   if (role !== 'operator') {
@@ -20,6 +23,15 @@ export default async function AttendancePage(props: {
   const { schoolId, moduleVisibility } = await getPrimarySchoolContextForUser(user, role)
   if (!schoolId || moduleVisibility.attendance === false) {
     redirect('/dashboard')
+  }
+
+  const resolvedParams = props.searchParams ? await props.searchParams : undefined
+  if (detectArchetype(moduleVisibility) === 'elementary' && !resolvedParams?.tab && !resolvedParams?.view) {
+    return (
+      <div className="mx-auto max-w-6xl p-4 md:p-8">
+        <LearningWorkspace mode="period-attendance" />
+      </div>
+    )
   }
 
   const admin = createAdminClient()
@@ -32,7 +44,6 @@ export default async function AttendancePage(props: {
   const timeZone = school?.time_zone || 'America/New_York'
   const today = schoolToday(timeZone)
 
-  const resolvedParams = props.searchParams ? await props.searchParams : undefined
   const initialDate = resolvedParams?.date || today
   const initialTab = resolvedParams?.tab === 'staff' ? 'staff' : 'students'
   const initialShowHeadcount = resolvedParams?.view === 'headcount'

@@ -11,57 +11,61 @@ export default function StudentWorkClient({
   studentId,
   initialMode = 'standard',
   studentName,
+  showPortfolio = true,
 }: {
   initial: StudentSessionsData
   studentId?: string
   initialMode?: StudentInterfaceMode
   studentName?: string
+  showPortfolio?: boolean
 }) {
   const [activeTab, setActiveTab] = useState<'assignments' | 'portfolio'>('assignments')
 
   const portfolioItems = useMemo(() => {
+    if (!showPortfolio) return []
     return buildPortfolioItems({
       sessions: initial.sessions,
       records: initial.records,
       work: initial.work,
     })
-  }, [initial])
+  }, [initial, showPortfolio])
 
   return (
     <div className="space-y-6">
-      {/* Navigation Tab Switcher */}
-      <nav
-        aria-label="Student work sections"
-        className="flex border-b border-[var(--line)]"
-      >
-        <button
-          type="button"
-          onClick={() => setActiveTab('assignments')}
-          aria-pressed={activeTab === 'assignments'}
-          className={`-mb-px border-b-2 px-5 py-2.5 text-sm font-bold transition-colors ${
-            activeTab === 'assignments'
-              ? 'border-[var(--emerald)] text-[var(--emerald-dark)]'
-              : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
-          }`}
+      {showPortfolio && (
+        <nav
+          aria-label="Student work sections"
+          className="flex border-b border-[var(--line)]"
         >
-          Weekly Assignments
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('portfolio')}
-          aria-pressed={activeTab === 'portfolio'}
-          className={`-mb-px border-b-2 px-5 py-2.5 text-sm font-bold transition-colors ${
-            activeTab === 'portfolio'
-              ? 'border-[var(--emerald)] text-[var(--emerald-dark)]'
-              : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
-          }`}
-        >
-          Showcase Portfolio
-        </button>
-      </nav>
+          <button
+            type="button"
+            onClick={() => setActiveTab('assignments')}
+            aria-pressed={activeTab === 'assignments'}
+            className={`-mb-px border-b-2 px-5 py-2.5 text-sm font-bold transition-colors ${
+              activeTab === 'assignments'
+                ? 'border-[var(--emerald)] text-[var(--emerald-dark)]'
+                : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
+            }`}
+          >
+            Weekly Assignments
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('portfolio')}
+            aria-pressed={activeTab === 'portfolio'}
+            className={`-mb-px border-b-2 px-5 py-2.5 text-sm font-bold transition-colors ${
+              activeTab === 'portfolio'
+                ? 'border-[var(--emerald)] text-[var(--emerald-dark)]'
+                : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
+            }`}
+          >
+            Showcase Portfolio
+          </button>
+        </nav>
+      )}
 
       {/* Active Tab View */}
-      {activeTab === 'assignments' ? (
+      {!showPortfolio || activeTab === 'assignments' ? (
         <StudentSessions
           initial={initial}
           studentId={studentId}

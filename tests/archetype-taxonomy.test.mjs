@@ -55,9 +55,9 @@ test('getArchetypeVocabulary returns correct vocabulary per archetype', () => {
   assert.equal(elemVocab.classGroupSingular, 'Classroom')
   assert.equal(elemVocab.classGroupPlural, 'Classrooms')
   assert.equal(elemVocab.calendarUnit, 'Bell Schedule')
-  assert.equal(elemVocab.assessment, 'Gradebook & Standards')
+  assert.equal(elemVocab.assessment, 'Student Progress')
   assert.equal(elemVocab.badgeLabel, '🏫 Elementary Academy')
-  assert.equal(elemVocab.badgeDescription, 'Grade levels, curriculum units, formal gradebook & period attendance')
+  assert.equal(elemVocab.badgeDescription, 'Grade levels, curriculum units, student progress & period attendance')
   assert.equal(elemVocab.pillLabel, '🏫 Elementary')
 
   // 4. Custom
@@ -108,6 +108,7 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
     [
       { label: 'Home', href: '/dashboard', module: undefined },
       { label: 'Attendance & Kiosk', href: '/attendance', module: 'attendance' },
+      { label: 'Room Log', href: '/classes/room-log', module: 'daily_care' },
     ],
   )
 
@@ -128,7 +129,6 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
   assert.deepEqual(
     group3.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
     [
-      { label: 'Daily Moments', href: '/parents/feed', module: 'feed' },
       { label: 'Announcements', href: '/parents', module: undefined },
     ],
   )
@@ -264,7 +264,7 @@ test('operator primaryNavigation adapts structure and labels for elementary arch
     group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
     [
       { label: 'Curriculum & Units', href: '/curriculum', module: 'curriculum' },
-      { label: 'Gradebook & Progress', href: '/learning-progress', module: 'gradebook' },
+      { label: 'Student Progress', href: '/learning-progress', module: 'gradebook' },
       { label: 'Classrooms', href: '/classes', module: 'scheduling' },
     ],
   )
@@ -347,7 +347,12 @@ test('filterNavigationByModules respects archetype preset module toggles', () =>
   )
   const childLabels = childGroups.flatMap((g) => g.links.map((l) => l.label))
   assert.ok(childLabels.includes('Attendance & Kiosk'))
-  assert.ok(childLabels.includes('Daily Moments'))
+  assert.ok(childLabels.includes('Room Log'))
+  assert.ok(!childLabels.includes('Daily Moments'))
+  const caregiverLinks = nav.filterNavigationByModules(nav.primaryNavigation('teacher_guide', 'childcare'), childPreset)
+    .flatMap((group) => group.links)
+  assert.ok(caregiverLinks.some((link) => link.href === '/classes/room-log'))
+  assert.ok(!caregiverLinks.some((link) => link.href === '/sessions'))
   assert.ok(childLabels.includes('Caregivers'))
   assert.ok(!childLabels.includes('Living Portfolios'))
   assert.ok(!childLabels.includes('Curriculum & Quests'))
@@ -401,9 +406,9 @@ test('Dashboard page integrates archetype model pill, dynamic telemetry, and voc
   assert.ok(dashboardContent.includes('taxonomy.telemetry.card3.title'), 'Card 3 uses taxonomy title')
   assert.ok(dashboardContent.includes('taxonomy.telemetry.card4.title'), 'Card 4 uses taxonomy title')
 
-  // Childcare live ratio indicator
-  assert.ok(dashboardContent.includes('Ratio Compliant'), 'Includes Ratio Compliant indicator')
-  assert.ok(dashboardContent.includes('Needs Caregiver'), 'Includes Needs Caregiver indicator')
+  assert.ok(!dashboardContent.includes('Ratio Compliant'), 'Does not infer compliance from staff counts')
+  assert.ok(dashboardContent.includes('Caregivers clocked in'), 'Shows factual childcare staffing')
+  assert.ok(dashboardContent.includes('Children on site'), 'Shows factual childcare attendance')
 
   // Quick actions
   assert.ok(
