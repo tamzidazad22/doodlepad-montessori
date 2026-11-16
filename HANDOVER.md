@@ -27,7 +27,7 @@ Doodlepad is the **Composable Lego-Brick Operating System for Modern Alternative
   - **Backend / Auth**: Supabase Auth & PostgreSQL with Row Level Security (RLS).
   - **Payments & Billing**: Stripe Connect (direct school payouts & offline ledger tracking).
   - **Transactional Email**: Resend API.
-  - **Test Runner**: Native Node.js Test Runner (`node --test tests/*.test.mjs`, **656 passing tests, 0 failures**).
+  - **Test Runner**: Native Node.js Test Runner (`node --test tests/*.test.mjs`, **666 passing tests, 0 failures**).
 
 ---
 
@@ -126,6 +126,23 @@ Doodlepad follows an uncompromising **Tactile Editorial** design philosophy docu
 
 ---
 
+### 2.7 School Copilot, Visual Assets & Conversational Setup Wizard
+- **Fullscreen Workspace Mode (`src/components/copilot/SchoolCopilot.tsx`)**:
+  - Dual modes: slide-out drawer (default) and expansive Fullscreen Workspace (`isExpanded`).
+  - Preserves desktop primary left navigation (`md:left-60 w-auto inset-y-0 right-0 max-w-none`) while expanding across the main content area.
+  - Ergonomic reading container (`max-w-4xl`), responsive prompt chip grid, and keyboard shortcuts (`⌘J` / `Ctrl+J` toggle, `Escape` drops from fullscreen to drawer).
+- **In-Stream Educational Image Generation (`src/app/api/ai/copilot/route.ts`)**:
+  - Powered by Google GenAI REST API with model `models/gemini-2.5-flash-image`.
+  - Generates inline base64 educational illustrations with an instant "Download image" button with Lucide `Download` icon.
+- **Conversational School Setup Wizard (`src/lib/copilot/tools.ts` & `src/app/api/ai/copilot/execute/route.ts`)**:
+  - `setup_school_suite` tool generates structured setup cards (school profile, pedagogy, cohorts, lead teacher, tuition).
+  - Atomically provisions `schools`, `school_classes`, `curriculum_plans`, and `staff_members`.
+- **Onboarding Dependency Decoupling (`src/lib/onboarding.ts`)**:
+  - Step 4 (`class`) requires only `['school']`, allowing founders to create studios and curriculum before enrolling families.
+  - Documents 3 flexible enrollment paths in `STEP_GUIDES.families` (Bulk CSV Import, Parent Self-Enrollment Link, Copilot Quick-Enroll).
+
+---
+
 ## 3. Roles & Multi-Tenant Security
 
 ### User Roles
@@ -149,7 +166,7 @@ Doodlepad follows an uncompromising **Tactile Editorial** design philosophy docu
 We maintain an exceptionally strict test harness with zero skipped or failing tests:
 
 ```bash
-# 1. Run full test suite (656 tests, ~2.6s)
+# 1. Run full test suite (666 tests, ~2.7s)
 node --test tests/*.test.mjs
 
 # 2. Run TypeScript static typecheck (0 errors)

@@ -261,26 +261,28 @@ export function setupProgress(data: SetupData) {
     (g) => g.status === 'active' && g.role === 'teacher_guide' && g.user_id,
   )
   const plans = data.plans.filter((p) => p.units?.some((u) => u.title?.trim()))
-  const configuredClasses = data.classes.filter(
-    (c) => !c.archived && (['same_age', 'mixed_age'].includes(c.grouping) || !!c.name?.trim()),
+  const composedClasses = data.classes.filter(
+    (c) =>
+      !c.archived &&
+      ['same_age', 'mixed_age'].includes(c.grouping) &&
+      students.some((s) => c.student_ids.includes(s.id)) &&
+      teachers.some((g) => c.guide_ids.includes(g.id)),
   )
-  const teachingClasses = configuredClasses.filter((c) =>
+  const teachingClasses = composedClasses.filter((c) =>
     c.assignments?.some(
       (a) =>
-        plans.some((p) => p.id === a.plan_id) || a.snapshot?.units?.some((u) => u.title?.trim()),
+        plans.some((p) => p.id === a.plan_id) && a.snapshot?.units?.some((u) => u.title?.trim()),
     ),
   )
-  const classesNeedingCurriculum = configuredClasses
+  const classesNeedingCurriculum = composedClasses
     .filter((c) => !teachingClasses.some((ready) => ready.id === c.id))
     .map((c, index) => ({ id: c.id, name: c.name || `Class ${index + 1}` }))
   const done: Record<SetupStepId, boolean> = {
     school: !!data.school?.name.trim(),
     families: students.length > 0,
     teachers: teachers.length > 0,
-    class: configuredClasses.length >= Math.max(1, data.school?.setup_class_count || 1),
-    curriculum:
-      teachingClasses.length >= Math.max(1, data.school?.setup_class_count || 1) ||
-      (plans.length >= Math.max(1, data.school?.setup_class_count || 1) && configuredClasses.length > 0),
+    class: composedClasses.length >= Math.max(1, data.school?.setup_class_count || 1),
+    curriculum: teachingClasses.length >= Math.max(1, data.school?.setup_class_count || 1),
   }
   const steps = SETUP_STEPS.map((step) => {
     const needsChild = step.id === 'families' && activeFamilies.length > 0 && !done.families
