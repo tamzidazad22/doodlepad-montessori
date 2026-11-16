@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Bell, CheckCircle2, ClipboardList, FileText, Plus, Trash2 } from 'lucide-react'
+import { Bell, FileText, Plus, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -85,12 +85,15 @@ export default function FormsClient({ viewerRole, initialForms }: FormsClientPro
     setStatus('published')
     setError('')
     setTemplatePreview(null)
-    setOpen(true)
   }
 
-  const completedCount = useMemo(() => (
-    forms.filter((form) => (form.form_responses || []).length > 0).length
-  ), [forms])
+  const orderedForms = useMemo(() => {
+    const needsResponse = (form: SchoolForm) =>
+      form.status === 'published' && (isOperator
+        ? (form.pending_families?.length ?? 0) > 0
+        : !(form.form_responses?.length ?? 0))
+    return [...forms].sort((a, b) => Number(needsResponse(b)) - Number(needsResponse(a)))
+  }, [forms, isOperator])
 
   const refreshForms = async () => {
     const res = await fetch('/api/forms')
@@ -127,7 +130,9 @@ export default function FormsClient({ viewerRole, initialForms }: FormsClientPro
     setFieldsText('Student name\nEmergency contact\nSignature')
     setStatus('published')
     setOpen(false)
+    setTemplatePreview(null)
     setSaving(false)
+    await refreshForms().catch(() => undefined)
   }
 
   const deleteForm = async (id: string) => {
@@ -198,83 +203,6 @@ export default function FormsClient({ viewerRole, initialForms }: FormsClientPro
         )}
       </div>
 
-      {isOperator && (
-        <section className="mb-6 rounded-[13px] border border-[var(--line)] bg-white p-5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--emerald-tint)] text-[var(--emerald-dark)]">
-              <ClipboardList className="h-4 w-4" />
-            </span>
-            <div>
-              <h2 className="text-sm font-bold text-[var(--navy)]">Starter microschool templates</h2>
-              <p className="text-xs text-[var(--slate)]">
-                One click pre-fills the new-form editor with a ready-made parent form.
-              </p>
-            </div>
-          </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {STARTER_FORM_TEMPLATES.map((template) => (
-              <div
-                key={template.id}
-                className="flex flex-col rounded-xl border border-[var(--line)] bg-[var(--bg)] p-3.5"
-              >
-                <Badge variant="outline" className="mb-2 w-fit text-[10px] uppercase tracking-wide">
-                  {TEMPLATE_CATEGORY_LABELS[template.category]}
-                </Badge>
-                <p className="text-sm font-semibold leading-snug text-[var(--navy)]">{template.title}</p>
-                <p className="mt-1 line-clamp-2 text-xs text-[var(--slate)]">{template.description}</p>
-                <p className="mt-2 text-[11px] font-medium text-[var(--slate)]">{template.fields.length} fields</p>
-                <div className="mt-3 flex gap-2">
-                  <Button size="sm" className="flex-1 gap-1.5" onClick={() => prefillTemplate(template)}>
-                    <Plus className="h-3.5 w-3.5" /> Use
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => setTemplatePreview(template)}>
-                    Preview
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <div className="mb-6 grid gap-4 md:grid-cols-3">
-        <Card>
-          <CardContent className="flex items-center gap-4 p-5">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--emerald-tint)] text-[var(--emerald-dark)]">
-              <FileText className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-sm text-[var(--slate)]">Forms</p>
-              <p className="text-2xl font-bold text-[var(--navy)]">{forms.length}</p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex items-center gap-4 p-5">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--bg-soft)] text-[var(--navy)]">
-              <CheckCircle2 className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-sm text-[var(--slate)]">{isOperator ? 'With responses' : 'Completed'}</p>
-              <p className="text-2xl font-bold text-[var(--navy)]">{completedCount}</p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex items-center gap-4 p-5">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--bg-soft)] text-[var(--navy)]">
-              <ClipboardList className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-sm text-[var(--slate)]">{isOperator ? 'Published' : 'Open'}</p>
-              <p className="text-2xl font-bold text-[var(--navy)]">
-                {forms.filter((form) => isOperator ? form.status === 'published' : !(form.form_responses || []).length).length}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
       {error && <div className="mb-4 rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">{error}</div>}
 
       <div className="space-y-4">
@@ -289,10 +217,11 @@ export default function FormsClient({ viewerRole, initialForms }: FormsClientPro
               {isOperator && <Button onClick={() => setOpen(true)} className="mt-5 gap-2"><Plus className="h-4 w-4" /> Create form</Button>}
             </CardContent>
           </Card>
-        ) : forms.map((form) => {
+        ) : orderedForms.map((form) => {
           const fields = getFormFields(form)
           const responses = form.form_responses || []
           const completed = responses.length > 0
+          const waiting = form.pending_families?.length ?? 0
 
           return (
             <Card key={form.id}>
@@ -302,6 +231,9 @@ export default function FormsClient({ viewerRole, initialForms }: FormsClientPro
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-lg font-bold text-[var(--navy)]">{form.title}</h2>
                       <Badge variant={form.status === 'published' ? 'success' : 'secondary'}>{form.status}</Badge>
+                      {isOperator && form.status === 'published' && waiting > 0 && (
+                        <span className="text-sm font-semibold text-[var(--navy)]">{waiting} awaiting response</span>
+                      )}
                       {!isOperator && completed && <Badge variant="success">Completed</Badge>}
                     </div>
                     {form.description && <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--slate)]">{form.description}</p>}
@@ -333,7 +265,7 @@ export default function FormsClient({ viewerRole, initialForms }: FormsClientPro
                           onClick={() => remindFamilies(form)}
                         >
                           <Bell className="h-4 w-4" />
-                          {remindingId === form.id ? 'Sending…' : '🔔 Remind missing families'}
+                          {remindingId === form.id ? 'Sending…' : 'Remind families'}
                         </Button>
                       </div>
                     )}
@@ -424,40 +356,44 @@ export default function FormsClient({ viewerRole, initialForms }: FormsClientPro
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(templatePreview)} onOpenChange={(next) => !next && setTemplatePreview(null)}>
-        <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{templatePreview?.title}</DialogTitle>
-            <DialogDescription>{templatePreview?.description}</DialogDescription>
-          </DialogHeader>
-          {templatePreview && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap gap-2">
-                {templatePreview.fields.map((field) => (
-                  <Badge key={field} variant="outline">
-                    {field}
-                  </Badge>
-                ))}
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={() => setTemplatePreview(null)}>
-                  Close
-                </Button>
-                <Button className="gap-1.5" onClick={() => prefillTemplate(templatePreview)}>
-                  <Plus className="h-4 w-4" /> Use this template
-                </Button>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={(next) => {
+        if (!next) setTemplatePreview(null)
+        setOpen(next)
+      }}>
         <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Create parent form</DialogTitle>
             <DialogDescription>Use one field per line. Parents will see each line as a required answer.</DialogDescription>
           </DialogHeader>
+          <details className="mb-4 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2">
+            <summary className="cursor-pointer text-sm font-semibold text-[var(--navy)]">Browse starter templates</summary>
+            <ul className="mt-2 divide-y divide-[var(--line)]">
+              {STARTER_FORM_TEMPLATES.map((template) => (
+                <li key={template.id} className="py-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-sm">
+                      <p className="font-semibold text-[var(--navy)]">{template.title}</p>
+                      <p className="text-xs text-[var(--slate)]">{TEMPLATE_CATEGORY_LABELS[template.category]}</p>
+                    </div>
+                    <Button type="button" variant="outline" size="sm" aria-expanded={templatePreview?.id === template.id}
+                      aria-label={`Preview ${template.title}`}
+                      onClick={() => setTemplatePreview((preview) => preview?.id === template.id ? null : template)}>
+                      {templatePreview?.id === template.id ? 'Hide preview' : 'Preview'}
+                    </Button>
+                  </div>
+                  {templatePreview?.id === template.id && (
+                    <div className="mt-2 space-y-2 text-sm text-[var(--slate)]">
+                      <p>{template.description}</p>
+                      <ul className="list-disc pl-5">
+                        {template.fields.map((field) => <li key={field}>{field}</li>)}
+                      </ul>
+                      <Button type="button" size="sm" onClick={() => prefillTemplate(template)}>Use this template</Button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </details>
           <div className="space-y-4">
             <div>
               <label className="mb-1 block text-sm font-medium text-[var(--navy)]">Title *</label>
@@ -483,7 +419,7 @@ export default function FormsClient({ viewerRole, initialForms }: FormsClientPro
             </div>
             {error && <div className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">{error}</div>}
             <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+              <Button variant="outline" onClick={() => { setTemplatePreview(null); setOpen(false) }}>Cancel</Button>
               <Button onClick={createForm} disabled={saving}>{saving ? 'Creating...' : 'Create form'}</Button>
             </div>
           </div>

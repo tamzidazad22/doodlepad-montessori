@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { ArrowRight, Check, CheckCircle2, Copy, Link2, Loader2, Plus, Trash2, X, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { buildPostAdmissionOnboardingPlan, STARTER_FORM_TEMPLATES } from '@/lib/form-templates'
 import {
@@ -64,8 +65,7 @@ export default function EnrolmentClient({
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
-  const [editing, setEditing] = useState(false)
-  const [showingQuestions, setShowingQuestions] = useState(false)
+  const [showFormSettings, setShowFormSettings] = useState(false)
   const [settingsSaving, setSettingsSaving] = useState(false)
   const [settingsSaved, setSettingsSaved] = useState(false)
   const [busy, setBusy] = useState('')
@@ -129,7 +129,8 @@ export default function EnrolmentClient({
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } catch {
-      setError('Copy the link from the box instead.')
+      setError('Copy the link from the application link field instead.')
+      setShowFormSettings(true)
     }
   }
 
@@ -169,80 +170,60 @@ export default function EnrolmentClient({
       {error && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
       {message && <p role="status" className="rounded-lg bg-[var(--emerald-tint)] px-4 py-3 text-sm text-[var(--emerald-dark)]">{message}</p>}
 
-      <section className={card}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-bold text-[var(--navy)]">
-              {form.is_open ? 'Accepting applications' : 'Not accepting applications'}
-            </h2>
-            <p className="text-sm text-[var(--slate)]">
-              {form.is_open
-                ? 'Anyone with the link can apply.'
-                : 'The link shows a “closed” message. Applications already received are kept.'}
-            </p>
-          </div>
-          <Button variant={form.is_open ? 'outline' : 'default'} onClick={toggleOpen} disabled={busy === 'toggle'}>
-            {form.is_open ? 'Stop accepting' : 'Start accepting'}
-          </Button>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="enrolment-status-filter" className="text-sm font-medium text-[var(--navy)]">
+            Applications
+          </label>
+          <select id="enrolment-status-filter" value={tab} onChange={(e) => setTab(e.target.value as 'pending' | 'reviewed')}
+            className="h-9 rounded-lg border border-[var(--line)] bg-white px-3 text-sm font-medium text-[var(--navy)]">
+            <option value="pending">To review ({pending.length})</option>
+            <option value="reviewed">Reviewed ({reviewed.length})</option>
+          </select>
         </div>
-        <div className="mt-4 flex items-center gap-2">
-          <Link2 className="h-4 w-4 shrink-0 text-[var(--slate)]" aria-hidden />
-          <input readOnly value={link} aria-label="Application link" onFocus={(e) => e.target.select()}
-            className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm" />
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className={form.is_open ? 'text-[var(--emerald-dark)]' : 'text-[var(--slate)]'}>
+            {form.is_open ? 'Accepting applications' : 'Applications closed'}
+          </span>
           <Button variant="outline" size="sm" onClick={copyLink}>
             {copied ? <Check className="mr-1 h-4 w-4" aria-hidden /> : <Copy className="mr-1 h-4 w-4" aria-hidden />}
-            {copied ? 'Copied' : 'Copy'}
+            {copied ? 'Copied' : 'Copy link'}
           </Button>
+          <Dialog open={showFormSettings} onOpenChange={setShowFormSettings}>
+            <DialogTrigger asChild>
+              <Button variant="ghost" size="sm">Form settings</Button>
+            </DialogTrigger>
+            <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>Form settings</DialogTitle>
+                <DialogDescription>Manage the application link, wording, questions and onboarding paperwork.</DialogDescription>
+              </DialogHeader>
+              {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor="enrolment-form-link" className="text-sm font-medium">Application link</label>
+                  <Button variant="outline" size="sm" onClick={toggleOpen} disabled={busy === 'toggle'}>
+                    {form.is_open ? 'Stop accepting applications' : 'Start accepting applications'}
+                  </Button>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Link2 className="h-4 w-4 shrink-0 text-[var(--slate)]" aria-hidden />
+                  <input id="enrolment-form-link" readOnly value={link} onFocus={(e) => e.target.select()}
+                    className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm" />
+                </div>
+              </div>
+              <details className="rounded-lg border border-[var(--line)] p-3">
+                <summary className="cursor-pointer text-sm font-semibold">Application wording</summary>
+                <WordingEditor form={form} onSave={saveSettings} />
+              </details>
+              <details className="rounded-lg border border-[var(--line)] p-3">
+                <summary className="cursor-pointer text-sm font-semibold">Custom questions and onboarding packets</summary>
+                <CustomQuestionsAndPacketsSettings settings={settings} onSave={saveEnrolmentSettings}
+                  saving={settingsSaving} saved={settingsSaved} />
+              </details>
+            </DialogContent>
+          </Dialog>
         </div>
-
-        <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-[var(--line)] pt-3">
-          <button
-            type="button"
-            onClick={() => setEditing((v) => !v)}
-            className="text-sm font-semibold text-[var(--emerald-dark)] hover:underline"
-          >
-            {editing ? 'Hide form wording' : 'Edit form wording'}
-          </button>
-          <span className="text-xs text-[var(--slate)]">·</span>
-          <button
-            type="button"
-            onClick={() => setShowingQuestions((v) => !v)}
-            className="text-sm font-semibold text-[var(--emerald-dark)] hover:underline"
-          >
-            {showingQuestions ? 'Hide questions & auto-packets' : 'Custom questions & auto-packets'}
-            {settings.custom_questions.length > 0 && (
-              <span className="ml-1.5 rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-xs text-[var(--slate)]">
-                {settings.custom_questions.length}
-              </span>
-            )}
-          </button>
-        </div>
-
-        {editing && <WordingEditor form={form} onSave={saveSettings} />}
-        {showingQuestions && (
-          <CustomQuestionsAndPacketsSettings
-            settings={settings}
-            onSave={saveEnrolmentSettings}
-            saving={settingsSaving}
-            saved={settingsSaved}
-          />
-        )}
-      </section>
-
-      <div className="flex items-center gap-2">
-        <label htmlFor="enrolment-status-filter" className="text-sm font-medium text-[var(--navy)]">
-          Application status:
-        </label>
-        <select
-          id="enrolment-status-filter"
-          aria-label="Filter applications by status"
-          value={tab}
-          onChange={(e) => setTab(e.target.value as 'pending' | 'reviewed')}
-          className="h-9 rounded-lg border border-[var(--line)] bg-white px-3 text-sm font-medium text-[var(--navy)] shadow-xs transition hover:border-[var(--navy)] focus:border-[var(--navy)] focus:outline-hidden focus:ring-1 focus:ring-[var(--navy)]"
-        >
-          <option value="pending">To review ({pending.length})</option>
-          <option value="reviewed">Reviewed ({reviewed.length})</option>
-        </select>
       </div>
 
       {(tab === 'pending' ? pending : reviewed).length === 0 && (

@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
-  ArrowUpDown,
+  ChevronDown,
   Building,
   Calculator,
   CheckCircle2,
@@ -11,7 +12,6 @@ import {
   CreditCard,
   Download,
   Edit2,
-  FileSpreadsheet,
   Layers,
   Plus,
   Search,
@@ -56,6 +56,21 @@ import {
   type ChildTuitionProfile,
   type VoucherReconciliationRow,
 } from '@/lib/tuition-plans'
+
+const invoiceSorts: Array<{ field: InvoiceSortField; direction: InvoiceSortDirection; label: string }> = [
+  { field: 'due_date', direction: 'asc', label: 'Due date: earliest first' },
+  { field: 'due_date', direction: 'desc', label: 'Due date: latest first' },
+  { field: 'created_at', direction: 'desc', label: 'Issue date: newest first' },
+  { field: 'created_at', direction: 'asc', label: 'Issue date: oldest first' },
+  { field: 'amount', direction: 'desc', label: 'Amount: highest first' },
+  { field: 'amount', direction: 'asc', label: 'Amount: lowest first' },
+  { field: 'family', direction: 'asc', label: 'Family name: A to Z' },
+  { field: 'family', direction: 'desc', label: 'Family name: Z to A' },
+  { field: 'status', direction: 'asc', label: 'Status: A to Z' },
+  { field: 'status', direction: 'desc', label: 'Status: Z to A' },
+]
+
+const billingMenuItem = 'flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)] data-[disabled]:pointer-events-none data-[disabled]:opacity-45'
 
 export type OperatorInvoice = {
   id: string
@@ -564,7 +579,7 @@ export default function OperatorBilling({
         </p>
       )}
 
-      <div className="mb-6 grid gap-4 md:grid-cols-3">
+      <dl className="mb-4 flex flex-wrap gap-x-6 gap-y-2 rounded-[13px] border border-[var(--line)] bg-white px-4 py-3 text-sm">
         {(
           [
             ['outstanding', 'Outstanding'],
@@ -572,78 +587,25 @@ export default function OperatorBilling({
             ['collected', 'Collected this month'],
           ] as const
         ).map(([key, label]) => {
-          const rows = totals.filter((t) => t[key] > 0)
+          const rows = totals.filter((total) => total[key] > 0)
           return (
-            <Card key={key}>
-              <CardContent className="p-5">
-                <p className="text-sm font-semibold text-[var(--slate)]">{label}</p>
-                {rows.length === 0 ? (
-                  <p className="mt-2 text-2xl font-black text-[var(--navy)]">—</p>
-                ) : (
-                  rows.map((t) => (
-                    <p
-                      key={t.currency}
-                      className={`mt-2 text-2xl font-black ${key === 'overdue' ? 'text-red-700' : 'text-[var(--navy)]'}`}
-                    >
-                      {money(t[key], t.currency)}
-                    </p>
-                  ))
-                )}
-              </CardContent>
-            </Card>
+            <div key={key}>
+              <dt className="text-[var(--slate)]">{label}</dt>
+              <dd className={`mt-1 font-semibold tabular-nums ${key === 'overdue' && rows.length ? 'text-red-700' : 'text-[var(--navy)]'}`}>
+                {rows.length ? rows.map((total) => money(total[key], total.currency)).join(' · ') : '—'}
+              </dd>
+            </div>
           )
         })}
-      </div>
-
-      {splitPay.totalVoucherClaims > 0 && (
-        <Card className="mb-6 border-emerald-200 bg-emerald-50/50">
-          <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-800">
-                <FileSpreadsheet className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-sm font-bold text-emerald-950">
-                  State Vouchers & Split-Pay Remittance Claims Active
-                </p>
-                <p className="text-xs text-emerald-800">
-                  {splitPay.claims.length} claim{splitPay.claims.length === 1 ? '' : 's'} totaling{' '}
-                  <span className="font-bold">${splitPay.totalVoucherClaims.toFixed(2)}</span>{' '}
-                  (MA EEC / FL Step Up / PEP) parallel state billing.
-                </p>
-              </div>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={downloadVouchersCsv}
-              className="border-emerald-300 bg-white text-emerald-900 hover:bg-emerald-100"
-            >
-              <Download className="mr-1.5 h-3.5 w-3.5" />
-              Export Voucher Claims CSV
-            </Button>
-          </CardContent>
-        </Card>
-      )}
-
-      <div className="mb-4 flex items-center gap-2">
-        <label htmlFor="billing-status-filter" className="text-sm font-medium text-[var(--navy)]">
-          Status:
-        </label>
-        <select
-          id="billing-status-filter"
-          aria-label="Filter by invoice status"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value as BillingFilter)}
-          className="h-9 rounded-lg border border-[var(--line)] bg-white px-3 text-sm font-medium text-[var(--navy)] shadow-xs transition hover:border-[var(--navy)] focus:border-[var(--navy)] focus:outline-hidden focus:ring-1 focus:ring-[var(--navy)]"
-        >
-          {BILLING_FILTERS.map((f) => (
-            <option key={f} value={f}>
-              {FILTER_LABELS[f]} ({counts[f]})
-            </option>
-          ))}
-        </select>
-      </div>
+        {splitPay.totalVoucherClaims > 0 && (
+          <div>
+            <dt className="text-[var(--slate)]">Voucher claims</dt>
+            <dd className="mt-1 font-semibold tabular-nums text-[var(--navy)]">
+              {splitPay.claims.length} · ${splitPay.totalVoucherClaims.toFixed(2)}
+            </dd>
+          </div>
+        )}
+      </dl>
 
       {notice && (
         <p
@@ -659,59 +621,59 @@ export default function OperatorBilling({
         </p>
       )}
 
-      {/* Search, Sort, and CSV Export Toolbar */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-1 flex-wrap items-center gap-2 sm:max-w-md">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
-            <Input
-              placeholder="Search family, student, title, or reference…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 h-9 text-sm"
-            />
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <div className="min-w-0 grow basis-64">
+          <label htmlFor="billing-search" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
+            Search invoices
+          </label>
+          <div className="relative">
+            <Search aria-hidden="true" className="absolute left-3 top-2.5 h-4 w-4 text-[var(--slate)]" />
+            <Input id="billing-search" type="search" placeholder="Family, student, title or reference" value={search}
+              onChange={(e) => setSearch(e.target.value)} className="h-9 pl-9" />
           </div>
-          {search && (
-            <Button variant="ghost" size="sm" onClick={() => setSearch('')}>
-              Clear
-            </Button>
-          )}
         </div>
-        <div className="flex items-center gap-2">
-          <label className="text-xs font-semibold text-gray-500 whitespace-nowrap">Sort:</label>
-          <select
-            className="h-9 rounded-lg border border-[var(--line)] bg-white px-2.5 text-xs font-medium text-gray-700"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as InvoiceSortField)}
-          >
-            <option value="due_date">Due date</option>
-            <option value="created_at">Issue date</option>
-            <option value="amount">Amount</option>
-            <option value="family">Family name</option>
-            <option value="status">Status</option>
+        <div>
+          <label htmlFor="billing-status-filter" className="mb-1 block text-xs font-semibold text-[var(--navy)]">Status</label>
+          <select id="billing-status-filter" value={filter} onChange={(e) => setFilter(e.target.value as BillingFilter)}
+            className="h-9 rounded-lg border border-[var(--line)] bg-white px-3 text-sm text-[var(--navy)]">
+            {BILLING_FILTERS.map((option) => (
+              <option key={option} value={option}>{FILTER_LABELS[option]} ({counts[option]})</option>
+            ))}
           </select>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-9 px-2.5 text-xs"
-            onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
-            title={sortDir === 'asc' ? 'Ascending (click for descending)' : 'Descending (click for ascending)'}
-          >
-            <ArrowUpDown className="h-3.5 w-3.5 mr-1" />
-            {sortDir.toUpperCase()}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-9 text-xs"
-            onClick={downloadCsv}
-            disabled={shown.length === 0}
-            title="Export filtered invoices to CSV for Wave, QuickBooks, Sage, or accountant"
-          >
-            <Download className="h-3.5 w-3.5 mr-1" />
-            Export CSV
-          </Button>
         </div>
+        <div>
+          <label htmlFor="billing-sort" className="mb-1 block text-xs font-semibold text-[var(--navy)]">Sort by</label>
+          <select id="billing-sort" value={`${sortBy}:${sortDir}`}
+            className="h-9 rounded-lg border border-[var(--line)] bg-white px-3 text-sm text-[var(--navy)]"
+            onChange={(e) => {
+              const option = invoiceSorts.find(({ field, direction }) => e.target.value === `${field}:${direction}`)
+              if (option) {
+                setSortBy(option.field)
+                setSortDir(option.direction)
+              }
+            }}>
+            {invoiceSorts.map(({ field, direction, label }) => (
+              <option key={`${field}:${direction}`} value={`${field}:${direction}`}>{label}</option>
+            ))}
+          </select>
+        </div>
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger asChild>
+            <Button type="button" variant="outline" className="h-9">
+              Actions <ChevronDown aria-hidden="true" className="ml-1.5 h-4 w-4" />
+            </Button>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-52 rounded-[12px] border border-[var(--line)] bg-white p-1 shadow-[var(--shadow-hover)]">
+              <DropdownMenu.Item className={billingMenuItem} disabled={!shown.length} onSelect={downloadCsv}>
+                <Download aria-hidden="true" className="h-4 w-4" /> Export filtered invoices CSV
+              </DropdownMenu.Item>
+              <DropdownMenu.Item className={billingMenuItem} disabled={!splitPay.claims.length} onSelect={downloadVouchersCsv}>
+                <Download aria-hidden="true" className="h-4 w-4" /> Export voucher claims CSV
+              </DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
       </div>
 
       {filter === 'draft' && counts.draft > 0 && (
