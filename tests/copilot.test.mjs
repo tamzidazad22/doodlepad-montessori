@@ -9,8 +9,11 @@ const formTemplates = loadTypescript(file('src/lib/form-templates.ts'))
 const familyBillingProfile = loadTypescript(file('src/lib/family-billing-profile.ts'), {
   '@/lib/billing': billing,
 })
+const families = loadTypescript(file('src/lib/families.ts'))
+const enrollment = loadTypescript(file('src/lib/copilot/enrollment.ts'), { '@/lib/families': families })
 const tools = loadTypescript(file('src/lib/copilot/tools.ts'), {
   '@/lib/billing': billing,
+  './enrollment': enrollment,
   '@/lib/form-templates': formTemplates,
   '@/lib/family-billing-profile': familyBillingProfile,
 })
@@ -190,7 +193,7 @@ test('buildScheduleSessionCard provisions cross-grade tutoring or homeroom sessi
   assert.equal(card.successHref, '/sessions')
 })
 
-test('buildEnrollStudentCard configures sliding scale profile and family record', () => {
+test('buildEnrollStudentCard previews student and family details', () => {
   const card = buildEnrollStudentCard(
     {
       familyName: 'Vekaria Family',
@@ -198,9 +201,7 @@ test('buildEnrollStudentCard configures sliding scale profile and family record'
       firstName: 'Aria',
       lastName: 'Vekaria',
       gradeLevel: 'Grade 1',
-      slidingScaleTier: 'Tier 1 (Full)',
     },
-    mockContext,
   )
 
   assert.equal(card.type, 'quick_enroll')

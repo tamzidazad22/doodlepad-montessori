@@ -5,6 +5,7 @@ import { getUserRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
 import { findAuthUserByEmail } from '@/lib/staff'
+import { validateCopilotEnrollment } from '@/lib/copilot/enrollment'
 
 export async function POST(req: NextRequest) {
   try {
@@ -489,15 +490,11 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ error: 'Only school operators can enroll students.' }, { status: 403 })
         }
 
-        const firstName = String(payload.firstName || 'New').trim()
-        const lastName = String(payload.lastName || 'Student').trim()
-        const parentEmail = String(payload.parentEmail || '').trim().toLowerCase()
-        const familyName = String(payload.familyName || `${lastName} Family`).trim()
-        const gradeLevel = payload.gradeLevel ? String(payload.gradeLevel).trim() : null
-
-        if (!parentEmail) {
-          return NextResponse.json({ error: 'Parent email is required for enrollment.' }, { status: 400 })
+        const { details, error } = validateCopilotEnrollment(payload)
+        if (!details) {
+          return NextResponse.json({ error }, { status: 400 })
         }
+        const { firstName, lastName, parentEmail, familyName, gradeLevel } = details
 
         // 1. Find or create family
         let familyId = ''

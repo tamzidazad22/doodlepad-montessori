@@ -4,10 +4,10 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
+import { getTeacherWorkspace } from '@/lib/portal-server'
 import {
   buildDraftInvoicesCard,
   buildScheduleSessionCard,
-  buildEnrollStudentCard,
   buildSetupCurriculumCard,
   buildSetupSchoolSuiteCard,
   buildDraftFormTemplateCard,
@@ -19,7 +19,7 @@ import {
   isExplicitActionRequest,
   extractScheduleParameters,
   extractInvoiceParameters,
-  extractEnrollParameters,
+  prepareCopilotEnrollment,
   extractSetupSchoolSuiteParameters,
   type CopilotSchoolContext,
   type StaffWeeklyHours,
@@ -198,35 +198,40 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const [schoolRes, familiesRes, classesRes, plansRes, invoicesRes] = await Promise.all([
+    const isTeacher = role === 'teacher_guide'
+    const [schoolRes, familiesRes, operatorClassesRes, plansRes, invoicesRes, teacherWorkspace] = await Promise.all([
       admin.from('schools').select('id, name, currency, time_zone').eq('id', schoolId).maybeSingle(),
-      admin.from('families').select('id, name, email, status, payment_split_notes').eq('school_id', schoolId).eq('status', 'active'),
-      admin.from('school_classes').select('id, name, student_ids, guide_ids, archived').eq('school_id', schoolId).eq('archived', false),
-      admin.from('curriculum_plans').select('id, title, subject_id, units').eq('school_id', schoolId),
-      admin.from('invoices').select('id, amount, status').eq('school_id', schoolId),
+      isTeacher ? null : admin.from('families').select('id, name, email, status, payment_split_notes').eq('school_id', schoolId).eq('status', 'active'),
+      isTeacher ? null : admin.from('school_classes').select('id, name, student_ids, guide_ids').eq('school_id', schoolId).eq('archived', false),
+      isTeacher ? null : admin.from('curriculum_plans').select('id, title, subject_id, units').eq('school_id', schoolId),
+      isTeacher ? null : admin.from('invoices').select('id, amount, status').eq('school_id', schoolId),
+      isTeacher ? getTeacherWorkspace(user) : null,
     ])
 
     const school = schoolRes.data
-    const families = (familiesRes.data || []).map((f: any) => ({
+    const families = (familiesRes?.data || []).map((f) => ({
       id: f.id,
       name: f.name || f.email,
       email: f.email,
-      notes: f.notes || f.payment_split_notes || null,
+      notes: f.payment_split_notes || null,
     }))
-    const activeClasses = (classesRes.data || []).map((c) => ({
+    const classRows = teacherWorkspace && teacherWorkspace.schoolId === schoolId
+      ? teacherWorkspace.classes
+      : operatorClassesRes?.data || []
+    const activeClasses = classRows.map((c) => ({
       id: c.id,
       name: c.name,
-      studentIds: c.student_ids || [],
-      guideIds: c.guide_ids || [],
+      studentIds: isTeacher ? [] : c.student_ids || [],
+      guideIds: isTeacher ? [] : c.guide_ids || [],
     }))
-    const curriculumPlans = (plansRes.data || []).map((p) => ({
+    const curriculumPlans = (plansRes?.data || []).map((p) => ({
       id: p.id,
       title: p.title,
       subjectId: p.subject_id,
       units: p.units || [],
     }))
 
-    const invoices = invoicesRes.data || []
+    const invoices = invoicesRes?.data || []
     const unpaidInvoices = invoices.filter((i) => i.status === 'sent')
     const unpaidTotal = unpaidInvoices.reduce((sum, i) => sum + Number(i.amount || 0), 0)
 
@@ -260,7 +265,6 @@ export async function POST(req: NextRequest) {
           generationConfig: { responseMimeType: 'application/json' },
         })
 
-        const isTeacher = role === 'teacher_guide'
         const userRoleLabel = isTeacher ? 'Teacher / Lead Guide' : 'School Operator / Director'
         const userSpeaker = isTeacher ? 'Teacher' : 'Operator'
 
@@ -277,10 +281,12 @@ User Role: ${userRoleLabel}
 School Context:
 - School Name: ${context.schoolName}
 - Currency: ${context.currency}
-- Active Cohorts/Classes: ${context.activeClasses.map((c) => `${c.name} (id: ${c.id})`).join(', ') || 'None configured'}
-- Enrolled Families: ${context.families.map((f) => `${f.name} (id: ${f.id})`).join(', ') || 'None'} (${context.families.length} total)
+- ${isTeacher ? 'Assigned Classes' : 'Active Classes'}: ${context.activeClasses.map((c) => `${c.name} (id: ${c.id})`).join(', ') || 'None'}
+${isTeacher
+  ? 'School-wide family records, billing, payroll, curriculum setup, and form responses are managed by operators. Do not report school totals or propose operator actions.'
+  : `- Enrolled Families: ${context.families.map((f) => `${f.name} (id: ${f.id})`).join(', ') || 'None'} (${context.families.length} total)
 - Recorded Invoices: ${context.invoicesCount} total, ${context.unpaidInvoicesCount} unpaid ($${context.unpaidTotal.toFixed(2)} outstanding)
-- Curriculum Plans: ${context.curriculumPlans.map((p) => p.title).join(', ') || 'None'}
+- Curriculum Plans: ${context.curriculumPlans.map((p) => p.title).join(', ') || 'None'}`}
 ${lastActionCard ? `Current action card on screen: ${lastActionCard.title} (${lastActionCard.summary})\n` : ''}
 ${historyText ? `Recent Conversation History:\n${historyText}\n` : ''}
 
@@ -291,9 +297,10 @@ Behavior Guidelines:
 2. ZERO SPARKLES, zero wand metaphors, zero emojis, and NO markdown headers (###) or bulleted asterisks.
 3. CRITICAL RULE FOR ACTIONS:
    - Propose an action card ONLY when:
-     a) The ${userSpeaker.toLowerCase()} explicitly requests an action/execution (e.g., "Yes, schedule that Tuesday at 10 AM", "Draft tuition invoices for this month", "Enroll student Maya Lin", "Set up starter curriculum", "Set up my school"), OR
+     a) The ${userSpeaker.toLowerCase()} explicitly requests an action/execution (e.g., "Yes, schedule that Tuesday at 10 AM", "Draft tuition invoices for this month", "Enroll a student with the name and guardian email I provided", "Set up starter curriculum", "Set up my school"), OR
      b) You have discussed concrete details and are proposing the confirmed card with customized parameters.
    - When the operator asks to set up, launch, or configure their school (e.g., "Set up my school...", "Help me set up our school...", "I'm starting a Montessori microschool with 2 cohorts...", "Launch school setup"), propose "setup_school_suite" extracting school name, philosophy (e.g. Montessori, STEM, Forest, Classical), studio cohorts, lead teacher, and monthly tuition.
+   - For enrollment, use only the student name and guardian email explicitly supplied in the operator’s latest message. Ask for anything missing and do not invent a name, email, grade, voucher, or discount. Enrollment does not apply a voucher or set up portal access.
    - For conversational inquiries, questions, brainstorming, or status checks (e.g., "Can you help me plan a science session?", "How are we doing on tuition?", "What are our cohorts?", "Ideas for Friday studio"), reply conversationally with helpful thoughts, ideas, and clarifying questions. DO NOT propose an action card prematurely!
    - When the ${userSpeaker.toLowerCase()} asks to generate, create, draw, or illustrate an image, visual aid, diagram, or picture (e.g., "Create an image of a mango", "Draw a picture of a solar system", "Generate a drawing of a butterfly life cycle"), set action type to "generate_image" with "prompt" describing the subject in vivid educational detail and an optional "caption".
 
@@ -309,7 +316,7 @@ You MUST respond with a valid JSON object matching this schema:
 Action Param Details (only if action is not null):
 - "schedule_session": { "title": string, "classId"?: string, "startsAt"?: string, "durationMinutes"?: number, "meetingUrl"?: string, "notes"?: string }
 - "draft_invoices": { "familyId"?: string, "title"?: string, "baseTuition"?: number, "discountType"?: "none"|"military"|"sliding_scale", "discountPercent"?: number, "voucherProgram"?: "none"|"ma_eec"|"fl_step_up_pep"|"fl_fes_ua"|"custom", "voucherAmount"?: number, "voucherName"?: string }
-- "quick_enroll": { "firstName": string, "lastName": string, "parentEmail": string, "gradeLevel"?: string, "slidingScaleTier"?: string, "voucherProgram"?: string, "voucherAmount"?: number }
+- "quick_enroll": { "firstName": string, "lastName": string, "parentEmail": string }
 - "setup_curriculum": {}
 - "draft_form_template": { "templateId"?: "medical-emergency"|"field-trip-waiver"|"media-release"|"state-voucher-consent" }
 - "summarize_payroll_hours": {}
@@ -328,12 +335,24 @@ Action Param Details (only if action is not null):
           const actionType = parsed.action.type
           const params = parsed.action.params || {}
 
-          if (actionType === 'schedule_session') {
-            actionCard = buildScheduleSessionCard(params, context)
+          if (isTeacher && actionType !== 'schedule_session' && actionType !== 'generate_image') {
+            replyText = 'That action is available to school operators.'
+          } else if (actionType === 'schedule_session') {
+            if (isTeacher && context.activeClasses.length === 0) {
+              replyText = 'An operator needs to assign you to a class before Copilot can prepare a session.'
+            } else {
+              actionCard = buildScheduleSessionCard(params, context)
+            }
           } else if (actionType === 'draft_invoices') {
             actionCard = buildDraftInvoicesCard(params, context)
           } else if (actionType === 'quick_enroll') {
-            actionCard = buildEnrollStudentCard(params, context)
+            if (role === 'operator') {
+              const enrollment = prepareCopilotEnrollment(userMessage, params)
+              actionCard = enrollment.actionCard
+              replyText = enrollment.reply
+            } else {
+              replyText = 'Only school operators can enroll students.'
+            }
           } else if (actionType === 'setup_curriculum') {
             actionCard = buildSetupCurriculumCard(params, context)
           } else if (actionType === 'draft_form_template') {
@@ -388,10 +407,16 @@ Action Param Details (only if action is not null):
       const actionCheck = isExplicitActionRequest(userMessage)
 
       if (actionCheck.isAction) {
-        if (actionCheck.actionType === 'schedule_session') {
-          const params = extractScheduleParameters(userMessage, context)
-          actionCard = buildScheduleSessionCard(params, context)
-          replyText = `I prepared the scheduling card for ${params.title}${params.className ? ` with ${params.className}` : ''}. Review the time and details below, and click Confirm to add it to your school calendar.`
+        if (isTeacher && actionCheck.actionType !== 'schedule_session') {
+          replyText = 'That action is available to school operators.'
+        } else if (actionCheck.actionType === 'schedule_session') {
+          if (isTeacher && context.activeClasses.length === 0) {
+            replyText = 'An operator needs to assign you to a class before Copilot can prepare a session.'
+          } else {
+            const params = extractScheduleParameters(userMessage, context)
+            actionCard = buildScheduleSessionCard(params, context)
+            replyText = `I prepared the scheduling card for ${params.title}${params.className ? ` with ${params.className}` : ''}. Review the time and details below, and click Confirm to add it to your school calendar.`
+          }
         } else if (actionCheck.actionType === 'draft_invoices') {
           const params = extractInvoiceParameters(userMessage, context)
           actionCard = buildDraftInvoicesCard(params, context)
@@ -399,9 +424,13 @@ Action Param Details (only if action is not null):
           const voucherText = params.voucherAmount ? ` and -$${params.voucherAmount} state voucher deduction` : ''
           replyText = `I calculated the monthly tuition draft with ${discountText}${voucherText}. Review the action card below and click Confirm to issue.`
         } else if (actionCheck.actionType === 'quick_enroll') {
-          const params = extractEnrollParameters(userMessage, context)
-          actionCard = buildEnrollStudentCard(params, context)
-          replyText = `I prepared the quick enrollment record for ${params.firstName} ${params.lastName} with active scholarship voucher tracking and parent portal credentials.`
+          if (role === 'operator') {
+            const enrollment = prepareCopilotEnrollment(userMessage)
+            actionCard = enrollment.actionCard
+            replyText = enrollment.reply
+          } else {
+            replyText = 'Only school operators can enroll students.'
+          }
         } else if (actionCheck.actionType === 'setup_curriculum') {
           actionCard = buildSetupCurriculumCard({}, context)
           replyText = `I have prepared a starter curriculum plan with core thematic inquiry units so you can immediately begin scheduling sessions and adding student activities.`
@@ -427,6 +456,9 @@ Action Param Details (only if action is not null):
           lower.includes('form') &&
           (lower.includes('missing') || lower.includes('pending') || lower.includes('unsubmitted') || lower.includes('outstanding') || lower.includes('who'))
         ) {
+          if (isTeacher) {
+            return NextResponse.json({ reply: 'School-wide form responses are available to school operators.' })
+          }
           const [studentsRes, formsRes] = await Promise.all([
             admin.from('students').select('id, first_name, last_name, parent_email, status').eq('school_id', schoolId).eq('status', 'active'),
             admin.from('forms').select('id, title, status, form_responses(student_id, parent_email)').eq('school_id', schoolId),
@@ -474,7 +506,6 @@ Action Param Details (only if action is not null):
       imageUrl,
       imageCaption,
       actionCard,
-      schoolContext: context,
     })
   } catch (error) {
     console.error('Copilot API error:', error)

@@ -9,23 +9,16 @@ import {
   Check,
   ArrowRight,
   CreditCard,
-  ClipboardCheck,
-  CalendarDays,
-  GraduationCap,
-  KeyRound,
-  FileText,
-  Wallet,
   Mic,
   Lightbulb,
   MessageSquare,
   Users,
-  Bot,
   Maximize2,
   Minimize2,
   Download,
   Image as ImageIcon,
-  Compass,
 } from 'lucide-react'
+import type { ModuleKey, ModuleVisibility } from '@/lib/modules'
 
 // Minimal Web Speech API typings so dictation stays strictly typed without `any`.
 type SpeechRecognitionResultLike = { 0: { transcript: string }; isFinal: boolean }
@@ -78,102 +71,51 @@ type ChatMessage = {
   execError?: string
 }
 
-type Chip = { icon: typeof Terminal; label: string; prompt: string }
+type Chip = {
+  icon: typeof Terminal
+  label: string
+  prompt: string
+  module?: ModuleKey
+  needsDetails?: boolean
+}
+
+const FAMILY_UPDATE_CHIP: Chip = {
+  icon: MessageSquare,
+  label: 'Draft an update for families',
+  prompt: 'Draft an update for families about ',
+  needsDetails: true,
+}
 
 const TEACHER_GUIDE_CHIPS: Chip[] = [
   {
-    icon: ImageIcon,
-    label: 'Illustrate a learning visual',
-    prompt: 'Draw a picture of a butterfly life cycle for studio exploration',
-  },
-  {
     icon: Lightbulb,
-    label: 'Brainstorm a studio session',
-    prompt: 'Can you help me brainstorm an inquiry studio session?',
+    label: 'Plan a learning activity',
+    prompt: 'Brainstorm a hands-on activity for ',
+    needsDetails: true,
   },
+  FAMILY_UPDATE_CHIP,
   {
-    icon: MessageSquare,
-    label: 'Draft update for families',
-    prompt: 'Draft a student observation or class update for families',
-  },
-  {
-    icon: GraduationCap,
-    label: 'Differentiate a quest for mixed ages',
-    prompt: "How can I differentiate this week's inquiry quest for mixed-age learners?",
-  },
-  {
-    icon: CalendarDays,
-    label: 'Schedule a learning session',
-    prompt: 'Schedule a studio learning session',
-  },
-  {
-    icon: ClipboardCheck,
-    label: 'Review session attendance',
-    prompt: "How is attendance tracking for today's sessions?",
-  },
-  {
-    icon: FileText,
-    label: 'Portfolio reflection prompts',
-    prompt: 'Give me reflection prompt ideas for student living portfolios',
-  },
-  {
-    icon: Users,
-    label: 'Review learner progress',
-    prompt: 'Help me review student progress across our active classes',
+    icon: ImageIcon,
+    label: 'Create a learning visual',
+    prompt: 'Create an image of ',
+    needsDetails: true,
   },
 ]
 
 const OPERATOR_CHIPS: Chip[] = [
   {
-    icon: Compass,
-    label: 'Launch school setup wizard',
-    prompt: 'Help me set up our school with 2 cohorts and starter curriculum',
-  },
-  {
-    icon: ImageIcon,
-    label: 'Generate an educational illustration',
-    prompt: 'Create an image of a solar system with labeled planets',
+    icon: Users,
+    label: 'Review active classes',
+    prompt: 'What classes are active at our school?',
+    module: 'scheduling',
   },
   {
     icon: CreditCard,
-    label: 'Check tuition & voucher balance',
-    prompt: 'How are we doing on tuition and voucher balance?',
+    label: 'Review unpaid invoices',
+    prompt: 'How many unpaid invoices do we have, and what is the outstanding balance?',
+    module: 'billing',
   },
-  {
-    icon: ClipboardCheck,
-    label: 'Review licensing readiness',
-    prompt: 'Review school licensing and operational readiness',
-  },
-  {
-    icon: Users,
-    label: 'Review active cohorts',
-    prompt: 'What are our active cohorts?',
-  },
-  {
-    icon: GraduationCap,
-    label: 'Quick enroll student with voucher',
-    prompt: 'Quick enroll student Maya Lin with Step Up scholarship',
-  },
-  {
-    icon: Wallet,
-    label: 'Summarize staff hours for payroll',
-    prompt: 'Summarize this week’s staff hours for payroll',
-  },
-  {
-    icon: MessageSquare,
-    label: 'Draft an update for families',
-    prompt: 'Draft an update for families',
-  },
-  {
-    icon: Lightbulb,
-    label: 'Brainstorm a studio session',
-    prompt: 'Can you help me brainstorm an inquiry studio session?',
-  },
-  {
-    icon: KeyRound,
-    label: 'Test student login guide',
-    prompt: 'How do I test student login?',
-  },
+  FAMILY_UPDATE_CHIP,
 ]
 
 const uid = () =>
@@ -194,7 +136,13 @@ function cleanCopilotText(text?: string): string {
     .trim()
 }
 
-export default function SchoolCopilot({ role }: { role?: string }) {
+export default function SchoolCopilot({
+  role,
+  moduleVisibility,
+}: {
+  role?: string
+  moduleVisibility?: ModuleVisibility
+}) {
   const [open, setOpen] = useState(false)
   const [isExpanded, setIsExpanded] = useState(false)
   const [input, setInput] = useState('')
@@ -427,7 +375,11 @@ export default function SchoolCopilot({ role }: { role?: string }) {
   if (role && role !== 'operator' && role !== 'teacher_guide') return null
 
   const isTeacherGuide = role === 'teacher_guide'
-  const chips = isTeacherGuide ? TEACHER_GUIDE_CHIPS : OPERATOR_CHIPS
+  const chips = (isTeacherGuide ? TEACHER_GUIDE_CHIPS : OPERATOR_CHIPS)
+    .filter((chip) => !chip.module || moduleVisibility?.[chip.module] !== false)
+  const canSend = Boolean(input.trim()) && !loading && !chips.some(
+    (chip) => chip.needsDetails && input.trim() === chip.prompt.trim(),
+  )
 
   return (
     <>
@@ -512,14 +464,12 @@ export default function SchoolCopilot({ role }: { role?: string }) {
                           : 'Hi! I’m your Operator Copilot.'}
                       </p>
                       <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
-                        {isTeacherGuide
-                          ? 'I’m here to partner with you as an AI co-guide—brainstorming studio sessions, drafting student observations and family updates, tracking learner progress, or planning differentiated activities. Ask me anything in plain conversational English.'
-                          : 'I’m here to partner with you as an AI co-director—brainstorming studio sessions, checking tuition and voucher balances, drafting family updates, or reviewing readiness. Ask me anything in plain conversational English.'}
+                        Choose a prompt to edit, or write your own.
                       </p>
                     </div>
                     <div className="space-y-2">
                       <p className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
-                        Suggested Conversations
+                        Suggested prompts
                       </p>
                       <div className={`grid gap-2 ${isExpanded ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3' : 'grid-cols-1'}`}>
                         {chips.map((chip) => {
@@ -528,7 +478,10 @@ export default function SchoolCopilot({ role }: { role?: string }) {
                             <button
                               key={chip.label}
                               type="button"
-                              onClick={() => void send(chip.prompt)}
+                              onClick={() => {
+                                setInput(chip.prompt)
+                                inputRef.current?.focus()
+                              }}
                               className="flex items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-left text-xs font-medium text-[#0F172A] shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#10B981] hover:bg-[#10B981]/5"
                             >
                               <Icon className="h-4 w-4 shrink-0 text-[#10B981]" />
@@ -605,7 +558,7 @@ export default function SchoolCopilot({ role }: { role?: string }) {
               <form
                 onSubmit={(e) => {
                   e.preventDefault()
-                  void send(input)
+                  if (canSend) void send(input)
                 }}
                 className={`flex items-center gap-2 ${isExpanded ? 'mx-auto max-w-3xl md:max-w-4xl w-full' : ''}`}
               >
@@ -640,7 +593,7 @@ export default function SchoolCopilot({ role }: { role?: string }) {
                 )}
                 <button
                   type="submit"
-                  disabled={!input.trim() || loading}
+                  disabled={!canSend}
                   aria-label="Send message"
                   className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0F172A] text-white transition-all hover:bg-[#1B2A4A] disabled:pointer-events-none disabled:opacity-40"
                 >

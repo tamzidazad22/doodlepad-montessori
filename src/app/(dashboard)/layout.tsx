@@ -32,7 +32,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           {impersonation && <SupportImpersonationBanner impersonation={impersonation} />}
           <div className="flex-1">{children}</div>
         </main>
-        {(role === 'operator' || role === 'teacher_guide') && <SchoolCopilot role={role} />}
+        {(role === 'operator' || role === 'teacher_guide') && <SchoolCopilot role={role} moduleVisibility={moduleVisibility} />}
         <GlobalCommandPalette moduleVisibility={moduleVisibility} />
         <KeyboardShortcutsModal />
       </div>

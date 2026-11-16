@@ -86,24 +86,19 @@ export const STEP_GUIDES: Record<SetupStepId, StepGuide> = {
       'Choose your preferred enrollment method: (1) Bulk CSV Spreadsheet Roster Import, (2) Parent Self-Enrollment Link, or (3) Copilot Quick-Enroll or Manual Entry.',
       'Bulk CSV Import: Upload your existing roster spreadsheet in seconds with automatic sibling grouping.',
       'Parent Self-Enrollment Link: Share your school enrollment link with parents so they enter their family and child details directly.',
-      'Copilot / Manual: Tell Copilot "Quick enroll student Maya Lin with Step Up scholarship" or enter parent and student details manually.',
+      'Copilot or manual entry: Provide the actual student and family details. Review them before confirming enrolment.',
       'Once saved, parents can be invited to their portal to review daily feeds, attendance, and tuition.',
     ],
     proTips: [
       'You do NOT need to enter families one by one! Use the "Bulk Import" button on Families to upload an entire spreadsheet roster in seconds.',
       'You can share your Parent Self-Enrollment Link on your website or email newsletter for seamless self-serve registration.',
-      'Or tell Copilot anytime (e.g. "Quick enroll student Liam Patel, Grade 2") to generate enrollment records in one click.',
+      'Use the Families page to check whether a family already has a record before enrolling another child.',
     ],
     faqs: [
       {
         question: 'Do I have to enter families manually one by one?',
         answer:
           'No! You can upload an entire spreadsheet roster via CSV Bulk Import in seconds, send parents a Self-Enrollment Link to register themselves, or use Copilot Quick-Enroll.',
-      },
-      {
-        question: 'Can I test this step with sample data?',
-        answer:
-          'Yes! You can add a test family (e.g., "Test Family" with child "Test Learner") to test the system and archive them later with one click.',
       },
       {
         question: 'Do parents receive an email immediately?',

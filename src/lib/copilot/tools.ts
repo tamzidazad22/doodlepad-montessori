@@ -1,3 +1,4 @@
+import { validateCopilotEnrollment } from './enrollment'
 import { calculateTuitionBreakdown, type TuitionCalculationParams } from '@/lib/billing'
 import {
   parseFamilyBillingProfile,
@@ -268,72 +269,29 @@ export function buildScheduleSessionCard(
  * Builds an ActionCard for quick student enrollment.
  */
 export function buildEnrollStudentCard(
-  params: {
-    firstName?: string
-    lastName?: string
-    studentName?: string
-    parentEmail?: string
-    familyName?: string
-    gradeLevel?: string
-    slidingScaleTier?: string
-    voucherProgram?: string
-    voucherAmount?: number
-  },
-  _context: CopilotSchoolContext,
-): ActionCard {
-  let firstName = (params.firstName || '').trim()
-  let lastName = (params.lastName || '').trim()
+  params: Record<string, unknown>,
+): ActionCard | undefined {
+  const { details } = validateCopilotEnrollment(params)
+  if (!details) return undefined
 
-  if ((!firstName || !lastName) && params.studentName) {
-    const parts = params.studentName.trim().split(/\s+/)
-    firstName = firstName || parts[0] || 'Student'
-    lastName = lastName || parts.slice(1).join(' ') || 'Learner'
-  }
-
-  firstName = firstName || 'Student'
-  lastName = lastName || 'Learner'
-
-  const studentName = `${firstName} ${lastName}`.trim()
-  const familyName = params.familyName || `${lastName} Family`
-  const parentEmail = (
-    params.parentEmail || `${firstName.toLowerCase()}.${lastName.toLowerCase()}@family.example.com`
-  ).toLowerCase()
-
+  const studentName = `${details.firstName} ${details.lastName}`
   const breakdown: { label: string; value?: string }[] = [
     { label: 'Student', value: studentName },
-    { label: 'Parent Email', value: parentEmail },
-    { label: 'Family Name', value: familyName },
-    { label: 'Grade Level', value: params.gradeLevel || 'Multi-Age Studio' },
+    { label: 'Parent email', value: details.parentEmail },
+    { label: 'Family name', value: details.familyName },
   ]
-
-  if (params.slidingScaleTier) {
-    breakdown.push({ label: 'Sliding Scale Tier', value: params.slidingScaleTier })
-  }
-
-  if (params.voucherProgram) {
-    breakdown.push({
-      label: 'Voucher Program',
-      value: `${params.voucherProgram}${params.voucherAmount ? ` ($${params.voucherAmount}/mo)` : ''}`,
-    })
+  if (details.gradeLevel) {
+    breakdown.push({ label: 'Grade level', value: details.gradeLevel })
   }
 
   return {
     id: 'quick_enroll',
     type: 'quick_enroll',
     title: 'Quick Enroll Student',
-    summary: `Enroll ${studentName} into ${params.gradeLevel || 'microschool'} and provision parent portal access.`,
+    summary: `Create a student record for ${studentName} and link it to the family email shown below.`,
     breakdown,
     confirmLabel: 'Confirm Enrollment',
-    payload: {
-      firstName,
-      lastName,
-      parentEmail,
-      familyName,
-      gradeLevel: params.gradeLevel,
-      slidingScaleTier: params.slidingScaleTier,
-      voucherProgram: params.voucherProgram,
-      voucherAmount: params.voucherAmount,
-    },
+    payload: details,
     successHref: '/families',
     successLabel: 'View in Families →',
   }
@@ -699,18 +657,9 @@ You can draft new monthly tuition invoices with sliding scale tiers or state vou
 
     case 'student_testing': {
       return {
-        message: `How to Test as a Student (QA Guide)
+        message: `Student sign-in
 
-Students sign in at /login using a dedicated username and password.
-
-Quick 3-Step Setup:
-1. Navigate to Families: Go to /families and select any admitted student (or create one).
-2. Set Student Login: In the student drawer, scroll to Student Login. Type a username (e.g. maya101) and set a password of at least 8 characters (e.g. TestStudent123!).
-3. Log in as Student:
-   - Open an incognito window or sign out.
-   - Go to /login.
-   - Enter username maya101 and password TestStudent123!.
-   - You will land directly in the Student Portal with today's timetable, assignments, and submitted work!`,
+In Families, open the admitted student’s record and select Student Login. Set a unique username and password and share them with the student securely. The student signs in at /login using those credentials.`,
       }
     }
 
@@ -723,11 +672,7 @@ Enrolled Families: ${context.families.length}
 Curriculum Plans: ${context.curriculumPlans.length}
 Unpaid Invoices: ${context.unpaidInvoicesCount} ($${context.unpaidTotal.toFixed(2)})
 
-I am your Operator Copilot. Tell me what you would like to do in plain English:
-- Draft tuition with 20% sliding scale and EEC voucher
-- Schedule Grade 3-5 Math session for Tuesday
-- Quick enroll Maya Lin with Step Up scholarship
-- Check school readiness & missing waivers`,
+Ask for an attendance overview, an outstanding tuition summary, or help drafting a family update.`,
       }
     }
   }
@@ -800,7 +745,7 @@ export function buildConversationalResponse(
         return `That is a learning session scheduling card. It sets up the session on your calendar with an integrated Google Meet room and attendance tracking. Click "${lastActionCard.confirmLabel || 'Confirm & Schedule Session'}" when you are ready to post it.`
       }
       if (lastActionCard.type === 'quick_enroll' || lastActionCard.id === 'quick_enroll') {
-        return `That is a quick enrollment card to register a new student with their grade level and scholarship voucher tracking. Confirming it will create their student and family records.`
+        return `That card creates the student record and links it to the family email shown. Review the name and email before confirming.`
       }
       if (lastActionCard.type === 'setup_curriculum' || lastActionCard.id === 'setup_curriculum') {
         return `That is a starter curriculum plan with inquiry units so you can begin scheduling sessions and student activities immediately.`
@@ -919,10 +864,7 @@ ${context.activeClasses.length > 0 && context.families.length > 0 ? 'Your operat
 
   // 14. Testing student login guide
   if (clean.includes('test student login') || clean.includes('how to test student') || clean.includes('student portal')) {
-    return `To test student login in QA:
-1. Navigate to Families: Open any admitted student drawer.
-2. Set Credentials: Under Student Login, enter a username (e.g. maya101) and password (e.g. TestStudent123!).
-3. Sign In: Open an incognito window, navigate to /login, and enter the student credentials to access the Student Portal with timetables and assignments.`
+    return 'In Families, open the admitted student’s record and select Student Login. Set a unique username and password, then share them securely so the student can sign in at /login.'
   }
 
   // 15. Capabilities / "What can you do" questions
@@ -1228,75 +1170,43 @@ export function extractInvoiceParameters(
 /**
  * Extracts custom parameters from a user's explicit enrollment command.
  */
-export function extractEnrollParameters(
-  message: string,
-  _context: CopilotSchoolContext,
-): {
-  firstName: string
-  lastName: string
-  parentEmail: string
-  gradeLevel?: string
-  slidingScaleTier?: string
-  voucherProgram?: string
-  voucherAmount?: number
-} {
-  const lower = message.toLowerCase()
-
-  let firstName = 'Maya'
-  let lastName = 'Lin'
-
-  const nameMatch = message.match(/(?:enroll|register)(?:\s+student)?\s+([A-Z][a-z]+)\s+([A-Z][a-z]+)/i)
-  if (nameMatch) {
-    firstName = nameMatch[1]
-    lastName = nameMatch[2]
-  }
-
-  let parentEmail = `parent.${lastName.toLowerCase()}@example.com`
-  const emailMatch = message.match(/[\w.-]+@[\w.-]+\.\w+/)
-  if (emailMatch) {
-    parentEmail = emailMatch[0].toLowerCase()
-  }
-
-  let gradeLevel = 'Grade 4 (Elementary Studio)'
-  const gradeMatch = message.match(/grade\s*([k0-9]+)/i)
-  if (gradeMatch) {
-    gradeLevel = `Grade ${gradeMatch[1].toUpperCase()}`
-  } else if (lower.includes('kindergarten')) {
-    gradeLevel = 'Kindergarten'
-  } else if (lower.includes('primary')) {
-    gradeLevel = 'Primary Studio (Ages 3–6)'
-  }
-
-  let voucherProgram: string | undefined
-  let voucherAmount: number | undefined
-  if (lower.includes('step up') || lower.includes('pep')) {
-    voucherProgram = 'Florida Step Up / PEP Scholarship'
-    voucherAmount = 750
-  } else if (lower.includes('eec') || lower.includes('massachusetts')) {
-    voucherProgram = 'Massachusetts EEC State Childcare Voucher'
-    voucherAmount = 650
-  } else if (lower.includes('voucher') || lower.includes('scholarship')) {
-    voucherProgram = 'State Voucher Remittance Credit'
-    voucherAmount = 500
-  }
-
-  let slidingScaleTier: string | undefined
-  if (lower.includes('tier 2') || lower.includes('20%')) {
-    slidingScaleTier = 'Tier 2 Indexed (20% reduction)'
-  } else if (lower.includes('tier 3') || lower.includes('50%')) {
-    slidingScaleTier = 'Tier 3 (50% reduction)'
-  } else if (lower.includes('sliding')) {
-    slidingScaleTier = 'Sliding Scale Tier 2'
-  }
+export function extractEnrollParameters(message: string) {
+  const name = message.match(/(?:enroll|register)\s+(?:student\s+)?(?!student\b)(.+?)(?=\s+(?:in|with|for|parent|guardian|email)\b|[,;:]|\s+[^\s@]+@|$)/iu)?.[1]
+  const [firstName = '', ...lastNameParts] = (name || '').trim().split(/\s+/)
+  const lastName = lastNameParts.join(' ')
+  const hasFullName = /^[\p{L}\p{M}'’.-]+(?: [\p{L}\p{M}'’.-]+)+$/u.test(`${firstName} ${lastName}`) &&
+    !/^(?:a|my|our|the|new|this|another)$/i.test(firstName)
+  const emails = [...new Set((message.match(/[\w.!#$%&'*+/=?^_`{|}~-]+@[\w.-]+\.[a-z]{2,}\b/gi) || []).map((email) => email.toLowerCase()))]
+  const grade = message.match(/\bgrade\s*([0-9]+|K)\b|\bkindergarten\b/i)
 
   return {
-    firstName,
-    lastName,
-    parentEmail,
-    gradeLevel,
-    slidingScaleTier,
-    voucherProgram,
-    voucherAmount,
+    firstName: hasFullName ? firstName : '',
+    lastName: hasFullName ? lastName : '',
+    parentEmail: emails.length === 1 ? emails[0] : '',
+    gradeLevel: grade?.[1] ? `Grade ${grade[1].toUpperCase()}` : grade?.[0],
+  }
+}
+
+export function prepareCopilotEnrollment(message: string, modelParams?: Record<string, unknown>) {
+  const explicit = extractEnrollParameters(message)
+  const normalize = (value: string) => value.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
+  const provided = ` ${normalize(message).replace(/[^\p{L}\p{M}'’.-]+/gu, ' ').trim()} `
+  const names = typeof modelParams?.firstName === 'string' && typeof modelParams.lastName === 'string'
+    ? `${normalize(modelParams.firstName)} ${normalize(modelParams.lastName)}`.trim()
+    : ''
+  const params = names && provided.includes(` ${names} `)
+    ? { ...explicit, firstName: modelParams?.firstName, lastName: modelParams?.lastName }
+    : explicit
+  const actionCard = buildEnrollStudentCard(params)
+  const billingNote = /\b(voucher|scholarship|step up|sliding scale|eec|esa|pep)\b/i.test(message)
+    ? ' Apply scholarships, vouchers, or tuition discounts separately in Billing.'
+    : ''
+
+  return {
+    actionCard,
+    reply: actionCard
+      ? `Review the enrollment details before confirming.${billingNote}`
+      : `Please include the student’s first and last name and a valid parent or guardian email in your enrollment request. You can also include the grade.${billingNote}`,
   }
 }
 

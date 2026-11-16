@@ -9,8 +9,11 @@ const formTemplates = loadTypescript(file('src/lib/form-templates.ts'))
 const familyBillingProfile = loadTypescript(file('src/lib/family-billing-profile.ts'), {
   '@/lib/billing': billing,
 })
+const families = loadTypescript(file('src/lib/families.ts'))
+const enrollment = loadTypescript(file('src/lib/copilot/enrollment.ts'), { '@/lib/families': families })
 const tools = loadTypescript(file('src/lib/copilot/tools.ts'), {
   '@/lib/billing': billing,
+  './enrollment': enrollment,
   '@/lib/form-templates': formTemplates,
   '@/lib/family-billing-profile': familyBillingProfile,
 })
@@ -22,7 +25,7 @@ const {
   extractEnrollParameters,
   buildScheduleSessionCard,
   buildDraftInvoicesCard,
-  buildEnrollStudentCard,
+  prepareCopilotEnrollment,
   buildSetupCurriculumCard,
   buildDraftFormTemplateCard,
   buildConversationalResponse,
@@ -109,14 +112,14 @@ test('conversational inquiry "Review licensing readiness" checks checklist witho
   assert.match(reply, /active class cohort\(s\) configured/i)
 })
 
-test('conversational inquiry "How do I test student login?" explains QA steps clearly', () => {
+test('conversational inquiry "How do I test student login?" explains student access without sample credentials', () => {
   const query = 'How do I test student login?'
   const check = isExplicitActionRequest(query)
   assert.equal(check.isAction, false)
 
   const reply = buildConversationalResponse(query, mockSchoolContext)
-  assert.match(reply, /test student login in QA/i)
-  assert.match(reply, /maya101/i)
+  assert.match(reply, /Student Login/i)
+  assert.doesNotMatch(reply, /maya101|TestStudent123/i)
   assert.match(reply, /\/login/i)
 })
 
@@ -167,26 +170,59 @@ test('explicit command "Draft monthly tuition with 20% sliding scale and EEC vou
   assert.equal(card.payload.amount, 150)
 })
 
-test('explicit command "Enroll student Maya Lin in Grade 4 with Florida Step Up scholarship" extracts custom parameters', () => {
-  const command = 'Enroll student Maya Lin in Grade 4 with Florida Step Up scholarship'
-  const check = isExplicitActionRequest(command)
-  assert.equal(check.isAction, true)
-  assert.equal(check.actionType, 'quick_enroll')
+test('enrollment never guesses missing name, parent email, grade, or scholarship amount', () => {
+  const command = 'Quick enroll student Maya Lin with Step Up scholarship'
+  assert.equal(isExplicitActionRequest(command).actionType, 'quick_enroll')
+  assert.equal(extractEnrollParameters(command).parentEmail, '')
+  assert.equal(extractEnrollParameters(command).gradeLevel, undefined)
+  const result = prepareCopilotEnrollment(command, {
+    firstName: 'Maya', lastName: 'Lin', parentEmail: 'invented@doodlepad.ai', gradeLevel: 'Grade 4',
+  })
+  assert.equal(result.actionCard, undefined)
+  assert.match(result.reply, /valid parent or guardian email/)
+  assert.match(result.reply, /separately in Billing/)
+  assert.equal(prepareCopilotEnrollment('Quick enroll a student with email family@doodlepad.ai', {
+    firstName: 'Maya', lastName: 'Lin',
+  }).actionCard, undefined)
+})
 
-  const params = extractEnrollParameters(command, mockSchoolContext)
-  assert.equal(params.firstName, 'Maya')
-  assert.equal(params.lastName, 'Lin')
-  assert.equal(params.parentEmail, 'parent.lin@example.com')
-  assert.equal(params.gradeLevel, 'Grade 4')
-  assert.equal(params.voucherProgram, 'Florida Step Up / PEP Scholarship')
-  assert.equal(params.voucherAmount, 750)
+test('enrollment uses user-provided name, email and grade without invented billing parameters', () => {
+  const command = 'Enroll student Maya Lin in Grade 4 with parent email Family+admission@doodlepad.ai and Step Up scholarship'
+  const result = prepareCopilotEnrollment(command, {
+    firstName: 'Another', lastName: 'Student', parentEmail: 'wrong@doodlepad.ai', voucherAmount: 750,
+  })
+  assert.equal(result.actionCard.type, 'quick_enroll')
+  assert.deepEqual(result.actionCard.payload, {
+    firstName: 'Maya',
+    lastName: 'Lin',
+    parentEmail: 'family+admission@doodlepad.ai',
+    familyName: 'Lin Family',
+    gradeLevel: 'Grade 4',
+  })
+  assert.match(result.reply, /separately in Billing/)
+})
 
-  const card = buildEnrollStudentCard(params, mockSchoolContext)
-  assert.equal(card.type, 'quick_enroll')
-  assert.equal(card.payload.firstName, 'Maya')
-  assert.equal(card.payload.lastName, 'Lin')
-  assert.equal(card.payload.gradeLevel, 'Grade 4')
-  assert.equal(card.payload.voucherAmount, 750)
+test('enrollment confirmation rejects missing names and reserved example addresses before database access', async () => {
+  const execute = loadTypescript(file('src/app/api/ai/copilot/execute/route.ts'), {
+    'next/server': { NextResponse: { json: (body, { status = 200 } = {}) => ({ status, body }) } },
+    '@/lib/supabase/server': { createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: 'operator' } } }) } }) },
+    '@/lib/supabase/admin': { createAdminClient: () => ({ from: () => assert.fail('Invalid enrollment reached the database') }) },
+    '@/lib/auth/roles': { getUserRole: () => 'operator' },
+    '@/lib/school-context': { getPrimarySchoolContextForUser: async () => ({ schoolId: 'school' }) },
+    '@/lib/school-settings': {},
+    '@/lib/staff': {},
+    '@/lib/copilot/enrollment': enrollment,
+  })
+  for (const payload of [
+    { firstName: 'Maya', lastName: 'Lin', parentEmail: 'family@example.com' },
+    { firstName: 'Maya', lastName: 'Lin', parentEmail: 'maya.lin@family.example.com' },
+    { firstName: 'Maya', parentEmail: 'family@doodlepad.ai' },
+    { firstName: 'New', lastName: 'Student', parentEmail: 'family@doodlepad.ai' },
+    { firstName: 'Maya', lastName: 'Lin', parentEmail: 'not-an-address' },
+  ]) {
+    const response = await execute.POST({ json: async () => ({ actionId: 'quick_enroll', payload }) })
+    assert.equal(response.status, 400)
+  }
 })
 
 test('explicit command "Set up starter curriculum" triggers setup_curriculum action', () => {
