@@ -170,11 +170,12 @@ export async function POST(req: NextRequest) {
 
     const lower = userMessage.toLowerCase().replace(/[’‘]/g, "'").trim()
 
-    // Conversational AI Flow via Gemini 2.0 Flash
+    // Conversational AI Flow via Gemini 3.8 Flash (or GEMINI_MODEL env override)
     if (genAI) {
       try {
+        const modelName = process.env.GEMINI_MODEL || 'gemini-3.8-flash'
         const model = genAI.getGenerativeModel({
-          model: 'gemini-2.0-flash',
+          model: modelName,
           generationConfig: { responseMimeType: 'application/json' },
         })
 
