@@ -24,6 +24,7 @@ import {
   Minimize2,
   Download,
   Image as ImageIcon,
+  Compass,
 } from 'lucide-react'
 
 // Minimal Web Speech API typings so dictation stays strictly typed without `any`.
@@ -123,6 +124,11 @@ const TEACHER_GUIDE_CHIPS: Chip[] = [
 ]
 
 const OPERATOR_CHIPS: Chip[] = [
+  {
+    icon: Compass,
+    label: 'Launch school setup wizard',
+    prompt: 'Help me set up our school with 2 cohorts and starter curriculum',
+  },
   {
     icon: ImageIcon,
     label: 'Generate an educational illustration',

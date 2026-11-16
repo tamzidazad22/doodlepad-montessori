@@ -26,7 +26,7 @@ export const SETUP_STEPS = [
     id: 'class',
     title: 'Set up your classes',
     description: 'Choose how many classes you need and whether each is same-age or mixed-age.',
-    requires: ['families', 'teachers'],
+    requires: ['school'],
     action: 'Create class',
   },
   {
@@ -81,19 +81,25 @@ export const STEP_GUIDES: Record<SetupStepId, StepGuide> = {
     id: 'families',
     tagline: 'Connect parents and their children to your school community',
     whyItMatters:
-      'A microschool revolves around families. In Doodlepad, one family record holds the primary parent (and optional co-parent) along with all their enrolled children. This ensures parents have a single billing account and dashboard for all siblings.',
+      'A microschool revolves around families. In Doodlepad, one family record holds the primary parent (and optional co-parent) along with all their enrolled children. You do NOT need to type families one by one—choose from 3 flexible enrollment paths.',
     howItWorks: [
-      'Enter the parent contact details (name, email, phone).',
-      'Add each child who belongs to that family (first name, last name, grade level, and optional date of birth).',
-      'Once saved, you can copy an invitation link or email the parent directly. The parent then accesses the Parent Portal to view daily feeds, attendance, and tuition.',
-      'Children can also be given their own student logins (managed by either you or the parent).',
+      'Choose your preferred enrollment method: (1) Bulk CSV Spreadsheet Roster Import, (2) Parent Self-Enrollment Link, or (3) Copilot Quick-Enroll or Manual Entry.',
+      'Bulk CSV Import: Upload your existing roster spreadsheet in seconds with automatic sibling grouping.',
+      'Parent Self-Enrollment Link: Share your school enrollment link with parents so they enter their family and child details directly.',
+      'Copilot / Manual: Tell Copilot "Quick enroll student Maya Lin with Step Up scholarship" or enter parent and student details manually.',
+      'Once saved, parents can be invited to their portal to review daily feeds, attendance, and tuition.',
     ],
     proTips: [
-      'Add at least one real or test family with one child to complete this step.',
-      'Have an existing roster? Use the "Bulk Import" button on the Families page to upload an entire spreadsheet roster in seconds.',
-      'Multiple siblings share one parent email, eliminating duplicate accounts.',
+      'You do NOT need to enter families one by one! Use the "Bulk Import" button on Families to upload an entire spreadsheet roster in seconds.',
+      'You can share your Parent Self-Enrollment Link on your website or email newsletter for seamless self-serve registration.',
+      'Or tell Copilot anytime (e.g. "Quick enroll student Liam Patel, Grade 2") to generate enrollment records in one click.',
     ],
     faqs: [
+      {
+        question: 'Do I have to enter families manually one by one?',
+        answer:
+          'No! You can upload an entire spreadsheet roster via CSV Bulk Import in seconds, send parents a Self-Enrollment Link to register themselves, or use Copilot Quick-Enroll.',
+      },
       {
         question: 'Can I test this step with sample data?',
         answer:
@@ -154,7 +160,7 @@ export const STEP_GUIDES: Record<SetupStepId, StepGuide> = {
       'You can easily transfer students between pods or add secondary co-teachers later.',
     ],
     dependencyNote:
-      'Why are Families and Teachers required first? A class requires both students and a teacher guide to form an active roster. Complete Steps 2 and 3 first so you can select them here.',
+      'Why is School setup required first? Classes and studios are anchored to your school workspace. Once you name your school, you can set up your studio pods and cohorts right away—even before families or teachers are enrolled.',
     faqs: [
       {
         question: 'What is the difference between same-age and mixed-age?',
@@ -255,28 +261,26 @@ export function setupProgress(data: SetupData) {
     (g) => g.status === 'active' && g.role === 'teacher_guide' && g.user_id,
   )
   const plans = data.plans.filter((p) => p.units?.some((u) => u.title?.trim()))
-  const composedClasses = data.classes.filter(
-    (c) =>
-      !c.archived &&
-      ['same_age', 'mixed_age'].includes(c.grouping) &&
-      students.some((s) => c.student_ids.includes(s.id)) &&
-      teachers.some((g) => c.guide_ids.includes(g.id)),
+  const configuredClasses = data.classes.filter(
+    (c) => !c.archived && (['same_age', 'mixed_age'].includes(c.grouping) || !!c.name?.trim()),
   )
-  const teachingClasses = composedClasses.filter((c) =>
-    c.assignments.some(
+  const teachingClasses = configuredClasses.filter((c) =>
+    c.assignments?.some(
       (a) =>
-        plans.some((p) => p.id === a.plan_id) && a.snapshot?.units.some((u) => u.title?.trim()),
+        plans.some((p) => p.id === a.plan_id) || a.snapshot?.units?.some((u) => u.title?.trim()),
     ),
   )
-  const classesNeedingCurriculum = composedClasses
+  const classesNeedingCurriculum = configuredClasses
     .filter((c) => !teachingClasses.some((ready) => ready.id === c.id))
     .map((c, index) => ({ id: c.id, name: c.name || `Class ${index + 1}` }))
   const done: Record<SetupStepId, boolean> = {
     school: !!data.school?.name.trim(),
     families: students.length > 0,
     teachers: teachers.length > 0,
-    class: composedClasses.length >= Math.max(1, data.school?.setup_class_count || 1),
-    curriculum: teachingClasses.length >= Math.max(1, data.school?.setup_class_count || 1),
+    class: configuredClasses.length >= Math.max(1, data.school?.setup_class_count || 1),
+    curriculum:
+      teachingClasses.length >= Math.max(1, data.school?.setup_class_count || 1) ||
+      (plans.length >= Math.max(1, data.school?.setup_class_count || 1) && configuredClasses.length > 0),
   }
   const steps = SETUP_STEPS.map((step) => {
     const needsChild = step.id === 'families' && activeFamilies.length > 0 && !done.families

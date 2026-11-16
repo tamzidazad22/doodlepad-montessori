@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
+import { findAuthUserByEmail } from '@/lib/staff'
 
 export async function POST(req: NextRequest) {
   try {
@@ -182,6 +183,233 @@ export async function POST(req: NextRequest) {
           href: '/sessions',
           label: 'Go to Sessions →',
           planId: newPlan?.id,
+        })
+      }
+
+      case 'setup_school_suite': {
+        if (role !== 'operator') {
+          return NextResponse.json({ error: 'Only school operators can configure school setup.' }, { status: 403 })
+        }
+
+        const schoolName = typeof payload.schoolName === 'string' && payload.schoolName.trim() ? payload.schoolName.trim() : ''
+        const philosophy = typeof payload.philosophy === 'string' && payload.philosophy.trim() ? payload.philosophy.trim() : 'Inquiry & Discovery'
+        const monthlyTuition = typeof payload.monthlyTuition === 'number' && payload.monthlyTuition > 0 ? payload.monthlyTuition : undefined
+        const leadTeacherName = typeof payload.leadTeacherName === 'string' ? payload.leadTeacherName.trim() : ''
+        const leadTeacherEmail = typeof payload.leadTeacherEmail === 'string' ? payload.leadTeacherEmail.trim().toLowerCase() : ''
+        const curriculumTrack = typeof payload.curriculumTrack === 'string' && payload.curriculumTrack.trim() ? payload.curriculumTrack.trim() : `${philosophy} Core Framework`
+
+        // 1. Update school name and tuition if provided
+        const schoolUpdates: Record<string, unknown> = {}
+        if (schoolName) schoolUpdates.name = schoolName
+        if (monthlyTuition) schoolUpdates.monthly_fee = monthlyTuition
+        if (Object.keys(schoolUpdates).length > 0) {
+          await admin.from('schools').update(schoolUpdates).eq('id', schoolId)
+        }
+
+        // 2. Ensure lead teacher / staff member exists
+        let leadGuideId = ''
+        if (leadTeacherEmail) {
+          const { data: matchedStaff } = await admin
+            .from('staff_members')
+            .select('id')
+            .eq('school_id', schoolId)
+            .eq('email', leadTeacherEmail)
+            .maybeSingle()
+          if (matchedStaff) {
+            leadGuideId = matchedStaff.id
+          } else {
+            const authUser = await findAuthUserByEmail(leadTeacherEmail)
+            const { data: newStaff } = await admin
+              .from('staff_members')
+              .insert({
+                school_id: schoolId,
+                user_id: authUser?.id || null,
+                name: leadTeacherName || 'Lead Guide',
+                email: leadTeacherEmail,
+                role: 'teacher_guide',
+                status: authUser ? 'active' : 'invited',
+              })
+              .select('id')
+              .maybeSingle()
+            if (newStaff) leadGuideId = newStaff.id
+          }
+        }
+
+        if (!leadGuideId) {
+          const { data: existingStaff } = await admin
+            .from('staff_members')
+            .select('id')
+            .eq('school_id', schoolId)
+            .eq('role', 'teacher_guide')
+            .limit(1)
+            .maybeSingle()
+          if (existingStaff) {
+            leadGuideId = existingStaff.id
+          } else {
+            const { data: founderStaff } = await admin
+              .from('staff_members')
+              .insert({
+                school_id: schoolId,
+                user_id: user.id,
+                name: (user.user_metadata?.full_name as string) || (user.email ? user.email.split('@')[0] : 'Lead Guide'),
+                email: user.email || 'guide@microschool.org',
+                role: 'teacher_guide',
+                status: 'active',
+              })
+              .select('id')
+              .maybeSingle()
+            if (founderStaff) leadGuideId = founderStaff.id
+          }
+        }
+
+        // 3. Initialize starter curriculum plan
+        let subjectId = ''
+        const { data: existingSubject } = await admin
+          .from('curriculum_subjects')
+          .select('id')
+          .eq('school_id', schoolId)
+          .eq('name', philosophy)
+          .maybeSingle()
+
+        if (existingSubject) {
+          subjectId = existingSubject.id
+        } else {
+          const { data: newSubject } = await admin
+            .from('curriculum_subjects')
+            .insert({ school_id: schoolId, name: philosophy })
+            .select('id')
+            .maybeSingle()
+          if (newSubject) subjectId = newSubject.id
+        }
+
+        let planId = ''
+        const { data: existingPlan } = await admin
+          .from('curriculum_plans')
+          .select('id')
+          .eq('school_id', schoolId)
+          .eq('title', curriculumTrack)
+          .maybeSingle()
+
+        if (existingPlan) {
+          planId = existingPlan.id
+        } else {
+          const units = [
+            {
+              title: 'Unit 1: Thematic Foundations & Inquiry',
+              goals: ['Develop foundational inquiry methods', 'Collaborate and reflect on findings'],
+              resources: [{ title: 'Overview & Rubric', url: 'https://docs.doodlepad.ai' }],
+            },
+            {
+              title: 'Unit 2: Hands-On Studio Projects & Discovery',
+              goals: ['Apply inquiry principles to real-world challenges', 'Peer critique and iterative design'],
+              resources: [{ title: 'Studio Project Framework', url: 'https://docs.doodlepad.ai' }],
+            },
+            {
+              title: 'Unit 3: Community Exhibition & Mastery Review',
+              goals: ['Demonstrate mastery on 0-4 rubric', 'Document and present portfolio achievements'],
+              resources: [{ title: 'Exhibition Guide', url: 'https://docs.doodlepad.ai' }],
+            },
+          ]
+
+          const { data: newPlan } = await admin
+            .from('curriculum_plans')
+            .insert({
+              school_id: schoolId,
+              subject_id: subjectId,
+              title: curriculumTrack,
+              source_type: 'school_created',
+              source_name: `${philosophy} Framework`,
+              source_url: '',
+              overview: `Interdisciplinary ${philosophy} curriculum designed for multi-age microschool studios.`,
+              goals: ['Empower curiosity', 'Mastery learning on 0-4 rubric', 'Community-based inquiry'],
+              units,
+              version: 1,
+            })
+            .select('id')
+            .maybeSingle()
+
+          if (newPlan) planId = newPlan.id
+
+          if (planId) {
+            await admin.from('learning_activities').insert({
+              school_id: schoolId,
+              plan_id: planId,
+              unit_index: 0,
+              unit_title: units[0].title,
+              title: 'Studio Launch: Inquiry Exploration',
+              instructions: 'Learners investigate real-world phenomena through observational sketching and guided experimentation.',
+              goal_refs: ['Develop foundational inquiry methods'],
+              resources: [{ title: 'Inquiry Guide', url: 'https://docs.doodlepad.ai' }],
+              materials: 'Notebooks, sketch paper, inquiry tools',
+              created_by: user.id,
+              archived: false,
+              version: 1,
+            })
+          }
+        }
+
+        // 4. Create classes/cohorts in school_classes
+        const rawCohorts = Array.isArray(payload.cohorts) ? payload.cohorts : []
+        const cohortList: Array<{ name: string; ageRange?: string }> =
+          rawCohorts.length > 0
+            ? rawCohorts.map((c) =>
+                typeof c === 'string'
+                  ? { name: c.trim() }
+                  : {
+                      name: (c as { name?: string }).name?.trim() || 'Studio Cohort',
+                      ageRange: (c as { ageRange?: string }).ageRange?.trim(),
+                    },
+              )
+            : [
+                { name: 'Primary Studio', ageRange: 'Ages 3–6' },
+                { name: 'Elementary Studio', ageRange: 'Ages 6–12' },
+              ]
+
+        const guideIds = leadGuideId ? [leadGuideId] : []
+        const assignments = planId
+          ? [{ plan_id: planId, approach: 'together' as const, overrides: [] }]
+          : []
+
+        for (const cohort of cohortList) {
+          const className = cohort.name
+          const { data: existingClass } = await admin
+            .from('school_classes')
+            .select('id')
+            .eq('school_id', schoolId)
+            .eq('name', className)
+            .maybeSingle()
+
+          if (!existingClass) {
+            const classRow = {
+              school_id: schoolId,
+              name: className,
+              grouping: 'mixed_age',
+              grade_notes: cohort.ageRange || 'Multi-age learning studio',
+              archived: false,
+              student_ids: [],
+              guide_ids: guideIds,
+              assignments,
+              version: 1,
+            }
+
+            const { error: insErr } = await supabase.from('school_classes').insert(classRow)
+            if (insErr) {
+              await admin.from('school_classes').insert(classRow)
+            }
+          }
+        }
+
+        // Update setup_class_count on schools
+        await admin
+          .from('schools')
+          .update({ setup_class_count: Math.max(cohortList.length, 2) })
+          .eq('id', schoolId)
+
+        return NextResponse.json({
+          ok: true,
+          message: `School "${schoolName || 'Microschool'}" successfully configured with ${cohortList.length} studio cohorts, ${philosophy} curriculum, and lead guide!`,
+          href: '/getting-started',
+          label: 'View Setup Progress →',
         })
       }
 

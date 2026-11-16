@@ -9,6 +9,7 @@ import {
   buildScheduleSessionCard,
   buildEnrollStudentCard,
   buildSetupCurriculumCard,
+  buildSetupSchoolSuiteCard,
   buildDraftFormTemplateCard,
   buildMissingFormsResponse,
   buildPayrollSummaryCard,
@@ -19,6 +20,7 @@ import {
   extractScheduleParameters,
   extractInvoiceParameters,
   extractEnrollParameters,
+  extractSetupSchoolSuiteParameters,
   type CopilotSchoolContext,
   type StaffWeeklyHours,
   type ActionCard,
@@ -289,8 +291,9 @@ Behavior Guidelines:
 2. ZERO SPARKLES, zero wand metaphors, zero emojis, and NO markdown headers (###) or bulleted asterisks.
 3. CRITICAL RULE FOR ACTIONS:
    - Propose an action card ONLY when:
-     a) The ${userSpeaker.toLowerCase()} explicitly requests an action/execution (e.g., "Yes, schedule that Tuesday at 10 AM", "Draft tuition invoices for this month", "Enroll student Maya Lin", "Set up starter curriculum"), OR
+     a) The ${userSpeaker.toLowerCase()} explicitly requests an action/execution (e.g., "Yes, schedule that Tuesday at 10 AM", "Draft tuition invoices for this month", "Enroll student Maya Lin", "Set up starter curriculum", "Set up my school"), OR
      b) You have discussed concrete details and are proposing the confirmed card with customized parameters.
+   - When the operator asks to set up, launch, or configure their school (e.g., "Set up my school...", "Help me set up our school...", "I'm starting a Montessori microschool with 2 cohorts...", "Launch school setup"), propose "setup_school_suite" extracting school name, philosophy (e.g. Montessori, STEM, Forest, Classical), studio cohorts, lead teacher, and monthly tuition.
    - For conversational inquiries, questions, brainstorming, or status checks (e.g., "Can you help me plan a science session?", "How are we doing on tuition?", "What are our cohorts?", "Ideas for Friday studio"), reply conversationally with helpful thoughts, ideas, and clarifying questions. DO NOT propose an action card prematurely!
    - When the ${userSpeaker.toLowerCase()} asks to generate, create, draw, or illustrate an image, visual aid, diagram, or picture (e.g., "Create an image of a mango", "Draw a picture of a solar system", "Generate a drawing of a butterfly life cycle"), set action type to "generate_image" with "prompt" describing the subject in vivid educational detail and an optional "caption".
 
@@ -299,7 +302,7 @@ You MUST respond with a valid JSON object matching this schema:
 {
   "reply": "Your conversational text response here.",
   "action": null | {
-    "type": "schedule_session" | "draft_invoices" | "quick_enroll" | "setup_curriculum" | "draft_form_template" | "summarize_payroll_hours" | "generate_image",
+    "type": "schedule_session" | "draft_invoices" | "quick_enroll" | "setup_curriculum" | "draft_form_template" | "summarize_payroll_hours" | "generate_image" | "setup_school_suite",
     "params": { ... }
   }
 }
@@ -310,6 +313,7 @@ Action Param Details (only if action is not null):
 - "setup_curriculum": {}
 - "draft_form_template": { "templateId"?: "medical-emergency"|"field-trip-waiver"|"media-release"|"state-voucher-consent" }
 - "summarize_payroll_hours": {}
+- "setup_school_suite": { "schoolName"?: string, "philosophy"?: string, "cohorts"?: Array<{ "name": string, "ageRange"?: string, "description"?: string }> | string[], "leadTeacherName"?: string, "leadTeacherEmail"?: string, "monthlyTuition"?: number, "curriculumTrack"?: string }
 - "generate_image": { "prompt": string, "caption"?: string }`
 
         const result = await model.generateContent(prompt)
@@ -337,6 +341,8 @@ Action Param Details (only if action is not null):
           } else if (actionType === 'summarize_payroll_hours') {
             const { weekLabel, staff } = await getStaffWeeklyHours(admin, schoolId)
             actionCard = buildPayrollSummaryCard({ weekLabel, staff }, context)
+          } else if (actionType === 'setup_school_suite') {
+            actionCard = buildSetupSchoolSuiteCard(params, context)
           } else if (actionType === 'generate_image') {
             const imagePrompt = (typeof params.prompt === 'string' && params.prompt.trim()) || userMessage
             imageCaption = (typeof params.caption === 'string' && params.caption.trim()) || imagePrompt
@@ -410,6 +416,10 @@ Action Param Details (only if action is not null):
           const { weekLabel, staff } = await getStaffWeeklyHours(admin, schoolId)
           actionCard = buildPayrollSummaryCard({ weekLabel, staff }, context)
           replyText = `Here is the staff teaching-hours summary for ${weekLabel}. Open Staff to export it to Gusto, ADP, or Wave.`
+        } else if (actionCheck.actionType === 'setup_school_suite') {
+          const params = extractSetupSchoolSuiteParameters(userMessage, context)
+          actionCard = buildSetupSchoolSuiteCard(params, context)
+          replyText = `I prepared your school setup suite for ${params.schoolName || context.schoolName}. Review the studio cohorts, curriculum framework, and tuition rate below, and click Confirm & Launch School when you are ready.`
         }
       } else {
         // Conversational inquiry, questions, brainstorming, or status check

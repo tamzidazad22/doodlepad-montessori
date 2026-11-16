@@ -19,6 +19,7 @@ export type CopilotActionType =
   | 'draft_form_template'
   | 'summarize_payroll_hours'
   | 'query_state'
+  | 'setup_school_suite'
 
 export interface ActionCard {
   id?: string
@@ -379,6 +380,109 @@ export function buildSetupCurriculumCard(
   }
 }
 
+export interface SetupSchoolSuiteParams {
+  schoolName?: string
+  philosophy?: string
+  cohorts?: Array<{ name: string; ageRange?: string; description?: string }> | string[]
+  leadTeacherName?: string
+  leadTeacherEmail?: string
+  monthlyTuition?: number
+  curriculumTrack?: string
+}
+
+/**
+ * Builds an ActionCard for conversational microschool setup wizard.
+ */
+export function buildSetupSchoolSuiteCard(
+  params: SetupSchoolSuiteParams,
+  context: CopilotSchoolContext,
+): ActionCard {
+  const schoolName = (params.schoolName || context.schoolName || 'Microschool').trim()
+  const philosophy = (params.philosophy || 'Inquiry & Discovery').trim()
+
+  let cohortList: Array<{ name: string; ageRange?: string; description?: string }> = []
+  if (Array.isArray(params.cohorts) && params.cohorts.length > 0) {
+    cohortList = params.cohorts.map((c) => {
+      if (typeof c === 'string') {
+        return { name: c.trim() }
+      }
+      return {
+        name: c.name?.trim() || 'Studio Cohort',
+        ageRange: c.ageRange?.trim(),
+        description: c.description?.trim(),
+      }
+    })
+  } else {
+    if (/montessori/i.test(philosophy)) {
+      cohortList = [
+        { name: 'Primary Studio', ageRange: 'Ages 3–6' },
+        { name: 'Elementary Studio', ageRange: 'Ages 6–12' },
+      ]
+    } else if (/stem|project/i.test(philosophy)) {
+      cohortList = [
+        { name: 'Maker Studio', ageRange: 'Grades 1–4' },
+        { name: 'Innovation Lab', ageRange: 'Grades 5–8' },
+      ]
+    } else if (/forest|outdoor/i.test(philosophy)) {
+      cohortList = [
+        { name: 'Sapling Studio', ageRange: 'Ages 4–7' },
+        { name: 'Explorer Pod', ageRange: 'Ages 8–12' },
+      ]
+    } else if (/classical/i.test(philosophy)) {
+      cohortList = [
+        { name: 'Grammar Studio', ageRange: 'Grades 1–4' },
+        { name: 'Logic Cohort', ageRange: 'Grades 5–8' },
+      ]
+    } else {
+      cohortList = [
+        { name: 'Primary Studio', ageRange: 'Ages 3–6' },
+        { name: 'Elementary Studio', ageRange: 'Ages 6–11' },
+      ]
+    }
+  }
+
+  const cohortNames = cohortList.map((c) => c.name).join(', ')
+  const curriculumTrack = params.curriculumTrack || `${philosophy} Core Framework`
+  const tuitionText =
+    params.monthlyTuition && params.monthlyTuition > 0
+      ? `$${params.monthlyTuition.toLocaleString()}/mo`
+      : '$1,200/mo'
+
+  const staffText = params.leadTeacherEmail
+    ? `${params.leadTeacherName || 'Lead Guide'} (${params.leadTeacherEmail})`
+    : 'School Founder as Lead Guide'
+
+  const summary = `Create ${cohortList.length} studio cohorts (${cohortNames}), initialize ${philosophy} curriculum, configure ${tuitionText} tuition rate, and invite ${params.leadTeacherName || 'Lead Guide'} as Lead Guide.`
+
+  const breakdown: { label: string; value?: string }[] = [
+    { label: 'School', value: `${schoolName} (${philosophy})` },
+    { label: 'Cohorts', value: `${cohortList.length} Studios (${cohortNames})` },
+    { label: 'Curriculum', value: `${curriculumTrack} (3 thematic units)` },
+    { label: 'Tuition', value: tuitionText },
+    { label: 'Staff', value: staffText },
+  ]
+
+  return {
+    id: 'setup_school_suite',
+    type: 'setup_school_suite',
+    title: `Launch School Setup: ${schoolName}`,
+    summary,
+    breakdown,
+    confirmLabel: 'Confirm & Launch School',
+    payload: {
+      schoolName,
+      philosophy,
+      cohorts: cohortList,
+      leadTeacherName: params.leadTeacherName,
+      leadTeacherEmail: params.leadTeacherEmail,
+      monthlyTuition: params.monthlyTuition,
+      curriculumTrack,
+    },
+    successHref: '/getting-started',
+    successLabel: 'View School Dashboard →',
+  }
+}
+
 const CATEGORY_LABELS: Record<string, string> = {
   health: 'Health & Safety',
   liability: 'Liability Waiver',
@@ -704,6 +808,9 @@ export function buildConversationalResponse(
       if (lastActionCard.type === 'draft_form_template' || lastActionCard.id === 'draft_form_template') {
         return `That is a draft parent form ready to be published to your families. Once confirmed, parents will receive it in their portal to fill out.`
       }
+      if (lastActionCard.type === 'setup_school_suite' || lastActionCard.id === 'setup_school_suite') {
+        return `That is your school setup wizard card. Confirming it will provision your studio cohorts, initialize your starter curriculum framework, set your tuition rate, and invite your lead guide so your school is ready for families.`
+      }
       if (lastActionCard.type === 'summarize_payroll_hours' || lastActionCard.id === 'summarize_payroll_hours') {
         return `That is a summary of your staff teaching hours and estimated gross pay for the week. You can click Open Payroll Export to download the CSV for Gusto or ADP.`
       }
@@ -843,8 +950,9 @@ export function isExplicitActionRequest(message: string): { isAction: boolean; a
   // Questions or exploratory inquiries are NOT explicit actions
   const isQuestion =
     lower.endsWith('?') ||
-    lower.startsWith('can you help') ||
-    lower.startsWith('could you help') ||
+    ((lower.startsWith('can you help') || lower.startsWith('could you help') || lower.startsWith('help me')) &&
+      !lower.includes('set up') &&
+      !lower.includes('setup')) ||
     lower.startsWith('how do i') ||
     lower.startsWith('how to') ||
     lower.startsWith('how are') ||
@@ -861,6 +969,26 @@ export function isExplicitActionRequest(message: string): { isAction: boolean; a
 
   if (isQuestion) {
     return { isAction: false }
+  }
+
+  // 0. Setup school suite wizard
+  if (
+    lower.includes('set up my school') ||
+    lower.includes('setup my school') ||
+    lower.includes('set up our school') ||
+    lower.includes('setup our school') ||
+    lower.includes('set up the school') ||
+    lower.includes('setup the school') ||
+    lower.includes('setup school') ||
+    lower.includes('set up school') ||
+    lower.includes('launch school setup') ||
+    lower.includes('launch my school') ||
+    lower.includes('launch our school') ||
+    lower.includes('school setup wizard') ||
+    /(starting|launching|opening)\s+(a\s+|an\s+)?([a-z0-9\s-]+)?microschool/i.test(lower) ||
+    /(configure|initialize)\s+(my\s+|our\s+)?(school|microschool)/i.test(lower)
+  ) {
+    return { isAction: true, actionType: 'setup_school_suite' }
   }
 
   // 1. Explicit scheduling command
@@ -1171,3 +1299,117 @@ export function extractEnrollParameters(
     voucherAmount,
   }
 }
+
+/**
+ * Extracts parameters for conversational microschool setup wizard.
+ */
+export function extractSetupSchoolSuiteParameters(
+  message: string,
+  context: CopilotSchoolContext,
+): SetupSchoolSuiteParams {
+  const lower = message.toLowerCase()
+
+  // 1. Philosophy
+  let philosophy = 'Inquiry & Project-Based'
+  if (/montessori/i.test(lower)) {
+    philosophy = 'Montessori'
+  } else if (/stem|project-based|pbl|maker/i.test(lower)) {
+    philosophy = 'STEM & Project-Based'
+  } else if (/forest|outdoor|nature/i.test(lower)) {
+    philosophy = 'Outdoor & Forest'
+  } else if (/classical/i.test(lower)) {
+    philosophy = 'Classical'
+  } else if (/reggio/i.test(lower)) {
+    philosophy = 'Reggio Emilia'
+  } else if (/waldorf/i.test(lower)) {
+    philosophy = 'Waldorf Inspired'
+  }
+
+  // 2. School Name
+  let schoolName = context.schoolName || 'Oak Creek Microschool'
+  const nameMatch =
+    message.match(/(?:named|called|name is)\s+["']?([^"',.\n]+?)["']?(?:\s+(?:with|for|and|in)\b|[.,\n]|$)/i) ||
+    message.match(/(?:starting|launching|opening|set up)\s+["']?([A-Z][A-Za-z0-9\s&'-]+?\s+(?:Microschool|School|Academy|Studio|Learning Pod|Lab))["']?/i)
+  if (nameMatch && nameMatch[1]) {
+    const candidate = nameMatch[1].trim()
+    if (candidate.length > 2 && candidate.length < 80) {
+      schoolName = candidate
+    }
+  }
+
+  // 3. Tuition
+  let monthlyTuition: number | undefined
+  const tuitionMatch = message.match(/\$(\d{3,5})(?:\s*\/\s*mo|\s*per\s*month|\s*monthly)?/i)
+  if (tuitionMatch) {
+    monthlyTuition = parseInt(tuitionMatch[1], 10)
+  }
+
+  // 4. Lead Teacher
+  let leadTeacherName: string | undefined
+  let leadTeacherEmail: string | undefined
+  const emailMatch = message.match(/[\w.-]+@[\w.-]+\.\w+/)
+  if (emailMatch) {
+    leadTeacherEmail = emailMatch[0].toLowerCase()
+  }
+
+  const teacherMatch =
+    message.match(/(?:lead\s+teacher|lead\s+guide|teacher|guide)\s+(?:named\s+|is\s+|called\s+)?([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/i) ||
+    message.match(/invite\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s+as\s+(?:lead\s+guide|lead\s+teacher|teacher|guide)/i)
+  if (teacherMatch && teacherMatch[1]) {
+    leadTeacherName = teacherMatch[1].trim()
+  }
+
+  // 5. Cohorts
+  const countMatch = message.match(/(\d+)\s+(?:cohorts|classes|studios|pods|groups)/i)
+  const cohortCount = countMatch ? parseInt(countMatch[1], 10) : undefined
+
+  let cohorts: Array<{ name: string; ageRange?: string }> = []
+  if (/montessori/i.test(philosophy)) {
+    cohorts = [
+      { name: 'Primary Studio', ageRange: 'Ages 3–6' },
+      { name: 'Elementary Studio', ageRange: 'Ages 6–12' },
+    ]
+  } else if (/stem|project/i.test(philosophy)) {
+    cohorts = [
+      { name: 'Maker Studio', ageRange: 'Grades 1–4' },
+      { name: 'Innovation Lab', ageRange: 'Grades 5–8' },
+    ]
+  } else if (/forest|outdoor/i.test(philosophy)) {
+    cohorts = [
+      { name: 'Sapling Studio', ageRange: 'Ages 4–7' },
+      { name: 'Explorer Pod', ageRange: 'Ages 8–12' },
+    ]
+  } else if (/classical/i.test(philosophy)) {
+    cohorts = [
+      { name: 'Grammar Studio', ageRange: 'Grades 1–4' },
+      { name: 'Logic Cohort', ageRange: 'Grades 5–8' },
+    ]
+  } else {
+    cohorts = [
+      { name: 'Primary Studio', ageRange: 'Ages 3–6' },
+      { name: 'Elementary Studio', ageRange: 'Ages 6–11' },
+    ]
+  }
+
+  if (cohortCount === 1) {
+    cohorts = [cohorts[0]]
+  } else if (cohortCount && cohortCount >= 3) {
+    cohorts = [
+      ...cohorts,
+      { name: 'Middle Studio / Quest Cohort', ageRange: 'Grades 6–9' },
+    ]
+  }
+
+  const curriculumTrack = `${philosophy} Core Framework`
+
+  return {
+    schoolName,
+    philosophy,
+    cohorts,
+    leadTeacherName,
+    leadTeacherEmail,
+    monthlyTuition,
+    curriculumTrack,
+  }
+}
+
