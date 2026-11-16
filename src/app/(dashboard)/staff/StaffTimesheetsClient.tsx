@@ -1,16 +1,14 @@
 'use client'
 
 import { useState, useMemo, useEffect } from 'react'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
   UsersRound,
   Clock,
   CheckCircle2,
-  DollarSign,
-  Download,
-  RefreshCw,
+  ChevronDown,
   Plus,
   Check,
-  Calendar,
   FileSpreadsheet,
   AlertCircle,
   Briefcase,
@@ -19,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import StaffClient from './StaffClient'
 import type { StaffMember } from '@/lib/staff'
@@ -39,6 +38,8 @@ import {
 } from '@/lib/payroll-export'
 import { calculatePrePayrollAudit } from '@/lib/operations-command'
 import { isStaleShift, suggestShiftEndTime } from '@/lib/operator-actions'
+
+const timesheetMenuItemClass = 'cursor-pointer rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)]'
 
 interface StaffTimesheetsClientProps {
   initialStaff: StaffMember[]
@@ -390,50 +391,97 @@ export default function StaffTimesheetsClient({
           <StaffClient compact={false} initialStaff={initialStaff} classNames={classNames} />
         </div>
       ) : (
-        <div className="mx-auto max-w-6xl space-y-6 px-4 pb-8 md:px-8">
-          {/* Header & Main Controls */}
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-bold text-[var(--navy)]">Timesheets & Hours</h1>
-                <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-800">
-                  <FileSpreadsheet className="mr-1 h-3 w-3 text-emerald-600" />
-                  Turnkey Payroll
-                </Badge>
-              </div>
-              <p className="mt-1 text-sm text-[var(--slate)]">
-                Automate teaching hours from scheduled sessions, log prep time, and export directly to Gusto, ADP Run, or Wave.
-              </p>
+        <div className="mx-auto max-w-6xl space-y-4 px-4 pb-8 md:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-2xl font-bold text-[var(--navy)]">Timesheets & Hours</h1>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                  <Button type="button" variant="secondary">
+                    Actions
+                    <ChevronDown aria-hidden="true" className="ml-2 h-4 w-4 text-[var(--slate)]" />
+                  </Button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content
+                    align="end"
+                    sideOffset={4}
+                    className="z-50 min-w-52 rounded-[12px] border border-[var(--line)] bg-white p-1 shadow-[var(--shadow-hover)]"
+                  >
+                    <DropdownMenu.Item className={timesheetMenuItemClass} onSelect={handleSyncSessions}>
+                      Sync hours from sessions
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item className={timesheetMenuItemClass} onSelect={handleApproveAll}>
+                      Approve all for period
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Separator className="my-1 h-px bg-[var(--line)]" />
+                    <DropdownMenu.Group aria-label="Export CSV">
+                      <DropdownMenu.Label className="px-3 py-1 text-xs font-semibold text-[var(--slate)]">
+                        Export CSV
+                      </DropdownMenu.Label>
+                      <DropdownMenu.Item className={timesheetMenuItemClass} onSelect={handleExportGusto}>
+                        Gusto
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item className={timesheetMenuItemClass} onSelect={handleExportAdp}>
+                        ADP Run
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item className={timesheetMenuItemClass} onSelect={handleExportWave}>
+                        Wave
+                      </DropdownMenu.Item>
+                    </DropdownMenu.Group>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+
+              <Button type="button" onClick={() => setShowLogModal(true)}>
+                <Plus aria-hidden="true" className="mr-2 h-4 w-4" />
+                Log prep hours
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <label htmlFor="timesheet-pay-period" className="text-sm font-semibold text-[var(--navy)]">
+                Pay period
+              </label>
+              <Select value={payPeriod} onValueChange={(value: PayPeriodType) => setPayPeriod(value)}>
+                <SelectTrigger id="timesheet-pay-period" className="w-36">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="current_week">Current week</SelectItem>
+                  <SelectItem value="last_week">Last week</SelectItem>
+                  <SelectItem value="biweekly">Bi-weekly</SelectItem>
+                  <SelectItem value="monthly">Monthly</SelectItem>
+                </SelectContent>
+              </Select>
+              <span className="text-sm text-[var(--slate)]">
+                <time dateTime={periodRange.start}>{periodRange.start}</time>
+                {' – '}
+                <time dateTime={periodRange.end}>{periodRange.end}</time>
+              </span>
             </div>
 
-            {/* Quick Actions */}
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <Badge
+                aria-label={`Payroll audit: ${audit.badgeLabel}`}
                 variant="outline"
-                size="sm"
-                onClick={handleSyncSessions}
-                className="border-[var(--line)] text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                className={audit.badgeVariant === 'green'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  : 'border-amber-200 bg-amber-50 text-amber-800'}
               >
-                <RefreshCw className="mr-1.5 h-3.5 w-3.5 text-blue-600" />
-                Sync Hours from Sessions
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowLogModal(true)}
-                className="border-[var(--line)] text-[var(--navy)] hover:bg-[var(--bg-soft)]"
-              >
-                <Plus className="mr-1.5 h-3.5 w-3.5 text-emerald-600" />
-                Log Prep Hours
-              </Button>
-              <Button
-                size="sm"
-                onClick={handleApproveAll}
-                className="bg-[var(--emerald)] text-white hover:bg-[var(--emerald-dark)]"
-              >
-                <Check className="mr-1.5 h-3.5 w-3.5" />
-                Approve All for Period
-              </Button>
+                {audit.badgeVariant === 'green' ? (
+                  <CheckCircle2 aria-hidden="true" className="mr-1 h-3 w-3" />
+                ) : (
+                  <AlertCircle aria-hidden="true" className="mr-1 h-3 w-3" />
+                )}
+                {audit.badgeLabel}
+              </Badge>
+              {audit.overtimeStaffCount > 0 && (
+                <span className="font-medium text-amber-800">{audit.overtimeStaffCount} with overtime</span>
+              )}
             </div>
           </div>
 
@@ -489,102 +537,6 @@ export default function StaffTimesheetsClient({
             </div>
           )}
 
-          {/* Pay Period Selector & Export Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">Pay Period:</span>
-              <div className="flex rounded-lg border border-[var(--line)] bg-white p-0.5 shadow-sm">
-                {(
-                  [
-                    { key: 'current_week', label: 'Current Week' },
-                    { key: 'last_week', label: 'Last Week' },
-                    { key: 'biweekly', label: 'Bi-Weekly' },
-                    { key: 'monthly', label: 'Monthly' },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.key}
-                    onClick={() => setPayPeriod(item.key)}
-                    className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                      payPeriod === item.key
-                        ? 'bg-[var(--navy)] text-white'
-                        : 'text-[var(--slate)] hover:text-[var(--navy)]'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-              <span className="ml-2 flex items-center gap-1.5 rounded-md bg-white px-2.5 py-1 text-xs font-medium text-[var(--navy)] border border-[var(--line)]">
-                <Calendar className="h-3.5 w-3.5 text-[var(--slate)]" />
-                {periodRange.label}
-              </span>
-            </div>
-
-            {/* Pre-Payroll Audit Strip & Turnkey Export Buttons */}
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 shadow-sm text-xs">
-                <span className="font-semibold text-[var(--slate)] uppercase tracking-wider text-[10px]">Pre-Payroll Audit:</span>
-                <Badge
-                  variant="outline"
-                  className={
-                    audit.badgeVariant === 'green'
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800 font-semibold'
-                      : 'border-amber-200 bg-amber-50 text-amber-800 font-semibold'
-                  }
-                >
-                  {audit.badgeLabel === 'Audit Clear' ? (
-                    <CheckCircle2 className="mr-1 h-3 w-3 text-emerald-600" />
-                  ) : (
-                    <AlertCircle className="mr-1 h-3 w-3 text-amber-600" />
-                  )}
-                  {audit.badgeLabel}
-                </Badge>
-                <span className="text-[var(--slate)]">
-                  {audit.overtimeStaffCount > 0 ? (
-                    <span className="font-medium text-amber-700">{audit.overtimeStaffCount} overtime</span>
-                  ) : (
-                    <span>0 overtime</span>
-                  )}
-                  {audit.openShiftsCount > 0 && (
-                    <span className="ml-1 text-amber-700 font-medium">({audit.openShiftsCount} open)</span>
-                  )}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-medium text-[var(--slate)]">Export to:</span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={handleExportGusto}
-                  className="bg-white text-xs font-semibold text-[var(--navy)] hover:bg-slate-50"
-                >
-                  <Download className="mr-1 h-3 w-3 text-red-500" />
-                  Gusto CSV
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={handleExportAdp}
-                  className="bg-white text-xs font-semibold text-[var(--navy)] hover:bg-slate-50"
-                >
-                  <Download className="mr-1 h-3 w-3 text-blue-600" />
-                  ADP CSV
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={handleExportWave}
-                  className="bg-white text-xs font-semibold text-[var(--navy)] hover:bg-slate-50"
-                >
-                  <Download className="mr-1 h-3 w-3 text-emerald-600" />
-                  Wave CSV
-                </Button>
-              </div>
-            </div>
-          </div>
-
           {/* Feedback Notices */}
           {notice && (
             <div role="status" className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-sm font-medium text-emerald-800 border border-emerald-200">
@@ -599,61 +551,26 @@ export default function StaffTimesheetsClient({
             </div>
           )}
 
-          {/* KPI Summary Cards */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <Card className="border-[var(--line)] shadow-sm">
-              <CardContent className="p-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
-                    Total Logged Hours
-                  </span>
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-                    <Clock className="h-4 w-4" />
-                  </div>
-                </div>
-                <div className="mt-2 text-2xl font-bold text-[var(--navy)]">{kpis.totalHours.toFixed(1)} hrs</div>
-                <p className="mt-1 text-xs text-[var(--slate)]">
-                  {kpis.totalTeachingHours.toFixed(1)} hrs teaching · {kpis.totalPrepHours.toFixed(1)} hrs prep/other
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-[var(--line)] shadow-sm">
-              <CardContent className="p-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
-                    Total Approved Hours
-                  </span>
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-                    <CheckCircle2 className="h-4 w-4" />
-                  </div>
-                </div>
-                <div className="mt-2 text-2xl font-bold text-[var(--navy)]">{kpis.approvedHours.toFixed(1)} hrs</div>
-                <p className="mt-1 text-xs text-[var(--slate)]">
-                  {kpis.approvedCount} of {initialStaff.length} timesheets approved
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-[var(--line)] shadow-sm">
-              <CardContent className="p-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
-                    Estimated Gross Payroll
-                  </span>
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-purple-50 text-purple-600">
-                    <DollarSign className="h-4 w-4" />
-                  </div>
-                </div>
-                <div className="mt-2 text-2xl font-bold text-[var(--navy)]">
-                  ${kpis.totalGrossPay.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </div>
-                <p className="mt-1 text-xs text-[var(--slate)]">
-                  Calculated using hourly guide rates & overtime (&gt;40 hrs)
-                </p>
-              </CardContent>
-            </Card>
-          </div>
+          <dl className="grid divide-y divide-[var(--line)] rounded-[12px] border border-[var(--line)] bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            <div className="px-4 py-3">
+              <dt className="text-sm font-medium text-[var(--slate)]">Logged hours</dt>
+              <dd className="mt-1 font-mono text-lg font-semibold text-[var(--navy)]">{kpis.totalHours.toFixed(1)} hrs</dd>
+              <dd className="text-xs text-[var(--slate)]">
+                {kpis.totalTeachingHours.toFixed(1)} teaching · {kpis.totalPrepHours.toFixed(1)} prep/other
+              </dd>
+            </div>
+            <div className="px-4 py-3">
+              <dt className="text-sm font-medium text-[var(--slate)]">Approved hours</dt>
+              <dd className="mt-1 font-mono text-lg font-semibold text-[var(--navy)]">{kpis.approvedHours.toFixed(1)} hrs</dd>
+              <dd className="text-xs text-[var(--slate)]">{kpis.approvedCount} of {initialStaff.length} timesheets approved</dd>
+            </div>
+            <div className="px-4 py-3">
+              <dt className="text-sm font-medium text-[var(--slate)]">Estimated gross payroll</dt>
+              <dd className="mt-1 font-mono text-lg font-semibold text-[var(--navy)]">
+                ${kpis.totalGrossPay.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </dd>
+            </div>
+          </dl>
 
           {/* Timesheet Breakdown Table */}
           {initialStaff.length === 0 ? (
@@ -675,13 +592,13 @@ export default function StaffTimesheetsClient({
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-[var(--line)] bg-[var(--bg-soft)] text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
                     <tr>
-                      <th className="px-5 py-3.5">Guide / Staff Member</th>
-                      <th className="px-4 py-3.5">Teaching Hours</th>
-                      <th className="px-4 py-3.5">Prep / Meeting</th>
+                      <th className="px-5 py-3.5">Staff member</th>
+                      <th className="px-4 py-3.5">Teaching</th>
+                      <th className="px-4 py-3.5">Prep / other</th>
                       <th className="px-4 py-3.5">Overtime (&gt;40h)</th>
-                      <th className="px-4 py-3.5">Total Hours</th>
+                      <th className="px-4 py-3.5">Total hours</th>
                       <th className="px-4 py-3.5">Rate</th>
-                      <th className="px-4 py-3.5">Gross Pay</th>
+                      <th className="px-4 py-3.5">Gross pay</th>
                       <th className="px-4 py-3.5">Status</th>
                       <th className="px-5 py-3.5 text-right">Actions</th>
                     </tr>
@@ -712,9 +629,6 @@ export default function StaffTimesheetsClient({
                           <td className="px-4 py-4">
                             <span className="font-medium text-slate-800">
                               {(ts.teachingHours || 0).toFixed(1)} hrs
-                            </span>
-                            <span className="ml-1.5 text-xs text-blue-600 font-mono">
-                              (auto)
                             </span>
                           </td>
 
@@ -834,16 +748,6 @@ export default function StaffTimesheetsClient({
             </Card>
           )}
 
-          {/* Turnkey Pitch Target Callout */}
-          <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4 text-xs leading-5 text-blue-900">
-            <div className="flex items-center gap-1.5 font-semibold text-blue-950">
-              <FileSpreadsheet className="h-4 w-4 text-blue-600" />
-              Turnkey Payroll Replacement for ABC Montessori & Sage Montessori
-            </div>
-            <p className="mt-1 text-blue-800">
-              Teaching hours are calculated automatically from daily schedules. Overtime threshold (&gt;40 hrs/week) is applied per FLSA standards. Exports are 100% compliant with Gusto, ADP Run, and Wave CSV schemas to eliminate administrative back-office overhead.
-            </p>
-          </div>
         </div>
       )}
 
