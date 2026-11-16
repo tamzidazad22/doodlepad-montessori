@@ -27,6 +27,83 @@ import { STARTER_FORM_TEMPLATES } from '@/lib/form-templates'
 
 const genAI = process.env.GEMINI_API_KEY ? new GoogleGenerativeAI(process.env.GEMINI_API_KEY) : null
 
+async function generateEducationalImage(prompt: string): Promise<{ imageUrl: string; text?: string }> {
+  const apiKey = process.env.GEMINI_API_KEY
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY is not configured')
+  }
+
+  const enhancedPrompt = `Educational, clear, vibrant Montessori/studio learning illustration for students: ${prompt.trim()}`
+
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${apiKey}`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [{ text: enhancedPrompt }],
+          },
+        ],
+      }),
+    },
+  )
+
+  if (!response.ok) {
+    const errorText = await response.text().catch(() => '')
+    throw new Error(`Image generation failed (${response.status}): ${errorText}`)
+  }
+
+  const data = await response.json()
+  const candidate = data?.candidates?.[0]
+  const parts = candidate?.content?.parts || []
+
+  let text: string | undefined
+  let inlineData: { mimeType?: string; data?: string } | undefined
+
+  for (const part of parts) {
+    if (part.text && !text) {
+      text = part.text
+    }
+    if (part.inlineData?.data) {
+      inlineData = part.inlineData
+    }
+  }
+
+  if (!inlineData?.data) {
+    throw new Error('No image was returned by the generation model.')
+  }
+
+  const mimeType = inlineData.mimeType || 'image/png'
+  const imageUrl = `data:${mimeType};base64,${inlineData.data}`
+
+  return { imageUrl, text }
+}
+
+function checkImageIntent(message: string): { isImage: boolean; prompt: string } {
+  const m = message.trim()
+  const match1 = m.match(
+    /^(?:please\s+)?(?:can you\s+)?(?:create|generate|draw|make|show me|illustrate)\s+(?:an?\s+)?(?:image|picture|drawing|illustration|photo|diagram|visual aid)(?:\s+of|\s+for|\s*:)?\s*(.+)$/i,
+  )
+  if (match1 && match1[1]) {
+    return { isImage: true, prompt: match1[1].trim() }
+  }
+
+  const match2 = m.match(/^(?:please\s+)?(?:can you\s+)?(?:draw|illustrate)\s+(?:a|an|the)?\s*(.+)$/i)
+  if (match2 && match2[1]) {
+    return { isImage: true, prompt: match2[1].trim() }
+  }
+
+  if (/\b(?:generate|draw|create|illustrate)\s+(?:an?\s+)?(?:image|picture|drawing|illustration)\b/i.test(m)) {
+    return { isImage: true, prompt: m }
+  }
+
+  return { isImage: false, prompt: m }
+}
+
 async function getStaffWeeklyHours(
   admin: ReturnType<typeof createAdminClient>,
   schoolId: string,
@@ -167,6 +244,8 @@ export async function POST(req: NextRequest) {
     // 2. Intent Detection & Gemini Reasoning
     let replyText = ''
     let actionCard: ActionCard | undefined
+    let imageUrl: string | undefined
+    let imageCaption: string | undefined
 
     const lower = userMessage.toLowerCase().replace(/[’‘]/g, "'").trim()
 
@@ -213,13 +292,14 @@ Behavior Guidelines:
      a) The ${userSpeaker.toLowerCase()} explicitly requests an action/execution (e.g., "Yes, schedule that Tuesday at 10 AM", "Draft tuition invoices for this month", "Enroll student Maya Lin", "Set up starter curriculum"), OR
      b) You have discussed concrete details and are proposing the confirmed card with customized parameters.
    - For conversational inquiries, questions, brainstorming, or status checks (e.g., "Can you help me plan a science session?", "How are we doing on tuition?", "What are our cohorts?", "Ideas for Friday studio"), reply conversationally with helpful thoughts, ideas, and clarifying questions. DO NOT propose an action card prematurely!
+   - When the ${userSpeaker.toLowerCase()} asks to generate, create, draw, or illustrate an image, visual aid, diagram, or picture (e.g., "Create an image of a mango", "Draw a picture of a solar system", "Generate a drawing of a butterfly life cycle"), set action type to "generate_image" with "prompt" describing the subject in vivid educational detail and an optional "caption".
 
 Output Format:
 You MUST respond with a valid JSON object matching this schema:
 {
   "reply": "Your conversational text response here.",
   "action": null | {
-    "type": "schedule_session" | "draft_invoices" | "quick_enroll" | "setup_curriculum" | "draft_form_template" | "summarize_payroll_hours",
+    "type": "schedule_session" | "draft_invoices" | "quick_enroll" | "setup_curriculum" | "draft_form_template" | "summarize_payroll_hours" | "generate_image",
     "params": { ... }
   }
 }
@@ -229,7 +309,8 @@ Action Param Details (only if action is not null):
 - "quick_enroll": { "firstName": string, "lastName": string, "parentEmail": string, "gradeLevel"?: string, "slidingScaleTier"?: string, "voucherProgram"?: string, "voucherAmount"?: number }
 - "setup_curriculum": {}
 - "draft_form_template": { "templateId"?: "medical-emergency"|"field-trip-waiver"|"media-release"|"state-voucher-consent" }
-- "summarize_payroll_hours": {}`
+- "summarize_payroll_hours": {}
+- "generate_image": { "prompt": string, "caption"?: string }`
 
         const result = await model.generateContent(prompt)
         const responseText = result.response.text()
@@ -256,6 +337,21 @@ Action Param Details (only if action is not null):
           } else if (actionType === 'summarize_payroll_hours') {
             const { weekLabel, staff } = await getStaffWeeklyHours(admin, schoolId)
             actionCard = buildPayrollSummaryCard({ weekLabel, staff }, context)
+          } else if (actionType === 'generate_image') {
+            const imagePrompt = (typeof params.prompt === 'string' && params.prompt.trim()) || userMessage
+            imageCaption = (typeof params.caption === 'string' && params.caption.trim()) || imagePrompt
+            try {
+              const imgResult = await generateEducationalImage(imagePrompt)
+              imageUrl = imgResult.imageUrl
+              if (!replyText || replyText.length < 5) {
+                replyText = imgResult.text ? cleanConversationalText(imgResult.text) : `Here is an educational illustration for: ${imagePrompt}`
+              }
+            } catch (imgErr) {
+              console.error('Image generation error in Gemini action flow:', imgErr)
+              if (!replyText) {
+                replyText = `I attempted to generate an illustration for "${imagePrompt}", but encountered an issue: ${imgErr instanceof Error ? imgErr.message : 'Unknown error'}.`
+              }
+            }
           }
         }
       } catch (geminiError) {
@@ -263,8 +359,26 @@ Action Param Details (only if action is not null):
       }
     }
 
+    // Heuristic/intent check for image generation if not already generated
+    const imageIntent = checkImageIntent(userMessage)
+    if (!imageUrl && imageIntent.isImage) {
+      try {
+        const imgResult = await generateEducationalImage(imageIntent.prompt)
+        imageUrl = imgResult.imageUrl
+        imageCaption = imageIntent.prompt
+        if (!replyText || replyText.length < 5) {
+          replyText = imgResult.text ? cleanConversationalText(imgResult.text) : `Here is an educational illustration of ${imageIntent.prompt}.`
+        }
+      } catch (imgErr) {
+        console.error('Image generation error in heuristic flow:', imgErr)
+        if (!replyText) {
+          replyText = `I attempted to generate an illustration for "${imageIntent.prompt}", but encountered an issue: ${imgErr instanceof Error ? imgErr.message : 'Unknown error'}.`
+        }
+      }
+    }
+
     // 3. Deterministic / Offline Flow (when Gemini is not configured or as fallback)
-    if (!replyText) {
+    if (!replyText && !imageUrl) {
       const actionCheck = isExplicitActionRequest(userMessage)
 
       if (actionCheck.isAction) {
@@ -347,6 +461,8 @@ Action Param Details (only if action is not null):
 
     return NextResponse.json({
       reply: replyText,
+      imageUrl,
+      imageCaption,
       actionCard,
       schoolContext: context,
     })

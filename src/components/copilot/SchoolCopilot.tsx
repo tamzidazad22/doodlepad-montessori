@@ -22,6 +22,8 @@ import {
   Bot,
   Maximize2,
   Minimize2,
+  Download,
+  Image as ImageIcon,
 } from 'lucide-react'
 
 // Minimal Web Speech API typings so dictation stays strictly typed without `any`.
@@ -65,6 +67,8 @@ type ChatMessage = {
   id: string
   role: 'user' | 'assistant'
   text?: string
+  imageUrl?: string
+  imageCaption?: string
   actionCard?: ActionCard
   // Execution lifecycle for a message that carries an action card.
   exec?: 'idle' | 'running' | 'done' | 'error'
@@ -76,6 +80,11 @@ type ChatMessage = {
 type Chip = { icon: typeof Terminal; label: string; prompt: string }
 
 const TEACHER_GUIDE_CHIPS: Chip[] = [
+  {
+    icon: ImageIcon,
+    label: 'Illustrate a learning visual',
+    prompt: 'Draw a picture of a butterfly life cycle for studio exploration',
+  },
   {
     icon: Lightbulb,
     label: 'Brainstorm a studio session',
@@ -114,6 +123,11 @@ const TEACHER_GUIDE_CHIPS: Chip[] = [
 ]
 
 const OPERATOR_CHIPS: Chip[] = [
+  {
+    icon: ImageIcon,
+    label: 'Generate an educational illustration',
+    prompt: 'Create an image of a solar system with labeled planets',
+  },
   {
     icon: CreditCard,
     label: 'Check tuition & voucher balance',
@@ -320,12 +334,22 @@ export default function SchoolCopilot({ role }: { role?: string }) {
         }
         const reply: string | undefined = data.reply ?? data.message ?? data.text
         const actionCard: ActionCard | undefined = data.actionCard ?? data.action_card
+        const imageUrl: string | undefined = data.imageUrl ?? data.image_url
+        const imageCaption: string | undefined = data.imageCaption ?? data.image_caption
         setMessages((prev) => [
           ...prev,
           {
             id: uid(),
             role: 'assistant',
-            text: reply || (actionCard ? 'Here is what I can do — review and confirm below.' : ''),
+            text:
+              reply ||
+              (actionCard
+                ? 'Here is what I can do — review and confirm below.'
+                : imageUrl
+                ? 'Here is the illustration you requested.'
+                : ''),
+            imageUrl,
+            imageCaption,
             actionCard,
             exec: actionCard ? 'idle' : undefined,
           },
@@ -523,6 +547,28 @@ export default function SchoolCopilot({ role }: { role?: string }) {
                       {m.text && (
                         <div className="max-w-[92%] sm:max-w-[85%] whitespace-pre-line rounded-2xl rounded-bl-sm border border-[#E2E8F0]/60 bg-[#F8FAFC] p-4 text-[13.5px] leading-relaxed text-[#0F172A] shadow-sm">
                           {cleanCopilotText(m.text)}
+                        </div>
+                      )}
+                      {m.imageUrl && (
+                        <div className="max-w-[92%] sm:max-w-[85%]">
+                          <img
+                            src={m.imageUrl}
+                            alt={m.imageCaption || 'Generated educational illustration'}
+                            className="mt-2 w-full max-w-sm rounded-xl border border-[#E2E8F0] object-contain shadow-sm bg-white"
+                          />
+                          {m.imageCaption && (
+                            <p className="mt-1 text-xs text-[#64748B]">
+                              {m.imageCaption}
+                            </p>
+                          )}
+                          <a
+                            href={m.imageUrl}
+                            download="copilot-illustration.png"
+                            className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] hover:bg-slate-50 transition-colors shadow-xs"
+                          >
+                            <Download className="h-3.5 w-3.5 text-[#10B981]" />
+                            Download image
+                          </a>
                         </div>
                       )}
                       {m.actionCard && (
