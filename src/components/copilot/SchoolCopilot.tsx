@@ -20,6 +20,8 @@ import {
   MessageSquare,
   Users,
   Bot,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react'
 
 // Minimal Web Speech API typings so dictation stays strictly typed without `any`.
@@ -174,11 +176,17 @@ function cleanCopilotText(text?: string): string {
 
 export default function SchoolCopilot({ role }: { role?: string }) {
   const [open, setOpen] = useState(false)
+  const [isExpanded, setIsExpanded] = useState(false)
   const [input, setInput] = useState('')
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [loading, setLoading] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const streamRef = useRef<HTMLDivElement>(null)
+  const isExpandedRef = useRef(false)
+
+  useEffect(() => {
+    isExpandedRef.current = isExpanded
+  }, [isExpanded])
 
   // Web Speech API voice dictation. Gracefully hidden when unsupported.
   const [listening, setListening] = useState(false)
@@ -238,14 +246,18 @@ export default function SchoolCopilot({ role }: { role?: string }) {
     }
   }, [input, listening])
 
-  // Cmd+J / Ctrl+J toggles the drawer; Escape closes it.
+  // Cmd+J / Ctrl+J toggles the drawer; Escape closes or collapses it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
         e.preventDefault()
         setOpen((v) => !v)
       } else if (e.key === 'Escape') {
-        setOpen(false)
+        if (isExpandedRef.current) {
+          setIsExpanded(false)
+        } else {
+          setOpen(false)
+        }
       }
     }
     window.addEventListener('keydown', onKey)
@@ -389,21 +401,33 @@ export default function SchoolCopilot({ role }: { role?: string }) {
 
   return (
     <>
-      {/* Slide-over drawer */}
+      {/* Slide-over drawer / Full screen workspace */}
       {open && (
         <div
-          className="fixed inset-0 z-50"
+          className="fixed inset-0 z-50 pointer-events-none"
           role="dialog"
           aria-modal="true"
           aria-label="Copilot admin assistant"
         >
           <div
-            className="absolute inset-0 bg-slate-900/40 backdrop-blur-[1px]"
+            className={`absolute inset-0 bg-slate-900/40 backdrop-blur-[1px] pointer-events-auto transition-opacity duration-200 ${
+              isExpanded ? 'hidden' : 'block'
+            }`}
             onClick={() => setOpen(false)}
           />
-          <div className="absolute inset-y-0 right-0 flex w-full max-w-md translate-x-0 flex-col bg-white shadow-2xl transition-transform duration-200 ease-out">
+          <div
+            className={`absolute inset-y-0 right-0 flex flex-col bg-white shadow-2xl transition-all duration-200 ease-out pointer-events-auto ${
+              isExpanded
+                ? 'left-0 md:left-60 w-auto max-w-none'
+                : 'w-full max-w-md translate-x-0'
+            }`}
+          >
             {/* Header */}
-            <div className="flex items-center justify-between gap-3 bg-[#0F172A] px-5 py-4 text-white">
+            <div
+              className={`flex items-center justify-between gap-3 bg-[#0F172A] py-3.5 text-white ${
+                isExpanded ? 'px-6 md:px-8' : 'px-5'
+              }`}
+            >
               <div className="flex items-center gap-2.5">
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#10B981]/15">
                   <Terminal className="h-4 w-4 text-[#10B981]" />
@@ -422,138 +446,156 @@ export default function SchoolCopilot({ role }: { role?: string }) {
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label="Close Copilot"
-                className="rounded-md p-1.5 text-white/70 transition-colors hover:bg-white/10 hover:text-white"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setIsExpanded((v) => !v)}
+                  aria-label={isExpanded ? 'Collapse to drawer' : 'Expand to full screen'}
+                  title={isExpanded ? 'Collapse to drawer' : 'Expand to full screen'}
+                  className="rounded-md p-1.5 text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  {isExpanded ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false)
+                    setIsExpanded(false)
+                  }}
+                  aria-label="Close Copilot"
+                  className="rounded-md p-1.5 text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
             </div>
 
             {/* Chat stream */}
-            <div ref={streamRef} className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-              {messages.length === 0 && (
-                <div className="space-y-4 py-2">
-                  <div className="rounded-2xl border border-[#E2E8F0] bg-slate-50/70 p-4">
-                    <p className="text-sm font-medium text-[#0F172A]">
-                      {isTeacherGuide
-                        ? 'Hi! I’m your Teacher Copilot.'
-                        : 'Hi! I’m your Operator Copilot.'}
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
-                      {isTeacherGuide
-                        ? 'I’m here to partner with you as an AI co-guide—brainstorming studio sessions, drafting student observations and family updates, tracking learner progress, or planning differentiated activities. Ask me anything in plain conversational English.'
-                        : 'I’m here to partner with you as an AI co-director—brainstorming studio sessions, checking tuition and voucher balances, drafting family updates, or reviewing readiness. Ask me anything in plain conversational English.'}
-                    </p>
-                  </div>
-                  <div className="space-y-2">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
-                      Suggested Conversations
-                    </p>
-                    <div className="grid gap-2">
-                      {chips.map((chip) => {
-                        const Icon = chip.icon
-                        return (
-                          <button
-                            key={chip.label}
-                            type="button"
-                            onClick={() => void send(chip.prompt)}
-                            className="flex items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-left text-xs font-medium text-[#0F172A] shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#10B981] hover:bg-[#10B981]/5"
-                          >
-                            <Icon className="h-4 w-4 shrink-0 text-[#10B981]" />
-                            <span>{chip.label}</span>
-                          </button>
-                        )
-                      })}
+            <div ref={streamRef} className="flex-1 overflow-y-auto px-5 py-4">
+              <div className={`space-y-4 ${isExpanded ? 'mx-auto max-w-3xl md:max-w-4xl w-full' : ''}`}>
+                {messages.length === 0 && (
+                  <div className="space-y-4 py-2">
+                    <div className="rounded-2xl border border-[#E2E8F0] bg-slate-50/70 p-4">
+                      <p className="text-sm font-medium text-[#0F172A]">
+                        {isTeacherGuide
+                          ? 'Hi! I’m your Teacher Copilot.'
+                          : 'Hi! I’m your Operator Copilot.'}
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
+                        {isTeacherGuide
+                          ? 'I’m here to partner with you as an AI co-guide—brainstorming studio sessions, drafting student observations and family updates, tracking learner progress, or planning differentiated activities. Ask me anything in plain conversational English.'
+                          : 'I’m here to partner with you as an AI co-director—brainstorming studio sessions, checking tuition and voucher balances, drafting family updates, or reviewing readiness. Ask me anything in plain conversational English.'}
+                      </p>
                     </div>
-                  </div>
-                </div>
-              )}
-
-              {messages.map((m) =>
-                m.role === 'user' ? (
-                  <div key={m.id} className="flex justify-end">
-                    <div className="max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-sm bg-[#0F172A] px-4 py-2.5 text-[13.5px] leading-relaxed text-white shadow-sm">
-                      {m.text}
-                    </div>
-                  </div>
-                ) : (
-                  <div key={m.id} className="space-y-2.5">
-                    {m.text && (
-                      <div className="max-w-[92%] whitespace-pre-line rounded-2xl rounded-bl-sm border border-[#E2E8F0]/60 bg-[#F8FAFC] p-4 text-[13.5px] leading-relaxed text-[#0F172A] shadow-sm">
-                        {cleanCopilotText(m.text)}
+                    <div className="space-y-2">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+                        Suggested Conversations
+                      </p>
+                      <div className={`grid gap-2 ${isExpanded ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3' : 'grid-cols-1'}`}>
+                        {chips.map((chip) => {
+                          const Icon = chip.icon
+                          return (
+                            <button
+                              key={chip.label}
+                              type="button"
+                              onClick={() => void send(chip.prompt)}
+                              className="flex items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-left text-xs font-medium text-[#0F172A] shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#10B981] hover:bg-[#10B981]/5"
+                            >
+                              <Icon className="h-4 w-4 shrink-0 text-[#10B981]" />
+                              <span>{chip.label}</span>
+                            </button>
+                          )
+                        })}
                       </div>
-                    )}
-                    {m.actionCard && (
-                      <ActionCardView
-                        card={m.actionCard}
-                        exec={m.exec ?? 'idle'}
-                        href={m.execHref}
-                        doneLabel={m.execLabel}
-                        error={m.execError}
-                        onExecute={() => void execute(m.id, m.actionCard as ActionCard)}
-                      />
-                    )}
+                    </div>
                   </div>
-                ),
-              )}
+                )}
 
-              {loading && (
-                <div className="flex items-center gap-2 text-sm text-[#64748B]">
-                  <Loader2 className="h-4 w-4 animate-spin text-[#10B981]" />
-                  Thinking…
-                </div>
-              )}
+                {messages.map((m) =>
+                  m.role === 'user' ? (
+                    <div key={m.id} className="flex justify-end">
+                      <div className="max-w-[85%] sm:max-w-[75%] whitespace-pre-line rounded-2xl rounded-br-sm bg-[#0F172A] px-4 py-2.5 text-[13.5px] leading-relaxed text-white shadow-sm">
+                        {m.text}
+                      </div>
+                    </div>
+                  ) : (
+                    <div key={m.id} className="space-y-2.5">
+                      {m.text && (
+                        <div className="max-w-[92%] sm:max-w-[85%] whitespace-pre-line rounded-2xl rounded-bl-sm border border-[#E2E8F0]/60 bg-[#F8FAFC] p-4 text-[13.5px] leading-relaxed text-[#0F172A] shadow-sm">
+                          {cleanCopilotText(m.text)}
+                        </div>
+                      )}
+                      {m.actionCard && (
+                        <ActionCardView
+                          card={m.actionCard}
+                          exec={m.exec ?? 'idle'}
+                          href={m.execHref}
+                          doneLabel={m.execLabel}
+                          error={m.execError}
+                          onExecute={() => void execute(m.id, m.actionCard as ActionCard)}
+                        />
+                      )}
+                    </div>
+                  ),
+                )}
+
+                {loading && (
+                  <div className="flex items-center gap-2 text-sm text-[#64748B]">
+                    <Loader2 className="h-4 w-4 animate-spin text-[#10B981]" />
+                    Thinking…
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Composer */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                void send(input)
-              }}
-              className="flex items-center gap-2 border-t border-[#E2E8F0] px-4 py-3"
-            >
-              <input
-                ref={inputRef}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder={listening ? 'Listening…' : 'Ask the copilot…'}
-                className="h-10 flex-1 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] outline-none placeholder:text-[#94A3B8] focus:border-[#10B981] focus:ring-2 focus:ring-[#10B981]/20"
-              />
-              {speechSupported && (
-                <button
-                  type="button"
-                  onClick={toggleDictation}
-                  aria-pressed={listening}
-                  aria-label={listening ? 'Stop voice dictation' : 'Start voice dictation'}
-                  title={listening ? 'Stop dictation' : 'Dictate with your voice'}
-                  className={`relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]/40 ${
-                    listening
-                      ? 'border-[#10B981] bg-[#10B981]/10 text-[#0E9E72]'
-                      : 'border-[#E2E8F0] bg-white text-[#64748B] hover:border-[#10B981] hover:text-[#0E9E72]'
-                  }`}
-                >
-                  <Mic className="h-4 w-4" />
-                  {listening && (
-                    <span className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5">
-                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#10B981] opacity-75" />
-                      <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#10B981]" />
-                    </span>
-                  )}
-                </button>
-              )}
-              <button
-                type="submit"
-                disabled={!input.trim() || loading}
-                aria-label="Send message"
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0F172A] text-white transition-all hover:bg-[#1B2A4A] disabled:pointer-events-none disabled:opacity-40"
+            <div className="border-t border-[#E2E8F0] bg-white px-4 py-3">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void send(input)
+                }}
+                className={`flex items-center gap-2 ${isExpanded ? 'mx-auto max-w-3xl md:max-w-4xl w-full' : ''}`}
               >
-                <Send className="h-4 w-4" />
-              </button>
-            </form>
+                <input
+                  ref={inputRef}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder={listening ? 'Listening…' : 'Ask the copilot…'}
+                  className="h-10 flex-1 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] outline-none placeholder:text-[#94A3B8] focus:border-[#10B981] focus:ring-2 focus:ring-[#10B981]/20"
+                />
+                {speechSupported && (
+                  <button
+                    type="button"
+                    onClick={toggleDictation}
+                    aria-pressed={listening}
+                    aria-label={listening ? 'Stop voice dictation' : 'Start voice dictation'}
+                    title={listening ? 'Stop dictation' : 'Dictate with your voice'}
+                    className={`relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]/40 ${
+                      listening
+                        ? 'border-[#10B981] bg-[#10B981]/10 text-[#0E9E72]'
+                        : 'border-[#E2E8F0] bg-white text-[#64748B] hover:border-[#10B981] hover:text-[#0E9E72]'
+                    }`}
+                  >
+                    <Mic className="h-4 w-4" />
+                    {listening && (
+                      <span className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5">
+                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#10B981] opacity-75" />
+                        <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#10B981]" />
+                      </span>
+                    )}
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={!input.trim() || loading}
+                  aria-label="Send message"
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0F172A] text-white transition-all hover:bg-[#1B2A4A] disabled:pointer-events-none disabled:opacity-40"
+                >
+                  <Send className="h-4 w-4" />
+                </button>
+              </form>
+            </div>
           </div>
         </div>
       )}
