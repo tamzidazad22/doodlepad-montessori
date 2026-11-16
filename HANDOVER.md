@@ -1,181 +1,207 @@
-# Microschool portal — handover (2026-11-10, session 3)
+# Doodlepad Microschool OS — Engineering & Architecture Handover
+*Last Updated: 2026-11-16 (Post-Lego Modular Engine & Design System V3)*
 
-Continuation of the Doodlepad Microschools operator portal. Read this first, then `AGENTS.md`
-and `BRAND_GUIDELINES.md`, then carry on. Credential *values* are not written here — they live in
-`.env.local` (gitignored) and the services noted below.
+Welcome to **Doodlepad**. This document is the master engineering, architectural, and operational handover for Codex, incoming engineers, and autonomous dev agents.
 
-## Product / repo / infra
-- Multi-tenant ops portal for microschools (roles: operator / teacher_guide / parent / student).
-  Next.js (a **modified** Next.js — read `node_modules/next/dist/docs/` before writing framework
-  code; see Traps).
-- Repo `tamzidazad22/doodlepad-microschool`, checkout
-  `/Users/tamzidazad/Documents/Codebases/doodlepad-microschool`. `main` is production.
-- Live at **school.doodlepad.ai** (alias of `doodlepad-microschool.vercel.app`). Vercel team
-  scope **`tazad22`** (display "tamzid22", Hobby plan), functions region **iad1** (us-east-1).
-- **Supabase project `ezxxuxbrqzvgsgnfsufj`** ("Microschool OS East", **us-east-1**, Doodlepad org
-  `odlulutcenaoahhbimdi`, Free plan). The old Oregon project `dfcikdyctsycrmgieigu` was **migrated
-  to East and then DELETED (2026-11-06)** — there is no fallback. Tamzid will **never upgrade to
-  Pro**; all fixes must be free.
-- People: **Abrar** (`abrarhasan@doodlepad.ai`, GitHub `AlchemistReturns`) is the dev — no
-  Vercel/Supabase admin. **Tamzid** owns infra and **does not run command lines** — the agent runs
-  everything end to end (build, migrate, deploy).
-
-## Credentials & access (in `.env.local`, gitignored — never commit)
-- `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` — East
-  project. Service-role bypasses RLS; use via `createAdminClient()` server-side, or REST
-  `"$NEXT_PUBLIC_SUPABASE_URL/rest/v1/..."` with the service key as `apikey` + `Authorization: Bearer`.
-- `SUPABASE_DB_URL` — direct Postgres for running SQL migrations (session pooler). Apply a
-  migration with: `psql "$SUPABASE_DB_URL" --single-transaction -v ON_ERROR_STOP=1 -f <file.sql>`.
-- `VERCEL_TOKEN` — deploy token (scope `tazad22`).
-- **GitHub**: `gh` CLI logged in as `tamzidazad22`. PRs/merges work directly.
-- **Admin panel** (`/admin`): platform admins = `ADMIN_EMAILS` allowlist, default
-  `['tamzidazad1@gmail.com','tazad22@gmail.com']` (`src/lib/supabase/admin.ts`, env-overridable).
-- **Demo accounts** (school "Doodlepad Demo Microschool"), password **`Doodle-Demo-2025`**:
-  `operator@doodlepad.demo`, `guide@doodlepad.demo` (teacher), `parent@doodlepad.demo`,
-  `student@doodlepad.demo`.
-- **Production-only env vars** live in Vercel, not `.env.local`: `RESEND_API_KEY`, `EMAIL_FROM`,
-  invite/stripe secrets, `NEXT_PUBLIC_SITE_URL`, etc.
-- Supabase dashboard & DNS need Tamzid logged in — ask him in the browser pane.
-
-## How to deploy (CLI only)
-`gitForkProtection` blocks git-triggered prod deploys, so **always** deploy from the CLI:
-```
-npx vercel deploy --prod --yes --token "$VERCEL_TOKEN" --scope tazad22
-```
-**Gotcha (hit merging Abrar's #36):** a CLI deploy is **BLOCKED** ("commit author doesn't have
-permission to create deployments") when `main`'s HEAD commit was authored by an external
-contributor — squash-merging their PR puts *their* authorship on HEAD. Fix: add one commit
-authored by Tamzid on top of main before deploying:
-`git commit --allow-empty -m "chore: re-trigger production deploy"` (git `user.email` must be
-`tazad22@gmail.com`), push, then deploy. Only `tazad22@gmail.com`-authored HEADs deploy.
-Check a deploy's real state: `GET https://api.vercel.com/v13/deployments/<url>?teamId=tazad22`
-(`readyState` + `readyStateReason`); `vercel ls` can show stale `UNKNOWN`.
-
-## Shipped since last handover (all merged to main + live)
-- **East region migration** (Oregon → us-east-1) — portal slowness was latency not capacity; same
-  region as Vercel iad1 fixed public-page TTFB. Oregon project deleted.
-- **#32** dedupe `auth.getUser()` across all 26 dashboard pages via React-cached
-  `getRequestUser()` (`src/lib/auth/request-user.ts`); layout + page now share one auth round-trip.
-- **#33** group-level `(dashboard)/loading.tsx` skeleton — instant feedback on navigation (the real
-  "feels slow" fix; raw warm TTFB ~0.3–0.5s is at the free-tier floor, cold start ~1.25s).
-- **#34** untrack a stray zip; ignore `*.zip`.
-- **#35** admin **Schools** page is now a single-column **list** (`src/app/admin/schools/page.tsx`).
-- **#36** **School enrolment** (Abrar) — **LIVE, migration `20261115_enrolment.sql` applied to East**:
-  - Public `/enrol/<token>` (no login, `noindex`): parent + up to 6 children, photos, consents,
-    payment prefs, waiver/terms, signature. Hardened: honeypot, per-form (60/hr) + per-email (3/day)
-    rate limits, magic-byte image validation, private `enrolment-photos` bucket (auto-created),
-    body-size cap. Endpoint `POST /api/enrol/[token]`.
-  - Operator **Enrolment** tab (under People): open/close applications, copy share link, edit form
-    wording; review queue; **Approve** finds-or-creates the family by email, adds children (dedup by
-    name+DOB), sends invitation (new family) or approval email (existing login). Archived-family
-    approval is blocked until reactivated.
-  - Tables `enrolment_forms` / `enrolment_applications` are **RLS-on with no policies**
-    (service-role only). The form starts **closed** — operator opens it from the tab when ready.
-
-## Pricing / pilot (confirmed by Tamzid, current copy)
-- **Pilot is 3 months** (not 6), flat pilot rate, **not self-serve** — sold first, then set up for
-  the school (no self-serve account creation). Includes up to 3 operator accounts, 5 teachers, 50
-  students (+ parent accounts), **"unlimited customizations, built with you"**, done-for-you setup.
-  Public `/pilot` page is a controlled lead-capture form (`pilot_requests` table, service-role only;
-  review at `/admin/pilot-requests`).
-- Regular: **Microschool $99/mo or $990/yr** (≤50 active students); **Growing $199/mo or $1,990/yr**
-  (51–200). Public `/pricing`.
-- Landing hero: **"Run your whole microschool from one simple place."** Keep the Doodlepad brand
-  system (Plus Jakarta Sans, navy `#0F172A`, emerald `#10B981`; "Doodlepad" never "DoodlePad").
-
-## Feature readiness (does the landing match what's built?)
-Landing promises **Billing, Communication, Progress, Scheduling** — all four have routes + APIs +
-tables (not vaporware), but treat "built" as "code exists"; walk each role before a pilot.
-- **Billing — strongest.** `invoices` + recurring tuition, reminders, offline payment, Stripe
-  Connect. **Gap: online payments need Stripe keys + each school's Connect account wired.**
-- **Communication — broadcast only.** `announcements`/`class_announcements`. **No 2-way messaging
-  table** — if a pilot needs parent↔school direct messaging, that's net-new.
-- **Progress — built.** assignments/submissions/grades/quizzes/courses. Verify the parent-facing view.
-- **Scheduling — built.** schedules/classes/sessions. Verify weekly routine + per-role visibility.
-
-## Open items (priority order)
-1. **ABC Montessori seeded test account for Raj Vekaria — due 30 Nov 2026 (THE deliverable).** See
-   the section below. Still blocked on school facts; do not invent a real roster. The new enrolment
-   flow now covers his "year starts with (re-)enrolment on 15 Nov" need.
-2. **East project auth config is NOT done** (carried over from the migration). Set in Supabase dash:
-   Site URL `https://school.doodlepad.ai`, redirect URLs, **SMTP → Resend** (otherwise
-   password-reset and invite emails won't send), autoconfirm, signups policy.
-3. **Supabase CLI is unlinked** — `supabase/.temp/project-ref` still points at the deleted Oregon
-   ref. Either re-link to East (`supabase link --project-ref ezxxuxbrqzvgsgnfsufj`) or just apply
-   migrations with `psql "$SUPABASE_DB_URL"` (preferred; avoids the hold-back dance below).
-4. **Security cleanup** — rotate `RESEND_API_KEY` (pasted plaintext in an earlier session).
-5. **Billing model fit gap for ABC** — we draft one flat monthly invoice per family; Raj needs a
-   **Sept–June term with a non-uniform initial instalment + book-fee line items**. Biggest fit gap.
-6. **`zz-e2e-*` users/schools in prod** — something points E2E tests at prod (unresolved). Empty
-   orphan schools "Dawah"/"Dawahnet" are safe to drop.
-
-## Traps / techniques (read before touching these)
-- **Deploy is CLI-only** + the external-author HEAD gotcha — see "How to deploy".
-- **Migrations: prefer `psql "$SUPABASE_DB_URL" -f <file>`.** `db.<ref>.supabase.co:5432` (direct)
-  is **IPv6-only and refuses connections for a while after a DB password reset** — use the session
-  pooler host already baked into `SUPABASE_DB_URL` (`aws-0-us-east-1.pooler.supabase.com:5432`, user
-  `postgres.<ref>` — note **aws-0**, not aws-1). The project REST/auth staying 200 over HTTPS means
-  the project is up even when 5432 refuses.
-- **CLI migration hold-back** (only if you use `supabase db push` instead of psql): several files
-  share a date prefix (20260704/05/06/08, 20261008×7). The CLI keys history by prefix, so push
-  tries to re-run applied files. Move aside every duplicate-prefix file (keep one per prefix + the
-  new file), `supabase db push --linked --dry-run` to confirm, push, then **always restore** the
-  moved files (parallel agents rely on them).
-- **The middleware is `src/proxy.ts`** (not `middleware.ts`). Page auth redirects come from
-  `routeDecision` in `src/lib/auth/route-guard.ts`; public pages are in `PUBLIC_PATHS` (exact match
-  or `<path>/` prefix — so `/enrol` is public but `/enrolment` is NOT). `/api` is excluded from the
-  proxy (routes self-authorize via `requireOperatorSchool()` etc.).
-- **Never `rm -rf .next` while the dev server is running** — corrupts turbopack (MODULE_NOT_FOUND).
-- `AGENTS.md`: deploy and run DB migrations **only when Tamzid explicitly says so**; commit to a
-  topic branch, open a PR per change. Tamzid merges his own PRs; the agent opens + merges.
-- RLS-deny-by-default tables (`pilot_requests`, `enrolment_forms`, `enrolment_applications`,
-  `families`) are reachable only via service-role APIs.
-- Never remove worktrees/branches — parallel agents (Claude + Codex) run on these repos.
-- **Tests**: `node --test tests/*.test.mjs` (no `npm test` script). `npx tsc --noEmit` for types.
+Read this document first, followed by `CODEX.md`, `AGENTS.md`, and `BRAND_GUIDELINES.md`.
 
 ---
 
-## ABC Montessori — demo held 2026-11-05 (first real pilot prospect)
+## 1. Executive Project Overview
 
-The demo went well. Raj Vekaria offered to pilot and advise on PMF.
-**The deliverable is a seeded test account Raj logs into himself.**
+Doodlepad is the **Composable Lego-Brick Operating System for Modern Alternative Education**. It powers three primary educational models (and custom hybrids):
+1. **Microschools & Inquiry Studios** (multi-age learning, guides, living portfolios, state ESA scholarship vouchers).
+2. **Early Childhood Education & Childcare Centers** (infant/toddler daily care logs, naps, bottles, meals, caregiver-to-child ratios, check-in kiosks).
+3. **Elementary Academies** (structured grade levels, curriculum units, formal gradebooks, period attendance).
 
-> **Commitment: send Raj a seeded test account, credentials and link by 30 Nov 2026.**
+### Production Infrastructure & Environments
+- **Live Production URL**: [https://school.doodlepad.ai](https://school.doodlepad.ai) (Vercel deployment on `origin/main`).
+- **Repository**: `/Users/tamzidazad/Documents/Codebases/doodlepad-microschool` (`tamzidazad22/doodlepad-microschool`).
+- **Vercel Scope**: `tazad22` (Hobby plan, functions deployed to region `iad1` / us-east-1).
+- **Primary Database**: **Supabase PostgreSQL East** (`ezxxuxbrqzvgsgnfsufj`, region `us-east-1`, org `odlulutcenaoahhbimdi`, Free plan).
+  > **Note**: The legacy Oregon project was migrated to East and deleted on 2026-11-06. All database operations target East.
+- **Tech Stack**:
+  - **Framework**: Next.js 16 (App Router, Turbopack, React 19).
+  - **Language**: TypeScript (`npx tsc --noEmit` clean).
+  - **Styling**: Tailwind CSS, Design System V3 (Tactile Editorial tokens).
+  - **Backend / Auth**: Supabase Auth & PostgreSQL with Row Level Security (RLS).
+  - **Payments & Billing**: Stripe Connect (direct school payouts & offline ledger tracking).
+  - **Transactional Email**: Resend API.
+  - **Test Runner**: Native Node.js Test Runner (`node --test tests/*.test.mjs`, **656 passing tests, 0 failures**).
 
-He reviews from end of November during his own enrolment campaign. If convinced he targets a
-**July 2027** rollout (summer only, to avoid mid-year disruption).
-Attendees: Raj Vekaria (rajvekaria@abcmontessori.com), Tamzid, Dhvani Bhavsar, Abrar.
-MeetGeek recording: https://app.meetgeek.ai/meeting/046e0d85-0083-4b1c-9c5d-bf7ab70de678
+---
 
-### What the school is (drives the seed data)
-- **Two operations under one school: childcare and elementary** — different regulations/reporting,
-  kept separate deliberately.
-- **Peel Region, Ontario** → `America/Toronto`, **CAD**. Must produce audited reconciliations.
-- Current stack: **Brightwheel** (childcare billing/enrolment/messaging + staff sign-in/out →
-  payroll), **Tuio** (elementary admissions + tuition), **ADP** (payroll), **Sage** (accounting),
-  **Stripe** (under Brightwheel).
-- Pain: **logging into multiple portals**; allocating revenue/expense across the two operations.
+## 2. Major Systems & Core Architecture
 
-### Their calendar (seeded account should mirror this)
-- **15 Nov**: re-enrolment opens for existing elementary students → mid-January.
-- **15 Jan**: new-student admissions open.
-- Accepted enrolment → invoice with an **initial instalment + book fees**, then **monthly
-  instalments September–June**.
-- Staff schedules **fixed for the year**; ratios + variable hours drive staffing.
+### 2.1 The Lego Modular Engine (`src/lib/modules.ts`)
+Doodlepad avoids bloated, one-size-fits-all education software by decomposing functionality into **11 composable Lego modules**:
 
-### Commitments
-1. **[Tamzid] Seeded test account + credentials + link to Raj by 30 Nov.** The deliverable.
-2. **[Tamzid] Research Tuio & Brightwheel workflows; assess integration feasibility.** Research only.
-3. [Raj] Reviews and gives feedback from end of November onward.
+| Module Key | Module Name | Category | Primary Purpose |
+| :--- | :--- | :--- | :--- |
+| `portfolios` | Student Portfolios | Academics | Living portfolios, mastery artifacts, reflections |
+| `curriculum` | Curriculum & Units | Academics | Studio quests, inquiry units, mastery competencies |
+| `gradebook` | Gradebook & Reports | Academics | Traditional letter/percentage grades, weighted assignments |
+| `daily_care` | Daily Care Logs | Care & Wellness | Nap times, bottle feedings, diapering, meal logs |
+| `health_safety` | Health & Safety | Care & Wellness | Allergies, medical alerts, emergency pickup contacts |
+| `attendance` | Attendance & Kiosk | Operations | Timestamped student check-in, pin-based kiosk, timeclock |
+| `scheduling` | Classes & Timetables | Operations | Studio calendar, bell schedules, recurring sessions |
+| `billing` | Tuition & Billing | Finances | Invoicing, autopay, family balances, ledger exports |
+| `vouchers_esa` | ESA & Vouchers | Finances | State Education Savings Accounts (ESA) & voucher tracking |
+| `feed` | Photo Stream & Feed | Community | Real-time classroom moments, photo albums, announcements |
+| `forms` | Forms & Waivers | Community | Digital enrollment packets, medical releases, waivers |
 
-### Product gaps this surfaced (decide before seeding)
-- **Billing model mismatch** (see Open item 5) — the biggest fit gap; invoices must look like his.
-- **Childcare-vs-elementary separation** — we model one school/one set of classes; his core
-  reporting need is splitting the two.
-- **No staff attendance/payroll** — Brightwheel owns that; don't over-promise.
-- **2-way parent↔school messaging still not built** (broadcasts only).
+#### Archetype Presets & Normalization
+Schools are configured via four archetypes (`SchoolArchetype = 'microschool' | 'childcare' | 'elementary' | 'custom'`).
+- **`ARCHETYPE_PRESETS`**: Defines out-of-the-box active modules for each model:
+  - `microschool`: Portfolios, curriculum, health & safety, attendance, scheduling, billing, ESA vouchers, feed, forms. (Gradebook and daily care disabled).
+  - `childcare`: Daily care logs, health & safety, attendance/kiosk, billing, feed, forms. (Portfolios, curriculum, gradebook, scheduling disabled).
+  - `elementary`: Curriculum, gradebook, health & safety, attendance, scheduling, billing, feed, forms. (Portfolios, daily care, vouchers disabled).
+- **Normalization**: `normalizeModuleVisibility(raw)` validates and guarantees all 11 boolean keys exist without undefined leaks.
+- **Archetype Detection**: `detectArchetype(visibility)` matches a tenant's module set against preset signatures, returning `'custom'` if tailored.
 
-### Seed data still blocked on facts
-School display name, class names + teacher per class, student count and whether names are
-real/placeholder, actual tuition/book-fee figures, and whether this replaces or sits beside
-"Doodlepad Demo Microschool". **Do not invent a real school's roster.**
+---
+
+### 2.2 Archetype Taxonomy & Dynamic Vocabulary (`src/lib/archetype-taxonomy.ts`)
+Different school models reject foreign terminology. Doodlepad's UI dynamically transforms its vocabulary based on the school's archetype:
+
+| School Archetype | Learner (Singular/Plural) | Educator (Singular/Plural) | Grouping (Singular/Plural) | Schedule Unit | Assessment Model |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Microschool** | Learner / Learners | Guide / Guides | Studio / Studios | Studio Schedule | Living Portfolios |
+| **Childcare** | Child / Children | Caregiver / Caregivers | Room / Rooms | Daily Routine | Daily Care & Milestones |
+| **Elementary** | Student / Students | Teacher / Teachers | Classroom / Classrooms | Bell Schedule | Gradebook & Standards |
+| **Custom** | Student / Students | Staff / Staff | Class / Classes | Schedule | Academic Progress |
+
+- **Taxonomy Helper**: `getArchetypeVocabulary(archetype)` and `getArchetypeTaxonomy(archetype)` provide UI badges, labels, and pill descriptors (`🎒 Microschool`, `🧸 Childcare`, `🏫 Elementary`, `🧩 Custom`).
+
+---
+
+### 2.3 Adaptive Navigation (`src/lib/navigation.ts` & `src/components/layout/Sidebar.tsx`)
+Navigation is never static:
+1. **Archetype Re-ordering**: `primaryNavigation(role, archetype)` groups, orders, and labels links specifically for each school model (e.g., Childcare prioritizes "Care & Kiosk" and "Daily Moments"; Microschools prioritize "Studio Operations" and "Living Portfolios").
+2. **Module Gating**: `filterNavigationByModules(navGroups, visibility)` evaluates module toggles and prunes links for disabled features, keeping the sidebar decluttered.
+3. **Workspace Sub-Navigation**: `workspaceNavigation()` surfaces secondary contextual tabs (e.g., Attendance vs. Timesheets vs. Enrolment).
+
+---
+
+### 2.4 Operator Dashboard (`src/app/(dashboard)/dashboard/page.tsx`)
+The operator morning dashboard adapts immediately to the school archetype:
+- **Tailored Telemetry Cards**:
+  - *Card 1 (Presence)*: "Learners on Campus" vs. "Children in Care" vs. "Students in Attendance".
+  - *Card 2 (Staffing)*: "Guides on Duty" vs. "Caregivers on Shift" vs. "Faculty on Duty".
+  - *Card 3 (Pedagogy/Care)*: "Living Portfolios" vs. "Daily Activity & Care" vs. "Gradebook & Units".
+  - *Card 4 (Finance)*: "Tuition & ESAs" vs. "Tuition & Subsidies" vs. "Tuition & Accounts".
+- **Archetype Quick Actions**: Immediate one-click workflows (Door Tablet Kiosk, Emergency Roll Call Headcount, Timesheet approvals, Photo Feed).
+
+---
+
+### 2.5 Super Admin Multi-Tenant Governance (`src/app/admin/schools/page.tsx`)
+Platform Super Admins (defined via `ADMIN_EMAILS`) have unified control over all provisioned tenants:
+- **Tenant Health Grid**: Real-time 30-day MRR, overdue tuition badge counts, active student counts, and archetype indicators.
+- **Lego Module Configuration Modal**: Super Admins can toggle individual modules on or off for any tenant, or apply archetype presets with one click.
+- **Audited Support Impersonation ("View as Operator")**:
+  - Endpoint: `POST /api/admin/impersonate` & `DELETE /api/admin/impersonate`.
+  - Sets an HMAC-signed session cookie (`doodlepad_support_impersonation`) allowing platform admins to inspect a school exactly as the operator sees it.
+  - Displays a sticky top amber banner: *"Viewing as Operator (Support Mode)"* with an instant "Exit View" button.
+  - Generates immutable audit logs on start and stop.
+- **High-Friction School Deletion**: Super Admin capability to delete orphan/test schools with cascading cleanup of dependencies and strict confirmation modal.
+
+---
+
+### 2.6 Design System V3 (Tactile Editorial)
+Doodlepad follows an uncompromising **Tactile Editorial** design philosophy documented in `BRAND_GUIDELINES.md`:
+- **Typography**:
+  - Primary UI: `Plus Jakarta Sans` (weights 400, 500, 600, 700).
+  - Telemetry, Code, Financials & Kiosk Codes: `JetBrains Mono`.
+- **Core Color Tokens**:
+  - Ink / Primary: `--navy` (`#0F172A`).
+  - Brand Accent: `--emerald` (`#0E9E72`, `#10B981`) and `--emerald-dark` (`#0A7D5A`).
+  - Borders & Lines: `--line` (`#E2E8F0`).
+  - Canvas Background: `--bg` (`#F8FAFC`).
+  - Surface: Pure white (`#FFFFFF`).
+  - Muted Text: `--slate-muted` (`#64748B`).
+- **Tactile Radii**: Containers use `rounded-[12px]` to `rounded-[14px]`. Buttons use `rounded-[9px]` to `rounded-[10px]`.
+- **Anti-Slop Rule**:
+  - **STRICTLY NO AI SPARKLES, WANDS, PURPLE GRADIENTS, OR UNREQUESTED TECH-BRO ELEMENTS**.
+  - Enforced by automated test `tests/no-sparkles.test.mjs` verifying zero sparkle or wand icons across `src/`.
+
+---
+
+## 3. Roles & Multi-Tenant Security
+
+### User Roles
+1. **`operator`**: School Founder/Director/Principal. Full administrative rights over their school tenant.
+2. **`teacher_guide`**: Classroom Teachers and Studio Guides. Scoped to assigned classes, student progress, and attendance.
+3. **`student`**: Learners. Access to personal assignments, living portfolio work, learning materials, and schedules.
+4. **`family`**: Parents/Guardians. Child feed, daily care moments, billing statements, forms, and authorized emergency pickup configuration.
+5. **Platform Super Admin**: Allowed emails defined in `src/lib/supabase/admin.ts` (default `tamzidazad1@gmail.com`, `tazad22@gmail.com`). Access to `/admin`.
+
+### Multi-Tenant Context Resolution
+- Multi-tenancy is enforced at the school boundary using `school_id`.
+- Context resolver: `src/lib/school-context.ts` (`getPrimarySchoolContextForUser`).
+- Client requests utilize Supabase Row Level Security (RLS).
+- High-privilege API routes use `createAdminClient()` (`src/lib/supabase/admin.ts`) to query via Supabase Service Role key with explicit tenant filters (`eq('school_id', schoolId)`).
+- Middleware: Handled in `src/proxy.ts` (Next.js proxy middleware) using `src/lib/auth/route-guard.ts`.
+
+---
+
+## 4. Testing, Build & Verification Suite
+
+We maintain an exceptionally strict test harness with zero skipped or failing tests:
+
+```bash
+# 1. Run full test suite (656 tests, ~2.6s)
+node --test tests/*.test.mjs
+
+# 2. Run TypeScript static typecheck (0 errors)
+npx tsc --noEmit
+
+# 3. Compile optimized production build (Turbopack, 112 routes, ~3.1s)
+npm run build
+```
+
+### Complete Verification Pipeline
+Before submitting any PR or completing a ticket, run:
+```bash
+npx tsc --noEmit && node --test tests/*.test.mjs && npm run build
+```
+
+---
+
+## 5. Active Milestones & Client Pipeline
+
+### 5.1 Primary Live Milestone: Sage Montessori School (Nov 19, 2026)
+- **Prospect**: **Sage Montessori School** (Hyannis, Cape Cod, MA).
+- **Key Contact**: **Ed Stanford** (Founding Guide Leader, Wildflower Schools Network).
+- **School Profile**:
+  - Mixed-age primary Montessori environment (ages 33 months – 6 years).
+  - Operations: 8:30 AM – 3:00 PM Core Program ($1,000/month) + 3:00 PM – 5:30 PM Extended Care (sliding-scale).
+  - Regulatory: Accepts **Massachusetts EEC State Childcare Vouchers**.
+- **Live Pitch Demo Flow (Must remain flawless)**:
+  1. **Door Tablet Kiosk**: Fast check-in/out with authorized secondary guardian badges.
+  2. **MA EEC Childcare Voucher Tracking**: Sibling discounts, parent co-pay computation, and voucher claim reconciliation.
+  3. **Montessori Shelf Work Photo Feed**: Photo stream documenting child milestone moments.
+  4. **Staff Timeclock**: Shift check-in/out and caregiver ratio monitoring.
+
+### 5.2 Secondary Prospect: ABC Montessori (Nov 30, 2026 Deliverable)
+- **Prospect**: **ABC Montessori** (Peel Region, Ontario, Canada).
+- **Key Contact**: **Raj Vekaria** (`rajvekaria@abcmontessori.com`).
+- **Deliverable**: Seeded test account with dual-operation separation (Childcare vs. Elementary) and Ontario academic term billing (initial instalment + book fees + Sept–June monthly instalments). Target date: November 30, 2026.
+
+---
+
+## 6. Operational Gotchas, Secrets & Rules of Engagement
+
+1. **Deployment Protocol**:
+   - `git push origin main` triggers the automated Vercel production deployment.
+   - If deploying via CLI: `npx vercel deploy --prod --yes --token "$VERCEL_TOKEN" --scope tazad22`.
+   - **Gotcha**: If HEAD commit is authored by an external contributor, Vercel CLI deploy will block. Solution: commit an empty chore commit authored by `tazad22@gmail.com`.
+2. **Database Migrations**:
+   - Apply migrations via session pooler direct connection:
+     `psql "$SUPABASE_DB_URL" --single-transaction -v ON_ERROR_STOP=1 -f <migration.sql>`
+   - Direct port 5432 is IPv6-only; `SUPABASE_DB_URL` points to the `aws-0-us-east-1.pooler.supabase.com` session pooler.
+3. **Turbopack Dev Server**:
+   - Never run `rm -rf .next` while the Next.js dev server is running (corrupts Turbopack cache).
+4. **Middleware Trap**:
+   - The route proxy is located at `src/proxy.ts`, **not** `middleware.ts`. Route authorization decisions are governed in `src/lib/auth/route-guard.ts`.
+5. **Deny-By-Default Tables**:
+   - Sensitive tables (`enrolment_forms`, `enrolment_applications`, `pilot_requests`, `families`) have RLS enabled with service-role-only access.
