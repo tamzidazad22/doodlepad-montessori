@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useTransition, useMemo, useEffect } from 'react'
+import { useState, useTransition, useMemo, useEffect, useRef } from 'react'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
   Clock,
   LogIn,
@@ -10,7 +11,7 @@ import {
   Calendar,
   AlertCircle,
   Search,
-  Filter,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Edit3,
@@ -47,6 +48,10 @@ import { AdvanceNoticeBadge } from '@/components/attendance/AdvanceNoticeBadge'
 import { PickupsDialog } from '@/components/attendance/PickupsDialog'
 import { AttendanceHealthAlerts } from '@/components/attendance/AttendanceHealthAlerts'
 import { FastCheckInModal } from '@/components/attendance/FastCheckInModal'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { getArchetypeVocabulary } from '@/lib/archetype-taxonomy'
+import { detectArchetype } from '@/lib/modules'
 import type { ModuleVisibility } from '@/lib/modules'
 
 type Student = {
@@ -128,6 +133,7 @@ export default function AttendanceTimeclockClient({
   const [openEntries, setOpenEntries] = useState<StaffTimeEntryRow[]>(initialOpenEntries)
 
   const { toast } = useToast()
+  const vocabulary = getArchetypeVocabulary(moduleVisibility ? detectArchetype(moduleVisibility) : 'custom')
   const [rosterFilter, setRosterFilter] = useState<AttendanceRosterFilter>('all')
 
   const [searchQuery, setSearchQuery] = useState('')
@@ -178,6 +184,7 @@ export default function AttendanceTimeclockClient({
   // Export date range state
   const [exportRange, setExportRange] = useState({ from: currentDate, to: currentDate })
   const [showExportModal, setShowExportModal] = useState(false)
+  const actionsButtonRef = useRef<HTMLButtonElement>(null)
 
   // Map student_id -> attendance row
   const attendanceMap = useMemo(() => {
@@ -264,8 +271,8 @@ export default function AttendanceTimeclockClient({
 
   // Visible students who are not yet checked in
   const notCheckedInVisibleStudents = useMemo(() => {
-    return filteredStudents.filter((s) => !attendanceMap.get(s.id)?.check_in_at)
-  }, [filteredStudents, attendanceMap])
+    return rosterStudents.filter((s) => !attendanceMap.get(s.id)?.check_in_at)
+  }, [rosterStudents, attendanceMap])
 
   // Switch Date
   const handleDateChange = async (newDate: string) => {
@@ -598,56 +605,48 @@ export default function AttendanceTimeclockClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setShowFastCheckInModal(true)}
-            className="flex items-center gap-2 border-2 border-[var(--navy)] bg-[var(--navy)] rounded-[7px] px-3.5 py-2 text-sm font-bold text-white shadow-2xs hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 transition-all"
-          >
-            <span>⚡ Fast Check-In</span>
-            {studentStats.notArrived > 0 && (
-              <span className="text-xs font-bold text-emerald-300">
-                ({studentStats.notArrived} pending)
-              </span>
-            )}
-          </button>
-
           {/* Tab Switcher */}
-          <div className="flex items-center gap-1 rounded-[7px] border border-[var(--line)] bg-slate-100 p-1">
-          <button
-            onClick={() => {
-              setActiveTab('students')
-              setActionMessage(null)
-            }}
-            className={`flex items-center gap-2 rounded-[5px] px-3.5 py-1.5 text-sm font-bold transition ${
-              activeTab === 'students'
-                ? 'bg-white text-[var(--navy)] border border-slate-200 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <UserCheck className="h-4 w-4" />
-            Student Check-In
-          </button>
-          <button
-            onClick={() => {
-              setActiveTab('staff')
-              setActionMessage(null)
-            }}
-            className={`flex items-center gap-2 rounded-[5px] px-3.5 py-1.5 text-sm font-bold transition ${
-              activeTab === 'staff'
-                ? 'bg-white text-[var(--navy)] border border-slate-200 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Clock className="h-4 w-4" />
-            Staff Time Clock
-            {openEntries.length > 0 && (
-              <span className="ml-1 text-xs font-bold text-emerald-600">
-                ({openEntries.length})
-              </span>
-            )}
-          </button>
+          <div className="flex flex-wrap items-center gap-1 rounded-[7px] border border-[var(--line)] bg-slate-100 p-1">
+            <button
+              onClick={() => {
+                setActiveTab('students')
+                setActionMessage(null)
+              }}
+              className={`flex items-center gap-2 rounded-[5px] px-3.5 py-1.5 text-sm font-bold transition ${
+                activeTab === 'students'
+                  ? 'bg-white text-[var(--navy)] border border-slate-200 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <UserCheck className="h-4 w-4" />
+              Student Check-In
+            </button>
+            <button
+              onClick={() => {
+                setActiveTab('staff')
+                setActionMessage(null)
+              }}
+              className={`flex items-center gap-2 rounded-[5px] px-3.5 py-1.5 text-sm font-bold transition ${
+                activeTab === 'staff'
+                  ? 'bg-white text-[var(--navy)] border border-slate-200 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Clock className="h-4 w-4" />
+              Staff Time Clock
+              {openEntries.length > 0 && (
+                <span className="ml-1 text-xs font-bold text-emerald-600">
+                  ({openEntries.length})
+                </span>
+              )}
+            </button>
+          </div>
+          {activeTab === 'students' && (
+            <Button type="button" onClick={() => setShowFastCheckInModal(true)}>
+              Fast Check-In
+            </Button>
+          )}
         </div>
-      </div>
       </div>
 
       {/* Action Notice */}
@@ -673,9 +672,9 @@ export default function AttendanceTimeclockClient({
         </div>
       )}
 
-      {/* Date & Filter Navigation Bar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-[var(--line)] bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2">
+      {/* Date and Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => shiftDate(-1)}
             disabled={isPending}
@@ -688,6 +687,7 @@ export default function AttendanceTimeclockClient({
             <Calendar className="h-4 w-4 text-slate-400" />
             <input
               type="date"
+              aria-label="Attendance date"
               value={currentDate}
               onChange={(e) => handleDateChange(e.target.value)}
               className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-sm font-semibold text-[var(--navy)] focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
@@ -711,115 +711,133 @@ export default function AttendanceTimeclockClient({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {isHealthSafetyActive && (
             <button
               onClick={() => setShowHeadcountModal(true)}
-              className="flex items-center gap-1.5 border border-[var(--line)] bg-white text-slate-600 hover:text-[var(--navy)] text-xs font-medium px-3 py-1.5 rounded-lg shadow-sm transition-colors"
-              title="State licensing roll call & emergency safety manifest"
+              type="button"
+              className="inline-flex h-10 items-center rounded-[7px] border border-[var(--line)] bg-white px-4 text-sm font-bold text-[var(--navy)] hover:border-[var(--navy)] hover:bg-[var(--bg-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--navy)] focus-visible:ring-offset-2"
             >
-              <ClipboardCheck className="h-3.5 w-3.5 text-slate-400" />
-              <span>Safety Manifest</span>
-              <span className="text-[11px] font-semibold text-slate-400">
+              <ClipboardCheck aria-hidden="true" className="mr-2 h-4 w-4 text-[var(--slate)]" />
+              Safety Manifest
+              <span className="ml-1 font-medium text-[var(--slate)]">
                 ({emergencyHeadcount.totalCount})
               </span>
             </button>
           )}
 
-          <button
-            onClick={() => {
-              setExportRange({ from: currentDate, to: currentDate })
-              setShowExportModal(true)
-            }}
-            className="flex items-center gap-2 border-2 border-[var(--navy)] bg-white rounded-[7px] px-3.5 py-1.5 text-sm font-bold text-[var(--navy)] shadow-2xs hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 transition-all"
-          >
-            <Download className="h-4 w-4 text-[var(--navy)]" />
-            Export CSV
-          </button>
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <Button ref={actionsButtonRef} type="button" variant="secondary">
+                Actions
+                <ChevronDown aria-hidden="true" className="ml-2 h-4 w-4 text-[var(--slate)]" />
+              </Button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                align="end"
+                sideOffset={4}
+                onCloseAutoFocus={(event) => {
+                  if (showExportModal) event.preventDefault()
+                }}
+                className="z-50 min-w-40 rounded-[12px] border border-[var(--line)] bg-white p-1 shadow-[var(--shadow-hover)]"
+              >
+                <DropdownMenu.Item
+                  onSelect={() => {
+                    setExportRange({ from: currentDate, to: currentDate })
+                    setShowExportModal(true)
+                  }}
+                  className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)]"
+                >
+                  <Download aria-hidden="true" className="h-4 w-4" />
+                  Export CSV
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
         </div>
       </div>
 
       {/* TAB 1: Student Check-In / Out */}
       {activeTab === 'students' && (
-        <div className="space-y-6">
-          {/* Quick Attendance Counters */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-xl border border-[var(--line)] bg-white p-4">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Active</span>
-              <p className="mt-1 text-2xl font-bold text-[var(--navy)]">{studentStats.total}</p>
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)_minmax(0,0.7fr)]">
+            <div className="min-w-0">
+              <label htmlFor="attendance-search" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
+                Search roster
+              </label>
+              <div className="relative">
+                <Search aria-hidden="true" className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                <input
+                  id="attendance-search"
+                  type="search"
+                  placeholder="Search by name"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-[var(--line)] bg-white pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+                />
+              </div>
             </div>
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
-              <span className="text-xs font-semibold text-[var(--emerald-dark)] uppercase tracking-wider">Checked In</span>
-              <p className="mt-1 text-2xl font-bold text-[var(--emerald-dark)]">{studentStats.checkedIn}</p>
+            <div className="min-w-0">
+              <label htmlFor="attendance-class" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
+                {vocabulary.classGroupSingular}
+              </label>
+              <select
+                id="attendance-class"
+                value={selectedClassId}
+                onChange={(e) => setSelectedClassId(e.target.value)}
+                className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+              >
+                <option value="all">All {vocabulary.classGroupPlural.toLowerCase()}</option>
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
             </div>
-            <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-4">
-              <span className="text-xs font-semibold text-sky-800 uppercase tracking-wider">Checked Out</span>
-              <p className="mt-1 text-2xl font-bold text-sky-900">{studentStats.checkedOut}</p>
-            </div>
-            <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4">
-              <span className="text-xs font-semibold text-amber-800 uppercase tracking-wider">Not Arrived</span>
-              <p className="mt-1 text-2xl font-bold text-amber-900">{studentStats.notArrived}</p>
+            <div className="min-w-0">
+              <label htmlFor="attendance-status" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
+                Attendance status
+              </label>
+              <select
+                id="attendance-status"
+                value={rosterFilter}
+                onChange={(e) => setRosterFilter(e.target.value as AttendanceRosterFilter)}
+                className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+              >
+                <option value="all">All statuses</option>
+                <option value="present">On site</option>
+                <option value="absent">Not checked in</option>
+                <option value="checked_out">Checked out</option>
+              </select>
             </div>
           </div>
 
-          {/* Search and Class Filter */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Search students by name..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full rounded-lg border border-[var(--line)] bg-white py-2 pl-9 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Filter className="h-4 w-4 text-slate-400" />
-              <select
-                value={selectedClassId}
-                onChange={(e) => setSelectedClassId(e.target.value)}
-                className="rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
-              >
-                <option value="all">All Classes ({students.length})</option>
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.student_ids?.length || 0})
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={rosterFilter}
-                onChange={(e) => setRosterFilter(e.target.value as AttendanceRosterFilter)}
-                className="rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
-              >
-                <option value="all">All Statuses ({studentStats.total})</option>
-                <option value="present">On Site ({studentStats.checkedIn})</option>
-                <option value="absent">Not Checked In ({studentStats.notArrived})</option>
-                <option value="checked_out">Checked Out ({studentStats.checkedOut})</option>
-              </select>
-
-              <button
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <dl className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-[var(--slate)]">
+              {[
+                ['Total active', studentStats.total],
+                ['On site', studentStats.checkedIn],
+                ['Checked out', studentStats.checkedOut],
+                ['Not checked in', studentStats.notArrived],
+              ].map(([label, count]) => (
+                <div key={label} className="flex items-baseline gap-1.5">
+                  <dt>{label}</dt>
+                  <dd className="font-semibold tabular-nums text-[var(--navy)]">{count}</dd>
+                </div>
+              ))}
+            </dl>
+            {notCheckedInVisibleStudents.length > 0 && (
+              <Button
                 type="button"
-                onClick={() => setShowFastCheckInModal(true)}
-                className="flex items-center gap-1.5 border-2 border-[var(--navy)] bg-[var(--navy)] rounded-[7px] px-3.5 py-2 text-sm font-bold text-white shadow-2xs hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 transition-all shrink-0"
+                variant="secondary"
+                size="sm"
+                onClick={() => setShowBatchCheckInModal(true)}
+                disabled={isPending}
               >
-                <span>⚡ Fast Check-In</span>
-              </button>
-
-              {notCheckedInVisibleStudents.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowBatchCheckInModal(true)}
-                  disabled={isPending}
-                  className="flex items-center gap-1.5 border-2 border-[var(--navy)] bg-[var(--emerald)] rounded-[7px] px-3.5 py-2 text-sm font-bold text-white shadow-2xs hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 transition-all disabled:opacity-50 shrink-0"
-                >
-                  <UserCheck className="h-4 w-4" />
-                  <span>Check In All Visible ({notCheckedInVisibleStudents.length})</span>
-                </button>
-              )}
-            </div>
+                <UserCheck aria-hidden="true" className="mr-1.5 h-4 w-4" />
+                Check in all visible ({notCheckedInVisibleStudents.length})
+              </Button>
+            )}
           </div>
 
           {/* Roster Cards / Table (1-Tap Big Touch Targets for Classroom Door Tablet) */}
@@ -1302,69 +1320,63 @@ export default function AttendanceTimeclockClient({
         </div>
       )}
 
-      {/* CSV Export Dialog */}
-      {showExportModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[var(--line)] pb-4">
-              <h3 className="font-bold text-[var(--navy)] text-base">
-                Export {activeTab === 'students' ? 'Student Attendance' : 'Staff Hours'} CSV
-              </h3>
-              <button onClick={() => setShowExportModal(false)} className="text-slate-400 hover:text-slate-600">
-                <X className="h-5 w-5" />
-              </button>
+      <Dialog open={showExportModal} onOpenChange={setShowExportModal}>
+        <DialogContent
+          className="max-w-md"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            actionsButtonRef.current?.focus()
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>
+              Export {activeTab === 'students' ? 'student attendance' : 'staff hours'} CSV
+            </DialogTitle>
+            <DialogDescription>Timestamps use {timeZone}.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label htmlFor="attendance-export-from" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
+                From date
+              </label>
+              <input
+                id="attendance-export-from"
+                type="date"
+                value={exportRange.from}
+                onChange={(e) => setExportRange((prev) => ({ ...prev, from: e.target.value }))}
+                className="w-full rounded-lg border border-[var(--line)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+              />
             </div>
-
-            <div className="mt-4 space-y-4">
-              <p className="text-xs text-slate-500">
-                Generates an RFC-4180 CSV with timestamps rendered in {timeZone}.
-              </p>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                  From Date
-                </label>
-                <input
-                  type="date"
-                  value={exportRange.from}
-                  onChange={(e) => setExportRange((prev) => ({ ...prev, from: e.target.value }))}
-                  className="w-full rounded-lg border border-[var(--line)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                  To Date
-                </label>
-                <input
-                  type="date"
-                  value={exportRange.to}
-                  onChange={(e) => setExportRange((prev) => ({ ...prev, to: e.target.value }))}
-                  className="w-full rounded-lg border border-[var(--line)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
-                />
-              </div>
+            <div>
+              <label htmlFor="attendance-export-to" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
+                To date
+              </label>
+              <input
+                id="attendance-export-to"
+                type="date"
+                value={exportRange.to}
+                onChange={(e) => setExportRange((prev) => ({ ...prev, to: e.target.value }))}
+                className="w-full rounded-lg border border-[var(--line)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+              />
             </div>
-
-            <div className="mt-6 flex justify-end gap-3 border-t border-[var(--line)] pt-4">
-              <button
-                onClick={() => setShowExportModal(false)}
-                className="rounded-lg border border-[var(--line)] px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
+          </div>
+          <div className="mt-6 flex justify-end gap-3 border-t border-[var(--line)] pt-4">
+            <Button type="button" variant="secondary" onClick={() => setShowExportModal(false)}>
+              Cancel
+            </Button>
+            <Button asChild>
               <a
                 href={`/api/attendance/export?kind=${activeTab === 'students' ? 'students' : 'staff'}&from=${exportRange.from}&to=${exportRange.to}`}
                 onClick={() => setShowExportModal(false)}
                 download
-                className="flex items-center gap-2 rounded-lg bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
               >
-                <Download className="h-4 w-4" />
+                <Download aria-hidden="true" className="mr-2 h-4 w-4" />
                 Download CSV
               </a>
-            </div>
+            </Button>
           </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
 
       {/* 1. Emergency Headcount / Evacuation Roll Call Modal */}
       {showHeadcountModal && isHealthSafetyActive && (
