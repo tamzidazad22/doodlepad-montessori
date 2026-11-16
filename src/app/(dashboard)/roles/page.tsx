@@ -1,18 +1,13 @@
 import {
   BookOpen,
-  CalendarDays,
-  CheckCircle2,
   ClipboardList,
-  CreditCard,
   GraduationCap,
   LayoutDashboard,
-  Library,
   MessageSquare,
   Settings,
   Users,
 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { redirect } from 'next/navigation'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
@@ -24,22 +19,18 @@ const roleWorkspaces = [
     subtitle: 'School owner / administrator',
     icon: LayoutDashboard,
     accent: 'bg-[var(--role-operator)]',
-    status: 'Live',
     actions: [
-      { label: 'Dashboard', icon: LayoutDashboard, state: 'Live' },
-      { label: 'Create & manage organization', icon: Settings, state: 'Next' },
+      { label: 'Dashboard', icon: LayoutDashboard },
+      { label: 'Manage school settings', icon: Settings },
     ],
   },
   {
     title: 'Parents',
-    subtitle: 'Family communication and account actions',
+    subtitle: 'Access school information for their children',
     icon: Users,
     accent: 'bg-blue-600',
-    status: 'In progress',
     actions: [
-      { label: 'See progress', icon: CheckCircle2, state: 'Next' },
-      { label: 'Pay bills', icon: CreditCard, state: 'Planned' },
-      { label: 'Read messages', icon: MessageSquare, state: 'Live' },
+      { label: 'Read messages', icon: MessageSquare },
     ],
   },
   {
@@ -47,13 +38,9 @@ const roleWorkspaces = [
     subtitle: 'Learning routine and coursework',
     icon: GraduationCap,
     accent: 'bg-purple-600',
-    status: 'Planned',
     actions: [
-      { label: 'See class routine', icon: CalendarDays, state: 'Planned' },
-      { label: 'Study', icon: BookOpen, state: 'Planned' },
-      { label: 'Homework', icon: ClipboardList, state: 'Planned' },
-      { label: 'Exams', icon: CheckCircle2, state: 'Planned' },
-      { label: 'Courses', icon: Library, state: 'Planned' },
+      { label: 'View scheduled learning activities', icon: BookOpen },
+      { label: 'View and submit assigned work', icon: ClipboardList },
     ],
   },
   {
@@ -61,21 +48,12 @@ const roleWorkspaces = [
     subtitle: 'Instruction, materials, and assessment',
     icon: BookOpen,
     accent: 'bg-amber-600',
-    status: 'In progress',
     actions: [
-      { label: 'Subjects / Lesson plans', icon: BookOpen, state: 'Live' },
-      { label: 'Quiz / exams', icon: CheckCircle2, state: 'Planned' },
-      { label: 'Reading materials', icon: Library, state: 'Planned' },
+      { label: 'View assigned classes and rosters', icon: BookOpen },
+      { label: 'Read and send messages', icon: MessageSquare },
     ],
   },
 ]
-
-const statusStyles: Record<string, string> = {
-  Live: 'bg-green-50 text-green-700 border-green-100',
-  'In progress': 'bg-blue-50 text-blue-700 border-blue-100',
-  Next: 'bg-amber-50 text-amber-700 border-amber-100',
-  Planned: 'bg-gray-50 text-gray-600 border-gray-100',
-}
 
 export default async function RolesPage() {
   const user = await getRequestUser()
@@ -89,15 +67,14 @@ export default async function RolesPage() {
     <div className="p-8">
       <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[1.2px] text-[var(--role-operator)]">Microschool roadmap</p>
-          <h1 className="mt-2 text-3xl font-black text-gray-900">User Roles</h1>
+          <h1 className="text-3xl font-bold text-[var(--navy)]">User roles</h1>
           <p className="mt-2 max-w-2xl text-gray-500">
-            The platform is organized around four people: the operator, parents, students, and teacher.
+            Each role has its own workspace. Available features depend on your school settings and the person’s access.
           </p>
         </div>
         <Button asChild>
           <a href="/dashboard">
-          Back to dashboard
+            Back to dashboard
           </a>
         </Button>
       </div>
@@ -113,10 +90,7 @@ export default async function RolesPage() {
                     <RoleIcon className="h-6 w-6" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-xl font-black text-gray-900">{role.title}</h2>
-                      <Badge className={statusStyles[role.status]}>{role.status}</Badge>
-                    </div>
+                    <h2 className="text-xl font-bold text-[var(--navy)]">{role.title}</h2>
                     <p className="mt-1 text-sm text-gray-500">{role.subtitle}</p>
                   </div>
                 </div>
@@ -134,7 +108,6 @@ export default async function RolesPage() {
                         <div className="min-w-0 flex-1">
                           <p className="font-bold text-gray-900">{action.label}</p>
                         </div>
-                        <Badge className={statusStyles[action.state]}>{action.state}</Badge>
                       </div>
                     )
                   })}
@@ -143,14 +116,6 @@ export default async function RolesPage() {
             </Card>
           )
         })}
-      </div>
-
-      <div className="mt-8 rounded-[13px] border border-[var(--role-operator)] bg-white p-6 shadow-[var(--shadow-rest)]" id="organization-settings">
-        <h2 className="text-lg font-black text-gray-900">Next build priority</h2>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-600">
-          The next durable product step is role-based access: organization settings for operators, separate parent/student/teacher accounts,
-          and dedicated portals for billing, progress, study tasks, exams, courses, and materials.
-        </p>
       </div>
     </div>
   )
