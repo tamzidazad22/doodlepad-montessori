@@ -140,11 +140,11 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
     if (archetype === 'microschool') {
       return [
         {
-          groupTitle: 'Studio Operations',
+          groupTitle: 'School Operations',
           links: [
             { href: '/dashboard', label: 'Home', section: 'home', icon: 'home' },
             { href: '/attendance', label: 'Attendance', section: 'attendance', icon: 'attendance', module: 'attendance' },
-            { href: '/sessions', label: 'Studio Calendar', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+            { href: '/sessions', label: 'School Calendar', section: 'schedule', icon: 'schedule', module: 'scheduling' },
           ],
         },
         {
@@ -152,7 +152,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           links: [
             { href: '/learning-progress', label: 'Living Portfolios', section: 'progress', icon: 'progress', module: 'portfolios' },
             { href: '/curriculum', label: 'Curriculum & Quests', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
-            { href: '/classes', label: 'Studios', section: 'classes', icon: 'classes', module: 'scheduling' },
+            { href: '/classes', label: 'Classes', section: 'classes', icon: 'classes', module: 'scheduling' },
           ],
         },
         {

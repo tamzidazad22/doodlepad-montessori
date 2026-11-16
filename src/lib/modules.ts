@@ -209,7 +209,7 @@ export const ARCHETYPE_LABELS: Record<SchoolArchetype, { name: string; tag: stri
   microschool: {
     name: 'Microschool',
     tag: 'Hero Model',
-    description: 'Inquiry-led studio, mastery portfolios, flexible schedules, and state ESA vouchers.',
+    description: 'Inquiry-led learning, mastery portfolios, flexible schedules, and state ESA vouchers.',
   },
   childcare: {
     name: 'Early Childhood & Daycare',

@@ -429,7 +429,7 @@ export default async function DashboardPage({
               <p className="text-xs text-[var(--slate)]">
                 {todayEvents.length === 1
                   ? `1 ${taxonomy.groupLabel.toLowerCase()} session scheduled`
-                  : `${todayEvents.length} ${taxonomy.groupsLabel.toLowerCase()} sessions scheduled`}
+                  : `${todayEvents.length} ${taxonomy.groupLabel.toLowerCase()} sessions scheduled`}
               </p>
             </div>
             <Link
@@ -500,7 +500,7 @@ export default async function DashboardPage({
             </div>
           ) : (
             <div className="rounded-[12px] border border-[var(--line)] bg-white p-8 text-center shadow-xs">
-              <p className="text-sm font-bold text-[var(--navy)]">No scheduled {taxonomy.groupsLabel.toLowerCase()} sessions today. Enjoy your day!</p>
+              <p className="text-sm font-bold text-[var(--navy)]">No scheduled {taxonomy.groupLabel.toLowerCase()} sessions today. Enjoy your day!</p>
               <p className="mt-1 text-xs text-[var(--slate)]">Check the full {taxonomy.scheduleLabel.toLowerCase()} to plan upcoming routines.</p>
               <div className="mt-4">
                 <Link

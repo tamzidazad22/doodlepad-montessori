@@ -24,12 +24,12 @@ test('getArchetypeVocabulary returns correct vocabulary per archetype', () => {
   assert.equal(microVocab.learnerPlural, 'Learners')
   assert.equal(microVocab.educatorSingular, 'Guide')
   assert.equal(microVocab.educatorPlural, 'Guides')
-  assert.equal(microVocab.classGroupSingular, 'Studio')
-  assert.equal(microVocab.classGroupPlural, 'Studios')
-  assert.equal(microVocab.calendarUnit, 'Studio Schedule')
+  assert.equal(microVocab.classGroupSingular, 'Class')
+  assert.equal(microVocab.classGroupPlural, 'Classes')
+  assert.equal(microVocab.calendarUnit, 'School Schedule')
   assert.equal(microVocab.assessment, 'Living Portfolios')
-  assert.equal(microVocab.badgeLabel, '🎒 Microschool Studio')
-  assert.equal(microVocab.badgeDescription, 'Inquiry studios, living portfolios, guides & ESA vouchers')
+  assert.equal(microVocab.badgeLabel, '🎒 Microschool')
+  assert.equal(microVocab.badgeDescription, 'Inquiry-led learning, living portfolios, guides & ESA vouchers')
   assert.equal(microVocab.pillLabel, '🎒 Microschool')
 
   // 2. Childcare
@@ -160,7 +160,7 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
   assert.deepEqual(
     groups.map((g) => g.groupTitle),
     [
-      'Studio Operations',
+      'School Operations',
       'Inquiry & Mastery',
       'Learners & Families',
       'Tuition & ESAs',
@@ -170,13 +170,13 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
   )
 
   const group1 = groups[0]
-  assert.equal(group1.groupTitle, 'Studio Operations')
+  assert.equal(group1.groupTitle, 'School Operations')
   assert.deepEqual(
     group1.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
     [
       { label: 'Home', href: '/dashboard', module: undefined },
       { label: 'Attendance', href: '/attendance', module: 'attendance' },
-      { label: 'Studio Calendar', href: '/sessions', module: 'scheduling' },
+      { label: 'School Calendar', href: '/sessions', module: 'scheduling' },
     ],
   )
 
@@ -187,7 +187,7 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
     [
       { label: 'Living Portfolios', href: '/learning-progress', module: 'portfolios' },
       { label: 'Curriculum & Quests', href: '/curriculum', module: 'curriculum' },
-      { label: 'Studios', href: '/classes', module: 'scheduling' },
+      { label: 'Classes', href: '/classes', module: 'scheduling' },
     ],
   )
 
@@ -336,7 +336,7 @@ test('filterNavigationByModules respects archetype preset module toggles', () =>
   const flatLabels = microGroups.flatMap((g) => g.links.map((l) => l.label))
   assert.ok(flatLabels.includes('Living Portfolios'))
   assert.ok(flatLabels.includes('Curriculum & Quests'))
-  assert.ok(flatLabels.includes('Studio Calendar'))
+  assert.ok(flatLabels.includes('School Calendar'))
 
   // Childcare has feed, daily care, but no curriculum or portfolios
   const childPreset = mod.ARCHETYPE_PRESETS.childcare
@@ -356,14 +356,14 @@ test('filterNavigationByModules respects archetype preset module toggles', () =>
 test('getArchetypeTaxonomy, telemetry cards, and quick actions work properly', () => {
   const taxonomy = tax.getArchetypeTaxonomy('microschool')
   assert.equal(taxonomy.modelEmoji, '🎒')
-  assert.equal(taxonomy.modelLabel, 'Microschool Studio')
+  assert.equal(taxonomy.modelLabel, 'Microschool')
   assert.equal(taxonomy.learnerLabel, 'Learner')
   assert.equal(taxonomy.learnersLabel, 'Learners')
   assert.equal(taxonomy.teacherLabel, 'Guide')
   assert.equal(taxonomy.teachersLabel, 'Guides')
-  assert.equal(taxonomy.groupLabel, 'Studio')
-  assert.equal(taxonomy.groupsLabel, 'Studios')
-  assert.equal(taxonomy.scheduleLabel, 'Studio Schedule')
+  assert.equal(taxonomy.groupLabel, 'Class')
+  assert.equal(taxonomy.groupsLabel, 'Classes')
+  assert.equal(taxonomy.scheduleLabel, 'School Schedule')
   assert.equal(taxonomy.assessmentLabel, 'Living Portfolios')
   assert.ok(taxonomy.telemetry.card1.title.includes('Learners'))
 

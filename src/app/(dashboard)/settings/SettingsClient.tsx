@@ -67,10 +67,10 @@ const ARCHETYPE_CARDS: Array<{
   {
     id: 'microschool',
     emoji: '🎒',
-    title: 'Microschool & Studio',
+    title: 'Microschool',
     subtitle: 'Hero Model',
     description: 'Living portfolios, mixed-age mastery, Socratic inquiry & ESA vouchers.',
-    navPreview: 'Studio Operations & Inquiry',
+    navPreview: 'School Operations & Inquiry',
     dashboardPreview: 'Portfolios, Quests & ESA',
   },
   {

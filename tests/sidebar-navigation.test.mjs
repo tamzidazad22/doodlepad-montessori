@@ -57,8 +57,8 @@ test('Collapsible navigation initializes with only active section expanded by de
     initial[key] = isGroupActive(g)
   })
 
-  // 'Studio Operations' contains Home (/dashboard)
-  assert.equal(initial['Studio Operations'], true, 'Studio Operations must be expanded')
+  // 'School Operations' contains Home (/dashboard)
+  assert.equal(initial['School Operations'], true, 'School Operations must be expanded')
   assert.equal(initial['Inquiry & Mastery'], false, 'Inquiry & Mastery must be collapsed by default')
   assert.equal(initial['Learners & Families'], false, 'Learners & Families must be collapsed by default')
   assert.equal(initial['Tuition & ESAs'], false, 'Tuition & ESAs must be collapsed by default')
@@ -82,7 +82,7 @@ test('Collapsible navigation expands active section when on deeper pages', () =>
     state[key] = isGroupActive(g)
   })
 
-  assert.equal(state['Studio Operations'], false, 'Studio Operations must be collapsed')
+  assert.equal(state['School Operations'], false, 'School Operations must be collapsed')
   assert.equal(state['Inquiry & Mastery'], true, 'Inquiry & Mastery must be expanded because /curriculum is active')
   assert.equal(state['Learners & Families'], false, 'Learners & Families must be collapsed')
 })

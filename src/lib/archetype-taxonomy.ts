@@ -20,12 +20,12 @@ export const ARCHETYPE_VOCABULARIES: Record<SchoolArchetype, ArchetypeVocabulary
     learnerPlural: 'Learners',
     educatorSingular: 'Guide',
     educatorPlural: 'Guides',
-    classGroupSingular: 'Studio',
-    classGroupPlural: 'Studios',
-    calendarUnit: 'Studio Schedule',
+    classGroupSingular: 'Class',
+    classGroupPlural: 'Classes',
+    calendarUnit: 'School Schedule',
     assessment: 'Living Portfolios',
-    badgeLabel: '🎒 Microschool Studio',
-    badgeDescription: 'Inquiry studios, living portfolios, guides & ESA vouchers',
+    badgeLabel: '🎒 Microschool',
+    badgeDescription: 'Inquiry-led learning, living portfolios, guides & ESA vouchers',
     pillLabel: '🎒 Microschool',
   },
   childcare: {
@@ -103,7 +103,7 @@ export const ARCHETYPE_TELEMETRY_CARDS: Record<SchoolArchetype, ArchetypeTelemet
     {
       id: 'presence',
       title: 'Learners on Campus',
-      description: 'Active learners checked into studio today',
+      description: 'Learners checked in at school today',
       href: '/attendance',
       actionLabel: 'View Attendance →',
       metricType: 'attendance',
@@ -112,7 +112,7 @@ export const ARCHETYPE_TELEMETRY_CARDS: Record<SchoolArchetype, ArchetypeTelemet
     {
       id: 'staff',
       title: 'Guides on Duty',
-      description: 'Active guides mentoring in studios',
+      description: 'Guides on duty today',
       href: '/staff?tab=timesheets',
       actionLabel: 'View Timesheets →',
       metricType: 'staff',
@@ -128,8 +128,8 @@ export const ARCHETYPE_TELEMETRY_CARDS: Record<SchoolArchetype, ArchetypeTelemet
     },
     {
       id: 'status',
-      title: 'Studio Operations Status',
-      description: 'Daily studio action items & portfolio reviews',
+      title: 'School Operations Status',
+      description: 'Daily school action items & portfolio reviews',
       href: '/dashboard#attention',
       actionLabel: 'Review items →',
       metricType: 'status',
@@ -250,7 +250,7 @@ export const ARCHETYPE_QUICK_ACTIONS: Record<SchoolArchetype, ArchetypeQuickActi
     { id: 'kiosk', label: 'Door Tablet', href: '/attendance', module: 'attendance' },
     { id: 'roster', label: 'Learner Roster', href: '/students' },
     { id: 'portfolios', label: 'Living Portfolios', href: '/learning-progress', module: 'portfolios' },
-    { id: 'calendar', label: 'Studio Schedule', href: '/sessions', module: 'scheduling' },
+    { id: 'calendar', label: 'School Schedule', href: '/sessions', module: 'scheduling' },
     { id: 'guides', label: 'Guides & Staff', href: '/staff' },
   ],
   childcare: [
@@ -325,14 +325,14 @@ export interface ArchetypeTaxonomy {
 export const ARCHETYPE_TAXONOMIES: Record<SchoolArchetype, ArchetypeTaxonomy> = {
   microschool: {
     modelEmoji: '🎒',
-    modelLabel: 'Microschool Studio',
-    groupLabel: 'Studio',
-    groupsLabel: 'Studios',
+    modelLabel: 'Microschool',
+    groupLabel: 'Class',
+    groupsLabel: 'Classes',
     teacherLabel: 'Guide',
     teachersLabel: 'Guides',
     learnerLabel: 'Learner',
     learnersLabel: 'Learners',
-    scheduleLabel: 'Studio Schedule',
+    scheduleLabel: 'School Schedule',
     assessmentLabel: 'Living Portfolios',
     telemetry: {
       card1: {
