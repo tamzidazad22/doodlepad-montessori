@@ -73,21 +73,49 @@ type ChatMessage = {
 
 type Chip = { icon: typeof Terminal; label: string; prompt: string }
 
-const CHIPS: Chip[] = [
+const TEACHER_GUIDE_CHIPS: Chip[] = [
   {
     icon: Lightbulb,
     label: 'Brainstorm a studio session',
     prompt: 'Can you help me brainstorm an inquiry studio session?',
   },
   {
+    icon: MessageSquare,
+    label: 'Draft update for families',
+    prompt: 'Draft a student observation or class update for families',
+  },
+  {
+    icon: GraduationCap,
+    label: 'Differentiate a quest for mixed ages',
+    prompt: "How can I differentiate this week's inquiry quest for mixed-age learners?",
+  },
+  {
+    icon: CalendarDays,
+    label: 'Schedule a learning session',
+    prompt: 'Schedule a studio learning session',
+  },
+  {
+    icon: ClipboardCheck,
+    label: 'Review session attendance',
+    prompt: "How is attendance tracking for today's sessions?",
+  },
+  {
+    icon: FileText,
+    label: 'Portfolio reflection prompts',
+    prompt: 'Give me reflection prompt ideas for student living portfolios',
+  },
+  {
+    icon: Users,
+    label: 'Review learner progress',
+    prompt: 'Help me review student progress across our active classes',
+  },
+]
+
+const OPERATOR_CHIPS: Chip[] = [
+  {
     icon: CreditCard,
     label: 'Check tuition & voucher balance',
     prompt: 'How are we doing on tuition and voucher balance?',
-  },
-  {
-    icon: MessageSquare,
-    label: 'Draft an update for families',
-    prompt: 'Draft an update for families',
   },
   {
     icon: ClipboardCheck,
@@ -100,11 +128,6 @@ const CHIPS: Chip[] = [
     prompt: 'What are our active cohorts?',
   },
   {
-    icon: CalendarDays,
-    label: 'Schedule a learning session',
-    prompt: 'Schedule a multi-age learning session',
-  },
-  {
     icon: GraduationCap,
     label: 'Quick enroll student with voucher',
     prompt: 'Quick enroll student Maya Lin with Step Up scholarship',
@@ -113,6 +136,16 @@ const CHIPS: Chip[] = [
     icon: Wallet,
     label: 'Summarize staff hours for payroll',
     prompt: 'Summarize this week’s staff hours for payroll',
+  },
+  {
+    icon: MessageSquare,
+    label: 'Draft an update for families',
+    prompt: 'Draft an update for families',
+  },
+  {
+    icon: Lightbulb,
+    label: 'Brainstorm a studio session',
+    prompt: 'Can you help me brainstorm an inquiry studio session?',
   },
   {
     icon: KeyRound,
@@ -351,6 +384,9 @@ export default function SchoolCopilot({ role }: { role?: string }) {
   // Only Lead Guides and operators get the admin copilot.
   if (role && role !== 'operator' && role !== 'teacher_guide') return null
 
+  const isTeacherGuide = role === 'teacher_guide'
+  const chips = isTeacherGuide ? TEACHER_GUIDE_CHIPS : OPERATOR_CHIPS
+
   return (
     <>
       {/* Slide-over drawer */}
@@ -379,7 +415,11 @@ export default function SchoolCopilot({ role }: { role?: string }) {
                       ⌘J
                     </span>
                   </div>
-                  <p className="text-[11px] text-white/70">Operator Copilot · Your AI school co-director</p>
+                  <p className="text-[11px] text-white/70">
+                    {isTeacherGuide
+                      ? 'Teacher Copilot · Your AI classroom co-guide'
+                      : 'Operator Copilot · Your AI school co-director'}
+                  </p>
                 </div>
               </div>
               <button
@@ -398,10 +438,14 @@ export default function SchoolCopilot({ role }: { role?: string }) {
                 <div className="space-y-4 py-2">
                   <div className="rounded-2xl border border-[#E2E8F0] bg-slate-50/70 p-4">
                     <p className="text-sm font-medium text-[#0F172A]">
-                      Hi! I’m your Operator Copilot.
+                      {isTeacherGuide
+                        ? 'Hi! I’m your Teacher Copilot.'
+                        : 'Hi! I’m your Operator Copilot.'}
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
-                      I’m here to partner with you as an AI co-director—brainstorming studio sessions, checking tuition and voucher balances, drafting family updates, or reviewing readiness. Ask me anything in plain conversational English.
+                      {isTeacherGuide
+                        ? 'I’m here to partner with you as an AI co-guide—brainstorming studio sessions, drafting student observations and family updates, tracking learner progress, or planning differentiated activities. Ask me anything in plain conversational English.'
+                        : 'I’m here to partner with you as an AI co-director—brainstorming studio sessions, checking tuition and voucher balances, drafting family updates, or reviewing readiness. Ask me anything in plain conversational English.'}
                     </p>
                   </div>
                   <div className="space-y-2">
@@ -409,7 +453,7 @@ export default function SchoolCopilot({ role }: { role?: string }) {
                       Suggested Conversations
                     </p>
                     <div className="grid gap-2">
-                      {CHIPS.map((chip) => {
+                      {chips.map((chip) => {
                         const Icon = chip.icon
                         return (
                           <button
