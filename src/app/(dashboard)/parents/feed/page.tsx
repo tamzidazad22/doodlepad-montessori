@@ -1,7 +1,7 @@
 import { PortalPage } from '@/components/portal/PortalPage'
 import { getParentBase } from '@/lib/parent-portal-server'
 import { pickChild } from '@/lib/parent-view'
-import { type DailyFeedEntry } from '@/lib/daily-feed'
+import { loadParentFeedEntries } from '@/lib/parent-feed-server'
 import ParentFeedClient from './ParentFeedClient'
 
 export default async function ParentDailyFeedPage({
@@ -38,24 +38,7 @@ export default async function ParentDailyFeedPage({
     }
   }
 
-  // Load feed entries
-  let initialEntries: DailyFeedEntry[] = []
-  if (base.schoolIds.length > 0) {
-    try {
-      const { data: feedRows, error } = await base.admin
-        .from('daily_feed_entries')
-        .select('*')
-        .in('school_id', base.schoolIds)
-        .order('timestamp', { ascending: false })
-        .limit(200)
-
-      if (!error && feedRows) {
-        initialEntries = feedRows as DailyFeedEntry[]
-      }
-    } catch {
-      // Table fallback
-    }
-  }
+  const initialEntries = await loadParentFeedEntries(base.admin, base.children, { date: todayStr }).catch(() => [])
 
   return (
     <PortalPage

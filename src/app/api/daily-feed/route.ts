@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/auth/roles'
 import { getTeacherWorkspace } from '@/lib/portal-server'
-import { getParentFamilyIds } from '@/lib/families-server'
+import { getParentFeedChildren, loadParentFeedEntries } from '@/lib/parent-feed-server'
 import {
   type DailyFeedEntry,
   validateDailyFeedPayload,
@@ -33,7 +33,6 @@ export async function GET(req: NextRequest) {
   const admin = createAdminClient()
   let schoolId: string | null = null
   let allowedClassIds: string[] | null = null
-  let parentChildIds: string[] | null = null
 
   if (role === 'operator') {
     const { data: school } = await admin
@@ -60,47 +59,45 @@ export async function GET(req: NextRequest) {
           { status: 403 },
         )
       }
+      if (!allowedClassIds.length) {
+        return NextResponse.json({ entries: [], summary: aggregateDailySummary([], childId, date) })
+      }
     } catch {
       return NextResponse.json({ error: 'Could not load teacher workspace.' }, { status: 500 })
     }
   } else if (role === 'parent') {
-    const familyIds = user.email_confirmed_at ? await getParentFamilyIds(admin, user.id) : []
-    if (!familyIds.length) {
-      return NextResponse.json({ entries: [], summary: aggregateDailySummary([], childId, date) })
-    }
-    const { data: kids } = await admin
-      .from('students')
-      .select('id, school_id')
-      .in('family_id', familyIds)
-      .eq('status', 'active')
-
-    if (!kids || !kids.length) {
-      return NextResponse.json({ entries: [], summary: aggregateDailySummary([], childId, date) })
-    }
-
-    parentChildIds = kids.map((k) => k.id)
-    schoolId = kids[0].school_id
-
-    if (childId && !parentChildIds.includes(childId)) {
-      return NextResponse.json(
-        { error: 'Forbidden: You do not have access to this child.' },
-        { status: 403 },
-      )
+    try {
+      const children = user.email_confirmed_at ? await getParentFeedChildren(admin, user.id) : []
+      const selectedChild = childId && childId !== 'all' ? childId : null
+      const allowedChildren = selectedChild ? children.filter((child) => child.id === selectedChild) : children
+      if (selectedChild && children.length && !allowedChildren.length) {
+        return NextResponse.json(
+          { error: 'Forbidden: You do not have access to this child.' },
+          { status: 403 },
+        )
+      }
+      const entries = await loadParentFeedEntries(admin, allowedChildren, { classId, date })
+      return NextResponse.json({ entries, summary: aggregateDailySummary(entries, selectedChild, date) })
+    } catch {
+      return NextResponse.json({ error: 'Could not load the family feed.' }, { status: 500 })
     }
   } else {
     return NextResponse.json({ error: 'Forbidden: Access denied.' }, { status: 403 })
   }
 
+  const inMemoryEntries = () => inMemoryDailyFeedStore.filter((entry) => {
+    if (entry.school_id !== schoolId) return false
+    if (classId && entry.class_id !== classId) return false
+    return !allowedClassIds || allowedClassIds.includes(entry.class_id)
+  })
+
   // Attempt database query with in-memory fallback
   let fetchedEntries: DailyFeedEntry[] = []
   try {
-    let query = admin.from('daily_feed_entries').select('*')
-    if (schoolId) {
-      query = query.eq('school_id', schoolId)
-    }
+    let query = admin.from('daily_feed_entries').select('*').eq('school_id', schoolId)
     if (classId) {
       query = query.eq('class_id', classId)
-    } else if (allowedClassIds && allowedClassIds.length > 0) {
+    } else if (allowedClassIds) {
       query = query.in('class_id', allowedClassIds)
     }
 
@@ -108,48 +105,16 @@ export async function GET(req: NextRequest) {
 
     if (error) {
       console.warn('daily_feed_entries table query notice:', error.message)
-      // Fall back to in-memory store
-      fetchedEntries = inMemoryDailyFeedStore.filter((e) => {
-        if (schoolId && e.school_id && e.school_id !== schoolId) return false
-        if (classId && e.class_id !== classId) return false
-        if (allowedClassIds && !allowedClassIds.includes(e.class_id)) return false
-        return true
-      })
+      fetchedEntries = inMemoryEntries()
     } else {
       fetchedEntries = (data || []) as DailyFeedEntry[]
     }
   } catch (err) {
     console.warn('daily_feed_entries error, using fallback:', err)
-    fetchedEntries = inMemoryDailyFeedStore.filter((e) => {
-      if (schoolId && e.school_id && e.school_id !== schoolId) return false
-      if (classId && e.class_id !== classId) return false
-      return true
-    })
+    fetchedEntries = inMemoryEntries()
   }
 
-  // Filter entries for parent/child
-  let relevantEntries = fetchedEntries
-  if (role === 'parent') {
-    if (childId) {
-      relevantEntries = filterDailyFeedForChild(fetchedEntries, childId)
-    } else if (parentChildIds && parentChildIds.length > 0) {
-      // If no specific child selected, return entries relevant to any of parent's children
-      const matchingIds = new Set<string>()
-      const combined: DailyFeedEntry[] = []
-      for (const cid of parentChildIds) {
-        const forChild = filterDailyFeedForChild(fetchedEntries, cid)
-        for (const item of forChild) {
-          if (!matchingIds.has(item.id)) {
-            matchingIds.add(item.id)
-            combined.push(item)
-          }
-        }
-      }
-      relevantEntries = combined
-    }
-  } else if (childId) {
-    relevantEntries = filterDailyFeedForChild(fetchedEntries, childId)
-  }
+  let relevantEntries = childId ? filterDailyFeedForChild(fetchedEntries, childId) : fetchedEntries
 
   // Filter by date if specified
   if (date) {
