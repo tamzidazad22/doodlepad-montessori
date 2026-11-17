@@ -72,3 +72,14 @@ test('grades sort by their order, then by name', () => {
   ])
   assert.deepEqual(sorted.map((x) => x.name), ['Z', 'A', 'B'])
 })
+
+test('grade labels read as plain language', () => {
+  assert.equal(g.formatGradeLabel('5th'), '5th grade')
+  assert.equal(g.formatGradeLabel('5'), '5th grade')
+  assert.equal(g.formatGradeLabel('2'), '2nd grade')
+  assert.equal(g.formatGradeLabel('11'), '11th grade')
+  assert.equal(g.formatGradeLabel('K'), 'Kindergarten')
+  assert.equal(g.formatGradeLabel('Pre-K'), 'Pre-K')
+  assert.equal(g.formatGradeLabel('Grade 3'), 'Grade 3')
+  assert.equal(g.formatGradeLabel(null), '')
+})

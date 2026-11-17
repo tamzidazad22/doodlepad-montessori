@@ -1,14 +1,15 @@
 'use client'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { MoreHorizontal } from 'lucide-react'
+import { DisclosureChevron } from '@/components/ui/disclosure-chevron'
 import { Button } from '@/components/ui/button'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import type { Subject, CurriculumPlan } from '@/lib/curriculum'
 import type { CatalogJurisdiction, CatalogSubject } from '@/lib/curriculum-catalog'
-import { SHOW_CLASS_GROUPING, type SchoolClass, type Approach, APPROACH_DESCRIPTIONS } from '@/lib/classes'
+import { SHOW_CLASS_GROUPING, type SchoolClass, type Approach } from '@/lib/classes'
 type Draft = {
   name: string
   title: string
@@ -28,6 +29,11 @@ function hasCurriculum(schoolClass: SchoolClass, plans: CurriculumPlan[]) {
     const plan = plans.find((item) => item.id === assignment.plan_id) || assignment.snapshot
     return plan?.units?.some((unit) => unit.title?.trim())
   })
+}
+function stripSubjectPrefix(title: string, subject: string) {
+  const match = title.match(/^(.*?)\s+[·\-–:]\s+(.*)$/)
+  if (match && match[1].trim().toLowerCase() === subject.trim().toLowerCase()) return match[2].trim()
+  return title.trim().toLowerCase() === subject.trim().toLowerCase() ? '' : title.trim()
 }
 export default function CurriculumStarter({
   subjects,
@@ -399,7 +405,7 @@ export default function CurriculumStarter({
   return (
     <section
       aria-label="Choose curriculum"
-      className={`${compact ? 'mb-5' : 'mb-8'} rounded-xl border border-[var(--line)] bg-white p-5 md:p-6`}
+      className={`${compact ? 'mb-5' : 'mb-8'} ${mode ? 'rounded-xl border border-[var(--line)] bg-white p-5 md:p-6' : ''}`}
     >
       {!mode ? (
         <div className="space-y-6">
@@ -539,6 +545,7 @@ export default function CurriculumStarter({
                         subjects.find((s) => s.id === plan?.subject_id)?.name || 'Subject'
                       const isExpanded = !!expandedPlans[assignment.plan_id]
                       const units = plan?.units || []
+                      const planDetail = stripSubjectPrefix(plan?.title || '', subjectName)
                       return (
                         <div key={assignment.plan_id} className="transition-colors">
                           <div
@@ -554,20 +561,19 @@ export default function CurriculumStarter({
                                   [assignment.plan_id]: !isExpanded,
                                 }))
                               }
+                              aria-expanded={isExpanded}
                               className="flex flex-1 items-center gap-2.5 text-left min-w-0"
                             >
-                              <span className="text-slate-400 hover:text-[var(--navy)] transition-colors">
-                                {isExpanded ? (
-                                  <ChevronDown className="h-4 w-4 shrink-0 text-slate-700" />
-                                ) : (
-                                  <ChevronRight className="h-4 w-4 shrink-0" />
+                              <DisclosureChevron open={isExpanded} />
+                              <span className="min-w-0">
+                                <span className="block truncate text-sm font-semibold text-[var(--navy)]">
+                                  {subjectName}
+                                </span>
+                                {planDetail && (
+                                  <span className="block truncate text-xs text-slate-500">
+                                    {planDetail}
+                                  </span>
                                 )}
-                              </span>
-                              <span className="shrink-0 rounded bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
-                                {subjectName}
-                              </span>
-                              <span className="truncate font-semibold text-sm text-[var(--navy)]">
-                                {plan?.title || 'Subject curriculum'}
                               </span>
                               <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
                                 {units.length} {units.length === 1 ? 'block' : 'blocks'}
@@ -585,43 +591,46 @@ export default function CurriculumStarter({
                                     updateApproach(assignment.plan_id, e.target.value as Approach)
                                   }
                                 >
-                                  <option value="together">Together (whole class)</option>
-                                  <option value="individual">Individual paths</option>
-                                  <option value="combination">Combination</option>
+                                  <option value="together" title="Whole class moves through the blocks on a shared schedule.">Whole class together</option>
+                                  <option value="individual" title="Learners move at their own pace.">Learner-led paths</option>
+                                  <option value="combination" title="Shared lessons plus individual extension projects.">Shared plus individual</option>
                                   <option value="later">Decide later</option>
                                 </select>
                               </label>
-                              {onEditPlan && plan && (
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  disabled={busy}
-                                  className="h-7 px-2 text-xs"
-                                  onClick={() => onEditPlan(plan)}
-                                >
-                                  Edit outline
-                                </Button>
-                              )}
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                disabled={busy}
-                                className="h-7 px-2 text-xs text-red-600 hover:bg-red-50 hover:text-red-700"
-                                onClick={() => removeAssignment(assignment.plan_id)}
-                              >
-                                Remove
-                              </Button>
+                              <DropdownMenu.Root>
+                                <DropdownMenu.Trigger asChild>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    disabled={busy}
+                                    aria-label={`More actions for ${subjectName}`}
+                                    className="h-7 w-7"
+                                  >
+                                    <MoreHorizontal className="h-4 w-4" />
+                                  </Button>
+                                </DropdownMenu.Trigger>
+                                <DropdownMenu.Portal>
+                                  <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-40 rounded-xl border border-[var(--line)] bg-white p-1 shadow-[var(--shadow-hover)]">
+                                    {onEditPlan && plan && (
+                                      <DropdownMenu.Item onSelect={() => onEditPlan(plan)} className="cursor-pointer rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-[var(--bg-soft)]">
+                                        Edit outline
+                                      </DropdownMenu.Item>
+                                    )}
+                                    <DropdownMenu.Item
+                                      onSelect={() => {
+                                        if (window.confirm(`Remove ${subjectName} from ${currentClass.name}? The curriculum stays in your school library.`))
+                                          removeAssignment(assignment.plan_id)
+                                      }}
+                                      className="cursor-pointer rounded-md px-3 py-2 text-sm text-red-700 outline-none data-[highlighted]:bg-red-50"
+                                    >
+                                      Remove from class
+                                    </DropdownMenu.Item>
+                                  </DropdownMenu.Content>
+                                </DropdownMenu.Portal>
+                              </DropdownMenu.Root>
                             </div>
                           </div>
-
-                          {APPROACH_DESCRIPTIONS[assignment.approach] && (
-                            <p className="px-3 pb-1 text-[11px] text-slate-500">
-                              <span className="font-medium text-slate-600">Approach:</span>{' '}
-                              {APPROACH_DESCRIPTIONS[assignment.approach]}
-                            </p>
-                          )}
 
                           {isExpanded && (
                             <div className="bg-slate-50/40 p-3.5 pl-7 border-l-2 border-emerald-500/40 ml-4 my-2.5 space-y-2">

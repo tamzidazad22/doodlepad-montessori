@@ -1,4 +1,3 @@
-import LearningWorkspace from '@/components/LearningWorkspace'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
@@ -6,10 +5,23 @@ import { getTeacherWorkspace } from '@/lib/portal-server'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { schoolToday } from '@/lib/attendance-timeclock'
+import { schoolToday, formatTimeZoneLabel } from '@/lib/attendance-timeclock'
 import { detectArchetype } from '@/lib/modules'
 import { loadFieldTripRoster } from '@/lib/field-trip-server'
 import { TeacherDoorAttendanceCard } from '@/components/teacher/TeacherDoorAttendanceCard'
+
+function windowEdge(hours: number) {
+  return new Date(new Date().getTime() + hours * 3600_000).toISOString()
+}
+
+type TodaySession = {
+  id: string
+  class_id: string
+  starts_at: string
+  ends_at: string
+  timezone: string
+  activity_snapshot: { title?: string } | null
+}
 
 export default async function TeacherHomePage() {
   const user = await getRequestUser()
@@ -41,12 +53,14 @@ export default async function TeacherHomePage() {
   const showRoomLog = isChildcare && moduleVisibility.daily_care
   const showAttendance = moduleVisibility.attendance !== false
 
+  let todaySessions: TodaySession[] = []
+  let sessionsFailed = false
   let teacherStudents: { id: string; first_name: string; last_name: string; grade_level?: string | null }[] = []
   let timeZone = 'America/New_York'
   let today = ''
 
-  if (showAttendance && workspace.schoolId) {
-    const admin = createAdminClient()
+  const admin = createAdminClient()
+  {
     const { data: school } = await admin
       .from('schools')
       .select('time_zone')
@@ -55,6 +69,24 @@ export default async function TeacherHomePage() {
 
     if (school?.time_zone) timeZone = school.time_zone
     today = schoolToday(timeZone)
+    if (!isChildcare && workspace.classes.length) {
+      const { data, error } = await admin
+        .from('learning_sessions')
+        .select('id,class_id,starts_at,ends_at,timezone,activity_snapshot')
+        .eq('school_id', workspace.schoolId)
+        .in('class_id', workspace.classes.map((c) => c.id))
+        .neq('status', 'cancelled')
+        .gte('starts_at', windowEdge(-36))
+        .lte('starts_at', windowEdge(36))
+        .order('starts_at')
+      if (error) sessionsFailed = true
+      todaySessions = ((data || []) as TodaySession[]).filter(
+        (s) => schoolToday(timeZone, new Date(s.starts_at)) === today,
+      )
+    }
+  }
+
+  if (showAttendance && workspace.schoolId) {
 
     if (workspace.studentIds.length > 0) {
       const [learnersResult, fieldTripRoster] = await Promise.all([
@@ -102,7 +134,48 @@ export default async function TeacherHomePage() {
         />
       )}
 
-      {!isChildcare && <LearningWorkspace mode="today" />}
+      {!isChildcare && (
+        <section aria-labelledby="today-sessions">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="today-sessions" className="font-semibold">Today’s sessions</h2>
+            <Link
+              href="/sessions"
+              className="inline-flex h-10 items-center rounded-[7px] bg-[var(--navy)] px-4 text-sm font-bold text-white"
+            >
+              Schedule a session
+            </Link>
+          </div>
+          {sessionsFailed ? (
+            <p role="alert" className="mt-3 text-sm text-red-700">
+              Today’s sessions could not be loaded. Refresh to try again.
+            </p>
+          ) : todaySessions.length ? (
+            <ul className="mt-3 divide-y divide-[var(--line)]">
+              {todaySessions.map((s) => {
+                const fmt = new Intl.DateTimeFormat('en-CA', { timeZone, timeStyle: 'short' })
+                const cls = workspace.classes.find((c) => c.id === s.class_id)
+                return (
+                  <li key={s.id}>
+                    <Link
+                      href={`/sessions?class=${encodeURIComponent(s.class_id)}`}
+                      className="flex flex-wrap justify-between gap-2 py-4 text-sm"
+                    >
+                      <span className="font-medium">{s.activity_snapshot?.title || 'Session'}</span>
+                      <span className="text-slate-500">
+                        {cls?.name ? `${cls.name} · ` : ''}
+                        {fmt.format(new Date(s.starts_at))} – {fmt.format(new Date(s.ends_at))}
+                      </span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <p className="mt-3 text-sm text-slate-500">No sessions scheduled for today.</p>
+          )}
+          <p className="mt-2 text-xs text-slate-500">Times shown in {formatTimeZoneLabel(timeZone)}.</p>
+        </section>
+      )}
 
       <section>
         <div className="flex justify-between">

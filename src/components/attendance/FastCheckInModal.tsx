@@ -1,5 +1,6 @@
 'use client'
 
+import { formatGradeLabel } from '@/lib/grades'
 import { useState, useMemo, useEffect, useRef } from 'react'
 import {
   Zap,
@@ -365,11 +366,11 @@ export function FastCheckInModal({
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                         <span className="font-bold text-[var(--navy)] text-sm sm:text-base">
-                          {student.last_name}, {student.first_name}
+                          {student.first_name} {student.last_name}
                         </span>
                         {student.grade_level && (
                           <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
-                            Grade {student.grade_level}
+                            {formatGradeLabel(student.grade_level)}
                           </span>
                         )}
                         <AttendanceHealthAlerts student={student} />

@@ -479,7 +479,7 @@ export default function ClassWorkspace({
                                     className="inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 border border-indigo-200"
                                     title={sc.summaryText}
                                   >
-                                    Dual-Rostered ({sc.homeroom ? 'Homeroom' : ''}
+                                    In several groups ({sc.homeroom ? 'Main class' : ''}
                                     {sc.skillGroups.length > 0 ? ` + ${sc.skillGroups.length} Skill Group${sc.skillGroups.length > 1 ? 's' : ''}` : ''}
                                     {sc.enrichmentGroups.length > 0 ? ` + ${sc.enrichmentGroups.length} Enrichment` : ''})
                                   </span>
@@ -961,7 +961,7 @@ export default function ClassWorkspace({
                 Dual-Rostering Cohort Purpose
               </span>
               <p className="text-xs text-slate-500 mt-0.5">
-                Designate whether this section is a social peer homeroom or a targeted cross-grade skill tutoring / enrichment pod.
+                Choose whether this is a learner's main class or a smaller group for extra skill practice or enrichment. Learners can belong to a main class and these groups at the same time.
               </p>
             </div>
             {(() => {
@@ -985,13 +985,13 @@ export default function ClassWorkspace({
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-blue-900">Homeroom</span>
+                      <span className="text-xs font-bold text-blue-900">Main class</span>
                       {currentCohortType === 'homeroom' && (
                         <span className="h-2 w-2 rounded-full bg-blue-600" />
                       )}
                     </div>
                     <p className="mt-1 text-[11px] text-slate-600">
-                      Primary social & multi-age classroom cohort (e.g. Grades 3–5, Lower Elementary).
+                      Where learners spend most of their day with their peers (e.g. Grades 3–5, Lower Elementary).
                     </p>
                   </button>
 

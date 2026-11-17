@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
+import { formatShortcut, useModifierKeyLabel } from '@/lib/use-modifier-key'
 import {
   Search,
   X,
@@ -82,6 +83,7 @@ export function CommandPaletteTrigger({
   className?: string
   onClick?: () => void
 }) {
+  const modifier = useModifierKeyLabel()
   const handleClick = () => {
     if (onClick) {
       onClick()
@@ -104,7 +106,7 @@ export function CommandPaletteTrigger({
       <span className="hidden sm:inline">Search or jump to...</span>
       <span className="sm:hidden">Search</span>
       <kbd className="hidden sm:inline-flex items-center gap-0.5 rounded border border-[var(--line,#E2E8F0)] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[var(--slate,#64748B)] shadow-2xs">
-        ⌘K
+        {formatShortcut(modifier, 'K')}
       </kbd>
     </button>
   )
@@ -117,6 +119,7 @@ export function GlobalCommandPalette({
 }: {
   moduleVisibility?: ModuleVisibility
 } = {}) {
+  const modifier = useModifierKeyLabel()
   const [isOpen, setIsOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -410,7 +413,7 @@ export function GlobalCommandPalette({
           </div>
           <div className="hidden sm:flex items-center gap-1.5 text-[11px] font-medium text-[var(--slate-light,#94A3B8)]">
             <kbd className="rounded border border-[var(--line,#E2E8F0)] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[var(--slate,#64748B)] shadow-2xs">
-              ⌘K
+              {formatShortcut(modifier, 'K')}
             </kbd>
             <span>Doodlepad</span>
           </div>

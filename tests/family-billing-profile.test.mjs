@@ -172,3 +172,42 @@ test('calculateFamilyNetTuition combines sliding-scale aid AND Florida Step Up v
   })
   assert.equal(zeroResult.netParentDue, 0)
 })
+
+test('calculateFamilyDraftTuition reflects per-child draft vouchers and discounts', () => {
+  const tuitionPlans = loadTypescript(file('src/lib/tuition-plans.ts'))
+  const preview = loadTypescript(file('src/lib/family-tuition-preview.ts'), {
+    '@/lib/family-billing-profile': fbp,
+    '@/lib/tuition-plans': tuitionPlans,
+  })
+  const profile = fbp.getDefaultBillingProfile('fam-1')
+  const base = { profile, activeChildCount: 2 }
+
+  assert.equal(preview.calculateFamilyDraftTuition({ ...base, children: [{}, {}] }).netParentDue, 2400)
+
+  const noAid = preview.calculateFamilyDraftTuition({
+    ...base,
+    children: [{ planAmount: 1000 }, { planAmount: 800 }],
+  })
+  assert.equal(noAid.netParentDue, 1800)
+
+  const withVoucher = preview.calculateFamilyDraftTuition({
+    ...base,
+    children: [{ planAmount: 1000, stateVoucherAmount: 300 }, { planAmount: 800 }],
+  })
+  assert.equal(withVoucher.netParentDue, 1500)
+  assert.equal(withVoucher.voucherAmount, 300)
+
+  const withDiscount = preview.calculateFamilyDraftTuition({
+    ...base,
+    children: [{ planAmount: 1000 }, { planAmount: 800, siblingDiscountPct: 10 }],
+  })
+  assert.equal(withDiscount.netParentDue, 1720)
+  assert.equal(withDiscount.discountAmount, 80)
+
+  const stacked = preview.calculateFamilyDraftTuition({
+    profile: { ...profile, tier: 'tier_2', voucherProgram: 'custom', monthlyVoucherAmount: 100 },
+    activeChildCount: 2,
+    children: [{ planAmount: 1000, stateVoucherAmount: 200 }, { planAmount: 800 }],
+  })
+  assert.equal(stacked.netParentDue, 1600 * 0.75 - 100)
+})

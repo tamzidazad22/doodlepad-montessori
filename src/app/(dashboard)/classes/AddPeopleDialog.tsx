@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Search, UserPlus, GraduationCap, Users } from 'lucide-react'
 import type { ClassPerson } from '@/lib/classes'
+import { formatGradeLabel } from '@/lib/grades'
 
 interface AddPeopleDialogProps {
   open: boolean
@@ -215,7 +216,7 @@ export default function AddPeopleDialog({
                       <p className="text-xs text-slate-400">
                         {roleMode === 'student'
                           ? person.gradeLevel
-                            ? `Grade ${person.gradeLevel}`
+                            ? formatGradeLabel(person.gradeLevel)
                             : 'Student'
                           : person.email || 'Teacher / Guide'}
                       </p>

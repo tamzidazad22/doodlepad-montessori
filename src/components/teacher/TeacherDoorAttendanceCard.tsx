@@ -22,6 +22,8 @@ import {
   type AdvanceAbsence,
 } from '@/lib/advance-absences'
 import { AdvanceNoticeBadge } from '@/components/attendance/AdvanceNoticeBadge'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { formatGradeLabel } from '@/lib/grades'
 import { PickupsDialog } from '@/components/attendance/PickupsDialog'
 import { AttendanceHealthAlerts } from '@/components/attendance/AttendanceHealthAlerts'
 
@@ -211,7 +213,7 @@ export function TeacherDoorAttendanceCard({
             <button
               onClick={() => handleTeacherClock('in')}
               disabled={isPending}
-              className="flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[var(--emerald)] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[var(--emerald-dark)] active:scale-95 disabled:opacity-50"
+              className="flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[var(--navy)] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[var(--navy-hover)] active:scale-95 disabled:opacity-50"
             >
               <LogIn className="h-3.5 w-3.5" />
               Clock In
@@ -289,7 +291,7 @@ export function TeacherDoorAttendanceCard({
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-sm text-slate-900">
-                        {student.last_name}, {student.first_name}
+                        {student.first_name} {student.last_name}
                       </span>
                       {isCheckedOut ? (
                         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
@@ -308,7 +310,7 @@ export function TeacherDoorAttendanceCard({
                       <AttendanceHealthAlerts student={student} />
                     </div>
                     {student.grade_level && (
-                      <p className="text-[11px] text-slate-400">Grade {student.grade_level}</p>
+                      <p className="text-[11px] text-slate-400">{formatGradeLabel(student.grade_level)}</p>
                     )}
                   </div>
 
@@ -321,31 +323,63 @@ export function TeacherDoorAttendanceCard({
                       <UserCheck className="h-3.5 w-3.5" />
                       Pickups
                     </button>
-                    <button
-                      onClick={() => handleStudentCheck(student.id, 'in')}
-                      disabled={isPending}
-                      className={`flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition active:scale-95 disabled:opacity-50 ${
-                        isCheckedIn
-                          ? 'bg-emerald-50 text-[var(--emerald-dark)] border border-emerald-300'
-                          : 'bg-[var(--emerald)] text-white hover:bg-[var(--emerald-dark)]'
-                      }`}
-                    >
-                      <LogIn className="h-3.5 w-3.5" />
-                      {isCheckedIn ? 'Arrived' : 'Check In'}
-                    </button>
-
-                    <button
-                      onClick={() => handleStudentCheck(student.id, 'out')}
-                      disabled={isPending || (!att?.check_in_at && !isCheckedIn)}
-                      className={`flex min-h-[36px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition active:scale-95 disabled:opacity-40 ${
-                        isCheckedOut
-                          ? 'bg-slate-100 text-slate-800 border-slate-300'
-                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                      }`}
-                    >
-                      <LogOut className="h-3.5 w-3.5" />
-                      {isCheckedOut ? 'Departed' : 'Check Out'}
-                    </button>
+                    {!att?.check_in_at && (
+                      <button
+                        type="button"
+                        onClick={() => handleStudentCheck(student.id, 'in')}
+                        disabled={isPending}
+                        className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-95 disabled:opacity-50"
+                      >
+                        <LogIn className="h-3.5 w-3.5" />
+                        Check in
+                      </button>
+                    )}
+                    {isCheckedIn && (
+                      <button
+                        type="button"
+                        onClick={() => handleStudentCheck(student.id, 'out')}
+                        disabled={isPending}
+                        className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-95 disabled:opacity-50"
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        Check out
+                      </button>
+                    )}
+                    {att?.check_in_at && (
+                      <DropdownMenu.Root>
+                        <DropdownMenu.Trigger asChild>
+                          <button
+                            type="button"
+                            disabled={isPending}
+                            className="min-h-[36px] rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50"
+                          >
+                            Undo / fix time
+                          </button>
+                        </DropdownMenu.Trigger>
+                        <DropdownMenu.Portal>
+                          <DropdownMenu.Content
+                            align="end"
+                            sideOffset={4}
+                            className="z-50 min-w-44 rounded-lg border border-[var(--line)] bg-white p-1 shadow-lg"
+                          >
+                            <DropdownMenu.Item
+                              onSelect={() => handleStudentCheck(student.id, 'in')}
+                              className="flex cursor-pointer items-center rounded-md px-3 py-2 text-xs text-slate-700 outline-none data-[highlighted]:bg-slate-100"
+                            >
+                              Record arrival time again
+                            </DropdownMenu.Item>
+                            {isCheckedOut && (
+                              <DropdownMenu.Item
+                                onSelect={() => handleStudentCheck(student.id, 'out')}
+                                className="flex cursor-pointer items-center rounded-md px-3 py-2 text-xs text-slate-700 outline-none data-[highlighted]:bg-slate-100"
+                              >
+                                Record departure time again
+                              </DropdownMenu.Item>
+                            )}
+                          </DropdownMenu.Content>
+                        </DropdownMenu.Portal>
+                      </DropdownMenu.Root>
+                    )}
                   </div>
                 </div>
               )

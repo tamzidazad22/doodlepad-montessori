@@ -252,17 +252,12 @@ export default async function DashboardPage({
             <h1 className="truncate text-2xl font-bold tracking-tight text-[var(--navy)] sm:text-3xl">
               {greeting}, {school.data?.name || 'your school'}
             </h1>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-white px-2.5 py-0.5 text-xs font-bold text-[var(--navy)] shadow-2xs">
-              <span aria-hidden="true">{taxonomy.modelEmoji}</span>
-              <span>{taxonomy.modelLabel}</span>
-              <span className="text-slate-300" aria-hidden="true">·</span>
-              <Link
-                href="/settings"
-                className="text-[11px] font-semibold text-[var(--slate)] hover:text-[var(--navy)] hover:underline"
-              >
-                Configure model
-              </Link>
-            </span>
+            <Link
+              href="/settings"
+              className="text-xs font-semibold text-[var(--slate)] hover:text-[var(--navy)] hover:underline"
+            >
+              Change school type
+            </Link>
           </div>
           <p className="mt-1 text-sm text-[var(--slate)]">{formattedToday}</p>
         </div>

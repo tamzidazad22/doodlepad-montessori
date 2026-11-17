@@ -218,3 +218,14 @@ test('exportStaffTimeEntriesCsv exports staff shifts with formatted hours and ed
   assert.match(csv, /Raj Vekaria,teacher_guide,8:00\s*AM,4:00\s*PM,8.00,Full day shift,Yes/)
   assert.match(csv, /Elena Rostova,teacher_guide,9:00\s*AM,,Active,,No/)
 })
+
+test('formatTimeZoneLabel never exposes a raw IANA id', () => {
+  const winter = new Date('2026-01-15T12:00:00Z')
+  const summer = new Date('2026-07-15T12:00:00Z')
+  assert.equal(at.formatTimeZoneLabel('America/Toronto', winter), 'Eastern Time')
+  assert.equal(at.formatTimeZoneLabel('America/New_York', summer), 'Eastern Time')
+  assert.equal(at.formatTimeZoneLabel('America/Los_Angeles', summer), 'Pacific Time')
+  assert.equal(at.formatTimeZoneLabel('Not/AZone'), 'school time')
+  assert.equal(at.formatTimeZoneLabel(null), 'school time')
+  assert.ok(!at.formatTimeZoneLabel('Europe/London', winter).includes('/'))
+})

@@ -104,3 +104,22 @@ export function gradeChoiceLabel(grade: GradeChoice, currency: string) {
   const fee = admissionFeeFor(grade)
   return `${grade.name} · ${fee == null ? 'no admission fee' : `${formatMoney(fee, currency)} admission fee`}`
 }
+
+/**
+ * Reader-friendly grade label: "5th" or "5" becomes "5th grade", "K" becomes "Kindergarten",
+ * "Pre-K" becomes "Pre-K". Names that already say "grade" or are not a plain grade are left as typed.
+ */
+export function formatGradeLabel(grade: string | number | null | undefined): string {
+  const raw = String(grade ?? '').trim()
+  if (!raw) return ''
+  const key = raw.toLowerCase().replace(/\s+/g, '')
+  if (key === 'k' || key === 'kindergarten') return 'Kindergarten'
+  if (key === 'pre-k' || key === 'prek' || key === 'pk') return 'Pre-K'
+  if (/grade|^(jk|sk)$/i.test(raw)) return raw
+  const match = key.match(/^(\d{1,2})(st|nd|rd|th)?$/)
+  if (!match) return raw
+  const n = Number(match[1])
+  const mod100 = n % 100
+  const suffix = mod100 >= 11 && mod100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th'
+  return `${n}${suffix} grade`
+}

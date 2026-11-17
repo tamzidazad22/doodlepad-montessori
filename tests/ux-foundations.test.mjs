@@ -21,7 +21,7 @@ test('GlobalCommandPalette includes clear, elegant <kbd> keyboard shortcut chips
   const source = readSource('src/components/layout/GlobalCommandPalette.tsx')
 
   // Search box / trigger shortcut chips
-  assert.ok(source.includes('⌘K'), 'Must feature ⌘K shortcut chip')
+  assert.ok(source.includes("formatShortcut(modifier, 'K')"), 'Must feature platform-aware K shortcut chip')
   assert.ok(source.includes('Esc'), 'Must feature Esc shortcut chip in search bar/footer')
 
   // Footer navigation shortcut chips
