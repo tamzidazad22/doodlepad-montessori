@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from 'react'
 import Link from 'next/link'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
   Calendar,
   DollarSign,
@@ -15,6 +16,7 @@ import {
   RefreshCw,
   ExternalLink,
   ChevronRight,
+  ChevronDown,
   UserCheck,
   Building2,
   X,
@@ -420,28 +422,47 @@ export default function PayrollClient({
             </select>
           </div>
 
-          {/* Quick Actions */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleExportGusto}
-            className="gap-1.5 text-xs text-slate-700 border-slate-300 hover:bg-slate-50"
-            title="Export Gusto RFC-4180 CSV"
-          >
-            <Download className="h-3.5 w-3.5 text-slate-500" />
-            Gusto CSV
-          </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleExportWave}
-            className="gap-1.5 text-xs text-slate-700 border-slate-300 hover:bg-slate-50"
-            title="Export Wave / Sage Detail CSV"
-          >
-            <Download className="h-3.5 w-3.5 text-slate-500" />
-            Wave CSV
-          </Button>
+          {/* Consolidated Actions Dropdown Menu */}
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5 text-xs text-slate-700 border-slate-300 hover:bg-slate-50 font-medium"
+              >
+                <Download className="h-3.5 w-3.5 text-slate-500" />
+                Actions
+                <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-slate-400" />
+              </Button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                align="end"
+                sideOffset={4}
+                className="z-50 min-w-52 rounded-[12px] border border-[var(--line)] bg-white p-1 shadow-[var(--shadow-hover)]"
+              >
+                <DropdownMenu.Group aria-label="Payroll exports">
+                  <DropdownMenu.Label className="px-3 py-1 text-xs font-semibold text-[var(--slate)]">
+                    CSV exports
+                  </DropdownMenu.Label>
+                  <DropdownMenu.Item
+                    className="flex items-center gap-2 cursor-pointer rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)]"
+                    onSelect={handleExportGusto}
+                  >
+                    <Download className="h-3.5 w-3.5 text-slate-500" />
+                    Export Gusto CSV
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item
+                    className="flex items-center gap-2 cursor-pointer rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)]"
+                    onSelect={handleExportWave}
+                  >
+                    <Download className="h-3.5 w-3.5 text-slate-500" />
+                    Export Wave CSV
+                  </DropdownMenu.Item>
+                </DropdownMenu.Group>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
 
           <Button
             size="sm"
