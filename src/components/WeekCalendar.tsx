@@ -68,7 +68,14 @@ export default function WeekCalendar({
           {formatRange(week.start, week.end)}
         </h2>
         <div className="flex items-center gap-2">
-          {!showingToday && (
+          {showingToday ? (
+            <span
+              aria-disabled="true"
+              className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--slate-light)]"
+            >
+              Today
+            </span>
+          ) : (
             <Link
               href={todayHref}
               className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--navy)] transition-colors hover:bg-[var(--bg-soft)]"
@@ -124,7 +131,7 @@ export default function WeekCalendar({
           {week.days.map((d) => (
             <div
               key={d.date}
-              className={`relative border-l border-[var(--line)] ${d.date === today ? 'bg-[var(--bg)]' : ''}`}
+              className={`relative border-l border-[var(--line)] ${d.date === today ? 'bg-emerald-50/70' : ''}`}
             >
               {hours.map((h, i) => (
                 <div

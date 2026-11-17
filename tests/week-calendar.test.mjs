@@ -49,7 +49,7 @@ test('an empty week keeps the default hours', () => {
   const week = c.buildWeek('2026-11-02', [], TZ)
   assert.equal(week.days.length, 5)
   assert.equal(week.startHour, 8)
-  assert.equal(week.endHour, 15)
+  assert.equal(week.endHour, 18)
 })
 
 test('weekends appear only when a session falls on them', () => {

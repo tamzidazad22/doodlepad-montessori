@@ -27,7 +27,7 @@ export type CalendarWeek = {
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const DEFAULT_START_HOUR = 8
-const DEFAULT_END_HOUR = 15
+const DEFAULT_END_HOUR = 18
 
 export function isDateString(value: unknown): value is string {
   if (typeof value !== 'string' || !DATE.test(value)) return false

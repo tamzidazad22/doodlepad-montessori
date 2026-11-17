@@ -7,6 +7,8 @@ import { useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { DisclosureChevron } from '@/components/ui/disclosure-chevron'
+import { summarizeObjectives } from '@/lib/activity-summary'
 import { ResourceEditor, ResourceLinks } from '@/components/LearningResources'
 import MasteryRubricView from '@/components/mastery/MasteryRubricView'
 import { buildMasteryByStudent } from '@/lib/mastery-progress'
@@ -185,6 +187,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     [activityQuery, setActivityQuery] = useState(''),
     [activityPlan, setActivityPlan] = useState(''),
     [activityOpen, setActivityOpen] = useState<string | null>(null),
+    [legacyOpen, setLegacyOpen] = useState(false),
     [activityLimit, setActivityLimit] = useState(ACTIVITY_PAGE),
     [showArchivedActivities, setShowArchivedActivities] = useState(false)
   // A session opened from the calendar is expanded; clicking a row overrides it until the link changes.
@@ -375,6 +378,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
           },
     )
     setLegacy('')
+    setLegacyOpen(false)
     setSession(null)
     setRecord(null)
     setDirty(false)
@@ -606,6 +610,190 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     ),
     plan = data.plans.find((p) => p.id === activity?.plan_id),
     recordSession = data.sessions.find((s) => s.id === record?.session_id)
+  const renderActivityForm = (inline: boolean) => activity ? (
+      <form
+        className={inline ? 'space-y-4 border-t border-[var(--line)] pt-4' : panel}
+        onSubmit={async (e) => {
+          e.preventDefault()
+          if (
+            await save({
+              action: 'activity',
+              ...activity,
+              goals: activity.goalText
+                .split('\n')
+                .map((x) => x.trim())
+                .filter(Boolean),
+            })
+          )
+            setActivity(null)
+        }}
+      >
+        <h3 className="font-semibold">{activity.id ? 'Edit activity' : 'New activity'}</h3>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="text-sm">
+            Curriculum
+            <select
+              required
+              className={select}
+              value={activity.plan_id}
+              onChange={(e) => {
+                const p = data.plans.find((p) => p.id === e.target.value)
+                updateActivity({
+                  plan_id: e.target.value,
+                  unit_index: 0,
+                  goalText: p?.units[0]?.goals.join('\n') || '',
+                })
+              }}
+            >
+              <option value="">Choose curriculum</option>
+              {data.plans.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm">
+            Unit
+            <select
+              required
+              className={select}
+              value={activity.unit_index}
+              onChange={(e) =>
+                updateActivity({
+                  unit_index: Number(e.target.value),
+                  goalText: plan?.units[Number(e.target.value)]?.goals.join('\n') || '',
+                })
+              }
+            >
+              {plan?.units.map((u, i) => (
+                <option key={i} value={i}>
+                  {i + 1}. {u.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {!activity.id && (
+          <div className="rounded-lg bg-slate-50 p-3">
+            <button
+ type="button"
+ aria-expanded={legacyOpen}
+ className="flex items-center gap-1.5 text-sm font-medium"
+ onClick={() => setLegacyOpen(!legacyOpen)}
+ >
+ <DisclosureChevron open={legacyOpen} />
+ Use an existing lesson or course
+ </button>
+ {legacyOpen && (
+ <>
+            <p className="my-2 text-xs text-slate-500">
+              Creates a reviewed activity reference. The original record is kept.
+            </p>
+            <select
+              aria-label="Existing teaching reference"
+              className={select}
+              value={legacy}
+              onChange={(e) => setLegacy(e.target.value)}
+            >
+              <option value="">Choose a reference</option>
+              {data.lessons.map((l) => (
+                <option key={l.id} value={'lesson:' + l.id}>
+                  Lesson · {l.title}
+                </option>
+              ))}
+              {data.courses.map((l) => (
+                <option key={l.id} value={'course:' + l.id}>
+                  Course · {l.title}
+                </option>
+              ))}
+            </select>
+            <Button
+              className="mt-2"
+              type="button"
+              variant="outline"
+              disabled={!legacy}
+              onClick={() => {
+                const [type, id] = legacy.split(':')
+                const l = (type === 'lesson' ? data.lessons : data.courses).find(
+                  (l) => l.id === id,
+                )
+                if (l)
+                  updateActivity({
+                    title: l.title,
+                    instructions: [l.introduction, l.main_activity, l.homework, l.description]
+                      .filter(Boolean)
+                      .join('\n\n'),
+                    materials: l.materials?.join('\n') || '',
+                    goalText: l.objectives?.join('\n') || activity.goalText,
+                    legacy_id: id,
+                    legacy_type: type as 'lesson' | 'course',
+                  })
+              }}
+            >
+              Use reference as draft
+            </Button>
+          </>
+ )}
+ </div>
+        )}
+        <label className="block text-sm">
+          Activity title
+          <Input
+            required
+            maxLength={160}
+            value={activity.title}
+            onChange={(e) => updateActivity({ title: e.target.value })}
+          />
+        </label>
+        <label className="block text-sm">
+          Student instructions
+          <Textarea
+            required
+            maxLength={100000}
+            value={activity.instructions}
+            onChange={(e) => updateActivity({ instructions: e.target.value })}
+          />
+        </label>
+        <label className="block text-sm">
+          Learning goals · one per line
+          <Textarea
+            maxLength={50000}
+            value={activity.goalText}
+            onChange={(e) => updateActivity({ goalText: e.target.value })}
+          />
+        </label>
+        <label className="block text-sm">
+          Materials
+          <Textarea
+            maxLength={5000}
+            value={activity.materials}
+            onChange={(e) => updateActivity({ materials: e.target.value })}
+          />
+        </label>
+        <ResourceEditor
+          items={activity.resources}
+          onChange={(resources) => updateActivity({ resources })}
+          files={data.files}
+        />
+        {activity.id && (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={activity.archived}
+              onChange={(e) => updateActivity({ archived: e.target.checked })}
+            />
+            Archive activity
+          </label>
+        )}
+        <div className="flex gap-3">
+          <Button disabled={busy}>{busy ? 'Saving…' : 'Save activity'}</Button>
+          <Button type="button" variant="outline" onClick={close}>
+            Cancel
+          </Button>
+        </div>
+      </form>
+  ) : null
   return (
     <section className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -632,6 +820,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
         <div className="flex flex-wrap gap-2">
           {mode === 'activities' ? (
             <Button
+              variant={activity ? 'outline' : undefined}
               disabled={busy}
               onClick={() => {
                 if (!data.plans.length) {
@@ -760,180 +949,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
           {notice}
         </p>
       )}
-      {activity && (
-        <form
-          className={panel}
-          onSubmit={async (e) => {
-            e.preventDefault()
-            if (
-              await save({
-                action: 'activity',
-                ...activity,
-                goals: activity.goalText
-                  .split('\n')
-                  .map((x) => x.trim())
-                  .filter(Boolean),
-              })
-            )
-              setActivity(null)
-          }}
-        >
-          <h3 className="font-semibold">{activity.id ? 'Edit activity' : 'New activity'}</h3>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="text-sm">
-              Curriculum
-              <select
-                required
-                className={select}
-                value={activity.plan_id}
-                onChange={(e) => {
-                  const p = data.plans.find((p) => p.id === e.target.value)
-                  updateActivity({
-                    plan_id: e.target.value,
-                    unit_index: 0,
-                    goalText: p?.units[0]?.goals.join('\n') || '',
-                  })
-                }}
-              >
-                <option value="">Choose curriculum</option>
-                {data.plans.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="text-sm">
-              Unit
-              <select
-                required
-                className={select}
-                value={activity.unit_index}
-                onChange={(e) =>
-                  updateActivity({
-                    unit_index: Number(e.target.value),
-                    goalText: plan?.units[Number(e.target.value)]?.goals.join('\n') || '',
-                  })
-                }
-              >
-                {plan?.units.map((u, i) => (
-                  <option key={i} value={i}>
-                    {i + 1}. {u.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          {!activity.id && (
-            <details className="rounded-lg bg-slate-50 p-3">
-              <summary className="cursor-pointer text-sm font-medium">
-                Use an existing lesson or course
-              </summary>
-              <p className="my-2 text-xs text-slate-500">
-                Creates a reviewed activity reference. The original record is kept.
-              </p>
-              <select
-                aria-label="Existing teaching reference"
-                className={select}
-                value={legacy}
-                onChange={(e) => setLegacy(e.target.value)}
-              >
-                <option value="">Choose a reference</option>
-                {data.lessons.map((l) => (
-                  <option key={l.id} value={'lesson:' + l.id}>
-                    Lesson · {l.title}
-                  </option>
-                ))}
-                {data.courses.map((l) => (
-                  <option key={l.id} value={'course:' + l.id}>
-                    Course · {l.title}
-                  </option>
-                ))}
-              </select>
-              <Button
-                className="mt-2"
-                type="button"
-                variant="outline"
-                disabled={!legacy}
-                onClick={() => {
-                  const [type, id] = legacy.split(':')
-                  const l = (type === 'lesson' ? data.lessons : data.courses).find(
-                    (l) => l.id === id,
-                  )
-                  if (l)
-                    updateActivity({
-                      title: l.title,
-                      instructions: [l.introduction, l.main_activity, l.homework, l.description]
-                        .filter(Boolean)
-                        .join('\n\n'),
-                      materials: l.materials?.join('\n') || '',
-                      goalText: l.objectives?.join('\n') || activity.goalText,
-                      legacy_id: id,
-                      legacy_type: type as 'lesson' | 'course',
-                    })
-                }}
-              >
-                Use reference as draft
-              </Button>
-            </details>
-          )}
-          <label className="block text-sm">
-            Activity title
-            <Input
-              required
-              maxLength={160}
-              value={activity.title}
-              onChange={(e) => updateActivity({ title: e.target.value })}
-            />
-          </label>
-          <label className="block text-sm">
-            Student instructions
-            <Textarea
-              required
-              maxLength={100000}
-              value={activity.instructions}
-              onChange={(e) => updateActivity({ instructions: e.target.value })}
-            />
-          </label>
-          <label className="block text-sm">
-            Learning goals · one per line
-            <Textarea
-              maxLength={50000}
-              value={activity.goalText}
-              onChange={(e) => updateActivity({ goalText: e.target.value })}
-            />
-          </label>
-          <label className="block text-sm">
-            Materials
-            <Textarea
-              maxLength={5000}
-              value={activity.materials}
-              onChange={(e) => updateActivity({ materials: e.target.value })}
-            />
-          </label>
-          <ResourceEditor
-            items={activity.resources}
-            onChange={(resources) => updateActivity({ resources })}
-            files={data.files}
-          />
-          {activity.id && (
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={activity.archived}
-                onChange={(e) => updateActivity({ archived: e.target.checked })}
-              />
-              Archive activity
-            </label>
-          )}
-          <div className="flex gap-3">
-            <Button disabled={busy}>{busy ? 'Saving…' : 'Save activity'}</Button>
-            <Button type="button" variant="outline" onClick={close}>
-              Cancel
-            </Button>
-          </div>
-        </form>
-      )}
+      {activity && !activity.id && renderActivityForm(false)}
       {session && (
         <form
           className={panel}
@@ -1304,6 +1320,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
           </div>
         </form>
       )}
+      {mode === 'sessions' && calendar}
       {(mode === 'sessions' || mode === 'today') &&
         (() => {
           const meeting = detectMeetingProvider(roomUrl)
@@ -1316,17 +1333,16 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
               : data.students.filter((p) => p.status === 'active')
           ).slice(0, 12)
           return (
-            <section className="rounded-[13px] border border-[var(--line)] bg-white p-4 space-y-3">
+            <details className="group rounded-xl border border-[var(--line)] bg-white">
+              <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold text-[var(--navy)] [&::-webkit-details-marker]:hidden">
+                <Presentation className="h-4 w-4 text-[var(--emerald-dark)]" />
+                <span>Live virtual room &amp; interactive board</span>
+                <span className="ml-auto text-xs font-medium text-[var(--slate)] group-open:hidden">Show</span>
+                <span className="ml-auto hidden text-xs font-medium text-[var(--slate)] group-open:inline">Hide</span>
+              </summary>
+              <div className="space-y-3 border-t border-[var(--line)] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-[var(--emerald-dark)]">
-                    <Presentation className="h-4 w-4" />
-                  </span>
-                  <div>
-                    <h3 className="text-sm font-semibold text-[var(--navy)]">Live virtual room & interactive board</h3>
-                    <p className="text-xs text-slate-500">Launch a meeting, attach a board, then review learners side-by-side.</p>
-                  </div>
-                </div>
+                <p className="text-xs text-slate-500">Launch a meeting, attach a board, then review learners side by side.</p>
                 <Button
                   type="button"
                   variant={artifactGrid ? 'default' : 'outline'}
@@ -1334,7 +1350,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                   className="gap-1.5"
                 >
                   <LayoutGrid className="h-4 w-4" />
-                  {artifactGrid ? 'Hide artifact grid' : 'Side-by-side artifact grid'}
+                  {artifactGrid ? 'Hide side-by-side view' : 'View learners’ work side by side'}
                 </Button>
               </div>
 
@@ -1450,11 +1466,11 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                   )}
                 </div>
               )}
-            </section>
+              </div>
+            </details>
           )
         })()}
 
-      {mode === 'sessions' && calendar}
       {mode === 'activities' ? (
         <div className="space-y-4">
           {!data.activities.length && (
@@ -1542,45 +1558,67 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
             <p className="text-sm text-slate-500">No activities match your search.</p>
           )}
           {visibleActivities.map((a) => {
-            const open = activityOpen === a.id
-            const full = a.instructions.replace(/\s+/g, ' ').trim()
-            const preview = full.slice(0, 320)
+            const editing = activity?.id === a.id
+            const open = activityOpen === a.id || editing
+            const objectives = summarizeObjectives(a.goals)
+            const hasDetails = Boolean(a.instructions.trim()) || a.resources.length > 0
             return (
               <article key={a.id} className={panel}>
                 <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="font-semibold">
-                      {a.title}
-                      {a.archived ? ' · Archived' : ''}
-                    </h3>
-                    <p className="mt-1 text-xs text-slate-500">
-                      {data.plans.find((p) => p.id === a.plan_id)?.title} · {a.unit_title}
-                      {a.legacy_id ? ' · Imported from an earlier lesson' : ''}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 gap-2">
-                    <Button variant="outline" onClick={() => editActivity(a)}>
-                      Edit
-                    </Button>
-                  </div>
-                </div>
-                {open ? (
-                  <>
-                    <p className="whitespace-pre-wrap text-sm text-slate-600">{a.instructions}</p>
-                    <ResourceLinks items={a.resources} />
-                  </>
-                ) : (
-                  preview && <p className="line-clamp-2 text-sm text-slate-600">{preview}</p>
-                )}
-                {(open || full.length > 160 || a.resources.length > 0) && (
                   <button
                     type="button"
                     aria-expanded={open}
-                    className="text-sm font-medium text-[var(--navy)] underline underline-offset-2"
-                    onClick={() => setActivityOpen(open ? null : a.id)}
+                    disabled={editing}
+                    className="flex min-w-0 flex-1 items-start gap-2 text-left"
+                    onClick={() => setActivityOpen(activityOpen === a.id ? null : a.id)}
                   >
-                    {open ? 'Show less' : 'Show details'}
+                    <DisclosureChevron open={open} className="mt-1" />
+                    <span className="min-w-0">
+                      <span className="block font-semibold">
+                        {a.title}
+                        {a.archived ? ' · Archived' : ''}
+                      </span>
+                      <span className="mt-1 block text-xs text-slate-500">
+                        {data.plans.find((p) => p.id === a.plan_id)?.title} · {a.unit_title}
+                        {a.legacy_id ? ' · Imported from an earlier lesson' : ''}
+                      </span>
+                      {!editing && (
+                        <span className="mt-1 block line-clamp-2 text-sm text-slate-600">
+                          {objectives.shown.length
+                            ? objectives.shown.join(' · ') +
+                              (objectives.more ? ` · +${objectives.more} more` : '')
+                            : 'No learning objectives yet'}
+                        </span>
+                      )}
+                    </span>
                   </button>
+                  {!editing && (
+                    <Button variant="outline" onClick={() => editActivity(a)}>
+                      Edit
+                    </Button>
+                  )}
+                </div>
+                {editing ? (
+                  renderActivityForm(true)
+                ) : (
+                  open &&
+                  (hasDetails ? (
+                    <div className="space-y-3 border-t border-[var(--line)] pt-3">
+                      {a.instructions.trim() && (
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            Student instructions
+                          </p>
+                          <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">
+                            {a.instructions}
+                          </p>
+                        </div>
+                      )}
+                      <ResourceLinks items={a.resources} />
+                    </div>
+                  ) : (
+                    <p className="text-sm text-slate-500">No instructions or resources yet.</p>
+                  ))
                 )}
               </article>
             )
