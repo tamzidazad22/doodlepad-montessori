@@ -79,15 +79,16 @@ export default async function StudentLearningPage() {
                       key={i}
                       className={`rounded-lg p-3 ${i === s.startUnit ? 'bg-[var(--emerald-tint)]' : 'bg-slate-50'}`}
                     >
-                      <p className="text-sm font-medium">
-                        {i + 1}. {u.title}
-                        {i === s.startUnit && (
+                      <details open={i === (s.startUnit ?? 0)}>
+                        <summary className="cursor-pointer text-sm font-medium">
+                          {i + 1}. {u.title}
+                          {i === s.startUnit && (
                           <span className="ml-2 text-xs text-[var(--emerald-dark)]">
                             Start here
                           </span>
-                        )}
-                      </p>
-                      {u.resources.length > 0 && (
+                          )}
+                        </summary>
+                        {u.resources.length > 0 && (
                         <ul className="mt-2 space-y-1">
                           {u.resources.map((r, j) =>
                             resourceLink(r.url) ? (
@@ -104,7 +105,8 @@ export default async function StudentLearningPage() {
                             ) : null,
                           )}
                         </ul>
-                      )}
+                        )}
+                      </details>
                     </li>
                   ))}
                 </ol>

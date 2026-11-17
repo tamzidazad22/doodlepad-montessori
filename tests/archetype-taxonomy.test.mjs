@@ -403,7 +403,6 @@ test('Dashboard page integrates archetype model pill, dynamic telemetry, and voc
   // Telemetry cards
   assert.ok(dashboardContent.includes('taxonomy.telemetry.card1.title'), 'Card 1 uses taxonomy title')
   assert.ok(dashboardContent.includes('taxonomy.telemetry.card2.title'), 'Card 2 uses taxonomy title')
-  assert.ok(dashboardContent.includes('taxonomy.telemetry.card3.title'), 'Card 3 uses taxonomy title')
   assert.ok(dashboardContent.includes('taxonomy.telemetry.card4.title'), 'Card 4 uses taxonomy title')
 
   assert.ok(!dashboardContent.includes('Ratio Compliant'), 'Does not infer compliance from staff counts')
@@ -419,32 +418,11 @@ test('Dashboard page integrates archetype model pill, dynamic telemetry, and voc
   // Today Rhythm vocabulary
   assert.ok(dashboardContent.includes('taxonomy.groupLabel'), 'Rhythm uses dynamic group label')
   assert.ok(dashboardContent.includes('taxonomy.scheduleLabel'), 'Rhythm uses dynamic schedule label')
-  assert.ok(dashboardContent.includes('taxonomy.teacherLabel'), 'Rhythm uses dynamic teacher label')
 })
 
-test('Settings page integrates holistic configuration banner, preview tags, and tactile feedback', () => {
+test('Settings explains the effects of switching models and individual features', () => {
   const settingsContent = readSource('src/app/(dashboard)/settings/SettingsClient.tsx')
-
-  // Holistic configuration visual banner
-  assert.ok(
-    settingsContent.includes('Holistic Operator Experience'),
-    'Settings includes Holistic Operator Experience banner',
-  )
-  assert.ok(
-    settingsContent.includes(
-      'Selecting an archetype configures both your module Lego-bricks and your entire Operator Experience',
-    ),
-    'Banner describes entire Operator Experience customization',
-  )
-
-  // Archetype card preview tags
-  assert.ok(settingsContent.includes('navPreview:'), 'ARCHETYPE_CARDS defines navPreview')
-  assert.ok(settingsContent.includes('dashboardPreview:'), 'ARCHETYPE_CARDS defines dashboardPreview')
-  assert.ok(settingsContent.includes('card.navPreview'), 'Renders card.navPreview tag')
-  assert.ok(settingsContent.includes('card.dashboardPreview'), 'Renders card.dashboardPreview tag')
-
-  // Tactile feedback alert
-  assert.ok(settingsContent.includes('archetypeFeedback'), 'Declares archetypeFeedback state')
-  assert.ok(settingsContent.includes('setArchetypeFeedback'), 'Updates archetypeFeedback on selection')
+  assert.ok(settingsContent.includes('Choosing a school model loads its default features'))
+  assert.ok(settingsContent.includes('Feature changes keep your school model and its terminology'))
+  assert.ok(settingsContent.includes('Restore model defaults'))
 })
-

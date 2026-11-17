@@ -3,15 +3,10 @@
 import { useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
-  Apple,
-  Moon,
   Droplets,
   Palette,
   Camera,
-  Award,
   Clock,
-  CheckCircle2,
-  Calendar,
   X,
   ExternalLink,
 } from 'lucide-react'
@@ -176,104 +171,40 @@ export default function ParentFeedClient({
         </div>
       </div>
 
-      {/* "Today's Summary Card" */}
-      <section
-        aria-label="Today's daily sheet summary"
-        className="overflow-hidden rounded-[12px] border border-[var(--line)] bg-white shadow-xs"
-      >
-        <div className="border-b border-[var(--line)] bg-[var(--bg-soft)] px-5 py-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="flex h-2.5 w-2.5 rounded-full bg-[var(--emerald)] animate-pulse" />
-              <h2 className="text-sm font-extrabold uppercase tracking-wide text-[var(--navy)]">
-                {isToday ? "Today's Daily Sheet & Care Highlights" : `Daily Sheet for ${selectedDate}`}
-              </h2>
+      <section aria-label="Daily care summary" className="rounded-[12px] border border-[var(--line)] bg-white px-4 py-3">
+        <h2 className="text-sm font-semibold text-[var(--navy)]">
+          {isToday ? 'Today’s care summary' : `Care summary for ${selectedDate}`}
+        </h2>
+        <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+          {activeChildId && (
+            <div>
+              <dt className="text-[var(--slate)]">Arrival</dt>
+              <dd>{activeArrivalTime || 'No arrival recorded'}</dd>
             </div>
-            {currentChild && (
-              <span className="text-xs font-bold text-[var(--slate)]">
-                {currentChild.first_name}&apos;s Classroom Highlights
-              </span>
-            )}
+          )}
+          <div>
+            <dt className="text-[var(--slate)]">Rest</dt>
+            <dd>{summary.totalNapMinutes > 0
+              ? `${summary.totalNapMinutes} min`
+              : summary.napCount
+                ? `${summary.napCount} logged`
+                : 'No rest logged'}</dd>
           </div>
-        </div>
-
-        <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
-          {/* 1. Arrival & Check-In */}
-          <div className="rounded-[8px] border border-[var(--line)] bg-[var(--bg)] p-3.5">
-            <div className="flex items-center justify-between text-emerald-700">
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
-                Arrival
-              </span>
-              <CheckCircle2 className="h-4 w-4" />
+          <div>
+            <dt className="text-[var(--slate)]">Meals</dt>
+            <dd>{summary.mealCount ? `${summary.mealCount} logged` : 'No meals logged'}</dd>
+          </div>
+          <div>
+            <dt className="text-[var(--slate)]">Activities</dt>
+            <dd>{summary.activityCount ? `${summary.activityCount} logged` : 'No activities logged'}</dd>
+          </div>
+          {summary.milestoneCount > 0 && (
+            <div>
+              <dt className="text-[var(--slate)]">Milestones</dt>
+              <dd>{summary.milestoneCount} logged</dd>
             </div>
-            <p className="mt-2 text-lg font-bold text-[var(--navy)]">
-              {activeArrivalTime ? `Arrived at ${activeArrivalTime}` : isToday ? 'Checked in at door' : 'Class session attended'}
-            </p>
-            <span className="text-xs text-[var(--slate)]">
-              {currentChild?.className || 'Classroom active'}
-            </span>
-          </div>
-
-          {/* 2. Total Nap & Rest Time */}
-          <div className="rounded-[8px] border border-[var(--line)] bg-[var(--bg)] p-3.5">
-            <div className="flex items-center justify-between text-indigo-600">
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
-                Rest &amp; Nap
-              </span>
-              <Moon className="h-4 w-4" />
-            </div>
-            <p className="mt-2 text-lg font-bold text-[var(--navy)]">
-              {summary.totalNapMinutes > 0
-                ? `${Math.floor(summary.totalNapMinutes / 60)}h ${summary.totalNapMinutes % 60}m rest`
-                : summary.napCount > 0
-                  ? 'Quiet rest completed'
-                  : 'No naps logged'}
-            </p>
-            <span className="text-xs text-[var(--slate)]">
-              {summary.napCount > 0
-                ? `${summary.napCount} rest interval(s) logged`
-                : 'Active afternoon work'}
-            </span>
-          </div>
-
-          {/* 3. Meals Eaten */}
-          <div className="rounded-[8px] border border-[var(--line)] bg-[var(--bg)] p-3.5">
-            <div className="flex items-center justify-between text-amber-600">
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
-                Meals &amp; Nutrition
-              </span>
-              <Apple className="h-4 w-4" />
-            </div>
-            <p className="mt-2 text-lg font-bold text-[var(--navy)]">
-              {summary.mealCount > 0 ? `${summary.mealCount} meal(s) logged` : 'Snacks on file'}
-            </p>
-            <span className="truncate text-xs text-[var(--slate)]">
-              {summary.meals.length > 0
-                ? summary.meals.map((m) => `${m.meal_type}: ${m.amount_consumed}`).join(' · ')
-                : 'Balanced nutritional diet'}
-            </span>
-          </div>
-
-          {/* 4. Milestones & Activities */}
-          <div className="rounded-[8px] border border-[var(--line)] bg-[var(--bg)] p-3.5">
-            <div className="flex items-center justify-between text-purple-600">
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
-                Learning &amp; Growth
-              </span>
-              <Award className="h-4 w-4" />
-            </div>
-            <p className="mt-2 text-lg font-bold text-[var(--navy)]">
-              {summary.milestoneCount > 0
-                ? `${summary.milestoneCount} milestone(s)`
-                : `${summary.activityCount} group activit${summary.activityCount === 1 ? 'y' : 'ies'}`}
-            </p>
-            <span className="truncate text-xs text-[var(--slate)]">
-              {summary.milestones.length > 0
-                ? summary.milestones[0].standard_title
-                : 'Practical life & exploration'}
-            </span>
-          </div>
-        </div>
+          )}
+        </dl>
       </section>
 
       {/* Chronological Card Feed */}
@@ -282,9 +213,6 @@ export default function ParentFeedClient({
           <h2 className="text-base font-bold text-[var(--navy)]">
             Classroom Moments ({dateFiltered.length})
           </h2>
-          <span className="text-xs text-[var(--slate)]">
-            Updated live throughout the school day
-          </span>
         </div>
 
         {dateFiltered.length === 0 ? (

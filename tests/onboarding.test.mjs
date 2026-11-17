@@ -49,6 +49,18 @@ const fixture = () => ({
     },
   ],
 })
+test('Childcare setup shows room and caregiver tasks and does not require disabled curriculum', () => {
+  const data = fixture()
+  data.school.module_visibility = { ...modules.ARCHETYPE_PRESETS.childcare, school_model: 'childcare' }
+  data.classes[0].assignments = []
+  const progress = setupProgress(data)
+  assert.equal(progress.ready, true)
+  assert.equal(progress.total, 4)
+  assert.equal(progress.steps.find((step) => step.id === 'class').title, 'Set up your rooms')
+  assert.equal(progress.steps.find((step) => step.id === 'teachers').title, 'Connect a caregiver')
+  assert.equal(progress.steps.some((step) => step.id === 'curriculum'), false)
+})
+
 test('existing connected school resumes fully ready without duplicating setup', () => {
   assert.equal(setupProgress(fixture()).ready, true)
   assert.equal(setupProgress(fixture()).completed, 5)

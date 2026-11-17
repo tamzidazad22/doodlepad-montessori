@@ -1,5 +1,7 @@
 'use client'
 
+import { getArchetypeVocabulary } from '@/lib/archetype-taxonomy'
+import type { SchoolArchetype } from '@/lib/modules'
 import { useState, useCallback } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -105,6 +107,7 @@ interface Props {
   // Print-ready emergency roster for off-site trips, built from enrolment details.
   emergencyRoster?: FieldTripStudent[]
   schoolName?: string
+  schoolModel?: SchoolArchetype
 }
 
 export default function StudentsClient({
@@ -117,12 +120,15 @@ export default function StudentsClient({
   currency = 'USD',
   emergencyRoster = [],
   schoolName,
+  schoolModel = 'custom',
 }: Props) {
   const [students, setStudents] = useState<Student[]>(() => initialStudents.map(normalizeStudent))
   const [attendance, setAttendance] = useState<Record<string, string>>(initialAttendance)
   const [search, setSearch] = useState('')
   const [classFilter, setClassFilter] = useState('')
-  const [showInactive, setShowInactive] = useState(false)
+  const vocabulary = getArchetypeVocabulary(schoolModel)
+  const people = vocabulary.learnerPlural.toLowerCase()
+  const [statusFilter, setStatusFilter] = useState<'active' | 'inactive' | 'all'>('active')
   const [showAddModal, setShowAddModal] = useState(false)
   const [editStudent, setEditStudent] = useState<Student | null>(null)
   const [form, setForm] = useState<FormState>(emptyStudent)
@@ -157,7 +163,7 @@ export default function StudentsClient({
   const q = search.toLowerCase()
   const filteredStudents = students.filter(
     (s) =>
-      (showInactive || s.status === 'active') &&
+      (statusFilter === 'all' || (s.status === 'active') === (statusFilter === 'active')) &&
       (!classFilter || classes.find((c) => c.id === classFilter)?.student_ids.includes(s.id)) &&
       (fullName(s).toLowerCase().includes(q) || s.grade_level.toLowerCase().includes(q)),
   )
@@ -310,7 +316,7 @@ export default function StudentsClient({
         <>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <h1 className="text-2xl font-bold text-[var(--navy)]">Students</h1>
+              <h1 className="text-2xl font-bold text-[var(--navy)]">{vocabulary.learnerPlural}</h1>
               <p className="mt-1 text-sm text-[var(--slate)]">
                 {activeStudents.length} active
                 {Object.keys(attendance).length > 0 && ` · ${presentCount} present today`}
@@ -330,7 +336,7 @@ export default function StudentsClient({
               />
               <Button onClick={openAdd}>
                 <Plus className="mr-2 h-4 w-4" />
-                Add student
+                Add {vocabulary.learnerSingular.toLowerCase()}
               </Button>
             </div>
           </div>
@@ -371,49 +377,52 @@ export default function StudentsClient({
 
       {rosterShown && (
         <>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative min-w-52 flex-1 sm:max-w-sm">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--slate-light)]" aria-hidden />
-              <Input
-                aria-label="Search students"
-                placeholder="Search students"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-9"
-              />
-            </div>
-            {classes.length > 1 && (
-              <select
-                aria-label="Filter by class"
-                value={classFilter}
-                onChange={(e) => setClassFilter(e.target.value)}
-                className="h-10 rounded-lg border border-[var(--line)] bg-white px-3 text-sm"
-              >
-                <option value="">All classes</option>
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            )}
-            {inactiveCount > 0 && (
-              <label className="flex items-center gap-2 text-sm text-[var(--slate)]">
-                <input
-                  type="checkbox"
-                  checked={showInactive}
-                  onChange={(e) => setShowInactive(e.target.checked)}
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+            <label className="space-y-1">
+              <span className="block text-xs font-semibold text-[var(--navy)]">Search</span>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--slate-light)]" aria-hidden />
+                <Input
+                  type="search"
+                  placeholder={`Search ${people}`}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="pl-9"
                 />
-                Show inactive ({inactiveCount})
+              </div>
+            </label>
+            {classes.length > 0 && (
+              <label className="space-y-1">
+                <span className="block text-xs font-semibold text-[var(--navy)]">{vocabulary.classGroupSingular}</span>
+                <select
+                  value={classFilter}
+                  onChange={(e) => setClassFilter(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm"
+                >
+                  <option value="">All {vocabulary.classGroupPlural.toLowerCase()}</option>
+                  {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
               </label>
             )}
+            <label className="space-y-1">
+              <span className="block text-xs font-semibold text-[var(--navy)]">Status</span>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+                className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm"
+              >
+                <option value="active">Active</option>
+                <option value="inactive">Inactive ({inactiveCount})</option>
+                <option value="all">All statuses</option>
+              </select>
+            </label>
           </div>
 
           {filteredStudents.length === 0 ? (
             <div className="rounded-[13px] border border-dashed border-[var(--line)] bg-white py-14 text-center">
               <Users className="mx-auto mb-3 h-10 w-10 text-[var(--slate-light)]" aria-hidden />
               <p className="font-medium text-[var(--navy)]">
-                {search || classFilter ? 'No students found' : 'No students enrolled yet'}
+                {students.length ? `No matching ${people}` : `No ${people} enrolled yet`}
               </p>
               {!search && !classFilter && (
                 <Button className="mt-4" onClick={openAdd}>

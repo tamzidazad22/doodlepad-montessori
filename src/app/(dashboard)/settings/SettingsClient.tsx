@@ -14,10 +14,9 @@ import {
   MODULE_CATEGORIES,
   MODULE_SETTINGS,
   ARCHETYPE_PRESETS,
-  ARCHETYPE_LABELS,
   detectArchetype,
-  normalizeModuleVisibility,
-  type ModuleKey,
+  isSchoolArchetype,
+  preserveSchoolModel,
   type ModuleVisibility,
   type SchoolArchetype,
 } from '@/lib/modules'
@@ -55,74 +54,20 @@ const fieldClass = 'h-10 w-full rounded-lg border border-[var(--line)] bg-white 
 const labelClass = 'mb-1 block text-sm font-medium text-[var(--navy)]'
 const hintClass = 'mt-1 text-xs text-[var(--slate)]'
 
-const ARCHETYPE_CARDS: Array<{
-  id: SchoolArchetype
-  emoji: string
-  title: string
-  subtitle: string
-  description: string
-  navPreview: string
-  dashboardPreview: string
-}> = [
-  {
-    id: 'microschool',
-    emoji: '🎒',
-    title: 'Microschool',
-    subtitle: 'Hero Model',
-    description: 'Living portfolios, mixed-age mastery, Socratic inquiry & ESA vouchers.',
-    navPreview: 'School Operations & Inquiry',
-    dashboardPreview: 'Portfolios, Quests & ESA',
-  },
-  {
-    id: 'childcare',
-    emoji: '🧸',
-    title: 'Early Childhood & Daycare',
-    subtitle: 'Care Focus',
-    description: 'Daily infant/toddler care logs, door kiosk PIN, photo feed & tuition.',
-    navPreview: 'Care & Kiosk',
-    dashboardPreview: 'Caregivers, Ratios & Daily Logs',
-  },
-  {
-    id: 'elementary',
-    emoji: '🏫',
-    title: 'Elementary Academy',
-    subtitle: 'Academic Focus',
-    description: 'Traditional gradebook & report cards, subject timetables, state compliance.',
-    navPreview: 'Academics & Gradebook',
-    dashboardPreview: 'Period Attendance & Standards',
-  },
-  {
-    id: 'custom',
-    emoji: '🧩',
-    title: 'Custom Lego Stack',
-    subtitle: 'Tailored',
-    description: 'Fully bespoke stack tailored to hybrid learning or co-op models.',
-    navPreview: 'Custom Layout',
-    dashboardPreview: 'Tailored to Active Modules',
-  },
+const SCHOOL_MODEL_LABELS: Record<SchoolArchetype, string> = {
+  microschool: 'Microschool',
+  childcare: 'Childcare',
+  elementary: 'Elementary',
+  custom: 'Custom',
+}
+
+const SETTINGS_SECTIONS = [
+  { id: 'school', label: 'School' },
+  { id: 'payments', label: 'Payments' },
+  { id: 'grades', label: 'Grades and admission fees' },
+  { id: 'school-model', label: 'School model' },
+  { id: 'account', label: 'Account' },
 ]
-
-const CATEGORY_META: Record<string, { emoji: string; title: string }> = {
-  academics: { emoji: '📚', title: 'Academics & Pedagogy' },
-  care: { emoji: '🧸', title: 'Daily Care & Well-being' },
-  operations: { emoji: '⏰', title: 'Operations & Rhythms' },
-  finances: { emoji: '💳', title: 'Finances & Tuition' },
-  community: { emoji: '🤝', title: 'Community & Compliance' },
-}
-
-const MODULE_ICONS: Record<ModuleKey, string> = {
-  portfolios: '📁',
-  curriculum: '🧭',
-  gradebook: '📊',
-  daily_care: '🍼',
-  health_safety: '🛡️',
-  attendance: '⏰',
-  scheduling: '📅',
-  billing: '💳',
-  vouchers_esa: '🏛️',
-  feed: '📸',
-  forms: '📝',
-}
 
 /** Every IANA time zone the browser knows, with the school's current one always included. */
 function timeZoneOptions(current: string) {
@@ -133,16 +78,18 @@ function timeZoneOptions(current: string) {
 }
 
 function Section({
+  id,
   title,
   description,
   children,
 }: {
+  id: string
   title: string
   description?: string
   children: React.ReactNode
 }) {
   return (
-    <section className="mt-8 first:mt-0">
+    <section id={id} className="mt-8 scroll-mt-20 first:mt-0">
       <h2 className="text-lg font-bold text-[var(--navy)]">{title}</h2>
       {description && (
         <p className="mt-1 max-w-2xl text-sm leading-6 text-[var(--slate)]">{description}</p>
@@ -183,10 +130,9 @@ export default function SettingsClient({
   const [logoBusy, setLogoBusy] = useState(false)
   const [logoError, setLogoError] = useState('')
   const [moduleVisibility, setModuleVisibility] = useState<ModuleVisibility>(
-    normalizeModuleVisibility(initialSchool?.module_visibility),
+    preserveSchoolModel(initialSchool?.module_visibility, initialSchool?.module_visibility),
   )
   const currentArchetype = detectArchetype(moduleVisibility)
-  const [archetypeFeedback, setArchetypeFeedback] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
@@ -283,16 +229,15 @@ export default function SettingsClient({
 
   return (
     <div className="mx-auto max-w-3xl p-4 md:p-8">
-      <p className="text-xs font-semibold uppercase tracking-[1.2px] text-[var(--role-operator)]">
-        Operator workspace
-      </p>
-      <h1 className="mt-2 text-3xl font-bold text-[var(--navy)]">Settings</h1>
-      <p className="mt-2 text-[var(--slate)]">
-        Your school’s details, how families pay, and which features you use.
-      </p>
+      <h1 className="text-3xl font-bold text-[var(--navy)]">Settings</h1>
+      <nav aria-label="Settings sections" className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-b border-[var(--line)] pb-3">
+        {SETTINGS_SECTIONS.map(({ id, label }) => (
+          <a key={id} href={`#${id}`} className="text-sm font-medium text-[var(--navy)] hover:underline">{label}</a>
+        ))}
+      </nav>
 
       <div className="mt-8">
-        <Section title="School">
+        <Section id="school" title="School">
           <Card>
             <CardContent className="space-y-5 p-6">
               <div>
@@ -450,6 +395,7 @@ export default function SettingsClient({
         </Section>
 
         <Section
+          id="payments"
           title="Payments"
           description="Invoices default to your currency. Families see your payment instructions next to their open invoices."
         >
@@ -585,208 +531,91 @@ export default function SettingsClient({
         </Section>
 
         <Section
+          id="grades"
           title="Grades and admission fees"
           description="Families pay a one-time admission fee for each child before the child joins. Set the fee for each grade."
         >
           <SchoolGrades currency={currency} />
         </Section>
 
-        <Section
-          title="School Model & Lego Modules"
-          description="Choose an operational archetype preset or configure custom Lego bricks for your school. Disabled modules are gracefully hidden across all staff, student, and family portals."
-        >
-          {/* Holistic Configuration Visual Banner */}
-          <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-[var(--emerald)]/30 bg-[var(--emerald-tint)]/40 p-3.5 text-xs text-[var(--navy)]">
-            <span className="text-base select-none">🧩</span>
-            <p className="leading-relaxed">
-              <strong className="font-semibold text-[var(--navy)]">Holistic Operator Experience:</strong>{' '}
-              Selecting an archetype configures both your module Lego-bricks and your entire Operator Experience
-              (sidebar navigation groupings, dashboard telemetry cards, and terminology).
-            </p>
-          </div>
-
-          {archetypeFeedback && (
-            <div className="mb-4 flex items-center justify-between rounded-xl border border-[var(--emerald)] bg-white p-3 text-xs text-[var(--emerald-dark)] shadow-xs">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-bold">✓</span>
-                <span className="font-medium">{archetypeFeedback}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setArchetypeFeedback(null)}
-                className="px-1 text-xs font-bold text-[var(--slate)] hover:text-[var(--navy)]"
-              >
-                ✕
-              </button>
-            </div>
-          )}
-
-          {/* Archetype Preset Cards */}
-          <div className="mb-6 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
-                Operational Archetype Preset
-              </p>
-              <span className="text-xs font-semibold text-[var(--navy)]">
-                Active Archetype:{' '}
-                <span className="font-bold text-[var(--emerald-dark)] capitalize">
-                  {ARCHETYPE_LABELS[currentArchetype]?.name || currentArchetype}
-                </span>
-              </span>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {ARCHETYPE_CARDS.map((card) => {
-                const isActive = currentArchetype === card.id
-                return (
-                  <button
-                    key={card.id}
-                    type="button"
-                    onClick={() => {
-                      if (card.id !== 'custom') {
-                        setModuleVisibility(ARCHETYPE_PRESETS[card.id])
-                        setSaved(false)
-                        setArchetypeFeedback(
-                          `Applied ${card.title} preset! Sidebar navigation, morning telemetry cards, and operational terminology adapted to this model.`,
-                        )
-                      }
-                    }}
-                    className={`relative flex flex-col justify-between rounded-xl border p-4 text-left transition-all ${
-                      isActive
-                        ? 'border-2 border-[var(--emerald)] bg-[var(--emerald-tint)]/40 shadow-xs'
-                        : 'border-[var(--line)] bg-white hover:border-[var(--navy)] hover:shadow-xs cursor-pointer'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-2xl">{card.emoji}</span>
-                        {isActive ? (
-                          <span className="rounded-full bg-[var(--emerald)] px-2 py-0.5 text-[10px] font-bold text-white uppercase tracking-wider">
-                            Active
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--slate)]">
-                            {card.subtitle}
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-2.5 text-sm font-bold text-[var(--navy)]">{card.title}</p>
-                      <p className="mt-1 text-xs leading-relaxed text-[var(--slate)]">
-                        {card.description}
-                      </p>
-                    </div>
-
-                    <div className="mt-3 space-y-1 border-t border-[var(--line)]/60 pt-2.5 text-[11px]">
-                      <div className="flex items-center gap-1 text-[var(--slate)]">
-                        <span className="font-semibold text-[var(--navy)]">Nav:</span>
-                        <span className="truncate">{card.navPreview}</span>
-                      </div>
-                      <div className="flex items-center gap-1 text-[var(--slate)]">
-                        <span className="font-semibold text-[var(--navy)]">Dashboard:</span>
-                        <span className="truncate">{card.dashboardPreview}</span>
-                      </div>
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          {/* Categorized Lego Module Bricks */}
-          <div className="space-y-6">
-            {MODULE_CATEGORIES.map((category) => {
-              const meta = CATEGORY_META[category.id] || { emoji: '🧩', title: category.label }
-              const categoryModules = MODULE_SETTINGS.filter((m) => category.modules.includes(m.key))
-              const activeCount = category.modules.filter((key) => moduleVisibility[key]).length
-              const totalCount = category.modules.length
-
-              return (
-                <div
-                  key={category.id}
-                  className="rounded-xl border border-[var(--line)] bg-[var(--bg-soft)]/50 p-4 sm:p-5"
+        <Section id="school-model" title="School model">
+          <Card>
+            <CardContent className="space-y-4 p-6">
+              <div>
+                <label htmlFor="school-model-choice" className={labelClass}>Model</label>
+                <select
+                  id="school-model-choice"
+                  className={`${fieldClass} max-w-64`}
+                  value={currentArchetype}
+                  onChange={(event) => {
+                    const model = event.target.value
+                    if (!isSchoolArchetype(model)) return
+                    setModuleVisibility((current) => ({
+                      ...(model === 'custom' ? current : ARCHETYPE_PRESETS[model]),
+                      school_model: model,
+                    }))
+                    setSaved(false)
+                  }}
+                  aria-describedby="school-model-hint"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
-                    <div className="flex items-center gap-2">
-                      <span className="text-lg">{meta.emoji}</span>
-                      <div>
-                        <h3 className="text-sm font-bold text-[var(--navy)]">{meta.title}</h3>
-                        <p className="text-xs text-[var(--slate)]">{category.description}</p>
+                  {Object.entries(SCHOOL_MODEL_LABELS).map(([model, label]) => (
+                    <option key={model} value={model}>{label}</option>
+                  ))}
+                </select>
+                <p id="school-model-hint" className={hintClass}>
+                  Choosing a school model loads its default features. Save settings to update the portal.
+                </p>
+              </div>
+
+              <details className="rounded-lg border border-[var(--line)]">
+                <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-[var(--navy)]">
+                  Customize features
+                </summary>
+                <div className="space-y-5 border-t border-[var(--line)] p-4">
+                  <p className={hintClass}>Feature changes keep your school model and its terminology.</p>
+                  {MODULE_CATEGORIES.map((category) => (
+                    <fieldset key={category.id}>
+                      <legend className="mb-2 text-sm font-semibold text-[var(--navy)]">{category.label}</legend>
+                      <div className="space-y-3">
+                        {MODULE_SETTINGS.filter((item) => category.modules.includes(item.key)).map((item) => (
+                          <div key={item.key} className="flex items-start gap-2">
+                            <input
+                              id={`school-feature-${item.key}`}
+                              type="checkbox"
+                              checked={moduleVisibility[item.key]}
+                              aria-describedby={`school-feature-hint-${item.key}`}
+                              onChange={(event) => {
+                                const checked = event.target.checked
+                                setModuleVisibility((current) => ({ ...current, [item.key]: checked }))
+                                setSaved(false)
+                              }}
+                              className="mt-0.5 h-4 w-4 accent-[var(--emerald-dark)]"
+                            />
+                            <div>
+                              <label htmlFor={`school-feature-${item.key}`} className={labelClass}>{item.label}</label>
+                              <p id={`school-feature-hint-${item.key}`} className={hintClass}>{item.description}</p>
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                    </div>
-                    <span className="rounded-full border border-[var(--line)] bg-white px-2.5 py-0.5 text-xs font-bold text-[var(--navy)] shadow-xs">
-                      {activeCount} of {totalCount} active
-                    </span>
-                  </div>
-
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {categoryModules.map((item) => {
-                      const on = Boolean(moduleVisibility[item.key])
-                      const icon = MODULE_ICONS[item.key] || '🧩'
-
-                      return (
-                        <button
-                          key={item.key}
-                          type="button"
-                          role="switch"
-                          aria-checked={on}
-                          onClick={() => {
-                            setModuleVisibility((current) => ({
-                              ...current,
-                              [item.key]: !current[item.key],
-                            }))
-                            setSaved(false)
-                          }}
-                          className={`flex flex-col justify-between rounded-xl border p-3.5 text-left transition-all cursor-pointer ${
-                            on
-                              ? 'border-[var(--emerald)] bg-white shadow-xs'
-                              : 'border-[var(--line)] bg-white/70 opacity-70 hover:opacity-100 hover:border-slate-300'
-                          }`}
-                        >
-                          <div>
-                            <div className="flex items-start justify-between gap-2">
-                              <span className="text-xl shrink-0">{icon}</span>
-                              {/* Tactile Toggle Switch */}
-                              <div
-                                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200 ease-in-out ${
-                                  on ? 'bg-[var(--emerald)]' : 'bg-slate-200'
-                                }`}
-                              >
-                                <span
-                                  aria-hidden="true"
-                                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition duration-200 ease-in-out ${
-                                    on ? 'translate-x-4.5' : 'translate-x-1'
-                                  }`}
-                                />
-                              </div>
-                            </div>
-                            <div className="mt-2.5">
-                              <p className="text-sm font-bold text-[var(--navy)]">{item.label}</p>
-                              <p className="mt-1 text-xs leading-relaxed text-[var(--slate)]">
-                                {item.description}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2 text-[11px]">
-                            <span className="font-medium text-slate-400 capitalize">
-                              {item.category}
-                            </span>
-                            <span
-                              className={`rounded-full px-2 py-0.5 font-bold ${
-                                on
-                                  ? 'bg-emerald-50 text-[var(--emerald-dark)]'
-                                  : 'bg-slate-100 text-slate-500'
-                              }`}
-                            >
-                              {on ? 'Active' : 'Suppressed'}
-                            </span>
-                          </div>
-                        </button>
-                      )
-                    })}
-                  </div>
+                    </fieldset>
+                  ))}
+                  {currentArchetype !== 'custom' && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => {
+                        setModuleVisibility({ ...ARCHETYPE_PRESETS[currentArchetype], school_model: currentArchetype })
+                        setSaved(false)
+                      }}
+                    >
+                      Restore model defaults
+                    </Button>
+                  )}
                 </div>
-              )
-            })}
-          </div>
+              </details>
+            </CardContent>
+          </Card>
         </Section>
       </div>
 
@@ -803,7 +632,7 @@ export default function SettingsClient({
           >
             <CheckCircle2 className="h-4 w-4" />
             {pending
-              ? 'Saved the parts that could be saved. The rest will save once the latest database update is applied.'
+              ? 'Some settings could not be saved.'
               : 'Settings saved.'}
           </p>
         )}
@@ -814,6 +643,7 @@ export default function SettingsClient({
 
       <div className="mt-10">
         <Section
+          id="account"
           title="Account"
           description="Your own sign-in details. These are separate from the school’s settings above and save on their own."
         >

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import type { Subject, CurriculumPlan } from '@/lib/curriculum'
@@ -461,26 +462,21 @@ export default function CurriculumStarter({
                 </select>
               </div>
               {(!compact || !currentClassNeedsCurriculum) && (
-                <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={!classId}
-                  onClick={() => start('library')}
-                >
-                  Browse catalog (76 regions)
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={!classId}
-                  onClick={() => start('custom')}
-                >
-                  Build custom outline
-                </Button>
-                </div>
+                <DropdownMenu.Root>
+                  <DropdownMenu.Trigger asChild>
+                    <Button type="button" size="sm" disabled={!classId}>Add curriculum</Button>
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-44 rounded-xl border border-[var(--line)] bg-white p-1 shadow-[var(--shadow-hover)]">
+                      <DropdownMenu.Item onSelect={() => start('library')} className="cursor-pointer rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-[var(--bg-soft)]">
+                        Browse catalog
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item onSelect={() => start('custom')} className="cursor-pointer rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-[var(--bg-soft)]">
+                        Build custom outline
+                      </DropdownMenu.Item>
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Root>
               )}
               </div>
             </>
@@ -718,17 +714,7 @@ export default function CurriculumStarter({
                   <p className="mt-1 text-sm text-slate-500">
                     Browse our curriculum catalog or build a custom outline to get started.
                   </p>
-                  <div className="mt-4 flex flex-wrap justify-center gap-3">
-                    <Button
-                      onClick={() => start('library')}
-                      className="bg-[var(--navy)] text-white hover:bg-[var(--navy)]/90"
-                    >
-                      Browse catalog (76 regions)
-                    </Button>
-                    <Button variant="outline" onClick={() => start('custom')}>
-                      Build custom outline
-                    </Button>
-                  </div>
+
                 </div>
               )}
             </>

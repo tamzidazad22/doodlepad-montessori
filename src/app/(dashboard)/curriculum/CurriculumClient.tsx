@@ -64,6 +64,7 @@ export default function CurriculumClient({
     version?: number
     draft: CurriculumDraft
   } | null>(null)
+  const [openUnitIndex, setOpenUnitIndex] = useState<number | null>(null)
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -108,6 +109,7 @@ export default function CurriculumClient({
     setError('')
   }
   const openPlan = (plan?: CurriculumPlan) => {
+    setOpenUnitIndex(null)
     setEditor(
       plan
         ? { id: plan.id, version: plan.version, draft: structuredClone(plan) }
@@ -152,6 +154,9 @@ export default function CurriculumClient({
     if (!editor || saving) return
     setSaving(true)
     setError('')
+    const incompleteUnit = editor.draft.units.findIndex((unit) => !unit.title.trim() ||
+      unit.resources.some((resource) => !resource.title.trim() || !/^https?:\/\//i.test(resource.url.trim())))
+    if (incompleteUnit !== -1) setOpenUnitIndex(incompleteUnit)
     try {
       const clean = validateCurriculum({
         ...editor.draft,
@@ -226,6 +231,7 @@ export default function CurriculumClient({
                 )
               }}
               onEditPlan={(plan) => {
+                setOpenUnitIndex(null)
                 setEditor({
                   id: plan.id,
                   version: plan.version,
@@ -304,58 +310,63 @@ export default function CurriculumClient({
                           onChange={(event) => update({ title: event.target.value })}
                         />
                       </div>
-                      <div>
-                        <label htmlFor="plan-source" className={fieldClass}>
-                          Curriculum source
-                        </label>
-                        <select
-                          id="plan-source"
-                          className={selectClass}
-                          value={editor.draft.source_type}
-                          onChange={(event) =>
-                            update({
-                              source_type: event.target.value as CurriculumSource,
-                            })
-                          }
-                        >
-                          {Object.entries(SOURCE_LABELS).map(([value, label]) => (
-                            <option key={value} value={value}>
-                              {label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label htmlFor="source-name" className={fieldClass}>
-                          Source name{' '}
+                    </div>
+                    <details className="mt-5 rounded-lg border border-[var(--line)] p-3">
+                      <summary className="cursor-pointer text-sm font-semibold text-[var(--navy)]">Curriculum source</summary>
+                      <div className="mt-3 grid gap-4 md:grid-cols-2">
+                        <div>
+                          <label htmlFor="plan-source" className={fieldClass}>
+                            Curriculum source
+                          </label>
+                          <select
+                            id="plan-source"
+                            className={selectClass}
+                            value={editor.draft.source_type}
+                            onChange={(event) =>
+                              update({
+                                source_type: event.target.value as CurriculumSource,
+                              })
+                            }
+                          >
+                            {Object.entries(SOURCE_LABELS).map(([value, label]) => (
+                              <option key={value} value={value}>
+                                {label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label htmlFor="source-name" className={fieldClass}>
+                            Source name{' '}
+                            <span className="font-normal text-[var(--slate)]">(optional)</span>
+                          </label>
+                          <Input
+                            id="source-name"
+                            maxLength={300}
+                            placeholder="Publisher, standards, or school framework"
+                            value={editor.draft.source_name}
+                            onChange={(event) => update({ source_name: event.target.value })}
+                          />
+                        </div>
+                      <div className="md:col-span-2">
+                        <label htmlFor="source-url" className={fieldClass}>
+                          Source link{' '}
                           <span className="font-normal text-[var(--slate)]">(optional)</span>
                         </label>
                         <Input
-                          id="source-name"
-                          maxLength={300}
-                          placeholder="Publisher, standards, or school framework"
-                          value={editor.draft.source_name}
-                          onChange={(event) => update({ source_name: event.target.value })}
+                          id="source-url"
+                          inputMode="url"
+                          maxLength={2048}
+                          placeholder="https://"
+                          value={editor.draft.source_url}
+                          onChange={(event) => update({ source_url: event.target.value })}
                         />
+                        <p className="mt-2 text-xs text-[var(--slate)]">
+                          A reference to your curriculum. Adding a link does not import its content.
+                        </p>
                       </div>
-                    </div>
-                    <div className="mt-5">
-                      <label htmlFor="source-url" className={fieldClass}>
-                        Source link{' '}
-                        <span className="font-normal text-[var(--slate)]">(optional)</span>
-                      </label>
-                      <Input
-                        id="source-url"
-                        type="url"
-                        maxLength={2048}
-                        placeholder="https://"
-                        value={editor.draft.source_url}
-                        onChange={(event) => update({ source_url: event.target.value })}
-                      />
-                      <p className="mt-2 text-xs text-[var(--slate)]">
-                        A reference to your curriculum. Adding a link does not import its content.
-                      </p>
-                    </div>
+                      </div>
+                    </details>
                     <div className="mt-5">
                       <label htmlFor="overview" className={fieldClass}>
                         Overview
@@ -394,11 +405,10 @@ export default function CurriculumClient({
                         variant="outline"
                         type="button"
                         disabled={editor.draft.units.length >= 60}
-                        onClick={() =>
-                          update({
-                            units: [...editor.draft.units, { title: '', goals: [], resources: [] }],
-                          })
-                        }
+                        onClick={() => {
+                          setOpenUnitIndex(editor.draft.units.length)
+                          update({ units: [...editor.draft.units, { title: '', goals: [], resources: [] }] })
+                        }}
                       >
                         <Plus className="mr-2 h-4 w-4" />
                         Add unit
@@ -423,6 +433,11 @@ export default function CurriculumClient({
                             units[index + offset],
                             units[index],
                           ]
+                          setOpenUnitIndex((open) => {
+                            if (open === index) return index + offset
+                            if (open === index + offset) return index
+                            return open
+                          })
                           update({ units })
                         }
                         return (
@@ -430,8 +445,18 @@ export default function CurriculumClient({
                             key={index}
                             className="rounded-xl border border-[var(--line)] bg-white p-5"
                           >
-                            <div className="mb-4 flex items-center justify-between">
-                              <h3 className="font-semibold text-[var(--navy)]">Unit {index + 1}</h3>
+                            <div className="flex items-center justify-between">
+                              <h3>
+                                <button
+                                  type="button"
+                                  aria-expanded={openUnitIndex === index}
+                                  aria-controls={`curriculum-unit-panel-${index}`}
+                                  onClick={() => setOpenUnitIndex((open) => open === index ? null : index)}
+                                  className="py-2 text-left font-semibold text-[var(--navy)] hover:underline"
+                                >
+                                  {index + 1}. {unit.title || 'Untitled unit'}
+                                </button>
+                              </h3>
                               <div className="flex gap-1">
                                 <Button
                                   type="button"
@@ -466,138 +491,139 @@ export default function CurriculumClient({
                                       window.confirm(
                                         'Remove this unit from the draft? This takes effect when you save.',
                                       )
-                                    )
+                                    ) {
+                                      setOpenUnitIndex((open) => open === index ? null : open !== null && open > index ? open - 1 : open)
                                       update({
                                         units: editor.draft.units.filter(
                                           (_, position) => position !== index,
                                         ),
                                       })
+                                    }
                                   }}
                                 >
                                   <Trash2 className="h-4 w-4" />
                                 </Button>
                               </div>
                             </div>
-                            <label htmlFor={`unit-${index}`} className={fieldClass}>
-                              Unit title
-                            </label>
-                            <Input
-                              id={`unit-${index}`}
-                              required
-                              maxLength={160}
-                              placeholder="e.g. How plants grow"
-                              value={unit.title}
-                              onChange={(event) => changeUnit({ title: event.target.value })}
-                            />
-                            <label htmlFor={`unit-goals-${index}`} className={`${fieldClass} mt-4`}>
-                              Unit goals
-                            </label>
-                            <Textarea
-                              id={`unit-goals-${index}`}
-                              rows={2}
-                              placeholder="One goal per line"
-                              value={unit.goals.join('\n')}
-                              onChange={(event) =>
-                                changeUnit({
-                                  goals: event.target.value.split('\n'),
-                                })
-                              }
-                            />
-                            <div className="mb-3 mt-5 flex items-center justify-between">
-                              <h4 className="text-sm font-semibold text-[var(--navy)]">
-                                Resources
-                              </h4>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                disabled={unit.resources.length >= 30}
-                                onClick={() =>
+                            <div id={`curriculum-unit-panel-${index}`} hidden={openUnitIndex !== index} className="mt-4">
+                              <label htmlFor={`unit-${index}`} className={fieldClass}>
+                                Unit title
+                              </label>
+                              <Input
+                                id={`unit-${index}`}
+                                maxLength={160}
+                                placeholder="e.g. How plants grow"
+                                value={unit.title}
+                                onChange={(event) => changeUnit({ title: event.target.value })}
+                              />
+                              <label htmlFor={`unit-goals-${index}`} className={`${fieldClass} mt-4`}>
+                                Unit goals
+                              </label>
+                              <Textarea
+                                id={`unit-goals-${index}`}
+                                rows={2}
+                                placeholder="One goal per line"
+                                value={unit.goals.join('\n')}
+                                onChange={(event) =>
                                   changeUnit({
-                                    resources: [...unit.resources, { title: '', url: '' }],
+                                    goals: event.target.value.split('\n'),
                                   })
                                 }
-                              >
-                                Add resource link
-                              </Button>
-                            </div>
-                            <div className="space-y-3">
-                              {unit.resources.map((resource, resourceIndex) => (
-                                <div
-                                  key={resourceIndex}
-                                  className="flex flex-wrap items-end gap-3 rounded-lg bg-[var(--bg)] p-3"
+                              />
+                              <div className="mb-3 mt-5 flex items-center justify-between">
+                                <h4 className="text-sm font-semibold text-[var(--navy)]">
+                                  Resources
+                                </h4>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={unit.resources.length >= 30}
+                                  onClick={() =>
+                                    changeUnit({
+                                      resources: [...unit.resources, { title: '', url: '' }],
+                                    })
+                                  }
                                 >
-                                  <div className="min-w-40 flex-1">
-                                    <label
-                                      htmlFor={`resource-title-${index}-${resourceIndex}`}
-                                      className={fieldClass}
-                                    >
-                                      Resource name
-                                    </label>
-                                    <Input
-                                      id={`resource-title-${index}-${resourceIndex}`}
-                                      required
-                                      maxLength={160}
-                                      value={resource.title}
-                                      onChange={(event) =>
-                                        changeUnit({
-                                          resources: unit.resources.map((item, position) =>
-                                            position === resourceIndex
-                                              ? {
-                                                  ...item,
-                                                  title: event.target.value,
-                                                }
-                                              : item,
-                                          ),
-                                        })
-                                      }
-                                    />
-                                  </div>
-                                  <div className="min-w-48 flex-1">
-                                    <label
-                                      htmlFor={`resource-url-${index}-${resourceIndex}`}
-                                      className={fieldClass}
-                                    >
-                                      Link
-                                    </label>
-                                    <Input
-                                      id={`resource-url-${index}-${resourceIndex}`}
-                                      type="url"
-                                      required
-                                      maxLength={2048}
-                                      placeholder="https://"
-                                      value={resource.url}
-                                      onChange={(event) =>
-                                        changeUnit({
-                                          resources: unit.resources.map((item, position) =>
-                                            position === resourceIndex
-                                              ? {
-                                                  ...item,
-                                                  url: event.target.value,
-                                                }
-                                              : item,
-                                          ),
-                                        })
-                                      }
-                                    />
-                                  </div>
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    aria-label={`Remove resource ${resourceIndex + 1} from unit ${index + 1}`}
-                                    onClick={() =>
-                                      changeUnit({
-                                        resources: unit.resources.filter(
-                                          (_, position) => position !== resourceIndex,
-                                        ),
-                                      })
-                                    }
+                                  Add resource link
+                                </Button>
+                              </div>
+                              <div className="space-y-3">
+                                {unit.resources.map((resource, resourceIndex) => (
+                                  <div
+                                    key={resourceIndex}
+                                    className="flex flex-wrap items-end gap-3 rounded-lg bg-[var(--bg)] p-3"
                                   >
-                                    <Trash2 className="h-4 w-4" />
-                                  </Button>
-                                </div>
-                              ))}
+                                    <div className="min-w-40 flex-1">
+                                      <label
+                                        htmlFor={`resource-title-${index}-${resourceIndex}`}
+                                        className={fieldClass}
+                                      >
+                                        Resource name
+                                      </label>
+                                      <Input
+                                        id={`resource-title-${index}-${resourceIndex}`}
+                                                maxLength={160}
+                                        value={resource.title}
+                                        onChange={(event) =>
+                                          changeUnit({
+                                            resources: unit.resources.map((item, position) =>
+                                              position === resourceIndex
+                                                ? {
+                                                    ...item,
+                                                    title: event.target.value,
+                                                  }
+                                                : item,
+                                            ),
+                                          })
+                                        }
+                                      />
+                                    </div>
+                                    <div className="min-w-48 flex-1">
+                                      <label
+                                        htmlFor={`resource-url-${index}-${resourceIndex}`}
+                                        className={fieldClass}
+                                      >
+                                        Link
+                                      </label>
+                                      <Input
+                                        id={`resource-url-${index}-${resourceIndex}`}
+                                        inputMode="url"
+                                                maxLength={2048}
+                                        placeholder="https://"
+                                        value={resource.url}
+                                        onChange={(event) =>
+                                          changeUnit({
+                                            resources: unit.resources.map((item, position) =>
+                                              position === resourceIndex
+                                                ? {
+                                                    ...item,
+                                                    url: event.target.value,
+                                                  }
+                                                : item,
+                                            ),
+                                          })
+                                        }
+                                      />
+                                    </div>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      aria-label={`Remove resource ${resourceIndex + 1} from unit ${index + 1}`}
+                                      onClick={() =>
+                                        changeUnit({
+                                          resources: unit.resources.filter(
+                                            (_, position) => position !== resourceIndex,
+                                          ),
+                                        })
+                                      }
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                  </div>
+                                ))}
+                              </div>
                             </div>
                           </div>
                         )

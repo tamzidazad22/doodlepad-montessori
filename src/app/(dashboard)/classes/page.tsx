@@ -5,6 +5,7 @@ import type { CurriculumPlan, Subject } from '@/lib/curriculum'
 import ClassesClient from './ClassesClient'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isAdmitted, isMissingColumn } from '@/lib/admission-access'
+import { detectArchetype, normalizeModuleVisibility } from '@/lib/modules'
 import { loadGrades } from '@/lib/grades-server'
 export async function ClassesContent({ compact = false }: { compact?: boolean }) {
   const context = await getClassesContext()
@@ -24,7 +25,7 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
     )
   }
   const { db, schoolId, setupClassCount } = context
-  const [classes, students, teachers, plans, subjects, upcoming, activitiesRes, gradesRes] = await Promise.all([
+  const [classes, students, teachers, plans, subjects, upcoming, activitiesRes, gradesRes, school] = await Promise.all([
     db
       .from('school_classes')
       .select(
@@ -79,6 +80,7 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
       .eq('archived', false)
       .order('title'),
     loadGrades(createAdminClient(), schoolId).catch(() => ({ grades: [] })),
+    db.from('schools').select('module_visibility').eq('id', schoolId).maybeSingle(),
   ])
   const failed = [classes, students, teachers, plans, subjects].some((r) => r.error)
   // The earliest upcoming planned session for each class. This is a convenience, so a failed
@@ -94,6 +96,8 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
       }
   }
   const schoolGrades = ('grades' in gradesRes ? gradesRes.grades : []).map((g) => g.name)
+  const visibility = normalizeModuleVisibility(school.data?.module_visibility)
+
   return (
     <ClassesClient
       compact={compact}
@@ -114,6 +118,8 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
       plans={(plans.data || []) as CurriculumPlan[]}
       subjects={(subjects.data || []) as Subject[]}
       schoolGrades={schoolGrades}
+      schoolModel={detectArchetype(visibility)}
+      dailyCareEnabled={visibility.daily_care}
       activities={(activitiesRes?.data || []) as {
         id: string
         plan_id: string

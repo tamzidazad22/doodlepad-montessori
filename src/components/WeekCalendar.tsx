@@ -35,6 +35,7 @@ export default function WeekCalendar({
   todayHref,
   scheduleHref,
   sessionQuery,
+  navigationOnly = false,
 }: {
   week: CalendarWeek
   today: string
@@ -44,6 +45,7 @@ export default function WeekCalendar({
   /** Where to send the operator to add a session. Leave out on the page where sessions are added. */
   scheduleHref?: string
   sessionQuery?: string
+  navigationOnly?: boolean
 }) {
   const hours = Array.from(
     { length: week.endHour - week.startHour },
@@ -83,6 +85,8 @@ export default function WeekCalendar({
         </div>
       </div>
 
+      {!navigationOnly && (
+      <>
       {/* Week grid: tablet and desktop */}
       <div className="hidden md:block">
         <div className="grid border-b border-[var(--line)]" style={{ gridTemplateColumns: columns }}>
@@ -270,6 +274,8 @@ export default function WeekCalendar({
           </ul>
         )}
       </div>
+      </>
+      )}
     </section>
   )
 }

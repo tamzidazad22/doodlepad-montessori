@@ -36,6 +36,7 @@ import {
   DEFAULT_MODULE_VISIBILITY,
   detectArchetype,
   normalizeModuleVisibility,
+  preserveSchoolModel,
   type ModuleVisibility,
   type SchoolArchetype,
 } from '@/lib/modules'
@@ -416,7 +417,7 @@ function SchoolsContent() {
     setEditOperatorId(s.operator_id || '')
     setEditOperatorEmail('')
     setOperatorSearch('')
-    setEditModuleVisibility(normalizeModuleVisibility(s.module_visibility))
+    setEditModuleVisibility(preserveSchoolModel(s.module_visibility, s.module_visibility))
     setEditError('')
     setIsEditModalOpen(true)
   }
@@ -1351,7 +1352,7 @@ function SchoolsContent() {
                   <div className="grid grid-cols-3 gap-2">
                     <button
                       type="button"
-                      onClick={() => setEditModuleVisibility(ARCHETYPE_PRESETS.microschool)}
+                      onClick={() => setEditModuleVisibility({ ...ARCHETYPE_PRESETS.microschool, school_model: 'microschool' })}
                       className={`flex flex-col items-center justify-center rounded-lg border p-2 text-center transition ${
                         detectArchetype(editModuleVisibility) === 'microschool'
                           ? 'border-emerald-500 bg-emerald-50/80 text-emerald-950 font-semibold ring-1 ring-emerald-500'
@@ -1363,7 +1364,7 @@ function SchoolsContent() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setEditModuleVisibility(ARCHETYPE_PRESETS.childcare)}
+                      onClick={() => setEditModuleVisibility({ ...ARCHETYPE_PRESETS.childcare, school_model: 'childcare' })}
                       className={`flex flex-col items-center justify-center rounded-lg border p-2 text-center transition ${
                         detectArchetype(editModuleVisibility) === 'childcare'
                           ? 'border-amber-500 bg-amber-50/80 text-amber-950 font-semibold ring-1 ring-amber-500'
@@ -1375,7 +1376,7 @@ function SchoolsContent() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setEditModuleVisibility(ARCHETYPE_PRESETS.elementary)}
+                      onClick={() => setEditModuleVisibility({ ...ARCHETYPE_PRESETS.elementary, school_model: 'elementary' })}
                       className={`flex flex-col items-center justify-center rounded-lg border p-2 text-center transition ${
                         detectArchetype(editModuleVisibility) === 'elementary'
                           ? 'border-blue-500 bg-blue-50/80 text-blue-950 font-semibold ring-1 ring-blue-500'

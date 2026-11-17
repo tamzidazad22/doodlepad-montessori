@@ -39,7 +39,7 @@ export default function FamiliesClient({
   const [families, setFamilies] = useState(initialFamilies)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<string | null>(null)
-  const [showInactive, setShowInactive] = useState(false)
+  const [statusFilter, setStatusFilter] = useState<'active' | 'archived' | 'all'>('active')
   const [adding, setAdding] = useState(initialFamilies.length === 0 && compact)
   const [showSecondary, setShowSecondary] = useState(false)
   const [form, setForm] = useState({
@@ -140,8 +140,8 @@ export default function FamiliesClient({
 
   const inactiveCount = families.filter((f) => !f.active).length
   const shown = useMemo(
-    () => searchFamilies(families.filter((f) => showInactive || f.active), query),
-    [families, query, showInactive],
+    () => searchFamilies(families.filter((f) => statusFilter === 'all' || f.active === (statusFilter === 'active')), query),
+    [families, query, statusFilter],
   )
   const childCount = families.filter((f) => f.active).reduce((n, f) => n + activeChildren(f).length, 0)
 
@@ -354,12 +354,18 @@ export default function FamiliesClient({
               className="pl-9"
             />
           </div>
-          {inactiveCount > 0 && (
-            <label className="flex items-center gap-2 text-sm text-[var(--slate)]">
-              <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
-              Show archived ({inactiveCount})
-            </label>
-          )}
+          <label className="flex items-center gap-2 text-sm font-medium text-[var(--navy)]">
+            Status
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+              className="h-10 rounded-lg border border-[var(--line)] bg-white px-3 text-sm"
+            >
+              <option value="active">Active</option>
+              <option value="archived">Archived ({inactiveCount})</option>
+              <option value="all">All statuses</option>
+            </select>
+          </label>
         </div>
       )}
 

@@ -6,13 +6,15 @@ import ParentMasteryClient from './ParentMasteryClient'
 export default async function ParentMasteryPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ view?: string }>
+  searchParams?: Promise<{ view?: string; child?: string }>
 }) {
   const params = searchParams ? await searchParams : {}
   const base = await getParentBase()
+  const selectedChild = base.children.find((child) => child.id === params.child)
+  const initialView = base.moduleVisibility.portfolios && params.view === 'portfolio' ? 'portfolio' : 'mastery'
   const [masteryByChild, portfolioByChild] = await Promise.all([
     loadMasteryForChildren(base),
-    loadPortfolioForChildren(base),
+    base.moduleVisibility.portfolios ? loadPortfolioForChildren(base) : {},
   ])
 
   return (
@@ -28,7 +30,10 @@ export default async function ParentMasteryPage({
       }))}
       masteryByChild={masteryByChild}
       portfolioByChild={portfolioByChild}
-      initialView={params?.view === 'portfolio' ? 'portfolio' : 'mastery'}
+      key={`${selectedChild?.id || ''}:${initialView}`}
+      initialChildId={selectedChild?.id}
+      showPortfolio={base.moduleVisibility.portfolios}
+      initialView={initialView}
     />
   )
 }

@@ -38,6 +38,7 @@ export default async function TeacherHomePage() {
 
   const { moduleVisibility } = await getPrimarySchoolContextForUser(user, 'teacher_guide')
   const isChildcare = detectArchetype(moduleVisibility) === 'childcare'
+  const showRoomLog = isChildcare && moduleVisibility.daily_care
   const showAttendance = moduleVisibility.attendance !== false
 
   let teacherStudents: { id: string; first_name: string; last_name: string; grade_level?: string | null }[] = []
@@ -89,7 +90,7 @@ export default async function TeacherHomePage() {
       <header>
         <h1 className="text-2xl font-semibold">Today</h1>
         <p className="mt-2 text-sm text-slate-500">
-          {isChildcare ? 'Check in children and open your assigned room logs.' : 'Your classes and today’s sessions.'}
+          {isChildcare ? 'Your assigned rooms for today.' : 'Your classes and today’s sessions.'}
         </p>
       </header>
 
@@ -106,23 +107,29 @@ export default async function TeacherHomePage() {
       <section>
         <div className="flex justify-between">
           <h2 className="font-semibold">{isChildcare ? 'My rooms' : 'My classes'}</h2>
-          <Link href={isChildcare ? "/classes/room-log" : "/teacher-classes"} className="text-sm text-slate-500">
-            {isChildcare ? 'Room Log →' : 'View plans →'}
-          </Link>
+          {(showRoomLog || !isChildcare) && (
+            <Link href={showRoomLog ? '/classes/room-log' : '/teacher-classes'} className="text-sm text-slate-500">
+              {showRoomLog ? 'Room Log →' : 'View classes →'}
+            </Link>
+          )}
         </div>
         {workspace.classes.length ? (
           <ul className="mt-3 divide-y divide-[var(--line)]">
             {workspace.classes.map((c) => (
               <li key={c.id}>
-                <Link
-                  href={isChildcare ? `/classes/${c.id}/daily-feed` : `/teacher-classes#class-${c.id}`}
-                  className="flex justify-between gap-4 py-4 text-sm"
-                >
-                  <span>{c.name}</span>
-                  <span className="text-slate-500">
-                    {isChildcare ? 'Open log →' : `${c.student_ids.length} learners · ${c.assignments.length} subjects`}
-                  </span>
-                </Link>
+                {isChildcare && !showRoomLog ? (
+                  <span className="block py-4 text-sm">{c.name}</span>
+                ) : (
+                  <Link
+                    href={showRoomLog ? `/classes/${c.id}/daily-feed` : `/teacher-classes?class=${encodeURIComponent(c.id)}`}
+                    className="flex justify-between gap-4 py-4 text-sm"
+                  >
+                    <span>{c.name}</span>
+                    <span className="text-slate-500">
+                      {showRoomLog ? 'Open log →' : `${c.student_ids.length} learners · ${c.assignments.length} subjects`}
+                    </span>
+                  </Link>
+                )}
               </li>
             ))}
           </ul>

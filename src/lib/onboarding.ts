@@ -1,3 +1,5 @@
+import { detectArchetype, normalizeModuleVisibility } from './modules'
+
 export const SETUP_STEPS = [
   {
     id: 'school',
@@ -114,14 +116,14 @@ export const STEP_GUIDES: Record<SetupStepId, StepGuide> = {
   },
   teachers: {
     id: 'teachers',
-    tagline: 'Authorize your guides and educators to lead studios and take attendance',
+    tagline: 'Give staff access to their assigned classes or rooms',
     whyItMatters:
-      'Teachers (or "Guides") are the heart of daily classroom operations. Once connected, guides can view their assigned studios, launch morning door roll-call, log daily photo/observation feeds for parents, and track student milestones.',
+      'Connected staff can open their assigned class or room and use the features your school has enabled.',
     howItWorks: [
-      'Add a teacher by name and email address.',
+      'Add a staff member by name and email address.',
       'Share their personal invitation link with them (or send it via automated email).',
-      'The teacher accepts the invite, sets their password, and connects their account.',
-      'This step marks ready once at least one teacher has connected their account.',
+      'The staff member accepts the invite, sets a password, and connects their account.',
+      'This step is ready when at least one staff member has connected their account.',
     ],
     proTips: [
       'Are you a solo founder who also teaches? You can add yourself as a teacher guide so you can lead classes and record attendance directly!',
@@ -142,20 +144,20 @@ export const STEP_GUIDES: Record<SetupStepId, StepGuide> = {
   },
   class: {
     id: 'class',
-    tagline: 'Organize learners into pods, studios, or cohorts with dedicated guides',
+    tagline: 'Organize children and staff into classes or rooms',
     whyItMatters:
-      'Classes (studios or pods) connect your students with their guides. Each class defines how your daily schedule runs, who appears on the morning attendance roll-call tablet, and which curriculum units are taught.',
+      'A class or room roster connects children with the staff who work with them. It helps staff see who is in their care and which activities are available.',
     howItWorks: [
-      'Choose whether your studio is "Same-Age" (e.g. Grade 1) or "Mixed-Age" (e.g. Primary Studio, ages 6–9).',
-      'Assign at least one guide (teacher) and your enrolled students to the class roster.',
-      'Doodlepad generates the daily roster, attendance sheet, and activity schedule.',
+      'Choose whether the group is same-age or mixed-age.',
+      'Assign at least one staff member and your enrolled children to the roster.',
+      'Use the roster for attendance, care or learning activities, depending on which features your school uses.',
     ],
     proTips: [
       'Mixed-age pods are ideal for Montessori, forest schools, and multi-grade microschools.',
       'You can easily transfer students between pods or add secondary co-teachers later.',
     ],
     dependencyNote:
-      'Why is School setup required first? Classes and studios are anchored to your school workspace. Once you name your school, you can set up your studio pods and cohorts right away—even before families or teachers are enrolled.',
+      'Once you name your school, you can set up its classes or rooms before adding families or staff.',
     faqs: [
       {
         question: 'What is the difference between same-age and mixed-age?',
@@ -237,7 +239,7 @@ type Session = {
   guide_ids: string[]
 }
 export type SetupData = {
-  school: { name: string; setup_class_count?: number | null } | null
+  school: { name: string; setup_class_count?: number | null; module_visibility?: unknown } | null
   families?: Family[]
   students: Student[]
   teachers: Teacher[]
@@ -247,6 +249,8 @@ export type SetupData = {
   sessions?: Session[]
 }
 export function setupProgress(data: SetupData) {
+  const visibility = normalizeModuleVisibility(data.school?.module_visibility)
+  const schoolModel = detectArchetype(visibility)
   const activeFamilies = (data.families ?? []).filter((f) => f.status === 'active')
   const familyIds = new Set(activeFamilies.map((f) => f.id))
   // Only children who belong to an active family count: they are the ones a parent can see.
@@ -279,10 +283,16 @@ export function setupProgress(data: SetupData) {
     class: composedClasses.length >= Math.max(1, data.school?.setup_class_count || 1),
     curriculum: teachingClasses.length >= Math.max(1, data.school?.setup_class_count || 1),
   }
-  const steps = SETUP_STEPS.map((step) => {
+  const steps = SETUP_STEPS.filter((step) => step.id !== 'curriculum' || visibility.curriculum).map((step) => {
+    const childcareLabels = schoolModel === 'childcare' && step.id === 'class'
+      ? { title: 'Set up your rooms', description: 'Create your rooms and assign children and caregivers to each one.', action: 'Create room' }
+      : schoolModel === 'childcare' && step.id === 'teachers'
+        ? { title: 'Connect a caregiver', description: 'Add a caregiver and share their invitation. This step is ready after they connect their account.', action: 'Add caregiver' }
+        : {}
     const needsChild = step.id === 'families' && activeFamilies.length > 0 && !done.families
     return {
       ...step,
+      ...childcareLabels,
       ...(needsChild
         ? {
             title: 'Add a child to a family',
@@ -297,6 +307,7 @@ export function setupProgress(data: SetupData) {
   })
   return {
     steps,
+    schoolModel,
     completed: steps.filter((s) => s.done).length,
     total: steps.length,
     ready: steps.every((s) => s.done),

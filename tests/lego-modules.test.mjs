@@ -295,30 +295,32 @@ test('filterNavigationByModules filters teacher, student, and parent navigation'
   assert.deepEqual(myLearning.links.map((l) => l.label), ['Today', 'My Learning', 'My Work', 'Messages'])
 })
 
-test('SettingsClient implements Tactile Editorial Lego Module Architecture & Archetype Presets', () => {
+test('settings exposes section links, a school model selector, and labeled optional feature controls', () => {
   const content = readSource('src/app/(dashboard)/settings/SettingsClient.tsx')
+  assert.ok(content.includes('aria-label="Settings sections"'))
+  assert.ok(content.includes('id="school-model-choice"'))
+  assert.ok(content.includes('detectArchetype(moduleVisibility)'))
+  assert.ok(content.includes('school_model: model'))
+  assert.ok(content.includes('Customize features'))
+  assert.ok(content.includes('MODULE_CATEGORIES'))
+  assert.ok(content.includes('type="checkbox"'))
+  assert.ok(content.includes('aria-describedby='))
+  assert.ok(content.includes('module_visibility: moduleVisibility'))
+})
 
-  // Archetype Cards definitions
-  assert.ok(content.includes('ARCHETYPE_CARDS'), 'SettingsClient defines ARCHETYPE_CARDS')
-  assert.ok(content.includes('microschool'), 'Includes microschool archetype')
-  assert.ok(content.includes('childcare'), 'Includes childcare archetype')
-  assert.ok(content.includes('elementary'), 'Includes elementary archetype')
-  assert.ok(content.includes('custom'), 'Includes custom archetype')
+test('school model survives module edits and normalizing saved visibility', () => {
+  const old = m.ARCHETYPE_PRESETS.childcare
+  const edited = m.preserveSchoolModel({ ...old, scheduling: true }, old)
+  assert.equal(edited.school_model, 'childcare')
+  assert.equal(m.detectArchetype(m.normalizeModuleVisibility(edited)), 'childcare')
+  assert.equal(edited.scheduling, true)
+  assert.equal(m.detectArchetype(m.ARCHETYPE_PRESETS.elementary), 'elementary')
 
-  // Archetype detection
-  assert.ok(content.includes('detectArchetype(moduleVisibility)'), 'Uses detectArchetype to resolve active preset')
-
-  // Categorized bricks
-  assert.ok(content.includes('MODULE_CATEGORIES'), 'Iterates over MODULE_CATEGORIES')
-  assert.ok(content.includes('CATEGORY_META'), 'Provides rich tactile category headers')
-  assert.ok(content.includes('MODULE_ICONS'), 'Assigns tactile icons per module')
-
-  // Toggle behavior and accessibility
-  assert.ok(content.includes('role="switch"'), 'Module toggles declare role="switch"')
-  assert.ok(content.includes('aria-checked='), 'Module toggles declare aria-checked')
-
-  // Save payload
-  assert.ok(content.includes('module_visibility: moduleVisibility'), 'Save payload includes module_visibility')
+  const explicit = m.preserveSchoolModel({ ...edited, school_model: 'elementary' }, edited)
+  assert.equal(m.detectArchetype(explicit), 'elementary')
+  assert.equal(explicit.daily_care, true)
+  assert.equal(m.detectArchetype(m.normalizeModuleVisibility({ ...old, school_model: 'unknown' })), 'childcare')
+  assert.equal(m.detectArchetype({ ...m.ARCHETYPE_PRESETS.microschool, school_model: 'custom' }), 'custom')
 })
 
 test('Admin Schools API route handles module_visibility across GET, POST, and PATCH', () => {
@@ -433,22 +435,6 @@ test('Global Command Palette suppresses emergency-evacuation command when health
 test('Onboarding school route defaults new schools to microschool archetype preset and persists module_visibility', async () => {
   const routeContent = readSource('src/app/api/onboarding/school/route.ts')
 
-  // Imports
-  assert.ok(routeContent.includes('ARCHETYPE_PRESETS'), 'Imports ARCHETYPE_PRESETS')
-  assert.ok(routeContent.includes('DEFAULT_MODULE_VISIBILITY'), 'Imports DEFAULT_MODULE_VISIBILITY')
-  assert.ok(routeContent.includes('normalizeModuleVisibility'), 'Imports normalizeModuleVisibility')
-  assert.ok(routeContent.includes('SchoolArchetype'), 'Imports SchoolArchetype')
-
-  // Defaults to microschool preset or DEFAULT_MODULE_VISIBILITY
-  assert.ok(
-    routeContent.includes("archetype || 'microschool'"),
-    'Defaults archetype to microschool',
-  )
-  assert.ok(
-    routeContent.includes('module_visibility: initialVisibility'),
-    'Persists module_visibility on insert',
-  )
-
   // Functional verification of route handler
   let inserted = null
   const db = {
@@ -507,7 +493,7 @@ test('Onboarding school route defaults new schools to microschool archetype pres
     json: async () => ({ name: 'Sunny Sprouts Nursery', archetype: 'childcare' }),
   })
   assert.equal(resChildcare.status, 200)
-  assert.deepEqual(inserted.module_visibility, m.ARCHETYPE_PRESETS.childcare)
+  assert.deepEqual(inserted.module_visibility, { ...m.ARCHETYPE_PRESETS.childcare, school_model: 'childcare' })
 })
 
 test('OperationsShowcase enriches Living Portfolios preview with Studio Header and Artifact attachments', () => {

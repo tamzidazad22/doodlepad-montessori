@@ -35,14 +35,18 @@ export default function ParentMasteryClient({
   masteryByChild,
   portfolioByChild = {},
   initialView = 'mastery',
+  initialChildId,
+  showPortfolio = true,
 }: {
   school: { name: string; logoUrl: string | null }
   children: Child[]
   masteryByChild: Record<string, MasterySkill[]>
   portfolioByChild?: Record<string, PortfolioItem[]>
   initialView?: 'mastery' | 'portfolio'
+  initialChildId?: string
+  showPortfolio?: boolean
 }) {
-  const [activeId, setActiveId] = useState(children[0]?.id ?? '')
+  const [activeId, setActiveId] = useState(initialChildId ?? children[0]?.id ?? '')
   const [activeView, setActiveView] = useState<'mastery' | 'portfolio'>(initialView)
   const active = children.find((c) => c.id === activeId) ?? children[0]
   const skills = active ? masteryByChild[active.id] : undefined
@@ -57,8 +61,8 @@ export default function ParentMasteryClient({
   return (
     <PortalPage
       school={school}
-      title="Mastery & growth"
-      subtitle="Skill progress on a 0–4 rubric and showcase growth portfolio"
+      title={showPortfolio ? 'Learning & portfolio' : 'Progress'}
+      subtitle={showPortfolio ? 'Skill progress and work selected for the showcase.' : 'Skill progress from recorded observations.'}
     >
       <style>{PRINT_CSS}</style>
 
@@ -90,30 +94,24 @@ export default function ParentMasteryClient({
         </EmptyNote>
       ) : (
         <>
-          {/* Child selector (one tab per child) */}
           {children.length > 1 && (
-            <div className="mb-5 flex flex-wrap gap-2 print:hidden">
-              {children.map((c) => {
-                const on = c.id === active?.id
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setActiveId(c.id)}
-                    className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
-                      on
-                        ? 'bg-[var(--navy)] text-white'
-                        : 'border border-[var(--line)] bg-white text-[var(--navy)] hover:bg-[var(--bg-soft)]'
-                    }`}
-                  >
-                    {c.first_name}
-                  </button>
-                )
-              })}
-            </div>
+            <label className="mb-5 inline-flex items-center gap-2 text-sm font-semibold print:hidden">
+              Child
+              <select className="rounded-lg border border-[var(--line)] bg-white px-3 py-2"
+                value={active?.id ?? ''}
+                onChange={(event) => {
+                  const url = new URL(window.location.href)
+                  url.searchParams.set('child', event.target.value)
+                  window.history.replaceState(null, '', url)
+                  setActiveId(event.target.value)
+                }}>
+                {children.map((child) => <option key={child.id} value={child.id}>{child.first_name} {child.last_name}</option>)}
+              </select>
+            </label>
           )}
 
           {/* View Tab Switcher: Skill Mastery vs Showcase Portfolio */}
+          {showPortfolio && (
           <nav
             aria-label="Mastery and portfolio views"
             className="mb-6 flex border-b border-[var(--line)] print:hidden"
@@ -143,6 +141,7 @@ export default function ParentMasteryClient({
               Showcase Portfolio
             </button>
           </nav>
+          )}
 
           <div id="mastery-print">
             {/* Print-only header for the conference handout */}

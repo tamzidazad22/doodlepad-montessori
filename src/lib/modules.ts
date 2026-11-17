@@ -11,9 +11,13 @@ export type ModuleKey =
   | 'feed'           // Family Photo Stream & Community Announcements
   | 'forms'          // Digital Forms, Enrollment Packets & Waivers
 
-export type ModuleVisibility = Record<ModuleKey, boolean>
-
 export type SchoolArchetype = 'microschool' | 'childcare' | 'elementary' | 'custom'
+
+export type ModuleVisibility = Record<ModuleKey, boolean> & { school_model?: SchoolArchetype }
+
+export function isSchoolArchetype(value: unknown): value is SchoolArchetype {
+  return value === 'microschool' || value === 'childcare' || value === 'elementary' || value === 'custom'
+}
 
 export const ALL_MODULE_KEYS: ModuleKey[] = [
   'portfolios',
@@ -230,6 +234,7 @@ export const ARCHETYPE_LABELS: Record<SchoolArchetype, { name: string; tag: stri
 
 export function detectArchetype(visibility: ModuleVisibility): SchoolArchetype {
   if (!visibility || typeof visibility !== 'object') return 'custom'
+  if (isSchoolArchetype(visibility.school_model)) return visibility.school_model
 
   const archetypes: Array<Exclude<SchoolArchetype, 'custom'>> = ['microschool', 'childcare', 'elementary']
 
@@ -260,5 +265,12 @@ export function normalizeModuleVisibility(value: unknown): ModuleVisibility {
     }
   }
 
+  if (isSchoolArchetype(raw.school_model)) result.school_model = raw.school_model
   return result as ModuleVisibility
+}
+
+/** Preserve a legacy school's inferred model on its first module edit. */
+export function preserveSchoolModel(value: unknown, current: unknown): ModuleVisibility {
+  const next = normalizeModuleVisibility(value === undefined ? current : value)
+  return { ...next, school_model: next.school_model ?? detectArchetype(normalizeModuleVisibility(current)) }
 }

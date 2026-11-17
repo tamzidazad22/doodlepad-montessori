@@ -239,20 +239,15 @@ export default async function ParentHome() {
                     View daily feed &amp; moments
                     <span aria-hidden="true">→</span>
                   </Link>
-                  <Link
-                    href="/parents/mastery"
-                    className="inline-flex items-center gap-1.5 rounded-[10px] border border-[var(--line)] bg-white px-3.5 py-2 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
-                  >
-                    View mastery &amp; growth (0–4 rubric)
-                    <span aria-hidden="true">→</span>
-                  </Link>
-                  <Link
-                    href="/parents/mastery?view=portfolio"
-                    className="inline-flex items-center gap-1.5 rounded-[10px] border border-[var(--line)] bg-white px-3.5 py-2 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
-                  >
-                    View showcase portfolio
-                    <span aria-hidden="true">→</span>
-                  </Link>
+                  {(base.moduleVisibility.portfolios || base.moduleVisibility.gradebook) && (
+                    <Link
+                      href={`/parents/mastery?child=${encodeURIComponent(child.id)}`}
+                      className="inline-flex items-center gap-1.5 rounded-[10px] border border-[var(--line)] bg-white px-3.5 py-2 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                    >
+                      {base.moduleVisibility.portfolios ? 'Learning & portfolio' : 'Progress'}
+                      <span aria-hidden="true">→</span>
+                    </Link>
+                  )}
                 </div>
                 {!hasLogin.has(child.id) && (
                   <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3.5 text-[13px] text-[var(--slate)]">

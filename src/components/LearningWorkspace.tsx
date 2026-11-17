@@ -1,6 +1,6 @@
 'use client'
 import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
-import { isDateString, localDateTime, todayIn } from '@/lib/week-calendar'
+import { addDays, isDateString, localDateTime, todayIn } from '@/lib/week-calendar'
 import { Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { ResourceEditor, ResourceLinks } from '@/components/LearningResources'
 import MasteryRubricView from '@/components/mastery/MasteryRubricView'
+import { buildMasteryByStudent } from '@/lib/mastery-progress'
 import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw } from 'lucide-react'
 import { detectMeetingProvider, detectInteractiveResource } from '@/lib/virtual-classroom'
 import {
@@ -136,7 +137,14 @@ function stamp(s: LearningSession) {
   )
 }
 type WorkspaceMode = 'activities' | 'sessions' | 'today' | 'progress' | 'period-attendance'
-type WorkspaceProps = { mode?: WorkspaceMode; calendar?: ReactNode; classId?: string; heading?: string }
+type WorkspaceProps = {
+  mode?: WorkspaceMode
+  calendar?: ReactNode
+  classId?: string
+  heading?: string
+  scheduleView?: 'calendar' | 'agenda'
+  weekOf?: string
+}
 // Activities can number in the hundreds (imported lessons), so the list loads a page at a time.
 const ACTIVITY_PAGE = 20
 // `calendar` is an optional server-rendered week view shown above the session list.
@@ -161,7 +169,7 @@ function when(s: LearningSession) {
     timeStyle: 'short',
   }).format(new Date(s.starts_at))
 }
-function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverride }: WorkspaceProps) {
+function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverride, scheduleView, weekOf }: WorkspaceProps) {
   const search = useSearchParams()
   const urlSession = search.get('session') || ''
   const classParam = classId ?? search.get('class') ?? ''
@@ -170,7 +178,9 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
   const [attendancePeriod, setAttendancePeriod] = useState(urlSession)
   const [picked, setPicked] = useState<{ from: string; id: string } | null>(null),
     [showPast, setShowPast] = useState(false),
-    [progressClass, setProgressClass] = useState(''),
+    [progressClass, setProgressClass] = useState(classParam),
+    [progressView, setProgressView] = useState<'progress' | 'mastery' | 'family'>('family'),
+    [progressQueue, setProgressQueue] = useState('Ready to share'),
     [activityQuery, setActivityQuery] = useState(''),
     [activityPlan, setActivityPlan] = useState(''),
     [activityOpen, setActivityOpen] = useState<string | null>(null),
@@ -558,7 +568,13 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
   const upcoming = scoped.filter((s) => Date.parse(s.ends_at) >= nowMs).sort((a, b) => startMs(a) - startMs(b))
   const past = scoped.filter((s) => Date.parse(s.ends_at) < nowMs).sort((a, b) => startMs(b) - startMs(a))
   const openSession = scoped.find((s) => s.id === openId)
-  const listed = compact
+  const weekEnd = weekOf ? addDays(weekOf, 6) : undefined
+  const listed = weekOf && weekEnd && mode === 'sessions'
+    ? scoped.filter((item) => {
+        const day = localDateTime(item.starts_at, data.timeZone || DEFAULT_TIME_ZONE).date
+        return (day >= weekOf && day <= weekEnd) || item.id === openId
+      }).sort((a, b) => startMs(a) - startMs(b))
+    : compact
     ? [
         ...(openSession && !upcoming.includes(openSession) && !(showPast && past.includes(openSession))
           ? [openSession]
@@ -1575,12 +1591,12 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
           )}
         </div>
       ) : (
-        mode !== 'progress' && (
+        mode !== 'progress' && scheduleView !== 'calendar' && (
           <div className="space-y-4">
             {classFilterName && (
               <p className="text-sm text-slate-500">
                 Showing sessions for {classFilterName}.{' '}
-                <Link className="underline" href="/sessions">
+                <Link className="underline" href={weekOf ? `/sessions?view=agenda&week=${weekOf}` : '/sessions'}>
                   Show all classes
                 </Link>
               </p>
@@ -1591,7 +1607,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                   <Calendar className="h-6 w-6" />
                 </div>
                 <h3 className="mt-3 text-base font-semibold text-slate-900">
-                  {mode === 'today' ? 'No sessions scheduled for today' : 'No upcoming sessions'}
+                  {mode === 'today' ? 'No sessions scheduled for today' : weekOf ? 'No sessions this week' : 'No upcoming sessions'}
                 </h3>
                 <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">
                   {mode === 'today' ? (
@@ -1628,7 +1644,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
               </div>
             )}
             {compact && listed.length > 0 && (
-              <h2 className="text-sm font-semibold text-[var(--navy)]">Upcoming sessions</h2>
+              <h2 className="text-sm font-semibold text-[var(--navy)]">{weekOf ? 'Sessions this week' : 'Upcoming sessions'}</h2>
             )}
             {listed.map((s) => {
               const open = !compact || openId === s.id
@@ -1888,7 +1904,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                 </article>
               )
             })}
-            {compact && past.length > 0 && (
+            {compact && !weekOf && past.length > 0 && (
               <Button variant="outline" onClick={() => setShowPast(!showPast)}>
                 {showPast ? 'Hide past sessions' : `Show past sessions (${past.length})`}
               </Button>
@@ -1928,6 +1944,11 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                   <p className="text-sm text-slate-500">Private: {r.private_note}</p>
                 )}
                 {r.family_update && <p className="text-sm">Family draft: {r.family_update}</p>}
+                {progressView === 'mastery' && (
+                  <ResourceLinks items={data.work.find((item) =>
+                    item.session_id === r.session_id && item.student_id === r.student_id,
+                  )?.resources || []} />
+                )}
                 {shared && (
                   <div className="rounded-lg bg-[var(--emerald-tint)] p-3 text-sm">
                     <p className="font-medium">Shared with family</p>
@@ -1980,59 +2001,85 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
               </article>
             )
           }
-          const groups =
-            mode === 'progress'
-              ? [
-                  {
-                    title: 'Ready to share',
-                    items: shown.filter((r) => !published(r) && r.family_update.trim()),
-                  },
-                  {
-                    title: 'Needs a family update',
-                    items: shown.filter((r) => !published(r) && !r.family_update.trim()),
-                  },
-                  { title: 'Shared with families', items: shown.filter((r) => published(r)) },
-                ]
-              : [{ title: 'Learning observations', items: shown }]
+          const queues = [
+            { title: 'Ready to share', items: shown.filter((r) => !published(r) && r.family_update.trim()) },
+            { title: 'Needs a family update', items: shown.filter((r) => !published(r) && !r.family_update.trim()) },
+            { title: 'Shared with families', items: shown.filter((r) => published(r)) },
+          ]
+          const useQueue = mode === 'progress' && progressView === 'family'
+          const groups = useQueue
+            ? queues.filter((queue) => queue.title === progressQueue)
+            : [{ title: 'Learning observations', items: shown }]
+          const masteryRecords = mode === 'progress' && progressView === 'mastery'
+            ? shown.filter((item) => item.understanding !== 'not_observed' || item.goal_refs.length > 0)
+            : []
+          const masteryStudentIds = [...new Set(masteryRecords.map((item) => item.student_id))]
+          const mastery = buildMasteryByStudent(masteryStudentIds, masteryRecords,
+            new Map(data.sessions.map((item) => [item.id, { startsAt: item.starts_at, title: item.activity_snapshot.title }])),
+            new Map(data.work.map((item) => [`${item.student_id}:${item.session_id}`,
+              item.resources.filter((resource) => /\.(png|jpe?g|webp|gif|svg)$/i.test(resource.title) || /screenshot|photo|drawing/i.test(resource.title))
+                .map((resource) => resource.title)])),
+          )
           return (
             <section className="space-y-5">
-              {mode === 'progress' && isOperator && (
-                <details className="rounded-[13px] border border-[var(--line)] bg-white p-4" open>
-                  <summary className="cursor-pointer text-sm font-semibold text-[var(--navy)]">
-                    Mastery rubric & re-assessment portfolio
-                  </summary>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Switch between 0–4, Montessori and traditional scales, review multi-attempt growth
-                    (Attempt 1 → Attempt 2), and open attached work evidence.
-                  </p>
-                  <div className="mt-4">
-                    <MasteryRubricView title="Mastery rubric" />
-                  </div>
-                </details>
-              )}
-              {mode === 'progress' && data.classes.filter((c) => !c.archived).length > 1 && (
-                <label className="flex items-center gap-2 text-sm">
-                  <span className="text-slate-500">Class</span>
-                  <select
-                    className="rounded-lg border border-[var(--line)] bg-white p-2 text-sm"
-                    value={progressClass}
-                    onChange={(e) => setProgressClass(e.target.value)}
-                  >
-                    <option value="">All classes</option>
-                    {data.classes
-                      .filter((c) => !c.archived)
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
+              {mode === 'progress' && (
+                <div className="flex flex-wrap items-end gap-3">
+                  <label className="space-y-1 text-sm font-medium">
+                    <span>Class</span>
+                    <select className={select} value={progressClass} onChange={(event) => {
+                      const value = event.target.value
+                      const url = new URL(window.location.href)
+                      if (value) url.searchParams.set('class', value)
+                      else url.searchParams.delete('class')
+                      window.history.replaceState(null, '', url)
+                      setProgressClass(value)
+                    }}>
+                      <option value="">All classes</option>
+                      {data.classes.filter((item) => !item.archived).map((item) => (
+                        <option key={item.id} value={item.id}>{item.name}</option>
                       ))}
-                  </select>
-                </label>
+                    </select>
+                  </label>
+                  <label className="space-y-1 text-sm font-medium">
+                    <span>View</span>
+                    <select className={select} value={progressView}
+                      onChange={(event) => setProgressView(event.target.value as typeof progressView)}>
+                      <option value="progress">Progress</option>
+                      <option value="mastery">Mastery</option>
+                      <option value="family">Family updates</option>
+                    </select>
+                  </label>
+                  {useQueue && (
+                    <label className="space-y-1 text-sm font-medium">
+                      <span>Status</span>
+                      <select className={select} value={progressQueue}
+                        onChange={(event) => setProgressQueue(event.target.value)}>
+                        {queues.map((queue) => (
+                          <option key={queue.title} value={queue.title}>{queue.title} ({queue.items.length})</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
+              )}
+              {mode === 'progress' && progressView === 'mastery' && (
+                <div className="space-y-3">
+                  {!masteryStudentIds.length && <p className="text-sm text-[var(--slate)]">No mastery observations yet.</p>}
+                  {masteryStudentIds.map((studentId) => {
+                    const studentName = name(data.students.find((person) => person.id === studentId))
+                    return (
+                      <details key={studentId} className={panel}>
+                        <summary className="cursor-pointer font-semibold">{studentName}</summary>
+                        <MasteryRubricView skills={mastery[studentId] || []} studentName={studentName} title="Mastery progress" />
+                      </details>
+                    )
+                  })}
+                </div>
               )}
               {!data.records.length && (
                 <p className="text-sm text-slate-500">
                   Open a session to record attendance and learning evidence.{' '}
-                  <Link className="underline" href="/sessions">
+                  <Link className="underline" href={progressClass ? `/sessions?class=${encodeURIComponent(progressClass)}` : '/sessions'}>
                     View sessions
                   </Link>
                   .
@@ -2041,7 +2088,13 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
               {data.records.length > 0 && !shown.length && (
                 <p className="text-sm text-slate-500">No observations for this class yet.</p>
               )}
+              {useQueue && shown.length > 0 && !groups[0]?.items.length && (
+                <p className="text-sm text-[var(--slate)]">No observations in this status.</p>
+              )}
               {groups
+                .map((group) => mode === 'progress' && progressView === 'mastery'
+                  ? { ...group, items: masteryRecords }
+                  : group)
                 .filter((g) => g.items.length)
                 .map((g) => (
                   <div key={g.title} className="space-y-3">

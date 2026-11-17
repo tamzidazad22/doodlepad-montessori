@@ -5,7 +5,7 @@ export async function loadSetup(operatorId: string) {
   const db = createAdminClient()
   const { data: school, error } = await db
     .from('schools')
-    .select('id,name,setup_class_count')
+    .select('id,name,setup_class_count,module_visibility')
     .eq('operator_id', operatorId)
     .maybeSingle()
   if (error) throw new Error('Setup progress could not be loaded.')

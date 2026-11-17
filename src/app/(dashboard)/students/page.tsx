@@ -8,6 +8,7 @@ import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getSchoolTimeZone } from '@/lib/school-week'
 import { todayIn } from '@/lib/week-calendar'
 import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
+import { detectArchetype, normalizeModuleVisibility, type SchoolArchetype } from '@/lib/modules'
 import { redirect } from 'next/navigation'
 import { getRequestUser } from '@/lib/auth/request-user'
 
@@ -20,6 +21,7 @@ export default async function StudentsPage() {
     redirect(getRoleHomePath(role))
   }
 
+  let schoolModel: SchoolArchetype = 'custom'
   let students = []
   let families: { id: string; name: string }[] = []
   let classes: { id: string; name: string; student_ids: string[] }[] = []
@@ -32,8 +34,9 @@ export default async function StudentsPage() {
   let today = todayIn(DEFAULT_TIME_ZONE)
 
   if (user) {
-    const { data: school } = await supabase.from('schools').select('id,currency,name').eq('operator_id', user.id).single()
+    const { data: school } = await supabase.from('schools').select('id,currency,name,module_visibility').eq('operator_id', user.id).single()
     if (school) {
+      schoolModel = detectArchetype(normalizeModuleVisibility(school.module_visibility))
       grades = await loadGradeOptions(createAdminClient(), school.id)
       currency = String(school.currency || 'USD').toUpperCase()
       schoolName = String(school.name || '')
@@ -79,6 +82,7 @@ export default async function StudentsPage() {
       initialAttendance={attendance}
       emergencyRoster={emergencyRoster}
       schoolName={schoolName}
+      schoolModel={schoolModel}
     />
   )
 }

@@ -1,5 +1,4 @@
 import LearningWorkspace from '@/components/LearningWorkspace'
-import MasteryRubricView from '@/components/mastery/MasteryRubricView'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
@@ -127,30 +126,7 @@ export default async function TeacherProgressPage() {
         )
       })}
 
-      <section aria-labelledby="mastery-heading" className="space-y-4">
-        <div>
-          <h2 id="mastery-heading" className="text-lg font-semibold text-[var(--navy)]">
-            Mastery rubric & re-assessment portfolio
-          </h2>
-          <p className="mt-1 text-sm text-[var(--slate)]">
-            Inspect each learner&apos;s rating on the 0–4, Montessori or traditional scale, follow
-            multi-attempt growth (Attempt 1 → Attempt 2), and open attached work evidence.
-          </p>
-        </div>
-        <div className="rounded-[13px] border border-[var(--line)] bg-white p-4 md:p-5">
-          <MasteryRubricView title="Mastery rubric" />
-        </div>
-      </section>
-
-      <section aria-labelledby="updates-heading" className="space-y-4">
-        <div>
-          <h2 id="updates-heading" className="text-lg font-semibold text-[var(--navy)]">
-            Observations and family updates
-          </h2>
-          <p className="mt-1 text-sm text-[var(--slate)]">
-            Review what you recorded, then share an update with each family.
-          </p>
-        </div>
+      <section aria-label="Observations and family updates" className="space-y-4">
         <LearningWorkspace mode="progress" />
       </section>
       <p className="text-xs text-[var(--slate)]">

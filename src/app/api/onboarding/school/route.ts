@@ -4,9 +4,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/auth/roles'
 import {
   ARCHETYPE_PRESETS,
-  DEFAULT_MODULE_VISIBILITY,
   normalizeModuleVisibility,
-  type SchoolArchetype,
+  isSchoolArchetype,
 } from '@/lib/modules'
 export async function POST(req: NextRequest) {
   const auth = await createClient()
@@ -31,15 +30,13 @@ export async function POST(req: NextRequest) {
       .eq('operator_id', user.id)
       .maybeSingle()
     if (readError) throw readError
-    const archetype =
-      typeof body.archetype === 'string' && body.archetype in ARCHETYPE_PRESETS
-        ? (body.archetype as SchoolArchetype)
-        : undefined
-
-    const initialVisibility =
-      body.module_visibility !== undefined || body.moduleVisibility !== undefined
-        ? normalizeModuleVisibility(body.module_visibility ?? body.moduleVisibility)
-        : ARCHETYPE_PRESETS[(archetype || 'microschool') as Exclude<SchoolArchetype, 'custom'>] || DEFAULT_MODULE_VISIBILITY
+    const requestedModel: unknown = body.archetype
+    const archetype = isSchoolArchetype(requestedModel) ? requestedModel : undefined
+    const rawVisibility = body.module_visibility ?? body.moduleVisibility
+    const initialFlags = rawVisibility !== undefined
+      ? normalizeModuleVisibility(rawVisibility)
+      : ARCHETYPE_PRESETS[archetype && archetype !== 'custom' ? archetype : 'microschool']
+    const initialVisibility = archetype ? { ...initialFlags, school_model: archetype } : initialFlags
 
     const query = school
       ? db.from('schools').update({ name }).eq('id', school.id).eq('operator_id', user.id)

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useMemo } from 'react'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,8 +16,7 @@ import {
   ArrowRight,
   ShieldAlert,
   FolderPlus,
-  LayoutGrid,
-  List,
+  ChevronDown,
 } from 'lucide-react'
 import {
   cleanClassRoster,
@@ -34,6 +34,8 @@ import {
   formatCohortBadge,
   getStudentCohorts,
 } from '@/lib/dual-rostering'
+import { getArchetypeVocabulary } from '@/lib/archetype-taxonomy'
+import type { SchoolArchetype } from '@/lib/modules'
 import type { CurriculumPlan, Subject } from '@/lib/curriculum'
 import ClassWorkspace from './ClassWorkspace'
 import CreateGradeDialog from './CreateGradeDialog'
@@ -62,6 +64,8 @@ export default function ClassesClient({
   activities = [],
   nextSessions = {},
   schoolGrades = [],
+  schoolModel = 'microschool',
+  dailyCareEnabled = false,
   loadError,
 }: {
   initialClasses: SchoolClass[]
@@ -74,8 +78,13 @@ export default function ClassesClient({
   activities?: ClassUnitActivity[]
   nextSessions?: Record<string, { startsAt: string; timezone: string; title: string }>
   schoolGrades?: string[]
+  schoolModel?: SchoolArchetype
+  dailyCareEnabled?: boolean
   loadError?: string
 }) {
+  const vocabulary = getArchetypeVocabulary(schoolModel)
+  const groupName = vocabulary.classGroupSingular.toLowerCase()
+  const groupNames = vocabulary.classGroupPlural.toLowerCase()
   const [classes, setClasses] = useState<SchoolClass[]>(initialClasses)
   const [editor, setEditor] = useState<{
     id?: string
@@ -87,8 +96,8 @@ export default function ClassesClient({
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [search, setSearch] = useState('')
-  const [archived, setArchived] = useState(false)
-  const [viewMode, setViewMode] = useState<'grouped' | 'list'>('grouped')
+  const [status, setStatus] = useState<'active' | 'archived' | 'all'>('active')
+  const [viewMode, setViewMode] = useState<'grouped' | 'list'>(schoolModel === 'elementary' ? 'grouped' : 'list')
 
   // Dialog States
   const [createGradeOpen, setCreateGradeOpen] = useState(false)
@@ -146,7 +155,14 @@ export default function ClassesClient({
   }
 
   const openNew = () => {
-    setCreateGradeOpen(true)
+    if (compact) {
+      setCreateGradeOpen(true)
+      return
+    }
+    setEditor({ draft: blank() })
+    setDirty(false)
+    setError('')
+    setNotice('')
   }
 
   const openAddSectionToGrade = (gradeName: string) => {
@@ -220,9 +236,9 @@ export default function ClassesClient({
       if (compact && !editor.draft.student_ids.length)
         throw new Error('Choose at least one student for this class.')
       if (!editor.draft.name.trim())
-        throw new Error('Enter a class name.')
+        throw new Error(`Enter a ${groupName} name.`)
       if (!editor.draft.archived && !editor.draft.guide_ids.length)
-        throw new Error('Assign at least one teacher to an active class.')
+        throw new Error(`Assign at least one ${vocabulary.educatorSingular.toLowerCase()} to an active ${groupName}.`)
 
       const payload = validateClass(editor.draft)
       const response = await fetch('/api/classes', {
@@ -255,7 +271,7 @@ export default function ClassesClient({
   // Filtered classes for list view
   const filteredClasses = useMemo(() => {
     return classes.filter((c) => {
-      const matchesArchive = archived || !c.archived
+      const matchesArchive = status === 'all' || c.archived === (status === 'archived')
       if (!matchesArchive) return false
       const term = search.toLowerCase()
       if (!term) return true
@@ -284,7 +300,7 @@ export default function ClassesClient({
         matchesSubject
       )
     })
-  }, [classes, archived, search, teachers, plans, subjects])
+  }, [classes, status, search, teachers, plans, subjects])
 
   // Grade grouped list
   const gradeGroups = useMemo(() => {
@@ -300,7 +316,7 @@ export default function ClassesClient({
   )
 
   // If in Editor / Workspace mode (Full Dashboard)
-  if (editor && !compact) {
+  if (editor?.id && !compact) {
     return (
       <ClassWorkspace
         editor={editor}
@@ -476,12 +492,18 @@ export default function ClassesClient({
             onClick={() => openEdit(c)}
             className="bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)] text-xs"
           >
-            Manage Roster & Modules
+            Manage roster
           </Button>
 
-          <Button asChild size="sm" variant="outline" className="text-xs">
-            <Link href={`/sessions?class=${c.id}`}>Schedule</Link>
-          </Button>
+          {schoolModel === 'childcare' ? (
+            dailyCareEnabled && !c.archived && <Button asChild size="sm" variant="outline" className="text-xs">
+              <Link href={`/classes/${c.id}/daily-feed`}>Room Log</Link>
+            </Button>
+          ) : (
+            <Button asChild size="sm" variant="outline" className="text-xs">
+              <Link href={`/sessions?class=${c.id}`}>Schedule</Link>
+            </Button>
+          )}
         </div>
       </article>
     )
@@ -490,35 +512,37 @@ export default function ClassesClient({
   return (
     <div className={compact ? 'space-y-5' : 'mx-auto max-w-6xl space-y-6 p-4 md:p-8'}>
       {/* Dashboard Top Header */}
-      {!compact && (
+      {!compact && !editor && (
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--line)] pb-5">
           <div>
-            <h1 className="text-2xl font-bold text-[var(--navy)]">Grades & Sections</h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Organize your school into grades and manage sections, student rosters, assigned teachers, and curriculum modules.
-            </p>
+            <h1 className="text-2xl font-bold text-[var(--navy)]">{vocabulary.classGroupPlural}</h1>
           </div>
-          <div className="flex items-center gap-2.5">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!!loadError}
-              onClick={() => {
-                setSelectedGradeForSection(availableGrades[0] || '')
-                setAddSectionOpen(true)
-              }}
-              className="flex items-center gap-2 text-slate-700 hover:text-[var(--navy)]"
-            >
-              <Plus className="h-4 w-4" />
-              Add Single Section
-            </Button>
-            <Button
-              disabled={!!loadError}
-              onClick={openNew}
-              className="flex items-center gap-2 bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]"
-            >
-              <FolderPlus className="h-4 w-4" />
-              New Grade & Sections
+          <div className="flex items-center gap-2">
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger asChild>
+                <Button type="button" variant="secondary" disabled={!!loadError}>
+                  Actions <ChevronDown className="ml-2 h-4 w-4" aria-hidden />
+                </Button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-48 rounded-[12px] border border-[var(--line)] bg-white p-1 shadow-[var(--shadow-hover)]">
+                  <DropdownMenu.Item
+                    onSelect={() => setCreateGradeOpen(true)}
+                    className="cursor-pointer rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-[var(--bg-soft)]"
+                  >
+                    New grade and sections
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item
+                    onSelect={() => openAddSectionToGrade(availableGrades[0] || '')}
+                    className="cursor-pointer rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-[var(--bg-soft)]"
+                  >
+                    Add single section
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+            <Button type="button" disabled={!!loadError} onClick={openNew}>
+              <Plus className="mr-2 h-4 w-4" aria-hidden /> New {groupName}
             </Button>
           </div>
         </div>
@@ -588,29 +612,29 @@ export default function ClassesClient({
       )}
 
       {/* Compact Editor (for onboarding flow) */}
-      {compact && editor ? (
+      {editor && (compact || !editor.id) ? (
         <form
           onSubmit={save}
           className="space-y-5 rounded-[13px] border border-[var(--line)] bg-white p-5"
         >
           <h2 className="text-lg font-bold text-[var(--navy)]">
-            {editor.id ? 'Edit class' : 'New class'}
+            {editor.id ? `Edit ${groupName}` : `New ${groupName}`}
           </h2>
 
           <div className="space-y-4">
             <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-[var(--navy)]">Class / Section name *</span>
+              <span className="text-xs font-semibold text-[var(--navy)]">{vocabulary.classGroupSingular} name</span>
               <Input
                 value={editor.draft.name}
                 maxLength={100}
                 required
-                placeholder="e.g. Grade 1 - Section A or Casa 1"
+                placeholder={schoolModel === 'childcare' ? 'e.g. Sunflowers' : 'e.g. Grade 1 - Section A'}
                 onChange={(e) => update({ name: e.target.value })}
               />
             </label>
 
             <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-[var(--navy)]">Grade</span>
+              <span className="text-xs font-semibold text-[var(--navy)]">Grade or cohort (optional)</span>
               <Input
                 value={editor.draft.grade_notes}
                 maxLength={300}
@@ -622,7 +646,7 @@ export default function ClassesClient({
             <div className="grid gap-4 md:grid-cols-2 pt-2">
               <div className="space-y-1.5">
                 <span className="text-xs font-semibold text-[var(--navy)]">
-                  Assign Teachers ({editor.draft.guide_ids.length})
+                  Assign {vocabulary.educatorPlural.toLowerCase()} ({editor.draft.guide_ids.length})
                 </span>
                 <div className="max-h-36 overflow-y-auto rounded-lg border border-[var(--line)] p-2 space-y-1">
                   {teachers.map((t) => (
@@ -649,7 +673,7 @@ export default function ClassesClient({
 
               <div className="space-y-1.5">
                 <span className="text-xs font-semibold text-[var(--navy)]">
-                  Enroll Students ({editor.draft.student_ids.length})
+                  Add {vocabulary.learnerPlural.toLowerCase()} ({editor.draft.student_ids.length})
                 </span>
                 <div className="max-h-36 overflow-y-auto rounded-lg border border-[var(--line)] p-2 space-y-1">
                   {students.map((s) => (
@@ -688,7 +712,7 @@ export default function ClassesClient({
               disabled={saving}
               className="bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]"
             >
-              {saving ? 'Saving…' : 'Save class'}
+              {saving ? 'Saving…' : `Save ${groupName}`}
             </Button>
             <Button type="button" variant="outline" onClick={close} disabled={saving}>
               Cancel
@@ -700,57 +724,43 @@ export default function ClassesClient({
       {/* Full Dashboard Classes & Grades Directory */}
       {!editor && (
         <div className="space-y-6">
-          {/* Search, View Toggle, and Archived Controls */}
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="relative w-full max-w-sm">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <Input
-                placeholder="Search grades, sections, teachers, subjects..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-9"
-              />
-            </div>
-
-            <div className="flex items-center gap-4">
-              {/* View Mode Toggle */}
-              <div className="flex items-center rounded-lg border border-[var(--line)] bg-slate-50 p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('grouped')}
-                  className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-                    viewMode === 'grouped'
-                      ? 'bg-white text-[var(--navy)] shadow-xs'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  <FolderPlus className="h-3.5 w-3.5" />
-                  By Grade
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('list')}
-                  className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-                    viewMode === 'list'
-                      ? 'bg-white text-[var(--navy)] shadow-xs'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  <List className="h-3.5 w-3.5" />
-                  All Sections
-                </button>
-              </div>
-
-              <label className="flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={archived}
-                  onChange={(e) => setArchived(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 accent-[var(--navy)]"
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+            <label className="space-y-1">
+              <span className="block text-xs font-semibold text-[var(--navy)]">Search</span>
+              <div className="relative">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" aria-hidden />
+                <Input
+                  type="search"
+                  placeholder={`Search ${groupNames}`}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="pl-9"
                 />
-                Show archived
-              </label>
-            </div>
+              </div>
+            </label>
+            <label className="space-y-1">
+              <span className="block text-xs font-semibold text-[var(--navy)]">View</span>
+              <select
+                value={viewMode}
+                onChange={(e) => setViewMode(e.target.value as typeof viewMode)}
+                className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm"
+              >
+                <option value="list">All {groupNames}</option>
+                <option value="grouped">By grade</option>
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="block text-xs font-semibold text-[var(--navy)]">Status</span>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value as typeof status)}
+                className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm"
+              >
+                <option value="active">Active</option>
+                <option value="archived">Archived</option>
+                <option value="all">All statuses</option>
+              </select>
+            </label>
           </div>
 
           {/* Grouped by Grade View */}
@@ -834,12 +844,12 @@ export default function ClassesClient({
             <div className="rounded-[13px] border border-dashed border-slate-300 p-12 text-center bg-white">
               <Layers className="mx-auto h-10 w-10 text-slate-400" />
               <h3 className="mt-2 text-base font-semibold text-[var(--navy)]">
-                {classes.length ? 'No matching grades or sections found' : 'No grades created yet'}
+                {classes.length ? `No matching ${groupNames}` : `No ${groupNames} yet`}
               </h3>
               <p className="mt-1 text-xs text-slate-500">
                 {classes.length
                   ? 'Try adjusting your search terms or filter criteria.'
-                  : 'Get started by creating your first grade with sections like Section A, Section B, and assigning teachers.'}
+                  : `Create your first ${groupName} to start a roster.`}
               </p>
               {!classes.length && (
                 <Button
@@ -848,7 +858,7 @@ export default function ClassesClient({
                   size="sm"
                 >
                   <Plus className="mr-1.5 h-4 w-4" />
-                  Create First Grade & Sections
+                  Create first {groupName}
                 </Button>
               )}
             </div>

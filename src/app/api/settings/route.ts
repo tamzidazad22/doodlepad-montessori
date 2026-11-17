@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { getUserRole } from '@/lib/auth/roles'
-import { normalizeModuleVisibility } from '@/lib/modules'
+import { normalizeModuleVisibility, preserveSchoolModel } from '@/lib/modules'
 import { parseSchoolSettings } from '@/lib/school-settings'
 
 // Postgres "undefined column" and PostgREST "column not in schema cache": the settings migration
@@ -21,11 +21,18 @@ export async function PUT(req: NextRequest) {
   const body = await req.json().catch(() => null)
   const parsed = parseSchoolSettings(body)
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 })
-  const module_visibility = normalizeModuleVisibility(
-    (body as Record<string, unknown>).module_visibility,
-  )
-
+  const requestedVisibility = (body as Record<string, unknown>).module_visibility
+  let module_visibility = normalizeModuleVisibility(requestedVisibility)
   const admin = createAdminClient()
+  if (!module_visibility.school_model) {
+    const { data, error } = await admin.from('schools').select('module_visibility')
+      .eq('operator_id', user.id).maybeSingle()
+    if (error && !MISSING_COLUMN.has(error.code ?? '')) {
+      return NextResponse.json({ error: 'Your settings could not be saved.' }, { status: 500 })
+    }
+    module_visibility = preserveSchoolModel(requestedVisibility, data?.module_visibility)
+  }
+
   const update = (payload: Record<string, unknown>) =>
     admin.from('schools').update(payload).eq('operator_id', user.id).select().single()
 

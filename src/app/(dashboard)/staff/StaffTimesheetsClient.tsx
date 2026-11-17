@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import StaffClient from './StaffClient'
+import type { SchoolArchetype } from '@/lib/modules'
 import type { StaffMember } from '@/lib/staff'
 import {
   type TimeEntry,
@@ -42,6 +43,7 @@ import { isStaleShift, suggestShiftEndTime } from '@/lib/operator-actions'
 const timesheetMenuItemClass = 'cursor-pointer rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)]'
 
 interface StaffTimesheetsClientProps {
+  schoolModel?: SchoolArchetype
   initialStaff: StaffMember[]
   classNames?: Record<string, string[]>
   initialSessions?: SessionRecord[]
@@ -73,6 +75,7 @@ export default function StaffTimesheetsClient({
   initialOpenEntries = [],
   compact = false,
   defaultTab = 'roster',
+  schoolModel = 'custom',
 }: StaffTimesheetsClientProps) {
   const [activeTab, setActiveTab] = useState<'roster' | 'timesheets'>(defaultTab)
   const [payPeriod, setPayPeriod] = useState<PayPeriodType>('current_week')
@@ -160,7 +163,7 @@ export default function StaffTimesheetsClient({
 
   // If in compact mode, render StaffClient directly
   if (compact) {
-    return <StaffClient compact={compact} initialStaff={initialStaff} classNames={classNames} />
+    return <StaffClient compact={compact} initialStaff={initialStaff} classNames={classNames} schoolModel={schoolModel} />
   }
 
   // Sync hours from sessions
@@ -388,7 +391,7 @@ export default function StaffTimesheetsClient({
 
       {activeTab === 'roster' ? (
         <div className="-mt-6">
-          <StaffClient compact={false} initialStaff={initialStaff} classNames={classNames} />
+          <StaffClient compact={false} initialStaff={initialStaff} classNames={classNames} schoolModel={schoolModel} />
         </div>
       ) : (
         <div className="mx-auto max-w-6xl space-y-4 px-4 pb-8 md:px-8">

@@ -11,6 +11,9 @@ import {
 } from '@/lib/admin-school-health'
 import {
   normalizeModuleVisibility,
+  detectArchetype,
+  isSchoolArchetype,
+  preserveSchoolModel,
   ARCHETYPE_PRESETS,
   type ModuleVisibility,
 } from '@/lib/modules'
@@ -225,12 +228,11 @@ export async function POST(req: NextRequest) {
     operatorUserId = newUser.user.id
   }
 
-  let initialVisibility: ModuleVisibility = ARCHETYPE_PRESETS.microschool
-  if (body.module_visibility !== undefined || body.moduleVisibility !== undefined) {
-    initialVisibility = normalizeModuleVisibility(body.module_visibility ?? body.moduleVisibility)
-  } else if (typeof body.archetype === 'string' && body.archetype in ARCHETYPE_PRESETS) {
-    initialVisibility = ARCHETYPE_PRESETS[body.archetype as keyof typeof ARCHETYPE_PRESETS]
-  }
+  const explicitModel = isSchoolArchetype(body.archetype) ? body.archetype : undefined
+  const rawVisibility = body.module_visibility ?? body.moduleVisibility
+  const preset = explicitModel && explicitModel !== 'custom' ? ARCHETYPE_PRESETS[explicitModel] : ARCHETYPE_PRESETS.microschool
+  const initialFlags = rawVisibility === undefined ? preset : normalizeModuleVisibility(rawVisibility)
+  const initialVisibility = { ...initialFlags, school_model: explicitModel ?? detectArchetype(initialFlags) }
 
   // Create the school record linked to this operator
   const { data: school, error: schoolError } = await adminClient
@@ -352,7 +354,7 @@ export async function PATCH(req: NextRequest) {
   }
 
   if (rawVisibility !== undefined) {
-    updates.module_visibility = normalizeModuleVisibility(rawVisibility)
+    updates.module_visibility = preserveSchoolModel(rawVisibility, existingSchool.module_visibility)
   }
 
   let newName = existingSchool.name

@@ -1,9 +1,8 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { Check, ArrowRight, Info, Lightbulb, BookOpen, Compass, HelpCircle } from 'lucide-react'
+import { Check, ArrowRight, Info, Lightbulb, Compass, HelpCircle } from 'lucide-react'
 import { getUserRole, getRoleHomePath } from '@/lib/auth/roles'
 import { loadSetup } from '@/lib/onboarding-server'
-import { STEP_GUIDES } from '@/lib/onboarding'
 import SetupSchool from '@/components/SetupSchool'
 import FamiliesPage from '../families/page'
 import StaffPage from '../staff/page'
@@ -43,7 +42,8 @@ export default async function GettingStarted({
   }
   const needsChild = step?.id === 'families' && progress.activeFamilies > 0 && !step.done
   const curriculumClass = progress.classesNeedingCurriculum[0]
-  const currentGuide = step ? STEP_GUIDES[step.id] : null
+  const currentGuide = step?.guide
+  const childcare = progress.schoolModel === 'childcare'
 
   if (params.check === '1' && step?.done)
     redirect(progress.ready ? '/getting-started' : `/getting-started?step=${progress.next}`)
@@ -55,40 +55,11 @@ export default async function GettingStarted({
         </Link>
         <h1 className="mt-4 text-3xl font-semibold text-[var(--navy)]">Get your school ready</h1>
         <p className="mt-2 max-w-2xl text-slate-500">
-          Set up your classes and choose what each will learn. Your teachers can then plan activities
-          and schedule sessions.
+          {childcare
+            ? 'Add families, connect caregivers and set up the rooms they work in.'
+            : 'Follow the setup steps for your school, from adding families to preparing classes.'}
         </p>
       </header>
-
-      {!step && (
-        <section className="rounded-[13px] border border-emerald-100 bg-emerald-50/50 p-5 text-sm">
-          <div className="flex items-start gap-3">
-            <div className="rounded-lg bg-emerald-100 p-2 text-emerald-800 shrink-0 mt-0.5">
-              <Compass className="h-5 w-5" />
-            </div>
-            <div className="space-y-2">
-              <h2 className="font-semibold text-[var(--navy)] text-base">Microschool Founder’s Setup Guide</h2>
-              <p className="text-slate-600 leading-relaxed">
-                Opening a microschool, learning pod, or Montessori studio has 5 essential core steps. Once these 5 steps are in place, your doors are officially open for teachers, parents, and students.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs">
-                <div className="rounded-lg bg-white border border-emerald-100 p-3 shadow-xs">
-                  <p className="font-semibold text-emerald-900 mb-1">✓ Required to Open (Steps 1–5)</p>
-                  <p className="text-slate-500 leading-relaxed">
-                    School Profile, Enrolled Families, Staff Guides, Studio Classes/Pods, and Learning Plans.
-                  </p>
-                </div>
-                <div className="rounded-lg bg-white border border-slate-200 p-3 shadow-xs">
-                  <p className="font-semibold text-slate-700 mb-1">⏱ Optional Anytime Modules</p>
-                  <p className="text-slate-500 leading-relaxed">
-                    Stripe Tuition Billing, Custom Application Intake Forms, State ESA Voucher Claims, and Staff Timeclocks.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
 
       <section
         aria-label="Setup progress"
@@ -290,8 +261,9 @@ export default async function GettingStarted({
         <section className="rounded-[13px] border border-emerald-200 bg-white p-6">
           <h2 className="text-xl font-semibold">Your school is ready</h2>
           <p className="mt-3 text-sm leading-6 text-slate-500">
-            Classes and curricula are configured. Your teachers can now log in to plan activities,
-            schedule learning sessions, and record student progress.
+            {childcare
+              ? 'Your connected caregivers can sign in and open their assigned rooms.'
+              : 'Your connected staff can sign in and open their assigned classes.'}
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
             <Link
@@ -304,63 +276,23 @@ export default async function GettingStarted({
               className="inline-flex rounded-lg border border-[var(--line)] bg-white px-4 py-2.5 text-sm font-medium text-[var(--navy)] hover:bg-slate-50"
               href="/classes"
             >
-              View classes
+              {childcare ? 'View rooms' : 'View classes'}
             </Link>
           </div>
           <p className="mt-5 text-sm text-slate-500">
-            Invite each parent from <Link className="underline" href="/families">People, Families</Link>{' '}
-            and each teacher from <Link className="underline" href="/staff">People, Teachers</Link>. They
-            join with the link you copy. Parents can then set up their children’s logins, or you can
-            do it for them.
+            Find parent invitations in <Link className="underline" href="/families">Families</Link> and staff invitations in{' '}
+            <Link className="underline" href="/staff">Staff</Link>.
           </p>
         </section>
       ) : null}
       {!step && (
-        <>
-          <section className="text-sm text-slate-500">
-            <h2 className="font-medium text-[var(--navy)]">Set up later, when you need it</h2>
-            <p className="mt-2 leading-6">
-              Billing, announcements, forms and existing course tools are optional.{' '}
-              <Link className="underline" href="/settings">
-                Connect Stripe in Settings
-              </Link>{' '}
-              for online payments, or record payments received outside Doodlepad.
-            </p>
-          </section>
-
-          <section className="rounded-[13px] border border-slate-200 bg-white p-5 text-sm space-y-4">
-            <h2 className="font-semibold text-[var(--navy)] flex items-center gap-2">
-              <BookOpen className="h-4 w-4 text-emerald-600" />
-              <span>Founder Field Guide & Operational FAQs</span>
-            </h2>
-            <div className="space-y-3 divide-y divide-slate-100 text-xs">
-              <div className="pt-2">
-                <p className="font-semibold text-slate-800">What if I teach all the classes myself?</p>
-                <p className="mt-1 text-slate-600 leading-relaxed">
-                  Microschool founders frequently lead their own studios! In Step 3 (Connect a teacher), invite yourself or an alias email as a teacher guide. Once accepted, you can assign yourself to all class pods and run daily roll-call.
-                </p>
-              </div>
-              <div className="pt-3">
-                <p className="font-semibold text-slate-800">How do parent invitations and student passwords work?</p>
-                <p className="mt-1 text-slate-600 leading-relaxed">
-                  Adding a family creates the parent portal account. Parents receive an invite link to view daily feeds and tuition. Parents can set up their children’s passwords, or operators can set child passwords directly on each student profile.
-                </p>
-              </div>
-              <div className="pt-3">
-                <p className="font-semibold text-slate-800">What is the difference between same-age and mixed-age studios?</p>
-                <p className="mt-1 text-slate-600 leading-relaxed">
-                  Same-age groups students of identical grade levels. Mixed-age allows multi-age pods (e.g. Primary Studio for ages 3–6, or Elementary Pod for ages 6–9) where older and younger peers learn together.
-                </p>
-              </div>
-              <div className="pt-3">
-                <p className="font-semibold text-slate-800">Can I import an existing spreadsheet roster?</p>
-                <p className="mt-1 text-slate-600 leading-relaxed">
-                  Yes! In People → Families, you can use the Bulk Import tool to upload a CSV roster of families and students in one go with automatic sibling grouping.
-                </p>
-              </div>
-            </div>
-          </section>
-        </>
+        <section className="text-sm text-slate-500">
+          <h2 className="font-medium text-[var(--navy)]">Optional setup</h2>
+          <p className="mt-2">
+            Manage billing, forms and other features in{' '}
+            <Link className="underline" href="/settings#school-model">Settings</Link>.
+          </p>
+        </section>
       )}
     </div>
   )

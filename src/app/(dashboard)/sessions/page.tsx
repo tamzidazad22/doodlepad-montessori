@@ -14,7 +14,7 @@ import { getRequestUser } from '@/lib/auth/request-user'
 export default async function SessionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ week?: string; class?: string; view?: string }>
+  searchParams: Promise<{ week?: string; class?: string; view?: string; session?: string }>
 }) {
   const user = await getRequestUser()
   if (!user) redirect('/login')
@@ -33,6 +33,8 @@ export default async function SessionsPage({
     )
   }
 
+  const scheduleView = params.view === 'agenda' || params.session ? 'agenda' : 'calendar'
+  let weekOf: string | undefined
   let calendar = null
   let classroomId = ''
   if (schoolId) {
@@ -52,19 +54,31 @@ export default async function SessionsPage({
       role === 'teacher_guide' ? assignedClasses.map((classroom) => classroom.id) : undefined,
       { classId: classroomId || undefined },
     )
-    function scheduleHref(weekStart?: string) {
+    weekOf = week.start
+    function scheduleHref(weekStart?: string, view = scheduleView) {
       const query = new URLSearchParams()
       if (weekStart) query.set('week', weekStart)
       if (classroomId) query.set('class', classroomId)
+      if (view === 'agenda') query.set('view', 'agenda')
       return query.size ? `/sessions?${query}` : '/sessions'
     }
     const attendanceQuery = new URLSearchParams({ view: 'attendance' })
     if (classroomId) attendanceQuery.set('class', classroomId)
     calendar = (
       <>
+        <nav aria-label="Schedule view" className="flex gap-1">
+          {(['calendar', 'agenda'] as const).map((view) => (
+            <Link key={view} href={scheduleHref(week.start, view)}
+              aria-current={scheduleView === view ? 'page' : undefined}
+              className={`rounded-lg px-3 py-2 text-sm font-semibold capitalize ${scheduleView === view ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-[var(--slate)] hover:bg-[var(--bg-soft)]'}`}>
+              {view}
+            </Link>
+          ))}
+        </nav>
         {isElementary && (
           <form action="/sessions" method="get" className="flex flex-wrap items-end gap-3">
             <input type="hidden" name="week" value={week.start} />
+            {scheduleView === 'agenda' && <input type="hidden" name="view" value="agenda" />}
             <label className="space-y-1 text-sm font-medium" htmlFor="bell-schedule-class">
               <span className="block">Classroom</span>
               <select id="bell-schedule-class" name="class" defaultValue={classroomId} className="rounded-lg border border-[var(--line)] bg-white px-3 py-2">
@@ -81,11 +95,13 @@ export default async function SessionsPage({
         <WeekCalendar
           week={week}
           today={today}
+          navigationOnly={scheduleView === 'agenda'}
           prevHref={scheduleHref(addDays(week.start, -7))}
           nextHref={scheduleHref(addDays(week.start, 7))}
           todayHref={scheduleHref()}
           sessionQuery={new URLSearchParams({
             week: week.start,
+            view: 'agenda',
             ...(classroomId ? { class: classroomId } : {}),
           }).toString()}
         />
@@ -99,7 +115,8 @@ export default async function SessionsPage({
   }
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
-      <LearningWorkspace calendar={calendar} classId={classroomId} heading={isElementary ? 'Bell schedule' : undefined} />
+      <LearningWorkspace calendar={calendar} classId={classroomId} heading={isElementary ? 'Bell schedule' : undefined}
+        scheduleView={calendar ? scheduleView : 'agenda'} weekOf={weekOf} />
     </div>
   )
 }

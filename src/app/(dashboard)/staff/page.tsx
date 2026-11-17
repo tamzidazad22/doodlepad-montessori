@@ -4,6 +4,7 @@ import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import StaffTimesheetsClient from './StaffTimesheetsClient'
 import type { StaffMember } from '@/lib/staff'
 import { getRequestUser } from '@/lib/auth/request-user'
+import { detectArchetype, normalizeModuleVisibility, type SchoolArchetype } from '@/lib/modules'
 import type { SessionRecord } from '@/lib/timesheets'
 
 export default async function StaffPage(props: {
@@ -18,6 +19,7 @@ export default async function StaffPage(props: {
     redirect(getRoleHomePath(role))
   }
 
+  let schoolModel: SchoolArchetype = 'custom'
   let staff: StaffMember[] = []
   const classNames: Record<string, string[]> = {}
   let sessions: SessionRecord[] = []
@@ -25,8 +27,9 @@ export default async function StaffPage(props: {
 
   if (user) {
     const admin = createAdminClient()
-    const { data: school } = await admin.from('schools').select('id').eq('operator_id', user.id).maybeSingle()
+    const { data: school } = await admin.from('schools').select('id,module_visibility').eq('operator_id', user.id).maybeSingle()
     if (school) {
+      schoolModel = detectArchetype(normalizeModuleVisibility(school.module_visibility))
       const [staffRes, classesRes, sessionRowsRes, openEntriesRes] = await Promise.all([
         admin
           .from('staff_members')
@@ -75,6 +78,7 @@ export default async function StaffPage(props: {
       initialSessions={sessions}
       initialOpenEntries={openEntries}
       defaultTab={defaultTab}
+      schoolModel={schoolModel}
     />
   )
 }

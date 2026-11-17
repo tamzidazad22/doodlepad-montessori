@@ -6,6 +6,10 @@ import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { APPROACHES } from '@/lib/classes'
 import { getRequestUser } from '@/lib/auth/request-user'
+import { getPrimarySchoolContextForUser } from '@/lib/school-context'
+import { getArchetypeVocabulary } from '@/lib/archetype-taxonomy'
+import { detectArchetype } from '@/lib/modules'
+
 function safeLink(url: string) {
   try {
     return safeResourceUrl(url)
@@ -13,10 +17,17 @@ function safeLink(url: string) {
     return ''
   }
 }
-export default async function TeacherClassesPage() {
+export default async function TeacherClassesPage({ searchParams }: {
+  searchParams?: Promise<{ class?: string }>
+}) {
   const user = await getRequestUser()
   if (!user) redirect('/login')
   if (getUserRole(user) !== 'teacher_guide') redirect(getRoleHomePath(getUserRole(user)))
+  const [{ moduleVisibility }, params] = await Promise.all([
+    getPrimarySchoolContextForUser(user, 'teacher_guide'),
+    searchParams,
+  ])
+  const className = getArchetypeVocabulary(detectArchetype(moduleVisibility)).classGroupSingular
   let w
   try {
     w = await getTeacherWorkspace(user)
@@ -27,12 +38,13 @@ export default async function TeacherClassesPage() {
       </p>
     )
   }
-  const { data: students, error } = w.schoolId
+  const selected = w.classes.find((item) => item.id === params?.class) || w.classes[0]
+  const { data: students, error } = w.schoolId && selected?.student_ids.length
     ? await createAdminClient()
         .from('students')
         .select('id,first_name,last_name')
         .eq('school_id', w.schoolId)
-        .in('id', w.studentIds)
+        .in('id', selected.student_ids)
     : { data: [], error: null }
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-6 md:p-8">
@@ -52,7 +64,18 @@ export default async function TeacherClassesPage() {
           No classes assigned yet. Your operator can add you as a teacher.
         </p>
       )}
-      {w.classes.map((c) => (
+      {w.classes.length > 1 && (
+        <form action="/teacher-classes" method="get" className="flex flex-wrap items-end gap-2">
+          <label className="space-y-1 text-sm font-medium">
+            <span className="block">{className}</span>
+            <select name="class" defaultValue={selected?.id} className="rounded-lg border border-[var(--line)] bg-white px-3 py-2">
+              {w.classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </label>
+          <button type="submit" className="rounded-lg bg-[var(--navy)] px-3 py-2 text-sm font-semibold text-white">Show</button>
+        </form>
+      )}
+      {(selected ? [selected] : []).map((c) => (
         <section
           id={`class-${c.id}`}
           key={c.id}
@@ -60,15 +83,17 @@ export default async function TeacherClassesPage() {
         >
           <h2 className="text-lg font-semibold">{c.name}</h2>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            <Link className="underline font-semibold text-[var(--navy)] hover:text-[var(--navy-hover)]" href={`/classes/${c.id}/daily-feed`}>
-              Classroom daily feed
-            </Link>
-            <Link className="underline" href="/activities">
-              Plan unit activities
-            </Link>
-            <Link className="underline" href="/sessions">
-              Schedule and facilitate
-            </Link>
+            {(moduleVisibility.daily_care || moduleVisibility.feed) && (
+              <Link className="font-semibold underline" href={`/classes/${c.id}/daily-feed`}>
+                {moduleVisibility.daily_care ? 'Room log' : 'Classroom daily feed'}
+              </Link>
+            )}
+            {moduleVisibility.curriculum && (
+              <Link className="underline" href="/activities">Plan unit activities</Link>
+            )}
+            {moduleVisibility.scheduling && (
+              <Link className="underline" href={`/sessions?class=${encodeURIComponent(c.id)}`}>Schedule and facilitate</Link>
+            )}
             <Link className="underline" href="/teacher-messages">
               Message families
             </Link>
@@ -96,10 +121,10 @@ export default async function TeacherClassesPage() {
           ) : (
             <p className="text-sm text-slate-500">No learners added yet</p>
           )}
-          {!c.assignments.length && (
+          {moduleVisibility.curriculum && !c.assignments.length && (
             <p className="text-sm text-slate-500">No subject plans assigned yet.</p>
           )}
-          {c.assignments.map((a) => (
+          {moduleVisibility.curriculum && c.assignments.map((a) => (
             <div key={a.plan_id} className="space-y-3 border-t border-slate-100 pt-4">
               <div className="flex flex-wrap justify-between gap-2">
                 <h3 className="font-medium">{a.snapshot?.title}</h3>

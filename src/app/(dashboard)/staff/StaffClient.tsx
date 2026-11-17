@@ -8,6 +8,8 @@ import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { getArchetypeVocabulary } from '@/lib/archetype-taxonomy'
+import type { SchoolArchetype } from '@/lib/modules'
 import type { StaffMember } from '@/lib/staff'
 
 const emptyForm = { name: '', email: '' }
@@ -16,12 +18,19 @@ export default function StaffClient({
   initialStaff,
   classNames = {},
   compact = false,
+  schoolModel = 'custom',
 }: {
   initialStaff: StaffMember[]
   // Class names each teacher teaches, by staff member id.
   classNames?: Record<string, string[]>
   compact?: boolean
+  schoolModel?: SchoolArchetype
 }) {
+  const vocabulary = getArchetypeVocabulary(schoolModel)
+  const educator = vocabulary.educatorSingular.toLowerCase()
+  const educators = vocabulary.educatorPlural.toLowerCase()
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState<'all' | StaffMember['status']>('all')
   const [staff, setStaff] = useState(initialStaff)
   const [showModal, setShowModal] = useState(false)
   const [form, setForm] = useState(emptyForm)
@@ -91,12 +100,18 @@ export default function StaffClient({
     setStaff((current) => current.filter((member) => member.id !== id))
   }
 
+  const term = search.trim().toLowerCase()
+  const filteredStaff = staff.filter((member) =>
+    (status === 'all' || member.status === status) &&
+    (!term || `${member.name || ''} ${member.email}`.toLowerCase().includes(term)),
+  )
+
   return (
     <div className={compact ? 'space-y-4' : 'mx-auto max-w-6xl space-y-6 p-4 md:p-8'}>
       {!compact && (
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-[var(--navy)]">Teachers</h1>
+            <h1 className="text-2xl font-bold text-[var(--navy)]">{vocabulary.educatorPlural}</h1>
             <p className="mt-1 text-sm text-[var(--slate)]">
               {staff.filter((member) => member.status === 'active').length} active
               {staff.some((member) => member.status === 'invited') &&
@@ -105,7 +120,7 @@ export default function StaffClient({
                 ` · ${staff.filter((member) => member.status === 'inactive').length} inactive`}
             </p>
           </div>
-          <Button onClick={() => setShowModal(true)}><Plus className="mr-2 h-4 w-4" />Add teacher</Button>
+          <Button onClick={() => setShowModal(true)}><Plus className="mr-2 h-4 w-4" />Add {educator}</Button>
         </div>
       )}
 
@@ -118,30 +133,49 @@ export default function StaffClient({
       {compact && (
         <div className="flex items-center justify-between pb-2">
           <div>
-            <h3 className="font-semibold text-[var(--navy)]">Teachers</h3>
+            <h3 className="font-semibold text-[var(--navy)]">{vocabulary.educatorPlural}</h3>
             <p className="text-xs text-slate-500">
-              {staff.length} teacher{staff.length === 1 ? '' : 's'} linked or invited to this school
+              {staff.length} {staff.length === 1 ? educator : educators} linked or invited to this school
             </p>
           </div>
           <Button onClick={() => setShowModal(true)} size="sm" className="bg-[var(--navy)] text-white hover:bg-[var(--navy)]/90">
             <Plus className="mr-1.5 h-4 w-4" />
-            Add teacher
+            Add {educator}
           </Button>
         </div>
       )}
 
+      {!compact && staff.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+          <label className="space-y-1">
+            <span className="block text-xs font-semibold">Search</span>
+            <Input type="search" placeholder="Search by name or email" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </label>
+          <label className="space-y-1">
+            <span className="block text-xs font-semibold">Status</span>
+            <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm">
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="invited">Invited</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </label>
+        </div>
+      )}
       {staff.length === 0 ? (
         <Card>
           <CardContent className="p-10 text-center">
             <UsersRound className="mx-auto h-10 w-10 text-[var(--slate-light)]" />
-            <h2 className="mt-4 text-lg font-bold text-[var(--navy)]">No teachers linked yet</h2>
-            <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[var(--slate)]">Add a teacher by email. If they already have an account, Doodlepad will link it to this school.</p>
-            <Button className="mt-5" onClick={() => setShowModal(true)}><Plus className="mr-2 h-4 w-4" />Add first teacher</Button>
+            <h2 className="mt-4 text-lg font-bold text-[var(--navy)]">No {educators} linked yet</h2>
+            <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[var(--slate)]">Add a {educator} by email. If they already have an account, Doodlepad will link it to this school.</p>
+            <Button className="mt-5" onClick={() => setShowModal(true)}><Plus className="mr-2 h-4 w-4" />Add first {educator}</Button>
           </CardContent>
         </Card>
+      ) : filteredStaff.length === 0 ? (
+        <p className="rounded-[13px] border border-[var(--line)] bg-white p-5 text-sm text-[var(--slate)]">No matching {educators}.</p>
       ) : (
         <div className="space-y-3">
-          {staff.map((member) => (
+          {filteredStaff.map((member) => (
             <Card key={member.id}>
               <CardContent className="p-5">
                 <div className="flex items-center gap-4">
