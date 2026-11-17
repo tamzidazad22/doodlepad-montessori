@@ -30,8 +30,6 @@ import {
   type ClassUnitActivity,
 } from '@/lib/classes'
 import {
-  classifyCohortType,
-  formatCohortBadge,
   getStudentCohorts,
 } from '@/lib/dual-rostering'
 import { getArchetypeVocabulary } from '@/lib/archetype-taxonomy'
@@ -345,6 +343,7 @@ export default function ClassesClient({
 
   const renderSectionCard = (c: SchoolClass) => {
     const { grade, section } = parseGradeAndSection(c)
+    const hasGrade = Boolean(grade) && grade.toLowerCase() !== 'general'
     const enrolledStudentCount = currentPersonIds(c.student_ids, students, true).length
     const enrolledTeacherList = currentPersonIds(c.guide_ids, teachers, true)
       .map((id) => teachers.find((t) => t.id === id)?.name)
@@ -366,40 +365,29 @@ export default function ClassesClient({
     return (
       <article
         key={c.id}
-        className="flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 shadow-xs hover:shadow-md transition-all hover:border-slate-300"
+        className="relative flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 shadow-xs hover:shadow-md transition-all hover:border-slate-300"
       >
         <div className="space-y-3.5">
           {/* Card Top Title & Grade Badge */}
           <div className="flex items-start justify-between gap-2">
-            <div>
-              <h3 className="text-base font-bold text-[var(--navy)] hover:text-emerald-700 transition-colors">
-                {section || c.name}
+            <div className="min-w-0">
+              <h3 className="text-base font-bold text-[var(--navy)]">
+                <button
+                  type="button"
+                  onClick={() => openEdit(c)}
+                  className="text-left hover:text-emerald-700 transition-colors after:absolute after:inset-0 after:rounded-[13px] after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-[var(--navy)]"
+                >
+                  {hasGrade ? grade : c.name}
+                </button>
               </h3>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                {grade && grade.toLowerCase() !== 'general' && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                    <GraduationCap className="h-3 w-3 text-slate-500" />
-                    {grade}
-                  </span>
-                )}
-                {c.grouping === 'mixed_age' && (
-                  <span className="rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-medium text-purple-700 border border-purple-200">
-                    Mixed-age
-                  </span>
-                )}
-                {(() => {
-                  const cohortType = classifyCohortType(c)
-                  const badge = formatCohortBadge(cohortType)
-                  return (
-                    <span
-                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold border ${badge.colorClass}`}
-                      title={badge.description}
-                    >
-                      {badge.label}
-                    </span>
-                  )
-                })()}
-              </div>
+              {hasGrade && section && section !== grade && (
+                <p className="mt-0.5 text-sm text-slate-500">{section}</p>
+              )}
+              {c.grouping === 'mixed_age' && (
+                <span className="mt-1.5 inline-block rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-medium text-purple-700 border border-purple-200">
+                  Mixed-age
+                </span>
+              )}
             </div>
 
             {c.archived && (
@@ -484,27 +472,20 @@ export default function ClassesClient({
           </div>
         </div>
 
-        {/* Card Actions */}
-        <div className="mt-5 flex items-center justify-between border-t border-[var(--line)] pt-3">
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => openEdit(c)}
-            className="bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)] text-xs"
-          >
-            Manage roster
-          </Button>
-
-          {schoolModel === 'childcare' ? (
-            dailyCareEnabled && !c.archived && <Button asChild size="sm" variant="outline" className="text-xs">
-              <Link href={`/classes/${c.id}/daily-feed`}>Room Log</Link>
-            </Button>
-          ) : (
-            <Button asChild size="sm" variant="outline" className="text-xs">
-              <Link href={`/sessions?class=${c.id}`}>Schedule</Link>
-            </Button>
-          )}
-        </div>
+        {/* Card Actions: whole card opens the roster; secondary links stay quiet */}
+        {(schoolModel === 'childcare' ? dailyCareEnabled && !c.archived : true) && (
+          <div className="relative z-10 mt-5 flex items-center justify-end gap-4 border-t border-[var(--line)] pt-3 text-xs font-semibold">
+            {schoolModel === 'childcare' ? (
+              <Link href={`/classes/${c.id}/daily-feed`} className="text-slate-600 hover:text-[var(--navy)] hover:underline">
+                Room log
+              </Link>
+            ) : (
+              <Link href={`/sessions?class=${c.id}`} className="text-slate-600 hover:text-[var(--navy)] hover:underline">
+                Schedule
+              </Link>
+            )}
+          </div>
+        )}
       </article>
     )
   }
