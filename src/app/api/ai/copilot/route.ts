@@ -300,6 +300,8 @@ Behavior Guidelines:
      a) The ${userSpeaker.toLowerCase()} explicitly requests an action/execution (e.g., "Yes, schedule that Tuesday at 10 AM", "Draft tuition invoices for this month", "Enroll a student with the name and guardian email I provided", "Set up starter curriculum", "Set up my school"), OR
      b) You have discussed concrete details and are proposing the confirmed card with customized parameters.
    - When the operator asks to set up, launch, or configure their school (e.g., "Set up my school...", "Help me set up our school...", "I'm starting a Montessori microschool with 2 cohorts...", "Launch school setup"), propose "setup_school_suite" extracting school name, philosophy (e.g. Montessori, STEM, Forest, Classical), studio cohorts, lead teacher, and monthly tuition.
+   - Issue a single-family invoice draft only when the operator explicitly identifies a family in the latest request. Ask who to invoice when absent or ambiguous.
+   - Schedule only when the user has selected an active class and an assigned activity. Ask the user to use the Calendar to choose the activity if details are missing.
    - For enrollment, use only the student name and guardian email explicitly supplied in the operator’s latest message. Ask for anything missing and do not invent a name, email, grade, voucher, or discount. Enrollment does not apply a voucher or set up portal access.
    - For conversational inquiries, questions, brainstorming, or status checks (e.g., "Can you help me plan a science session?", "How are we doing on tuition?", "What are our cohorts?", "Ideas for Friday studio"), reply conversationally with helpful thoughts, ideas, and clarifying questions. DO NOT propose an action card prematurely!
    - When the ${userSpeaker.toLowerCase()} asks to generate, create, draw, or illustrate an image, visual aid, diagram, or picture (e.g., "Create an image of a mango", "Draw a picture of a solar system", "Generate a drawing of a butterfly life cycle"), set action type to "generate_image" with "prompt" describing the subject in vivid educational detail and an optional "caption".
@@ -314,8 +316,8 @@ You MUST respond with a valid JSON object matching this schema:
   }
 }
 Action Param Details (only if action is not null):
-- "schedule_session": { "title": string, "classId"?: string, "startsAt"?: string, "durationMinutes"?: number, "meetingUrl"?: string, "notes"?: string }
-- "draft_invoices": { "familyId"?: string, "title"?: string, "baseTuition"?: number, "discountType"?: "none"|"military"|"sliding_scale", "discountPercent"?: number, "voucherProgram"?: "none"|"ma_eec"|"fl_step_up_pep"|"fl_fes_ua"|"custom", "voucherAmount"?: number, "voucherName"?: string }
+- "schedule_session": { "title": string, "classId": string, "activityId": string, "startsAt": string, "durationMinutes"?: number, "notes"?: string }
+- "draft_invoices": { "familyId": string, "title"?: string, "baseTuition"?: number, "discountType"?: "none"|"military"|"sliding_scale", "discountPercent"?: number, "voucherProgram"?: "none"|"ma_eec"|"fl_step_up_pep"|"fl_fes_ua"|"custom", "voucherAmount"?: number, "voucherName"?: string }
 - "quick_enroll": { "firstName": string, "lastName": string, "parentEmail": string }
 - "setup_curriculum": {}
 - "draft_form_template": { "templateId"?: "medical-emergency"|"field-trip-waiver"|"media-release"|"state-voucher-consent" }
@@ -341,10 +343,18 @@ Action Param Details (only if action is not null):
             if (isTeacher && context.activeClasses.length === 0) {
               replyText = 'An operator needs to assign you to a class before Copilot can prepare a session.'
             } else {
-              actionCard = buildScheduleSessionCard(params, context)
+              const explicit = extractScheduleParameters(userMessage, context)
+              actionCard = buildScheduleSessionCard({ ...params, classId: explicit.classId, activityId: explicit.activityId }, context)
+              replyText = actionCard
+                ? 'Review the class, activity and time before confirming.'
+                : 'Open the Calendar to choose the class and an assigned activity for this session.'
             }
           } else if (actionType === 'draft_invoices') {
-            actionCard = buildDraftInvoicesCard(params, context)
+            const { familyId } = extractInvoiceParameters(userMessage, context)
+            actionCard = buildDraftInvoicesCard({ ...params, familyId }, context)
+            replyText = actionCard
+              ? 'Review the recipient and amount before issuing the invoice.'
+              : 'Which active family should receive this invoice? Enter the family name or email.'
           } else if (actionType === 'quick_enroll') {
             if (role === 'operator') {
               const enrollment = prepareCopilotEnrollment(userMessage, params)
@@ -415,14 +425,16 @@ Action Param Details (only if action is not null):
           } else {
             const params = extractScheduleParameters(userMessage, context)
             actionCard = buildScheduleSessionCard(params, context)
-            replyText = `I prepared the scheduling card for ${params.title}${params.className ? ` with ${params.className}` : ''}. Review the time and details below, and click Confirm to add it to your school calendar.`
+            replyText = actionCard
+              ? 'Review the class, activity and time before confirming.'
+              : 'Open the Calendar to choose the class and an assigned activity for this session.'
           }
         } else if (actionCheck.actionType === 'draft_invoices') {
           const params = extractInvoiceParameters(userMessage, context)
           actionCard = buildDraftInvoicesCard(params, context)
-          const discountText = params.discountPercent ? `${params.discountPercent}% sliding-scale discount` : 'standard rates'
-          const voucherText = params.voucherAmount ? ` and -$${params.voucherAmount} state voucher deduction` : ''
-          replyText = `I calculated the monthly tuition draft with ${discountText}${voucherText}. Review the action card below and click Confirm to issue.`
+          replyText = actionCard
+            ? 'Review the recipient and amount before issuing the invoice.'
+            : 'Which active family should receive this invoice? Enter the family name or email.'
         } else if (actionCheck.actionType === 'quick_enroll') {
           if (role === 'operator') {
             const enrollment = prepareCopilotEnrollment(userMessage)

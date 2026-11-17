@@ -80,10 +80,9 @@ export function buildDraftInvoicesCard(
     studentId?: string
   },
   context: CopilotSchoolContext,
-): ActionCard {
-  const family = context.families.find((f) => f.id === params.familyId || f.email === params.familyEmail)
-  const familyLabel = family ? `${family.name || family.email}` : 'All Active Families'
-  const targetFamilyId = family ? family.id : params.familyId || (context.families[0]?.id ?? '')
+): ActionCard | undefined {
+  const family = context.families.find((f) => f.id === params.familyId)
+  if (!family?.email) return undefined
 
   // If no explicit discount or voucher overrides were passed in params, auto-apply family billing profile
   let resolvedParams = { ...params }
@@ -146,7 +145,8 @@ export function buildDraftInvoicesCard(
   const dueDate = resolvedParams.dueDate || new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0]
 
   const breakdown: { label: string; value?: string }[] = [
-    { label: 'Target Families', value: familyLabel },
+    { label: 'Recipient', value: family.name || family.email },
+    { label: 'Recipient email', value: family.email },
     { label: 'Base Tuition', value: `$${result.baseAmount.toFixed(2)}` },
   ]
 
@@ -184,7 +184,7 @@ export function buildDraftInvoicesCard(
     breakdown,
     confirmLabel: 'Confirm & Send Invoices',
     payload: {
-      familyId: targetFamilyId,
+      familyId: family.id,
       title,
       description: result.breakdownText,
       amount: result.finalAmount,
@@ -206,39 +206,30 @@ export function buildDraftInvoicesCard(
 export function buildScheduleSessionCard(
   params: {
     classId?: string
-    className?: string
+    activityId?: string
     title?: string
     startsAt?: string
     durationMinutes?: number
-    meetingUrl?: string
     notes?: string
   },
   context: CopilotSchoolContext,
-): ActionCard {
-  const normClass = (params.className || '').toLowerCase().trim()
-  const targetClass =
-    context.activeClasses.find(
-      (c) =>
-        c.id === params.classId ||
-        (normClass &&
-          (c.name.toLowerCase().includes(normClass) || normClass.includes(c.name.toLowerCase()))),
-    ) || context.activeClasses[0]
+): ActionCard | undefined {
+  const targetClass = context.activeClasses.find((entry) => entry.id === params.classId)
+  if (!targetClass || !params.activityId) return undefined
 
-  const starts = params.startsAt || new Date(Date.now() + 86400000).toISOString()
-  const duration = params.durationMinutes || 60
+  const starts = params.startsAt
+  if (!starts || !Number.isFinite(Date.parse(starts))) return undefined
+  const duration = params.durationMinutes ?? 60
+  if (!Number.isInteger(duration) || duration < 1 || duration > 1440) return undefined
   const ends = new Date(new Date(starts).getTime() + duration * 60000).toISOString()
   const title = params.title || 'Inquiry & Project Studio'
 
   const breakdown: { label: string; value?: string }[] = [
-    { label: 'Class / Cohort', value: targetClass ? targetClass.name : 'Unassigned Class' },
-    { label: 'Session Title', value: title },
+    { label: 'Class / Cohort', value: targetClass.name },
+    { label: 'Activity', value: params.activityId },
     { label: 'Start Time', value: new Date(starts).toLocaleString() },
     { label: 'Duration', value: `${duration} minutes` },
   ]
-
-  if (params.meetingUrl) {
-    breakdown.push({ label: 'Meeting Link', value: params.meetingUrl })
-  }
 
   if (params.notes) {
     breakdown.push({ label: 'Studio Notes', value: params.notes })
@@ -248,16 +239,16 @@ export function buildScheduleSessionCard(
     id: 'schedule_session',
     type: 'schedule_session',
     title: 'Schedule Learning Session',
-    summary: `Schedule "${title}" for ${targetClass?.name || 'Class'} with integrated attendance & progress tracking.`,
+    summary: `Schedule the selected activity for ${targetClass.name}.`,
     breakdown,
     confirmLabel: 'Confirm & Schedule Session',
     payload: {
-      classId: targetClass?.id,
+      classId: targetClass.id,
+      activityId: params.activityId,
       title,
       startsAt: starts,
       endsAt: ends,
       durationMinutes: duration,
-      meetingUrl: params.meetingUrl,
       notes: params.notes,
     },
     successHref: '/sessions',
@@ -614,15 +605,6 @@ Open / Unpaid Invoices: ${context.unpaidInvoicesCount}
 Outstanding Parent Balance: $${context.unpaidTotal.toFixed(2)} ${context.currency}
 
 You can draft new monthly tuition invoices with sliding scale tiers or state voucher credits anytime by saying "Draft monthly tuition".`,
-        actionCard: buildDraftInvoicesCard(
-          {
-            baseTuition: 1000,
-            voucherProgram: 'ma_eec',
-            voucherAmount: 650,
-            voucherName: 'Massachusetts EEC Voucher',
-          },
-          context,
-        ),
       }
     }
 
@@ -1011,6 +993,7 @@ export function extractScheduleParameters(
 ): {
   title: string
   classId?: string
+  activityId?: string
   className?: string
   startsAt: string
   durationMinutes: number
@@ -1020,15 +1003,12 @@ export function extractScheduleParameters(
   const lower = message.toLowerCase()
 
   // 1. Extract class/cohort from active classes
-  let matchedClass = context.activeClasses.find((c) =>
-    lower.includes(c.name.toLowerCase()),
+  const classMatches = context.activeClasses.filter((entry) =>
+    lower.includes(entry.id.toLowerCase()) ||
+      ` ${lower.replace(/[.,;:!?]/g, ' ')} `.includes(` ${entry.name.split(' (')[0].toLowerCase()} `),
   )
-  if (!matchedClass) {
-    matchedClass = context.activeClasses.find((c) => {
-      const words = c.name.toLowerCase().split(/\s+/)
-      return words.some((w) => w.length > 3 && lower.includes(w))
-    })
-  }
+  const matchedClass = classMatches.length === 1 ? classMatches[0] : undefined
+  const activityId = message.match(/\bactivity(?: id)?\s+([a-f0-9-]{36})\b/i)?.[1]
 
   // 2. Extract Title
   let title = 'Inquiry & Project Studio'
@@ -1094,6 +1074,7 @@ export function extractScheduleParameters(
   return {
     title,
     classId: matchedClass?.id,
+    activityId,
     className: matchedClass?.name,
     startsAt,
     durationMinutes,
@@ -1147,9 +1128,15 @@ export function extractInvoiceParameters(
     baseTuition = parseInt(amountMatch[1], 10)
   }
 
-  const matchedFamily = context.families.find((f) =>
-    lower.includes(f.name.toLowerCase()),
+  const directFamily = context.families.filter((family) =>
+    lower.includes(family.id.toLowerCase()) ||
+      (family.email.trim() && lower.split(/\s+|[<>,;:]/).includes(family.email.trim().toLowerCase())),
   )
+  const namedFamilies = context.families.filter((family) =>
+    family.name.trim() && ` ${lower.replace(/[.,;:!?]/g, ' ')} `.includes(` ${family.name.trim().toLowerCase()} `),
+  )
+  const candidates = directFamily.length ? directFamily : namedFamilies
+  const matchedFamily = candidates.length === 1 ? candidates[0] : undefined
 
   const monthName = new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' })
   const title = `Monthly Tuition & Care (${monthName})`

@@ -178,7 +178,8 @@ test('buildSetupCurriculumCard provisions inquiry starter structure for Everroot
 test('buildScheduleSessionCard provisions cross-grade tutoring or homeroom sessions', () => {
   const card = buildScheduleSessionCard(
     {
-      className: 'Foundational Literacy Tutoring',
+      classId: 'class-2',
+      activityId: '33333333-3333-4333-8333-333333333333',
       title: 'Phonemic Awareness & Orton-Gillingham Decode',
       startsAt: '2026-11-18T14:00:00Z',
       durationMinutes: 60,
@@ -188,7 +189,7 @@ test('buildScheduleSessionCard provisions cross-grade tutoring or homeroom sessi
 
   assert.equal(card.type, 'schedule_session')
   assert.equal(card.title, 'Schedule Learning Session')
-  assert.match(card.summary, /Phonemic Awareness/)
+  assert.match(card.summary, /Foundational Literacy Tutoring/)
   assert.equal(card.payload.classId, 'class-2')
   assert.equal(card.successHref, '/sessions')
 })
@@ -225,6 +226,7 @@ test('buildQueryResponse provides structured operational status', () => {
   assert.match(res.message, /Sage Montessori School Overview/)
   assert.match(res.message, /Active Cohorts & Classes/)
   assert.match(res.message, /Enrolled Families/)
+  assert.equal(buildQueryResponse('invoices', mockContext).actionCard, undefined)
 })
 
 test('buildDraftFormTemplateCard pre-fills a starter parent form template', () => {

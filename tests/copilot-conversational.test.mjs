@@ -143,10 +143,11 @@ test('explicit command "Schedule a Science Workshop for Primary Casa on Tuesday 
   assert.equal(scheduledDate.getDay(), 2, 'Scheduled date should be Tuesday')
   assert.equal(scheduledDate.getHours(), 10, 'Scheduled hour should be 10 AM')
 
-  const card = buildScheduleSessionCard(params, mockSchoolContext)
+  assert.equal(buildScheduleSessionCard(params, mockSchoolContext), undefined)
+  const card = buildScheduleSessionCard({ ...params, activityId: '33333333-3333-4333-8333-333333333333' }, mockSchoolContext)
   assert.equal(card.type, 'schedule_session')
   assert.equal(card.title, 'Schedule Learning Session')
-  assert.match(card.summary, /Science Workshop/)
+  assert.match(card.summary, /Primary Casa/)
   assert.equal(card.payload.classId, 'class-1')
   assert.equal(card.payload.title, 'Science Workshop')
 })
@@ -163,7 +164,10 @@ test('explicit command "Draft monthly tuition with 20% sliding scale and EEC vou
   assert.equal(params.voucherProgram, 'ma_eec')
   assert.equal(params.voucherAmount, 650)
 
-  const card = buildDraftInvoicesCard(params, mockSchoolContext)
+  assert.equal(buildDraftInvoicesCard(params, mockSchoolContext), undefined)
+  const explicit = extractInvoiceParameters(`${command} for parent.lin@example.com`, mockSchoolContext)
+  const card = buildDraftInvoicesCard(explicit, mockSchoolContext)
+  assert.equal(card.payload.familyId, 'fam-1')
   assert.equal(card.type, 'draft_invoices')
   assert.equal(card.payload.voucherAmount, 650)
   // 1000 - 200 (20%) - 650 = 150
@@ -209,7 +213,10 @@ test('enrollment confirmation rejects missing names and reserved example address
     '@/lib/supabase/admin': { createAdminClient: () => ({ from: () => assert.fail('Invalid enrollment reached the database') }) },
     '@/lib/auth/roles': { getUserRole: () => 'operator' },
     '@/lib/school-context': { getPrimarySchoolContextForUser: async () => ({ schoolId: 'school' }) },
-    '@/lib/school-settings': {},
+    '@/lib/school-week': {},
+    '@/lib/learning-workflow': {},
+    '@/lib/curriculum': {},
+    '@/lib/portal-server': {},
     '@/lib/staff': {},
     '@/lib/copilot/enrollment': enrollment,
   })

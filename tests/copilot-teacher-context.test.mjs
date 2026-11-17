@@ -63,6 +63,7 @@ test('teacher Copilot uses assigned classes and blocks operator data and actions
         isExplicitActionRequest: (message) => message.includes('payroll')
           ? { isAction: true, actionType: 'summarize_payroll_hours' }
           : { isAction: false },
+        extractScheduleParameters: () => ({ classId: 'assigned-class', activityId: 'activity' }),
         buildScheduleSessionCard: (_params, context) => {
           scheduleContext = context
           return { type: 'schedule_session' }

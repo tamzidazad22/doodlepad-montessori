@@ -3,7 +3,10 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
-import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
+import { getSchoolTimeZone } from '@/lib/school-week'
+import { validateSession } from '@/lib/learning-workflow'
+import { isUuid } from '@/lib/curriculum'
+import { getTeacherWorkspace } from '@/lib/portal-server'
 import { findAuthUserByEmail } from '@/lib/staff'
 import { validateCopilotEnrollment } from '@/lib/copilot/enrollment'
 
@@ -40,31 +43,26 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ error: 'Only school operators can issue invoices.' }, { status: 403 })
         }
 
-        let familyEmail = ''
-        if (payload.familyId) {
-          const { data: family } = await admin
-            .from('families')
-            .select('email')
-            .eq('id', payload.familyId)
-            .eq('school_id', schoolId)
-            .maybeSingle()
-          if (family) familyEmail = family.email
+        if (!isUuid(payload.familyId)) {
+          return NextResponse.json({ error: 'Choose a family before issuing the invoice.' }, { status: 400 })
         }
+        const { data: family, error: familyError } = await admin
+          .from('families')
+          .select('email')
+          .eq('school_id', schoolId)
+          .eq('id', payload.familyId)
+          .eq('status', 'active')
+          .maybeSingle()
 
-        if (!familyEmail) {
-          // If no specific family, use the first active family or school operator email as fallback
-          const { data: firstFamily } = await admin
-            .from('families')
-            .select('email')
-            .eq('school_id', schoolId)
-            .eq('status', 'active')
-            .limit(1)
-            .maybeSingle()
-          familyEmail = firstFamily?.email || user.email || 'billing@microschool.org'
+        if (familyError) return NextResponse.json({ error: 'Could not verify the selected family.' }, { status: 500 })
+        if (!family?.email) {
+          return NextResponse.json({ error: 'Choose an active family in this school.' }, { status: 403 })
         }
+        const familyEmail = family.email
 
         const invoiceRow = {
           school_id: schoolId,
+          family_id: payload.familyId,
           parent_email: String(familyEmail).toLowerCase(),
           title: String(payload.title || 'Monthly Tuition'),
           description: payload.description ? String(payload.description) : null,
@@ -415,73 +413,81 @@ export async function POST(req: NextRequest) {
       }
 
       case 'schedule_session': {
-        const title = String(payload.title || 'Inquiry Project Session')
-        const startsAt = String(payload.startsAt || new Date().toISOString())
-        const endsAt = String(
-          payload.endsAt ||
-            new Date(new Date(startsAt).getTime() + Number(payload.durationMinutes || 60) * 60000).toISOString(),
-        )
+        const { classId, activityId } = payload
+        if (!isUuid(classId) || !isUuid(activityId)) {
+          return NextResponse.json({ error: 'Choose a class and an assigned activity before scheduling.' }, { status: 400 })
+        }
+        const startsAt = typeof payload.startsAt === 'string' ? payload.startsAt : ''
+        const startTime = Date.parse(startsAt)
+        const durationMinutes = payload.durationMinutes ?? 60
+        if (!Number.isFinite(startTime) ||
+          (payload.endsAt === undefined &&
+            (typeof durationMinutes !== 'number' || !Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 1440))) {
+          return NextResponse.json({ error: 'Choose a valid session time and duration.' }, { status: 400 })
+        }
+        const endsAt = payload.endsAt ?? new Date(startTime + Number(durationMinutes) * 60_000).toISOString()
 
-        // Find or fallback class
-        let classId = typeof payload.classId === 'string' ? payload.classId : ''
-        if (!classId) {
-          const { data: firstClass } = await admin
+        let schoolClass
+        if (role === 'teacher_guide') {
+          const workspace = await getTeacherWorkspace(user).catch(() => null)
+          if (workspace && workspace.schoolId === schoolId) {
+            schoolClass = workspace.classes.find((entry) => entry.id === classId && !entry.archived)
+          }
+        } else {
+          const { data, error } = await admin
             .from('school_classes')
-            .select('id, student_ids, guide_ids')
+            .select('id,student_ids,guide_ids')
             .eq('school_id', schoolId)
+            .eq('id', classId)
             .eq('archived', false)
-            .limit(1)
             .maybeSingle()
-          classId = firstClass?.id || ''
+          if (error) return NextResponse.json({ error: 'Could not verify the selected class.' }, { status: 500 })
+          schoolClass = data
+        }
+        if (!schoolClass) {
+          return NextResponse.json({ error: 'Choose an active class you manage.' }, { status: 403 })
         }
 
-        // Find or create activity
-        let activityId = ''
-        const { data: act } = await admin
-          .from('learning_activities')
-          .select('id')
-          .eq('school_id', schoolId)
-          .eq('archived', false)
-          .limit(1)
-          .maybeSingle()
-
-        if (act) {
-          activityId = act.id
+        let session
+        try {
+          session = validateSession({
+            class_id: classId,
+            activity_id: activityId,
+            student_ids: payload.studentIds === undefined ? schoolClass.student_ids : payload.studentIds,
+            guide_ids: payload.guideIds === undefined ? schoolClass.guide_ids : payload.guideIds,
+            starts_at: startsAt,
+            ends_at: endsAt,
+            timezone: await getSchoolTimeZone(admin, schoolId),
+            status: 'planned',
+            private_notes: payload.notes ?? '',
+            adaptations: {},
+          })
+        } catch {
+          return NextResponse.json({ error: 'Choose a valid time and participants for this session.' }, { status: 400 })
         }
 
-        const sessionPayload = {
-          school_id: schoolId,
-          class_id: classId || null,
-          activity_id: activityId || null,
-          title,
-          starts_at: startsAt,
-          ends_at: endsAt,
-          timezone: DEFAULT_TIME_ZONE,
-          status: 'planned',
-          guide_ids: [user.id],
-          student_ids: [],
-          adaptations: {},
-          private_notes: payload.notes ? String(payload.notes) : null,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        }
-
-        const { data: createdSession, error: sessError } = await admin
-          .from('learning_sessions')
-          .insert(sessionPayload)
-          .select()
-          .maybeSingle()
-
-        if (sessError) {
-          throw new Error(`Failed to schedule session: ${sessError.message}`)
+        const { data, error } = await admin.rpc('save_learning_session', {
+          p_actor: user.id,
+          p_school: schoolId,
+          p_id: null,
+          p_version: 1,
+          p_data: session,
+        })
+        if (error || !data) {
+          if (error?.code === '42501') return NextResponse.json({ error: 'Choose an active class you manage.' }, { status: 403 })
+          if (error?.code === '23P01') return NextResponse.json({ error: 'A participant already has a session at this time.' }, { status: 409 })
+          if (error?.code === '23514') {
+            return NextResponse.json({ error: 'Choose an assigned activity and active participants from this class.' }, { status: 400 })
+          }
+          return NextResponse.json({ error: 'Could not schedule the session.' }, { status: 500 })
         }
 
         return NextResponse.json({
           ok: true,
-          message: `Session "${title}" scheduled for ${new Date(startsAt).toLocaleDateString()}.`,
+          message: 'Session added to the school calendar.',
           href: '/sessions',
           label: 'View in Calendar →',
-          session: createdSession,
+          session: data,
         })
       }
 
