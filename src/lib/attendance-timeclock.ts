@@ -335,3 +335,34 @@ export function exportStaffTimeEntriesCsv(rows: StaffCsvExportRow[], timeZone = 
   ]
   return lines.join('\r\n')
 }
+
+const TIME_ZONE_SHORT_NAMES: Record<string, string> = {
+  'Eastern Standard Time': 'Eastern Time',
+  'Eastern Daylight Time': 'Eastern Time',
+  'Central Standard Time': 'Central Time',
+  'Central Daylight Time': 'Central Time',
+  'Mountain Standard Time': 'Mountain Time',
+  'Mountain Daylight Time': 'Mountain Time',
+  'Pacific Standard Time': 'Pacific Time',
+  'Pacific Daylight Time': 'Pacific Time',
+  'Alaska Standard Time': 'Alaska Time',
+  'Alaska Daylight Time': 'Alaska Time',
+  'Hawaii-Aleutian Standard Time': 'Hawaii Time',
+  'Hawaii-Aleutian Daylight Time': 'Hawaii Time',
+  'Atlantic Standard Time': 'Atlantic Time',
+  'Atlantic Daylight Time': 'Atlantic Time',
+}
+
+/** Friendly name for a school time zone, e.g. "America/Toronto" becomes "Eastern Time". Never returns a raw IANA id. */
+export function formatTimeZoneLabel(timeZone: string | null | undefined, now = new Date()): string {
+  if (!timeZone) return 'school time'
+  try {
+    const name = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'long' })
+      .formatToParts(now)
+      .find((p) => p.type === 'timeZoneName')?.value
+    if (name) return TIME_ZONE_SHORT_NAMES[name] ?? name
+  } catch {
+    // fall through to the generic label
+  }
+  return 'school time'
+}

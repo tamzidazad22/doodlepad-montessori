@@ -22,7 +22,7 @@ export const ARCHETYPE_VOCABULARIES: Record<SchoolArchetype, ArchetypeVocabulary
     educatorPlural: 'Guides',
     classGroupSingular: 'Class',
     classGroupPlural: 'Classes',
-    calendarUnit: 'School Schedule',
+    calendarUnit: 'Schedule',
     assessment: 'Living Portfolios',
     badgeLabel: '🎒 Microschool',
     badgeDescription: 'Inquiry-led learning, living portfolios, guides & ESA vouchers',
@@ -247,10 +247,10 @@ export const ARCHETYPE_TELEMETRY_CARDS: Record<SchoolArchetype, ArchetypeTelemet
 
 export const ARCHETYPE_QUICK_ACTIONS: Record<SchoolArchetype, ArchetypeQuickActionDef[]> = {
   microschool: [
-    { id: 'kiosk', label: 'Door Tablet', href: '/attendance', module: 'attendance' },
+    { id: 'kiosk', label: 'Attendance', href: '/attendance', module: 'attendance' },
     { id: 'roster', label: 'Learner Roster', href: '/students' },
     { id: 'portfolios', label: 'Living Portfolios', href: '/learning-progress', module: 'portfolios' },
-    { id: 'calendar', label: 'School Schedule', href: '/sessions', module: 'scheduling' },
+    { id: 'calendar', label: 'Schedule', href: '/sessions', module: 'scheduling' },
     { id: 'guides', label: 'Guides & Staff', href: '/staff' },
   ],
   childcare: [
@@ -270,7 +270,7 @@ export const ARCHETYPE_QUICK_ACTIONS: Record<SchoolArchetype, ArchetypeQuickActi
   custom: [
     { id: 'kiosk', label: 'Attendance Tablet', href: '/attendance', module: 'attendance' },
     { id: 'roster', label: 'Student Roster', href: '/students' },
-    { id: 'schedule', label: 'Schedule Calendar', href: '/sessions', module: 'scheduling' },
+    { id: 'schedule', label: 'Schedule', href: '/sessions', module: 'scheduling' },
     { id: 'staff', label: 'Staff Directory', href: '/staff' },
   ],
 }
@@ -332,7 +332,7 @@ export const ARCHETYPE_TAXONOMIES: Record<SchoolArchetype, ArchetypeTaxonomy> = 
     teachersLabel: 'Guides',
     learnerLabel: 'Learner',
     learnersLabel: 'Learners',
-    scheduleLabel: 'School Schedule',
+    scheduleLabel: 'Schedule',
     assessmentLabel: 'Living Portfolios',
     telemetry: {
       card1: {

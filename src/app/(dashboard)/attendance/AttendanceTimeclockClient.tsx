@@ -8,7 +8,6 @@ import {
   LogOut,
   UserCheck,
   Download,
-  Calendar,
   AlertCircle,
   Search,
   ChevronDown,
@@ -25,6 +24,7 @@ import {
 } from 'lucide-react'
 import {
   formatTimeInSchoolZone,
+  formatTimeZoneLabel,
   computeShiftDurationMinutes,
   formatShiftDuration,
   type StudentAttendanceRow,
@@ -50,6 +50,7 @@ import { AttendanceHealthAlerts } from '@/components/attendance/AttendanceHealth
 import { FastCheckInModal } from '@/components/attendance/FastCheckInModal'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { formatGradeLabel } from '@/lib/grades'
 import { getArchetypeVocabulary } from '@/lib/archetype-taxonomy'
 import { detectArchetype } from '@/lib/modules'
 import type { ModuleVisibility } from '@/lib/modules'
@@ -608,19 +609,19 @@ export default function AttendanceTimeclockClient({
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 p-4 md:p-8">
+    <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:p-8">
       {/* Top Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold text-[var(--navy)]">Door Tablet & Attendance</h1>
+            <h1 className="text-2xl font-bold text-[var(--navy)]">Attendance</h1>
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
               {schoolName || 'School'}
             </span>
           </div>
           <p className="mt-1 text-sm text-slate-500">
-            Timestamped arrivals, departures, and staff time clock in {timeZone}.
+            Timestamped arrivals, departures, and staff time clock, shown in {formatTimeZoneLabel(timeZone)}.
           </p>
         </div>
 
@@ -639,7 +640,7 @@ export default function AttendanceTimeclockClient({
               }`}
             >
               <UserCheck className="h-4 w-4" />
-              Student Check-In
+              Students
             </button>
             <button
               onClick={() => {
@@ -663,7 +664,7 @@ export default function AttendanceTimeclockClient({
           </div>
           {activeTab === 'students' && (
             <Button type="button" onClick={() => setShowFastCheckInModal(true)}>
-              Fast Check-In
+              Check in
             </Button>
           )}
         </div>
@@ -704,7 +705,6 @@ export default function AttendanceTimeclockClient({
             <ChevronLeft className="h-4 w-4" />
           </button>
           <div className="flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-slate-400" />
             <input
               type="date"
               aria-label="Attendance date"
@@ -895,7 +895,7 @@ export default function AttendanceTimeclockClient({
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                             <h3 className="font-bold text-[var(--navy)] text-base">
-                              {student.last_name}, {student.first_name}
+                              {student.first_name} {student.last_name}
                             </h3>
                             {isCheckedOut ? (
                               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
@@ -924,7 +924,7 @@ export default function AttendanceTimeclockClient({
                           </div>
 
                           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                            {student.grade_level && <span>Grade {student.grade_level}</span>}
+                            {student.grade_level && <span>{formatGradeLabel(student.grade_level)}</span>}
                             {classNames.length > 0 && (
                               <>
                                 <span>·</span>
@@ -957,33 +957,70 @@ export default function AttendanceTimeclockClient({
                         </div>
                       </div>
 
-                      {/* Big Touch-Friendly Door Tablet Action Buttons */}
-                      <div className="flex items-center gap-3 shrink-0">
-                        <button
-                          onClick={() => handleStudentCheck(student.id, 'in')}
-                          disabled={isPending}
-                          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-[7px] border-2 border-[var(--navy)] font-bold px-5 py-2 text-sm shadow-2xs hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 transition-all disabled:opacity-50 ${
-                            isCheckedIn
-                              ? 'bg-emerald-50 text-[var(--emerald-dark)] hover:bg-emerald-100'
-                              : 'bg-[var(--emerald)] text-white hover:bg-[var(--emerald-dark)]'
-                          }`}
-                        >
-                          <LogIn className="h-4 w-4" />
-                          {isCheckedIn ? 'Arrived (Re-stamp)' : 'Check In'}
-                        </button>
-
-                        <button
-                          onClick={() => handleStudentCheck(student.id, 'out')}
-                          disabled={isPending || (!att?.check_in_at && !isCheckedIn)}
-                          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-[7px] border-2 border-[var(--navy)] font-bold px-5 py-2 text-sm shadow-2xs hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 transition-all disabled:opacity-40 ${
-                            isCheckedOut
-                              ? 'bg-slate-100 text-slate-800'
-                              : 'bg-white text-[var(--navy)] hover:bg-slate-100'
-                          }`}
-                        >
-                          <LogOut className="h-4 w-4" />
-                          {isCheckedOut ? 'Departed (Re-stamp)' : 'Check Out'}
-                        </button>
+                      {/* Row actions depend on state: check in, then check out, then corrections only */}
+                      <div className="flex shrink-0 items-center gap-2">
+                        {!att?.check_in_at && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() => handleStudentCheck(student.id, 'in')}
+                            disabled={isPending}
+                            className="min-h-[44px] px-5"
+                          >
+                            <LogIn aria-hidden="true" className="mr-2 h-4 w-4" />
+                            Check in
+                          </Button>
+                        )}
+                        {isCheckedIn && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() => handleStudentCheck(student.id, 'out')}
+                            disabled={isPending}
+                            className="min-h-[44px] px-5"
+                          >
+                            <LogOut aria-hidden="true" className="mr-2 h-4 w-4" />
+                            Check out
+                          </Button>
+                        )}
+                        {att?.check_in_at && (
+                          <DropdownMenu.Root>
+                            <DropdownMenu.Trigger asChild>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                disabled={isPending}
+                                aria-label={`Undo or fix time for ${student.first_name} ${student.last_name}`}
+                              >
+                                Undo / fix time
+                                <ChevronDown aria-hidden="true" className="ml-1 h-3.5 w-3.5" />
+                              </Button>
+                            </DropdownMenu.Trigger>
+                            <DropdownMenu.Portal>
+                              <DropdownMenu.Content
+                                align="end"
+                                sideOffset={4}
+                                className="z-50 min-w-48 rounded-[12px] border border-[var(--line)] bg-white p-1 shadow-[var(--shadow-hover)]"
+                              >
+                                <DropdownMenu.Item
+                                  onSelect={() => handleStudentCheck(student.id, 'in')}
+                                  className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)]"
+                                >
+                                  Record arrival time again
+                                </DropdownMenu.Item>
+                                {isCheckedOut && (
+                                  <DropdownMenu.Item
+                                    onSelect={() => handleStudentCheck(student.id, 'out')}
+                                    className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)]"
+                                  >
+                                    Record departure time again
+                                  </DropdownMenu.Item>
+                                )}
+                              </DropdownMenu.Content>
+                            </DropdownMenu.Portal>
+                          </DropdownMenu.Root>
+                        )}
                       </div>
                     </div>
                   )
@@ -1270,7 +1307,7 @@ export default function AttendanceTimeclockClient({
             <DialogTitle>
               Export {activeTab === 'students' ? 'student attendance' : 'staff hours'} CSV
             </DialogTitle>
-            <DialogDescription>Timestamps use {timeZone}.</DialogDescription>
+            <DialogDescription>Times are shown in {formatTimeZoneLabel(timeZone)}.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div>
@@ -1423,7 +1460,7 @@ export default function AttendanceTimeclockClient({
                         emergencyHeadcount.studentsOnSite.map((s) => (
                           <tr key={s.id} className="hover:bg-slate-50">
                             <td className="px-3.5 py-2.5 font-bold text-slate-900">
-                              {s.last_name}, {s.first_name}
+                              {s.first_name} {s.last_name}
                             </td>
                             <td className="px-3 py-2.5 text-slate-600">
                               {s.className || 'General'} {s.grade_level ? `(Gr ${s.grade_level})` : ''}
@@ -1551,7 +1588,7 @@ export default function AttendanceTimeclockClient({
               <div className="max-h-40 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 space-y-1">
                 {notCheckedInVisibleStudents.map((s) => (
                   <div key={s.id} className="flex justify-between">
-                    <span>{s.last_name}, {s.first_name}</span>
+                    <span>{s.first_name} {s.last_name}</span>
                     <span className="text-slate-400">{studentClassesMap.get(s.id)?.[0] || 'Unassigned'}</span>
                   </div>
                 ))}
@@ -1682,11 +1719,11 @@ export default function AttendanceTimeclockClient({
             <div className="mt-4 space-y-4">
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                 <p className="text-base font-bold text-[var(--navy)]">
-                  {emergencyStudent.last_name}, {emergencyStudent.first_name}
+                  {emergencyStudent.first_name} {emergencyStudent.last_name}
                 </p>
                 <p className="text-xs text-slate-500">
                   {studentClassesMap.get(emergencyStudent.id)?.join(', ') || 'General Roster'}
-                  {emergencyStudent.grade_level ? ` · Grade ${emergencyStudent.grade_level}` : ''}
+                  {emergencyStudent.grade_level ? ` · ${formatGradeLabel(emergencyStudent.grade_level)}` : ''}
                 </p>
                 <AttendanceHealthAlerts student={emergencyStudent} className="mt-2" />
               </div>

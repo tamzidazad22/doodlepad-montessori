@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { formatShortcut, useModifierKeyLabel } from '@/lib/use-modifier-key'
 import {
   Terminal,
   X,
@@ -143,6 +144,7 @@ export default function SchoolCopilot({
   role?: string
   moduleVisibility?: ModuleVisibility
 }) {
+  const modifier = useModifierKeyLabel()
   const [open, setOpen] = useState(false)
   const [isExpanded, setIsExpanded] = useState(false)
   const [input, setInput] = useState('')
@@ -418,7 +420,7 @@ export default function SchoolCopilot({
                   <div className="flex items-center gap-2">
                     <p className="text-sm font-semibold">Copilot</p>
                     <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-white/70">
-                      ⌘J
+                      {formatShortcut(modifier, 'J')}
                     </span>
                   </div>
                   <p className="text-[11px] text-white/70">

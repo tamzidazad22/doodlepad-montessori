@@ -148,7 +148,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           links: [
             { href: '/dashboard', label: 'Home', section: 'home', icon: 'home' },
             { href: '/attendance', label: 'Attendance', section: 'attendance', icon: 'attendance', module: 'attendance' },
-            { href: '/sessions', label: 'School Calendar', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+            { href: '/sessions', label: 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
           ],
         },
         {

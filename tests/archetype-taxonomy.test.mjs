@@ -26,7 +26,7 @@ test('getArchetypeVocabulary returns correct vocabulary per archetype', () => {
   assert.equal(microVocab.educatorPlural, 'Guides')
   assert.equal(microVocab.classGroupSingular, 'Class')
   assert.equal(microVocab.classGroupPlural, 'Classes')
-  assert.equal(microVocab.calendarUnit, 'School Schedule')
+  assert.equal(microVocab.calendarUnit, 'Schedule')
   assert.equal(microVocab.assessment, 'Living Portfolios')
   assert.equal(microVocab.badgeLabel, '🎒 Microschool')
   assert.equal(microVocab.badgeDescription, 'Inquiry-led learning, living portfolios, guides & ESA vouchers')
@@ -176,7 +176,7 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
     [
       { label: 'Home', href: '/dashboard', module: undefined },
       { label: 'Attendance', href: '/attendance', module: 'attendance' },
-      { label: 'School Calendar', href: '/sessions', module: 'scheduling' },
+      { label: 'Schedule', href: '/sessions', module: 'scheduling' },
     ],
   )
 
@@ -336,7 +336,7 @@ test('filterNavigationByModules respects archetype preset module toggles', () =>
   const flatLabels = microGroups.flatMap((g) => g.links.map((l) => l.label))
   assert.ok(flatLabels.includes('Living Portfolios'))
   assert.ok(flatLabels.includes('Curriculum & Quests'))
-  assert.ok(flatLabels.includes('School Calendar'))
+  assert.ok(flatLabels.includes('Schedule'))
 
   // Childcare has feed, daily care, but no curriculum or portfolios
   const childPreset = mod.ARCHETYPE_PRESETS.childcare
@@ -368,7 +368,7 @@ test('getArchetypeTaxonomy, telemetry cards, and quick actions work properly', (
   assert.equal(taxonomy.teachersLabel, 'Guides')
   assert.equal(taxonomy.groupLabel, 'Class')
   assert.equal(taxonomy.groupsLabel, 'Classes')
-  assert.equal(taxonomy.scheduleLabel, 'School Schedule')
+  assert.equal(taxonomy.scheduleLabel, 'Schedule')
   assert.equal(taxonomy.assessmentLabel, 'Living Portfolios')
   assert.ok(taxonomy.telemetry.card1.title.includes('Learners'))
 
@@ -395,9 +395,8 @@ test('Dashboard page integrates archetype model pill, dynamic telemetry, and voc
   const dashboardContent = readSource('src/app/(dashboard)/dashboard/page.tsx')
 
   // Header model badge
-  assert.ok(dashboardContent.includes('taxonomy.modelEmoji'), 'Header shows model emoji')
-  assert.ok(dashboardContent.includes('taxonomy.modelLabel'), 'Header shows model label')
-  assert.ok(dashboardContent.includes('Configure model'), 'Header includes Configure model link')
+  assert.ok(!dashboardContent.includes('taxonomy.modelLabel'), 'Header no longer repeats the sidebar school-type pill')
+  assert.ok(dashboardContent.includes('Change school type'), 'Header includes plain school-type link')
   assert.ok(dashboardContent.includes('href="/settings"'), 'Links to /settings')
 
   // Telemetry cards

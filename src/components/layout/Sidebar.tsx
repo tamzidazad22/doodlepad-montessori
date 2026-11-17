@@ -29,6 +29,7 @@ import type { UserRole } from '@/lib/auth/roles'
 import { DEFAULT_MODULE_VISIBILITY, detectArchetype, type ModuleVisibility } from '@/lib/modules'
 import { filterNavigationByModules, matchesPath, navigationSection, primaryNavigation, type NavGroup } from '@/lib/navigation'
 import { getArchetypePillLabel } from '@/lib/archetype-taxonomy'
+import { formatShortcut, useModifierKeyLabel } from '@/lib/use-modifier-key'
 import { areaForPath, badgeText, type Badges } from '@/lib/badges'
 
 const icons = {
@@ -95,6 +96,7 @@ export function Sidebar({
   }, [path, role])
 
   const section = navigationSection(role, path, tab)
+  const modifier = useModifierKeyLabel()
   const archetype = detectArchetype(moduleVisibility)
   const groups = filterNavigationByModules(primaryNavigation(role, archetype), moduleVisibility, archetype)
   const homeHref = groups[0]?.links[0]?.href ?? '/dashboard'
@@ -331,7 +333,7 @@ export function Sidebar({
                 <span>Copilot</span>
               </div>
               <kbd className="hidden sm:inline-flex items-center rounded border border-white/15 bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400">
-                ⌘J
+                {formatShortcut(modifier, 'J')}
               </kbd>
             </button>
           )}
