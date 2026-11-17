@@ -144,6 +144,7 @@ type WorkspaceProps = {
   heading?: string
   scheduleView?: 'calendar' | 'agenda'
   weekOf?: string
+  classSummaries?: Record<string, ReactNode>
 }
 // Activities can number in the hundreds (imported lessons), so the list loads a page at a time.
 const ACTIVITY_PAGE = 20
@@ -169,7 +170,7 @@ function when(s: LearningSession) {
     timeStyle: 'short',
   }).format(new Date(s.starts_at))
 }
-function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverride, scheduleView, weekOf }: WorkspaceProps) {
+function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverride, scheduleView, weekOf, classSummaries }: WorkspaceProps) {
   const search = useSearchParams()
   const urlSession = search.get('session') || ''
   const classParam = classId ?? search.get('class') ?? ''
@@ -2034,8 +2035,9 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                       window.history.replaceState(null, '', url)
                       setProgressClass(value)
                     }}>
-                      <option value="">All classes</option>
-                      {data.classes.filter((item) => !item.archived).map((item) => (
+                      {!classSummaries && <option value="">All classes</option>}
+                      {classSummaries && !Object.keys(classSummaries).length && <option value="">No assigned classes</option>}
+                      {data.classes.filter((item) => !item.archived && (!classSummaries || item.id in classSummaries)).map((item) => (
                         <option key={item.id} value={item.id}>{item.name}</option>
                       ))}
                     </select>
@@ -2062,6 +2064,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                   )}
                 </div>
               )}
+              {mode === 'progress' && progressView === 'progress' && classSummaries?.[progressClass]}
               {mode === 'progress' && progressView === 'mastery' && (
                 <div className="space-y-3">
                   {!masteryStudentIds.length && <p className="text-sm text-[var(--slate)]">No mastery observations yet.</p>}

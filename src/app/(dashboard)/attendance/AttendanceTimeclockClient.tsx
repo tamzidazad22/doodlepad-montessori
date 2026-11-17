@@ -125,6 +125,7 @@ export default function AttendanceTimeclockClient({
   moduleVisibility?: ModuleVisibility
 }) {
   const [activeTab, setActiveTab] = useState<'students' | 'staff'>(initialTab)
+  const [staffView, setStaffView] = useState<'roster' | 'history'>('roster')
   const [currentDate, setCurrentDate] = useState<string>(initialDate)
   const [attendance, setAttendance] = useState<StudentAttendanceRow[]>(initialAttendance)
   const [advanceNotices, setAdvanceNotices] = useState<AdvanceAbsence[]>(initialAdvanceNotices)
@@ -195,14 +196,25 @@ export default function AttendanceTimeclockClient({
     return map
   }, [attendance])
 
-  // Map staff_member_id -> open entry
-  const openEntryMap = useMemo(() => {
-    const map = new Map<string, StaffTimeEntryRow>()
-    for (const row of openEntries) {
-      map.set(row.staff_member_id, row)
+  const staffRoster = useMemo(() => {
+    const members = new Map(staff.map((member) => [member.id, member]))
+    const shifts = new Map(openEntries.map((entry) => [entry.staff_member_id, entry]))
+    // Staff removed from the active roster may still have an open shift that needs closing.
+    for (const entry of openEntries) {
+      if (!members.has(entry.staff_member_id)) {
+        members.set(entry.staff_member_id, {
+          id: entry.staff_member_id,
+          name: entry.staff_members?.name || 'Staff member',
+          email: entry.staff_members?.email || '',
+          status: 'inactive',
+        })
+      }
     }
-    return map
-  }, [openEntries])
+    return [...members.values()].map((member) => ({ member, shift: shifts.get(member.id) }))
+      .sort((a, b) => Number(Boolean(b.shift)) - Number(Boolean(a.shift)) ||
+        (a.member.name || a.member.email).localeCompare(b.member.name || b.member.email))
+  }, [staff, openEntries])
+  const staleShiftCount = openEntries.filter((entry) => isStaleShift(entry.clock_in_at, 10)).length
 
   // Map student_id -> class names
   const studentClassesMap = useMemo(() => {
@@ -525,6 +537,14 @@ export default function AttendanceTimeclockClient({
   }
 
   // Open Edit Modal for Staff Time Entry
+  const openStaleShiftClose = (entry: StaffTimeEntryRow, name: string) => {
+    if (!entry.id) return
+    const suggestedOut = suggestShiftEndTime(entry.clock_in_at)
+    setStaleShiftToClose({ id: entry.id, name, clock_in_at: entry.clock_in_at, suggestedOut })
+    setCloseShiftTime(suggestedOut.slice(0, 16))
+    setCloseShiftNote('Operator closed stale shift (>10 hrs open)')
+  }
+
   const openEditModal = (entry: StaffTimeEntryRow) => {
     setEditingEntry(entry)
     setEditInDate(entry.clock_in_at ? new Date(entry.clock_in_at).toISOString().slice(0, 16) : '')
@@ -974,150 +994,75 @@ export default function AttendanceTimeclockClient({
         </div>
       )}
 
-      {/* TAB 2: Staff Time Clock */}
       {activeTab === 'staff' && (
-        <div className="space-y-6">
-          {/* Active Staff "On the Clock Now" Banner */}
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-5 shadow-sm">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Clock className="h-5 w-5 text-[var(--emerald-dark)]" />
-                <h2 className="text-base font-bold text-[var(--navy)]">On the Clock Now</h2>
-              </div>
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                {openEntries.length} Active
-              </span>
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1 rounded-lg border border-[var(--line)] bg-white p-1" role="group" aria-label="Staff time clock view">
+              <Button type="button" size="sm" variant={staffView === 'roster' ? 'default' : 'ghost'}
+                aria-pressed={staffView === 'roster'} onClick={() => setStaffView('roster')}>
+                Live roster
+              </Button>
+              <Button type="button" size="sm" variant={staffView === 'history' ? 'default' : 'ghost'}
+                aria-pressed={staffView === 'history'} onClick={() => setStaffView('history')}>
+                Shift history
+              </Button>
             </div>
+            <p className="text-sm text-[var(--slate)]">
+              <strong className="text-[var(--navy)]">{openEntries.length}</strong> on the clock
+              {staleShiftCount > 0 && (
+                <span className="ml-3 font-semibold text-amber-800">
+                  {staleShiftCount} open {staleShiftCount === 1 ? 'shift' : 'shifts'} over 10 hours
+                </span>
+              )}
+            </p>
+          </div>
 
-            {openEntries.length === 0 ? (
-              <p className="mt-3 text-sm text-slate-600">
-                No staff members currently clocked in.
-              </p>
-            ) : (
-              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {openEntries.map((entry) => {
-                  const inTime = formatTimeInSchoolZone(entry.clock_in_at, timeZone)
-                  const mins = computeShiftDurationMinutes(entry.clock_in_at, new Date().toISOString())
-                  const duration = formatShiftDuration(mins)
-                  const stale = isStaleShift(entry.clock_in_at, 10)
-
-                  return (
-                    <div
-                      key={entry.id}
-                      className={`flex items-center justify-between rounded-lg border p-3 shadow-xs ${
-                        stale ? 'border-amber-300 bg-amber-50/60' : 'border-emerald-300 bg-white'
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <p className="font-semibold text-[var(--navy)]">
-                            {entry.staff_members?.name || entry.staff_members?.email || 'Staff Member'}
-                          </p>
-                          {stale && (
-                            <span className="rounded bg-amber-200 px-1.5 py-0.2 text-[10px] font-bold text-amber-900 border border-amber-300">
-                              Stale Shift (&gt;10 hrs)
+          {staffView === 'roster' ? (
+            <section aria-label="Staff on the clock and available" className="overflow-hidden rounded-xl border border-[var(--line)] bg-white">
+              {staffRoster.length === 0 ? (
+                <p className="px-5 py-6 text-sm text-[var(--slate)]">No staff members to display.</p>
+              ) : (
+                <ul className="divide-y divide-[var(--line)]">
+                  {staffRoster.map(({ member, shift }) => {
+                    const name = member.name || member.email
+                    const stale = shift && isStaleShift(shift.clock_in_at, 10)
+                    return (
+                      <li key={member.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="font-semibold text-[var(--navy)]">{name}</span>
+                            <span className={`text-xs font-medium ${shift ? 'text-[var(--emerald-dark)]' : 'text-[var(--slate)]'}`}>
+                              {shift ? 'On the clock' : 'Off the clock'}
                             </span>
+                            {stale && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Stale shift</span>}
+                          </div>
+                          {shift ? (
+                            <p className="mt-1 text-xs text-[var(--slate)]">
+                              Since {formatTimeInSchoolZone(shift.clock_in_at, timeZone)} · {formatShiftDuration(computeShiftDurationMinutes(shift.clock_in_at, new Date().toISOString()))}
+                            </p>
+                          ) : member.email && member.name && (
+                            <p className="mt-1 text-xs text-[var(--slate)]">{member.email}</p>
                           )}
                         </div>
-                        <p className="text-xs text-slate-500">
-                          Since {inTime} ({duration})
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        {stale && (
-                          <button
-                            onClick={() => {
-                              const suggested = suggestShiftEndTime(entry.clock_in_at)
-                              setStaleShiftToClose({
-                                id: entry.id || '',
-                                name: entry.staff_members?.name || entry.staff_members?.email || 'Staff',
-                                clock_in_at: entry.clock_in_at,
-                                suggestedOut: suggested,
-                              })
-                              setCloseShiftTime(suggested.slice(0, 16))
-                              setCloseShiftNote('Operator closed stale shift (>10 hrs open)')
-                            }}
-                            className="rounded-lg bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-700 active:scale-95"
-                          >
-                            Close Shift
-                          </button>
-                        )}
-                        <button
-                          onClick={() => handleStaffClock(entry.staff_member_id, 'out')}
-                          disabled={isPending}
-                          className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-red-700 active:scale-95"
-                        >
-                          <LogOut className="h-3.5 w-3.5" />
-                          Clock Out
-                        </button>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Staff Roster Quick Clock In / Out */}
-          <div className="rounded-xl border border-[var(--line)] bg-white p-5 shadow-sm">
-            <h2 className="text-base font-bold text-[var(--navy)] mb-4">Staff Member Clock Actions</h2>
-            <div className="divide-y divide-[var(--line)]">
-              {staff.map((member) => {
-                const openShift = openEntryMap.get(member.id)
-                const isOnClock = Boolean(openShift)
-
-                return (
-                  <div
-                    key={member.id}
-                    className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-slate-900">{member.name || member.email}</span>
-                        {isOnClock ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                            On Clock
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
-                            <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
-                            Off Clock
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-slate-500">{member.email}</p>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      {isOnClock ? (
-                        <button
-                          onClick={() => handleStaffClock(member.id, 'out')}
-                          disabled={isPending}
-                          className="flex min-h-[40px] items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
-                        >
-                          <LogOut className="h-4 w-4" />
-                          Clock Out
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => handleStaffClock(member.id, 'in')}
-                          disabled={isPending}
-                          className="flex min-h-[40px] items-center gap-2 rounded-lg bg-[var(--emerald)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--emerald-dark)]"
-                        >
-                          <LogIn className="h-4 w-4" />
-                          Clock In
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-
-          {/* Today's Shift Log Table with Inline Operator Corrections */}
+                        <div className="flex flex-wrap items-center gap-2">
+                          {stale && shift?.id && (
+                            <Button type="button" size="sm" variant="secondary" onClick={() => openStaleShiftClose(shift, name)}>
+                              Close stale shift
+                            </Button>
+                          )}
+                          <Button type="button" size="sm" variant={shift ? 'secondary' : 'default'}
+                            onClick={() => handleStaffClock(member.id, shift ? 'out' : 'in')} disabled={isPending}>
+                            {shift ? <LogOut aria-hidden="true" className="mr-2 h-4 w-4" /> : <LogIn aria-hidden="true" className="mr-2 h-4 w-4" />}
+                            {shift ? 'Clock out' : 'Clock in'}
+                          </Button>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </section>
+          ) : (
           <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-white shadow-sm">
             <div className="border-b border-[var(--line)] bg-slate-50 px-5 py-4 flex items-center justify-between">
               <div>
@@ -1201,15 +1146,7 @@ export default function AttendanceTimeclockClient({
                               {isStale && (
                                 <button
                                   onClick={() => {
-                                    const suggested = suggestShiftEndTime(entry.clock_in_at)
-                                    setStaleShiftToClose({
-                                      id: entry.id || '',
-                                      name: entry.staff_members?.name || entry.staff_members?.email || 'Staff',
-                                      clock_in_at: entry.clock_in_at,
-                                      suggestedOut: suggested,
-                                    })
-                                    setCloseShiftTime(suggested.slice(0, 16))
-                                    setCloseShiftNote('Operator closed stale shift (>10 hrs open)')
+                                    openStaleShiftClose(entry, entry.staff_members?.name || entry.staff_members?.email || 'Staff')
                                   }}
                                   className="inline-flex items-center gap-1 rounded bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-200 transition"
                                 >
@@ -1233,6 +1170,7 @@ export default function AttendanceTimeclockClient({
               </table>
             </div>
           </div>
+          )}
         </div>
       )}
 
