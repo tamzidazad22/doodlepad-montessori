@@ -22,13 +22,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import {
   parseFamilyBillingProfile,
   serializeFamilyBillingProfile,
-  calculateFamilyNetTuition,
   SLIDING_SCALE_TIERS,
   VOUCHER_PROGRAMS,
   type FamilyBillingProfile,
   type SlidingTier,
   type VoucherProgramType,
 } from '@/lib/family-billing-profile'
+import { calculateFamilyDraftTuition } from '@/lib/family-tuition-preview'
 import { activeChildren, childName, type FamilyView } from '@/lib/families'
 import {
   STARTER_TUITION_PLANS,
@@ -88,18 +88,34 @@ export default function FamilyBillingProfileCard({
 
   const childCount = Math.max(1, activeChildren(family).length)
 
-  // Live breakdown of current saved profile
-  const savedBreakdown = calculateFamilyNetTuition({
+  const planAmountFor = (planId: string | null | undefined) =>
+    availablePlans.find((p) => p.id === planId)?.amount || 0
+
+  // Live breakdown of current saved profile (including saved per-child plans/vouchers)
+  const savedBreakdown = calculateFamilyDraftTuition({
     profile,
     activeChildCount: childCount,
     currency,
+    children: activeChildren(family).map((c) => ({
+      planAmount: planAmountFor(c.tuition_plan_id),
+      siblingDiscountPct: Number(c.sibling_discount_pct || 0),
+      stateVoucherAmount: Number(c.state_voucher_amount || 0),
+    })),
   })
 
-  // Live breakdown of draft profile
-  const draftBreakdown = calculateFamilyNetTuition({
+  // Live breakdown of the draft: family-level draft plus every per-child draft edit
+  const draftBreakdown = calculateFamilyDraftTuition({
     profile: draft,
     activeChildCount: childCount,
     currency,
+    children: activeChildren(family).map((c) => {
+      const cd = childDrafts[c.id]
+      return {
+        planAmount: planAmountFor(cd ? cd.tuition_plan_id : c.tuition_plan_id),
+        siblingDiscountPct: cd ? cd.sibling_discount_pct : Number(c.sibling_discount_pct || 0),
+        stateVoucherAmount: cd ? cd.state_voucher_amount : Number(c.state_voucher_amount || 0),
+      }
+    }),
   })
 
   const openEditor = () => {
