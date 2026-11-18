@@ -19,8 +19,9 @@ const agentDir = fileURLToPath(new URL('../src/lib/copilot/agent/', import.meta.
 const { defineTool } = loadTypescript(regDir + 'define-tool.ts')
 const { createRegistry } = loadTypescript(regDir + 'registry.ts')
 const adapter = loadTypescript(regDir + 'ai-sdk-adapter.ts')
-const { buildSystemPrompt } = loadTypescript(agentDir + 'system-prompt.ts')
-const messagesMod = loadTypescript(agentDir + 'messages.ts')
+const sanitizeMod = loadTypescript(agentDir + '../sanitize.ts')
+const { buildSystemPrompt } = loadTypescript(agentDir + 'system-prompt.ts', { '@/lib/copilot/sanitize': sanitizeMod })
+const messagesMod = loadTypescript(agentDir + 'messages.ts', { '@/lib/copilot/sanitize': sanitizeMod })
 const { normalizeHistory } = messagesMod
 const { runAgent } = loadTypescript(agentDir + 'run-agent.ts', {
   '@/lib/copilot/registry/ai-sdk-adapter': adapter,

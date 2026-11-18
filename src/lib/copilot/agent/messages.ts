@@ -1,5 +1,6 @@
 // Converts the client's chat history into AI SDK model messages.
 import type { ActionCard } from '@/lib/copilot/tools'
+import { sanitizePromptValue, MAX_MESSAGE_LENGTH, MAX_NAME_LENGTH, MAX_TITLE_LENGTH } from '@/lib/copilot/sanitize'
 
 export interface ClientHistoryItem {
   role?: string
@@ -16,12 +17,14 @@ export const MAX_HISTORY_TURNS = 6
 
 function itemText(item: ClientHistoryItem): string {
   const raw = typeof item.content === 'string' ? item.content : typeof item.text === 'string' ? item.text : ''
-  return raw.trim()
+  return raw.trim().slice(0, MAX_MESSAGE_LENGTH)
 }
 
 export function describeActionCard(card: Pick<ActionCard, 'title' | 'summary'>): string {
-  const title = card.title || 'Untitled action'
-  return card.summary ? `${title} (${card.summary})` : title
+  // Card text comes from the client: single-line, marker-free and capped.
+  const title = sanitizePromptValue(card?.title, MAX_NAME_LENGTH) || 'Untitled action'
+  const summary = sanitizePromptValue(card?.summary, MAX_TITLE_LENGTH * 2)
+  return summary ? `${title} (${summary})` : title
 }
 
 /**
@@ -53,7 +56,7 @@ export function normalizeHistory(
     const prev = out[out.length - 1]
     // The client may already include the new message as the last history item.
     if (prev && prev.role === 'user' && prev.content === finalText) out.pop()
-    const note = lastActionCard ? `[Action card currently on screen: ${describeActionCard(lastActionCard)}]\n` : ''
+    const note = lastActionCard && typeof lastActionCard === 'object' ? `[Action card currently on screen: ${describeActionCard(lastActionCard)}]\n` : ''
     const last = out[out.length - 1]
     if (last && last.role === 'user') last.content += `\n${note}${finalText}`
     else out.push({ role: 'user', content: `${note}${finalText}` })

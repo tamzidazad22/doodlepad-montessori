@@ -8,6 +8,7 @@
  */
 import type { ToolContext } from '@/lib/copilot/context'
 import type { ActionCard } from '@/lib/copilot/tools'
+import { parseCopilotBody } from '@/lib/copilot/sanitize'
 
 export type CopilotRoleName = 'operator' | 'teacher_guide'
 
@@ -34,11 +35,10 @@ export async function prepareCopilotRequest(req: Request, deps: PrepareDeps): Pr
   }
 
   const body = await req.json().catch(() => ({}))
-  const message: string = (body.message || body.prompt || '').trim()
-  const history = Array.isArray(body.history) ? body.history : Array.isArray(body.messages) ? body.messages : []
-  const lastActionCard: ActionCard | undefined = body.lastActionCard || undefined
-
-  if (!message) return { ok: false, status: 400, body: { error: 'Please enter a message or command.' } }
+  const parsed = parseCopilotBody(body)
+  if (!parsed.ok) return { ok: false, status: parsed.status, body: { error: parsed.error } }
+  const { message, history } = parsed
+  const lastActionCard = parsed.lastActionCard as ActionCard | undefined
 
   const loaded = await deps.loadContext(user as never, role)
   if (!loaded.ok) {

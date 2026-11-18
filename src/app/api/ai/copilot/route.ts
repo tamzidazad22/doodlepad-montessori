@@ -7,6 +7,7 @@ import { createDefaultRegistry } from '@/lib/copilot/registry/default-registry'
 import { runOfflineCopilot } from '@/lib/copilot/offline-fallback'
 import { handleCopilotMessage } from '@/lib/copilot/handle-copilot'
 import { cleanConversationalText, type ActionCard } from '@/lib/copilot/tools'
+import { parseCopilotBody } from '@/lib/copilot/sanitize'
 
 // Node runtime (AI SDK + service-role Supabase client); the agent loop can make several model calls.
 export const runtime = 'nodejs'
@@ -31,17 +32,12 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}))
-    const userMessage: string = (body.message || body.prompt || '').trim()
-    const history = Array.isArray(body.history)
-      ? body.history
-      : Array.isArray(body.messages)
-      ? body.messages
-      : []
-    const lastActionCard: ActionCard | undefined = body.lastActionCard || undefined
-
-    if (!userMessage) {
-      return NextResponse.json({ error: 'Please enter a message or command.' }, { status: 400 })
+    const parsed = parseCopilotBody(body)
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: parsed.status })
     }
+    const { message: userMessage, history } = parsed
+    const lastActionCard = parsed.lastActionCard as ActionCard | undefined
 
     const loaded = await loadCopilotContext(user, role)
     if (!loaded.ok) {
@@ -67,12 +63,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(response)
   } catch (error) {
-    console.error('Copilot API error:', error)
-    return NextResponse.json(
-      {
-        error: error instanceof Error ? error.message : 'The copilot encountered an error. Please try again.',
-      },
-      { status: 500 },
-    )
+    // Class name only: never log or return messages, keys or personal data.
+    console.error('Copilot API error:', error instanceof Error ? error.name : typeof error)
+    return NextResponse.json({ error: 'The copilot encountered an error. Please try again.' }, { status: 500 })
   }
 }

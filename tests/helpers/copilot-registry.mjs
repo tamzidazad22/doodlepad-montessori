@@ -120,8 +120,9 @@ export function loadCopilotRoute({ role = 'operator', user = { id: 'actor' }, ad
   const portal = teacherWorkspace ? { '@/lib/portal-server': { getTeacherWorkspace: teacherWorkspace } } : {}
   const { createDefaultRegistry, toolMods } = loadCopilotRegistry({ ...portal, ...mocks }, libs)
   const adapter = loadTypescript(file('src/lib/copilot/registry/ai-sdk-adapter.ts'))
-  const messages = loadTypescript(file('src/lib/copilot/agent/messages.ts'))
-  const systemPrompt = loadTypescript(file('src/lib/copilot/agent/system-prompt.ts'))
+  const sanitize = loadTypescript(file('src/lib/copilot/sanitize.ts'))
+  const messages = loadTypescript(file('src/lib/copilot/agent/messages.ts'), { '@/lib/copilot/sanitize': sanitize })
+  const systemPrompt = loadTypescript(file('src/lib/copilot/agent/system-prompt.ts'), { '@/lib/copilot/sanitize': sanitize })
   const runAgentMod = loadTypescript(file('src/lib/copilot/agent/run-agent.ts'), {
     '@/lib/copilot/registry/ai-sdk-adapter': adapter,
     './system-prompt': systemPrompt,
@@ -153,6 +154,7 @@ export function loadCopilotRoute({ role = 'operator', user = { id: 'actor' }, ad
     '@/lib/copilot/registry/default-registry': { createDefaultRegistry },
     '@/lib/copilot/offline-fallback': offline,
     '@/lib/copilot/handle-copilot': handle,
+    '@/lib/copilot/sanitize': sanitize,
     '@/lib/copilot/tools': libs.tools,
   })
   return { ...route, spy }
@@ -241,8 +243,9 @@ export function loadCopilotStreamRoute({ role = 'operator', user = { id: 'actor'
   const createDefaultRegistry = registry ? () => registry : loaded.createDefaultRegistry
   const toolMods = loaded.toolMods
   const adapter = loadTypescript(file('src/lib/copilot/registry/ai-sdk-adapter.ts'))
-  const messages = loadTypescript(file('src/lib/copilot/agent/messages.ts'))
-  const systemPrompt = loadTypescript(file('src/lib/copilot/agent/system-prompt.ts'))
+  const sanitize = loadTypescript(file('src/lib/copilot/sanitize.ts'))
+  const messages = loadTypescript(file('src/lib/copilot/agent/messages.ts'), { '@/lib/copilot/sanitize': sanitize })
+  const systemPrompt = loadTypescript(file('src/lib/copilot/agent/system-prompt.ts'), { '@/lib/copilot/sanitize': sanitize })
   const runAgentMod = loadTypescript(file('src/lib/copilot/agent/run-agent.ts'), {
     '@/lib/copilot/registry/ai-sdk-adapter': adapter,
     './system-prompt': systemPrompt,
@@ -256,7 +259,7 @@ export function loadCopilotStreamRoute({ role = 'operator', user = { id: 'actor'
     '@/lib/copilot/image-generation': libs.imageGeneration,
     '@/lib/copilot/registry/tools/missing-forms': toolMods['missing-forms'],
   })
-  const prepare = loadTypescript(file('src/lib/copilot/prepare-request.ts'))
+  const prepare = loadTypescript(file('src/lib/copilot/prepare-request.ts'), { '@/lib/copilot/sanitize': sanitize })
   const stream = loadTypescript(file('src/lib/copilot/stream-copilot.ts'))
   const route = loadTypescript(file('src/app/api/ai/copilot/stream/route.ts'), {
     'next/server': { NextResponse: { json: (body, init = {}) => ({ status: init.status ?? 200, body }) } },
