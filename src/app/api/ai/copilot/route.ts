@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { GoogleGenerativeAI } from '@google/generative-ai'
 import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/auth/roles'
-import { getPrimarySchoolContextForUser } from '@/lib/school-context'
-import { getTeacherWorkspace } from '@/lib/portal-server'
+import { loadCopilotContext } from '@/lib/copilot/context'
+import { getStaffWeeklyHours } from '@/lib/copilot/staff-hours'
 import {
   buildDraftInvoicesCard,
   buildScheduleSessionCard,
@@ -21,8 +20,6 @@ import {
   extractInvoiceParameters,
   prepareCopilotEnrollment,
   extractSetupSchoolSuiteParameters,
-  type CopilotSchoolContext,
-  type StaffWeeklyHours,
   type ActionCard,
 } from '@/lib/copilot/tools'
 import { STARTER_FORM_TEMPLATES } from '@/lib/form-templates'
@@ -106,56 +103,6 @@ function checkImageIntent(message: string): { isImage: boolean; prompt: string }
   return { isImage: false, prompt: m }
 }
 
-async function getStaffWeeklyHours(
-  admin: ReturnType<typeof createAdminClient>,
-  schoolId: string,
-): Promise<{ weekLabel: string; staff: StaffWeeklyHours[] }> {
-  const now = new Date()
-  const dayOfWeek = (now.getUTCDay() + 6) % 7 // days since Monday
-  const weekStart = new Date(now)
-  weekStart.setUTCDate(now.getUTCDate() - dayOfWeek)
-  weekStart.setUTCHours(0, 0, 0, 0)
-  const weekEnd = new Date(weekStart)
-  weekEnd.setUTCDate(weekStart.getUTCDate() + 7)
-
-  const [sessionsRes, staffRes] = await Promise.all([
-    admin
-      .from('learning_sessions')
-      .select('starts_at, ends_at, guide_ids, status')
-      .eq('school_id', schoolId)
-      .gte('starts_at', weekStart.toISOString())
-      .lt('starts_at', weekEnd.toISOString()),
-    admin.from('staff_members').select('user_id, name, email').eq('school_id', schoolId),
-  ])
-
-  const staffByUserId = new Map(
-    (staffRes.data || []).map((m: any) => [m.user_id, m.name || m.email || 'Staff member']),
-  )
-  const hoursByGuide = new Map<string, number>()
-  for (const session of sessionsRes.data || []) {
-    if (session.status === 'cancelled') continue
-    const start = Date.parse(session.starts_at)
-    const end = Date.parse(session.ends_at)
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue
-    const hours = (end - start) / 3600000
-    for (const guideId of (session.guide_ids || []) as string[]) {
-      hoursByGuide.set(guideId, (hoursByGuide.get(guideId) || 0) + hours)
-    }
-  }
-
-  const staffWeeklyHours: StaffWeeklyHours[] = [...hoursByGuide.entries()]
-    .map(([guideId, hours]) => ({
-      staffId: guideId,
-      name: staffByUserId.get(guideId) || 'Staff member',
-      role: 'Teacher-Guide',
-      hours: Math.round(hours * 100) / 100,
-    }))
-    .sort((a, b) => b.hours - a.hours)
-
-  const weekLabel = `the week of ${weekStart.toISOString().slice(0, 10)}`
-  return { weekLabel, staff: staffWeeklyHours }
-}
-
 export async function POST(req: NextRequest) {
   try {
     const supabase = await createClient()
@@ -186,10 +133,8 @@ export async function POST(req: NextRequest) {
     }
 
     // 1. Load active school context for the user
-    const admin = createAdminClient()
-    const { schoolId } = await getPrimarySchoolContextForUser(user, role)
-
-    if (!schoolId) {
+    const loaded = await loadCopilotContext(user, role)
+    if (!loaded.ok) {
       return NextResponse.json(
         {
           reply: 'No active school was found. Please set up your school in Settings first.',
@@ -197,56 +142,8 @@ export async function POST(req: NextRequest) {
         { status: 200 },
       )
     }
-
+    const { admin, schoolId, school: context } = loaded.ctx
     const isTeacher = role === 'teacher_guide'
-    const [schoolRes, familiesRes, operatorClassesRes, plansRes, invoicesRes, teacherWorkspace] = await Promise.all([
-      admin.from('schools').select('id, name, currency, time_zone').eq('id', schoolId).maybeSingle(),
-      isTeacher ? null : admin.from('families').select('id, name, email, status, payment_split_notes').eq('school_id', schoolId).eq('status', 'active'),
-      isTeacher ? null : admin.from('school_classes').select('id, name, student_ids, guide_ids').eq('school_id', schoolId).eq('archived', false),
-      isTeacher ? null : admin.from('curriculum_plans').select('id, title, subject_id, units').eq('school_id', schoolId),
-      isTeacher ? null : admin.from('invoices').select('id, amount, status').eq('school_id', schoolId),
-      isTeacher ? getTeacherWorkspace(user) : null,
-    ])
-
-    const school = schoolRes.data
-    const families = (familiesRes?.data || []).map((f) => ({
-      id: f.id,
-      name: f.name || f.email,
-      email: f.email,
-      notes: f.payment_split_notes || null,
-    }))
-    const classRows = teacherWorkspace && teacherWorkspace.schoolId === schoolId
-      ? teacherWorkspace.classes
-      : operatorClassesRes?.data || []
-    const activeClasses = classRows.map((c) => ({
-      id: c.id,
-      name: c.name,
-      studentIds: isTeacher ? [] : c.student_ids || [],
-      guideIds: isTeacher ? [] : c.guide_ids || [],
-    }))
-    const curriculumPlans = (plansRes?.data || []).map((p) => ({
-      id: p.id,
-      title: p.title,
-      subjectId: p.subject_id,
-      units: p.units || [],
-    }))
-
-    const invoices = invoicesRes?.data || []
-    const unpaidInvoices = invoices.filter((i) => i.status === 'sent')
-    const unpaidTotal = unpaidInvoices.reduce((sum, i) => sum + Number(i.amount || 0), 0)
-
-    const context: CopilotSchoolContext = {
-      schoolId,
-      schoolName: school?.name || 'Microschool',
-      currency: school?.currency || 'USD',
-      timeZone: school?.time_zone || 'America/New_York',
-      families,
-      activeClasses,
-      curriculumPlans,
-      invoicesCount: invoices.length,
-      unpaidInvoicesCount: unpaidInvoices.length,
-      unpaidTotal: Math.round(unpaidTotal * 100) / 100,
-    }
 
     // 2. Intent Detection & Gemini Reasoning
     let replyText = ''

@@ -17,7 +17,7 @@ test('teacher Copilot uses assigned classes and blocks operator data and actions
 
   try {
     process.env.GEMINI_API_KEY = 'mock-key'
-    ;({ POST } = loadTypescript(file('src/app/api/ai/copilot/route.ts'), {
+    const deps = {
       'next/server': { NextResponse: { json: (body, init) => Response.json(body, init) } },
       '@google/generative-ai': {
         GoogleGenerativeAI: class {
@@ -70,7 +70,10 @@ test('teacher Copilot uses assigned classes and blocks operator data and actions
         },
       },
       '@/lib/form-templates': {},
-    }))
+    }
+    deps['@/lib/copilot/context'] = loadTypescript(file('src/lib/copilot/context.ts'), deps)
+    deps['@/lib/copilot/staff-hours'] = loadTypescript(file('src/lib/copilot/staff-hours.ts'), deps)
+    ;({ POST } = loadTypescript(file('src/app/api/ai/copilot/route.ts'), deps))
   } finally {
     if (previousKey === undefined) delete process.env.GEMINI_API_KEY
     else process.env.GEMINI_API_KEY = previousKey
