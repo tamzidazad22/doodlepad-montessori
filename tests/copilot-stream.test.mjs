@@ -283,7 +283,17 @@ test('abort mid-stream stops reading and sends no card or finish', async () => {
     }),
   })
   const route = loadCopilotStreamRoute({ admin: makeAdmin(), user: operator, model })
-  const chunks = await readSse(await post(route, { message: 'hello' }, controller.signal))
+  // Hand the handler the controller's own signal. `new Request(url, { signal })` gives the request a
+  // derived signal that follows the source through a weak reference (undici), so the abort can be
+  // lost when the garbage collector runs first, and the never-closing model stream then hangs the
+  // test. A real server's request signal is strongly held for the whole response.
+  const request = new Request('https://test.invalid/api/ai/copilot/stream', {
+    method: 'POST',
+    body: JSON.stringify({ message: 'hello' }),
+  })
+  Object.defineProperty(request, 'signal', { value: controller.signal })
+  const chunks = await readSse(await route.POST(request))
+  assert.equal(controller.signal.aborted, true)
   assert.ok(!chunks.some((c) => c.type === 'finish'))
   assert.ok(!chunks.some((c) => c.type === 'data-actionCard' || c.type === 'data-reply'))
 })
