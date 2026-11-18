@@ -23,6 +23,8 @@ const TOOL_FILES = [
   'find-student-or-family',
   'list-classes',
   'list-activities',
+  'get-child-report',
+  'summarize-schedule',
 ]
 
 /** Real pure libs shared by every loader. */
@@ -44,7 +46,17 @@ export function loadPureLibs() {
   const imageGeneration = loadTypescript(file('src/lib/copilot/image-generation.ts'))
   const sanitize = loadTypescript(file('src/lib/copilot/sanitize.ts'))
   const lookup = loadTypescript(file('src/lib/copilot/lookup.ts'), { '@/lib/copilot/sanitize': sanitize })
-  return { billing, formTemplates, enrollment, tools, curriculum, learningWorkflow, staffHours, imageGeneration, sanitize, lookup }
+  const weekCalendar = loadTypescript(file('src/lib/week-calendar.ts'))
+  const learnerProfile = loadTypescript(file('src/lib/learner-profile.ts'))
+  const masteryProgress = loadTypescript(file('src/lib/mastery-progress.ts'))
+  const reportData = loadTypescript(file('src/lib/copilot/report-data.ts'), {
+    '@/lib/week-calendar': weekCalendar,
+    '@/lib/learner-profile': learnerProfile,
+    '@/lib/mastery-progress': masteryProgress,
+    '@/lib/copilot/lookup': lookup,
+    '@/lib/copilot/sanitize': sanitize,
+  })
+  return { billing, formTemplates, enrollment, tools, curriculum, learningWorkflow, staffHours, imageGeneration, sanitize, lookup, weekCalendar, learnerProfile, masteryProgress, reportData }
 }
 
 /**
@@ -64,6 +76,8 @@ export function loadCopilotRegistry(mocks = {}, libs = loadPureLibs()) {
     '@/lib/copilot/image-generation': libs.imageGeneration,
     '@/lib/copilot/sanitize': libs.sanitize,
     '@/lib/copilot/lookup': libs.lookup,
+    '@/lib/copilot/report-data': libs.reportData,
+    '@/lib/week-calendar': libs.weekCalendar,
     '@/lib/curriculum': libs.curriculum,
     '@/lib/learning-workflow': libs.learningWorkflow,
     '@/lib/school-week': { getSchoolTimeZone: async () => 'America/Toronto' },

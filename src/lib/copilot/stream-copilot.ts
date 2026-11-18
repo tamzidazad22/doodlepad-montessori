@@ -67,6 +67,8 @@ const STATUS_LABELS: Record<string, string> = {
   list_classes: 'Checking your classes',
   list_activities: 'Finding activities',
   summarize_payroll_hours: 'Adding up staff hours',
+  get_child_report: 'Putting the report together',
+  summarize_schedule: 'Checking the schedule',
   draft_invoices: 'Preparing invoices',
   quick_enroll: 'Preparing the enrollment',
   schedule_session: 'Preparing the session',

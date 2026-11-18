@@ -12,6 +12,8 @@ import { generateImageTool } from './tools/generate-image'
 import { findStudentOrFamilyTool } from './tools/find-student-or-family'
 import { listClassesTool } from './tools/list-classes'
 import { listActivitiesTool } from './tools/list-activities'
+import { getChildReportTool } from './tools/get-child-report'
+import { summarizeScheduleTool } from './tools/summarize-schedule'
 
 /** The production tool set: six write tools (confirmed via the execute route) and seven read tools. */
 export function createDefaultRegistry(): CopilotRegistry {
@@ -29,5 +31,7 @@ export function createDefaultRegistry(): CopilotRegistry {
     findStudentOrFamilyTool,
     listClassesTool,
     listActivitiesTool,
+    getChildReportTool,
+    summarizeScheduleTool,
   ])
 }

@@ -753,7 +753,7 @@ function ActionCardView({
   onExecute: () => void
 }) {
   // A payroll summary is read-only: it links straight to the export instead of a confirm step.
-  const linkOnly = card.type === 'summarize_payroll_hours'
+  const linkOnly = ['summarize_payroll_hours', 'child_report', 'schedule_summary'].includes(card.type)
   return (
     <div className="max-w-[92%] rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-sm">
       <div className="flex items-start gap-2">

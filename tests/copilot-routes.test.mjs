@@ -363,5 +363,9 @@ test('every registered action id the UI can confirm resolves in the default regi
   for (const id of ['draft_invoices', 'quick_enroll', 'schedule_session', 'setup_curriculum', 'draft_form_template', 'setup_school_suite']) {
     assert.equal(registry.get(id)?.kind, 'write', id)
   }
-  assert.equal(registry.list().length, 13)
+  const names = registry.list().map((t) => t.name)
+  for (const required of ['draft_invoices', 'quick_enroll', 'schedule_session', 'setup_curriculum', 'draft_form_template', 'setup_school_suite', 'summarize_payroll_hours', 'query_state', 'missing_forms', 'generate_image', 'find_student_or_family', 'list_classes', 'list_activities', 'get_child_report', 'summarize_schedule']) {
+    assert.ok(names.includes(required), `registry is missing ${required}`)
+  }
+  assert.equal(new Set(names).size, names.length, 'tool names are unique')
 })

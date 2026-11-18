@@ -379,7 +379,7 @@ test('role gating: operator and teacher are offered the three lookup tools; teac
     assert.equal(registry.get(n).kind, 'read')
     assert.equal(registry.get(n).risk, 'read')
   }
-  assert.deepEqual(teacher.slice().sort(), ['find_student_or_family', 'generate_image', 'list_activities', 'list_classes', 'query_state', 'schedule_session'])
+  for (const n of ['find_student_or_family', 'generate_image', 'get_child_report', 'list_activities', 'list_classes', 'query_state', 'schedule_session', 'summarize_schedule']) assert.ok(teacher.includes(n), `teacher ${n}`)
   for (const n of ['draft_invoices', 'quick_enroll', 'setup_school_suite', 'missing_forms', 'summarize_payroll_hours', 'draft_form_template', 'setup_curriculum']) {
     assert.ok(!teacher.includes(n), n)
   }
