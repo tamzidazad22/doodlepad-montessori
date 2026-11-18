@@ -110,6 +110,7 @@ export const setupCurriculumTool = defineTool<SetupCurriculumInput, ReturnType<t
 
     let planId: string
     let created = false
+    let activityWarning = ''
     if (existingPlan) {
       planId = existingPlan.id
     } else {
@@ -141,20 +142,25 @@ export const setupCurriculumTool = defineTool<SetupCurriculumInput, ReturnType<t
         unit_title: unitTitles[0],
         title: 'Opening Inquiry: The Shape of Systems',
         instructions: 'Students explore how energy and resources flow through local environments, documenting findings.',
-        goal_refs: ['Develop foundational inquiry methods'],
+        goals: ['Develop foundational inquiry methods'],
         resources: [{ title: 'Inquiry Guide', url: 'https://docs.doodlepad.ai' }],
         materials: 'Notebooks, sketch paper, magnifying glasses',
         created_by: ctx.userId,
         archived: false,
         version: 1,
       })
-      if (actError) console.warn('Initial activity warning:', actError.message)
+      if (actError) {
+        console.warn('Initial activity warning:', actError.message)
+        activityWarning = actError.message
+      }
     }
 
     return {
       ok: true,
       message: created
-        ? `Starter curriculum "${planTitle}" created with ${units.length} units and initial inquiry activities.`
+        ? activityWarning
+          ? `Starter curriculum "${planTitle}" was created with ${units.length} units, but the starter activity could not be added (${activityWarning}). Add an activity from the curriculum page.`
+          : `Starter curriculum "${planTitle}" created with ${units.length} units and an initial inquiry activity.`
         : `Curriculum "${planTitle}" already exists, so nothing new was created.`,
       href: '/sessions',
       label: 'Go to Sessions →',

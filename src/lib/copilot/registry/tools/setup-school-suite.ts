@@ -215,6 +215,7 @@ export const setupSchoolSuiteTool = defineTool<SetupSchoolSuiteInput, ReturnType
     }
 
     let planId = ''
+    let activityWarning = ''
     const { data: existingPlan } = await admin
       .from('curriculum_plans')
       .select('id')
@@ -263,20 +264,24 @@ export const setupSchoolSuiteTool = defineTool<SetupSchoolSuiteInput, ReturnType
       if (newPlan) planId = newPlan.id
 
       if (planId) {
-        await admin.from('learning_activities').insert({
+        const { error: actError } = await admin.from('learning_activities').insert({
           school_id: schoolId,
           plan_id: planId,
           unit_index: 0,
           unit_title: units[0].title,
           title: 'Studio Launch: Inquiry Exploration',
           instructions: 'Learners investigate real-world phenomena through observational sketching and guided experimentation.',
-          goal_refs: ['Develop foundational inquiry methods'],
+          goals: ['Develop foundational inquiry methods'],
           resources: [{ title: 'Inquiry Guide', url: 'https://docs.doodlepad.ai' }],
           materials: 'Notebooks, sketch paper, inquiry tools',
           created_by: ctx.userId,
           archived: false,
           version: 1,
         })
+        if (actError) {
+          console.warn('Initial activity warning:', actError.message)
+          activityWarning = actError.message
+        }
       }
     }
 
@@ -323,7 +328,7 @@ export const setupSchoolSuiteTool = defineTool<SetupSchoolSuiteInput, ReturnType
 
     return {
       ok: true,
-      message: `School "${schoolName || 'Microschool'}" successfully configured with ${cohortList.length} studio cohorts, ${philosophy} curriculum, and lead guide!`,
+      message: `School "${schoolName || 'Microschool'}" successfully configured with ${cohortList.length} studio cohorts, ${philosophy} curriculum, and lead guide!${activityWarning ? ` The starter activity could not be added (${activityWarning}).` : ''}`,
       href: '/getting-started',
       label: 'View Setup Progress →',
     }

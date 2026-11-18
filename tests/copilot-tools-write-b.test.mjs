@@ -50,6 +50,13 @@ const { setupSchoolSuiteTool } = loadTypescript(file(dir + 'setup-school-suite.t
 // In-memory fake admin: records every query with its eq filters and inserted rows.
 // `rejectWrites` lists tables whose insert/update fail with 42501, like the school_classes trigger
 // does for the service-role client (it has no auth.uid()).
+// Real column lists from supabase/migrations (create_curriculum, learning_workflow); unknown
+// columns fail like PostgREST does, so a wrong column name cannot pass silently.
+const SCHEMA_COLUMNS = {
+  curriculum_subjects: ['id', 'school_id', 'name', 'created_at'],
+  curriculum_plans: ['id', 'school_id', 'subject_id', 'title', 'source_type', 'source_name', 'source_url', 'overview', 'goals', 'units', 'version', 'created_at', 'updated_at'],
+  learning_activities: ['id', 'school_id', 'plan_id', 'unit_index', 'unit_title', 'title', 'instructions', 'goals', 'materials', 'resources', 'legacy_type', 'legacy_id', 'source_snapshot', 'archived', 'version', 'created_by', 'updated_at'],
+}
 function fakeAdmin(seed = {}, { rejectWrites = [] } = {}) {
   const tables = {}
   for (const [k, v] of Object.entries(seed)) tables[k] = v.map((r) => ({ ...r }))
@@ -67,6 +74,7 @@ function fakeAdmin(seed = {}, { rejectWrites = [] } = {}) {
       let inserted = null
       let single = false
       let rejected = false
+      let unknownColumn = null
       const q = {
         select: () => q,
         eq: (k, v) => ((entry.eq[k] = v), filters.push((r) => r[k] === v), q),
@@ -75,6 +83,12 @@ function fakeAdmin(seed = {}, { rejectWrites = [] } = {}) {
           entry.op = 'insert'
           entry.row = row
           if (rejectWrites.includes(table)) return (rejected = true), q
+          const allowed = SCHEMA_COLUMNS[table]
+          const unknown = allowed ? Object.keys(row).filter((c) => !allowed.includes(c)) : []
+          if (unknown.length) {
+            unknownColumn = `Could not find the '${unknown[0]}' column of '${table}' in the schema cache`
+            return q
+          }
           inserted = { id: `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`, ...row }
           tables[table].push(inserted)
           return q
@@ -88,6 +102,7 @@ function fakeAdmin(seed = {}, { rejectWrites = [] } = {}) {
         },
         maybeSingle: () => ((single = true), q),
         then: (resolve) => {
+          if (unknownColumn) return Promise.resolve(resolve({ data: null, error: { code: 'PGRST204', message: unknownColumn } }))
           if (rejected) return Promise.resolve(resolve({ data: null, error: { code: '42501', message: 'Only the school owner can manage classes' } }))
           let rows = inserted ? [inserted] : tables[table].filter((r) => filters.every((f) => f(r)))
           if (patch) rows.forEach((r) => Object.assign(r, patch))
@@ -174,6 +189,30 @@ test('setup_curriculum run creates subject, plan, activity; re-run is idempotent
   assert.equal(admin.tables.curriculum_plans.length, 1)
   assert.equal(admin.tables.learning_activities.length, 1)
   assertScoped(admin)
+})
+
+test('setup_curriculum inserts the starter activity with real columns', async () => {
+  const admin = fakeAdmin()
+  const res = await setupCurriculumTool.run({ planTitle: 'Plan B', unitTitles: ['U1'] }, makeCtx(admin))
+  assert.equal(res.ok, true)
+  assert.doesNotMatch(res.message, /could not be added/)
+  const [act] = admin.tables.learning_activities
+  assert.ok(act, 'starter activity inserted')
+  assert.equal(act.plan_id, res.planId)
+  assert.equal(act.unit_index, 0)
+  assert.equal(act.unit_title, 'U1')
+  assert.deepEqual(act.goals, ['Develop foundational inquiry methods'])
+  assert.equal(act.created_by, 'u1')
+  assert.equal('goal_refs' in act, false)
+})
+
+test('setup_curriculum reports a failed starter activity instead of claiming success', async () => {
+  const admin = fakeAdmin({}, { rejectWrites: ['learning_activities'] })
+  const res = await setupCurriculumTool.run({ planTitle: 'Plan C', unitTitles: ['U1'] }, makeCtx(admin))
+  assert.equal(res.ok, true)
+  assert.equal(admin.tables.curriculum_plans.length, 1)
+  assert.match(res.message, /could not be added/)
+  assert.match(res.message, /Only the school owner/)
 })
 
 test('setup_curriculum run rejects hostile payloads without writing', async () => {
