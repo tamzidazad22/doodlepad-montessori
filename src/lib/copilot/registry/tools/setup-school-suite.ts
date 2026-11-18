@@ -2,13 +2,17 @@
 // curriculum, studio cohorts). Ported from the execute route's
 // `setup_school_suite` case. Operator only.
 //
-// DEVIATION from the old route: the cohort insert used the user-scoped
-// supabase client first and fell back to admin. ToolContext has no user-scoped
-// client, so this uses `ctx.admin` only (always scoped with school_id).
+// Cohorts are written through getClassesContext (the user-scoped client the classes API
+// uses) and validateClass, exactly like create_class: the school_classes trigger only
+// accepts the school owner (auth.uid()), which the service-role client does not have.
+// Every other table here is written with `ctx.admin`, always scoped with school_id.
 import { z } from 'zod'
 import { defineTool } from '../define-tool'
 import { buildSetupSchoolSuiteCard } from '@/lib/copilot/tools'
 import { findAuthUserByEmail } from '@/lib/staff'
+import { validateClass } from '@/lib/classes'
+import { getClassesContext } from '@/lib/classes-server'
+import { classSaveError } from '@/lib/copilot/configure'
 import type { SetupSchoolSuiteParams } from '@/lib/copilot/tools'
 import type { ToolContext } from '@/lib/copilot/context'
 import type { ToolRunResult } from './result'
@@ -118,6 +122,12 @@ export const setupSchoolSuiteTool = defineTool<SetupSchoolSuiteInput, ReturnType
         { name: 'Elementary Studio', ageRange: 'Ages 6–12' },
       ]
     }
+
+    // Cohorts need the user-scoped classes client. Resolve it before any write so a
+    // mismatch refuses the whole setup instead of leaving it half done.
+    const classes = await getClassesContext()
+    if ('error' in classes) return fail(classes.error ?? 'We could not load your school. Try again.', classes.status ?? 503)
+    if (classes.schoolId !== schoolId) return fail('Only the school owner can set up classes.', 403)
 
     // 1. Update school name and tuition if provided
     const schoolUpdates: Record<string, unknown> = {}
@@ -275,16 +285,18 @@ export const setupSchoolSuiteTool = defineTool<SetupSchoolSuiteInput, ReturnType
     const assignments = planId ? [{ plan_id: planId, approach: 'together' as const, overrides: [] }] : []
 
     for (const cohort of cohortList) {
-      const { data: existingClass } = await admin
+      const { data: existingClass, error: lookupErr } = await classes.db
         .from('school_classes')
         .select('id')
         .eq('school_id', schoolId)
         .eq('name', cohort.name)
         .maybeSingle()
+      if (lookupErr) return fail('Your classes could not be checked. Please try again.', 503)
+      if (existingClass) continue
 
-      if (!existingClass) {
-        const { error: insErr } = await admin.from('school_classes').insert({
-          school_id: schoolId,
+      let draft
+      try {
+        draft = validateClass({
           name: cohort.name,
           grouping: 'mixed_age',
           grade_notes: cohort.ageRange || 'Multi-age learning studio',
@@ -292,9 +304,14 @@ export const setupSchoolSuiteTool = defineTool<SetupSchoolSuiteInput, ReturnType
           student_ids: [],
           guide_ids: guideIds,
           assignments,
-          version: 1,
         })
-        if (insErr) throw new Error(`Failed to create cohort "${cohort.name}": ${insErr.message}`)
+      } catch (e) {
+        return fail(e instanceof Error ? e.message : 'Check the cohort details.')
+      }
+      const { error: insErr } = await classes.db.from('school_classes').insert({ ...draft, school_id: schoolId })
+      if (insErr) {
+        const mapped = classSaveError(insErr)
+        return fail(`Could not create cohort "${cohort.name}". ${mapped.error}`, mapped.status)
       }
     }
 

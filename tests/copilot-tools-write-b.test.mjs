@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import { loadTypescript } from './helpers/load-typescript.mjs'
+import { getConfigureLibs, loadPureLibs } from './helpers/copilot-registry.mjs'
 
 const file = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url))
 
@@ -21,7 +22,13 @@ const defineToolMod = loadTypescript(file('src/lib/copilot/registry/define-tool.
 const { createRegistry } = loadTypescript(file('src/lib/copilot/registry/registry.ts'))
 
 const authLookups = []
+const configureLibs = getConfigureLibs(loadPureLibs())
+// The class context the tool receives from getClassesContext; tests swap it per case.
+let classesContext = null
 const deps = {
+  '@/lib/classes': configureLibs.classes,
+  '@/lib/copilot/configure': configureLibs.configure,
+  '@/lib/classes-server': { getClassesContext: async () => classesContext },
   zod: { z },
   '../define-tool': defineToolMod,
   '@/lib/copilot/tools': tools,
@@ -41,7 +48,9 @@ const { draftFormTemplateTool } = loadTypescript(file(dir + 'draft-form-template
 const { setupSchoolSuiteTool } = loadTypescript(file(dir + 'setup-school-suite.ts'), deps)
 
 // In-memory fake admin: records every query with its eq filters and inserted rows.
-function fakeAdmin(seed = {}) {
+// `rejectWrites` lists tables whose insert/update fail with 42501, like the school_classes trigger
+// does for the service-role client (it has no auth.uid()).
+function fakeAdmin(seed = {}, { rejectWrites = [] } = {}) {
   const tables = {}
   for (const [k, v] of Object.entries(seed)) tables[k] = v.map((r) => ({ ...r }))
   const log = []
@@ -57,6 +66,7 @@ function fakeAdmin(seed = {}) {
       let patch = null
       let inserted = null
       let single = false
+      let rejected = false
       const q = {
         select: () => q,
         eq: (k, v) => ((entry.eq[k] = v), filters.push((r) => r[k] === v), q),
@@ -64,13 +74,21 @@ function fakeAdmin(seed = {}) {
         insert: (row) => {
           entry.op = 'insert'
           entry.row = row
-          inserted = { id: `${table}-${++n}`, ...row }
+          if (rejectWrites.includes(table)) return (rejected = true), q
+          inserted = { id: `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`, ...row }
           tables[table].push(inserted)
           return q
         },
-        update: (p) => ((entry.op = 'update'), (entry.row = p), (patch = p), q),
+        update: (p) => {
+          entry.op = 'update'
+          entry.row = p
+          if (rejectWrites.includes(table)) rejected = true
+          else patch = p
+          return q
+        },
         maybeSingle: () => ((single = true), q),
         then: (resolve) => {
+          if (rejected) return Promise.resolve(resolve({ data: null, error: { code: '42501', message: 'Only the school owner can manage classes' } }))
           let rows = inserted ? [inserted] : tables[table].filter((r) => filters.every((f) => f(r)))
           if (patch) rows.forEach((r) => Object.assign(r, patch))
           return Promise.resolve(resolve({ data: single ? rows[0] || null : rows, error: null }))
@@ -224,9 +242,16 @@ test('setup_school_suite schema and preview', () => {
   assert.deepEqual(setupSchoolSuiteTool.preview(input, makeCtx(null)), tools.buildSetupSchoolSuiteCard(input, school))
 })
 
+// The service-role admin cannot write school_classes (42501); only the user-scoped classes context can.
+function suiteSetup(seed = {}) {
+  const admin = fakeAdmin(seed, { rejectWrites: ['school_classes'] })
+  const userDb = fakeAdmin()
+  classesContext = { db: userDb, schoolId: 'school-1', setupClassCount: 1 }
+  return { admin, userDb, ctx: makeCtx(admin) }
+}
+
 test('setup_school_suite run configures school; re-run does not duplicate', async () => {
-  const admin = fakeAdmin({ schools: [{ id: 'school-1', name: 'Old' }] })
-  const ctx = makeCtx(admin)
+  const { admin, userDb, ctx } = suiteSetup({ schools: [{ id: 'school-1', name: 'Old' }] })
   const input = {
     schoolName: ' Oak ',
     philosophy: 'Montessori',
@@ -248,9 +273,12 @@ test('setup_school_suite run configures school; re-run does not duplicate', asyn
   assert.equal(staff[0].status, 'invited')
   assert.equal(admin.tables.curriculum_subjects[0].name, 'Montessori')
   assert.equal(admin.tables.curriculum_plans[0].title, 'Montessori Core Framework')
-  const classes = admin.tables.school_classes
+  assert.ok(!admin.log.some((e) => e.table === 'school_classes' && e.op !== 'select'), 'no school_classes write through admin')
+  const classes = userDb.tables.school_classes
   assert.deepEqual(classes.map((c) => c.name), ['Reds', 'Blues'])
   assert.equal(classes[1].grade_notes, 'Ages 5-7')
+  assert.deepEqual(classes[0].student_ids, [])
+  assert.equal(classes[0].archived, false)
   assert.deepEqual(classes[0].guide_ids, [staff[0].id])
   assert.equal(classes[0].assignments[0].plan_id, admin.tables.curriculum_plans[0].id)
   assertScoped(admin)
@@ -260,19 +288,63 @@ test('setup_school_suite run configures school; re-run does not duplicate', asyn
   assert.equal(admin.tables.staff_members.length, 1)
   assert.equal(admin.tables.curriculum_subjects.length, 1)
   assert.equal(admin.tables.curriculum_plans.length, 1)
-  assert.equal(admin.tables.school_classes.length, 2)
+  assert.equal(userDb.tables.school_classes.length, 2)
   assertScoped(admin)
+  assertScoped(userDb)
 })
 
 test('setup_school_suite falls back to founder as lead guide and default cohorts', async () => {
-  const admin = fakeAdmin()
-  const res = await setupSchoolSuiteTool.run({}, makeCtx(admin))
+  const { admin, userDb, ctx } = suiteSetup()
+  const res = await setupSchoolSuiteTool.run({}, ctx)
   assert.equal(res.ok, true)
   assert.equal(admin.tables.staff_members.length, 1)
   assert.equal(admin.tables.staff_members[0].user_id, 'u1')
   assert.equal(admin.tables.staff_members[0].name, 'Fran Founder')
-  assert.deepEqual(admin.tables.school_classes.map((c) => c.name), ['Primary Studio', 'Elementary Studio'])
+  assert.deepEqual(userDb.tables.school_classes.map((c) => c.name), ['Primary Studio', 'Elementary Studio'])
   assertScoped(admin)
+})
+
+test('setup_school_suite refuses before any write when the classes context is another school or unavailable', async () => {
+  for (const [context, status] of [
+    [{ db: fakeAdmin(), schoolId: 'school-2', setupClassCount: 1 }, 403],
+    [{ error: 'Sign in to manage classes.', status: 401 }, 401],
+  ]) {
+    const { admin, ctx } = suiteSetup()
+    classesContext = context
+    const res = await setupSchoolSuiteTool.run({ schoolName: 'Oak', cohorts: ['A'] }, ctx)
+    assert.equal(res.ok, false)
+    assert.equal(res.status, status)
+    assert.equal(admin.log.length, 0, 'nothing is written when cohorts cannot be created')
+  }
+})
+
+test('setup_school_suite maps a class save error and stops', async () => {
+  const { ctx } = suiteSetup()
+  const failing = fakeAdmin({}, { rejectWrites: ['school_classes'] })
+  classesContext = { db: failing, schoolId: 'school-1', setupClassCount: 1 }
+  const res = await setupSchoolSuiteTool.run({ cohorts: ['A', 'B'] }, ctx)
+  assert.equal(res.ok, false)
+  assert.equal(res.status, 403)
+  assert.match(res.error, /school owner/)
+  assert.equal(failing.log.filter((e) => e.op === 'insert').length, 1, 'stops at the first failure')
+})
+
+test('no copilot tool writes school_classes through ctx.admin (the trigger needs auth.uid())', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs')
+  const toolsDir = file('src/lib/copilot/registry/tools')
+  const offenders = []
+  for (const f of readdirSync(toolsDir).filter((n) => n.endsWith('.ts'))) {
+    const src = readFileSync(`${toolsDir}/${f}`, 'utf8')
+    // Any `<receiver>.from('school_classes')` chain; it is a violation when the receiver is the
+    // service-role client and the chain (up to the next .from( call) writes.
+    const re = /([\w.]+)\s*\.from\(\s*['"]school_classes['"]\s*\)(?=((?:(?!\.from\()[\s\S])*))/g
+    for (const m of src.matchAll(re)) {
+      const chain = m[2].slice(0, 600)
+      if (/(^|\.)admin$/.test(m[1]) && /\.(insert|update|upsert|delete)\(/.test(chain)) offenders.push(`${f}: ${m[1]}.from('school_classes')`)
+    }
+    assert.ok(!/\.rpc\(\s*['"][^'"]*class[^'"]*['"]/.test(src), `${f} calls a class rpc`)
+  }
+  assert.deepEqual(offenders, [])
 })
 
 test('setup_school_suite run rejects hostile payloads without writing', async () => {
