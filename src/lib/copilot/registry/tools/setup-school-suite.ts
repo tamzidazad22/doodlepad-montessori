@@ -11,17 +11,8 @@ import { buildSetupSchoolSuiteCard } from '@/lib/copilot/tools'
 import { findAuthUserByEmail } from '@/lib/staff'
 import type { SetupSchoolSuiteParams } from '@/lib/copilot/tools'
 import type { ToolContext } from '@/lib/copilot/context'
+import type { ToolRunResult } from './result'
 
-// Local copy of the shared result shape (P1-6 may dedupe with ./result).
-type ToolRunResult = {
-  ok: boolean
-  message?: string
-  href?: string
-  label?: string
-  error?: string
-  status?: number
-  [k: string]: unknown
-}
 
 export const MAX_COHORTS = 12
 const MAX_NAME = 120

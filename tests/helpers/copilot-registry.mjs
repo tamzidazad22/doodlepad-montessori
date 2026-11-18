@@ -1,0 +1,192 @@
+// Loads the real copilot registry, context loader and routes through
+// loadTypescript, with per-test mocks for the app modules they import.
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import { generateText, tool, isStepCount, hasToolCall } from 'ai'
+import { loadTypescript } from './load-typescript.mjs'
+
+const require = createRequire(import.meta.url)
+const zod = require('zod')
+export const file = (p) => fileURLToPath(new URL(`../../${p}`, import.meta.url))
+
+const TOOL_FILES = [
+  'draft-invoices',
+  'quick-enroll',
+  'schedule-session',
+  'setup-curriculum',
+  'draft-form-template',
+  'setup-school-suite',
+  'summarize-payroll-hours',
+  'query-state',
+  'missing-forms',
+  'generate-image',
+]
+
+/** Real pure libs shared by every loader. */
+export function loadPureLibs() {
+  const billing = loadTypescript(file('src/lib/billing.ts'))
+  const formTemplates = loadTypescript(file('src/lib/form-templates.ts'))
+  const familyBillingProfile = loadTypescript(file('src/lib/family-billing-profile.ts'), { '@/lib/billing': billing })
+  const families = loadTypescript(file('src/lib/families.ts'))
+  const enrollment = loadTypescript(file('src/lib/copilot/enrollment.ts'), { '@/lib/families': families })
+  const tools = loadTypescript(file('src/lib/copilot/tools.ts'), {
+    '@/lib/billing': billing,
+    './enrollment': enrollment,
+    '@/lib/form-templates': formTemplates,
+    '@/lib/family-billing-profile': familyBillingProfile,
+  })
+  const curriculum = loadTypescript(file('src/lib/curriculum.ts'))
+  const learningWorkflow = loadTypescript(file('src/lib/learning-workflow.ts'), { './curriculum': curriculum })
+  const staffHours = loadTypescript(file('src/lib/copilot/staff-hours.ts'))
+  const imageGeneration = loadTypescript(file('src/lib/copilot/image-generation.ts'))
+  return { billing, formTemplates, enrollment, tools, curriculum, learningWorkflow, staffHours, imageGeneration }
+}
+
+/**
+ * Loads all ten tools and createDefaultRegistry.
+ * `mocks` overrides app-level modules: '@/lib/portal-server', '@/lib/school-week',
+ * '@/lib/staff', '@/lib/curriculum', '@/lib/learning-workflow'.
+ */
+export function loadCopilotRegistry(mocks = {}, libs = loadPureLibs()) {
+  const deps = {
+    zod,
+    '../define-tool': loadTypescript(file('src/lib/copilot/registry/define-tool.ts')),
+    './result': loadTypescript(file('src/lib/copilot/registry/tools/result.ts')),
+    '@/lib/copilot/tools': libs.tools,
+    '@/lib/copilot/enrollment': libs.enrollment,
+    '@/lib/form-templates': libs.formTemplates,
+    '@/lib/copilot/staff-hours': libs.staffHours,
+    '@/lib/copilot/image-generation': libs.imageGeneration,
+    '@/lib/curriculum': libs.curriculum,
+    '@/lib/learning-workflow': libs.learningWorkflow,
+    '@/lib/school-week': { getSchoolTimeZone: async () => 'America/Toronto' },
+    '@/lib/portal-server': { getTeacherWorkspace: async () => null },
+    '@/lib/staff': {},
+    ...mocks,
+  }
+  const registryMod = loadTypescript(file('src/lib/copilot/registry/registry.ts'))
+  const regDeps = { './registry': registryMod }
+  const toolMods = {}
+  for (const f of TOOL_FILES) {
+    const mod = loadTypescript(file(`src/lib/copilot/registry/tools/${f}.ts`), deps)
+    regDeps[`./tools/${f}`] = mod
+    toolMods[f] = mod
+  }
+  const { createDefaultRegistry } = loadTypescript(file('src/lib/copilot/registry/default-registry.ts'), regDeps)
+  return { createDefaultRegistry, libs, deps, toolMods }
+}
+
+/** Real context.ts with mocked supabase admin, school lookup and teacher workspace. */
+export function loadContextModule({ admin, schoolId = 'ours', teacherWorkspace } = {}) {
+  return loadTypescript(file('src/lib/copilot/context.ts'), {
+    '@/lib/supabase/admin': { createAdminClient: () => admin },
+    '@/lib/school-context': { getPrimarySchoolContextForUser: async () => ({ schoolId }) },
+    '@/lib/portal-server': { getTeacherWorkspace: teacherWorkspace || (async () => null) },
+  })
+}
+
+export const fakeNextResponse = { NextResponse: { json: (body, { status = 200 } = {}) => ({ status, body }) } }
+
+/**
+ * Loads the execute route. Options: role, user, admin, schoolId, mocks (tool deps),
+ * registry (override the default registry), teacherWorkspace.
+ */
+export function loadExecuteRoute({ role = 'operator', user = { id: 'actor' }, admin, schoolId = 'ours', mocks = {}, registry, teacherWorkspace, authUser = user } = {}) {
+  const portal = teacherWorkspace ? { '@/lib/portal-server': { getTeacherWorkspace: teacherWorkspace } } : {}
+  const { createDefaultRegistry } = registry ? { createDefaultRegistry: () => registry } : loadCopilotRegistry({ ...portal, ...mocks })
+  return loadTypescript(file('src/app/api/ai/copilot/execute/route.ts'), {
+    'next/server': fakeNextResponse,
+    '@/lib/supabase/server': { createClient: async () => ({ auth: { getUser: async () => ({ data: { user: authUser } }) } }) },
+    '@/lib/auth/roles': { getUserRole: () => role },
+    '@/lib/copilot/context': loadContextModule({ admin, schoolId, teacherWorkspace }),
+    '@/lib/copilot/registry/default-registry': { createDefaultRegistry },
+  })
+}
+
+const cleanConversationalText = (t) => (t || '').replace(/\*\*([^*]+)\*\*/g, '$1').trim()
+
+/**
+ * Loads the copilot chat route with the REAL handler, agent loop, registry,
+ * context loader and offline fallback. Only the model, supabase auth, admin
+ * client and app-level data modules are mocked. Returns the route plus `spy`
+ * which records what the agent and the console saw.
+ *
+ * Options: role, user (null = signed out), admin, schoolId (null = no school),
+ * teacherWorkspace, model (a MockLanguageModelV4 or null), agentThrows,
+ * mocks (tool-level module overrides).
+ */
+export function loadCopilotRoute({ role = 'operator', user = { id: 'actor' }, admin, schoolId = 'ours', teacherWorkspace, model = null, mocks = {} } = {}) {
+  const libs = loadPureLibs()
+  const portal = teacherWorkspace ? { '@/lib/portal-server': { getTeacherWorkspace: teacherWorkspace } } : {}
+  const { createDefaultRegistry, toolMods } = loadCopilotRegistry({ ...portal, ...mocks }, libs)
+  const adapter = loadTypescript(file('src/lib/copilot/registry/ai-sdk-adapter.ts'))
+  const messages = loadTypescript(file('src/lib/copilot/agent/messages.ts'))
+  const systemPrompt = loadTypescript(file('src/lib/copilot/agent/system-prompt.ts'))
+  const runAgentMod = loadTypescript(file('src/lib/copilot/agent/run-agent.ts'), {
+    '@/lib/copilot/registry/ai-sdk-adapter': adapter,
+    './system-prompt': systemPrompt,
+    './messages': messages,
+  })
+  const spy = { agentCalls: [], ctxs: [], warnings: [], infos: [] }
+  const agentDeps = { generateText, tool, isStepCount, hasToolCall, cleanConversationalText }
+  const runAgent = async (args) => {
+    spy.agentCalls.push(args)
+    spy.ctxs.push(args.ctx)
+    if (spy.agentThrows) throw spy.agentThrows
+    return runAgentMod.runAgent(args)
+  }
+  const offline = loadTypescript(file('src/lib/copilot/offline-fallback.ts'), {
+    '@/lib/copilot/tools': libs.tools,
+    '@/lib/copilot/staff-hours': libs.staffHours,
+    '@/lib/copilot/image-generation': libs.imageGeneration,
+    '@/lib/copilot/registry/tools/missing-forms': toolMods['missing-forms'],
+  })
+  const handle = loadTypescript(file('src/lib/copilot/handle-copilot.ts'))
+  const route = loadTypescript(file('src/app/api/ai/copilot/route.ts'), {
+    'next/server': { NextResponse: { json: (body, init = {}) => ({ status: init.status ?? 200, body }) } },
+    '@/lib/supabase/server': { createClient: async () => ({ auth: { getUser: async () => ({ data: { user } }) } }) },
+    '@/lib/auth/roles': { getUserRole: () => role },
+    '@/lib/copilot/context': schoolId === null
+      ? { loadCopilotContext: async () => ({ ok: false, reason: 'no_school' }) }
+      : loadContextModule({ admin, schoolId, teacherWorkspace }),
+    '@/lib/copilot/agent': { runAgent, getCopilotModel: () => spy.model ?? model, createProductionDeps: () => agentDeps },
+    '@/lib/copilot/registry/default-registry': { createDefaultRegistry },
+    '@/lib/copilot/offline-fallback': offline,
+    '@/lib/copilot/handle-copilot': handle,
+    '@/lib/copilot/tools': libs.tools,
+  })
+  return { ...route, spy }
+}
+
+// ---- mock model helpers (AI SDK v7 MockLanguageModelV4) ----
+import { MockLanguageModelV4 } from 'ai/test'
+
+const usage = {
+  inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
+  outputTokens: { total: 1, text: 1, reasoning: undefined },
+}
+export const modelCall = (toolName, input, id = 'call-1') => ({
+  content: [{ type: 'tool-call', toolCallId: id, toolName, input: JSON.stringify(input) }],
+  finishReason: { unified: 'tool-calls', raw: undefined },
+  usage,
+  warnings: [],
+})
+export const modelText = (t) => ({
+  content: [{ type: 'text', text: t }],
+  finishReason: { unified: 'stop', raw: undefined },
+  usage,
+  warnings: [],
+})
+/** Mock model that returns `responses` in order and records each call's options (prompt, tools). */
+export function mockModel(responses) {
+  let i = 0
+  const calls = []
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      calls.push(options)
+      return responses[Math.min(i++, responses.length - 1)]
+    },
+  })
+  model.recorded = calls
+  return model
+}

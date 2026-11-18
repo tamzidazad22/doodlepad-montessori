@@ -55,6 +55,7 @@ export interface RunAgentArgs {
 export const DEFAULT_REVIEW_REPLY = 'Review the details below before confirming.'
 export const ASK_FOR_DETAILS_REPLY =
   'I need a few more details before I can prepare that. Could you tell me exactly what you would like?'
+export const READ_CARD_REPLY = 'Here is what I found.'
 export const TOOL_FAILURE_REPLY =
   'I ran into a problem looking that up. Please try again, or tell me a bit more about what you need.'
 export const NO_ANSWER_REPLY =
@@ -110,6 +111,9 @@ export async function runAgent(args: RunAgentArgs): Promise<AgentResult> {
   let imageUrl: string | undefined
   let imageCaption: string | undefined
   let toolFailed = false
+  // Card and message lifted from a READ tool's full output (the model never sees the card).
+  let readCard: ActionCard | undefined
+  let readMessage: string | undefined
 
   steps.forEach((step, index) => {
     const content: any[] = Array.isArray(step.content) ? step.content : [] // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -129,6 +133,13 @@ export async function runAgent(args: RunAgentArgs): Promise<AgentResult> {
           if (!imageUrl && typeof res.output.imageUrl === 'string') {
             imageUrl = res.output.imageUrl
             if (typeof res.output.caption === 'string') imageCaption = res.output.caption
+          }
+          if (kind === 'read' && isRecord(res.output.card) && typeof res.output.card.type === 'string') {
+            readCard = res.output.card as unknown as ActionCard
+            readMessage =
+              typeof res.output.message === 'string' && res.output.message.trim()
+                ? res.output.message
+                : readCard.summary || readCard.title
           }
         }
       }
@@ -179,9 +190,13 @@ export async function runAgent(args: RunAgentArgs): Promise<AgentResult> {
     }
   } else if (!reply) {
     if (imageUrl) reply = `Here is an educational illustration for: ${imageCaption || 'your request'}.`
+    else if (readCard) reply = deps.cleanConversationalText(readMessage || '') || READ_CARD_REPLY
     else if (toolFailed) reply = TOOL_FAILURE_REPLY
     else reply = NO_ANSWER_REPLY
   }
+
+  // A write tool's preview card takes precedence; a read tool's card is shown only when no write tool ended the loop.
+  if (!writeCall && !actionCard && readCard) actionCard = readCard
 
   return {
     reply,

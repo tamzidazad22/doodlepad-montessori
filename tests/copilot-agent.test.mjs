@@ -101,6 +101,25 @@ const picture = defineTool({
   kind: 'read',
   run: async () => ({ summary: 'made an image', imageUrl: 'data:image/png;base64,AAAA', caption: 'a mango' }),
 })
+const withCard = defineTool({
+  name: 'with_card',
+  description: 'Read tool that returns a card',
+  input: z.object({}),
+  roles: ['operator'],
+  risk: 'read',
+  kind: 'read',
+  run: async () => ({ message: 'Payroll for this week.', card: { type: 'payroll_summary', title: 'Payroll', summary: 'Total 12h' } }),
+  modelOutput: () => 'done; card shown automatically',
+})
+const withCardNoMessage = defineTool({
+  name: 'with_card_nomsg',
+  description: 'Read tool that returns only a card',
+  input: z.object({}),
+  roles: ['operator'],
+  risk: 'read',
+  kind: 'read',
+  run: async () => ({ card: { type: 'payroll_summary', title: 'Payroll', summary: 'Total 12h' } }),
+})
 let previewMode = 'card'
 const propose = defineTool({
   name: 'propose',
@@ -119,7 +138,7 @@ const propose = defineTool({
     return { ok: true }
   },
 })
-const registry = createRegistry([lookup, boom, picture, propose])
+const registry = createRegistry([lookup, boom, picture, propose, withCard, withCardNoMessage])
 
 const run = (responses, extra = {}) => {
   const model = mockModel(responses)
@@ -323,4 +342,31 @@ test('spike follow-up: sendFinish:false lets us emit the card before our own fin
   assert.ok(seen.indexOf('data-actionCard') > -1)
   assert.equal(seen.filter((t) => t === 'finish').length, 1)
   assert.ok(seen.indexOf('data-actionCard') < seen.indexOf('finish'))
+})
+
+test('read tool card is surfaced as actionCard, with model text kept as reply', async () => {
+  const { r } = await run([call('with_card', {}, 'c1'), text('Here is the payroll summary.')])
+  assert.equal(r.actionCard.type, 'payroll_summary')
+  assert.equal(r.reply, 'Here is the payroll summary.')
+})
+
+test('read tool card with no model text uses the tool message, else the card summary', async () => {
+  const a = await run([call('with_card', {}, 'c1'), text('')])
+  assert.equal(a.r.actionCard.type, 'payroll_summary')
+  assert.equal(a.r.reply, 'Payroll for this week.')
+  const b = await run([call('with_card_nomsg', {}, 'c1'), text('')])
+  assert.equal(b.r.reply, 'Total 12h')
+})
+
+test('write tool preview card takes precedence over an earlier read tool card', async () => {
+  previewMode = 'card'
+  const { r } = await run([call('with_card', {}, 'c1'), call('propose', { familyId: 'fam-1', amount: 5 }, 'c2')])
+  assert.equal(r.actionCard.type, 'draft_invoices')
+})
+
+test('an earlier read card is not shown when the write tool only asks for details', async () => {
+  previewMode = 'reply'
+  const { r } = await run([call('with_card', {}, 'c1'), call('propose', { familyId: 'fam-1', amount: 5 }, 'c2')])
+  assert.equal(r.actionCard, undefined)
+  previewMode = 'card'
 })

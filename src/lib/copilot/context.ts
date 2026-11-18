@@ -85,3 +85,35 @@ export async function loadCopilotContext(
 
   return { ok: true, ctx: { user, role, userId: user.id, schoolId, admin, school } }
 }
+
+/**
+ * Minimal context for confirming a stored action (execute route).
+ *
+ * `run` implementations only read admin, schoolId, userId, user and role, and
+ * re-validate everything against the database. They never read `school`, so it
+ * is a deliberately empty stub: no families, classes or plans are loaded here,
+ * which keeps confirmation cheap and prevents `run` from trusting cached data.
+ * The school id comes ONLY from the authenticated user's school membership,
+ * never from the request payload. Returns null when the user has no school.
+ */
+export async function loadExecutionContext(
+  user: User,
+  role: 'operator' | 'teacher_guide',
+): Promise<ToolContext | null> {
+  const admin = createAdminClient()
+  const { schoolId } = await getPrimarySchoolContextForUser(user, role)
+  if (!schoolId) return null
+  const school: CopilotSchoolContext = {
+    schoolId,
+    schoolName: '',
+    currency: 'USD',
+    timeZone: 'UTC',
+    families: [],
+    activeClasses: [],
+    curriculumPlans: [],
+    invoicesCount: 0,
+    unpaidInvoicesCount: 0,
+    unpaidTotal: 0,
+  }
+  return { user, role, userId: user.id, schoolId, admin, school }
+}

@@ -4,17 +4,8 @@ import { z } from 'zod'
 import { defineTool } from '../define-tool'
 import { buildSetupCurriculumCard } from '@/lib/copilot/tools'
 import type { ToolContext } from '@/lib/copilot/context'
+import type { ToolRunResult } from './result'
 
-// Local copy of the shared result shape (P1-6 may dedupe with ./result).
-type ToolRunResult = {
-  ok: boolean
-  message?: string
-  href?: string
-  label?: string
-  error?: string
-  status?: number
-  [k: string]: unknown
-}
 
 export const MAX_UNITS = 12
 const MAX_NAME = 120

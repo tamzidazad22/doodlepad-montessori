@@ -9,17 +9,8 @@ import { defineTool } from '../define-tool'
 import { buildDraftFormTemplateCard } from '@/lib/copilot/tools'
 import { STARTER_FORM_TEMPLATES, getStarterTemplateById } from '@/lib/form-templates'
 import type { ToolContext } from '@/lib/copilot/context'
+import type { ToolRunResult } from './result'
 
-// Local copy of the shared result shape (P1-6 may dedupe with ./result).
-type ToolRunResult = {
-  ok: boolean
-  message?: string
-  href?: string
-  label?: string
-  error?: string
-  status?: number
-  [k: string]: unknown
-}
 
 const templateIds = STARTER_FORM_TEMPLATES.map((t) => t.id) as [string, ...string[]]
 
