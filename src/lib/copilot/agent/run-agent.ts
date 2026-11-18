@@ -1,5 +1,5 @@
 // Copilot agent loop. Framework deps are injected so this module is testable
-// offline and reusable by the streaming layer (P1-7).
+// offline and reused by the streaming layer (buildAgentCall, collectAgentResult).
 //
 // SECURITY: schoolId, role and user come only from `ctx` (built by the route
 // from the authenticated session). The model only ever supplies tool input,
@@ -11,7 +11,7 @@ import type { ActionCard } from '@/lib/copilot/tools'
 import type { CopilotRegistry } from '@/lib/copilot/registry/registry'
 import { toAiSdkTools, WRITE_TOOL_NAMES } from '@/lib/copilot/registry/ai-sdk-adapter'
 import { buildSystemPrompt } from './system-prompt'
-import { normalizeHistory } from './messages'
+import { normalizeHistory, type AgentMessage } from './messages'
 
 export interface AgentDeps {
   generateText: (options: any) => Promise<any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -88,24 +88,53 @@ function errorMessage(err: unknown): string {
   return String(err)
 }
 
-export async function runAgent(args: RunAgentArgs): Promise<AgentResult> {
-  const { ctx, message, history, lastActionCard, registry, model, deps, maxSteps = 5 } = args
+export interface AgentCallSetup {
+  tools: Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+  stopWhen: unknown[]
+  system: string
+  messages: AgentMessage[]
+  writeNames: string[]
+  regCtx: Parameters<typeof toAiSdkTools>[2]
+}
+
+/** Tools, stop conditions, system prompt and messages. Shared by runAgent and the streaming path. */
+export function buildAgentCall(
+  args: Omit<RunAgentArgs, 'model' | 'deps'>,
+  deps: Pick<AgentDeps, 'tool' | 'isStepCount' | 'hasToolCall'>,
+): AgentCallSetup {
+  const { ctx, message, history, lastActionCard, registry, maxSteps = 5 } = args
   const role = ctx.role
   const regCtx = ctx as unknown as Parameters<typeof toAiSdkTools>[2]
-
   const tools = toAiSdkTools(registry, role, regCtx, { tool: deps.tool })
   const writeNames = WRITE_TOOL_NAMES(registry, role)
   const stopWhen = [deps.isStepCount(maxSteps), ...(writeNames.length ? [deps.hasToolCall(...writeNames)] : [])]
-
-  // Model/provider errors propagate so the route can fall back to the offline path.
-  const result = await deps.generateText({
-    model,
-    system: buildSystemPrompt({ role, ctx }),
-    messages: normalizeHistory(history, lastActionCard, message),
+  return {
     tools,
     stopWhen,
-  })
+    system: buildSystemPrompt({ role, ctx }),
+    messages: normalizeHistory(history, lastActionCard, message),
+    writeNames,
+    regCtx,
+  }
+}
 
+export interface CollectArgs {
+  steps: unknown
+  text: unknown
+  finishReason: unknown
+  registry: CopilotRegistry
+  setup: AgentCallSetup
+  cleanConversationalText: (text: string) => string
+}
+
+/**
+ * Turns finished loop steps into the final result: trace, image and read-card
+ * lifting, write-proposal preview (never runs a write tool) and fallback reply text.
+ */
+export async function collectAgentResult(args: CollectArgs): Promise<AgentResult> {
+  const { registry, cleanConversationalText: clean } = args
+  const { writeNames, regCtx } = args.setup
+  const result = { steps: args.steps, text: args.text, finishReason: args.finishReason } as any // eslint-disable-line @typescript-eslint/no-explicit-any
   const steps: any[] = Array.isArray(result.steps) ? result.steps : [] // eslint-disable-line @typescript-eslint/no-explicit-any
   const trace: ToolTrace[] = []
   let imageUrl: string | undefined
@@ -147,7 +176,7 @@ export async function runAgent(args: RunAgentArgs): Promise<AgentResult> {
     }
   })
 
-  const modelText = deps.cleanConversationalText(typeof result.text === 'string' ? result.text : '')
+  const modelText = clean(typeof result.text === 'string' ? result.text : '')
   const finishReason: string = typeof result.finishReason === 'string' ? result.finishReason : String(result.finishReason?.unified ?? 'unknown')
 
   // Did the loop end on a write tool call?
@@ -172,7 +201,7 @@ export async function runAgent(args: RunAgentArgs): Promise<AgentResult> {
           ? await parsed.tool.preview(parsed.input, regCtx as never)
           : undefined
         if (isRecord(preview) && typeof preview.reply === 'string' && !('type' in preview)) {
-          reply = deps.cleanConversationalText(preview.reply) || modelText || ASK_FOR_DETAILS_REPLY
+          reply = clean(preview.reply) || modelText || ASK_FOR_DETAILS_REPLY
         } else if (isRecord(preview) && typeof preview.type === 'string') {
           actionCard = preview as unknown as ActionCard
           reply = modelText || DEFAULT_REVIEW_REPLY
@@ -190,7 +219,7 @@ export async function runAgent(args: RunAgentArgs): Promise<AgentResult> {
     }
   } else if (!reply) {
     if (imageUrl) reply = `Here is an educational illustration for: ${imageCaption || 'your request'}.`
-    else if (readCard) reply = deps.cleanConversationalText(readMessage || '') || READ_CARD_REPLY
+    else if (readCard) reply = clean(readMessage || '') || READ_CARD_REPLY
     else if (toolFailed) reply = TOOL_FAILURE_REPLY
     else reply = NO_ANSWER_REPLY
   }
@@ -206,4 +235,25 @@ export async function runAgent(args: RunAgentArgs): Promise<AgentResult> {
     steps: trace,
     finishReason,
   }
+}
+
+export async function runAgent(args: RunAgentArgs): Promise<AgentResult> {
+  const { registry, model, deps } = args
+  const setup = buildAgentCall(args, deps)
+  // Model/provider errors propagate so the route can fall back to the offline path.
+  const result = await deps.generateText({
+    model,
+    system: setup.system,
+    messages: setup.messages,
+    tools: setup.tools,
+    stopWhen: setup.stopWhen,
+  })
+  return collectAgentResult({
+    steps: result.steps,
+    text: result.text,
+    finishReason: result.finishReason,
+    registry,
+    setup,
+    cleanConversationalText: deps.cleanConversationalText,
+  })
 }

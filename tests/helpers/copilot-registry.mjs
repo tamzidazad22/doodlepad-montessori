@@ -190,3 +190,107 @@ export function mockModel(responses) {
   model.recorded = calls
   return model
 }
+
+// ---- streaming (P1-7) ----
+import * as aiModule from 'ai'
+
+const finishChunk = (unified) => ({ type: 'finish', finishReason: { unified, raw: undefined }, usage })
+/** Stream parts for a model step: text deltas, or a tool call. Use inside `mockStreamModel`. */
+export const streamText_ = (...deltas) => [
+  { type: 'text-start', id: 't1' },
+  ...deltas.map((delta) => ({ type: 'text-delta', id: 't1', delta })),
+  { type: 'text-end', id: 't1' },
+  finishChunk('stop'),
+]
+export const streamToolCall = (toolName, input, id = 'call-1', preText) => [
+  ...(preText ? [{ type: 'text-start', id: 't0' }, { type: 'text-delta', id: 't0', delta: preText }, { type: 'text-end', id: 't0' }] : []),
+  { type: 'tool-call', toolCallId: id, toolName, input: JSON.stringify(input) },
+  finishChunk('tool-calls'),
+]
+/** `steps` is an array of arrays of stream parts (one array per model call). Records call options. */
+export function mockStreamModel(steps) {
+  let i = 0
+  const calls = []
+  const model = new MockLanguageModelV4({
+    doStream: async (options) => {
+      calls.push(options)
+      const parts = steps[Math.min(i++, steps.length - 1)]
+      return {
+        stream: new ReadableStream({
+          start(c) {
+            c.enqueue({ type: 'stream-start', warnings: [] })
+            for (const p of parts) c.enqueue(p)
+            c.close()
+          },
+        }),
+      }
+    },
+  })
+  model.recorded = calls
+  return model
+}
+
+/**
+ * Loads the stream route with the REAL stream handler, agent pieces, registry,
+ * context loader and offline fallback. Same options as loadCopilotRoute.
+ */
+export function loadCopilotStreamRoute({ role = 'operator', user = { id: 'actor' }, admin, schoolId = 'ours', teacherWorkspace, model = null, mocks = {}, registry } = {}) {
+  const libs = loadPureLibs()
+  const portal = teacherWorkspace ? { '@/lib/portal-server': { getTeacherWorkspace: teacherWorkspace } } : {}
+  const loaded = loadCopilotRegistry({ ...portal, ...mocks }, libs)
+  const createDefaultRegistry = registry ? () => registry : loaded.createDefaultRegistry
+  const toolMods = loaded.toolMods
+  const adapter = loadTypescript(file('src/lib/copilot/registry/ai-sdk-adapter.ts'))
+  const messages = loadTypescript(file('src/lib/copilot/agent/messages.ts'))
+  const systemPrompt = loadTypescript(file('src/lib/copilot/agent/system-prompt.ts'))
+  const runAgentMod = loadTypescript(file('src/lib/copilot/agent/run-agent.ts'), {
+    '@/lib/copilot/registry/ai-sdk-adapter': adapter,
+    './system-prompt': systemPrompt,
+    './messages': messages,
+  })
+  const spy = { builds: [], warnings: [] }
+  const agentDeps = { generateText, tool, isStepCount, hasToolCall, cleanConversationalText }
+  const offline = loadTypescript(file('src/lib/copilot/offline-fallback.ts'), {
+    '@/lib/copilot/tools': libs.tools,
+    '@/lib/copilot/staff-hours': libs.staffHours,
+    '@/lib/copilot/image-generation': libs.imageGeneration,
+    '@/lib/copilot/registry/tools/missing-forms': toolMods['missing-forms'],
+  })
+  const prepare = loadTypescript(file('src/lib/copilot/prepare-request.ts'))
+  const stream = loadTypescript(file('src/lib/copilot/stream-copilot.ts'))
+  const route = loadTypescript(file('src/app/api/ai/copilot/stream/route.ts'), {
+    'next/server': { NextResponse: { json: (body, init = {}) => ({ status: init.status ?? 200, body }) } },
+    ai: aiModule,
+    '@/lib/supabase/server': { createClient: async () => ({ auth: { getUser: async () => ({ data: { user } }) } }) },
+    '@/lib/auth/roles': { getUserRole: () => role },
+    '@/lib/copilot/context': schoolId === null
+      ? { loadCopilotContext: async () => ({ ok: false, reason: 'no_school' }) }
+      : loadContextModule({ admin, schoolId, teacherWorkspace }),
+    '@/lib/copilot/agent': {
+      getCopilotModel: () => spy.model ?? model,
+      createProductionDeps: () => agentDeps,
+      buildAgentCall: (args, deps) => {
+        const setup = runAgentMod.buildAgentCall(args, deps)
+        spy.builds.push({ ...args, toolNames: Object.keys(setup.tools), system: setup.system })
+        return setup
+      },
+      collectAgentResult: runAgentMod.collectAgentResult,
+    },
+    '@/lib/copilot/registry/default-registry': { createDefaultRegistry },
+    '@/lib/copilot/offline-fallback': offline,
+    '@/lib/copilot/prepare-request': prepare,
+    '@/lib/copilot/stream-copilot': stream,
+    '@/lib/copilot/tools': libs.tools,
+  })
+  return { ...route, spy }
+}
+
+/** Reads a UI message stream Response (SSE) into an array of chunk objects. */
+export async function readSse(res) {
+  const text = await res.text()
+  return text
+    .split('\n\n')
+    .map((b) => b.split('\n').find((l) => l.startsWith('data:')))
+    .filter((l) => l && l.slice(5).trim() !== '[DONE]')
+    .map((l) => JSON.parse(l.slice(5)))
+}

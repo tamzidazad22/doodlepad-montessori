@@ -1,7 +1,7 @@
 export { buildSystemPrompt } from './system-prompt'
 export { normalizeHistory } from './messages'
 export type { AgentMessage } from './messages'
-export { runAgent } from './run-agent'
+export { runAgent, buildAgentCall, collectAgentResult } from './run-agent'
 export type { AgentDeps, AgentResult, RunAgentArgs, ToolTrace } from './run-agent'
 export { createProductionDeps } from './deps'
 export { getCopilotModel, DEFAULT_COPILOT_MODEL } from './model'
