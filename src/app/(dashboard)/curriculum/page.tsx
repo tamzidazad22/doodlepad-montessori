@@ -50,7 +50,7 @@ export async function CurriculumContent({ compact = false }: { compact?: boolean
       classes={((classes.data || []) as SchoolClass[]).filter(
         (schoolClass) =>
           schoolClass.grouping !== 'unspecified' &&
-          schoolClass.student_ids.length > 0 &&
+          (compact || schoolClass.student_ids.length > 0) &&
           schoolClass.guide_ids.length > 0,
       )}
       initialSubjects={(subjects.data || []) as Subject[]}

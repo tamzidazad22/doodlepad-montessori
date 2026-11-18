@@ -23,18 +23,25 @@ export async function PUT(req: NextRequest) {
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 })
   const requestedVisibility = (body as Record<string, unknown>).module_visibility
   let module_visibility = normalizeModuleVisibility(requestedVisibility)
+  let expectedVisibility: unknown = null
   const admin = createAdminClient()
-  if (!module_visibility.school_model) {
+  {
     const { data, error } = await admin.from('schools').select('module_visibility')
       .eq('operator_id', user.id).maybeSingle()
     if (error && !MISSING_COLUMN.has(error.code ?? '')) {
       return NextResponse.json({ error: 'Your settings could not be saved.' }, { status: 500 })
     }
-    module_visibility = preserveSchoolModel(requestedVisibility, data?.module_visibility)
+    expectedVisibility = data?.module_visibility ?? null
+    module_visibility = preserveSchoolModel(requestedVisibility, expectedVisibility)
   }
 
-  const update = (payload: Record<string, unknown>) =>
-    admin.from('schools').update(payload).eq('operator_id', user.id).select().single()
+  const update = (payload: Record<string, unknown>) => {
+    const query = admin.from('schools').update(payload).eq('operator_id', user.id)
+    const guarded = expectedVisibility === null
+      ? query.is('module_visibility', null)
+      : query.filter('module_visibility', 'eq', JSON.stringify(expectedVisibility))
+    return guarded.select().maybeSingle()
+  }
 
   // Newest columns first, then older ones, so saving keeps working until every settings
   // migration has been applied. `pendingUpdate` tells the page something was left out.
@@ -71,5 +78,6 @@ export async function PUT(req: NextRequest) {
     }
   }
   if (error) return NextResponse.json({ error: 'Your settings could not be saved.' }, { status: 500 })
+  if (!data) return NextResponse.json({ error: 'School settings changed. Refresh and save again.' }, { status: 409 })
   return NextResponse.json({ school: data, pendingUpdate })
 }

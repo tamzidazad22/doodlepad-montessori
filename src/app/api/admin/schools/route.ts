@@ -233,6 +233,7 @@ export async function POST(req: NextRequest) {
   const preset = explicitModel && explicitModel !== 'custom' ? ARCHETYPE_PRESETS[explicitModel] : ARCHETYPE_PRESETS.microschool
   const initialFlags = rawVisibility === undefined ? preset : normalizeModuleVisibility(rawVisibility)
   const initialVisibility = { ...initialFlags, school_model: explicitModel ?? detectArchetype(initialFlags) }
+  delete initialVisibility.onboarding_completed_at
 
   // Create the school record linked to this operator
   const { data: school, error: schoolError } = await adminClient
@@ -482,13 +483,23 @@ export async function PATCH(req: NextRequest) {
   }
 
   if (Object.keys(updates).length > 0) {
-    const { error: updateErr } = await adminClient
-      .from('schools')
-      .update(updates)
-      .eq('id', schoolId)
-
-    if (updateErr) {
-      return NextResponse.json({ error: updateErr.message || 'Failed to update school.' }, { status: 500 })
+    const query = adminClient.from('schools').update(updates).eq('id', schoolId)
+    if (updates.module_visibility !== undefined) {
+      const guarded = existingSchool.module_visibility == null
+        ? query.is('module_visibility', null)
+        : query.filter('module_visibility', 'eq', JSON.stringify(existingSchool.module_visibility))
+      const { data, error } = await guarded.select('id').maybeSingle()
+      if (error) {
+        return NextResponse.json({ error: error.message || 'Failed to update school.' }, { status: 500 })
+      }
+      if (!data) {
+        return NextResponse.json({ error: 'School settings changed. Refresh and save again.' }, { status: 409 })
+      }
+    } else {
+      const { error } = await query
+      if (error) {
+        return NextResponse.json({ error: error.message || 'Failed to update school.' }, { status: 500 })
+      }
     }
   }
 

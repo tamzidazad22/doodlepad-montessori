@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import Module from 'node:module'
+import { isDeepStrictEqual } from 'node:util'
 import ts from 'typescript'
 export function loadTypescript(path, dependencies = {}) {
   const mod = new Module(path)
@@ -35,6 +36,12 @@ export function fakeDatabase(tables) {
         },
         eq(k, v) {
           filters.push((r) => r[k] === v)
+          return q
+        },
+        filter(k, operator, value) {
+          if (operator !== 'eq') throw new Error('Unsupported fake database filter')
+          const expected = JSON.parse(value)
+          filters.push((row) => isDeepStrictEqual(row[k], expected))
           return q
         },
         neq(k,v) { filters.push(r=>r[k]!==v); return q },

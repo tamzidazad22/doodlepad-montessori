@@ -231,8 +231,6 @@ export default function ClassesClient({
     setSaving(true)
     setError('')
     try {
-      if (compact && !editor.draft.student_ids.length)
-        throw new Error('Choose at least one student for this class.')
       if (!editor.draft.name.trim())
         throw new Error(`Enter a ${groupName} name.`)
       if (!editor.draft.archived && !editor.draft.guide_ids.length)
@@ -309,8 +307,8 @@ export default function ClassesClient({
     (schoolClass) =>
       !schoolClass.archived &&
       schoolClass.grouping !== 'unspecified' &&
-      currentPersonIds(schoolClass.student_ids, students, true).length > 0 &&
-      currentPersonIds(schoolClass.guide_ids, teachers, true).length > 0,
+      (compact || currentPersonIds(schoolClass.student_ids, students, true).length > 0) &&
+      (compact ? teachers.some((teacher) => ['active', 'invited'].includes(teacher.status) && schoolClass.guide_ids.includes(teacher.id)) : currentPersonIds(schoolClass.guide_ids, teachers, true).length > 0),
   )
 
   // If in Editor / Workspace mode (Full Dashboard)
@@ -473,7 +471,7 @@ export default function ClassesClient({
         </div>
 
         {/* Card Actions: whole card opens the roster; secondary links stay quiet */}
-        {(schoolModel === 'childcare' ? dailyCareEnabled && !c.archived : true) && (
+        {!compact && (schoolModel === 'childcare' ? dailyCareEnabled && !c.archived : true) && (
           <div className="relative z-10 mt-5 flex items-center justify-end gap-4 border-t border-[var(--line)] pt-3 text-xs font-semibold">
             {schoolModel === 'childcare' ? (
               <Link href={`/classes/${c.id}/daily-feed`} className="text-slate-600 hover:text-[var(--navy)] hover:underline">

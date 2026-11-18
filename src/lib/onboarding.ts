@@ -1,3 +1,4 @@
+import { isValidTimeZone } from './school-settings'
 import { detectArchetype, normalizeModuleVisibility } from './modules'
 
 export const SETUP_STEPS = [
@@ -234,7 +235,7 @@ type Session = {
   guide_ids: string[]
 }
 export type SetupData = {
-  school: { name: string; setup_class_count?: number | null; module_visibility?: unknown } | null
+  school: { name: string; time_zone?: string; setup_class_count?: number | null; module_visibility?: unknown } | null
   families?: Family[]
   students: Student[]
   teachers: Teacher[]
@@ -243,7 +244,7 @@ export type SetupData = {
   activities?: Activity[]
   sessions?: Session[]
 }
-export function setupProgress(data: SetupData) {
+export function setupProgress(data: SetupData, options: { guided?: boolean } = {}) {
   const visibility = normalizeModuleVisibility(data.school?.module_visibility)
   const schoolModel = detectArchetype(visibility)
   const activeFamilies = (data.families ?? []).filter((f) => f.status === 'active')
@@ -252,7 +253,9 @@ export function setupProgress(data: SetupData) {
   const activeStudents = data.students.filter((s) => s.status === 'active')
   const students = activeStudents.filter((s) => s.family_id && familyIds.has(s.family_id))
   const teachers = data.teachers.filter(
-    (g) => g.status === 'active' && g.role === 'teacher_guide' && g.user_id,
+    (g) => g.role === 'teacher_guide' && (options.guided
+      ? g.status === 'active' || g.status === 'invited'
+      : g.status === 'active' && Boolean(g.user_id)),
   )
   const plans = data.plans.filter((p) => p.units?.some((u) => u.title?.trim()))
   const composedClasses = data.classes.filter(
@@ -271,7 +274,7 @@ export function setupProgress(data: SetupData) {
     .filter((c) => !teachingClasses.some((ready) => ready.id === c.id))
     .map((c, index) => ({ id: c.id, name: c.name || `Class ${index + 1}` }))
   const done: Record<SetupStepId, boolean> = {
-    school: !!data.school?.name.trim(),
+    school: Boolean(data.school?.name.trim() && (!options.guided || (visibility.school_model && isValidTimeZone(data.school.time_zone)))),
     families: students.length > 0,
     teachers: teachers.length > 0,
     class: composedClasses.length >= Math.max(1, data.school?.setup_class_count || 1),
@@ -294,6 +297,7 @@ export function setupProgress(data: SetupData) {
               'Import student details for your existing families, or collect them through your enrolment link.',
           }
         : {}),
+      required: !options.guided || step.id !== 'families',
       done: done[step.id],
       missing: step.requires.filter((id) => !done[id]),
       guide: STEP_GUIDES[step.id],
@@ -302,10 +306,10 @@ export function setupProgress(data: SetupData) {
   return {
     steps,
     schoolModel,
-    completed: steps.filter((s) => s.done).length,
-    total: steps.length,
-    ready: steps.every((s) => s.done),
-    next: steps.find((s) => !s.done && s.missing.length === 0)?.id || 'school',
+    completed: steps.filter((s) => s.required && s.done).length,
+    total: steps.filter((s) => s.required).length,
+    ready: steps.filter((s) => s.required).every((s) => s.done),
+    next: steps.find((s) => s.required && !s.done && s.missing.length === 0)?.id || 'school',
     waitingTeachers: data.teachers.filter((g) => g.role === 'teacher_guide' && g.status === 'invited')
       .length,
     activeFamilies: activeFamilies.length,

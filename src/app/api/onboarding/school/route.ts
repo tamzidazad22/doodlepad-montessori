@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { isValidTimeZone } from '@/lib/school-settings'
 import { getUserRole } from '@/lib/auth/roles'
 import {
   ARCHETYPE_PRESETS,
   normalizeModuleVisibility,
   isSchoolArchetype,
+  detectArchetype,
 } from '@/lib/modules'
 export async function POST(req: NextRequest) {
   const auth = await createClient()
@@ -23,29 +25,45 @@ export async function POST(req: NextRequest) {
         { error: 'Enter a school name of up to 120 characters.' },
         { status: 400 },
       )
+    if (body.time_zone !== undefined && !isValidTimeZone(body.time_zone)) return NextResponse.json({ error: 'Choose a valid time zone.' }, { status: 400 })
     const db = createAdminClient()
     const { data: school, error: readError } = await db
       .from('schools')
-      .select('id')
+      .select('id,module_visibility')
       .eq('operator_id', user.id)
       .maybeSingle()
     if (readError) throw readError
     const requestedModel: unknown = body.archetype
     const archetype = isSchoolArchetype(requestedModel) ? requestedModel : undefined
     const rawVisibility = body.module_visibility ?? body.moduleVisibility
+    const currentVisibility = normalizeModuleVisibility(school?.module_visibility)
+    const retainCurrentFeatures = school && archetype === detectArchetype(currentVisibility)
     const initialFlags = rawVisibility !== undefined
       ? normalizeModuleVisibility(rawVisibility)
-      : ARCHETYPE_PRESETS[archetype && archetype !== 'custom' ? archetype : 'microschool']
+      : retainCurrentFeatures
+        ? currentVisibility
+        : ARCHETYPE_PRESETS[archetype && archetype !== 'custom' ? archetype : 'microschool']
     const initialVisibility = archetype ? { ...initialFlags, school_model: archetype } : initialFlags
+    delete initialVisibility.onboarding_completed_at
 
-    const query = school
-      ? db.from('schools').update({ name }).eq('id', school.id).eq('operator_id', user.id)
+    const details = { name, ...(body.time_zone ? { time_zone: body.time_zone } : {}), ...(archetype ? { module_visibility: { ...initialVisibility, ...(normalizeModuleVisibility(school?.module_visibility).onboarding_completed_at ? { onboarding_completed_at: normalizeModuleVisibility(school?.module_visibility).onboarding_completed_at } : {}) } } : {}) }
+    let query = school
+      ? db.from('schools').update(details).eq('id', school.id).eq('operator_id', user.id)
       : db.from('schools').insert({
-          name,
+          ...details,
           operator_id: user.id,
           module_visibility: initialVisibility,
         })
-    const { data, error } = await query.select('id,name').single()
+    if (school && archetype) {
+      query = school.module_visibility === null || school.module_visibility === undefined
+        ? query.is('module_visibility', null)
+        : query.filter('module_visibility', 'eq', JSON.stringify(school.module_visibility))
+    }
+    const result = query.select('id,name')
+    const { data, error } = school ? await result.maybeSingle() : await result.single()
+    if (school && !error && !data) {
+      return NextResponse.json({ error: 'School settings changed. Refresh and save again.' }, { status: 409 })
+    }
     if (error) throw error
     return NextResponse.json({ school: data })
   } catch {

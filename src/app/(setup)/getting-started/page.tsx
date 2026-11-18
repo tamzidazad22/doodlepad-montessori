@@ -1,13 +1,15 @@
+import { FinishSchoolSetup } from '@/components/FinishSchoolSetup'
+import EnrolmentPage from '@/app/(dashboard)/enrolment/page'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Check, ArrowRight, Info, Lightbulb, Compass, HelpCircle } from 'lucide-react'
 import { getUserRole, getRoleHomePath } from '@/lib/auth/roles'
 import { loadSetup } from '@/lib/onboarding-server'
 import SetupSchool from '@/components/SetupSchool'
-import FamiliesPage from '../families/page'
-import StaffPage from '../staff/page'
-import { CurriculumContent } from '../curriculum/page'
-import { ClassesContent } from '../classes/page'
+import FamiliesPage from '@/app/(dashboard)/families/page'
+import StaffPage from '@/app/(dashboard)/staff/page'
+import { CurriculumContent } from '@/app/(dashboard)/curriculum/page'
+import { ClassesContent } from '@/app/(dashboard)/classes/page'
 import { getRequestUser } from '@/lib/auth/request-user'
 export default async function GettingStarted({
   searchParams,
@@ -35,9 +37,10 @@ export default async function GettingStarted({
       </div>
     )
   }
-  const { school, progress } = state
-  const step = progress.steps.find((s) => s.id === params.step)
-  if (params.step && !step) {
+  const { school, guidedProgress: progress } = state
+  const stepId = params.step || (progress.ready ? undefined : progress.next)
+  const step = progress.steps.find((s) => s.id === stepId)
+  if (params.step && !step && params.step !== 'enrolment') {
     redirect(progress.ready ? '/getting-started' : `/getting-started?step=${progress.next}`)
   }
   const needsChild = step?.id === 'families' && progress.activeFamilies > 0 && !step.done
@@ -50,9 +53,6 @@ export default async function GettingStarted({
   return (
     <div className="mx-auto max-w-5xl space-y-7 p-5 md:p-8">
       <header>
-        <Link href="/dashboard" className="text-sm text-slate-500">
-          ← Home
-        </Link>
         <h1 className="mt-4 text-3xl font-semibold text-[var(--navy)]">Get your school ready</h1>
         <p className="mt-2 max-w-2xl text-slate-500">
           {childcare
@@ -68,7 +68,7 @@ export default async function GettingStarted({
         <div className="flex justify-between gap-3 text-sm">
           <span>
             {progress.ready
-              ? 'Your school setup is ready'
+              ? 'Required school setup is ready'
               : `${progress.completed} of ${progress.total} steps ready`}
           </span>
           <span>{Math.round((progress.completed / progress.total) * 100)}%</span>
@@ -96,9 +96,9 @@ export default async function GettingStarted({
                   >
                     {s.done ? <Check aria-label="Ready" className="h-4 w-4" /> : i + 1}
                   </span>
-                  <span className="flex-1 font-medium">{s.title}</span>
+                  <span className="flex-1 font-medium">{s.id === 'school' ? 'School details' : s.id === 'teachers' ? 'Add teaching staff' : s.title}</span>
                   <span className="text-xs text-slate-500">
-                    {s.done ? 'Ready' : s.missing.length ? 'Needs earlier setup' : 'To do'}
+                    {s.done ? 'Ready' : !s.required ? 'Optional · add later' : s.missing.length ? 'Needs earlier setup' : 'To do'}
                   </span>
                 </Link>
               </li>
@@ -118,13 +118,13 @@ export default async function GettingStarted({
       {step ? (
         <section className="rounded-[13px] border border-[var(--line)] bg-white p-5 md:p-7">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Step {progress.steps.indexOf(step) + 1} of {progress.total}
+            {step.required ? `Step ${progress.steps.filter((item) => item.required).indexOf(step) + 1} of ${progress.total}` : 'Optional roster import'}
           </p>
-          <h2 className="mt-2 text-xl font-semibold">{step.title}</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">{step.description}</p>
+          <h2 className="mt-2 text-xl font-semibold">{step.id === 'school' ? 'School details' : step.id === 'teachers' ? 'Add teaching staff' : step.title}</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">{step.id === 'teachers' ? 'Add your teaching staff and share invitations when ready. Invitation acceptance can happen later.' : step.description}</p>
 
           {/* Contextual Operator Guide */}
-          {currentGuide && (
+          {currentGuide && step.id !== 'teachers' && (
             <div className="mt-5 rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 text-sm space-y-3">
               <div className="flex items-center gap-2">
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
@@ -184,9 +184,9 @@ export default async function GettingStarted({
           {step.id === 'teachers' && (
             <p className="mt-4 text-sm text-slate-500">
               {progress.waitingTeachers
-                ? `${progress.waitingTeachers} teacher invitation(s) are awaiting acceptance. `
+                ? `${progress.waitingTeachers} teacher invitation(s) can be accepted later. `
                 : ''}
-              Accept the invitation before adding the teacher to a class.
+              You can assign invited teachers now. They can accept their invitations later.
             </p>
           )}
           {step.missing.length ? (
@@ -213,7 +213,7 @@ export default async function GettingStarted({
           ) : (
             <div className="mt-6 border-t border-slate-100 pt-6 [&>div]:p-0">
               {step.id === 'school' ? (
-                <SetupSchool name={school?.name || String(user.user_metadata?.school_name || '')} />
+                <SetupSchool name={school?.name || String(user.user_metadata?.school_name || '')} timeZone={school?.time_zone} moduleVisibility={school?.module_visibility} />
               ) : step.id === 'families' ? (
                 <FamiliesPage compact bulkOnboarding />
               ) : step.id === 'teachers' ? (
@@ -252,45 +252,30 @@ export default async function GettingStarted({
               Check progress & continue
               <ArrowRight className="h-4 w-4" />
             </a>
-            <Link className="text-sm text-slate-500" href="/dashboard">
-              Finish later
+            <Link className="text-sm text-slate-500" href="/getting-started">
+              {step.id === 'families' ? 'Import later' : 'Save and return to setup'}
             </Link>
           </footer>
         </section>
+      ) : params.step === 'enrolment' ? (
+        <section className="rounded-[13px] border border-[var(--line)] bg-white p-5">
+          <Link href="/getting-started?step=families" className="text-sm underline">← Roster import options</Link>
+          <EnrolmentPage />
+        </section>
       ) : progress.ready ? (
-        <section className="rounded-[13px] border border-emerald-200 bg-white p-6">
-          <h2 className="text-xl font-semibold">Your school is ready</h2>
-          <p className="mt-3 text-sm leading-6 text-slate-500">
-            {childcare
-              ? 'Your connected caregivers can sign in and open their assigned rooms.'
-              : 'Your connected staff can sign in and open their assigned classes.'}
-          </p>
-          <div className="mt-5 flex flex-wrap gap-3">
-            <Link
-              className="inline-flex rounded-lg bg-[var(--navy)] px-4 py-2.5 text-sm font-medium text-white"
-              href="/dashboard"
-            >
-              Go to dashboard
-            </Link>
-            <Link
-              className="inline-flex rounded-lg border border-[var(--line)] bg-white px-4 py-2.5 text-sm font-medium text-[var(--navy)] hover:bg-slate-50"
-              href="/classes"
-            >
-              {childcare ? 'View rooms' : 'View classes'}
-            </Link>
-          </div>
-          <p className="mt-5 text-sm text-slate-500">
-            Find parent invitations in <Link className="underline" href="/families">Families</Link> and staff invitations in{' '}
-            <Link className="underline" href="/staff">Staff</Link>.
-          </p>
+        <section className="space-y-4 rounded-[13px] border border-emerald-200 bg-white p-6">
+          <h2 className="text-xl font-semibold">Your school basics are ready</h2>
+          <p className="text-sm text-[var(--slate)]">Your classes and staff are configured. You can import students and families now or add them from the portal later.</p>
+          <Link href="/getting-started?step=families" className="text-sm font-medium underline">Add students/families</Link>
+          <FinishSchoolSetup />
         </section>
       ) : null}
       {!step && (
         <section className="text-sm text-slate-500">
           <h2 className="font-medium text-[var(--navy)]">Optional setup</h2>
           <p className="mt-2">
-            Manage billing, forms and other features in{' '}
-            <Link className="underline" href="/settings#school-model">Settings</Link>.
+            School model and time zone are in{' '}
+            <Link className="underline" href="/getting-started?step=school">school details</Link>.
           </p>
         </section>
       )}

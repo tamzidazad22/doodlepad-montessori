@@ -466,6 +466,7 @@ test('Onboarding school route defaults new schools to microschool archetype pres
     '@/lib/auth/roles': {
       getUserRole: () => 'operator',
     },
+    '@/lib/school-settings': { isValidTimeZone: (value) => { try { new Intl.DateTimeFormat('en', { timeZone: value }); return Boolean(value) } catch { return false } } },
     '@/lib/supabase/admin': { createAdminClient: () => db },
     '@/lib/supabase/server': {
       createClient: async () => ({

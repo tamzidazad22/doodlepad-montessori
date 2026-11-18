@@ -5,7 +5,7 @@ export async function loadSetup(operatorId: string) {
   const db = createAdminClient()
   const { data: school, error } = await db
     .from('schools')
-    .select('id,name,setup_class_count,module_visibility')
+    .select('id,name,time_zone,setup_class_count,module_visibility')
     .eq('operator_id', operatorId)
     .maybeSingle()
   if (error) throw new Error('Setup progress could not be loaded.')
@@ -19,7 +19,7 @@ export async function loadSetup(operatorId: string) {
     activities: [],
     sessions: [],
   }
-  if (!school) return { school: null, progress: setupProgress(empty) }
+  if (!school) return { school: null, progress: setupProgress(empty), guidedProgress: setupProgress(empty, { guided: true }) }
   const specs = [
     ['families', 'id,status'],
     ['students', 'id,status,family_id'],
@@ -36,17 +36,6 @@ export async function loadSetup(operatorId: string) {
   const [families, students, teachers, plans, classes, activities, sessions] = results.map(
     (r) => r.data || [],
   )
-  return {
-    school,
-    progress: setupProgress({
-      school,
-      families,
-      students,
-      teachers,
-      plans,
-      classes,
-      activities,
-      sessions,
-    } as unknown as SetupData),
-  }
+  const setupData = { school, families, students, teachers, plans, classes, activities, sessions } as unknown as SetupData
+  return { school, progress: setupProgress(setupData), guidedProgress: setupProgress(setupData, { guided: true }) }
 }

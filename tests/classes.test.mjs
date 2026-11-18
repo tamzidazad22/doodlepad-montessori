@@ -247,3 +247,9 @@ test('APPROACH_DESCRIPTIONS provides 1-sentence explanations for all approaches'
   }
 })
 
+
+test('initial class planning accepts an empty student roster with an assigned educator', () => {
+  const result = validateClass({ ...draft(), student_ids: [], assignments: [] })
+  assert.deepEqual(result.student_ids, [])
+  assert.deepEqual(result.guide_ids, [teacher])
+})

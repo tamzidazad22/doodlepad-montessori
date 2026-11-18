@@ -1,3 +1,4 @@
+import { canOpenSchoolPortal } from '@/lib/operator-onboarding'
 import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
 import { Sidebar } from '@/components/layout/Sidebar'
@@ -20,6 +21,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   const role = getUserRole(user)
   const impersonation = await getSupportImpersonation()
+  if (!(await canOpenSchoolPortal(user, impersonation))) redirect('/getting-started')
   const { moduleVisibility } = await getPrimarySchoolContextForUser(user, role)
 
   return (

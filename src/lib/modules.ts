@@ -13,7 +13,7 @@ export type ModuleKey =
 
 export type SchoolArchetype = 'microschool' | 'childcare' | 'elementary' | 'custom'
 
-export type ModuleVisibility = Record<ModuleKey, boolean> & { school_model?: SchoolArchetype }
+export type ModuleVisibility = Record<ModuleKey, boolean> & { school_model?: SchoolArchetype; onboarding_completed_at?: string }
 
 export function isSchoolArchetype(value: unknown): value is SchoolArchetype {
   return value === 'microschool' || value === 'childcare' || value === 'elementary' || value === 'custom'
@@ -266,11 +266,18 @@ export function normalizeModuleVisibility(value: unknown): ModuleVisibility {
   }
 
   if (isSchoolArchetype(raw.school_model)) result.school_model = raw.school_model
+  if (typeof raw.onboarding_completed_at === 'string' && Number.isFinite(Date.parse(raw.onboarding_completed_at))) {
+    result.onboarding_completed_at = raw.onboarding_completed_at
+  }
   return result as ModuleVisibility
 }
 
 /** Preserve a legacy school's inferred model on its first module edit. */
 export function preserveSchoolModel(value: unknown, current: unknown): ModuleVisibility {
   const next = normalizeModuleVisibility(value === undefined ? current : value)
-  return { ...next, school_model: next.school_model ?? detectArchetype(normalizeModuleVisibility(current)) }
+  const previous = normalizeModuleVisibility(current)
+  const preserved = { ...next, school_model: next.school_model ?? detectArchetype(previous) }
+  delete preserved.onboarding_completed_at
+  if (previous.onboarding_completed_at) preserved.onboarding_completed_at = previous.onboarding_completed_at
+  return preserved
 }

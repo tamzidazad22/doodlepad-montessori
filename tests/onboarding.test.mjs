@@ -4,7 +4,8 @@ import path from 'node:path'
 import { loadTypescript, fakeDatabase } from './helpers/load-typescript.mjs'
 const load = (file, deps = {}) => loadTypescript(path.join(process.cwd(), file), deps)
 const modules = load('src/lib/modules.ts')
-const onboarding = load('src/lib/onboarding.ts'),
+const schoolSettings = load('src/lib/school-settings.ts', { '@/lib/payments': { PAYMENT_CURRENCIES: ['USD', 'CAD'] }, '@/lib/recurring-billing': { GENERATE_FROM_DAY: 1, GENERATION_DAYS: [1] } })
+const onboarding = load('src/lib/onboarding.ts', { './school-settings': schoolSettings }),
   { setupProgress } = onboarding
 const fixture = () => ({
   school: { name: 'Explorers', setup_class_count: 1 },
@@ -218,6 +219,7 @@ function schoolRoute(
       },
     },
     '@/lib/auth/roles': roles,
+    '@/lib/school-settings': schoolSettings,
     '@/lib/supabase/admin': { createAdminClient: () => db },
     '@/lib/supabase/server': {
       createClient: async () => ({
@@ -282,6 +284,7 @@ function classCountRoute(
       },
     },
     '@/lib/auth/roles': roles,
+    '@/lib/school-settings': schoolSettings,
     '@/lib/supabase/admin': { createAdminClient: () => db },
     '@/lib/supabase/server': {
       createClient: async () => ({
@@ -338,6 +341,7 @@ test('confirmation callback exchanges the code and routes operators into setup, 
     const route = load('src/app/auth/callback/route.ts', {
       'next/server': { NextResponse: { redirect: (url) => String(url) } },
       '@/lib/auth/roles': roles,
+    '@/lib/school-settings': schoolSettings,
       '@/lib/supabase/server': {
         createClient: async () => ({
           auth: {
@@ -387,6 +391,7 @@ test('first school creation derives its owner from the session, never the submit
       },
     },
     '@/lib/auth/roles': roles,
+    '@/lib/school-settings': schoolSettings,
     '@/lib/supabase/admin': { createAdminClient: () => db },
     '@/lib/supabase/server': {
       createClient: async () => ({
@@ -475,4 +480,42 @@ test('first student save normalizes optional blank dates rather than failing Pos
   assert.equal(added.family.id, 'fam')
   assert.equal(result.body.student.school_id, 'own')
   assert.equal(result.body.student.family_id, 'fam')
+})
+
+
+test('guided planning accepts invited educators, defers students, and requires explicit model and timezone', () => {
+  const data = fixture()
+  data.school.time_zone = 'America/Toronto'
+  data.school.module_visibility = { ...modules.ARCHETYPE_PRESETS.microschool, school_model: 'microschool' }
+  data.families = []
+  data.students = []
+  data.classes[0].student_ids = []
+  data.teachers[0].status = 'invited'
+  data.teachers[0].user_id = null
+  let progress = setupProgress(data, { guided: true })
+  assert.equal(progress.ready, true)
+  assert.equal(progress.total, 4)
+  assert.equal(progress.steps.find((step) => step.id === 'families').done, false)
+  assert.equal(progress.steps.find((step) => step.id === 'families').required, false)
+  data.school.module_visibility = { ...modules.ARCHETYPE_PRESETS.microschool }
+  progress = setupProgress(data, { guided: true })
+  assert.equal(progress.ready, false)
+  assert.equal(progress.next, 'school')
+  data.school.module_visibility.school_model = 'microschool'
+  data.school.time_zone = 'invalid/timezone'
+  assert.equal(setupProgress(data, { guided: true }).steps.find((step) => step.id === 'school').done, false)
+  data.school.time_zone = 'America/Toronto'
+  data.school.module_visibility = { ...modules.ARCHETYPE_PRESETS.childcare, school_model: 'childcare' }
+  data.classes[0].assignments = []
+  progress = setupProgress(data, { guided: true })
+  assert.equal(progress.ready, true)
+  assert.equal(progress.total, 3)
+})
+
+test('same-model school details edits preserve customized features and reject supplied completion markers', async () => {
+  const current = { ...modules.ARCHETYPE_PRESETS.microschool, school_model: 'microschool', billing: false }
+  const state = schoolRoute('operator', { schools: [{ id: 'own', operator_id: 'owner', name: 'Original', module_visibility: current }] })
+  const result = await state.route.POST({ json: async () => ({ name: 'Updated', archetype: 'microschool', time_zone: 'America/Toronto' }) })
+  assert.equal(result.status, 200)
+  assert.equal(result.body.school.module_visibility.billing, false)
 })
