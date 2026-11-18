@@ -61,13 +61,12 @@ export async function POST(req: NextRequest) {
         { error: 'The selected class could not be loaded.' },
         { status: 503 },
       )
-    if (
-      !targetClass ||
-      !['same_age', 'mixed_age'].includes(targetClass.grouping) ||
-      !targetClass.student_ids?.length ||
-      !targetClass.guide_ids?.length
-    )
-      throw new Error('Finish this class composition before assigning curriculum.')
+    if (!targetClass)
+      throw new Error('Choose an active class in your school before assigning curriculum.')
+    if (!['same_age', 'mixed_age'].includes(targetClass.grouping))
+      throw new Error('Choose same-age or mixed-age grouping for this class before assigning curriculum.')
+    if (!targetClass.guide_ids?.length)
+      throw new Error('Assign a teacher or guide to this class before assigning curriculum.')
     let bundles
     if (body.mode === 'custom') {
       if (!isUuid(body.requestId)) throw new Error('Refresh this draft before saving.')
