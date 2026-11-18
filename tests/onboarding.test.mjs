@@ -65,6 +65,26 @@ test('existing connected school resumes fully ready without duplicating setup', 
   assert.equal(setupProgress(fixture()).ready, true)
   assert.equal(setupProgress(fixture()).completed, 5)
 })
+test('school planning precedes roster import and works before families or students are enrolled', () => {
+  const data = fixture()
+  data.families = []
+  data.students = []
+  data.classes[0].student_ids = []
+  const progress = setupProgress(data)
+  assert.deepEqual(progress.steps.map((step) => step.id), ['school', 'teachers', 'class', 'curriculum', 'families'])
+  assert.equal(progress.steps.find((step) => step.id === 'class').done, true)
+  assert.equal(progress.steps.find((step) => step.id === 'curriculum').done, true)
+  assert.equal(progress.steps.find((step) => step.id === 'families').done, false)
+  assert.equal(progress.steps.find((step) => step.id === 'families').title, 'Add students/families')
+  assert.equal(progress.completed, 4)
+  assert.equal(progress.next, 'families')
+  assert.equal(progress.ready, false)
+  data.classes = []
+  const withoutClass = setupProgress(data)
+  assert.equal(withoutClass.next, 'class')
+  assert.deepEqual(withoutClass.steps.find((step) => step.id === 'curriculum').missing, ['class'])
+})
+
 test('class composition must be ready before its curriculum can be chosen', () => {
   const f = fixture()
   f.teachers[0].status = 'invited'
@@ -110,7 +130,7 @@ test('a family with a child is required, and archived families or inactive child
   let progress = setupProgress(f)
   assert.equal(progress.activeFamilies, 1)
   assert.equal(progress.steps.find((s) => s.id === 'families').done, false)
-  assert.equal(progress.steps.find((s) => s.id === 'families').title, 'Add a child to a family')
+  assert.equal(progress.steps.find((s) => s.id === 'families').title, 'Add students/families')
   f.students = [{ id: 'learner', status: 'active', family_id: 'family' }]
   assert.equal(setupProgress(f).steps.find((s) => s.id === 'families').done, true)
   f.students = [{ id: 'learner', status: 'active', family_id: null }]

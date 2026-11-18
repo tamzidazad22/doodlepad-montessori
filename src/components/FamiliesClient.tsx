@@ -1,5 +1,7 @@
 'use client'
 import { useMemo, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { Plus, Search, Trash2, Upload, FileText, Download, AlertCircle, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -28,19 +30,23 @@ const label = 'mb-1 block text-sm font-medium text-[var(--navy)]'
 export default function FamiliesClient({
   initialFamilies,
   compact = false,
+  bulkOnboarding = false,
   grades = [],
   currency = 'USD',
 }: {
   initialFamilies: FamilyView[]
   compact?: boolean
+  bulkOnboarding?: boolean
   grades?: GradeChoice[]
   currency?: string
 }) {
+  const router = useRouter()
+  const [bulkInput, setBulkInput] = useState<'upload' | 'paste'>('upload')
   const [families, setFamilies] = useState(initialFamilies)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<'active' | 'archived' | 'all'>('active')
-  const [adding, setAdding] = useState(initialFamilies.length === 0 && compact)
+  const [adding, setAdding] = useState(initialFamilies.length === 0 && compact && !bulkOnboarding)
   const [showSecondary, setShowSecondary] = useState(false)
   const [form, setForm] = useState({
     name: '',
@@ -78,12 +84,12 @@ export default function FamiliesClient({
   }
 
   const handleDownloadSample = () => {
-    const csvContent = generateSampleFamilyRosterCsv()
+    const csvContent = generateSampleFamilyRosterCsv(!bulkOnboarding)
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.setAttribute('download', 'sample-family-roster.csv')
+    link.setAttribute('download', bulkOnboarding ? 'student-family-roster-template.csv' : 'sample-family-roster.csv')
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
@@ -117,6 +123,7 @@ export default function FamiliesClient({
         setFamilies(refreshData.families)
       }
 
+      if (bulkOnboarding) router.refresh()
       setBulkNotice({
         type: 'success',
         message: `Successfully imported ${data.importedFamilies} families and ${data.importedStudents} students!`,
@@ -309,6 +316,19 @@ export default function FamiliesClient({
 
   return (
     <div className={compact ? 'space-y-5' : 'mx-auto max-w-6xl space-y-6 p-4 md:p-8'}>
+      {bulkOnboarding && (
+        <section aria-label="Add students and families" className="space-y-4">
+          <p className="text-sm text-[var(--slate)]">Add your roster in bulk. Use one row per student; siblings with the same parent email are grouped into one family.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => { setBulkInput('upload'); setBulkModalOpen(true) }}><Upload className="mr-2 h-4 w-4" aria-hidden />Upload CSV</Button>
+            <Button variant="outline" onClick={() => { setBulkInput('paste'); setBulkModalOpen(true) }}>Paste CSV</Button>
+            <Button variant="outline" onClick={handleDownloadSample}><Download className="mr-2 h-4 w-4" aria-hidden />Download blank template</Button>
+          </div>
+          <p className="text-sm text-[var(--slate)]">Export your spreadsheet as CSV, or paste comma-separated text with the template headers.</p>
+          <Link href="/enrolment" className="inline-flex text-sm font-semibold text-[var(--navy)] underline">Collect details from families with an enrolment link →</Link>
+          {families.length > 0 && <p className="text-sm text-[var(--slate)]">{families.filter((family) => family.active).length} active families · {childCount} children. <Link href="/families" className="underline">Review roster</Link></p>}
+        </section>
+      )}
       {!compact && (
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -330,7 +350,7 @@ export default function FamiliesClient({
         </header>
       )}
 
-      {compact && families.length > 0 && !adding && (
+      {compact && !bulkOnboarding && families.length > 0 && !adding && (
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" onClick={() => setBulkModalOpen(true)}>
             <Upload className="mr-2 h-4 w-4" aria-hidden /> Bulk import (CSV)
@@ -342,7 +362,7 @@ export default function FamiliesClient({
       )}
       {compact && adding && <div className="rounded-[13px] border border-[var(--line)] bg-white p-5">{addForm}</div>}
 
-      {families.length > 0 && (
+      {!bulkOnboarding && families.length > 0 && (
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative w-full sm:max-w-sm">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--slate-light)]" aria-hidden />
@@ -369,7 +389,7 @@ export default function FamiliesClient({
         </div>
       )}
 
-      {families.length === 0 && !adding ? (
+      {bulkOnboarding ? null : families.length === 0 && !adding ? (
         <div className="rounded-[13px] border border-dashed border-[var(--line)] bg-white py-14 text-center">
           <p className="font-medium text-[var(--navy)]">No families yet</p>
           <p className="mt-1 text-sm text-[var(--slate)]">
@@ -493,25 +513,33 @@ export default function FamiliesClient({
           <DialogHeader>
             <DialogTitle>Bulk import families & students</DialogTitle>
             <DialogDescription>
-              Upload a CSV spreadsheet with parent contacts and child details. Siblings sharing a parent email will be automatically linked to the same family account.
+              Upload or paste CSV with parent contacts and child details. Siblings sharing a parent email will be automatically linked to the same family account.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">
+            <label className="block space-y-1 text-sm font-medium text-[var(--navy)]">
+              <span>CSV input</span>
+              <select value={bulkInput} onChange={(event) => setBulkInput(event.target.value as 'upload' | 'paste')}
+                className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2">
+                <option value="upload">Upload CSV file</option>
+                <option value="paste">Paste CSV text</option>
+              </select>
+            </label>
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-3">
               <div className="flex items-center gap-2">
                 <FileText className="h-5 w-5 text-[var(--navy)]" aria-hidden />
                 <div>
                   <p className="text-xs font-semibold text-[var(--navy)]">Need the CSV template?</p>
-                  <p className="text-xs text-[var(--slate)]">Download our pre-formatted sample with examples & headers.</p>
+                  <p className="text-xs text-[var(--slate)]">{bulkOnboarding ? 'Download column headers and fill in your roster.' : 'Download our pre-formatted sample with examples & headers.'}</p>
                 </div>
               </div>
               <Button type="button" variant="outline" size="sm" onClick={handleDownloadSample}>
-                <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden /> Download sample CSV
+                <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden /> {bulkOnboarding ? 'Download blank template' : 'Download sample CSV'}
               </Button>
             </div>
 
-            <div className="rounded-lg border-2 border-dashed border-[var(--line)] p-5 text-center transition-colors hover:border-[var(--navy)]">
+            {bulkInput === 'upload' ? <div className="rounded-lg border-2 border-dashed border-[var(--line)] p-5 text-center transition-colors hover:border-[var(--navy)]">
               <Upload className="mx-auto h-8 w-8 text-[var(--slate-light)]" aria-hidden />
               <p className="mt-2 text-sm font-medium text-[var(--navy)]">
                 {csvFileName ? `Selected: ${csvFileName}` : 'Choose a .csv file from your computer'}
@@ -527,7 +555,18 @@ export default function FamiliesClient({
                   onChange={handleFileChange}
                 />
               </label>
-            </div>
+            </div> : (
+              <label className="block space-y-2 text-sm font-medium text-[var(--navy)]">
+                <span>Paste CSV including the header row</span>
+                <textarea rows={8} value={csvText} onChange={(event) => {
+                  const value = event.target.value
+                  setCsvText(value)
+                  setCsvFileName('')
+                  setParsedCsv(value.trim() ? parseFamilyRosterCsv(value) : null)
+                  setBulkNotice(null)
+                }} className="w-full rounded-lg border border-[var(--line)] p-3 font-mono text-xs" />
+              </label>
+            )}
 
             {parsedCsv && (() => {
               const familyCount = parsedCsv.families.length

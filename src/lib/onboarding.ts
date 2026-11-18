@@ -9,14 +9,6 @@ export const SETUP_STEPS = [
     action: 'Save school name',
   },
   {
-    id: 'families',
-    title: 'Add your first family',
-    description:
-      'Add a parent and their children. Once the family exists you can send the parent an invitation, and set up logins for the children.',
-    requires: ['school'],
-    action: 'Add family',
-  },
-  {
     id: 'teachers',
     title: 'Connect a teacher',
     description:
@@ -37,6 +29,14 @@ export const SETUP_STEPS = [
     description: 'Choose a class, then add its subjects and topics.',
     requires: ['class'],
     action: 'Choose curriculum',
+  },
+  {
+    id: 'families',
+    title: 'Add students/families',
+    description:
+      'Import your student and family roster from CSV, paste CSV data, or collect details from families through your enrolment link.',
+    requires: ['school'],
+    action: 'Import roster',
   },
 ] as const
 export type SetupStepId = (typeof SETUP_STEPS)[number]['id']
@@ -81,36 +81,31 @@ export const STEP_GUIDES: Record<SetupStepId, StepGuide> = {
   },
   families: {
     id: 'families',
-    tagline: 'Connect parents and their children to your school community',
+    tagline: 'Bring your existing student and family roster into school',
     whyItMatters:
-      'A microschool revolves around families. In Doodlepad, one family record holds the primary parent (and optional co-parent) along with all their enrolled children. You do NOT need to type families one by one—choose from 3 flexible enrollment paths.',
+      'Import students and their parent contacts together. Siblings sharing a parent email are grouped into one family. You can prepare classes and curriculum before importing the roster.',
     howItWorks: [
-      'Choose your preferred enrollment method: (1) Bulk CSV Spreadsheet Roster Import, (2) Parent Self-Enrollment Link, or (3) Copilot Quick-Enroll or Manual Entry.',
-      'Bulk CSV Import: Upload your existing roster spreadsheet in seconds with automatic sibling grouping.',
-      'Parent Self-Enrollment Link: Share your school enrollment link with parents so they enter their family and child details directly.',
-      'Copilot or manual entry: Provide the actual student and family details. Review them before confirming enrolment.',
-      'Once saved, parents can be invited to their portal to review daily feeds, attendance, and tuition.',
+      'Download the blank CSV template and fill in one row per student.',
+      'Upload a CSV exported from your spreadsheet, or paste CSV text including its header row.',
+      'Review validation results and the roster preview, then confirm the import.',
+      'Alternatively, open Enrolment and share your application link so families can provide their own details.',
     ],
     proTips: [
-      'You do NOT need to enter families one by one! Use the "Bulk Import" button on Families to upload an entire spreadsheet roster in seconds.',
-      'You can share your Parent Self-Enrollment Link on your website or email newsletter for seamless self-serve registration.',
-      'Use the Families page to check whether a family already has a record before enrolling another child.',
+      'Use the same parent email for siblings who belong to one family.',
+      'Check Families for existing records before importing your roster.',
     ],
     faqs: [
       {
-        question: 'Do I have to enter families manually one by one?',
-        answer:
-          'No! You can upload an entire spreadsheet roster via CSV Bulk Import in seconds, send parents a Self-Enrollment Link to register themselves, or use Copilot Quick-Enroll.',
+        question: 'Can I import an Excel or Google Sheets roster?',
+        answer: 'Export your sheet as CSV, then upload the file. You can also paste CSV text with the template headers.',
       },
       {
-        question: 'Do parents receive an email immediately?',
-        answer:
-          'Parents only receive an email when you click "Send Invite" or share their private onboarding link. Adding a family won’t notify parents prematurely.',
+        question: 'Can families provide their own details?',
+        answer: 'Yes. Open Enrolment and share the application link. Review and approve received applications there.',
       },
       {
-        question: 'Can I bulk import our existing spreadsheet?',
-        answer:
-          'Yes! You can bulk import student and family rosters via CSV with automatic sibling grouping.',
+        question: 'Does importing send invitations?',
+        answer: 'Review the imported records in Families and send parent invitations when you are ready.',
       },
     ],
   },
@@ -149,7 +144,7 @@ export const STEP_GUIDES: Record<SetupStepId, StepGuide> = {
       'A class or room roster connects children with the staff who work with them. It helps staff see who is in their care and which activities are available.',
     howItWorks: [
       'Choose whether the group is same-age or mixed-age.',
-      'Assign at least one staff member and your enrolled children to the roster.',
+      'Assign at least one connected staff member. Add children when your roster is ready.',
       'Use the roster for attendance, care or learning activities, depending on which features your school uses.',
     ],
     proTips: [
@@ -264,7 +259,6 @@ export function setupProgress(data: SetupData) {
     (c) =>
       !c.archived &&
       ['same_age', 'mixed_age'].includes(c.grouping) &&
-      students.some((s) => c.student_ids.includes(s.id)) &&
       teachers.some((g) => c.guide_ids.includes(g.id)),
   )
   const teachingClasses = composedClasses.filter((c) =>
@@ -285,7 +279,7 @@ export function setupProgress(data: SetupData) {
   }
   const steps = SETUP_STEPS.filter((step) => step.id !== 'curriculum' || visibility.curriculum).map((step) => {
     const childcareLabels = schoolModel === 'childcare' && step.id === 'class'
-      ? { title: 'Set up your rooms', description: 'Create your rooms and assign children and caregivers to each one.', action: 'Create room' }
+      ? { title: 'Set up your rooms', description: 'Create your rooms and assign caregivers. Add children when your roster is ready.', action: 'Create room' }
       : schoolModel === 'childcare' && step.id === 'teachers'
         ? { title: 'Connect a caregiver', description: 'Add a caregiver and share their invitation. This step is ready after they connect their account.', action: 'Add caregiver' }
         : {}
@@ -295,9 +289,9 @@ export function setupProgress(data: SetupData) {
       ...childcareLabels,
       ...(needsChild
         ? {
-            title: 'Add a child to a family',
+            title: 'Add students/families',
             description:
-              'Your family is added. Add at least one child to it to continue.',
+              'Import student details for your existing families, or collect them through your enrolment link.',
           }
         : {}),
       done: done[step.id],

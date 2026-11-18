@@ -62,3 +62,14 @@ test('generateSampleFamilyRosterCsv produces valid parsable sample CSV', () => {
   assert.equal(parsed.errors.length, 0)
   assert.ok(parsed.families.length >= 2)
 })
+
+test('blank roster template contains headers without sample student records', () => {
+  const template = familyImport.generateSampleFamilyRosterCsv(false)
+  const rows = familyImport.parseCsvRows(template)
+  assert.equal(rows.length, 1)
+  assert.ok(rows[0].includes('Parent Email'))
+  assert.ok(rows[0].includes('Student First Name'))
+  const parsed = familyImport.parseFamilyRosterCsv(template)
+  assert.equal(parsed.families.length, 0)
+  assert.equal(parsed.previewRows.length, 0)
+})

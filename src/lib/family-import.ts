@@ -245,7 +245,7 @@ export function parseFamilyRosterCsv(csvText: string): ParseCsvResult {
 }
 
 /** Generates a sample CSV template for operators to download and populate. */
-export function generateSampleFamilyRosterCsv(): string {
+export function generateSampleFamilyRosterCsv(includeExamples = true): string {
   const headers = [
     'Parent Name',
     'Parent Email',
@@ -263,6 +263,8 @@ export function generateSampleFamilyRosterCsv(): string {
     ['Marcus Brody', 'marcus.brody@example.com', '555-0189', 'Theo', 'Brody', 'Grade 2', '2017-11-20', 'Asthma inhaler'],
     ['Amara Chen', 'amara.chen@example.com', '555-0245', 'Kai', 'Chen', 'Grade 3', '2016-02-14', 'None'],
   ]
+
+  if (!includeExamples) return headers.join(',') + '\r\n'
 
   return [headers.join(','), ...sampleRows.map((r) => r.map((f) => `"${f}"`).join(','))].join('\r\n')
 }

@@ -56,8 +56,8 @@ export default async function GettingStarted({
         <h1 className="mt-4 text-3xl font-semibold text-[var(--navy)]">Get your school ready</h1>
         <p className="mt-2 max-w-2xl text-slate-500">
           {childcare
-            ? 'Add families, connect caregivers and set up the rooms they work in.'
-            : 'Follow the setup steps for your school, from adding families to preparing classes.'}
+            ? 'Connect caregivers, prepare rooms, then import your children and family roster.'
+            : 'Follow the setup steps for your school, from connecting staff and preparing classes to importing your roster.'}
         </p>
       </header>
 
@@ -177,8 +177,8 @@ export default async function GettingStarted({
               }
             >
               {needsChild
-                ? 'Open the family below and use “Add a child”.'
-                : 'Parents can have several children in one family. You can add or change children later.'}
+                ? 'Import your student roster or collect details from families using the options below.'
+                : 'You can prepare classes and curriculum before enrolling students. Preview your roster before confirming an import.'}
             </p>
           )}
           {step.id === 'teachers' && (
@@ -215,7 +215,7 @@ export default async function GettingStarted({
               {step.id === 'school' ? (
                 <SetupSchool name={school?.name || String(user.user_metadata?.school_name || '')} />
               ) : step.id === 'families' ? (
-                <FamiliesPage compact />
+                <FamiliesPage compact bulkOnboarding />
               ) : step.id === 'teachers' ? (
                 <StaffPage compact />
               ) : step.id === 'curriculum' ? (

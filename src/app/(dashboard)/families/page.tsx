@@ -7,7 +7,7 @@ import { DEFAULT_CURRENCY } from '@/lib/school-settings'
 import FamiliesClient from '@/components/FamiliesClient'
 import { getRequestUser } from '@/lib/auth/request-user'
 
-export default async function FamiliesPage({ compact = false }: { compact?: boolean } = {}) {
+export default async function FamiliesPage({ compact = false, bulkOnboarding = false }: { compact?: boolean; bulkOnboarding?: boolean } = {}) {
   const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
@@ -35,6 +35,7 @@ export default async function FamiliesPage({ compact = false }: { compact?: bool
       <FamiliesClient
         initialFamilies={families}
         compact={compact}
+        bulkOnboarding={bulkOnboarding}
         grades={grades}
         currency={String(school?.currency || DEFAULT_CURRENCY).toUpperCase()}
       />
