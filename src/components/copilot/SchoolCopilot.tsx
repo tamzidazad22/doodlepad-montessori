@@ -17,9 +17,16 @@ import {
   Maximize2,
   Minimize2,
   Download,
+  Square,
   Image as ImageIcon,
 } from 'lucide-react'
 import type { ModuleKey, ModuleVisibility } from '@/lib/modules'
+import {
+  applyStreamChunk,
+  initialStreamState,
+  readSseChunks,
+  type StreamState,
+} from '@/lib/copilot/stream-client'
 
 // Minimal Web Speech API typings so dictation stays strictly typed without `any`.
 type SpeechRecognitionResultLike = { 0: { transcript: string }; isFinal: boolean }
@@ -70,6 +77,10 @@ type ChatMessage = {
   execHref?: string
   execLabel?: string
   execError?: string
+  // Streaming lifecycle for the assistant reply.
+  streaming?: boolean
+  status?: string
+  notice?: string
 }
 
 type Chip = {
@@ -249,10 +260,23 @@ export default function SchoolCopilot({
     if (open) setTimeout(() => inputRef.current?.focus(), 50)
   }, [open])
 
+  // Return focus to the composer once a reply finishes (the input is disabled while streaming).
+  useEffect(() => {
+    if (open && !loading) inputRef.current?.focus()
+  }, [loading, open])
+
   // Keep the newest message in view as the conversation grows.
   useEffect(() => {
-    streamRef.current?.scrollTo({ top: streamRef.current.scrollHeight, behavior: 'smooth' })
+    // Follow the stream without smooth-scroll jitter while tokens arrive.
+    streamRef.current?.scrollTo({ top: streamRef.current.scrollHeight, behavior: loading ? 'auto' : 'smooth' })
   }, [messages, loading])
+
+  const abortRef = useRef<AbortController | null>(null)
+
+  // Cancel any in-flight stream when the component unmounts.
+  useEffect(() => () => abortRef.current?.abort(), [])
+
+  const stop = useCallback(() => abortRef.current?.abort(), [])
 
   const send = useCallback(
     async (text: string) => {
@@ -269,60 +293,144 @@ export default function SchoolCopilot({
         .filter((m) => m.text)
         .map((m) => ({ role: m.role, content: m.text as string }))
       const userMsg: ChatMessage = { id: uid(), role: 'user', text: trimmed }
-      setMessages((prev) => [...prev, userMsg])
+      const replyId = uid()
+      const requestBody = JSON.stringify({
+        message: trimmed,
+        history,
+        messages: history,
+        lastActionCard,
+      })
+      const controller = new AbortController()
+      abortRef.current = controller
+      setMessages((prev) => [...prev, userMsg, { id: replyId, role: 'assistant', streaming: true }])
       setLoading(true)
-      try {
-        const res = await fetch('/api/ai/copilot', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            message: trimmed,
-            history,
-            messages: history,
-            lastActionCard,
-          }),
+
+      const patchReply = (patch: Partial<ChatMessage>) =>
+        setMessages((prev) => prev.map((m) => (m.id === replyId ? { ...m, ...patch } : m)))
+
+      // The raw stream can carry markdown or emoji; strip it for display. The server
+      // sends the cleaned final reply, which replaces the streamed text when it lands.
+      const showState = (s: StreamState<ActionCard>, done: boolean) =>
+        patchReply({
+          text: s.reply ?? cleanCopilotText(s.text),
+          status: s.status,
+          imageUrl: s.imageUrl,
+          imageCaption: s.imageCaption,
+          actionCard: s.actionCard,
+          exec: s.actionCard ? 'idle' : undefined,
+          streaming: !done,
         })
-        const data = await res.json().catch(() => ({}))
-        if (!res.ok) {
-          throw new Error(
-            data?.error || 'The copilot could not respond right now. Please try again.',
-          )
-        }
+
+      const showJson = (data: Record<string, any>) => { // eslint-disable-line @typescript-eslint/no-explicit-any
         const reply: string | undefined = data.reply ?? data.message ?? data.text
         const actionCard: ActionCard | undefined = data.actionCard ?? data.action_card
         const imageUrl: string | undefined = data.imageUrl ?? data.image_url
         const imageCaption: string | undefined = data.imageCaption ?? data.image_caption
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: uid(),
-            role: 'assistant',
-            text:
-              reply ||
-              (actionCard
-                ? 'Here is what I can do — review and confirm below.'
-                : imageUrl
-                ? 'Here is the illustration you requested.'
-                : ''),
-            imageUrl,
-            imageCaption,
-            actionCard,
-            exec: actionCard ? 'idle' : undefined,
-          },
-        ])
+        patchReply({
+          text:
+            reply ||
+            (actionCard
+              ? 'Here is what I can do. Review and confirm below.'
+              : imageUrl
+              ? 'Here is the illustration you requested.'
+              : ''),
+          imageUrl,
+          imageCaption,
+          actionCard,
+          exec: actionCard ? 'idle' : undefined,
+          streaming: false,
+          status: undefined,
+        })
+      }
+
+      const failureText = 'The copilot could not respond right now. Please try again.'
+
+      // One retry through the non-streaming route when the stream route is down.
+      const viaJsonRoute = async () => {
+        const res = await fetch('/api/ai/copilot', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: requestBody,
+          signal: controller.signal,
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(data?.error || failureText)
+        showJson(data)
+      }
+
+      try {
+        let res: Response | null = null
+        try {
+          res = await fetch('/api/ai/copilot/stream', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: requestBody,
+            signal: controller.signal,
+          })
+        } catch (e) {
+          if (controller.signal.aborted) throw e
+        }
+
+        if (!res || res.status >= 500) {
+          await viaJsonRoute()
+        } else if (!(res.headers.get('content-type') || '').includes('text/event-stream') || !res.body) {
+          // Plain JSON: no active school, or a 4xx with an error message.
+          const data = await res.json().catch(() => ({}))
+          if (!res.ok) throw new Error(data?.error || failureText)
+          showJson(data)
+        } else {
+          let state = initialStreamState<ActionCard>()
+          let sawData = false
+          let lastPaint = 0
+          let streamBroke = false
+          try {
+            for await (const chunk of readSseChunks(res.body)) {
+              sawData = true
+              state = applyStreamChunk(state, chunk)
+              // Paint text at most about 30 times a second; always paint structured parts and the end.
+              const now = Date.now()
+              if (chunk.type !== 'text-delta' || now - lastPaint > 32) {
+                lastPaint = now
+                showState(state, state.finished)
+              }
+            }
+          } catch (e) {
+            if (controller.signal.aborted) throw e
+            if (!sawData) {
+              await viaJsonRoute()
+              return
+            }
+            streamBroke = true
+          }
+          const hasContent = Boolean(state.reply || state.text.trim() || state.actionCard || state.imageUrl)
+          showState(state, true)
+          if (!hasContent) {
+            patchReply({ text: failureText })
+          } else if (state.error || streamBroke || !state.finished) {
+            patchReply({ notice: state.error ?? 'The reply was interrupted. You can ask again.' })
+          }
+        }
       } catch (e) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: uid(),
-            role: 'assistant',
-            text:
-              e instanceof Error
-                ? e.message
-                : 'The copilot could not respond right now. Please try again.',
-          },
-        ])
+        if (controller.signal.aborted) {
+          // Stopped by the guide: keep what has arrived so far.
+          setMessages((prev) =>
+            prev
+              .map((m) =>
+                m.id === replyId
+                  ? { ...m, streaming: false, status: undefined, notice: m.text || m.actionCard || m.imageUrl ? 'Stopped.' : undefined }
+                  : m,
+              )
+              .filter((m) => m.id !== replyId || m.text || m.actionCard || m.imageUrl || m.notice),
+          )
+        } else {
+          patchReply({
+            text: e instanceof Error ? e.message : failureText,
+            streaming: false,
+            status: undefined,
+          })
+        }
       } finally {
+        if (abortRef.current === controller) abortRef.current = null
         setLoading(false)
       }
     },
@@ -379,6 +487,7 @@ export default function SchoolCopilot({
   const isTeacherGuide = role === 'teacher_guide'
   const chips = (isTeacherGuide ? TEACHER_GUIDE_CHIPS : OPERATOR_CHIPS)
     .filter((chip) => !chip.module || moduleVisibility?.[chip.module] !== false)
+  const streamingStatus = messages.find((m) => m.streaming)?.status
   const canSend = Boolean(input.trim()) && !loading && !chips.some(
     (chip) => chip.needsDetails && input.trim() === chip.prompt.trim(),
   )
@@ -506,10 +615,15 @@ export default function SchoolCopilot({
                   ) : (
                     <div key={m.id} className="space-y-2.5">
                       {m.text && (
-                        <div className="max-w-[92%] sm:max-w-[85%] whitespace-pre-line rounded-2xl rounded-bl-sm border border-[#E2E8F0]/60 bg-[#F8FAFC] p-4 text-[13.5px] leading-relaxed text-[#0F172A] shadow-sm">
+                        <div
+                          aria-live="polite"
+                          aria-busy={m.streaming ? true : undefined}
+                          className="max-w-[92%] sm:max-w-[85%] whitespace-pre-line rounded-2xl rounded-bl-sm border border-[#E2E8F0]/60 bg-[#F8FAFC] p-4 text-[13.5px] leading-relaxed text-[#0F172A] shadow-sm"
+                        >
                           {cleanCopilotText(m.text)}
                         </div>
                       )}
+                      {m.notice && <p className="text-xs text-[#64748B]">{m.notice}</p>}
                       {m.imageUrl && (
                         <div className="max-w-[92%] sm:max-w-[85%]">
                           <img
@@ -547,9 +661,9 @@ export default function SchoolCopilot({
                 )}
 
                 {loading && (
-                  <div className="flex items-center gap-2 text-sm text-[#64748B]">
+                  <div role="status" className="flex items-center gap-2 text-sm text-[#64748B]">
                     <Loader2 className="h-4 w-4 animate-spin text-[#10B981]" />
-                    Thinking…
+                    {streamingStatus || 'Thinking…'}
                   </div>
                 )}
               </div>
@@ -568,8 +682,9 @@ export default function SchoolCopilot({
                   ref={inputRef}
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
+                  disabled={loading}
                   placeholder={listening ? 'Listening…' : 'Ask the copilot…'}
-                  className="h-10 flex-1 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] outline-none placeholder:text-[#94A3B8] focus:border-[#10B981] focus:ring-2 focus:ring-[#10B981]/20"
+                  className="h-10 flex-1 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] outline-none placeholder:text-[#94A3B8] focus:border-[#10B981] focus:ring-2 focus:ring-[#10B981]/20 disabled:cursor-not-allowed disabled:bg-slate-50"
                 />
                 {speechSupported && (
                   <button
@@ -593,14 +708,26 @@ export default function SchoolCopilot({
                     )}
                   </button>
                 )}
-                <button
-                  type="submit"
-                  disabled={!canSend}
-                  aria-label="Send message"
-                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0F172A] text-white transition-all hover:bg-[#1B2A4A] disabled:pointer-events-none disabled:opacity-40"
-                >
-                  <Send className="h-4 w-4" />
-                </button>
+                {loading ? (
+                  <button
+                    type="button"
+                    onClick={stop}
+                    aria-label="Stop response"
+                    title="Stop response"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] transition-all hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]/40"
+                  >
+                    <Square className="h-4 w-4" />
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={!canSend}
+                    aria-label="Send message"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0F172A] text-white transition-all hover:bg-[#1B2A4A] disabled:pointer-events-none disabled:opacity-40"
+                  >
+                    <Send className="h-4 w-4" />
+                  </button>
+                )}
               </form>
             </div>
           </div>
