@@ -363,5 +363,5 @@ test('every registered action id the UI can confirm resolves in the default regi
   for (const id of ['draft_invoices', 'quick_enroll', 'schedule_session', 'setup_curriculum', 'draft_form_template', 'setup_school_suite']) {
     assert.equal(registry.get(id)?.kind, 'write', id)
   }
-  assert.equal(registry.list().length, 10)
+  assert.equal(registry.list().length, 13)
 })

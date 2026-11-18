@@ -20,6 +20,9 @@ const TOOL_FILES = [
   'query-state',
   'missing-forms',
   'generate-image',
+  'find-student-or-family',
+  'list-classes',
+  'list-activities',
 ]
 
 /** Real pure libs shared by every loader. */
@@ -39,11 +42,13 @@ export function loadPureLibs() {
   const learningWorkflow = loadTypescript(file('src/lib/learning-workflow.ts'), { './curriculum': curriculum })
   const staffHours = loadTypescript(file('src/lib/copilot/staff-hours.ts'))
   const imageGeneration = loadTypescript(file('src/lib/copilot/image-generation.ts'))
-  return { billing, formTemplates, enrollment, tools, curriculum, learningWorkflow, staffHours, imageGeneration }
+  const sanitize = loadTypescript(file('src/lib/copilot/sanitize.ts'))
+  const lookup = loadTypescript(file('src/lib/copilot/lookup.ts'), { '@/lib/copilot/sanitize': sanitize })
+  return { billing, formTemplates, enrollment, tools, curriculum, learningWorkflow, staffHours, imageGeneration, sanitize, lookup }
 }
 
 /**
- * Loads all ten tools and createDefaultRegistry.
+ * Loads all thirteen tools and createDefaultRegistry.
  * `mocks` overrides app-level modules: '@/lib/portal-server', '@/lib/school-week',
  * '@/lib/staff', '@/lib/curriculum', '@/lib/learning-workflow'.
  */
@@ -57,6 +62,8 @@ export function loadCopilotRegistry(mocks = {}, libs = loadPureLibs()) {
     '@/lib/form-templates': libs.formTemplates,
     '@/lib/copilot/staff-hours': libs.staffHours,
     '@/lib/copilot/image-generation': libs.imageGeneration,
+    '@/lib/copilot/sanitize': libs.sanitize,
+    '@/lib/copilot/lookup': libs.lookup,
     '@/lib/curriculum': libs.curriculum,
     '@/lib/learning-workflow': libs.learningWorkflow,
     '@/lib/school-week': { getSchoolTimeZone: async () => 'America/Toronto' },

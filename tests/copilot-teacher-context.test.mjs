@@ -49,7 +49,7 @@ test('teacher Copilot uses assigned classes and blocks operator data and actions
     assert.equal(body.actionCard, undefined)
     assert.equal(body.schoolContext, undefined)
     const offered = model.recorded[0].tools.map((x) => x.name)
-    assert.deepEqual(offered.sort(), ['generate_image', 'query_state', 'schedule_session'])
+    assert.deepEqual(offered.sort(), ['find_student_or_family', 'generate_image', 'list_activities', 'list_classes', 'query_state', 'schedule_session'])
     const system = JSON.stringify(model.recorded[0].prompt.filter((m) => m.role === 'system'))
     assert.match(system, /Assigned Classes: Assigned Class/)
     assert.doesNotMatch(system, /Recorded Invoices|Enrolled Families|private-student|private-staff/)
