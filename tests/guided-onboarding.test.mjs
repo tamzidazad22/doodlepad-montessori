@@ -73,7 +73,7 @@ test('Finish rejects unauthenticated, other-role and incomplete setup before wri
   }
 })
 test('Finish validates basic state and stores completion with concurrent-settings protection', async () => {
-  const state = { ...incomplete, school: { id: 'own', time_zone: 'America/Toronto', module_visibility: { ...modules.ARCHETYPE_PRESETS.childcare, school_model: 'childcare' } }, guidedProgress: { ready: true } }
+  const state = { ...incomplete, school: { id: 'own', time_zone: 'America/Toronto', module_visibility: { ...modules.ARCHETYPE_PRESETS.childcare, curriculum: false, school_model: 'childcare' } }, guidedProgress: { ready: true } }
   const api = finishRoute('operator', state)
   assert.equal((await api.route.POST()).status, 200)
   assert.ok(api.writes[0].module_visibility.onboarding_completed_at)

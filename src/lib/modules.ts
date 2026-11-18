@@ -8,7 +8,8 @@ export type ModuleKey =
   | 'scheduling'     // Class Timetables, Studio Sessions & Calendar
   | 'billing'        // Tuition Invoicing & Family Balances
   | 'vouchers_esa'   // State ESA & School Choice Vouchers
-  | 'feed'           // Family Photo Stream & Community Announcements
+  | 'feed'           // Family Photo Stream & Daily Feed
+  | 'communication'  // Messages & Announcements
   | 'forms'          // Digital Forms, Enrollment Packets & Waivers
 
 export type SchoolArchetype = 'microschool' | 'childcare' | 'elementary' | 'custom'
@@ -30,6 +31,7 @@ export const ALL_MODULE_KEYS: ModuleKey[] = [
   'billing',
   'vouchers_esa',
   'feed',
+  'communication',
   'forms',
 ]
 
@@ -37,41 +39,47 @@ export const ARCHETYPE_PRESETS: Record<Exclude<SchoolArchetype, 'custom'>, Modul
   microschool: {
     portfolios: true,
     curriculum: true,
-    gradebook: false,
-    daily_care: false,
+    gradebook: true,
+    daily_care: true,
     health_safety: true,
     attendance: true,
     scheduling: true,
     billing: true,
     vouchers_esa: true,
     feed: true,
+    communication: true,
     forms: true,
+    school_model: 'microschool',
   },
   childcare: {
-    portfolios: false,
-    curriculum: false,
-    gradebook: false,
-    daily_care: true,
-    health_safety: true,
-    attendance: true,
-    scheduling: false,
-    billing: true,
-    vouchers_esa: false,
-    feed: true,
-    forms: true,
-  },
-  elementary: {
-    portfolios: false,
+    portfolios: true,
     curriculum: true,
     gradebook: true,
-    daily_care: false,
+    daily_care: true,
     health_safety: true,
     attendance: true,
     scheduling: true,
     billing: true,
-    vouchers_esa: false,
+    vouchers_esa: true,
     feed: true,
+    communication: true,
     forms: true,
+    school_model: 'childcare',
+  },
+  elementary: {
+    portfolios: true,
+    curriculum: true,
+    gradebook: true,
+    daily_care: true,
+    health_safety: true,
+    attendance: true,
+    scheduling: true,
+    billing: true,
+    vouchers_esa: true,
+    feed: true,
+    communication: true,
+    forms: true,
+    school_model: 'elementary',
   },
 }
 
@@ -117,7 +125,7 @@ export const MODULE_CATEGORIES: ModuleCategory[] = [
     id: 'community',
     label: 'Community & Enrollment',
     description: 'Family photo stream, messaging, and digital enrollment forms.',
-    modules: ['feed', 'forms'],
+    modules: ['communication', 'feed', 'forms'],
   },
 ]
 
@@ -196,7 +204,14 @@ export const MODULE_SETTINGS: ModuleSetting[] = [
   {
     key: 'feed',
     label: 'Photo Stream & Feed',
-    description: 'Real-time classroom moments, photo albums, and community announcements for parents.',
+    description: 'Real-time classroom moments, photo albums, and daily highlights for parents.',
+    category: 'community',
+    archetypes: ['microschool', 'childcare', 'elementary'],
+  },
+  {
+    key: 'communication',
+    label: 'Messages & Announcements',
+    description: 'Direct family messaging, school-wide announcements, and emergency notices.',
     category: 'community',
     archetypes: ['microschool', 'childcare', 'elementary'],
   },

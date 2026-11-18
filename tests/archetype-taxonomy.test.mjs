@@ -94,6 +94,7 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
     groups.map((g) => g.groupTitle),
     [
       'Care & Kiosk',
+      'Learning & Routines',
       'Children & Families',
       'Family Connection',
       'Care Center Operations',
@@ -113,9 +114,21 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
   )
 
   const group2 = groups[1]
-  assert.equal(group2.groupTitle, 'Children & Families')
+  assert.equal(group2.groupTitle, 'Learning & Routines')
   assert.deepEqual(
     group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    [
+      { label: 'Learning Plans', href: '/curriculum', module: 'curriculum' },
+      { label: 'Progress', href: '/learning-progress', module: 'portfolios' },
+      { label: 'Rooms', href: '/classes', module: 'scheduling' },
+      { label: 'Room Schedule', href: '/sessions', module: 'scheduling' },
+    ],
+  )
+
+  const group3 = groups[2]
+  assert.equal(group3.groupTitle, 'Children & Families')
+  assert.deepEqual(
+    group3.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
     [
       { label: 'Enrolment', href: '/enrolment', module: undefined },
       { label: 'Families', href: '/families', module: undefined },
@@ -124,19 +137,19 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
     ],
   )
 
-  const group3 = groups[2]
-  assert.equal(group3.groupTitle, 'Family Connection')
+  const group4 = groups[3]
+  assert.equal(group4.groupTitle, 'Family Connection')
   assert.deepEqual(
-    group3.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    group4.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
     [
-      { label: 'Announcements', href: '/parents', module: undefined },
+      { label: 'Messages & Announcements', href: '/parents', module: 'communication' },
     ],
   )
 
-  const group4 = groups[3]
-  assert.equal(group4.groupTitle, 'Care Center Operations')
+  const group5 = groups[4]
+  assert.equal(group5.groupTitle, 'Care Center Operations')
   assert.deepEqual(
-    group4.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    group5.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
     [
       { label: 'Tuition & Billing', href: '/billing', module: 'billing' },
       { label: 'Caregivers', href: '/staff', module: undefined },
@@ -144,10 +157,10 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
     ],
   )
 
-  const group5 = groups[4]
-  assert.equal(group5.groupTitle, 'Administration')
+  const group6 = groups[5]
+  assert.equal(group6.groupTitle, 'Administration')
   assert.deepEqual(
-    group5.links.map((l) => ({ label: l.label, href: l.href })),
+    group6.links.map((l) => ({ label: l.label, href: l.href })),
     [
       { label: 'Settings', href: '/settings' },
       { label: 'Roles', href: '/roles' },
@@ -200,6 +213,7 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
       { label: 'Families', href: '/families', module: undefined },
       { label: 'Learners', href: '/students', module: undefined },
       { label: 'Forms', href: '/forms', module: 'forms' },
+      { label: 'Messages & Announcements', href: '/parents', module: 'communication' },
     ],
   )
 
@@ -255,6 +269,7 @@ test('operator primaryNavigation adapts structure and labels for elementary arch
       { label: 'Home', href: '/dashboard', module: undefined },
       { label: 'Period Attendance', href: '/attendance', module: 'attendance' },
       { label: 'Bell Schedule', href: '/sessions', module: 'scheduling' },
+      { label: 'Student Activity Log', href: '/classes/room-log', module: 'daily_care' },
     ],
   )
 
@@ -278,6 +293,7 @@ test('operator primaryNavigation adapts structure and labels for elementary arch
       { label: 'Families', href: '/families', module: undefined },
       { label: 'Students', href: '/students', module: undefined },
       { label: 'Forms', href: '/forms', module: 'forms' },
+      { label: 'Messages & Announcements', href: '/parents', module: 'communication' },
     ],
   )
 

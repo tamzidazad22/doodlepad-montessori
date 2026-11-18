@@ -10,6 +10,7 @@ const visibility = {
   courses: true,
   billing: true,
   forms: true,
+  communication: true,
   studentStudy: true,
   studentCourses: true,
 }
@@ -33,7 +34,7 @@ test('operator has grouped navigation sections', () => {
       'Curriculum',
       'Schedule',
       'Progress',
-      'Announcements',
+      'Messages & Announcements',
       'Billing',
       'Staff & Teachers',
       'Payroll',
@@ -134,7 +135,7 @@ test('disabled modules disappear from local tabs and planning tools', () => {
   assert.deepEqual(n.workspaceNavigation('operator', '/teaching', '', v).secondary, [])
   assert.deepEqual(
     n.workspaceNavigation('operator', '/parents', '', v).links.map((l) => l.label),
-    ['Announcements'],
+    ['Messages & Announcements'],
   )
 })
 

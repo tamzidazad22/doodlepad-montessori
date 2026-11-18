@@ -52,7 +52,7 @@ const fixture = () => ({
 })
 test('Childcare setup shows room and caregiver tasks and does not require disabled curriculum', () => {
   const data = fixture()
-  data.school.module_visibility = { ...modules.ARCHETYPE_PRESETS.childcare, school_model: 'childcare' }
+  data.school.module_visibility = { ...modules.ARCHETYPE_PRESETS.childcare, school_model: 'childcare', curriculum: false }
   data.classes[0].assignments = []
   const progress = setupProgress(data)
   assert.equal(progress.ready, true)
@@ -497,7 +497,7 @@ test('guided planning accepts invited educators, defers students, and requires e
   assert.equal(progress.total, 4)
   assert.equal(progress.steps.find((step) => step.id === 'families').done, false)
   assert.equal(progress.steps.find((step) => step.id === 'families').required, false)
-  data.school.module_visibility = { ...modules.ARCHETYPE_PRESETS.microschool }
+  data.school.module_visibility = { ...modules.ARCHETYPE_PRESETS.microschool, school_model: undefined }
   progress = setupProgress(data, { guided: true })
   assert.equal(progress.ready, false)
   assert.equal(progress.next, 'school')
@@ -505,7 +505,7 @@ test('guided planning accepts invited educators, defers students, and requires e
   data.school.time_zone = 'invalid/timezone'
   assert.equal(setupProgress(data, { guided: true }).steps.find((step) => step.id === 'school').done, false)
   data.school.time_zone = 'America/Toronto'
-  data.school.module_visibility = { ...modules.ARCHETYPE_PRESETS.childcare, school_model: 'childcare' }
+  data.school.module_visibility = { ...modules.ARCHETYPE_PRESETS.childcare, school_model: 'childcare', curriculum: false }
   data.classes[0].assignments = []
   progress = setupProgress(data, { guided: true })
   assert.equal(progress.ready, true)

@@ -109,6 +109,15 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           ],
         },
         {
+          groupTitle: 'Learning & Routines',
+          links: [
+            { href: '/curriculum', label: 'Learning Plans', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
+            { href: '/learning-progress', label: 'Progress', section: 'progress', icon: 'progress', module: 'portfolios', alternateModule: 'gradebook' },
+            { href: '/classes', label: 'Rooms', section: 'classes', icon: 'classes', module: 'scheduling' },
+            { href: '/sessions', label: 'Room Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+          ],
+        },
+        {
           groupTitle: 'Children & Families',
           links: [
             { href: '/enrolment', label: 'Enrolment', section: 'enrolment', icon: 'work' },
@@ -120,7 +129,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         {
           groupTitle: 'Family Connection',
           links: [
-            { href: '/parents', label: 'Announcements', section: 'announcements', icon: 'announcements' },
+            { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
           ],
         },
         {
@@ -166,6 +175,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
             { href: '/families', label: 'Families', section: 'families', icon: 'people' },
             { href: '/students', label: 'Learners', section: 'students', icon: 'people' },
             { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
+            { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
           ],
         },
         {
@@ -199,6 +209,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
             { href: '/dashboard', label: 'Home', section: 'home', icon: 'home' },
             { href: '/attendance', label: 'Period Attendance', section: 'attendance', icon: 'attendance', module: 'attendance' },
             { href: '/sessions', label: 'Bell Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+            { href: '/classes/room-log', label: 'Student Activity Log', section: 'room-log', icon: 'feed', module: 'daily_care' },
           ],
         },
         {
@@ -216,6 +227,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
             { href: '/families', label: 'Families', section: 'families', icon: 'people' },
             { href: '/students', label: 'Students', section: 'students', icon: 'people' },
             { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
+            { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
           ],
         },
         {
@@ -271,7 +283,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
       {
         groupTitle: 'Communication',
         links: [
-          { href: '/parents', label: 'Announcements', section: 'announcements', icon: 'messages', module: 'feed' },
+          { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'messages', module: 'communication' },
         ],
       },
       {
@@ -298,7 +310,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
       {
         groupTitle: 'Communication',
         links: [
-          { href: '/teacher-messages', label: 'Messages', section: 'messages', icon: 'messages' },
+          { href: '/teacher-messages', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },
         ],
       },
     ]
@@ -324,7 +336,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
       {
         groupTitle: 'Communication',
         links: [
-          { href: '/teacher-messages', label: 'Messages', section: 'messages', icon: 'messages' },
+          { href: '/teacher-messages', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },
         ],
       },
     ]
@@ -337,7 +349,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           { href: '/student-home', label: 'Today', section: 'today', icon: 'home' },
           { href: '/student-learning', label: 'My Learning', section: 'learning', icon: 'learning', module: 'curriculum' },
           { href: '/student-work', label: 'My Work', section: 'work', icon: 'work' },
-          { href: '/student-messages', label: 'Messages', section: 'messages', icon: 'messages' },
+          { href: '/student-messages', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },
         ],
       },
     ]
@@ -355,7 +367,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
     {
       groupTitle: 'Family & School',
       links: [
-        { href: '/parents/messages', label: 'Messages', section: 'messages', icon: 'messages' },
+        { href: '/parents/messages', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },
         { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
         { href: '/parents/billing', label: 'Billing', section: 'billing', icon: 'billing', module: 'billing' },
         { href: '/parents/family', label: 'My Family', section: 'family', icon: 'family' },
@@ -424,7 +436,7 @@ export function workspaceNavigation(
     }
     if (section === 'announcements' || section === 'forms') {
       links = [
-        { href: '/parents', label: 'Announcements', section: 'announcements' },
+        { href: '/parents', label: 'Messages & Announcements', section: 'announcements', module: 'communication' },
         { href: '/forms', label: 'Forms', section: 'forms', module: 'forms' },
       ]
     }
