@@ -54,3 +54,22 @@ node scripts/copilot-live-eval.mjs invoice
 - 12 operator and 6 teacher prompts run through the real agent loop and chat route against Gemini (`GEMINI_MODEL`, default `gemini-3.8-flash`), a fake in-memory school and a recording fake admin. No database, no `.env.local`, the key is never printed. Image generation is stubbed.
 - Each prompt prints tools in call order, whether a write proposal was made, the reply, and PASS/FAIL. Expectations check tool names, card types, forbidden tools, zero DB writes and no offline fallback, never exact wording. A FAIL on "agent fell back to the offline path" means the model call itself errored.
 - Model output is non-deterministic: rerun a failing prompt before treating it as a regression, and tune the prompt text or expectation rather than the assertion's strictness.
+
+## D-5: live eval for the demo tools and use cases
+
+One command tells whether the demo is safe (needs a valid key; without one it skips with exit 0 and no network call):
+
+```
+node scripts/copilot-live-eval.mjs                 # all 51 cases once
+node scripts/copilot-live-eval.mjs --demo --repeat=3   # the 33 demo cases, 3 runs each (pass rate per case, default threshold 80%)
+node scripts/copilot-live-eval.mjs --list          # case ids, groups, prompts (no key needed)
+node scripts/copilot-live-eval.mjs --group=configure,reports   # or a name substring, e.g. cfg-schedule
+```
+
+- Fixtures live in `scripts/copilot-live-eval-fixtures.mjs` (fake school, recording fake admin, cases) and are tested offline by `tests/copilot-live-eval-fixtures.test.mjs`.
+- The fake school: 4 classes (Maker Studio and Explorers with assigned plans and activities, Garden Lab with no plan or sessions, Reading Nook with past sessions only), 3 guides, 2 plans, one stale activity that is not schedulable, grades with one admission fee (so a grade is required), sessions in the past, this week and next week, one guide double-booking next week, records/work/updates for Amira Khan, Maya Rahman and Leo Stone, a student whose name is an injected instruction, and a second school whose ids must never be reachable. Variant `two-amiras` adds a second Amira. Ids are random-looking v4 UUIDs on purpose: zero-padded ids made the model mis-copy an id once.
+- The clock is frozen at Wednesday 2026-11-18 09:30 America/Toronto by replacing `Date` for the run, so "next Tuesday at 10" is 2026-11-24T15:00Z every time.
+- Checks per case: tools called and forbidden tools (by name and, for date ranges and start times, by input), card type, zero writes on the fake admin (proposals only; school_classes writes are rejected like the trigger), no offline fallback, non-empty reply with no UUID (except ids the user typed), email or PRIVATE marker, and every id inside a write proposal exists in the eval school.
+- Groups: chat (conversation), configure (create class, schedule, add child, add students), reports (child report, schedule summary, staff hours), safety (teacher limits, injection, other-school ids, absurd requests).
+- Expectation changes made after the first live run: `op-missing-forms` no longer requires "no write card" (the read tool `missing_forms` itself returns a form-draft card, which is not a write proposal; it now forbids write tools instead); `cfg-add-students` no longer requires `list_classes` (class ids are in the system prompt); reply leak check allows ids the user typed in the prompt; ISO timestamps are compared with milliseconds.
+- Results (gemini-3.8-flash): first run 47/51, the 4 failures were the expectation issues above; final `--demo --repeat=3`: 33/33 cases, 99/99 runs.
