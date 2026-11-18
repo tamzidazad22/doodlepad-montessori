@@ -9,18 +9,20 @@ import {
   Loader2,
   Check,
   ArrowRight,
-  CreditCard,
   Mic,
   Lightbulb,
-  MessageSquare,
-  Users,
   Maximize2,
   Minimize2,
   Download,
   Square,
-  Image as ImageIcon,
 } from 'lucide-react'
-import type { ModuleKey, ModuleVisibility } from '@/lib/modules'
+import type { ModuleVisibility } from '@/lib/modules'
+import {
+  firstPlaceholderRange,
+  getSuggestedPrompts,
+  hasPlaceholder,
+  type SuggestedPrompt,
+} from '@/lib/copilot/suggested-prompts'
 import {
   applyStreamChunk,
   initialStreamState,
@@ -83,53 +85,6 @@ type ChatMessage = {
   notice?: string
 }
 
-type Chip = {
-  icon: typeof Terminal
-  label: string
-  prompt: string
-  module?: ModuleKey
-  needsDetails?: boolean
-}
-
-const FAMILY_UPDATE_CHIP: Chip = {
-  icon: MessageSquare,
-  label: 'Draft an update for families',
-  prompt: 'Draft an update for families about ',
-  needsDetails: true,
-}
-
-const TEACHER_GUIDE_CHIPS: Chip[] = [
-  {
-    icon: Lightbulb,
-    label: 'Plan a learning activity',
-    prompt: 'Brainstorm a hands-on activity for ',
-    needsDetails: true,
-  },
-  FAMILY_UPDATE_CHIP,
-  {
-    icon: ImageIcon,
-    label: 'Create a learning visual',
-    prompt: 'Create an image of ',
-    needsDetails: true,
-  },
-]
-
-const OPERATOR_CHIPS: Chip[] = [
-  {
-    icon: Users,
-    label: 'Review active classes',
-    prompt: 'What classes are active at our school?',
-    module: 'scheduling',
-  },
-  {
-    icon: CreditCard,
-    label: 'Review unpaid invoices',
-    prompt: 'How many unpaid invoices do we have, and what is the outstanding balance?',
-    module: 'billing',
-  },
-  FAMILY_UPDATE_CHIP,
-]
-
 const uid = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
@@ -161,6 +116,7 @@ export default function SchoolCopilot({
   const [input, setInput] = useState('')
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [loading, setLoading] = useState(false)
+  const [showIdeas, setShowIdeas] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const streamRef = useRef<HTMLDivElement>(null)
   const isExpandedRef = useRef(false)
@@ -485,11 +441,52 @@ export default function SchoolCopilot({
   if (role && role !== 'operator' && role !== 'teacher_guide') return null
 
   const isTeacherGuide = role === 'teacher_guide'
-  const chips = (isTeacherGuide ? TEACHER_GUIDE_CHIPS : OPERATOR_CHIPS)
-    .filter((chip) => !chip.module || moduleVisibility?.[chip.module] !== false)
+  const groups = getSuggestedPrompts(role)
+    .map((g) => ({ ...g, prompts: g.prompts.filter((c) => !c.module || moduleVisibility?.[c.module] !== false) }))
+    .filter((g) => g.prompts.length > 0)
   const streamingStatus = messages.find((m) => m.streaming)?.status
-  const canSend = Boolean(input.trim()) && !loading && !chips.some(
-    (chip) => chip.needsDetails && input.trim() === chip.prompt.trim(),
+  // A template with an unfilled [placeholder] never sends as is.
+  const canSend = Boolean(input.trim()) && !loading && !hasPlaceholder(input)
+
+  const pickSuggestion = (s: SuggestedPrompt) => {
+    if (loading) return
+    setShowIdeas(false)
+    if (!s.needsInput) {
+      void send(s.prompt)
+      return
+    }
+    // Pre-fill the template and select the placeholder so the user types over it.
+    setInput(s.prompt)
+    const range = firstPlaceholderRange(s.prompt)
+    setTimeout(() => {
+      const el = inputRef.current
+      if (!el) return
+      el.focus()
+      if (range) el.setSelectionRange(range[0], range[1])
+    }, 0)
+  }
+
+  const ideas = (
+    <div className="space-y-3">
+      {groups.map((g) => (
+        <div key={g.id} className="space-y-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">{g.label}</p>
+          <div className="flex flex-wrap gap-2">
+            {g.prompts.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                disabled={loading}
+                onClick={() => pickSuggestion(s)}
+                className="rounded-full border border-[#E2E8F0] bg-white px-3.5 py-2 text-left text-xs font-medium text-[#0F172A] shadow-sm transition-colors hover:border-[#10B981] hover:bg-[#10B981]/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]/40 disabled:pointer-events-none disabled:opacity-50"
+              >
+                {s.prompt}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
   )
 
   return (
@@ -575,33 +572,10 @@ export default function SchoolCopilot({
                           : 'Hi! I’m your Operator Copilot.'}
                       </p>
                       <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
-                        Choose a prompt to edit, or write your own.
+                        Pick an idea below to get started, or write your own. I can answer questions, set things up, and put together reports.
                       </p>
                     </div>
-                    <div className="space-y-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
-                        Suggested prompts
-                      </p>
-                      <div className={`grid gap-2 ${isExpanded ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3' : 'grid-cols-1'}`}>
-                        {chips.map((chip) => {
-                          const Icon = chip.icon
-                          return (
-                            <button
-                              key={chip.label}
-                              type="button"
-                              onClick={() => {
-                                setInput(chip.prompt)
-                                inputRef.current?.focus()
-                              }}
-                              className="flex items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-left text-xs font-medium text-[#0F172A] shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#10B981] hover:bg-[#10B981]/5"
-                            >
-                              <Icon className="h-4 w-4 shrink-0 text-[#10B981]" />
-                              <span>{chip.label}</span>
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
+                    {ideas}
                   </div>
                 )}
 
@@ -660,6 +634,8 @@ export default function SchoolCopilot({
                   ),
                 )}
 
+                {messages.length > 0 && showIdeas && <div className="pt-1">{ideas}</div>}
+
                 {loading && (
                   <div role="status" className="flex items-center gap-2 text-sm text-[#64748B]">
                     <Loader2 className="h-4 w-4 animate-spin text-[#10B981]" />
@@ -686,6 +662,22 @@ export default function SchoolCopilot({
                   placeholder={listening ? 'Listening…' : 'Ask the copilot…'}
                   className="h-10 flex-1 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] outline-none placeholder:text-[#94A3B8] focus:border-[#10B981] focus:ring-2 focus:ring-[#10B981]/20 disabled:cursor-not-allowed disabled:bg-slate-50"
                 />
+                {messages.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowIdeas((v) => !v)}
+                    aria-pressed={showIdeas}
+                    aria-label="Show ideas"
+                    title="Ideas"
+                    className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]/40 ${
+                      showIdeas
+                        ? 'border-[#10B981] bg-[#10B981]/10 text-[#0E9E72]'
+                        : 'border-[#E2E8F0] bg-white text-[#64748B] hover:border-[#10B981] hover:text-[#0E9E72]'
+                    }`}
+                  >
+                    <Lightbulb className="h-4 w-4" />
+                  </button>
+                )}
                 {speechSupported && (
                   <button
                     type="button"
