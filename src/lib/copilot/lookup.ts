@@ -99,3 +99,30 @@ export async function loadGuideNames(ctx: LookupCtx, ids: string[]): Promise<Map
   for (const row of (data || []) as Array<{ id: string; name: string | null }>) out.set(row.id, cleanName(row.name))
   return out
 }
+
+type AssignmentLike = { plan_id?: unknown; snapshot?: { title?: unknown; units?: unknown } }
+export type ActivityRow = { plan_id?: unknown; unit_index?: unknown; unit_title?: unknown }
+
+/**
+ * The one rule for "this activity is schedulable for this class", mirroring save_learning_session:
+ * the class needs an assignment for the activity's plan (the first one per plan wins) and that
+ * assignment's snapshot unit at unit_index must carry the activity's unit_title.
+ */
+export function activityMatchesAssignment(assignment: unknown, activity: ActivityRow): boolean {
+  const a = assignment as AssignmentLike | null
+  if (!a || typeof a.plan_id !== 'string' || a.plan_id !== activity.plan_id) return false
+  const units = Array.isArray(a.snapshot?.units) ? (a.snapshot?.units as Array<{ title?: unknown }>) : []
+  const unit = units[Number(activity.unit_index)]
+  return !!unit && unit.title === activity.unit_title
+}
+
+/** The assignment that makes `activity` schedulable for a class with these assignments, if any. */
+export function assignmentForActivity(assignments: unknown[], activity: ActivityRow): AssignmentLike | null {
+  const first = (assignments as AssignmentLike[]).find((a) => a && typeof a.plan_id === 'string' && a.plan_id === activity.plan_id)
+  return first && activityMatchesAssignment(first, activity) ? first : null
+}
+
+/** Plan titles (from the stored snapshots) assigned to a class. */
+export function assignedPlanTitles(assignments: unknown[]): string[] {
+  return (assignments as AssignmentLike[]).map((a) => cleanTitle(a?.snapshot?.title)).filter(Boolean)
+}

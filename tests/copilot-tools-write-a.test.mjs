@@ -25,8 +25,16 @@ const { defineTool } = loadTypescript(file('src/lib/copilot/registry/define-tool
 const { createRegistry } = loadTypescript(file('src/lib/copilot/registry/registry.ts'))
 const result = loadTypescript(file('src/lib/copilot/registry/tools/result.ts'))
 
+const sanitizeLib = loadTypescript(file('src/lib/copilot/sanitize.ts'))
+const lookupLib = loadTypescript(file('src/lib/copilot/lookup.ts'), { '@/lib/copilot/sanitize': sanitizeLib })
+const configureLib = loadTypescript(file('src/lib/copilot/configure.ts'), { '@/lib/copilot/lookup': lookupLib, '@/lib/curriculum': curriculum })
+// Fixed clock so the future-dated sessions below stay valid.
+configureLib.clock.now = () => new Date('2029-12-01T12:00:00Z')
+
 const state = { workspace: null, tzCalls: [] }
 const deps = {
+  '@/lib/copilot/configure': configureLib,
+  '@/lib/copilot/lookup': lookupLib,
   zod,
   '../define-tool': { defineTool },
   './result': result,
@@ -52,6 +60,7 @@ const OTHER_CLASS = '44444444-4444-4444-8444-444444444444'
 const ACT = '55555555-5555-4555-8555-555555555555'
 const STU = '66666666-6666-4666-8666-666666666666'
 const GUIDE = '77777777-7777-4777-8777-777777777777'
+const PLAN = '99999999-9999-4999-8999-999999999999'
 
 // Fake admin that records every query (table, filters, insert rows, rpc args).
 function fakeAdmin(tables, opts = {}) {
@@ -65,13 +74,14 @@ function fakeAdmin(tables, opts = {}) {
         select: () => q,
         insert: (row) => ((entry.insert = row), q),
         eq: (k, v) => ((entry.eq[k] = v), q),
+        in: (k, v) => ((entry.in = { ...entry.in, [k]: v }), q),
         maybeSingle: () => ((entry.single = true), q),
         then: (resolve) => {
           if (entry.insert) {
             const err = opts.insertError?.[table]
             return Promise.resolve(resolve({ data: err ? null : { id: `new-${table}`, ...entry.insert }, error: err || null }))
           }
-          const rows = (tables[table] || []).filter((r) => Object.entries(entry.eq).every(([k, v]) => r[k] === v))
+          const rows = (tables[table] || []).filter((r) => Object.entries(entry.eq).every(([k, v]) => r[k] === v) && Object.entries(entry.in || {}).every(([k, v]) => v.includes(r[k])))
           return Promise.resolve(resolve({ data: entry.single ? rows[0] || null : rows, error: null }))
         },
       }
@@ -110,9 +120,14 @@ const tables = {
     { id: '88888888-8888-4888-8888-888888888888', school_id: 'school-1', status: 'active', email: 'known@x.com' },
   ],
   school_classes: [
-    { id: CLASS, school_id: 'school-1', archived: false, student_ids: [STU], guide_ids: [GUIDE] },
+    {
+      id: CLASS, school_id: 'school-1', archived: false, student_ids: [STU], guide_ids: [GUIDE],
+      assignments: [{ plan_id: PLAN, approach: 'together', overrides: [], snapshot: { title: 'Science Plan', units: [{ title: 'Water' }] } }],
+    },
     { id: OTHER_CLASS, school_id: 'school-2', archived: false, student_ids: [], guide_ids: [] },
   ],
+  learning_activities: [{ id: ACT, school_id: 'school-1', plan_id: PLAN, unit_index: 0, unit_title: 'Water', title: 'Rain Gauge', archived: false }],
+  staff_members: [{ id: GUIDE, school_id: 'school-1', name: 'Ms Khan' }],
 }
 function assertScoped(log) {
   for (const q of log) {
@@ -256,30 +271,38 @@ test('quick_enroll run reuses an existing family and rejects bad payloads', asyn
 // ---- schedule_session ----
 const sched = { classId: CLASS, activityId: ACT, startsAt: '2030-01-07T09:00:00Z', durationMinutes: 45, notes: 'bring paint' }
 
-test('schedule_session preview matches builder', () => {
+test('schedule_session preview shows names and the school-zone time, payload is UTC', async () => {
   const ctx = ctxFor('operator', fakeAdmin(tables))
-  const card = scheduleSessionTool.preview(sched, ctx)
-  assert.deepEqual(card, tools.buildScheduleSessionCard(sched, ctx.school))
+  const card = await scheduleSessionTool.preview(sched, ctx)
   assert.equal(card.id, 'schedule_session')
+  assert.equal(card.payload.startsAt, '2030-01-07T09:00:00.000Z')
   assert.equal(card.payload.endsAt, '2030-01-07T09:45:00.000Z')
+  assert.equal(card.payload.classId, CLASS)
+  assert.equal(card.payload.activityId, ACT)
+  const text = JSON.stringify(card.breakdown)
+  assert.match(text, /Oaks/)
+  assert.match(text, /Rain Gauge/)
+  assert.match(text, /Ms Khan/)
+  assert.match(text, /4:00 AM EST/)
+  assert.doesNotMatch(text, new RegExp(`${ACT}|${CLASS}|${GUIDE}`))
 })
 
-test('schedule_session preview refusals', () => {
+test('schedule_session preview refusals', async () => {
   const ctx = ctxFor('operator', fakeAdmin(tables))
   const ask = /Open the Calendar/
-  assert.match(scheduleSessionTool.preview({ ...sched, classId: OTHER_CLASS }, ctx).reply, ask)
-  assert.match(scheduleSessionTool.preview({ ...sched, activityId: 'not-a-uuid' }, ctx).reply, ask)
-  assert.match(scheduleSessionTool.preview({ ...sched, startsAt: 'next tuesday-ish' }, ctx).reply, ask)
-  assert.match(scheduleSessionTool.preview({ ...sched, durationMinutes: 2000 }, ctx).reply, ask)
+  assert.match((await scheduleSessionTool.preview({ ...sched, classId: OTHER_CLASS }, ctx)).reply, ask)
+  assert.match((await scheduleSessionTool.preview({ ...sched, activityId: 'not-a-uuid' }, ctx)).reply, ask)
+  assert.match((await scheduleSessionTool.preview({ ...sched, startsAt: 'next tuesday-ish' }, ctx)).reply, /could not read that start time/)
+  assert.match((await scheduleSessionTool.preview({ ...sched, durationMinutes: 2000 }, ctx)).reply, /between 1 and 1440/)
   const teacher = ctxFor('teacher_guide', fakeAdmin(tables), { activeClasses: [] })
-  assert.match(scheduleSessionTool.preview(sched, teacher).reply, /assign you to a class/)
+  assert.match((await scheduleSessionTool.preview(sched, teacher)).reply, /assign you to a class/)
 })
 
 test('schedule_session run (operator) saves via rpc, scoped', async () => {
   const admin = fakeAdmin(tables)
   const ctx = ctxFor('operator', admin)
   state.tzCalls.length = 0
-  const payload = scheduleSessionTool.preview(sched, ctx).payload
+  const payload = (await scheduleSessionTool.preview(sched, ctx)).payload
   const res = await scheduleSessionTool.run(payload, ctx)
   assert.equal(res.ok, true)
   assert.equal(res.href, '/sessions')

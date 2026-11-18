@@ -23,6 +23,11 @@ const TOOL_FILES = [
   'find-student-or-family',
   'list-classes',
   'list-activities',
+  'list-staff',
+  'list-curriculum-plans',
+  'create-class',
+  'add-students-to-class',
+  'add-child-to-family',
   'get-child-report',
   'summarize-schedule',
 ]
@@ -59,6 +64,46 @@ export function loadPureLibs() {
   return { billing, formTemplates, enrollment, tools, curriculum, learningWorkflow, staffHours, imageGeneration, sanitize, lookup, weekCalendar, learnerProfile, masteryProgress, reportData }
 }
 
+const configureCache = new WeakMap()
+/**
+ * Real pure libs and default (throwing) server stubs for the configure tools (D-2): classes,
+ * family-input, admission, configure. Cached per `libs` so tests can reach `configure.clock`.
+ */
+export function getConfigureLibs(libs) {
+  if (!configureCache.has(libs)) {
+    const families = loadTypescript(file('src/lib/families.ts'))
+    const grades = loadTypescript(file('src/lib/grades.ts'))
+    const configure = loadTypescript(file('src/lib/copilot/configure.ts'), {
+      '@/lib/copilot/lookup': libs.lookup,
+      '@/lib/curriculum': libs.curriculum,
+    })
+    configureCache.set(libs, {
+      configure,
+      classes: loadTypescript(file('src/lib/classes.ts'), { './curriculum': libs.curriculum }),
+      familyInput: loadTypescript(file('src/lib/family-input.ts'), { '@/lib/families': families }),
+      admission: loadTypescript(file('src/lib/admission.ts'), { './grades': grades }),
+      siteOrigin: loadTypescript(file('src/lib/site-origin.ts')),
+    })
+  }
+  return configureCache.get(libs)
+}
+
+function configureDeps(libs) {
+  const c = getConfigureLibs(libs)
+  const unmocked = (name) => async () => {
+    throw new Error(`${name} was not mocked for this test`)
+  }
+  return {
+    '@/lib/copilot/configure': c.configure,
+    '@/lib/classes': c.classes,
+    '@/lib/family-input': c.familyInput,
+    '@/lib/admission': c.admission,
+    '@/lib/site-origin': c.siteOrigin,
+    '@/lib/classes-server': { getClassesContext: unmocked('getClassesContext') },
+    '@/lib/add-child-server': { addChildToFamily: unmocked('addChildToFamily') },
+  }
+}
+
 /**
  * Loads all thirteen tools and createDefaultRegistry.
  * `mocks` overrides app-level modules: '@/lib/portal-server', '@/lib/school-week',
@@ -83,6 +128,7 @@ export function loadCopilotRegistry(mocks = {}, libs = loadPureLibs()) {
     '@/lib/school-week': { getSchoolTimeZone: async () => 'America/Toronto' },
     '@/lib/portal-server': { getTeacherWorkspace: async () => null },
     '@/lib/staff': {},
+    ...configureDeps(libs),
     ...mocks,
   }
   const registryMod = loadTypescript(file('src/lib/copilot/registry/registry.ts'))

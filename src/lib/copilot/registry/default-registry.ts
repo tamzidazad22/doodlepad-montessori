@@ -12,6 +12,11 @@ import { generateImageTool } from './tools/generate-image'
 import { findStudentOrFamilyTool } from './tools/find-student-or-family'
 import { listClassesTool } from './tools/list-classes'
 import { listActivitiesTool } from './tools/list-activities'
+import { listStaffTool } from './tools/list-staff'
+import { listCurriculumPlansTool } from './tools/list-curriculum-plans'
+import { createClassTool } from './tools/create-class'
+import { addStudentsToClassTool } from './tools/add-students-to-class'
+import { addChildToFamilyTool } from './tools/add-child-to-family'
 import { getChildReportTool } from './tools/get-child-report'
 import { summarizeScheduleTool } from './tools/summarize-schedule'
 
@@ -31,6 +36,11 @@ export function createDefaultRegistry(): CopilotRegistry {
     findStudentOrFamilyTool,
     listClassesTool,
     listActivitiesTool,
+    listStaffTool,
+    listCurriculumPlansTool,
+    createClassTool,
+    addStudentsToClassTool,
+    addChildToFamilyTool,
     getChildReportTool,
     summarizeScheduleTool,
   ])

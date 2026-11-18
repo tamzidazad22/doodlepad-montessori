@@ -6,10 +6,14 @@ import { loadCopilotRoute, mockModel, modelCall, modelText } from './helpers/cop
 const teacher = { id: 'auth-teacher', app_metadata: { role: 'teacher_guide' } }
 const ACTIVITY = '33333333-3333-4333-8333-333333333333'
 const CLASS = '11111111-1111-4111-8111-111111111111'
+const PLAN = '44444444-4444-4444-8444-444444444444'
 
 function setup(model) {
   const queryTables = []
-  const schoolDb = fakeDatabase({ schools: [{ id: 'school', name: 'Test School' }] })
+  const schoolDb = fakeDatabase({
+    schools: [{ id: 'school', name: 'Test School' }],
+    learning_activities: [{ id: ACTIVITY, school_id: 'school', plan_id: PLAN, unit_index: 0, unit_title: 'Water', title: 'Rain Gauge', archived: false }],
+  })
   const admin = {
     from(table) {
       queryTables.push(table)
@@ -26,7 +30,10 @@ function setup(model) {
       assert.equal(user.id, teacher.id)
       return {
         schoolId: 'school',
-        classes: [{ id: CLASS, name: 'Assigned Class', student_ids: ['private-student'], guide_ids: ['private-staff'] }],
+        classes: [{
+          id: CLASS, name: 'Assigned Class', student_ids: ['private-student'], guide_ids: ['private-staff'],
+          assignments: [{ plan_id: PLAN, snapshot: { title: 'Science', units: [{ title: 'Water' }] } }],
+        }],
       }
     },
   })
@@ -70,7 +77,7 @@ test('teacher Copilot uses assigned classes and blocks operator data and actions
 
   await t.test('assigned schedule drafting remains available without private roster IDs', async () => {
     const model = mockModel([
-      modelCall('schedule_session', { title: 'Science', classId: CLASS, activityId: ACTIVITY, startsAt: '2026-11-16T18:00:00Z' }),
+      modelCall('schedule_session', { title: 'Science', classId: CLASS, activityId: ACTIVITY, startsAt: new Date(Date.now() + 2 * 86400_000).toISOString() }),
     ])
     const { route, ask } = setup(model)
     const body = await ask('Schedule a class')

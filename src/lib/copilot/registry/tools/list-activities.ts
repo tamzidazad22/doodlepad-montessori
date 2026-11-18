@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { defineTool } from '../define-tool'
 import type { ToolContext } from '@/lib/copilot/context'
 import { getTeacherWorkspace } from '@/lib/portal-server'
-import { cleanName, cleanTitle, loadVisibleClasses, matchesQuery } from '@/lib/copilot/lookup'
+import { activityMatchesAssignment, cleanName, cleanTitle, loadVisibleClasses, matchesQuery } from '@/lib/copilot/lookup'
 
 const MAX_ACTIVITIES = 40
 const NO_ACTIVITIES_HINT = 'This class has no schedulable activities yet; a curriculum plan must be assigned to it first.'
@@ -89,11 +89,8 @@ export const listActivitiesTool = defineTool({
         const planId = typeof a?.plan_id === 'string' ? a.plan_id : ''
         if (!planId || seenPlans.has(planId)) continue // the RPC uses the first assignment per plan
         seenPlans.add(planId)
-        const units = Array.isArray(a.snapshot?.units) ? (a.snapshot?.units as Array<{ title?: unknown }>) : []
         for (const r of rows) {
-          if (r.plan_id !== planId) continue
-          const unit = units[Number(r.unit_index)]
-          if (!unit || unit.title !== r.unit_title) continue
+          if (r.plan_id !== planId || !activityMatchesAssignment(a, r)) continue
           found++
           all.push({
             id: String(r.id),
