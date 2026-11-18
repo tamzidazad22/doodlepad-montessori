@@ -18,7 +18,22 @@ export function toAiSdkTools(
     const base = { description: t.description, inputSchema: t.input }
     out[t.name] =
       t.kind === 'read'
-        ? deps.tool({ ...base, execute: async (input: unknown) => t.run(input, ctx) })
+        ? deps.tool({
+            ...base,
+            execute: async (input: unknown) => t.run(input, ctx),
+            // AI SDK v7 `toModelOutput({ output })` returns a tool-result output
+            // for the model only; steps[].toolResults keeps the full output.
+            ...(t.modelOutput
+              ? {
+                  toModelOutput: ({ output }: { output: unknown }) => {
+                    const compact = t.modelOutput!(output)
+                    return typeof compact === 'string'
+                      ? { type: 'text', value: compact }
+                      : { type: 'json', value: compact ?? null }
+                  },
+                }
+              : {}),
+          })
         : deps.tool(base)
   }
   return out

@@ -19,7 +19,6 @@ export interface RegistryToolContext {
   role: CopilotRole
   userId: string
   admin: unknown
-  [key: string]: unknown
 }
 
 /** A write tool's preview may return a card, nothing, or a plain reply. */
@@ -45,6 +44,14 @@ export interface CopilotTool<
   kind: 'read' | 'write'
   preview?: (input: TInput, ctx: TCtx) => TPreview | Promise<TPreview>
   run: (input: TInput, ctx: TCtx) => TResult | Promise<TResult>
+  /**
+   * Read tools only. Maps the full `run` result to a compact value the MODEL
+   * sees on its next step (a string becomes a text tool output, anything else
+   * a JSON one). The full result still reaches the host through
+   * `result.steps[].toolResults[].output`, so large or binary data (a base64
+   * image, big tables, ActionCards) never enters the model context.
+   */
+  modelOutput?: (result: TResult) => unknown
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
