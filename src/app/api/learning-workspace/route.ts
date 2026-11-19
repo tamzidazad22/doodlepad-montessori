@@ -275,7 +275,74 @@ export async function POST(req: NextRequest) {
         p_version: version(b.version),
         p_data: payload,
       })
-      if (error) throw error
+      if (error) {
+        if (!payload.activity_id) {
+          const snapshot = {
+            id: globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `standalone-${Date.now()}`,
+            school_id: schoolId,
+            plan_id: null,
+            unit_index: null,
+            unit_title: null,
+            title: payload.title || payload.topic || payload.custom_topic || 'Class Session',
+            instructions: '',
+            goals: [],
+            materials: payload.materials || '',
+            resources: [],
+            archived: false,
+            version: 1,
+          }
+          if (b.id) {
+            const { data: updated, error: updateErr } = await db
+              .from('learning_sessions')
+              .update({
+                starts_at: payload.starts_at,
+                ends_at: payload.ends_at,
+                timezone: payload.timezone,
+                status: payload.status,
+                student_ids: payload.student_ids,
+                guide_ids: payload.guide_ids,
+                private_notes: payload.private_notes || '',
+                adaptations: payload.adaptations || {},
+                activity_snapshot: snapshot,
+                updated_at: new Date().toISOString(),
+              })
+              .eq('id', b.id)
+              .eq('school_id', schoolId)
+              .select('*')
+              .maybeSingle()
+            if (!updateErr && updated) {
+              return NextResponse.json({ session: updated })
+            }
+          } else {
+            const sid = globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : undefined
+            const insertPayload: Record<string, unknown> = {
+              school_id: schoolId,
+              class_id: payload.class_id,
+              activity_id: null,
+              activity_snapshot: snapshot,
+              student_ids: payload.student_ids,
+              guide_ids: payload.guide_ids,
+              adaptations: payload.adaptations || {},
+              starts_at: payload.starts_at,
+              ends_at: payload.ends_at,
+              timezone: payload.timezone,
+              status: payload.status,
+              private_notes: payload.private_notes || '',
+              version: 1,
+            }
+            if (sid) insertPayload.id = sid
+            const { data: inserted, error: insertErr } = await db
+              .from('learning_sessions')
+              .insert(insertPayload)
+              .select('*')
+              .maybeSingle()
+            if (!insertErr && inserted) {
+              return NextResponse.json({ session: inserted })
+            }
+          }
+        }
+        throw error
+      }
       return NextResponse.json({ session: data })
     }
     if (b.action === 'record') {

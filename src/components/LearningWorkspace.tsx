@@ -82,7 +82,10 @@ type SessionForm = {
   id?: string
   version: number
   class_id: string
-  activity_id: string
+  activity_id: string | null
+  title?: string
+  custom_topic?: string
+  materials?: string
   student_ids: string[]
   guide_ids: string[]
   starts_at: string
@@ -480,9 +483,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
           <h1 className="text-2xl font-semibold text-[var(--navy)]">Period attendance</h1>
           <div className="flex flex-wrap items-center gap-4 text-sm font-medium">
             <Link className="underline" href={classroomId ? `/sessions?class=${encodeURIComponent(classroomId)}` : '/sessions'}>Bell schedule</Link>
-            {data.role === 'operator' && (
-              <Link className="underline" href="/attendance?view=door">Door tablet &amp; staff clock</Link>
-            )}
+            <Link className="underline" href="/attendance">Daily attendance</Link>
           </div>
         </header>
         <div className="grid gap-3 sm:grid-cols-3">
@@ -503,7 +504,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
               {!periods.length && <option value="">No scheduled periods</option>}
               {periods.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {periodTime.format(new Date(item.starts_at))} · {item.activity_snapshot.title}
+                  {periodTime.format(new Date(item.starts_at))} · {item.activity_snapshot?.title || (item as any).title || (item as any).custom_topic || 'Class Session'}
                 </option>
               ))}
             </select>
@@ -963,11 +964,17 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
               setError(`Choose at least one teacher from ${cls?.name || 'this class'}.`)
               return
             }
+            if (!session.activity_id && !session.title?.trim() && !session.custom_topic?.trim()) {
+              setError('Choose an activity or enter a session topic/title.')
+              return
+            }
             try {
               if (
                 await save({
                   action: 'session',
                   ...session,
+                  title: session.title || session.custom_topic || '',
+                  custom_topic: session.custom_topic || session.title || '',
                   starts_at: zonedIso(session.starts_at, session.timezone),
                   ends_at: zonedIso(session.ends_at, session.timezone),
                 })
@@ -1010,57 +1017,98 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                   ))}
               </select>
             </label>
-            <label className="text-sm">
-              Activity
-              <select
-                required
-                className={select}
-                value={session.activity_id}
-                onChange={(e) => updateSession({ activity_id: e.target.value })}
-              >
-                <option value="">
-                  {cls && available(cls).length === 0
-                    ? 'No activities in this class’s units'
-                    : 'Choose assigned-unit activity'}
-                </option>
-                {available(cls).map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.unit_title} · {a.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          {cls && available(cls).length === 0 ? (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 space-y-1">
-              <p className="font-semibold text-amber-950">
-                No activities found for {cls.name}.
-              </p>
-              <p className="text-slate-600">
-                {cls.assignments?.length === 0 ? (
-                  <>
-                    This class does not have any curriculum assigned yet.{' '}
-                    <Link href="/classes" className="font-semibold text-[var(--navy)] underline">
-                      Assign curriculum in Classes →
-                    </Link>
-                  </>
-                ) : (
-                  <>
-                    Create an activity inside this class’s assigned curriculum units.{' '}
-                    <Link href="/activities" className="font-semibold text-[var(--navy)] underline">
-                      Create an activity now →
-                    </Link>
-                  </>
-                )}
-              </p>
+            <div className="space-y-1">
+              <label className="text-sm">
+                Activity or Custom Topic
+              </label>
+              {available(cls).length > 0 ? (
+                <div className="space-y-2">
+                  <select
+                    className={select}
+                    value={session.activity_id || ''}
+                    onChange={(e) => {
+                      const actId = e.target.value
+                      updateSession({
+                        activity_id: actId,
+                        title: actId ? '' : session.title,
+                      })
+                    }}
+                  >
+                    <option value="">-- Choose assigned activity or enter custom topic below --</option>
+                    {available(cls).map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.unit_title} · {a.title}
+                      </option>
+                    ))}
+                  </select>
+                  {!session.activity_id && (
+                    <Input
+                      placeholder="Custom class topic or session title..."
+                      value={session.title || session.custom_topic || ''}
+                      onChange={(e) =>
+                        updateSession({
+                          title: e.target.value,
+                          custom_topic: e.target.value,
+                        })
+                      }
+                      className="text-sm"
+                      required={!session.activity_id}
+                    />
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <Input
+                    placeholder="Class session title or topic (e.g. Morning Circle, Science Experiment)..."
+                    value={session.title || session.custom_topic || ''}
+                    onChange={(e) =>
+                      updateSession({
+                        activity_id: '',
+                        title: e.target.value,
+                        custom_topic: e.target.value,
+                      })
+                    }
+                    className="text-sm"
+                    required
+                  />
+                  <p className="text-xs text-slate-500">
+                    Standalone session topic (no curriculum outline required).
+                  </p>
+                </div>
+              )}
             </div>
-          ) : (
+          </div>
+          {!session.activity_id && (
+            <label className="block text-sm">
+              Session Materials & Resources (optional)
+              <Textarea
+                rows={2}
+                maxLength={5000}
+                placeholder="Attach reading links, documents, video URLs, or notes for this session..."
+                value={session.materials || ''}
+                onChange={(e) => updateSession({ materials: e.target.value })}
+              />
+            </label>
+          )}
+          {cls && available(cls).length === 0 && (
             <p className="text-xs text-slate-500">
-              Only activities in the class’s assigned curriculum units appear.{' '}
-              <Link href="/activities" className="underline">
-                Create an activity
-              </Link>{' '}
-              if needed.
+              Optional:{' '}
+              {cls.assignments?.length === 0 ? (
+                <>
+                  You can also assign curriculum modules in{' '}
+                  <Link href="/classes" className="underline font-medium text-[var(--navy)]">
+                    Classes
+                  </Link>{' '}
+                  anytime.
+                </>
+              ) : (
+                <>
+                  Or create curriculum activities in{' '}
+                  <Link href="/activities" className="underline font-medium text-[var(--navy)]">
+                    Activities
+                  </Link>.
+                </>
+              )}
             </p>
           )}
           {cls && (
@@ -1237,7 +1285,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
         >
           <h3 className="font-semibold">
             {name(data.students.find((p) => p.id === record.student_id))} ·{' '}
-            {recordSession.activity_snapshot.title}
+            {recordSession.activity_snapshot?.title || (recordSession as any).title || (recordSession as any).custom_topic || 'Session'}
           </h3>
           <p className="text-xs text-slate-500">
             Completion describes participation. Understanding describes observed evidence.
@@ -1268,7 +1316,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
           </div>
           <fieldset>
             <legend className="mb-2 text-sm font-semibold">Learning goals observed</legend>
-            {recordSession.activity_snapshot.goals.map((g) => (
+            {(recordSession.activity_snapshot?.goals || []).map((g) => (
               <label className="mb-2 flex gap-2 text-sm" key={g}>
                 <input
                   type="checkbox"
@@ -1688,7 +1736,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
             {listed.map((s) => {
               const open = !compact || openId === s.id
               const done = Date.parse(s.ends_at) < nowMs
-              const meetUrl = findMeetingUrl(s.private_notes, s.activity_snapshot.resources)
+              const meetUrl = findMeetingUrl(s.private_notes, s.activity_snapshot?.resources)
               return (
                 <article key={s.id} className={panel}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1710,7 +1758,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                           </a>
                         )}
                       </div>
-                      <h3 className="mt-1 font-semibold">{s.activity_snapshot.title}</h3>
+                      <h3 className="mt-1 font-semibold">{s.activity_snapshot?.title || (s as any).title || (s as any).custom_topic || 'Class Session'}</h3>
                       <p className="mt-1 text-sm text-slate-500">{compact ? when(s) : stamp(s)}</p>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -1732,13 +1780,15 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                   </div>
                   {open && (
                     <>
-                      <p className="whitespace-pre-wrap text-sm">{s.activity_snapshot.instructions}</p>
-                      {s.activity_snapshot.materials && (
+                      {s.activity_snapshot?.instructions && (
+                        <p className="whitespace-pre-wrap text-sm">{s.activity_snapshot.instructions}</p>
+                      )}
+                      {(s.activity_snapshot?.materials || (s as any).materials) && (
                         <p className="whitespace-pre-wrap text-sm text-slate-500">
-                          Materials: {s.activity_snapshot.materials}
+                          Materials: {s.activity_snapshot?.materials || (s as any).materials}
                         </p>
                       )}
-                      <ResourceLinks items={s.activity_snapshot.resources} />
+                      <ResourceLinks items={s.activity_snapshot?.resources || []} />
                       {s.private_notes && (
                         <p className="text-sm text-slate-500">Private preparation: {s.private_notes}</p>
                       )}
@@ -1967,7 +2017,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
               <article key={r.id} className={panel}>
                 <h4 className="font-medium">
                   {name(data.students.find((p) => p.id === r.student_id))} ·{' '}
-                  {s?.activity_snapshot.title}
+                  {s?.activity_snapshot?.title || (s as any)?.title || (s as any)?.custom_topic || 'Session'}
                 </h4>
                 <p className="text-sm text-slate-500">
                   {label(r.attendance)} · Activity {label(r.completion)} · Understanding{' '}
@@ -2054,7 +2104,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
             : []
           const masteryStudentIds = [...new Set(masteryRecords.map((item) => item.student_id))]
           const mastery = buildMasteryByStudent(masteryStudentIds, masteryRecords,
-            new Map(data.sessions.map((item) => [item.id, { startsAt: item.starts_at, title: item.activity_snapshot.title }])),
+            new Map(data.sessions.map((item) => [item.id, { startsAt: item.starts_at, title: item.activity_snapshot?.title || (item as any).title || (item as any).custom_topic || 'Class Session' }])),
             new Map(data.work.map((item) => [`${item.student_id}:${item.session_id}`,
               item.resources.filter((resource) => /\.(png|jpe?g|webp|gif|svg)$/i.test(resource.title) || /screenshot|photo|drawing/i.test(resource.title))
                 .map((resource) => resource.title)])),

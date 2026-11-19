@@ -47,10 +47,12 @@ export function TeacherDoorAttendanceCard({
   students,
   timeZone,
   today,
+  showStudentAttendance = true,
 }: {
   students: TeacherStudent[]
   timeZone: string
   today: string
+  showStudentAttendance?: boolean
 }) {
   const [attendance, setAttendance] = useState<StudentAttendanceRow[]>([])
   const [advanceNotices, setAdvanceNotices] = useState<AdvanceAbsence[]>([])
@@ -65,11 +67,11 @@ export function TeacherDoorAttendanceCard({
   const loadData = async () => {
     try {
       const [attRes, timeRes] = await Promise.all([
-        fetch(`/api/attendance?date=${today}`),
+        showStudentAttendance ? fetch(`/api/attendance?date=${today}`) : null,
         fetch(`/api/time-clock?from=${today}&to=${today}`),
       ])
 
-      if (attRes.ok) {
+      if (attRes?.ok) {
         const attJson = await attRes.json()
         setAttendance(attJson.attendance || [])
         setAdvanceNotices(attJson.advance_notices || [])
@@ -88,7 +90,7 @@ export function TeacherDoorAttendanceCard({
 
   useEffect(() => {
     void loadData()
-  }, [today])
+  }, [today, showStudentAttendance])
 
   // Map student_id -> attendance row
   const attendanceMap = new Map<string, StudentAttendanceRow>()
@@ -241,7 +243,7 @@ export function TeacherDoorAttendanceCard({
       )}
 
       {/* Student Check-In Section */}
-      <div className="space-y-3">
+      {showStudentAttendance && <div className="space-y-3">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2">
             <UserCheck className="h-4 w-4 text-[var(--navy)]" />
@@ -386,9 +388,9 @@ export function TeacherDoorAttendanceCard({
             })}
           </div>
         )}
-      </div>
+      </div>}
 
-      {pickupsFor && (
+      {showStudentAttendance && pickupsFor && (
         <PickupsDialog
           studentId={pickupsFor.id}
           studentName={`${pickupsFor.first_name} ${pickupsFor.last_name}`}

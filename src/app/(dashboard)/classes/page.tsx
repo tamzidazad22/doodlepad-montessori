@@ -26,13 +26,25 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
   }
   const { db, schoolId, setupClassCount } = context
   const [classes, students, teachers, plans, subjects, upcoming, activitiesRes, gradesRes, school] = await Promise.all([
-    db
-      .from('school_classes')
-      .select(
-        'id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, version, updated_at',
-      )
-      .eq('school_id', schoolId)
-      .order('name'),
+    (async () => {
+      let res: any = await db
+        .from('school_classes')
+        .select(
+          'id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, custom_subjects, materials, version, updated_at',
+        )
+        .eq('school_id', schoolId)
+        .order('name')
+      if (isMissingColumn(res.error)) {
+        res = await db
+          .from('school_classes')
+          .select(
+            'id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, version, updated_at',
+          )
+          .eq('school_id', schoolId)
+          .order('name')
+      }
+      return res
+    })(),
     // Children still waiting on their admission fee cannot be placed in a class yet.
     (async () => {
       const query = (columns: string) =>
@@ -102,7 +114,7 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
     <ClassesClient
       compact={compact}
       targetCount={setupClassCount}
-      initialClasses={(classes.data || []) as SchoolClass[]}
+      initialClasses={(classes.data || []) as unknown as SchoolClass[]}
       students={(students.data || []).map((s) => ({
         id: s.id,
         name: `${s.first_name} ${s.last_name}`,

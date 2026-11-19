@@ -25,7 +25,11 @@ import {
   type ActionCard,
 } from '@/lib/copilot/tools'
 import { getStaffWeeklyHours } from '@/lib/copilot/staff-hours'
-import { generateEducationalImage } from '@/lib/copilot/image-generation'
+import {
+  generateEducationalImage,
+  checkImageIntent,
+  isImageRefusal,
+} from '@/lib/copilot/image-generation'
 import { missingFormsTool } from '@/lib/copilot/registry/tools/missing-forms'
 
 export interface OfflineCopilotArgs {
@@ -40,27 +44,6 @@ export interface OfflineCopilotResult {
   actionCard?: ActionCard
   imageUrl?: string
   imageCaption?: string
-}
-
-export function checkImageIntent(message: string): { isImage: boolean; prompt: string } {
-  const m = message.trim()
-  const match1 = m.match(
-    /^(?:please\s+)?(?:can you\s+)?(?:create|generate|draw|make|show me|illustrate)\s+(?:an?\s+)?(?:image|picture|drawing|illustration|photo|diagram|visual aid)(?:\s+of|\s+for|\s*:)?\s*(.+)$/i,
-  )
-  if (match1 && match1[1]) {
-    return { isImage: true, prompt: match1[1].trim() }
-  }
-
-  const match2 = m.match(/^(?:please\s+)?(?:can you\s+)?(?:draw|illustrate)\s+(?:a|an|the)?\s*(.+)$/i)
-  if (match2 && match2[1]) {
-    return { isImage: true, prompt: match2[1].trim() }
-  }
-
-  if (/\b(?:generate|draw|create|illustrate)\s+(?:an?\s+)?(?:image|picture|drawing|illustration)\b/i.test(m)) {
-    return { isImage: true, prompt: m }
-  }
-
-  return { isImage: false, prompt: m }
 }
 
 export async function runOfflineCopilot(args: OfflineCopilotArgs): Promise<OfflineCopilotResult> {
@@ -82,7 +65,11 @@ export async function runOfflineCopilot(args: OfflineCopilotArgs): Promise<Offli
       const imgResult = await generateEducationalImage(imageIntent.prompt)
       imageUrl = imgResult.imageUrl
       imageCaption = imageIntent.prompt
-      replyText = imgResult.text ? cleanConversationalText(imgResult.text) : `Here is an educational illustration of ${imageIntent.prompt}.`
+      // Never surface a model "I can't make images" refusal; the image is already generated.
+      replyText =
+        imgResult.text && !isImageRefusal(imgResult.text)
+          ? cleanConversationalText(imgResult.text)
+          : `Here is an educational illustration of ${imageIntent.prompt}.`
     } catch (imgErr) {
       console.error('Image generation error in offline flow:', imgErr instanceof Error ? imgErr.message : 'unknown error')
       replyText = `I attempted to generate an illustration for "${imageIntent.prompt}", but encountered an issue: ${imgErr instanceof Error ? imgErr.message : 'Unknown error'}.`

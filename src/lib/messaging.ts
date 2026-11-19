@@ -61,6 +61,32 @@ export interface ConversationWithMeta extends Conversation {
 
 export const MESSAGE_BODY_MAX = 5000
 
+export const EMPTY_INBOX_HINTS: Record<ParticipantRole, string> = {
+  operator: 'Add staff guides or enroll families to start direct messaging.',
+  parent: 'You can message your child’s guide once classes are scheduled.',
+  teacher_guide: 'You can message families once students are assigned to your classes.',
+  student: 'You can message your guides once classes are set up.',
+}
+
+export function getEmptyInboxCopy(role: ParticipantRole, recipientsCount: number): string {
+  if (recipientsCount > 0) {
+    return 'Start a thread to begin messaging.'
+  }
+  return EMPTY_INBOX_HINTS[role] ?? 'You can message once your classes are set up.'
+}
+
+export function getNewConversationButtonTitle(
+  role: ParticipantRole,
+  recipientsCount: number,
+): string | undefined {
+  if (recipientsCount === 0) {
+    return role === 'operator'
+      ? 'Add staff guides or families to start messaging'
+      : 'No recipients available yet'
+  }
+  return undefined
+}
+
 export type MessageValidation =
   | { valid: true; value: { conversationId: string; body: string; attachments: MessageAttachment[] } }
   | { valid: false; errors: string[] }

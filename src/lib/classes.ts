@@ -61,6 +61,26 @@ export type ClassAssignment = {
   overrides: LearnerOverride[]
   snapshot?: CurriculumPlan
 }
+export type CustomSubject = {
+  id: string
+  name: string
+  color?: string
+}
+export type ClassMaterialType = 'document' | 'text' | 'media' | 'curriculum_topic'
+export type ClassMaterial = {
+  id: string
+  type: ClassMaterialType
+  title: string
+  content?: string
+  url?: string
+  fileName?: string
+  fileSize?: number
+  mimeType?: string
+  planId?: string
+  unitTitle?: string
+  subjectId?: string
+  createdAt?: string
+}
 export type ClassDraft = {
   name: string
   grouping: 'unspecified' | 'same_age' | 'mixed_age'
@@ -69,6 +89,8 @@ export type ClassDraft = {
   student_ids: string[]
   guide_ids: string[]
   assignments: ClassAssignment[]
+  custom_subjects?: CustomSubject[]
+  materials?: ClassMaterial[]
 }
 export type SchoolClass = ClassDraft & {
   id: string
@@ -108,19 +130,22 @@ export function cleanClassRoster<T extends ClassDraft>(
     ...schoolClass,
     student_ids,
     guide_ids: currentPersonIds(schoolClass.guide_ids, teachers),
-    assignments: schoolClass.assignments.map((assignment) => ({
+    assignments: (schoolClass.assignments || []).map((assignment) => ({
       ...assignment,
-      overrides: assignment.overrides.filter((override) =>
+      overrides: (assignment.overrides || []).filter((override) =>
         student_ids.includes(override.student_id),
       ),
     })),
+    custom_subjects: schoolClass.custom_subjects || [],
+    materials: schoolClass.materials || [],
   }
 }
 export function validateClass(value: unknown): ClassDraft {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new Error('Check the class form.')
   const b = value as Record<string, unknown>
-  const text = (v: unknown, label: string, max: number) => {
+  const text = (v: unknown, label: string, max: number, optional = false) => {
+    if (optional && (v === undefined || v === null || v === '')) return ''
     if (typeof v !== 'string' || v.trim().length > max)
       throw new Error(`Check ${label} (maximum ${max} characters).`)
     return v.trim()
@@ -148,7 +173,8 @@ export function validateClass(value: unknown): ClassDraft {
     guide_ids = ids(b.guide_ids)
   if (!b.archived && !guide_ids.length)
     throw new Error('Assign at least one teacher to an active class.')
-  const assignments = list(b.assignments, 100).map((v) => {
+  const rawAssignments = b.assignments !== undefined && b.assignments !== null ? list(b.assignments, 100) : []
+  const assignments = rawAssignments.map((v) => {
     if (!v || typeof v !== 'object') throw new Error('Check curriculum assignments.')
     const a = v as Record<string, unknown>
     if (!isUuid(a.plan_id) || !Object.hasOwn(APPROACHES, String(a.approach)))
@@ -178,6 +204,60 @@ export function validateClass(value: unknown): ClassDraft {
   })
   if (new Set(assignments.map((a) => a.plan_id)).size !== assignments.length)
     throw new Error('Assign each curriculum only once.')
+
+  // Custom subjects validation
+  const rawCustomSubjects = b.custom_subjects !== undefined && b.custom_subjects !== null ? list(b.custom_subjects, 100) : []
+  const custom_subjects: CustomSubject[] = rawCustomSubjects.map((item) => {
+    if (!item || typeof item !== 'object') throw new Error('Check custom subjects.')
+    const s = item as Record<string, unknown>
+    const id = typeof s.id === 'string' && s.id.trim() ? s.id.trim() : ''
+    if (!id) throw new Error('Custom subject must have a valid identifier.')
+    const subjName = text(s.name, 'custom subject name', 100)
+    if (!subjName) throw new Error('Custom subject must have a name.')
+    const color = typeof s.color === 'string' && s.color.trim().length <= 50 ? s.color.trim() : undefined
+    return { id, name: subjName, color }
+  })
+
+  // Materials validation
+  const rawMaterials = b.materials !== undefined && b.materials !== null ? list(b.materials, 500) : []
+  const validMaterialTypes: ClassMaterialType[] = ['document', 'text', 'media', 'curriculum_topic']
+  const materials: ClassMaterial[] = rawMaterials.map((item) => {
+    if (!item || typeof item !== 'object') throw new Error('Check class materials.')
+    const m = item as Record<string, unknown>
+    const id = typeof m.id === 'string' && m.id.trim() ? m.id.trim() : ''
+    if (!id) throw new Error('Material must have a valid identifier.')
+    const type = String(m.type) as ClassMaterialType
+    if (!validMaterialTypes.includes(type)) {
+      throw new Error('Material type must be document, text, media, or curriculum_topic.')
+    }
+    const matTitle = text(m.title, 'material title', 200)
+    if (!matTitle) throw new Error('Material must have a title.')
+    const content = typeof m.content === 'string' ? text(m.content, 'material content', 50000, true) : undefined
+    const url = typeof m.url === 'string' ? text(m.url, 'material url', 2000, true) : undefined
+    const fileName = typeof m.fileName === 'string' ? text(m.fileName, 'material file name', 200, true) : undefined
+    const fileSize = typeof m.fileSize === 'number' && Number.isFinite(m.fileSize) && m.fileSize >= 0 ? m.fileSize : undefined
+    const mimeType = typeof m.mimeType === 'string' ? text(m.mimeType, 'material mime type', 100, true) : undefined
+    const planId = typeof m.planId === 'string' && isUuid(m.planId) ? m.planId : undefined
+    const unitTitle = typeof m.unitTitle === 'string' ? text(m.unitTitle, 'unit title', 200, true) : undefined
+    const subjectId = typeof m.subjectId === 'string' && m.subjectId.trim() ? m.subjectId.trim().slice(0, 100) : undefined
+    const createdAt = typeof m.createdAt === 'string' && !isNaN(Date.parse(m.createdAt)) ? new Date(m.createdAt).toISOString() : undefined
+
+    return {
+      id,
+      type,
+      title: matTitle,
+      content,
+      url,
+      fileName,
+      fileSize,
+      mimeType,
+      planId,
+      unitTitle,
+      subjectId,
+      createdAt,
+    }
+  })
+
   return {
     name,
     grouping: b.grouping as ClassDraft['grouping'],
@@ -186,6 +266,8 @@ export function validateClass(value: unknown): ClassDraft {
     student_ids,
     guide_ids,
     assignments,
+    custom_subjects,
+    materials,
   }
 }
 

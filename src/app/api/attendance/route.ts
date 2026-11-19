@@ -3,7 +3,10 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/auth/roles'
 import { getTeacherWorkspace } from '@/lib/portal-server'
-import { schoolToday } from '@/lib/attendance-timeclock'
+import { ROLL_CALL_STATUSES, schoolToday } from '@/lib/attendance-timeclock'
+import { zonedIso } from '@/lib/learning-workflow'
+import { isDateString } from '@/lib/week-calendar'
+import { detectArchetype, normalizeModuleVisibility } from '@/lib/modules'
 import {
   type AdvanceAbsence,
   isDateCoveredByAbsence,
@@ -111,20 +114,36 @@ export async function POST(req: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const role = getUserRole(user)
-  if (role !== 'operator') {
+  if (role !== 'operator' && role !== 'teacher_guide') {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+
+  const body = await req.json().catch(() => null)
+  const rollCall = body?.roll_call === true || typeof body?.student_id === 'string'
+  const onlyUnrecorded = rollCall && body?.only_unrecorded === true
+  if (role === 'teacher_guide' && !rollCall) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
   const admin = createAdminClient()
-  const { data: school } = await admin
-    .from('schools')
-    .select('id')
-    .eq('operator_id', user.id)
+  const workspace = role === 'teacher_guide' ? await getTeacherWorkspace(user) : null
+  if (workspace && !workspace.schoolId) {
+    return NextResponse.json({ error: 'No school assigned to teacher' }, { status: 404 })
+  }
+  const schoolQuery = admin.from('schools').select('id, time_zone, module_visibility')
+  const { data: school } = await schoolQuery
+    .eq(workspace ? 'id' : 'operator_id', workspace?.schoolId ?? user.id)
     .single()
   if (!school) return NextResponse.json({ error: 'No school found' }, { status: 404 })
+  if (rollCall) {
+    const visibility = normalizeModuleVisibility(school.module_visibility)
+    if (!visibility.attendance || detectArchetype(visibility) === 'childcare') {
+      return NextResponse.json({ error: 'Daily roll call is unavailable for this school.' }, { status: 403 })
+    }
+  }
 
-  const body = await req.json()
-  const { records } = body // Array of { student_id, date, status, notes }
+  const records = typeof body?.student_id === 'string' ? [body] : body?.records
+  const allowedStatuses: readonly string[] = rollCall ? ROLL_CALL_STATUSES : ['present', 'absent', 'late', 'excused']
 
   if (
     !Array.isArray(records) ||
@@ -134,13 +153,26 @@ export async function POST(req: NextRequest) {
       (r) =>
         !r ||
         typeof r.student_id !== 'string' ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(r.date) ||
-        !['present', 'absent', 'late', 'excused'].includes(r.status),
+        !isDateString(r.date) ||
+        !allowedStatuses.includes(r.status) ||
+        (onlyUnrecorded && r.status !== 'present'),
     )
   )
     return NextResponse.json({ error: 'Valid attendance records are required.' }, { status: 400 })
 
   const ids = [...new Set(records.map((r) => r.student_id))]
+  const timeZone = school.time_zone || 'America/New_York'
+  const now = new Date()
+  const today = schoolToday(timeZone, now)
+  if (workspace) {
+    const assigned = new Set(workspace.studentIds)
+    if (ids.some((id) => !assigned.has(id)) || records.some((r) => r.date !== today)) {
+      return NextResponse.json(
+        { error: 'Teachers may only record today’s attendance for their assigned students.' },
+        { status: 403 },
+      )
+    }
+  }
   const { data: students, error: studentError } = await admin
     .from('students')
     .select('id')
@@ -152,21 +184,75 @@ export async function POST(req: NextRequest) {
       { status: 403 },
     )
 
+  const dates = [...new Set(records.map((r) => r.date))]
+  const stamps = new Map<string, string>()
+  if (rollCall) {
+    try {
+      for (const { date, status } of records) {
+        if ((status === 'present' || status === 'tardy') && !stamps.has(date)) {
+          stamps.set(date, date === today ? now.toISOString() : zonedIso(`${date}T12:00`, timeZone))
+        }
+      }
+    } catch {
+      return NextResponse.json({ error: 'Choose a valid attendance date for this school.' }, { status: 400 })
+    }
+  }
+  const previous = new Map<string, {
+    check_in_at: string | null
+    check_in_by: string | null
+    check_out_at: string | null
+    check_out_by: string | null
+  }>()
+  if (rollCall && !onlyUnrecorded) {
+    const { data: existing, error } = await admin
+      .from('attendance')
+      .select('student_id, date, check_in_at, check_in_by, check_out_at, check_out_by')
+      .eq('school_id', school.id)
+      .in('date', dates)
+      .in('student_id', ids)
+    if (error) return NextResponse.json({ error: 'Could not load existing attendance.' }, { status: 500 })
+    for (const row of existing || []) previous.set(`${row.date}/${row.student_id}`, row)
+  }
+
   const toUpsert = records.map(
-    (r: { student_id: string; date: string; status: string; notes?: string }) => ({
-      student_id: r.student_id,
-      date: r.date,
-      status: r.status,
-      notes: typeof r.notes === 'string' ? r.notes.slice(0, 5000) : null,
-      school_id: school.id,
-    }),
+    (r: { student_id: string; date: string; status: string; notes?: string }) => {
+      const baseRecord = {
+        student_id: r.student_id,
+        date: r.date,
+        // The attendance schema and reporting use 'late' for tardy learners.
+        status: r.status === 'tardy' ? 'late' : r.status,
+        notes: typeof r.notes === 'string' ? r.notes.slice(0, 5000) : null,
+        school_id: school.id,
+      }
+      if (!rollCall) return baseRecord
+
+      const existing = previous.get(`${r.date}/${r.student_id}`)
+      const present = r.status === 'present' || r.status === 'tardy'
+      return {
+        ...baseRecord,
+        check_in_at: present ? existing?.check_in_at || existing?.check_out_at || stamps.get(r.date) : null,
+        check_in_by: present ? existing?.check_in_by || user.id : null,
+        check_out_at: present ? existing?.check_out_at || null : null,
+        check_out_by: present ? existing?.check_out_by || null : null,
+      }
+    },
   )
 
   const { data, error } = await admin
     .from('attendance')
-    .upsert(toUpsert, { onConflict: 'student_id,date' })
+    .upsert(toUpsert, { onConflict: 'student_id,date', ignoreDuplicates: onlyUnrecorded })
     .select()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  if (onlyUnrecorded && data && data.length < toUpsert.length) {
+    const { data: current, error: readError } = await admin
+      .from('attendance')
+      .select('*')
+      .eq('school_id', school.id)
+      .in('date', dates)
+      .in('student_id', ids)
+    if (!readError) return NextResponse.json({ attendance: current, marked_count: data.length })
+  }
+  if (onlyUnrecorded) return NextResponse.json({ attendance: data, marked_count: data?.length ?? 0 })
   return NextResponse.json({ attendance: data })
 }

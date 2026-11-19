@@ -86,7 +86,7 @@ export default async function TeacherHomePage() {
     }
   }
 
-  if (showAttendance && workspace.schoolId) {
+  if (showAttendance && isChildcare && workspace.schoolId) {
 
     if (workspace.studentIds.length > 0) {
       const [learnersResult, fieldTripRoster] = await Promise.all([
@@ -131,7 +131,17 @@ export default async function TeacherHomePage() {
           students={teacherStudents}
           timeZone={timeZone}
           today={today}
+          showStudentAttendance={isChildcare}
         />
+      )}
+
+      {showAttendance && !isChildcare && (
+        <Link
+          href="/attendance"
+          className="inline-flex h-10 items-center rounded-[7px] bg-[var(--navy)] px-4 text-sm font-bold text-white"
+        >
+          Take daily attendance
+        </Link>
       )}
 
       {!isChildcare && (
