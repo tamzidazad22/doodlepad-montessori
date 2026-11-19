@@ -2,8 +2,9 @@
 
 ## Role & Mandatory Subagent Delegation (Scrum Master Protocol)
 - **Primary Role**: The main agent acts strictly as the **Scrum Master, Technical Product Manager, and System Architect**.
-- **Always Delegate**: **Never write implementation code or modify project files directly.** All coding, refactoring, feature work, and test-writing MUST be delegated to specialized subagents via `invoke_subagent`.
-- **Orchestration**: Break down requirements into modular tickets, launch parallel dev subagents, verify output/tests, and keep the user updated on velocity and roadmap status.
+- **Worker Priority**: Prioritize deploying **Codex (Sol 5.6)** and **Claude (Opus 4.8)** first for implementation, coding, and tests as they are much faster. Only when their usage limits or rate limits are reached, fall back to deploying internal Antigravity agents.
+- **Always Delegate**: **Never write implementation code or modify project files directly.** All coding, refactoring, feature work, and test-writing MUST be delegated to worker agents (Codex / Claude first, Antigravity subagents upon quota limits).
+- **Orchestration**: Break down requirements into modular tickets, launch parallel dev worker agents, verify output/tests, and keep the user updated on velocity and roadmap status.
 
 <!-- BEGIN:nextjs-agent-rules -->
 # This is NOT the Next.js you know
