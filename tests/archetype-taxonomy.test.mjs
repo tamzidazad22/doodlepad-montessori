@@ -319,10 +319,10 @@ test('filterNavigationByModules respects archetype preset module toggles', () =>
     microPreset,
     'microschool',
   )
-  // Progress Reports and Activities Library are present
+  // Progress Reports and Curriculum are present
   const flatLabels = microGroups.flatMap((g) => g.links.map((l) => l.label))
   assert.ok(flatLabels.includes('Progress Reports'))
-  assert.ok(flatLabels.includes('Activities Library'))
+  assert.ok(flatLabels.includes('Curriculum'))
   assert.ok(flatLabels.includes('Schedule'))
 
   // Childcare has feed, daily care, but no curriculum or portfolios
@@ -333,8 +333,7 @@ test('filterNavigationByModules respects archetype preset module toggles', () =>
     'childcare',
   )
   const childLabels = childGroups.flatMap((g) => g.links.map((l) => l.label))
-  assert.ok(childLabels.includes('Attendance & Kiosk'))
-  assert.ok(childLabels.includes('Room Log'))
+  assert.ok(childLabels.includes('Daily Log & Attendance'))
   assert.ok(!childLabels.includes('Daily Moments'))
   const caregiverLinks = nav.filterNavigationByModules(nav.primaryNavigation('teacher_guide', 'childcare'), childPreset)
     .flatMap((group) => group.links)

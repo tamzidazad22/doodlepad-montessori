@@ -185,7 +185,7 @@ test('filterNavigationByModules filters operator navigation for microschool pres
   const learningGroup = filtered.find((g) => g.groupTitle === 'Learning & Studios')
   assert.deepEqual(
     learningGroup.links.map((l) => l.label),
-    ['Classes', 'Schedule', 'Activities Library', 'Attendance', 'Daily Activity Log', 'Progress Reports'],
+    ['Classes', 'Schedule', 'Curriculum', 'Daily Log & Attendance', 'Progress Reports'],
   )
 })
 
@@ -226,7 +226,7 @@ test('filterNavigationByModules filters operator navigation when portfolios is d
   const learning = filtered.find((g) => g.groupTitle === 'Learning & Studios')
   assert.deepEqual(
     learning.links.map((l) => l.label),
-    ['Classes', 'Schedule', 'Activities Library', 'Attendance', 'Daily Activity Log'],
+    ['Classes', 'Schedule', 'Curriculum', 'Daily Log & Attendance'],
   )
 })
 
