@@ -78,7 +78,7 @@ export default function JoinForm({ token, email, role, schoolName, signedInEmail
 
   const signOut = async () => {
     await createClient().auth.signOut()
-    router.refresh()
+    window.location.assign('/login')
   }
 
   return (

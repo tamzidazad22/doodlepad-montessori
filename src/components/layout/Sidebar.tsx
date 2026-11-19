@@ -203,7 +203,7 @@ export function Sidebar({
 
   const signOut = async () => {
     await createClient().auth.signOut()
-    router.push('/login')
+    window.location.href = '/login'
   }
 
   return (

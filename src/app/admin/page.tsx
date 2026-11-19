@@ -3,7 +3,7 @@
 import { useState, useCallback, useEffect, useMemo, Suspense, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
+
 import {
   Trash2,
   CheckCircle,
@@ -327,13 +327,14 @@ function AdminContent() {
     e.preventDefault()
     setSigningIn(true)
     setSignInError('')
-    const supabase = createClient()
-    const { error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
+    const res = await fetch('/api/admin/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email.trim(), password }),
     })
-    if (error) {
-      setSignInError("That email or password didn't work.")
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      setSignInError(data.error || "That email or password didn't work.")
       setSigningIn(false)
       return
     }
@@ -343,8 +344,7 @@ function AdminContent() {
   }
 
   const handleSignOut = async () => {
-    const supabase = createClient()
-    await supabase.auth.signOut()
+    await fetch('/api/admin/auth/logout', { method: 'POST' })
     setUsers([])
     setEmail('')
     setPassword('')

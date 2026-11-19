@@ -1,4 +1,6 @@
 import 'server-only'
+import { cookies } from 'next/headers'
+import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { ADMIN_EMAILS } from '@/lib/supabase/admin'
 
@@ -10,7 +12,6 @@ export function superAdminEmails(): string[] {
   return list.map((email) => email.trim().toLowerCase()).filter(Boolean)
 }
 
-// Comma-separated list in ADMIN_EMAILS overrides the built-in platform admins.
 export function platformAdminEmails(): string[] {
   const configured = process.env.ADMIN_EMAILS
   const list = configured ? configured.split(',') : ADMIN_EMAILS
@@ -38,17 +39,45 @@ export function isPlatformAdmin(user: {
   return false
 }
 
+async function getUserFromAdminToken(token: string) {
+  const supabase = createSupabaseClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${token}` } },
+    },
+  )
+  const { data, error } = await supabase.auth.getUser()
+  if (error || !data.user) return null
+  return data.user
+}
+
 export async function requirePlatformAdmin() {
+  // Try isolated admin cookie first
+  const cookieStore = await cookies()
+  const adminToken = cookieStore.get('dp_admin_token')?.value
+
+  if (adminToken) {
+    const user = await getUserFromAdminToken(adminToken)
+    if (user && user.email && user.email_confirmed_at && isPlatformAdmin(user)) {
+      const isSuper = isSuperAdmin(user)
+      return {
+        user,
+        isSuperAdmin: isSuper,
+        role: isSuper ? ('super_admin' as const) : ('admin' as const),
+      } as const
+    }
+    // Invalid or expired token — fall through to standard session check
+  }
+
+  // Fallback: check standard session (supports backward compat during transition)
   const supabase = await createClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) return { error: 'Sign in to continue.', status: 401 } as const
-  if (
-    !user.email ||
-    !user.email_confirmed_at ||
-    !isPlatformAdmin(user)
-  )
+  if (!user.email || !user.email_confirmed_at || !isPlatformAdmin(user))
     return { error: 'Forbidden', status: 403 } as const
 
   const isSuper = isSuperAdmin(user)

@@ -18,9 +18,25 @@ export async function GET(req: NextRequest) {
         return NextResponse.redirect(new URL(next, req.url))
       }
       const role = getUserRole(data.user)
-      return NextResponse.redirect(
-        new URL(role === 'operator' ? '/getting-started' : getRoleHomePath(role), req.url),
-      )
+
+      // Platform admins go straight to /admin
+      if (role === 'super_admin' || role === 'admin') {
+        return NextResponse.redirect(new URL('/admin', req.url))
+      }
+
+      // Operators: check if they already have a school before sending to /getting-started
+      if (role === 'operator') {
+        const { data: school } = await db
+          .from('schools')
+          .select('id')
+          .eq('operator_id', data.user.id)
+          .maybeSingle()
+        return NextResponse.redirect(
+          new URL(school ? '/dashboard' : '/getting-started', req.url),
+        )
+      }
+
+      return NextResponse.redirect(new URL(getRoleHomePath(role), req.url))
     }
   }
   return NextResponse.redirect(new URL('/login?confirmation=failed', req.url))
