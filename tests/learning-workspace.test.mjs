@@ -545,7 +545,7 @@ test('API POST generate_class_schedule generates weekly sessions on calendar', a
   assert.equal(res.body.createdCount, 2, 'Created 2 weekly sessions for Mon/Wed')
   assert.equal(tables.learning_sessions.length, 2)
   assert.equal(tables.learning_sessions[0].activity_id, null, 'Activities are decoupled')
-  assert.equal(tables.learning_sessions[0].title, 'Mathematics')
+  assert.equal(tables.learning_sessions[0].activity_snapshot.title, 'Mathematics')
 
   // 2. Calling it again for same week produces 0 due to deduplication
   const res2 = await route.POST({
@@ -726,7 +726,7 @@ test('API POST batch_sessions inserts a generated subject series atomically', as
   assert.equal(res.body.generated, 6)
   assert.equal(tables.learning_sessions.length, 6)
   assert.equal(tables.learning_sessions[0].activity_id, null)
-  assert.equal(tables.learning_sessions[0].title, 'Algebra Foundations')
+  assert.equal(tables.learning_sessions[0].activity_snapshot.title, 'Algebra Foundations')
   assert.equal(tables.learning_sessions[0].version, 1)
 
   // Empty session list is rejected

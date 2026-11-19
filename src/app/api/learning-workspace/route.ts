@@ -496,9 +496,11 @@ export async function POST(req: NextRequest) {
           school_id: schoolId,
           class_id: d.class_id,
           activity_id: null,
-          title: d.title,
-          custom_topic: d.custom_topic,
-          activity_snapshot: { ...d.activity_snapshot, school_id: schoolId },
+          activity_snapshot: {
+            ...d.activity_snapshot,
+            title: d.activity_snapshot?.title || d.title || 'Class Session',
+            school_id: schoolId,
+          },
           student_ids: d.student_ids,
           guide_ids: d.guide_ids,
           adaptations: d.adaptations || {},
@@ -562,8 +564,6 @@ export async function POST(req: NextRequest) {
           school_id: schoolId,
           class_id: classId,
           activity_id: null,
-          title,
-          custom_topic: payload.custom_topic || title,
           activity_snapshot: {
             id: globalThis.crypto?.randomUUID
               ? globalThis.crypto.randomUUID()

@@ -148,6 +148,11 @@ export default function ClassWorkspace({
 
   const { grade, className } = parseGradeAndSection(d)
 
+  const displayClassName = (() => {
+    const base = className || d.name.trim() || (isNew ? 'Untitled Class' : 'Class')
+    return base.replace(/^Section(?=\s|$)/, 'Class')
+  })()
+
   const presetLabels = new Set(ALL_COHORT_PRESETS.map((p) => p.label.toLowerCase()))
   const customSchoolGrades = availableGrades.filter(
     (g) => g.trim() && !presetLabels.has(g.toLowerCase()),
@@ -475,105 +480,98 @@ export default function ClassWorkspace({
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
       {/* Top Breadcrumb & Action Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--line)] pb-5">
-        <div className="space-y-1.5">
+      <div className="border-b border-[var(--line)] pb-5">
+        {/* Breadcrumb row */}
+        <button
+          type="button"
+          onClick={onClose}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[var(--navy)] transition-colors"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> Back to Classes
+        </button>
+
+        {/* Title row */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onClose}
-              className="flex items-center gap-1.5 text-slate-600 hover:text-[var(--navy)]"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              All grades & classes
-            </Button>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold text-[var(--navy)]">
-                {className || d.name.trim() || (isNew ? 'Untitled Class' : 'Class')}
-              </h1>
-              {grade && grade.toLowerCase() !== 'general' && (
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
-                  {grade}
-                </span>
-              )}
-              {d.archived && (
-                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-                  Archived
-                </span>
-              )}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-            <span>
-              {enrolledStudents.length} student(s) · {enrolledTeachers.length} teacher(s) ·{' '}
-              {customSubjects.length + assignedPlanIds.length} subject(s) · {materials.length} material(s)
-            </span>
+            <h1 className="text-2xl font-bold text-[var(--navy)]">{displayClassName}</h1>
             {grade && grade.toLowerCase() !== 'general' && (
-              <>
-                <span className="text-slate-300">|</span>
-                <span className="font-medium text-slate-600">
-                  Grade: <strong className="text-[var(--navy)]">{grade}</strong>
-                </span>
-              </>
+              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                {grade}
+              </span>
+            )}
+            {d.archived && (
+              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                Archived
+              </span>
             )}
           </div>
 
-          {/* Sibling Classes Quick-Switcher */}
-          {grade && grade.toLowerCase() !== 'general' && (siblingClasses.length > 0 || onAddSiblingClass) && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              <span className="text-[11px] font-medium text-slate-500">Classes in {grade}:</span>
-              <span className="rounded bg-[var(--navy)] text-white px-2 py-0.5 text-[11px] font-semibold">
-                {className || 'Current'}
+          {/* Save Bar */}
+          <div className="flex items-center gap-3">
+            {dirty && (
+              <span className="text-xs font-medium text-amber-600 flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+                Unsaved changes
               </span>
-              {siblingClasses.map((sib) => {
-                const sibInfo = parseGradeAndSection(sib)
-                return (
-                  <button
-                    key={sib.id}
-                    type="button"
-                    onClick={() => {
-                      if (dirty && !window.confirm('Discard unsaved class changes?')) return
-                      onSwitchClass?.(sib.id)
-                    }}
-                    className="rounded border border-[var(--line)] bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100 hover:text-[var(--navy)] transition-colors"
-                  >
-                    {sibInfo.className}
-                  </button>
-                )
-              })}
-              {onAddSiblingClass && (
-                <button
-                  type="button"
-                  onClick={() => onAddSiblingClass(grade)}
-                  className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors ml-1"
-                >
-                  <Plus className="h-3 w-3" />
-                  Add Class
-                </button>
-              )}
-            </div>
-          )}
+            )}
+            <Button
+              type="button"
+              onClick={onSave}
+              disabled={saving || (!dirty && !isNew)}
+              className="flex items-center gap-2 bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)] disabled:opacity-50"
+            >
+              <Save className="h-4 w-4" />
+              {saving ? 'Saving…' : isNew ? 'Create class' : 'Save changes'}
+            </Button>
+          </div>
         </div>
 
-        {/* Save Bar */}
-        <div className="flex items-center gap-3">
-          {dirty && (
-            <span className="text-xs font-medium text-amber-600 flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-              Unsaved changes
-            </span>
-          )}
-          <Button
-            type="button"
-            onClick={onSave}
-            disabled={saving || (!dirty && !isNew)}
-            className="flex items-center gap-2 bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)] disabled:opacity-50"
-          >
-            <Save className="h-4 w-4" />
-            {saving ? 'Saving…' : isNew ? 'Create class' : 'Save changes'}
-          </Button>
+        {/* Metadata row */}
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+          <span>
+            {enrolledStudents.length} student{enrolledStudents.length === 1 ? '' : 's'} ·{' '}
+            {enrolledTeachers.length} teacher{enrolledTeachers.length === 1 ? '' : 's'} ·{' '}
+            {customSubjects.length + assignedPlanIds.length} subject
+            {customSubjects.length + assignedPlanIds.length === 1 ? '' : 's'} ·{' '}
+            {materials.length} material{materials.length === 1 ? '' : 's'}
+          </span>
         </div>
+
+        {/* Sibling Classes Quick-Switcher */}
+        {grade && grade.toLowerCase() !== 'general' && siblingClasses.length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 pt-1">
+            <span className="text-[11px] font-medium text-slate-500">Classes in {grade}:</span>
+            <span className="rounded bg-[var(--navy)] text-white px-2 py-0.5 text-[11px] font-semibold">
+              {displayClassName}
+            </span>
+            {siblingClasses.map((sib) => {
+              const sibInfo = parseGradeAndSection(sib)
+              return (
+                <button
+                  key={sib.id}
+                  type="button"
+                  onClick={() => {
+                    if (dirty && !window.confirm('Discard unsaved class changes?')) return
+                    onSwitchClass?.(sib.id)
+                  }}
+                  className="rounded border border-[var(--line)] bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100 hover:text-[var(--navy)] transition-colors"
+                >
+                  {sibInfo.className}
+                </button>
+              )
+            })}
+            {onAddSiblingClass && (
+              <button
+                type="button"
+                onClick={() => onAddSiblingClass(grade)}
+                className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors ml-1"
+              >
+                <Plus className="h-3 w-3" />
+                Add Class
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Alerts */}
