@@ -10,6 +10,8 @@ const file = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url))
 
 // Real copilot libs (tools.ts needs a few repo imports; stub the heavy ones).
 const toolsLib = loadTypescript(file('src/lib/copilot/tools.ts'), {
+  '@/lib/invoice-coverage': loadTypescript(file('src/lib/invoice-coverage.ts')),
+  '@/lib/recurring-billing': loadTypescript(file('src/lib/recurring-billing.ts')),
   './enrollment': { validateCopilotEnrollment: () => ({ ok: true }) },
   '@/lib/billing': { calculateTuitionBreakdown: () => ({}) },
   '@/lib/family-billing-profile': { parseFamilyBillingProfile: () => ({}), SLIDING_SCALE_TIERS: [], VOUCHER_PROGRAMS: [] },

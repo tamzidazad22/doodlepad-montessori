@@ -13,6 +13,8 @@ const enrollment = loadTypescript(file('src/lib/copilot/enrollment.ts'), { '@/li
 const familyBillingProfile = loadTypescript(file('src/lib/family-billing-profile.ts'), { '@/lib/billing': billing })
 const formTemplates = loadTypescript(file('src/lib/form-templates.ts'))
 const tools = loadTypescript(file('src/lib/copilot/tools.ts'), {
+  '@/lib/invoice-coverage': loadTypescript(file('src/lib/invoice-coverage.ts')),
+  '@/lib/recurring-billing': loadTypescript(file('src/lib/recurring-billing.ts')),
   '@/lib/billing': billing,
   './enrollment': enrollment,
   '@/lib/form-templates': formTemplates,

@@ -34,6 +34,8 @@ const TOOL_FILES = [
 
 /** Real pure libs shared by every loader. */
 export function loadPureLibs() {
+  const invoiceCoverage = loadTypescript(file('src/lib/invoice-coverage.ts'))
+  const recurringBilling = loadTypescript(file('src/lib/recurring-billing.ts'))
   const billing = loadTypescript(file('src/lib/billing.ts'))
   const formTemplates = loadTypescript(file('src/lib/form-templates.ts'))
   const familyBillingProfile = loadTypescript(file('src/lib/family-billing-profile.ts'), { '@/lib/billing': billing })
@@ -44,6 +46,8 @@ export function loadPureLibs() {
     './enrollment': enrollment,
     '@/lib/form-templates': formTemplates,
     '@/lib/family-billing-profile': familyBillingProfile,
+    '@/lib/invoice-coverage': invoiceCoverage,
+    '@/lib/recurring-billing': recurringBilling,
   })
   const curriculum = loadTypescript(file('src/lib/curriculum.ts'))
   const learningWorkflow = loadTypescript(file('src/lib/learning-workflow.ts'), { './curriculum': curriculum })

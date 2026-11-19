@@ -20,7 +20,6 @@ export async function sendEmail(input: {
   idempotencyKey?: string
   /** Where replies go: the school's contact email. Falls back to EMAIL_REPLY_TO. */
   replyTo?: string | null
-  idempotencyKey?: string
 }): Promise<SendResult> {
   const key = process.env.RESEND_API_KEY
   const from = process.env.EMAIL_FROM
