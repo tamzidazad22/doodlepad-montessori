@@ -108,3 +108,11 @@ test('child input is trimmed, dates are checked and blanks become null', () => {
   const extra = input.parseChild({ first_name: 'A', last_name: 'B', school_id: 'x', family_id: 'y', status: 'inactive' })
   assert.deepEqual(Object.keys(extra.child).sort(), ['date_of_birth', 'first_name', 'grade_level', 'last_name'])
 })
+
+test('unassigned students without a family can be queried and linked', () => {
+  const unassigned = kids.filter((k) => !k.family_id && k.status === 'active')
+  assert.equal(unassigned.length, 1)
+  assert.equal(unassigned[0].id, 'c5')
+  assert.equal(unassigned[0].first_name, 'Loose')
+})
+

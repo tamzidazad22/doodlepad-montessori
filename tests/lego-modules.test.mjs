@@ -185,7 +185,7 @@ test('filterNavigationByModules filters operator navigation for microschool pres
   const learningGroup = filtered.find((g) => g.groupTitle === 'Learning & Studios')
   assert.deepEqual(
     learningGroup.links.map((l) => l.label),
-    ['Attendance', 'Activity Log', 'Schedule', 'Classes', 'Curriculum', 'Progress Reports'],
+    ['Classes', 'Schedule', 'Activities Library', 'Attendance', 'Daily Activity Log', 'Progress Reports'],
   )
 })
 
@@ -209,7 +209,7 @@ test('filterNavigationByModules filters operator navigation when modules are dis
   )
 
   const students = filtered.find((g) => g.groupTitle === 'Students & Admissions')
-  assert.deepEqual(students.links.map((l) => l.label), ['Students', 'Families', 'Admissions Pipeline'])
+  assert.deepEqual(students.links.map((l) => l.label), ['Students', 'Families', 'Enrolment'])
 })
 
 test('filterNavigationByModules filters operator navigation when portfolios is disabled', () => {
@@ -226,7 +226,7 @@ test('filterNavigationByModules filters operator navigation when portfolios is d
   const learning = filtered.find((g) => g.groupTitle === 'Learning & Studios')
   assert.deepEqual(
     learning.links.map((l) => l.label),
-    ['Attendance', 'Activity Log', 'Schedule', 'Classes', 'Curriculum'],
+    ['Classes', 'Schedule', 'Activities Library', 'Attendance', 'Daily Activity Log'],
   )
 })
 
@@ -239,7 +239,7 @@ test('filterNavigationByModules keeps enrollment and family groups when optional
   assert.deepEqual(filtered[0].links.map((l) => l.label), ['Dashboard'])
 
   const admissions = filtered.find((g) => g.groupTitle === 'Students & Admissions')
-  assert.deepEqual(admissions.links.map((l) => l.label), ['Students', 'Families', 'Admissions Pipeline'])
+  assert.deepEqual(admissions.links.map((l) => l.label), ['Students', 'Families', 'Enrolment'])
 })
 
 test('filterNavigationByModules filters teacher, student, and parent navigation', () => {

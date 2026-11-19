@@ -8,7 +8,35 @@ import { getPrimarySchoolIdForUser, getSchoolIdsForUser } from '@/lib/school-con
 
 function cleanFields(value: unknown) {
   if (!Array.isArray(value)) return []
-  return value.map((field) => String(field).trim()).filter(Boolean)
+  return value
+    .map((field) => {
+      if (typeof field === 'string') {
+        const trimmed = field.trim()
+        return trimmed || null
+      }
+      if (field && typeof field === 'object' && 'label' in field) {
+        const item = field as {
+          id?: unknown
+          label?: unknown
+          type?: unknown
+          required?: unknown
+          options?: unknown
+        }
+        const label = String(item.label || '').trim()
+        if (!label) return null
+        return {
+          id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : undefined,
+          label,
+          type: typeof item.type === 'string' && item.type.trim() ? item.type.trim() : 'text',
+          required: item.required !== false,
+          options: Array.isArray(item.options)
+            ? item.options.map((opt) => String(opt).trim()).filter(Boolean)
+            : undefined,
+        }
+      }
+      return null
+    })
+    .filter(Boolean)
 }
 
 export async function GET() {
@@ -150,6 +178,48 @@ export async function POST(req: NextRequest) {
   }
 
   return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+}
+
+export async function PATCH(req: NextRequest) {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const role = getUserRole(user)
+  if (role !== 'operator') return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+
+  const admin = createAdminClient()
+  const schoolId = await getPrimarySchoolIdForUser(user, role)
+  if (!schoolId) return NextResponse.json({ error: 'School not linked' }, { status: 400 })
+
+  const body = await req.json()
+  const formId = String(body.id || body.formId || '').trim()
+  if (!formId) return NextResponse.json({ error: 'Form ID is required.' }, { status: 400 })
+
+  const title = String(body.title || '').trim()
+  if (!title) return NextResponse.json({ error: 'Form title is required.' }, { status: 400 })
+
+  const fields = cleanFields(body.fields)
+
+  const { data, error } = await admin
+    .from('forms')
+    .update({
+      title,
+      description: String(body.description || '').trim() || null,
+      fields,
+      audience: body.audience === 'all' ? 'all' : 'parents',
+      status: body.status === 'draft' ? 'draft' : 'published',
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', formId)
+    .eq('school_id', schoolId)
+    .select('*, form_responses(*)')
+    .single()
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  return NextResponse.json({ form: data })
 }
 
 export async function DELETE(req: NextRequest) {

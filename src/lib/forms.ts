@@ -1,9 +1,26 @@
+export type FormFieldType =
+  | 'text'
+  | 'textarea'
+  | 'date'
+  | 'select'
+  | 'checkbox'
+  | 'signature'
+  | 'file'
+
+export type FormFieldDefinition = {
+  id: string
+  label: string
+  type: FormFieldType
+  required: boolean
+  options?: string[]
+}
+
 export type SchoolForm = {
   id: string
   school_id: string
   title: string
   description: string | null
-  fields: string[] | Array<{ label?: string; type?: string }>
+  fields: Array<string | FormFieldDefinition | { label?: string; type?: string; required?: boolean; options?: string[] }>
   audience: 'parents' | 'all'
   status: 'draft' | 'published' | 'archived'
   created_by: string | null
@@ -63,3 +80,71 @@ export function getFormFields(form: Pick<SchoolForm, 'fields'>) {
     .map((field) => field.trim())
     .filter(Boolean)
 }
+
+export function parseFormField(field: unknown, index = 0): FormFieldDefinition | null {
+  if (typeof field === 'string') {
+    const trimmed = field.trim()
+    if (!trimmed) return null
+    let type: FormFieldType = 'text'
+    const lower = trimmed.toLowerCase()
+    if (lower.includes('signature')) {
+      type = 'signature'
+    } else if (lower.includes('(yes / no)') || lower.includes('consent') || lower.includes('i authorize')) {
+      type = 'checkbox'
+    } else if (
+      lower.includes('allerg') ||
+      lower.includes('notes') ||
+      lower.includes('restrictions') ||
+      lower.includes('considerations') ||
+      lower.includes('medication')
+    ) {
+      type = 'textarea'
+    } else if (lower.includes('date of birth') || lower.includes('dob')) {
+      type = 'date'
+    } else if (
+      lower.includes('upload') ||
+      lower.includes('attachment') ||
+      lower.includes('document') ||
+      lower.includes('immunization') ||
+      lower.includes('file')
+    ) {
+      type = 'file'
+    }
+    return {
+      id: `f_${index}_${Math.random().toString(36).slice(2, 8)}`,
+      label: trimmed,
+      type,
+      required: true,
+    }
+  }
+
+  if (field && typeof field === 'object' && 'label' in field) {
+    const item = field as Record<string, unknown>
+    const label = String(item.label || '').trim()
+    if (!label) return null
+    const validTypes: FormFieldType[] = ['text', 'textarea', 'date', 'select', 'checkbox', 'signature', 'file']
+    const type = (typeof item.type === 'string' && validTypes.includes(item.type as FormFieldType))
+      ? (item.type as FormFieldType)
+      : 'text'
+    const options = Array.isArray(item.options)
+      ? item.options.map((opt) => String(opt).trim()).filter(Boolean)
+      : undefined
+    return {
+      id: typeof item.id === 'string' && item.id ? item.id : `f_${index}_${Math.random().toString(36).slice(2, 8)}`,
+      label,
+      type,
+      required: item.required !== false,
+      options,
+    }
+  }
+
+  return null
+}
+
+export function getStructuredFormFields(form: Pick<SchoolForm, 'fields'>): FormFieldDefinition[] {
+  if (!Array.isArray(form.fields)) return []
+  return form.fields
+    .map((field, idx) => parseFormField(field, idx))
+    .filter((f): f is FormFieldDefinition => f !== null)
+}
+

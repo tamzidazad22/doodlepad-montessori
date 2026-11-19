@@ -151,16 +151,16 @@ export function validateActivity(value: unknown) {
 export function validateSession(value: unknown) {
   const b = object(value)
   const hasActivityId = isUuid(b.activity_id)
-  const title = typeof b.title === 'string' ? text(b.title, 200, true) : ''
-  const topic = typeof b.topic === 'string' ? text(b.topic, 200, true) : ''
-  const custom_topic = typeof b.custom_topic === 'string' ? text(b.custom_topic, 200, true) : ''
+  const title = typeof b.title === 'string' && b.title.trim() ? text(b.title, 200, false) : ''
+  const topic = typeof b.topic === 'string' && b.topic.trim() ? text(b.topic, 200, false) : ''
+  const custom_topic = typeof b.custom_topic === 'string' && b.custom_topic.trim() ? text(b.custom_topic, 200, false) : ''
   const customTitle = title || topic || custom_topic
 
   if (!isUuid(b.class_id)) {
     throw new Error('Choose a class.')
   }
   if (!hasActivityId && !customTitle) {
-    throw new Error('Choose an activity or enter a class topic.')
+    throw new Error('Choose a curriculum activity or enter a session topic/title (topic or activity required).')
   }
   if (!['planned', 'completed', 'cancelled'].includes(String(b.status))) {
     throw new Error('Choose a valid session status.')
@@ -295,4 +295,277 @@ export function zonedIso(input: string, zone: string) {
     guess += delta
   }
   throw new Error('This local time does not exist because the clocks change. Choose another time.')
+}
+
+const toMs = (date: string) => {
+  const d = typeof date === 'string' && date.includes('T') ? date.slice(0, 10) : date
+  return Date.parse(`${d}T00:00:00Z`)
+}
+const fromMs = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+
+export function addDays(date: string, days: number) {
+  const d = typeof date === 'string' && date.includes('T') ? date.slice(0, 10) : date
+  return fromMs(toMs(d) + days * 86400000)
+}
+
+export function mondayOf(date: string) {
+  const d = typeof date === 'string' && date.includes('T') ? date.slice(0, 10) : date
+  const sinceMonday = (new Date(toMs(d)).getUTCDay() + 6) % 7
+  return addDays(d, -sinceMonday)
+}
+
+export type SubjectCadenceConfig = {
+  id?: string
+  name: string
+  preferred_days?: string[]
+  default_time?: string
+  duration_minutes?: number
+  guide_id?: string
+  notes?: string
+}
+
+export type ClassForScheduleGeneration = {
+  id: string
+  name?: string
+  student_ids: string[]
+  guide_ids: string[]
+  custom_subjects?: SubjectCadenceConfig[]
+}
+
+export type GeneratedSessionDraft = {
+  class_id: string
+  activity_id: null
+  title: string
+  topic: string
+  custom_topic: string
+  student_ids: string[]
+  guide_ids: string[]
+  starts_at: string
+  ends_at: string
+  timezone: string
+  status: 'planned'
+  private_notes: string
+  adaptations: Record<string, string>
+  activity_snapshot: {
+    id: string
+    school_id: string | null
+    plan_id: null
+    unit_index: null
+    unit_title: null
+    title: string
+    instructions: string
+    goals: string[]
+    materials: string
+    resources: LearningResource[]
+    archived: boolean
+    version: number
+  }
+}
+
+const DAY_INDEX: Record<string, number> = {
+  monday: 0,
+  tuesday: 1,
+  wednesday: 2,
+  thursday: 3,
+  friday: 4,
+  saturday: 5,
+  sunday: 6,
+}
+
+export function generateClassScheduleDrafts(
+  first:
+    | {
+        classItem?: ClassForScheduleGeneration
+        cls?: ClassForScheduleGeneration
+        school_class?: ClassForScheduleGeneration
+        weekOf?: string
+        weekDate?: string
+        week_start?: string
+        week_monday?: string
+        target_date?: string
+        targetDate?: string
+        timeZone?: string
+        timezone?: string
+        time_zone?: string
+        existingSessions?: Array<{
+          id?: string
+          class_id: string
+          starts_at: string
+          title?: string
+          custom_topic?: string
+          topic?: string
+          activity_snapshot?: { title?: string } | null
+        }>
+        existing_sessions?: Array<{
+          id?: string
+          class_id: string
+          starts_at: string
+          title?: string
+          custom_topic?: string
+          topic?: string
+          activity_snapshot?: { title?: string } | null
+        }>
+      }
+    | ClassForScheduleGeneration
+    | undefined
+    | null,
+  weekMondayArg?: string,
+  zoneArg?: string,
+  existingArg?: Array<{
+    id?: string
+    class_id: string
+    starts_at: string
+    title?: string
+    custom_topic?: string
+    topic?: string
+    activity_snapshot?: { title?: string } | null
+  }>,
+): GeneratedSessionDraft[] {
+  let classItem: ClassForScheduleGeneration | undefined
+  let weekOf = '2026-10-05'
+  let timeZone = 'America/Toronto'
+  let existingSessions: Array<{
+    id?: string
+    class_id: string
+    starts_at: string
+    title?: string
+    custom_topic?: string
+    topic?: string
+    activity_snapshot?: { title?: string } | null
+  }> = []
+
+  if (first && typeof first === 'object') {
+    if ('classItem' in first || 'cls' in first || 'school_class' in first) {
+      const p = first as Record<string, any>
+      classItem = p.classItem || p.cls || p.school_class
+      weekOf = p.weekOf || p.weekDate || p.week_start || p.week_monday || p.target_date || p.targetDate || weekOf
+      timeZone = p.timeZone || p.timezone || p.time_zone || timeZone
+      existingSessions = p.existingSessions || p.existing_sessions || []
+    } else if (
+      'weekOf' in first ||
+      'weekDate' in first ||
+      'week_start' in first ||
+      'week_monday' in first ||
+      'target_date' in first ||
+      'targetDate' in first ||
+      'existingSessions' in first ||
+      'existing_sessions' in first
+    ) {
+      const p = first as Record<string, any>
+      classItem = undefined
+      weekOf = p.weekOf || p.weekDate || p.week_start || p.week_monday || p.target_date || p.targetDate || weekOf
+      timeZone = p.timeZone || p.timezone || p.time_zone || timeZone
+      existingSessions = p.existingSessions || p.existing_sessions || []
+    } else {
+      classItem = first as ClassForScheduleGeneration
+      if (weekMondayArg) weekOf = weekMondayArg
+      if (zoneArg) timeZone = zoneArg
+      if (existingArg) existingSessions = existingArg
+    }
+  } else {
+    classItem = undefined
+    if (weekMondayArg) weekOf = weekMondayArg
+    if (zoneArg) timeZone = zoneArg
+    if (existingArg) existingSessions = existingArg
+  }
+
+  if (!classItem || !Array.isArray(classItem.student_ids) || classItem.student_ids.length === 0) {
+    throw new Error('Class must have at least one enrolled student to generate calendar sessions.')
+  }
+  if (!Array.isArray(classItem.guide_ids) || classItem.guide_ids.length === 0) {
+    throw new Error('Class must have at least one educator assigned to generate calendar sessions.')
+  }
+
+  const rawWeek = weekOf
+  const weekParam = typeof rawWeek === 'string' && rawWeek.includes('T') ? rawWeek.slice(0, 10) : rawWeek
+  const weekMonday = mondayOf(weekParam)
+  const drafts: GeneratedSessionDraft[] = []
+
+  const subjects = classItem.custom_subjects || []
+  for (const subject of subjects) {
+    const name = subject.name?.trim()
+    if (!name || !subject.preferred_days?.length || !subject.default_time?.trim()) {
+      continue
+    }
+
+    let timeStr = subject.default_time.trim()
+    const m = timeStr.match(/^(\d{1,2}):([0-5][0-9])$/)
+    if (m) {
+      timeStr = `${m[1].padStart(2, '0')}:${m[2]}`
+    } else {
+      continue
+    }
+
+    const duration =
+      typeof subject.duration_minutes === 'number' && subject.duration_minutes > 0
+        ? subject.duration_minutes
+        : 45
+
+    const guide_ids = subject.guide_id ? [subject.guide_id] : classItem.guide_ids
+
+    for (const day of subject.preferred_days) {
+      const dayKey = day.toLowerCase().trim()
+      const offset = DAY_INDEX[dayKey]
+      if (offset === undefined) continue
+
+      const dateStr = addDays(weekMonday, offset)
+      const localInput = `${dateStr}T${timeStr}`
+      let starts_at: string
+      try {
+        starts_at = zonedIso(localInput, timeZone)
+      } catch {
+        continue
+      }
+      const ends_at = new Date(Date.parse(starts_at) + duration * 60000).toISOString()
+
+      const isDuplicate = existingSessions.some((s) => {
+        if (s.class_id !== classItem.id) return false
+        if (s.starts_at !== starts_at) return false
+        const t = (s.title || s.custom_topic || (s as any).topic || s.activity_snapshot?.title || '').trim().toLowerCase()
+        return t === name.toLowerCase()
+      })
+
+      const inBatch = drafts.some((d) => {
+        return (
+          d.class_id === classItem.id &&
+          d.starts_at === starts_at &&
+          d.title.toLowerCase() === name.toLowerCase()
+        )
+      })
+
+      if (isDuplicate || inBatch) continue
+
+      drafts.push({
+        class_id: classItem.id,
+        activity_id: null,
+        title: name,
+        topic: name,
+        custom_topic: name,
+        student_ids: classItem.student_ids,
+        guide_ids,
+        starts_at,
+        ends_at,
+        timezone: timeZone,
+        status: 'planned',
+        private_notes: subject.notes ? `Subject: ${name}\n${subject.notes}` : `Subject: ${name}`,
+        adaptations: {},
+        activity_snapshot: {
+          id: globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `standalone-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          school_id: null,
+          plan_id: null,
+          unit_index: null,
+          unit_title: null,
+          title: name,
+          instructions: '',
+          goals: [],
+          materials: '',
+          resources: [],
+          archived: false,
+          version: 1,
+        },
+      })
+    }
+  }
+
+  return drafts
 }

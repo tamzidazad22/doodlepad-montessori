@@ -14,45 +14,60 @@ type Props = {
   role: 'teacher_guide' | 'parent'
   schoolName: string
   signedInEmail: string | null
+  hasAccount?: boolean
 }
 
-export default function JoinForm({ token, email, role, schoolName, signedInEmail }: Props) {
+export default function JoinForm({ token, email, role, schoolName, signedInEmail, hasAccount = false }: Props) {
   const router = useRouter()
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [needsSignIn, setNeedsSignIn] = useState(false)
   const roleLabel = role === 'teacher_guide' ? 'a teacher' : 'a parent'
   const signedInAsInvitee = signedInEmail?.toLowerCase() === email.toLowerCase()
   const signedInAsSomeoneElse = Boolean(signedInEmail) && !signedInAsInvitee
+  const isExistingAccount = Boolean(hasAccount) && !signedInAsInvitee
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     setBusy(true)
     setError('')
     try {
+      if (signedInAsInvitee) {
+        const res = await fetch('/api/invitations/accept', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token }),
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+          setError(data.error || 'We could not accept this invitation. Please try again.')
+          return
+        }
+        router.push(data.redirect || getRoleHomePath(data.role || role))
+        router.refresh()
+        return
+      }
+
       const res = await fetch('/api/invitations/accept', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, password: signedInAsInvitee ? undefined : password }),
+        body: JSON.stringify({ token, password }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setNeedsSignIn(Boolean(data.signIn))
         setError(data.error || 'We could not accept this invitation. Please try again.')
         return
       }
-      if (!signedInAsInvitee) {
-        const { error: signInError } = await createClient().auth.signInWithPassword({
+
+      // Sync browser client session
+      await createClient()
+        .auth.signInWithPassword({
           email,
           password,
         })
-        if (signInError) {
-          router.push('/login')
-          return
-        }
-      }
-      router.push(getRoleHomePath(data.role))
+        .catch(() => {})
+
+      router.push(data.redirect || getRoleHomePath(data.role || role))
       router.refresh()
     } catch {
       setError('We could not accept this invitation. Check your connection and try again.')
@@ -70,7 +85,13 @@ export default function JoinForm({ token, email, role, schoolName, signedInEmail
     <>
       <h1 className="text-xl font-bold text-[var(--navy)]">Join {schoolName}</h1>
       <p className="mt-2 text-sm leading-6 text-[var(--slate)]">
-        You have been invited as {roleLabel}. This invitation is for <strong>{email}</strong>.
+        {isExistingAccount ? (
+          'If you already have a Doodlepad account with this email, enter your existing password to join this school.'
+        ) : (
+          <>
+            You have been invited as {roleLabel}. This invitation is for <strong>{email}</strong>.
+          </>
+        )}
       </p>
 
       {signedInAsSomeoneElse ? (
@@ -93,38 +114,42 @@ export default function JoinForm({ token, email, role, schoolName, signedInEmail
           {!signedInAsInvitee && (
             <div>
               <label className="mb-1 block text-sm font-medium text-gray-700" htmlFor="join-password">
-                Choose a password
+                {isExistingAccount ? 'Password' : 'Choose a password'}
               </label>
               <Input
                 id="join-password"
                 type="password"
-                minLength={8}
-                autoComplete="new-password"
+                minLength={isExistingAccount ? undefined : 8}
+                autoComplete={isExistingAccount ? 'current-password' : 'new-password'}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
-              <p className="mt-1 text-xs text-[var(--slate)]">At least 8 characters.</p>
+              {!isExistingAccount && (
+                <p className="mt-1 text-xs text-[var(--slate)]">At least 8 characters.</p>
+              )}
             </div>
           )}
           {error && (
-            <p role="alert" className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
-              {error}
-              {needsSignIn && (
-                <>
-                  {' '}
-                  <Link
-                    className="font-medium underline"
-                    href={`/login?next=${encodeURIComponent(`/join?token=${token}`)}`}
-                  >
-                    Sign in
-                  </Link>
-                </>
-              )}
-            </p>
+            <div role="alert" className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
+              <p>
+                {error}
+                {error.toLowerCase().includes('reset your password') && (
+                  <>
+                    {' '}
+                    <Link
+                      className="font-medium underline hover:text-red-700"
+                      href={`/forgot-password?email=${encodeURIComponent(email)}`}
+                    >
+                      Reset password
+                    </Link>
+                  </>
+                )}
+              </p>
+            </div>
           )}
           <Button className="w-full" type="submit" disabled={busy}>
-            {busy ? 'Joining…' : signedInAsInvitee ? 'Join school' : 'Create account and join'}
+            {busy ? 'Joining…' : 'Join School'}
           </Button>
         </form>
       )}

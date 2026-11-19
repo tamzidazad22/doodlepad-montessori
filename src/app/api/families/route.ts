@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireOperatorSchool } from '@/lib/auth/operator'
 import { cleanEmail, familyFieldError } from '@/lib/families'
-import { loadFamilyViews } from '@/lib/families-server'
+import { loadFamilyViews, loadUnassignedStudents } from '@/lib/families-server'
 import { MAX_CHILDREN_PER_FAMILY, parseChild, type ChildInput } from '@/lib/family-input'
 import { addChildToFamily } from '@/lib/add-child-server'
 import { draftFirstInvoice } from '@/lib/recurring-billing-server'
@@ -11,20 +11,26 @@ import { isMissingColumn } from '@/lib/admission-access'
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
 
-/** Every family at the operator's school. */
+/** Every family at the operator's school, plus unassigned students. */
 export async function GET() {
   const access = await requireOperatorSchool()
   if ('error' in access) return fail(access.error, access.status)
   try {
+    const admin = createAdminClient()
+    const [families, unassignedStudents] = await Promise.all([
+      loadFamilyViews(admin, { schoolId: access.schoolId }),
+      loadUnassignedStudents(admin, access.schoolId),
+    ])
     return NextResponse.json({
-      families: await loadFamilyViews(createAdminClient(), { schoolId: access.schoolId }),
+      families,
+      unassignedStudents,
     })
   } catch {
     return fail('Families could not be loaded.', 503)
   }
 }
 
-/** Creates a family: the parent, and optionally their children. */
+/** Creates a family: the parent, and optionally their children (new or existing). */
 export async function POST(req: NextRequest) {
   const access = await requireOperatorSchool()
   if ('error' in access) return fail(access.error, access.status)
@@ -35,12 +41,32 @@ export async function POST(req: NextRequest) {
   const rawChildren: unknown[] = Array.isArray(body.children) ? body.children : []
   if (rawChildren.length > MAX_CHILDREN_PER_FAMILY)
     return fail(`A family can have up to ${MAX_CHILDREN_PER_FAMILY} children.`, 400)
-  const children: Array<{ child: ChildInput; gradeId: string | null }> = []
+  const children: Array<
+    | { kind: 'new'; child: ChildInput; gradeId: string | null }
+    | { kind: 'existing'; studentId: string }
+  > = []
   for (const raw of rawChildren) {
-    const parsed = parseChild(raw)
-    if ('error' in parsed) return fail(parsed.error, 400)
-    const gradeId = (raw as { grade_id?: unknown } | null)?.grade_id
-    children.push({ child: parsed.child, gradeId: typeof gradeId === 'string' && gradeId ? gradeId : null })
+    if (
+      raw &&
+      typeof raw === 'object' &&
+      'student_id' in raw &&
+      typeof (raw as { student_id?: unknown }).student_id === 'string' &&
+      (raw as { student_id: string }).student_id.trim()
+    ) {
+      children.push({
+        kind: 'existing',
+        studentId: (raw as { student_id: string }).student_id.trim(),
+      })
+    } else {
+      const parsed = parseChild(raw)
+      if ('error' in parsed) return fail(parsed.error, 400)
+      const gradeId = (raw as { grade_id?: unknown } | null)?.grade_id
+      children.push({
+        kind: 'new',
+        child: parsed.child,
+        gradeId: typeof gradeId === 'string' && gradeId ? gradeId : null,
+      })
+    }
   }
 
   const admin = createAdminClient()
@@ -86,22 +112,60 @@ export async function POST(req: NextRequest) {
       error?.code === '23505' ? 409 : 500,
     )
 
-  // Each child goes through the same path as any child added later, so a grade with an admission
-  // fee leaves them pending payment with an invoice. If any child fails, nothing is kept.
   const origin = siteOrigin(req.nextUrl.origin)
-  for (const { child, gradeId } of children) {
-    const added = await addChildToFamily(admin, {
-      schoolId: access.schoolId,
-      family: { id: family.id as string, email: cleanEmail(body.email), user_id: null },
-      child,
-      gradeId,
-      origin,
-    })
-    if (!added.ok) {
-      await admin.from('invoices').delete().eq('family_id', family.id)
-      await admin.from('students').delete().eq('family_id', family.id)
-      await admin.from('families').delete().eq('id', family.id)
-      return fail(added.status === 400 ? added.error : 'The children could not be added. Nothing was saved.', added.status === 400 ? 400 : 500)
+  const linkedStudentIds: string[] = []
+
+  const rollback = async () => {
+    if (linkedStudentIds.length) {
+      await admin.from('students').update({ family_id: null }).in('id', linkedStudentIds)
+    }
+    await admin.from('invoices').delete().eq('family_id', family.id)
+    await admin.from('students').delete().eq('family_id', family.id)
+    await admin.from('families').delete().eq('id', family.id)
+  }
+
+  for (const item of children) {
+    if (item.kind === 'existing') {
+      const { data: student, error: studentError } = await admin
+        .from('students')
+        .select('id, school_id, family_id')
+        .eq('id', item.studentId)
+        .eq('school_id', access.schoolId)
+        .maybeSingle()
+      if (studentError || !student) {
+        await rollback()
+        return fail('One of the selected students was not found.', 404)
+      }
+      if (student.family_id && student.family_id !== family.id) {
+        await rollback()
+        return fail('One of the selected students is already attached to a family.', 400)
+      }
+      const { error: updateError } = await admin
+        .from('students')
+        .update({ family_id: family.id, status: 'active' })
+        .eq('id', item.studentId)
+      if (updateError) {
+        await rollback()
+        return fail('Failed to link student to the family.', 500)
+      }
+      linkedStudentIds.push(item.studentId)
+    } else {
+      const added = await addChildToFamily(admin, {
+        schoolId: access.schoolId,
+        family: { id: family.id as string, email: cleanEmail(body.email), user_id: null },
+        child: item.child,
+        gradeId: item.gradeId,
+        origin,
+      })
+      if (!added.ok) {
+        await rollback()
+        return fail(
+          added.status === 400
+            ? added.error
+            : 'The children could not be added. Nothing was saved.',
+          added.status === 400 ? 400 : 500,
+        )
+      }
     }
   }
 

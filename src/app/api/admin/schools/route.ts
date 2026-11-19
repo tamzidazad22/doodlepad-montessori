@@ -641,17 +641,25 @@ export async function DELETE(req: NextRequest) {
   // permanently purge those user accounts from Supabase Auth so attempting
   // to log in fails with "Invalid login credentials", preventing orphaned users from landing back in /getting-started.
   try {
-    const { data: userData } = await adminClient.auth.admin.listUsers()
-    const allUsers = userData?.users ?? []
-    const affectedUsers = allUsers.filter(
-      (u) =>
-        (u.app_metadata && (u.app_metadata as Record<string, unknown>).school_id === schoolId) ||
-        (school.operator_id && u.id === school.operator_id)
-    )
-
-    const userIdsToDelete = new Set<string>(affectedUsers.map((u) => u.id))
+    const userIdsToDelete = new Set<string>()
     if (school.operator_id) {
       userIdsToDelete.add(school.operator_id)
+    }
+
+    for (let page = 1; page <= 100; page += 1) {
+      const { data: userData, error: listErr } = await adminClient.auth.admin.listUsers({ page, perPage: 100 })
+      if (listErr) break
+      const users = userData?.users ?? []
+      for (const u of users) {
+        const appMeta = u.app_metadata as Record<string, unknown> | undefined
+        if (
+          appMeta?.school_id === schoolId ||
+          (school.operator_id && u.id === school.operator_id)
+        ) {
+          userIdsToDelete.add(u.id)
+        }
+      }
+      if (users.length < 100) break
     }
 
     await Promise.allSettled(

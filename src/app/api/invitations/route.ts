@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireOperatorSchool } from '@/lib/auth/operator'
-import { cleanEmail, getOrCreateInvite, INVITE_DAYS } from '@/lib/invitations'
+import { cleanEmail, getOrCreateInvite, INVITE_DAYS, markEmailed } from '@/lib/invitations'
 import { sendEmail } from '@/lib/email'
 import { invitationEmail } from '@/lib/email-templates'
 import { getSchoolProfile } from '@/lib/school-profile'
@@ -22,9 +22,7 @@ async function emailedRecently(admin: SupabaseClient, inviteId: string) {
   return Date.now() - new Date(data.emailed_at as string).getTime() < COOLDOWN_SECONDS * 1000
 }
 
-async function markEmailed(admin: SupabaseClient, inviteId: string) {
-  await admin.from('invitations').update({ emailed_at: new Date().toISOString() }).eq('id', inviteId)
-}
+
 
 /**
  * The invitation link for a teacher or a parent. Operators only. An unused link is returned again,

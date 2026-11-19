@@ -37,6 +37,7 @@ export default function StaffClient({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
+  const [notice, setNotice] = useState('')
   const [removeTarget, setRemoveTarget] = useState<StaffMember | null>(null)
   const [removing, setRemoving] = useState(false)
 
@@ -64,10 +65,13 @@ export default function StaffClient({
       return
     }
 
+    const savedEmail = form.email.trim()
     await refreshStaff()
     setForm(emptyForm)
     setShowModal(false)
     setSaving(false)
+    setActionError('')
+    setNotice(`Guide added and invitation emailed to ${savedEmail}`)
   }
 
   const updateStatus = async (id: string, status: StaffMember['status']) => {
@@ -127,6 +131,22 @@ export default function StaffClient({
       {actionError && (
         <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
           {actionError}
+        </p>
+      )}
+
+      {notice && (
+        <p
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[var(--bg-soft)] px-4 py-2.5 text-sm text-[var(--navy)]"
+        >
+          <span>{notice}</span>
+          <button
+            type="button"
+            className="text-xs text-[var(--slate)] hover:text-[var(--navy)]"
+            onClick={() => setNotice('')}
+          >
+            Dismiss
+          </button>
         </p>
       )}
 
@@ -198,7 +218,7 @@ export default function StaffClient({
                   </div>
                   <div className="flex items-center gap-2">
                     {member.status === 'invited' && (
-                      <InviteActions target={{ kind: 'teacher', staffId: member.id }} />
+                      <InviteActions target={{ kind: 'teacher', staffId: member.id }} invited />
                     )}
                     {member.status !== 'active' && <Button size="sm" variant="outline" onClick={() => updateStatus(member.id, 'active')}>Mark active</Button>}
                     {member.status !== 'inactive' && <Button size="sm" variant="outline" onClick={() => updateStatus(member.id, 'inactive')}>Deactivate</Button>}
@@ -258,7 +278,7 @@ export default function StaffClient({
             </div>
             {error && <div className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">{error}</div>}
             <div className="rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-4 text-sm leading-6 text-[var(--slate)]">
-              After adding the teacher, copy their invite link from the list and send it to them. The link works for 14 days, and copying a new one replaces the old one.
+              An invitation email with a 14-day join link is sent automatically. You can also resend or copy the link from the list anytime.
             </div>
             <div className="flex gap-3 pt-2">
               <Button type="button" variant="outline" className="flex-1" onClick={() => setShowModal(false)}>Cancel</Button>

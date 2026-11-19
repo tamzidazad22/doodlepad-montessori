@@ -12,7 +12,8 @@ import { summarizeObjectives } from '@/lib/activity-summary'
 import { ResourceEditor, ResourceLinks } from '@/components/LearningResources'
 import MasteryRubricView from '@/components/mastery/MasteryRubricView'
 import { buildMasteryByStudent } from '@/lib/mastery-progress'
-import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw } from 'lucide-react'
+import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X } from 'lucide-react'
+import { STARTER_ACTIVITY_PRESETS, extractActivityTags } from '@/lib/starter-activities'
 import { detectMeetingProvider, detectInteractiveResource } from '@/lib/virtual-classroom'
 import {
   ATTENDANCE,
@@ -178,7 +179,10 @@ function when(s: LearningSession) {
 function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverride, scheduleView, weekOf, classSummaries }: WorkspaceProps) {
   const search = useSearchParams()
   const urlSession = search.get('session') || ''
+  const urlScheduleActivity = search.get('scheduleActivity') || ''
   const classParam = classId ?? search.get('class') ?? ''
+  const [scheduleHandled, setScheduleHandled] = useState(false)
+  const [startingStarterActivities, setStartingStarterActivities] = useState(false)
   const [attendanceClass, setAttendanceClass] = useState(classParam)
   const [attendanceDate, setAttendanceDate] = useState(search.get('date') || '')
   const [attendancePeriod, setAttendancePeriod] = useState(urlSession)
@@ -204,6 +208,8 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     [record, setRecord] = useState<LearningRecord | null>(null),
     [showAll, setShowAll] = useState(false),
     [legacy, setLegacy] = useState('')
+  const [sessionActivitySearch, setSessionActivitySearch] = useState('')
+  const [showSwapActivityPicker, setShowSwapActivityPicker] = useState(false)
   const [dirty, setDirty] = useState(false)
   // One-click unblocker: generates a starter curriculum plan so new guides are never stuck
   // at the "curriculum required" wall before they can add activities.
@@ -290,6 +296,14 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
+  useEffect(() => {
+    if (!data || !urlScheduleActivity || scheduleHandled) return
+    const targetActivity = data.activities.find((a) => a.id === urlScheduleActivity)
+    if (targetActivity) {
+      editSession(undefined, targetActivity.id)
+      setScheduleHandled(true)
+    }
+  }, [data, urlScheduleActivity, scheduleHandled])
   async function save(payload: Record<string, unknown>) {
     setBusy(true)
     setError('')
@@ -349,6 +363,36 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
       setStarting(false)
     }
   }
+  async function handleGenerateStarterActivities(presetId?: string) {
+    setStartingStarterActivities(true)
+    setError('')
+    setNotice('')
+    try {
+      const res = await fetch('/api/learning-workspace', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'starter_pack', presetId }),
+      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(body?.error || 'Starter activities could not be added.')
+      }
+      await refresh()
+      setNotice(
+        presetId
+          ? 'Starter activity added! You can now select it when scheduling sessions.'
+          : 'Added 4 starter learning activities! You can now select them when scheduling sessions.',
+      )
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'Starter activities could not be added. Please create an activity manually.',
+      )
+    } finally {
+      setStartingStarterActivities(false)
+    }
+  }
   function close() {
     if (busy || (dirty && !window.confirm('Discard unsaved changes?'))) return
     setActivity(null)
@@ -387,33 +431,46 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     setDirty(false)
   }
   function available(c: SchoolClass | undefined) {
-    return (
-      data?.activities.filter(
-        (a) =>
-          !a.archived &&
-          c?.assignments.some(
-            (p) =>
-              p.plan_id === a.plan_id && p.snapshot?.units[a.unit_index]?.title === a.unit_title,
-          ),
-      ) || []
+    if (!data?.activities) return []
+    const unarchived = data.activities.filter((a) => !a.archived)
+    if (!c?.assignments?.length) {
+      return unarchived
+    }
+    const matched = unarchived.filter((a) =>
+      c.assignments.some(
+        (p) =>
+          p.plan_id === a.plan_id &&
+          (!p.snapshot?.units?.length || p.snapshot?.units[a.unit_index]?.title === a.unit_title),
+      ),
     )
+    return matched.length > 0 ? matched : unarchived
   }
-  function editSession(s?: LearningSession) {
+  function editSession(s?: LearningSession, prefilledActivityId?: string) {
     if (dirty && !window.confirm('Discard unsaved changes?')) return
     const c =
       data?.classes.find((c) => c.id === s?.class_id) || data?.classes.find((c) => !c.archived)
-    const a = available(c)[0]
+    const actId = prefilledActivityId ? prefilledActivityId : s ? (s.activity_id ?? null) : null
+    const initialTitle = s
+      ? s.activity_snapshot?.title || (s as any).title || (s as any).custom_topic || ''
+      : ''
     setSession(
       s
         ? {
             ...s,
+            activity_id: actId,
+            title: initialTitle,
+            custom_topic: initialTitle,
+            materials: (s as any).materials || s.activity_snapshot?.materials || '',
             starts_at: zonedInput(s.starts_at, s.timezone),
             ends_at: zonedInput(s.ends_at, s.timezone),
           }
         : {
             version: 0,
             class_id: c?.id || '',
-            activity_id: a?.id || '',
+            activity_id: actId,
+            title: '',
+            custom_topic: '',
+            materials: '',
             student_ids: activeRosterIds(c?.student_ids, data?.students),
             guide_ids: activeRosterIds(c?.guide_ids, data?.teachers),
             starts_at: '',
@@ -424,6 +481,8 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
             adaptations: {},
           },
     )
+    setSessionActivitySearch('')
+    setShowSwapActivityPicker(false)
     setActivity(null)
     setRecord(null)
     setDirty(false)
@@ -883,7 +942,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
               onClick={() => void startStarterCurriculum()}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--emerald)] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[var(--emerald-dark)] disabled:pointer-events-none disabled:opacity-60"
             >
-              {starting ? 'Creating starter plan…' : '⚡ Create starter curriculum plan'}
+              {starting ? 'Creating starter plan…' : 'Create starter curriculum plan'}
             </button>
             <Link
               href="/curriculum"
@@ -918,27 +977,75 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
         </div>
       )}
       {mode === 'sessions' && data.classes.some((c) => !c.archived) && data.activities.length === 0 && (
-        <div
+        <section
           role="region"
-          aria-label="Setup guidance"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/80 p-4 text-blue-900 shadow-xs"
+          aria-label="Activities setup helper"
+          className="rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50/90 via-sky-50/60 to-indigo-50/40 p-5 text-blue-950 shadow-xs"
         >
-          <div className="space-y-1">
-            <h2 className="text-sm font-semibold text-blue-950 flex items-center gap-1.5">
-              <Info className="h-4 w-4 shrink-0 text-blue-700" />
-              Activities needed to schedule sessions
-            </h2>
-            <p className="text-sm text-blue-800">
-              Sessions connect students and teachers to curriculum activities. Create your learning activities so you can select them when scheduling.
-            </p>
+          <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+            <div className="max-w-2xl space-y-2">
+              <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white/80 px-2.5 py-1 text-xs font-medium text-blue-800">
+                <Info className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                Microschool Core Model: What is an Activity?
+              </div>
+              <h2 className="text-base font-bold tracking-tight text-blue-950">
+                Activities define WHAT is taught — the curriculum experience for your sessions
+              </h2>
+              <p className="text-xs leading-relaxed text-blue-900/90 md:text-sm">
+                In Doodlepad, a <strong>Session</strong> is the calendar event that brings together a{' '}
+                <strong>Class</strong> (who is learning) + a <strong>Guide</strong> (who is facilitating) + an{' '}
+                <strong>Activity</strong> (the pedagogical objectives, instructions, and materials).
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 md:shrink-0">
+              <button
+                type="button"
+                disabled={startingStarterActivities}
+                onClick={() => void handleGenerateStarterActivities()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-800 disabled:pointer-events-none disabled:opacity-60"
+              >
+                {startingStarterActivities ? 'Adding starter pack…' : 'Add Starter Activity Pack (4)'}
+              </button>
+              <Link
+                href="/activities"
+                className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-medium text-blue-800 shadow-xs hover:bg-blue-50"
+              >
+                Custom Activities →
+              </Link>
+            </div>
           </div>
-          <Link
-            href="/activities"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[var(--navy)]/90"
-          >
-            Create an Activity →
-          </Link>
-        </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {STARTER_ACTIVITY_PRESETS.map((preset) => (
+              <div
+                key={preset.id}
+                className="group flex flex-col justify-between rounded-xl border border-blue-100 bg-white/90 p-3 shadow-2xs transition-all hover:border-blue-300 hover:shadow-xs"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-blue-700">
+                    <span className="truncate">{preset.subject}</span>
+                    <span className="text-[10px] text-slate-400">{preset.ageGroup.split(' ')[0]}</span>
+                  </div>
+                  <h3 className="mt-1 text-xs font-bold text-slate-900 group-hover:text-blue-950">
+                    {preset.title}
+                  </h3>
+                  <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-slate-600">
+                    {preset.learningFocus}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={startingStarterActivities}
+                  onClick={() => void handleGenerateStarterActivities(preset.id)}
+                  className="mt-2.5 inline-flex w-full items-center justify-center gap-1 rounded-md border border-blue-100 bg-blue-50/70 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+                >
+                  <Plus className="h-3 w-3" /> Quick Add
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
       {error && (
         <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
@@ -985,9 +1092,37 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
             }
           }}
         >
-          <h3 className="font-semibold">
-            {session.id ? 'Edit or reschedule session' : 'Schedule activity'}
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="font-bold text-base text-[var(--navy)]">
+                  {session.id ? 'Plan & Schedule Session' : 'Schedule New Session'}
+                </h3>
+                {session.activity_id ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                    <BookOpen className="h-3 w-3" />
+                    Curriculum Activity Attached
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                    <Layers className="h-3 w-3" />
+                    Standalone Learning Block
+                  </span>
+                )}
+              </div>
+              {(session.title || session.custom_topic) && (
+                <p className="text-sm font-semibold text-slate-700 mt-0.5">
+                  Subject / Topic: {session.title || session.custom_topic}
+                </p>
+              )}
+            </div>
+            {session.id && (
+              <span className="text-xs text-slate-500">
+                Session ID: {session.id.slice(0, 8)}…
+              </span>
+            )}
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="text-sm">
               Class
@@ -1000,7 +1135,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                   const c = data.classes.find((c) => c.id === e.target.value)
                   updateSession({
                     class_id: e.target.value,
-                    activity_id: available(c)[0]?.id || '',
                     student_ids: activeRosterIds(c?.student_ids, data.students),
                     guide_ids: activeRosterIds(c?.guide_ids, data.teachers),
                     adaptations: {},
@@ -1017,67 +1151,228 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                   ))}
               </select>
             </label>
+
             <div className="space-y-1">
-              <label className="text-sm">
-                Activity or Custom Topic
+              <label className="text-sm font-medium text-slate-700">
+                Session Topic / Subject Title
               </label>
-              {available(cls).length > 0 ? (
-                <div className="space-y-2">
-                  <select
-                    className={select}
-                    value={session.activity_id || ''}
-                    onChange={(e) => {
-                      const actId = e.target.value
-                      updateSession({
-                        activity_id: actId,
-                        title: actId ? '' : session.title,
-                      })
-                    }}
-                  >
-                    <option value="">-- Choose assigned activity or enter custom topic below --</option>
-                    {available(cls).map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.unit_title} · {a.title}
-                      </option>
-                    ))}
-                  </select>
-                  {!session.activity_id && (
-                    <Input
-                      placeholder="Custom class topic or session title..."
-                      value={session.title || session.custom_topic || ''}
-                      onChange={(e) =>
-                        updateSession({
-                          title: e.target.value,
-                          custom_topic: e.target.value,
-                        })
-                      }
-                      className="text-sm"
-                      required={!session.activity_id}
-                    />
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-1.5">
-                  <Input
-                    placeholder="Class session title or topic (e.g. Morning Circle, Science Experiment)..."
-                    value={session.title || session.custom_topic || ''}
-                    onChange={(e) =>
-                      updateSession({
-                        activity_id: '',
-                        title: e.target.value,
-                        custom_topic: e.target.value,
-                      })
-                    }
-                    className="text-sm"
-                    required
-                  />
-                  <p className="text-xs text-slate-500">
-                    Standalone session topic (no curriculum outline required).
-                  </p>
-                </div>
+              <Input
+                placeholder="e.g. Mathematics, Morning Circle, Science Workshop..."
+                value={session.title || session.custom_topic || ''}
+                onChange={(e) =>
+                  updateSession({
+                    title: e.target.value,
+                    custom_topic: e.target.value,
+                  })
+                }
+                className="text-sm"
+                required={!session.activity_id}
+              />
+              {!session.activity_id && (
+                <p className="text-xs text-slate-500">
+                  Runs as an independent learning block (activities can be attached below anytime).
+                </p>
               )}
             </div>
           </div>
+
+          {/* Activity / Curriculum Attachment Section */}
+          <div className="space-y-3 rounded-xl border border-[var(--line)] bg-slate-50/50 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-bold text-[var(--navy)] flex items-center gap-1.5">
+                  <BookOpen className="h-4 w-4 text-emerald-600" />
+                  Attach Activity from Curriculum Library
+                </h4>
+                <p className="text-xs text-slate-500">
+                  Reusable pedagogical templates containing lesson instructions, materials required, and learning objectives.
+                </p>
+              </div>
+
+              {session.activity_id && !showSwapActivityPicker && (
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setShowSwapActivityPicker(true)}
+                    className="text-xs"
+                  >
+                    Swap Activity
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      updateSession({
+                        activity_id: null,
+                      })
+                      setShowSwapActivityPicker(false)
+                    }}
+                    className="text-xs text-slate-600 hover:text-red-600"
+                  >
+                    Detach Activity
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {/* Attached Activity Card */}
+            {session.activity_id && (() => {
+              const attached = data.activities.find((a) => a.id === session.activity_id)
+              if (!attached) return null
+              return (
+                <div className="rounded-lg border border-emerald-200 bg-white p-3.5 space-y-2 shadow-2xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-emerald-700 uppercase tracking-wide">
+                      {attached.unit_title || 'Curriculum Unit'}
+                    </span>
+                    <span className="rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800 border border-emerald-200">
+                      Attached
+                    </span>
+                  </div>
+                  <h5 className="font-bold text-sm text-[var(--navy)]">{attached.title}</h5>
+                  {attached.goals?.length ? (
+                    <div className="text-xs text-slate-600">
+                      <span className="font-semibold text-slate-700">Learning Objectives: </span>
+                      {attached.goals.join('; ')}
+                    </div>
+                  ) : null}
+                  {attached.instructions && (
+                    <p className="text-xs text-slate-600 whitespace-pre-wrap">
+                      <span className="font-semibold text-slate-700">Instructions: </span>
+                      {attached.instructions}
+                    </p>
+                  )}
+                  {attached.materials && (
+                    <p className="text-xs text-slate-600 whitespace-pre-wrap">
+                      <span className="font-semibold text-slate-700">Materials: </span>
+                      {attached.materials}
+                    </p>
+                  )}
+                </div>
+              )
+            })()}
+
+            {/* Show search/picker if no activity attached OR teacher clicked "Swap Activity" */}
+            {(!session.activity_id || showSwapActivityPicker) && (
+              <div className="space-y-2.5 pt-1">
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+                    <Input
+                      placeholder="Search curriculum activities (title, unit, objectives)..."
+                      value={sessionActivitySearch}
+                      onChange={(e) => setSessionActivitySearch(e.target.value)}
+                      className="pl-8 text-xs bg-white"
+                    />
+                  </div>
+                  {showSwapActivityPicker && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setShowSwapActivityPicker(false)}
+                      className="text-xs"
+                    >
+                      Cancel Swap
+                    </Button>
+                  )}
+                </div>
+
+                {/* Filtered Activities List */}
+                <div className="max-h-56 overflow-y-auto space-y-2 rounded-lg border border-[var(--line)] bg-white p-2">
+                  {(() => {
+                    const q = sessionActivitySearch.trim().toLowerCase()
+                    const allUnarchived = data.activities.filter((a) => !a.archived)
+                    const classActs = available(cls)
+                    const filtered = allUnarchived.filter((act) => {
+                      if (!q) return true
+                      return (
+                        act.title.toLowerCase().includes(q) ||
+                        (act.unit_title && act.unit_title.toLowerCase().includes(q)) ||
+                        (act.instructions && act.instructions.toLowerCase().includes(q)) ||
+                        (act.materials && act.materials.toLowerCase().includes(q)) ||
+                        (act.goals && act.goals.some((g) => g.toLowerCase().includes(q)))
+                      )
+                    })
+
+                    if (filtered.length === 0) {
+                      return (
+                        <p className="p-3 text-center text-xs text-slate-500">
+                          {q ? 'No curriculum activities match your search.' : 'No curriculum activities available in library.'}
+                        </p>
+                      )
+                    }
+
+                    return filtered.map((act) => {
+                      const isAttached = session.activity_id === act.id
+                      const isAssignedToClass = classActs.some((ca) => ca.id === act.id)
+                      return (
+                        <div
+                          key={act.id}
+                          className={`flex items-center justify-between gap-3 rounded-lg border p-2.5 transition-colors ${
+                            isAttached
+                              ? 'border-emerald-300 bg-emerald-50/70'
+                              : 'border-slate-200 bg-white hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[11px] font-medium text-slate-500 truncate">
+                                {act.unit_title || 'General'}
+                              </span>
+                              {isAssignedToClass && (
+                                <span className="rounded bg-blue-50 px-1.5 py-0.2 text-[10px] font-medium text-blue-700 border border-blue-200">
+                                  Class Unit
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs font-bold text-slate-800 truncate">{act.title}</p>
+                            {act.goals?.length ? (
+                              <p className="text-[11px] text-slate-500 truncate">
+                                {act.goals[0]}
+                              </p>
+                            ) : null}
+                          </div>
+
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={isAttached ? 'outline' : 'default'}
+                            onClick={() => {
+                              updateSession({
+                                activity_id: act.id,
+                                title: session.title || act.title,
+                                custom_topic: session.custom_topic || act.title,
+                              })
+                              setShowSwapActivityPicker(false)
+                            }}
+                            className={`text-xs shrink-0 ${
+                              isAttached
+                                ? 'border-emerald-400 text-emerald-800'
+                                : 'bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]'
+                            }`}
+                          >
+                            {isAttached ? (
+                              <>
+                                <Check className="h-3 w-3 mr-1 text-emerald-600" />
+                                Attached
+                              </>
+                            ) : (
+                              'Attach'
+                            )}
+                          </Button>
+                        </div>
+                      )
+                    })
+                  })()}
+                </div>
+              </div>
+            )}
+          </div>
+
           {!session.activity_id && (
             <label className="block text-sm">
               Session Materials & Resources (optional)
@@ -1540,16 +1835,34 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
               </p>
               <div className="mt-5 flex justify-center gap-3">
                 {data.plans.length === 0 ? (
-                  <Link
-                    href="/curriculum"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-[var(--navy)]/90"
-                  >
-                    Go to Curriculum Setup →
-                  </Link>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      disabled={starting}
+                      onClick={() => void startStarterCurriculum()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--emerald)] px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-[var(--emerald-dark)] disabled:opacity-60"
+                    >
+                      {starting ? 'Creating starter plan…' : 'Create starter curriculum plan'}
+                    </button>
+                    <Link
+                      href="/curriculum"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-xs hover:bg-slate-50"
+                    >
+                      Go to Curriculum Setup →
+                    </Link>
+                  </div>
                 ) : (
-                  <Button onClick={() => editActivity()}>
-                    Create your first activity
-                  </Button>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <Button
+                      disabled={startingStarterActivities}
+                      onClick={() => void handleGenerateStarterActivities()}
+                    >
+                      {startingStarterActivities ? 'Adding starter pack…' : 'Add Starter Activity Pack'}
+                    </Button>
+                    <Button variant="outline" onClick={() => editActivity()}>
+                      Create custom activity
+                    </Button>
+                  </div>
                 )}
               </div>
             </div>
@@ -1630,8 +1943,26 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                         {data.plans.find((p) => p.id === a.plan_id)?.title} · {a.unit_title}
                         {a.legacy_id ? ' · Imported from an earlier lesson' : ''}
                       </span>
+                      {(() => {
+                        const { tags } = extractActivityTags(a, data.plans.find((p) => p.id === a.plan_id)?.title)
+                        return (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
+                              {tags.subject}
+                            </span>
+                            <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                              {tags.ageGroup}
+                            </span>
+                            {tags.learningFocus && (
+                              <span className="inline-flex items-center rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                                {tags.learningFocus}
+                              </span>
+                            )}
+                          </div>
+                        )
+                      })()}
                       {!editing && (
-                        <span className="mt-1 block line-clamp-2 text-sm text-slate-600">
+                        <span className="mt-1.5 block line-clamp-2 text-sm text-slate-600">
                           {objectives.shown.length
                             ? objectives.shown.join(' · ') +
                               (objectives.more ? ` · +${objectives.more} more` : '')
@@ -1641,9 +1972,18 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                     </span>
                   </button>
                   {!editing && (
-                    <Button variant="outline" onClick={() => editActivity(a)}>
-                      Edit
-                    </Button>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Link
+                        href={`/sessions?scheduleActivity=${encodeURIComponent(a.id)}`}
+                        className="inline-flex items-center gap-1 rounded-md border border-[var(--line)] bg-white px-2.5 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-2xs hover:bg-slate-50"
+                      >
+                        <Calendar className="h-3 w-3" />
+                        Schedule →
+                      </Link>
+                      <Button variant="outline" onClick={() => editActivity(a)}>
+                        Edit
+                      </Button>
+                    </div>
                   )}
                 </div>
                 {editing ? (
@@ -1716,12 +2056,20 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                       Set up a class first →
                     </Link>
                   ) : data.activities.length === 0 ? (
-                    <Link
-                      href="/activities"
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-[var(--navy)]/90"
-                    >
-                      Create an activity first →
-                    </Link>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <Button
+                        disabled={startingStarterActivities}
+                        onClick={() => void handleGenerateStarterActivities()}
+                      >
+                        {startingStarterActivities ? 'Adding starter pack…' : 'Add Starter Activity Pack'}
+                      </Button>
+                      <Link
+                        href="/activities"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-xs hover:bg-slate-50"
+                      >
+                        Create an activity first →
+                      </Link>
+                    </div>
                   ) : (
                     <Button onClick={() => editSession()}>
                       Schedule a session
@@ -1780,10 +2128,62 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                   </div>
                   {open && (
                     <>
-                      {s.activity_snapshot?.instructions && (
-                        <p className="whitespace-pre-wrap text-sm">{s.activity_snapshot.instructions}</p>
+                      {/* Attached Activity or Standalone Learning Block */}
+                      {s.activity_id ? (
+                        <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3.5 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-emerald-800 uppercase tracking-wider flex items-center gap-1.5">
+                              <BookOpen className="h-3.5 w-3.5 text-emerald-600" />
+                              Curriculum Activity Attached
+                            </span>
+                            <span className="text-xs text-slate-500">
+                              {s.activity_snapshot?.unit_title || 'Curriculum Library'}
+                            </span>
+                          </div>
+                          <p className="text-sm font-semibold text-slate-800">{s.activity_snapshot?.title || 'Activity'}</p>
+                          {s.activity_snapshot?.goals?.length ? (
+                            <div className="text-xs text-slate-600">
+                              <span className="font-medium text-slate-700">Objectives: </span>
+                              {s.activity_snapshot.goals.join('; ')}
+                            </div>
+                          ) : null}
+                          {s.activity_snapshot?.instructions && (
+                            <p className="whitespace-pre-wrap text-xs text-slate-600">
+                              <span className="font-medium text-slate-700">Instructions: </span>
+                              {s.activity_snapshot.instructions}
+                            </p>
+                          )}
+                          {s.activity_snapshot?.materials && (
+                            <p className="whitespace-pre-wrap text-xs text-slate-600">
+                              <span className="font-medium text-slate-700">Materials: </span>
+                              {s.activity_snapshot.materials}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <span className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                              <Layers className="h-3.5 w-3.5 text-slate-500" />
+                              Standalone Learning Block
+                            </span>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              Subject session running independently without pre-bound curriculum. Attendance and notes fully supported.
+                            </p>
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => editSession(s)}
+                            className="text-xs shrink-0 bg-white"
+                          >
+                            <BookOpen className="h-3.5 w-3.5 text-slate-600 mr-1" />
+                            Attach Activity
+                          </Button>
+                        </div>
                       )}
-                      {(s.activity_snapshot?.materials || (s as any).materials) && (
+
+                      {!s.activity_id && (s.activity_snapshot?.materials || (s as any).materials) && (
                         <p className="whitespace-pre-wrap text-sm text-slate-500">
                           Materials: {s.activity_snapshot?.materials || (s as any).materials}
                         </p>

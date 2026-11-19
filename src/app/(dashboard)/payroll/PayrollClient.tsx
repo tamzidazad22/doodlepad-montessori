@@ -22,6 +22,8 @@ import {
   X,
   FileSpreadsheet,
   FileText,
+  CreditCard,
+  Check,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -35,12 +37,15 @@ import type {
   PayPeriodDefinition,
   PayCycleType,
   AdpSyncResult,
+  PaymentMethod,
 } from '@/lib/payroll'
 import {
   generatePayPeriod,
   listPayPeriods,
   formatPeriodRangeLabel,
   calculateGrossPay,
+  formatPaymentBadgeLabel,
+  PAYMENT_METHODS,
 } from '@/lib/payroll'
 import {
   buildAdpPayDataPayload,
@@ -135,6 +140,20 @@ export default function PayrollClient({
   // Pay Stub Modal state
   const [selectedPayStub, setSelectedPayStub] = useState<PayStub | null>(null)
   const [showPayStubModal, setShowPayStubModal] = useState(false)
+
+  // Payment Recording Modal state
+  const [showPaymentModal, setShowPaymentModal] = useState(false)
+  const [paymentTarget, setPaymentTarget] = useState<'all' | string>('all') // 'all' or specific staff_id
+  const [isRecordingPayment, setIsRecordingPayment] = useState(false)
+  const [paymentForm, setPaymentForm] = useState<{
+    payment_date: string
+    payment_method: string
+    payment_reference: string
+  }>({
+    payment_date: new Date().toISOString().slice(0, 10),
+    payment_method: 'Direct Deposit / EFT',
+    payment_reference: '',
+  })
 
   // Generate pay periods list for current cycleType
   const payPeriods = useMemo(() => {
@@ -349,6 +368,138 @@ export default function PayrollClient({
     triggerCsvDownload(`wave-payroll-${cycle.start_date}-${cycle.end_date}.csv`, csv)
   }
 
+  // Open Payment modal (single or bulk)
+  const handleOpenPaymentModal = (target: 'all' | string) => {
+    setPaymentTarget(target)
+    if (target !== 'all') {
+      const item = cycle.items.find((it) => it.staff_id === target)
+      setPaymentForm({
+        payment_date: item?.payment_date || new Date().toISOString().slice(0, 10),
+        payment_method: item?.payment_method || 'Direct Deposit / EFT',
+        payment_reference: item?.payment_reference || '',
+      })
+    } else {
+      setPaymentForm({
+        payment_date: new Date().toISOString().slice(0, 10),
+        payment_method: 'Direct Deposit / EFT',
+        payment_reference: '',
+      })
+    }
+    setShowPaymentModal(true)
+  }
+
+  // Submit payment record
+  const handleRecordPayment = async () => {
+    setIsRecordingPayment(true)
+    setFeedbackMessage(null)
+
+    try {
+      const staffIds =
+        paymentTarget === 'all'
+          ? cycle.items.map((it) => it.staff_id)
+          : [paymentTarget]
+
+      const payload = {
+        action: 'mark_paid',
+        cycle_type: cycle.cycle_type,
+        start_date: cycle.start_date,
+        end_date: cycle.end_date,
+        staff_ids: staffIds,
+        payment_date: paymentForm.payment_date,
+        payment_method: paymentForm.payment_method,
+        payment_reference: paymentForm.payment_reference.trim() || null,
+      }
+
+      const res = await fetch('/api/payroll', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}))
+        throw new Error(errData.error || 'Failed to record payroll payment')
+      }
+
+      const data = await res.json()
+      if (data.cycle) {
+        setCycle(data.cycle)
+      }
+
+      setShowPaymentModal(false)
+      const count = staffIds.length
+      setFeedbackMessage({
+        text:
+          paymentTarget === 'all'
+            ? `Successfully marked payroll as paid for all ${count} staff members.`
+            : `Payment recorded successfully for staff member.`,
+        type: 'success',
+      })
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Error recording payment'
+      setFeedbackMessage({ text: msg, type: 'error' })
+    } finally {
+      setIsRecordingPayment(false)
+    }
+  }
+
+  // Unmark payment if operator needs to revert
+  const handleUnmarkPayment = async (staffId: string) => {
+    setIsRecordingPayment(true)
+    setFeedbackMessage(null)
+
+    try {
+      const payload = {
+        action: 'unmark_paid',
+        cycle_type: cycle.cycle_type,
+        start_date: cycle.start_date,
+        end_date: cycle.end_date,
+        staff_ids: [staffId],
+      }
+
+      const res = await fetch('/api/payroll', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}))
+        throw new Error(errData.error || 'Failed to update payment status')
+      }
+
+      const data = await res.json()
+      if (data.cycle) {
+        setCycle(data.cycle)
+      }
+
+      setShowPaymentModal(false)
+      setFeedbackMessage({
+        text: 'Payment status reverted to unpaid.',
+        type: 'success',
+      })
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Error updating payment status'
+      setFeedbackMessage({ text: msg, type: 'error' })
+    } finally {
+      setIsRecordingPayment(false)
+    }
+  }
+
+  const targetStaffMember = useMemo(() => {
+    if (paymentTarget === 'all') return null
+    return cycle.items.find((it) => it.staff_id === paymentTarget) || null
+  }, [cycle.items, paymentTarget])
+
+  const paidCount = useMemo(() => {
+    return cycle.items.filter((it) => it.is_paid).length
+  }, [cycle.items])
+
+  // Operational alerts: exclude ADP configuration alerts from the main accounting view
+  const operationalAlerts = useMemo(() => {
+    return cycle.audit_alerts.filter((a) => a.code !== 'MISSING_ADP_OID')
+  }, [cycle.audit_alerts])
+
   const editingStaffMember = useMemo(() => {
     return initialStaff.find((s) => s.id === editingStaffId) || null
   }, [initialStaff, editingStaffId])
@@ -361,13 +512,23 @@ export default function PayrollClient({
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-200 pb-6">
         <div>
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Payroll Management</h1>
-            {cycle.status === 'synced' ? (
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Payroll & Compensation</h1>
+            {cycle.status === 'paid' ? (
+              <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700 font-semibold gap-1.5 py-1">
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                All Paid ({paidCount}/{cycle.items.length})
+              </Badge>
+            ) : cycle.status === 'synced' ? (
               <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700 font-semibold gap-1.5 py-1">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                 Synced to ADP
               </Badge>
-            ) : cycle.audit_alerts.length === 0 ? (
+            ) : paidCount > 0 ? (
+              <Badge variant="outline" className="border-blue-200 bg-blue-50 text-blue-700 font-semibold gap-1.5 py-1">
+                <Check className="h-3.5 w-3.5 text-blue-600" />
+                Partially Paid ({paidCount}/{cycle.items.length})
+              </Badge>
+            ) : operationalAlerts.length === 0 ? (
               <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700 font-semibold gap-1.5 py-1">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
                 Audit Clear
@@ -380,7 +541,7 @@ export default function PayrollClient({
             )}
           </div>
           <p className="text-sm text-slate-500 mt-1">
-            Review instructional hours, audit earning codes, and transmit directly to ADP Pay Data Input API.
+            Review instructional hours, audit compensation, and record salary payments for staff.
           </p>
         </div>
 
@@ -460,20 +621,35 @@ export default function PayrollClient({
                     Export Wave CSV
                   </DropdownMenu.Item>
                 </DropdownMenu.Group>
+                <DropdownMenu.Separator className="h-px bg-slate-200 my-1" />
+                <DropdownMenu.Group aria-label="ADP Payroll Integration">
+                  <DropdownMenu.Label className="px-3 py-1 text-xs font-semibold text-[var(--slate)]">
+                    Direct Integrations
+                  </DropdownMenu.Label>
+                  <DropdownMenu.Item
+                    className="flex items-center gap-2 cursor-pointer rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)]"
+                    onSelect={() => {
+                      setAdpSyncResult(null)
+                      setShowAdpModal(true)
+                    }}
+                  >
+                    <Send className="h-3.5 w-3.5 text-blue-600" />
+                    Sync to ADP
+                  </DropdownMenu.Item>
+                </DropdownMenu.Group>
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
 
+          {/* Primary Action: Mark All as Paid */}
           <Button
             size="sm"
-            onClick={() => {
-              setAdpSyncResult(null)
-              setShowAdpModal(true)
-            }}
-            className="gap-2 bg-slate-900 text-white hover:bg-slate-800 shadow-sm"
+            onClick={() => handleOpenPaymentModal('all')}
+            disabled={cycle.items.length === 0}
+            className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm font-medium"
           >
-            <Send className="h-4 w-4" />
-            Sync to ADP
+            <CheckCircle2 className="h-4 w-4" />
+            Mark All as Paid
           </Button>
         </div>
       </div>
@@ -563,15 +739,15 @@ export default function PayrollClient({
         {/* Card 4: Pre-Payroll Audit Status */}
         <Card className="border-slate-200 shadow-xs">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Pre-Payroll Audit</span>
+            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Timesheet & Shift Audit</span>
             <div
               className={`h-8 w-8 rounded-lg flex items-center justify-center ${
-                cycle.audit_alerts.length === 0
+                operationalAlerts.length === 0
                   ? 'bg-emerald-50 text-emerald-600'
                   : 'bg-amber-50 text-amber-600'
               }`}
             >
-              {cycle.audit_alerts.length === 0 ? (
+              {operationalAlerts.length === 0 ? (
                 <ShieldCheck className="h-4 w-4" />
               ) : (
                 <AlertCircle className="h-4 w-4" />
@@ -581,41 +757,41 @@ export default function PayrollClient({
           <CardContent>
             <div className="flex items-center gap-2">
               <span className="text-lg font-bold text-slate-900">
-                {cycle.audit_alerts.length === 0 ? 'Audit Clear' : 'Review Required'}
+                {operationalAlerts.length === 0 ? 'Audit Clear' : 'Review Required'}
               </span>
               <span
                 className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${
-                  cycle.audit_alerts.length === 0
+                  operationalAlerts.length === 0
                     ? 'bg-emerald-100 text-emerald-800'
                     : 'bg-amber-100 text-amber-800'
                 }`}
               >
-                {cycle.audit_alerts.length === 0 ? '0 Anomaly' : `${cycle.audit_alerts.length} Flags`}
+                {operationalAlerts.length === 0 ? '0 Anomaly' : `${operationalAlerts.length} Flags`}
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              {missingAoidCount > 0
-                ? `${missingAoidCount} missing ADP OIDs`
-                : 'All staff profiles validated'}
+              {operationalAlerts.length === 0
+                ? 'All timesheets & shifts validated'
+                : `${operationalAlerts.length} shift anomaly requiring attention`}
             </p>
           </CardContent>
         </Card>
       </div>
 
-      {/* 3. Pre-flight Audit Banner */}
-      {cycle.audit_alerts.length > 0 && (
+      {/* 3. Pre-flight Audit Banner (only for operational shift anomalies, not missing ADP) */}
+      {operationalAlerts.length > 0 && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-5 shadow-xs">
           <div className="flex items-start gap-3">
             <AlertCircle className="h-5 w-5 text-amber-600 mt-0.5 shrink-0" />
             <div className="flex-1">
               <h2 className="text-sm font-semibold text-amber-900">
-                Pre-Payroll Audit Alerts ({cycle.audit_alerts.length})
+                Timesheet & Shift Audit Alerts ({operationalAlerts.length})
               </h2>
               <p className="text-xs text-amber-700 mt-0.5">
-                Resolve the following anomalies before transmitting pay data inputs to ADP:
+                Review the following shift anomalies for accurate internal accounting:
               </p>
               <div className="mt-3 space-y-2">
-                {cycle.audit_alerts.map((alert, idx) => (
+                {operationalAlerts.map((alert, idx) => (
                   <div
                     key={idx}
                     className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 bg-white/80 rounded-lg border border-amber-200/80 text-xs"
@@ -626,19 +802,6 @@ export default function PayrollClient({
                       </span>
                       <span className="text-slate-700">{alert.message}</span>
                     </div>
-                    {alert.code === 'MISSING_ADP_OID' && alert.staff_id && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          const item = cycle.items.find((it) => it.staff_id === alert.staff_id)
-                          if (item) handleOpenEditComp(item)
-                        }}
-                        className="h-7 text-xs bg-white text-slate-800 border-slate-300 hover:bg-slate-50 shrink-0"
-                      >
-                        Set AOID
-                      </Button>
-                    )}
                     {alert.code === 'UNCLOSED_SHIFT' && alert.action_href && (
                       <Link
                         href={alert.action_href}
@@ -710,10 +873,7 @@ export default function PayrollClient({
                             {item.adp_associate_oid}
                           </div>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-50 text-amber-700 border border-amber-200 text-xs font-medium">
-                            <AlertCircle className="h-3 w-3 text-amber-600" />
-                            Missing AOID
-                          </span>
+                          <span className="text-slate-400 text-xs">—</span>
                         )}
                       </td>
 
@@ -768,13 +928,17 @@ export default function PayrollClient({
 
                       {/* Status */}
                       <td className="px-6 py-4 text-center">
-                        {cycle.status === 'synced' ? (
+                        {item.is_paid ? (
+                          <Badge
+                            variant="outline"
+                            className="border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-medium gap-1 py-1"
+                          >
+                            <CheckCircle2 className="h-3 w-3 text-emerald-600 shrink-0" />
+                            {formatPaymentBadgeLabel(item.payment_date, item.payment_method)}
+                          </Badge>
+                        ) : cycle.status === 'synced' ? (
                           <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700 text-xs">
                             Synced
-                          </Badge>
-                        ) : !hasAoid ? (
-                          <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700 text-xs">
-                            Missing ID
                           </Badge>
                         ) : (
                           <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-700 text-xs">
@@ -786,6 +950,29 @@ export default function PayrollClient({
                       {/* Action */}
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-2">
+                          {item.is_paid ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleOpenPaymentModal(item.staff_id)}
+                              className="gap-1.5 text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                              title="View or update payment record"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                              Paid
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleOpenPaymentModal(item.staff_id)}
+                              className="gap-1.5 text-xs text-slate-800 border-slate-300 hover:bg-emerald-50 hover:text-emerald-800 hover:border-emerald-300 font-medium"
+                              title={`Record salary payment for ${item.staff_name}`}
+                            >
+                              <CreditCard className="h-3.5 w-3.5 text-slate-500" />
+                              Mark Paid
+                            </Button>
+                          )}
                           <Button
                             variant="outline"
                             size="sm"
@@ -1169,6 +1356,137 @@ export default function PayrollClient({
         onOpenChange={setShowPayStubModal}
         payStub={selectedPayStub}
       />
+
+      {/* 8. Modal: Record Payroll Payment */}
+      <Dialog open={showPaymentModal} onOpenChange={(open) => !open && setShowPaymentModal(false)}>
+        <DialogContent className="max-w-md bg-white rounded-xl shadow-2xl p-6">
+          <DialogHeader>
+            <div className="flex items-center gap-2">
+              <div className="h-8 w-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-xs">
+                <CreditCard className="h-4 w-4" />
+              </div>
+              <DialogTitle className="text-lg font-bold text-slate-900">
+                {paymentTarget === 'all'
+                  ? 'Record Payment for All Staff'
+                  : `Record Payment: ${targetStaffMember?.staff_name || 'Staff Member'}`}
+              </DialogTitle>
+            </div>
+            <p className="text-xs text-slate-500 mt-1">
+              {paymentTarget === 'all'
+                ? `Mark compensation paid for all ${cycle.items.length} staff members enrolled in this pay cycle.`
+                : `Update accounting record and mark instructional compensation as paid.`}
+            </p>
+          </DialogHeader>
+
+          <div className="space-y-4 py-4 text-sm">
+            {/* Payment Summary Box */}
+            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1.5">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Pay Period:</span>
+                <span className="font-semibold text-slate-800">
+                  {cycle.start_date} to {cycle.end_date}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Total Amount:</span>
+                <span className="font-bold text-emerald-700 text-sm">
+                  ${(paymentTarget === 'all'
+                    ? cycle.total_gross_pay
+                    : (targetStaffMember?.gross_pay || 0)
+                  ).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+              {paymentTarget === 'all' && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Staff Count:</span>
+                  <span className="font-medium text-slate-800">{cycle.items.length} members</span>
+                </div>
+              )}
+            </div>
+
+            {/* Payment Date */}
+            <div>
+              <label htmlFor="payment-date-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                Payment Date <span className="text-rose-500">*</span>
+              </label>
+              <Input
+                id="payment-date-input"
+                type="date"
+                value={paymentForm.payment_date}
+                onChange={(e) => setPaymentForm((prev) => ({ ...prev, payment_date: e.target.value }))}
+                className="text-sm"
+              />
+            </div>
+
+            {/* Payment Method */}
+            <div>
+              <label htmlFor="payment-method-select" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                Payment Method <span className="text-rose-500">*</span>
+              </label>
+              <select
+                id="payment-method-select"
+                value={paymentForm.payment_method}
+                onChange={(e) => setPaymentForm((prev) => ({ ...prev, payment_method: e.target.value }))}
+                className="w-full h-10 rounded-md border border-slate-300 bg-white px-3 py-1 text-sm font-medium text-slate-800 shadow-sm focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
+              >
+                {PAYMENT_METHODS.map((method) => (
+                  <option key={method} value={method}>
+                    {method}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Payment Reference / Note */}
+            <div>
+              <label htmlFor="payment-reference-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                Reference / Note (Optional)
+              </label>
+              <Input
+                id="payment-reference-input"
+                placeholder="e.g. Check #1042, Gusto Batch #99, or wire ref"
+                value={paymentForm.payment_reference}
+                onChange={(e) => setPaymentForm((prev) => ({ ...prev, payment_reference: e.target.value }))}
+                className="text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+            {paymentTarget !== 'all' && targetStaffMember?.is_paid ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleUnmarkPayment(paymentTarget)}
+                disabled={isRecordingPayment}
+                className="text-rose-600 border-rose-200 hover:bg-rose-50 text-xs"
+              >
+                Revert to Unpaid
+              </Button>
+            ) : (
+              <div />
+            )}
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowPaymentModal(false)}
+                disabled={isRecordingPayment}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleRecordPayment}
+                disabled={isRecordingPayment || !paymentForm.payment_date}
+                className="bg-emerald-600 text-white hover:bg-emerald-700"
+              >
+                {isRecordingPayment ? 'Recording...' : 'Record Payment'}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

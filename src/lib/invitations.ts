@@ -31,6 +31,10 @@ export function cleanEmail(value: unknown) {
   return typeof value === 'string' ? value.trim().toLowerCase() : ''
 }
 
+export async function markEmailed(admin: SupabaseClient, inviteId: string) {
+  await admin.from('invitations').update({ emailed_at: new Date().toISOString() }).eq('id', inviteId)
+}
+
 function likeLiteral(value: string) {
   return value.replace(/[\\%_]/g, '\\$&')
 }
@@ -144,10 +148,10 @@ export async function acceptInvite(
   if (!user.email || user.email.toLowerCase() !== invite.email.toLowerCase())
     return { ok: false, error: `This invitation is for ${invite.email}.`, status: 403 }
 
-  // Never convert a school owner or a student login into a teacher or parent.
+  // Same-school constraint: never convert an operator or student of this same school.
   const [owned, studentAccount] = await Promise.all([
-    admin.from('schools').select('id').eq('operator_id', user.id).limit(1),
-    admin.from('student_accounts').select('student_id').eq('user_id', user.id).limit(1),
+    admin.from('schools').select('id').eq('id', invite.school_id).eq('operator_id', user.id).limit(1),
+    admin.from('student_accounts').select('student_id').eq('school_id', invite.school_id).eq('user_id', user.id).limit(1),
   ])
   if (owned.error || studentAccount.error)
     return { ok: false, error: 'Your account could not be checked.', status: 503 }
@@ -159,6 +163,22 @@ export async function acceptInvite(
     }
 
   if (invite.role === 'teacher_guide') {
+    // Cannot also be a parent in the same school
+    const { data: existingFamily, error: famError } = await admin
+      .from('families')
+      .select('id')
+      .eq('school_id', invite.school_id)
+      .eq('user_id', user.id)
+      .limit(1)
+    if (famError) return { ok: false, error: 'Your account could not be checked.', status: 503 }
+    if (existingFamily && existingFamily.length > 0) {
+      return {
+        ok: false,
+        error: 'This email is already registered as a parent at this school. Use another email address.',
+        status: 409,
+      }
+    }
+
     if (!invite.staff_member_id)
       return { ok: false, error: 'This invitation is no longer valid.', status: 410 }
     const { data: member, error: memberError } = await admin
@@ -170,6 +190,28 @@ export async function acceptInvite(
     if (memberError) return { ok: false, error: 'The invitation could not be accepted.', status: 500 }
     if (!member || member.status === 'inactive')
       return { ok: false, error: 'This invitation is no longer valid. Ask your school for a new one.', status: 410 }
+
+    // Check if user is already linked to another staff member at the same school
+    const { data: otherStaff, error: otherStaffError } = await admin
+      .from('staff_members')
+      .select('id, user_id')
+      .eq('school_id', invite.school_id)
+      .eq('user_id', user.id)
+      .limit(2)
+    if (otherStaffError) return { ok: false, error: 'Your account could not be checked.', status: 503 }
+    if (Array.isArray(otherStaff)) {
+      const conflicting = otherStaff.filter(
+        (s) => s && s.id !== invite.staff_member_id && s.user_id === user.id,
+      )
+      if (conflicting.length > 0) {
+        return {
+          ok: false,
+          error: 'This email is already associated with another staff account at this school.',
+          status: 409,
+        }
+      }
+    }
+
     const { error } = await admin
       .from('staff_members')
       .update({ user_id: user.id, status: 'active', updated_at: new Date().toISOString() })
@@ -177,6 +219,22 @@ export async function acceptInvite(
       .eq('school_id', invite.school_id)
     if (error) return { ok: false, error: 'The invitation could not be accepted.', status: 500 }
   } else {
+    // Cannot also be a staff member (teacher) in the same school
+    const { data: existingStaff, error: staffError } = await admin
+      .from('staff_members')
+      .select('id')
+      .eq('school_id', invite.school_id)
+      .eq('user_id', user.id)
+      .limit(1)
+    if (staffError) return { ok: false, error: 'Your account could not be checked.', status: 503 }
+    if (existingStaff && existingStaff.length > 0) {
+      return {
+        ok: false,
+        error: 'This email is already registered as a teacher at this school. Use another email address.',
+        status: 409,
+      }
+    }
+
     if (!invite.family_id)
       return { ok: false, error: 'This invitation is no longer valid.', status: 410 }
     const { data: family, error: familyError } = await admin
@@ -192,6 +250,28 @@ export async function acceptInvite(
       return { ok: false, error: 'Someone has already joined this family.', status: 409 }
     if (family.email.toLowerCase() !== invite.email.toLowerCase())
       return { ok: false, error: 'This invitation is out of date. Ask your school for a new one.', status: 410 }
+
+    // Check if user is already linked to another family at the same school
+    const { data: otherFamily, error: otherFamError } = await admin
+      .from('families')
+      .select('id, user_id')
+      .eq('school_id', invite.school_id)
+      .eq('user_id', user.id)
+      .limit(2)
+    if (otherFamError) return { ok: false, error: 'Your account could not be checked.', status: 503 }
+    if (Array.isArray(otherFamily)) {
+      const conflicting = otherFamily.filter(
+        (f) => f && f.id !== invite.family_id && f.user_id === user.id,
+      )
+      if (conflicting.length > 0) {
+        return {
+          ok: false,
+          error: 'This email is already associated with another family at this school.',
+          status: 409,
+        }
+      }
+    }
+
     const { error } = await admin
       .from('families')
       .update({ user_id: user.id, updated_at: new Date().toISOString() })
@@ -200,7 +280,7 @@ export async function acceptInvite(
   }
 
   const { error: roleError } = await admin.auth.admin.updateUserById(user.id, {
-    app_metadata: { ...user.app_metadata, role: invite.role },
+    app_metadata: { ...user.app_metadata, role: invite.role, school_id: invite.school_id },
   })
   if (roleError) return { ok: false, error: 'The invitation could not be accepted.', status: 500 }
 
@@ -212,3 +292,5 @@ export async function acceptInvite(
   if (error) return { ok: false, error: 'The invitation could not be accepted.', status: 500 }
   return { ok: true, role: invite.role }
 }
+
+export const acceptInvitation = acceptInvite

@@ -36,6 +36,8 @@ import {
   Layers,
   Link2,
   FolderOpen,
+  Calendar,
+  Loader2,
 } from 'lucide-react'
 import {
   parseGradeAndSection,
@@ -250,6 +252,13 @@ export default function ClassWorkspace({
     onUpdate({ custom_subjects: [...existing, newSubject] })
   }
 
+  const handleUpdateCustomSubject = (updated: CustomSubject) => {
+    const existing = d.custom_subjects || []
+    onUpdate({
+      custom_subjects: existing.map((s) => (s.id === updated.id ? updated : s)),
+    })
+  }
+
   const handleRemoveCustomSubject = (subjectId: string) => {
     const existing = d.custom_subjects || []
     onUpdate({ custom_subjects: existing.filter((s) => s.id !== subjectId) })
@@ -396,6 +405,71 @@ export default function ClassWorkspace({
     const plan = plans.find((p) => p.id === subjectId || p.subject_id === subjectId)
     if (plan) return plan.title
     return null
+  }
+
+  const [generatingSchedule, setGeneratingSchedule] = useState(false)
+  const [scheduleFeedback, setScheduleFeedback] = useState<{
+    type: 'success' | 'error'
+    message: string
+  } | null>(null)
+
+  const handleGenerateWeeklySchedule = async () => {
+    if (!editor.id) {
+      setScheduleFeedback({
+        type: 'error',
+        message: 'Please save this class first before generating calendar sessions.',
+      })
+      return
+    }
+    if (!d.student_ids?.length) {
+      setScheduleFeedback({
+        type: 'error',
+        message: 'Please enroll at least one student in this class before generating calendar sessions.',
+      })
+      return
+    }
+    if (!d.guide_ids?.length) {
+      setScheduleFeedback({
+        type: 'error',
+        message: 'Please assign at least one educator to this class before generating calendar sessions.',
+      })
+      return
+    }
+    setGeneratingSchedule(true)
+    setScheduleFeedback(null)
+    try {
+      const res = await fetch('/api/learning-workspace', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'generate_class_schedule',
+          class_id: editor.id,
+        }),
+      })
+      const body = await res.json()
+      if (!res.ok) {
+        throw new Error(body?.error || 'Failed to generate calendar sessions.')
+      }
+      const count = body.createdCount ?? 0
+      if (count > 0) {
+        setScheduleFeedback({
+          type: 'success',
+          message: `Successfully generated ${count} weekly session${count === 1 ? '' : 's'} on the calendar!`,
+        })
+      } else {
+        setScheduleFeedback({
+          type: 'success',
+          message: body.message || 'All scheduled sessions for this week already exist on the calendar.',
+        })
+      }
+    } catch (err) {
+      setScheduleFeedback({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed to generate calendar sessions.',
+      })
+    } finally {
+      setGeneratingSchedule(false)
+    }
   }
 
   return (
@@ -749,6 +823,24 @@ export default function ClassWorkspace({
                 Manage Subjects ({customSubjects.length + assignedPlanIds.length})
               </Button>
 
+              {customSubjects.some((s) => (s.preferred_days?.length ?? 0) > 0 && !!s.default_time) && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={generatingSchedule}
+                  onClick={handleGenerateWeeklySchedule}
+                  className="text-xs flex items-center gap-1.5 border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                >
+                  {generatingSchedule ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-700" />
+                  ) : (
+                    <Calendar className="h-3.5 w-3.5 text-emerald-700" />
+                  )}
+                  Generate weekly sessions on calendar
+                </Button>
+              )}
+
               <Button
                 type="button"
                 size="sm"
@@ -802,6 +894,36 @@ export default function ClassWorkspace({
               </Button>
             </div>
           </div>
+
+          {/* Schedule Feedback Banner */}
+          {scheduleFeedback && (
+            <div
+              role="status"
+              className={`flex items-center justify-between gap-3 rounded-lg p-3 text-xs border ${
+                scheduleFeedback.type === 'success'
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  : 'bg-red-50 text-red-700 border-red-200'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {scheduleFeedback.type === 'success' ? (
+                  <Calendar className="h-4 w-4 shrink-0 text-emerald-600" />
+                ) : (
+                  <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+                )}
+                <span>{scheduleFeedback.message}</span>
+              </div>
+              {scheduleFeedback.type === 'success' && (
+                <Link
+                  href="/sessions"
+                  className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:text-emerald-900 underline shrink-0"
+                >
+                  View on Calendar
+                  <ExternalLink className="h-3 w-3" />
+                </Link>
+              )}
+            </div>
+          )}
 
           {/* Subject Filter Bar */}
           {(customSubjects.length > 0 || assignedPlanIds.length > 0) && (
@@ -1550,7 +1672,11 @@ export default function ClassWorkspace({
         onTogglePlan={handleTogglePlan}
         customSubjects={customSubjects}
         onAddCustomSubject={handleAddCustomSubject}
+        onUpdateCustomSubject={handleUpdateCustomSubject}
         onRemoveCustomSubject={handleRemoveCustomSubject}
+        assignedTeachers={enrolledTeachers}
+        onGenerateSchedule={handleGenerateWeeklySchedule}
+        generatingSchedule={generatingSchedule}
       />
 
       {/* Modal: Upload Document */}

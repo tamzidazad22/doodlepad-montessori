@@ -9,6 +9,11 @@ import {
   object,
   text,
   resources,
+  generateClassScheduleDrafts,
+  mondayOf,
+  addDays,
+  zonedInput,
+  zonedIso,
   type LearningSession,
   type FamilyUpdate,
 } from '@/lib/learning-workflow'
@@ -16,6 +21,7 @@ import { isUuid } from '@/lib/curriculum'
 import { loadStudentWorkspace } from '@/lib/student-workspace-server'
 import { getSchoolTimeZone } from '@/lib/school-week'
 import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
+import { STARTER_ACTIVITY_PRESETS } from '@/lib/starter-activities'
 export async function GET() {
   try {
     const a = await workflowAccess()
@@ -185,6 +191,149 @@ export async function POST(req: NextRequest) {
     }
     if (role !== 'operator' && role !== 'teacher_guide')
       return NextResponse.json({ error: 'Teaching access required.' }, { status: 403 })
+    if (b.action === 'starter_pack') {
+      let planId: string | null = null
+      let unitTitles: string[] = [
+        'Unit 1: Community, Literacy & Daily Rhythm',
+        'Unit 2: Hands-on Mathematics & Logic',
+        'Unit 3: Practical Life, Sensorial & Independence',
+        'Unit 4: Nature Study, Botany & Scientific Inquiry',
+      ]
+
+      const { data: existingPlans } = await db
+        .from('curriculum_plans')
+        .select('id, units')
+        .eq('school_id', schoolId)
+        .order('created_at', { ascending: true })
+
+      if (
+        existingPlans &&
+        existingPlans.length > 0 &&
+        Array.isArray(existingPlans[0].units) &&
+        existingPlans[0].units.length > 0
+      ) {
+        planId = existingPlans[0].id
+        unitTitles = existingPlans[0].units.map((u: { title?: string }) => u.title || 'Unit')
+      } else {
+        let subjectId = ''
+        const { data: existingSubject } = await db
+          .from('curriculum_subjects')
+          .select('id')
+          .eq('school_id', schoolId)
+          .eq('name', 'Microschool Core')
+          .maybeSingle()
+
+        if (existingSubject) {
+          subjectId = existingSubject.id
+        } else {
+          const { data: newSubject, error: subErr } = await db
+            .from('curriculum_subjects')
+            .insert({ school_id: schoolId, name: 'Microschool Core' })
+            .select('id')
+            .maybeSingle()
+          if (subErr || !newSubject) throw new Error('Could not create starter subject.')
+          subjectId = newSubject.id
+        }
+
+        const units = unitTitles.map((title) => ({
+          title,
+          goals: ['Develop foundational understanding', 'Reflect and articulate learning findings'],
+          resources: [{ title: 'Overview & Guide', url: 'https://docs.doodlepad.ai' }],
+        }))
+
+        const { data: newPlan, error: planErr } = await db
+          .from('curriculum_plans')
+          .insert({
+            school_id: schoolId,
+            subject_id: subjectId,
+            title: 'Microschool Foundational Curriculum',
+            source_type: 'school_created',
+            source_name: 'Microschool Core',
+            source_url: '',
+            overview:
+              'Integrated curriculum units designed for multi-age microschool studios and cohorts.',
+            goals: [
+              'Empower inquiry and self-direction',
+              'Mastery learning and hands-on discovery',
+            ],
+            units,
+            version: 1,
+          })
+          .select('id, units')
+          .maybeSingle()
+
+        if (planErr || !newPlan) throw new Error('Could not create starter curriculum plan.')
+        planId = newPlan.id
+      }
+
+      const presetsToInsert = b.presetId
+        ? STARTER_ACTIVITY_PRESETS.filter((p) => p.id === b.presetId)
+        : STARTER_ACTIVITY_PRESETS
+
+      const inserted = []
+      for (const preset of presetsToInsert) {
+        const { data: existingAct } = await db
+          .from('learning_activities')
+          .select('id')
+          .eq('school_id', schoolId)
+          .eq('title', preset.title)
+          .eq('archived', false)
+          .maybeSingle()
+
+        if (!existingAct) {
+          let unitIndex = 0
+          let unitTitle = unitTitles[0] || 'Unit 1: Foundations'
+          const lowerPresetTitle = preset.title.toLowerCase()
+          const matchingUnitIdx = unitTitles.findIndex((t) =>
+            lowerPresetTitle.includes('math')
+              ? t.toLowerCase().includes('math')
+              : lowerPresetTitle.includes('circle')
+                ? t.toLowerCase().includes('community') || t.toLowerCase().includes('literacy')
+                : lowerPresetTitle.includes('practical')
+                  ? t.toLowerCase().includes('practical') || t.toLowerCase().includes('sensorial')
+                  : lowerPresetTitle.includes('outdoor') || lowerPresetTitle.includes('nature')
+                    ? t.toLowerCase().includes('nature') || t.toLowerCase().includes('botany')
+                    : false,
+          )
+          if (matchingUnitIdx >= 0) {
+            unitIndex = matchingUnitIdx
+            unitTitle = unitTitles[matchingUnitIdx]
+          }
+
+          const goalsWithTags = [
+            `Subject: ${preset.subject}`,
+            `Age group: ${preset.ageGroup}`,
+            `Learning focus: ${preset.learningFocus}`,
+            ...preset.goals,
+          ]
+
+          const { data: newAct, error: actErr } = await db
+            .from('learning_activities')
+            .insert({
+              school_id: schoolId,
+              plan_id: planId,
+              unit_index: unitIndex,
+              unit_title: unitTitle,
+              title: preset.title,
+              instructions: preset.instructions,
+              goals: goalsWithTags,
+              materials: preset.materials,
+              resources: [],
+              created_by: user.id,
+              archived: false,
+              version: 1,
+            })
+            .select('*')
+            .maybeSingle()
+
+          if (!actErr && newAct) {
+            inserted.push(newAct)
+          }
+        }
+      }
+
+      return NextResponse.json({ ok: true, createdCount: inserted.length, activities: inserted })
+    }
     if (b.action === 'activity') {
       const payload = validateActivity(b)
       if (
@@ -263,6 +412,121 @@ export async function POST(req: NextRequest) {
       if (!data) throw new Error('Activity changed. Refresh before saving.')
       return NextResponse.json({ activity: data })
     }
+    if (b.action === 'generate_class_schedule') {
+      const classId = b.class_id
+      if (!isUuid(classId)) throw new Error('Choose a class.')
+      if (role === 'teacher_guide' && !a.classes.some((c) => c.id === classId))
+        return NextResponse.json({ error: 'Class access denied.' }, { status: 403 })
+
+      const localCls = a.classes.find((c) => c.id === classId)
+      let clsData: any = localCls
+      if (!clsData || !clsData.custom_subjects) {
+        const { data: fetched, error: clsErr } = await db
+          .from('school_classes')
+          .select('id, name, school_id, student_ids, guide_ids, custom_subjects')
+          .eq('id', classId)
+          .maybeSingle()
+        if (fetched) clsData = fetched
+      }
+
+      if (!clsData) throw new Error('Class not found.')
+
+      const studentIds = clsData.student_ids || []
+      const guideIds = clsData.guide_ids || []
+      if (!studentIds.length) {
+        throw new Error('Class must have at least one enrolled student to generate calendar sessions.')
+      }
+      if (!guideIds.length) {
+        throw new Error('Class must have at least one educator assigned to generate calendar sessions.')
+      }
+
+      const timeZone: string =
+        typeof b.timezone === 'string' && b.timezone.trim()
+          ? b.timezone.trim()
+          : typeof b.timeZone === 'string' && b.timeZone.trim()
+          ? b.timeZone.trim()
+          : await getSchoolTimeZone(db, schoolId)
+      const rawWeek =
+        b.week_of || b.week_start || b.week_monday || b.target_date || b.weekDate
+      const weekParam =
+        typeof rawWeek === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawWeek)
+          ? rawWeek
+          : zonedInput(new Date().toISOString(), timeZone).slice(0, 10)
+      const monday = mondayOf(weekParam)
+      const sunday = addDays(monday, 6)
+      const weekStartIso = zonedIso(`${monday}T00:00`, timeZone)
+      const weekEndIso = zonedIso(`${sunday}T23:59`, timeZone)
+
+      const { data: existingSessions, error: existErr } = await db
+        .from('learning_sessions')
+        .select('id, class_id, starts_at, ends_at, activity_snapshot')
+        .eq('school_id', schoolId)
+        .eq('class_id', classId)
+        .gte('starts_at', weekStartIso)
+        .lte('starts_at', weekEndIso)
+
+      if (existErr) throw existErr
+
+      const drafts = generateClassScheduleDrafts({
+        classItem: {
+          id: clsData.id,
+          name: clsData.name,
+          student_ids: studentIds,
+          guide_ids: guideIds,
+          custom_subjects: clsData.custom_subjects || [],
+        },
+        weekOf: monday,
+        timeZone,
+        existingSessions: existingSessions || [],
+      })
+
+      if (!drafts.length) {
+        return NextResponse.json({
+          ok: true,
+          generated: 0,
+          createdCount: 0,
+          message: 'All scheduled sessions for this week already exist or no cadence configured.',
+          sessions: [],
+        })
+      }
+
+      const toInsert = drafts.map((d) => {
+        const sid = globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : undefined
+        const row: Record<string, unknown> = {
+          school_id: schoolId,
+          class_id: d.class_id,
+          activity_id: null,
+          title: d.title,
+          custom_topic: d.custom_topic,
+          activity_snapshot: { ...d.activity_snapshot, school_id: schoolId },
+          student_ids: d.student_ids,
+          guide_ids: d.guide_ids,
+          adaptations: d.adaptations || {},
+          starts_at: d.starts_at,
+          ends_at: d.ends_at,
+          timezone: d.timezone,
+          status: d.status,
+          private_notes: d.private_notes || '',
+          version: 1,
+        }
+        if (sid) row.id = sid
+        return row
+      })
+
+      const { data: inserted, error: insertErr } = await db
+        .from('learning_sessions')
+        .insert(toInsert)
+        .select('*')
+
+      if (insertErr) throw insertErr
+
+      return NextResponse.json({
+        ok: true,
+        generated: (inserted || []).length,
+        createdCount: (inserted || []).length,
+        sessions: inserted || [],
+      })
+    }
     if (b.action === 'session') {
       const payload = validateSession(b)
       if (!a.classes.some((c) => c.id === payload.class_id))
@@ -295,6 +559,7 @@ export async function POST(req: NextRequest) {
             const { data: updated, error: updateErr } = await db
               .from('learning_sessions')
               .update({
+                activity_id: null,
                 starts_at: payload.starts_at,
                 ends_at: payload.ends_at,
                 timezone: payload.timezone,
@@ -338,6 +603,80 @@ export async function POST(req: NextRequest) {
               .maybeSingle()
             if (!insertErr && inserted) {
               return NextResponse.json({ session: inserted })
+            }
+          }
+        } else {
+          // Late-binding curriculum activity attachment fallback
+          const { data: act } = await db
+            .from('learning_activities')
+            .select('*')
+            .eq('id', payload.activity_id)
+            .eq('school_id', schoolId)
+            .maybeSingle()
+          if (act) {
+            const snapshot = {
+              id: act.id,
+              school_id: schoolId,
+              plan_id: act.plan_id,
+              unit_index: act.unit_index,
+              unit_title: act.unit_title,
+              title: act.title,
+              instructions: act.instructions || '',
+              goals: act.goals || [],
+              materials: act.materials || '',
+              resources: act.resources || [],
+              archived: act.archived || false,
+              version: act.version || 1,
+            }
+            if (b.id) {
+              const { data: updated, error: updateErr } = await db
+                .from('learning_sessions')
+                .update({
+                  activity_id: act.id,
+                  starts_at: payload.starts_at,
+                  ends_at: payload.ends_at,
+                  timezone: payload.timezone,
+                  status: payload.status,
+                  student_ids: payload.student_ids,
+                  guide_ids: payload.guide_ids,
+                  private_notes: payload.private_notes || '',
+                  adaptations: payload.adaptations || {},
+                  activity_snapshot: snapshot,
+                  updated_at: new Date().toISOString(),
+                })
+                .eq('id', b.id)
+                .eq('school_id', schoolId)
+                .select('*')
+                .maybeSingle()
+              if (!updateErr && updated) {
+                return NextResponse.json({ session: updated })
+              }
+            } else {
+              const sid = globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : undefined
+              const insertPayload: Record<string, unknown> = {
+                school_id: schoolId,
+                class_id: payload.class_id,
+                activity_id: act.id,
+                activity_snapshot: snapshot,
+                student_ids: payload.student_ids,
+                guide_ids: payload.guide_ids,
+                adaptations: payload.adaptations || {},
+                starts_at: payload.starts_at,
+                ends_at: payload.ends_at,
+                timezone: payload.timezone,
+                status: payload.status,
+                private_notes: payload.private_notes || '',
+                version: 1,
+              }
+              if (sid) insertPayload.id = sid
+              const { data: inserted, error: insertErr } = await db
+                .from('learning_sessions')
+                .insert(insertPayload)
+                .select('*')
+                .maybeSingle()
+              if (!insertErr && inserted) {
+                return NextResponse.json({ session: inserted })
+              }
             }
           }
         }

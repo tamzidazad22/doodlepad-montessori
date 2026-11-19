@@ -58,6 +58,14 @@ export type FamilyChild = {
   sibling_discount_pct?: number | null
 }
 
+export type UnassignedStudent = {
+  id: string
+  first_name: string
+  last_name: string
+  grade_level?: string | null
+  date_of_birth?: string | null
+}
+
 export type FamilyView = {
   id: string
   name: string

@@ -1,6 +1,6 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { buildFamilyViews, type ChildRow, type FamilyRow, type FamilyView } from '@/lib/families'
+import { buildFamilyViews, type ChildRow, type FamilyRow, type FamilyView, type UnassignedStudent } from '@/lib/families'
 import { isAdmitted, isMissingColumn } from '@/lib/admission-access'
 
 const FAMILY_COLUMNS = 'id,school_id,name,email,phone,user_id,status'
@@ -97,4 +97,29 @@ export async function getParentChildIds(admin: SupabaseClient, userId: string) {
   return ((result.data ?? []) as unknown as Array<{ id: string; admission_status?: unknown }>)
     .filter(isAdmitted)
     .map((s) => s.id)
+}
+
+/**
+ * Loads unassigned students at the school who do not belong to any family yet.
+ */
+export async function loadUnassignedStudents(
+  admin: SupabaseClient,
+  schoolId: string,
+): Promise<UnassignedStudent[]> {
+  const { data, error } = await admin
+    .from('students')
+    .select('id,first_name,last_name,grade_level,date_of_birth,family_id,status')
+    .eq('school_id', schoolId)
+    .neq('status', 'inactive')
+    .order('first_name')
+  if (error || !data) return []
+  return data
+    .filter((s) => !s.family_id || String(s.family_id).trim() === '')
+    .map((s) => ({
+      id: String(s.id),
+      first_name: String(s.first_name || ''),
+      last_name: String(s.last_name || ''),
+      grade_level: s.grade_level ? String(s.grade_level) : null,
+      date_of_birth: s.date_of_birth ? String(s.date_of_birth) : null,
+    }))
 }

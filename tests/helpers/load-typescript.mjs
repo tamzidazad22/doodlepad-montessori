@@ -55,6 +55,22 @@ export function fakeDatabase(tables) {
           filters.push((r) => values.every((v) => r[k]?.includes(v)))
           return q
         },
+        gte(k, v) {
+          filters.push((r) => r[k] >= v)
+          return q
+        },
+        lte(k, v) {
+          filters.push((r) => r[k] <= v)
+          return q
+        },
+        insert(rows) {
+          const arr = Array.isArray(rows) ? rows : [rows]
+          if (!tables[table]) tables[table] = []
+          for (const row of arr) {
+            tables[table].push(row)
+          }
+          return q
+        },
         order() {
           return q
         },

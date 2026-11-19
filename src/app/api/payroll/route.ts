@@ -4,8 +4,10 @@ import { getUserRole } from '@/lib/auth/roles'
 import { getRequestUser } from '@/lib/auth/request-user'
 import {
   type PayCycleType,
+  type PayrollCycleStatus,
   type StaffCompensationProfile,
   type PayrollCycle,
+  type PayrollPaymentRecord,
   generatePayPeriod,
   listPayPeriods,
   aggregatePayrollItems,
@@ -111,6 +113,12 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  const savedCycle = savedCycleRes.data
+  const savedPayments: Record<string, Partial<PayrollPaymentRecord>> =
+    savedCycle?.payload_snapshot && typeof savedCycle.payload_snapshot === 'object' && 'payments' in savedCycle.payload_snapshot
+      ? (savedCycle.payload_snapshot as { payments?: Record<string, Partial<PayrollPaymentRecord>> }).payments || {}
+      : {}
+
   // Aggregate items and run pre-flight audit
   const items = aggregatePayrollItems({
     staff,
@@ -119,6 +127,7 @@ export async function GET(req: NextRequest) {
     timeEntries,
     startDate,
     endDate,
+    payments: savedPayments,
   })
 
   const audit = auditPayrollItems(items, openShifts)
@@ -135,14 +144,20 @@ export async function GET(req: NextRequest) {
     totalMeetingHours += it.meeting_hours
   }
 
-  const savedCycle = savedCycleRes.data
+  const allItemsPaid = items.length > 0 && items.every((it) => it.is_paid)
+  const defaultStatus: PayrollCycleStatus = allItemsPaid
+    ? 'paid'
+    : audit.status === 'clean'
+      ? 'draft'
+      : 'review'
+
   const cycle: PayrollCycle = {
     id: savedCycle?.id || `cycle-${school.id}-${startDate}_${endDate}`,
     school_id: school.id,
     cycle_type: cycleType,
     start_date: startDate,
     end_date: endDate,
-    status: savedCycle?.status || (audit.status === 'clean' ? 'draft' : 'review'),
+    status: savedCycle?.status || defaultStatus,
     total_gross_pay: audit.totalGrossPay,
     total_hours: audit.totalHours,
     total_regular_hours: Math.round(totalRegularHours * 100) / 100,
@@ -218,7 +233,7 @@ export async function POST(req: NextRequest) {
   const startIso = `${startDate}T00:00:00.000Z`
   const endIso = `${endDate}T23:59:59.999Z`
 
-  const [staffRes, sessionsRes, timeEntriesRes, openShiftsRes, savedCompRes] = await Promise.all([
+  const [staffRes, sessionsRes, timeEntriesRes, openShiftsRes, savedCompRes, savedCycleRes] = await Promise.all([
     admin.from('staff_members').select('*').eq('school_id', school.id).order('name'),
     admin
       .from('learning_sessions')
@@ -242,6 +257,16 @@ export async function POST(req: NextRequest) {
         .from('staff_compensation_profiles')
         .select('*')
         .eq('school_id', school.id)
+    ).catch(() => ({ data: null })),
+    Promise.resolve(
+      admin
+        .from('payroll_cycles')
+        .select('*')
+        .eq('school_id', school.id)
+        .eq('cycle_type', cycleType)
+        .eq('start_date', startDate)
+        .eq('end_date', endDate)
+        .maybeSingle()
     ).catch(() => ({ data: null })),
   ])
 
@@ -267,6 +292,220 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  const savedCycle = savedCycleRes?.data
+  const existingSnapshot =
+    savedCycle?.payload_snapshot && typeof savedCycle.payload_snapshot === 'object'
+      ? (savedCycle.payload_snapshot as Record<string, unknown>)
+      : {}
+  const currentPayments: Record<string, Partial<PayrollPaymentRecord>> =
+    (existingSnapshot.payments as Record<string, Partial<PayrollPaymentRecord>>) || {}
+
+  const action = typeof body.action === 'string' ? body.action : 'save'
+
+  // Handle Mark Paid / Unmark Paid actions
+  if (action === 'mark_paid') {
+    const rawStaffIds = body.staff_ids || (body.staff_id ? [body.staff_id] : [])
+    const staffIds: string[] = Array.isArray(rawStaffIds)
+      ? rawStaffIds.map(String)
+      : staff.map((s) => s.id) // If none provided or empty, apply to all active staff
+
+    const paymentDate = (body.payment_date as string) || new Date().toISOString().slice(0, 10)
+    const paymentMethod = (body.payment_method as string) || 'Direct Deposit / EFT'
+    const paymentReference = (body.payment_reference as string) || null
+    const paidAt = new Date().toISOString()
+
+    const updatedPayments = { ...currentPayments }
+    for (const sid of staffIds) {
+      updatedPayments[sid] = {
+        staff_id: sid,
+        paid: true,
+        paid_at: paidAt,
+        payment_date: paymentDate,
+        payment_method: paymentMethod,
+        payment_reference: paymentReference,
+      }
+    }
+
+    const items = aggregatePayrollItems({
+      staff,
+      compensationProfiles: compMap,
+      sessions,
+      timeEntries,
+      startDate,
+      endDate,
+      payments: updatedPayments,
+    })
+
+    const audit = auditPayrollItems(items, openShifts)
+
+    let totalRegularHours = 0
+    let totalOvertimeHours = 0
+    let totalPrepHours = 0
+    let totalMeetingHours = 0
+
+    for (const it of items) {
+      totalRegularHours += it.regular_hours
+      totalOvertimeHours += it.overtime_hours
+      totalPrepHours += it.prep_hours
+      totalMeetingHours += it.meeting_hours
+    }
+
+    const allItemsPaid = items.length > 0 && items.every((it) => it.is_paid)
+    const cycleStatus: PayrollCycleStatus = allItemsPaid ? 'paid' : (savedCycle?.status || 'review')
+
+    const newSnapshot = {
+      ...existingSnapshot,
+      payments: updatedPayments,
+      last_payment_recorded_at: paidAt,
+    }
+
+    try {
+      await admin.from('payroll_cycles').upsert(
+        {
+          school_id: school.id,
+          cycle_type: cycleType,
+          start_date: startDate,
+          end_date: endDate,
+          status: cycleStatus,
+          total_gross_pay: audit.totalGrossPay,
+          total_hours: audit.totalHours,
+          payload_snapshot: newSnapshot,
+          updated_at: paidAt,
+        },
+        { onConflict: 'school_id,cycle_type,start_date,end_date' }
+      )
+    } catch {
+      // Graceful fallback
+    }
+
+    const cycle: PayrollCycle = {
+      id: savedCycle?.id || `cycle-${school.id}-${startDate}_${endDate}`,
+      school_id: school.id,
+      cycle_type: cycleType,
+      start_date: startDate,
+      end_date: endDate,
+      status: cycleStatus,
+      total_gross_pay: audit.totalGrossPay,
+      total_hours: audit.totalHours,
+      total_regular_hours: Math.round(totalRegularHours * 100) / 100,
+      total_overtime_hours: Math.round(totalOvertimeHours * 100) / 100,
+      total_prep_hours: Math.round(totalPrepHours * 100) / 100,
+      total_meeting_hours: Math.round(totalMeetingHours * 100) / 100,
+      total_staff_count: staff.length,
+      items,
+      audit_alerts: audit.alerts,
+    }
+
+    return NextResponse.json({
+      success: true,
+      cycle,
+      stats: {
+        total_gross_pay: audit.totalGrossPay,
+        total_hours: audit.totalHours,
+        total_regular_hours: Math.round(totalRegularHours * 100) / 100,
+        total_overtime_hours: Math.round(totalOvertimeHours * 100) / 100,
+        total_prep_hours: Math.round(totalPrepHours * 100) / 100,
+        total_meeting_hours: Math.round(totalMeetingHours * 100) / 100,
+        total_staff_count: staff.length,
+        audit_status: audit.status,
+      },
+    })
+  }
+
+  if (action === 'unmark_paid') {
+    const rawStaffIds = body.staff_ids || (body.staff_id ? [body.staff_id] : [])
+    const staffIds: string[] = Array.isArray(rawStaffIds)
+      ? rawStaffIds.map(String)
+      : staff.map((s) => s.id)
+
+    const updatedPayments = { ...currentPayments }
+    for (const sid of staffIds) {
+      delete updatedPayments[sid]
+    }
+
+    const items = aggregatePayrollItems({
+      staff,
+      compensationProfiles: compMap,
+      sessions,
+      timeEntries,
+      startDate,
+      endDate,
+      payments: updatedPayments,
+    })
+
+    const audit = auditPayrollItems(items, openShifts)
+
+    let totalRegularHours = 0
+    let totalOvertimeHours = 0
+    let totalPrepHours = 0
+    let totalMeetingHours = 0
+
+    for (const it of items) {
+      totalRegularHours += it.regular_hours
+      totalOvertimeHours += it.overtime_hours
+      totalPrepHours += it.prep_hours
+      totalMeetingHours += it.meeting_hours
+    }
+
+    const cycleStatus: PayrollCycleStatus = audit.status === 'clean' ? 'draft' : 'review'
+    const newSnapshot = {
+      ...existingSnapshot,
+      payments: updatedPayments,
+    }
+
+    try {
+      await admin.from('payroll_cycles').upsert(
+        {
+          school_id: school.id,
+          cycle_type: cycleType,
+          start_date: startDate,
+          end_date: endDate,
+          status: cycleStatus,
+          total_gross_pay: audit.totalGrossPay,
+          total_hours: audit.totalHours,
+          payload_snapshot: newSnapshot,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'school_id,cycle_type,start_date,end_date' }
+      )
+    } catch {
+      // Graceful fallback
+    }
+
+    const cycle: PayrollCycle = {
+      id: savedCycle?.id || `cycle-${school.id}-${startDate}_${endDate}`,
+      school_id: school.id,
+      cycle_type: cycleType,
+      start_date: startDate,
+      end_date: endDate,
+      status: cycleStatus,
+      total_gross_pay: audit.totalGrossPay,
+      total_hours: audit.totalHours,
+      total_regular_hours: Math.round(totalRegularHours * 100) / 100,
+      total_overtime_hours: Math.round(totalOvertimeHours * 100) / 100,
+      total_prep_hours: Math.round(totalPrepHours * 100) / 100,
+      total_meeting_hours: Math.round(totalMeetingHours * 100) / 100,
+      total_staff_count: staff.length,
+      items,
+      audit_alerts: audit.alerts,
+    }
+
+    return NextResponse.json({
+      success: true,
+      cycle,
+      stats: {
+        total_gross_pay: audit.totalGrossPay,
+        total_hours: audit.totalHours,
+        total_regular_hours: Math.round(totalRegularHours * 100) / 100,
+        total_overtime_hours: Math.round(totalOvertimeHours * 100) / 100,
+        total_prep_hours: Math.round(totalPrepHours * 100) / 100,
+        total_meeting_hours: Math.round(totalMeetingHours * 100) / 100,
+        total_staff_count: staff.length,
+        audit_status: audit.status,
+      },
+    })
+  }
+
   const items = aggregatePayrollItems({
     staff,
     compensationProfiles: compMap,
@@ -274,6 +513,7 @@ export async function POST(req: NextRequest) {
     timeEntries,
     startDate,
     endDate,
+    payments: currentPayments,
   })
 
   const audit = auditPayrollItems(items, openShifts)
@@ -290,13 +530,20 @@ export async function POST(req: NextRequest) {
     totalMeetingHours += it.meeting_hours
   }
 
+  const allItemsPaid = items.length > 0 && items.every((it) => it.is_paid)
+  const defaultStatus: PayrollCycleStatus = allItemsPaid
+    ? 'paid'
+    : audit.status === 'clean'
+      ? 'draft'
+      : 'review'
+
   const cycle: PayrollCycle = {
-    id: `cycle-${school.id}-${startDate}_${endDate}`,
+    id: savedCycle?.id || `cycle-${school.id}-${startDate}_${endDate}`,
     school_id: school.id,
     cycle_type: cycleType,
     start_date: startDate,
     end_date: endDate,
-    status: audit.status === 'clean' ? 'draft' : 'review',
+    status: savedCycle?.status || defaultStatus,
     total_gross_pay: audit.totalGrossPay,
     total_hours: audit.totalHours,
     total_regular_hours: Math.round(totalRegularHours * 100) / 100,

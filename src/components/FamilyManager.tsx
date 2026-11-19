@@ -1,12 +1,13 @@
 'use client'
 import { useState } from 'react'
 import Link from 'next/link'
+import { UserPlus, Users, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import InviteActions from '@/components/InviteActions'
 import StudentLoginPanel from '@/components/StudentLoginPanel'
-import { GRADE_OPTIONS, childName, type FamilyChild, type FamilyView } from '@/lib/families'
+import { GRADE_OPTIONS, childName, type FamilyChild, type FamilyView, type UnassignedStudent } from '@/lib/families'
 import { admissionFeeFor, formatMoney, gradeChoiceLabel, matchGrade, type GradeChoice } from '@/lib/grades'
 import { Textarea } from '@/components/ui/textarea'
 
@@ -143,6 +144,8 @@ export default function FamilyManager({
   onChange,
   grades = [],
   currency = 'USD',
+  unassignedStudents = [],
+  onUnassignedStudentLinked,
 }: {
   family: FamilyView
   actor: Actor
@@ -150,6 +153,8 @@ export default function FamilyManager({
   /** The school's grades with their admission fees; empty until the school sets them up. */
   grades?: GradeChoice[]
   currency?: string
+  unassignedStudents?: UnassignedStudent[]
+  onUnassignedStudentLinked?: (studentId: string) => void
 }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -163,7 +168,12 @@ export default function FamilyManager({
     secondary_parent_email: '',
     secondary_parent_phone: '',
   })
-  const [childDialog, setChildDialog] = useState<{ id: string | null; form: ChildForm } | null>(null)
+  const [childDialog, setChildDialog] = useState<{
+    id: string | null
+    mode?: 'new' | 'existing'
+    selectedStudentId?: string
+    form: ChildForm
+  } | null>(null)
   const [showRemoved, setShowRemoved] = useState(false)
   const [admitFor, setAdmitFor] = useState<FamilyChild | null>(null)
   const [admitNote, setAdmitNote] = useState('')
@@ -251,6 +261,8 @@ export default function FamilyManager({
     setError('')
     setChildDialog({
       id: child?.id ?? null,
+      mode: 'new',
+      selectedStudentId: '',
       form: child
         ? {
             first_name: child.first_name,
@@ -266,6 +278,18 @@ export default function FamilyManager({
   const saveChild = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!childDialog) return
+    if (!childDialog.id && childDialog.mode === 'existing') {
+      if (!childDialog.selectedStudentId) {
+        setError('Please select an unassigned student.')
+        return
+      }
+      const ok = await send(`${base}/children`, 'POST', { student_id: childDialog.selectedStudentId })
+      if (ok) {
+        onUnassignedStudentLinked?.(childDialog.selectedStudentId)
+        setChildDialog(null)
+      }
+      return
+    }
     const ok = childDialog.id
       ? await send(`${base}/children/${childDialog.id}`, 'PATCH', childDialog.form)
       : await send(`${base}/children`, 'POST', childDialog.form)
@@ -559,24 +583,108 @@ export default function FamilyManager({
           </DialogHeader>
           {childDialog && (
             <form onSubmit={saveChild} className="space-y-3">
-              <ChildFields
-                form={childDialog.form}
-                onChange={(form) => setChildDialog({ ...childDialog, form })}
-                grades={grades}
-                currency={currency}
-                requireGrade={!childDialog.id}
-                lockGrade={
-                  Boolean(childDialog.id) &&
-                  family.children.find((c) => c.id === childDialog.id)?.admission === 'pending_payment'
-                }
-              />
+              {!childDialog.id && actor === 'operator' && (
+                <div className="flex items-center gap-1.5 bg-slate-100 p-0.5 rounded-lg text-xs mb-3">
+                  <button
+                    type="button"
+                    onClick={() => setChildDialog({ ...childDialog, mode: 'new' })}
+                    className={`flex-1 px-2.5 py-1 rounded-md font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+                      childDialog.mode !== 'existing'
+                        ? 'bg-white text-[var(--navy)] shadow-xs'
+                        : 'text-slate-600 hover:text-[var(--navy)]'
+                    }`}
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    New student
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChildDialog({ ...childDialog, mode: 'existing' })}
+                    className={`flex-1 px-2.5 py-1 rounded-md font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+                      childDialog.mode === 'existing'
+                        ? 'bg-white text-[var(--navy)] shadow-xs'
+                        : 'text-slate-600 hover:text-[var(--navy)]'
+                    }`}
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    Select existing student
+                    {unassignedStudents.length > 0 && (
+                      <span className="rounded-full bg-slate-200 px-1.5 py-0.2 text-[10px] font-bold text-slate-700">
+                        {unassignedStudents.length}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              )}
+
+              {childDialog.mode === 'existing' && !childDialog.id ? (
+                <div className="space-y-3">
+                  <label className="block space-y-1">
+                    <span className="text-xs font-semibold text-slate-700">
+                      Choose an unassigned student in your school roster
+                    </span>
+                    {unassignedStudents.length > 0 ? (
+                      <select
+                        value={childDialog.selectedStudentId || ''}
+                        onChange={(e) =>
+                          setChildDialog({ ...childDialog, selectedStudentId: e.target.value })
+                        }
+                        className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm text-[var(--navy)] font-medium"
+                        required
+                      >
+                        <option value="">Select unassigned student…</option>
+                        {unassignedStudents.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.first_name} {s.last_name}
+                            {s.grade_level ? ` (Grade: ${s.grade_level})` : ' (Grade not set)'}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <p className="text-xs text-slate-500 italic bg-slate-50 p-2.5 rounded-md border border-slate-200">
+                        No unassigned students available. Switch to &quot;New student&quot; to add a new child.
+                      </p>
+                    )}
+                  </label>
+
+                  {(() => {
+                    const picked = unassignedStudents.find((s) => s.id === childDialog.selectedStudentId)
+                    if (!picked) return null
+                    return (
+                      <div className="flex items-center gap-2 rounded-md bg-emerald-50 border border-emerald-200 p-2.5 text-xs text-emerald-900">
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                        <div>
+                          <span className="font-bold">{picked.first_name} {picked.last_name}</span>
+                          {picked.grade_level && <span className="ml-1 text-emerald-800">· Grade {picked.grade_level}</span>}
+                          <p className="text-[11px] text-emerald-700">
+                            This student will be linked to this family.
+                          </p>
+                        </div>
+                      </div>
+                    )
+                  })()}
+                </div>
+              ) : (
+                <ChildFields
+                  form={childDialog.form}
+                  onChange={(form) => setChildDialog({ ...childDialog, form })}
+                  grades={grades}
+                  currency={currency}
+                  requireGrade={!childDialog.id}
+                  lockGrade={
+                    Boolean(childDialog.id) &&
+                    family.children.find((c) => c.id === childDialog.id)?.admission === 'pending_payment'
+                  }
+                />
+              )}
+
               {error && (
                 <p role="alert" className="text-sm text-red-700">
                   {error}
                 </p>
               )}
               <Button type="submit" disabled={busy}>
-                {busy ? 'Saving…' : childDialog.id ? 'Save' : 'Add child'}
+                {busy ? 'Saving…' : childDialog.id ? 'Save' : childDialog.mode === 'existing' ? 'Link student' : 'Add child'}
               </Button>
             </form>
           )}

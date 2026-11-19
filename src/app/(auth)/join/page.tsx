@@ -4,6 +4,7 @@ import { getSchoolProfile, type SchoolProfile } from '@/lib/school-profile'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { findInviteByToken, inviteState } from '@/lib/invitations'
+import { findAuthUserByEmail } from '@/lib/staff'
 import JoinForm from './JoinForm'
 
 export const metadata = { title: 'Join your school' }
@@ -66,9 +67,10 @@ export default async function JoinPage({
     )
   }
 
-  const [school, auth] = await Promise.all([
+  const [school, auth, existingUser] = await Promise.all([
     getSchoolProfile(admin, invite.school_id),
     createClient().then((db) => db.auth.getUser()),
+    findAuthUserByEmail(invite.email),
   ])
   const signedInEmail = auth.data.user?.email ?? null
 
@@ -80,6 +82,7 @@ export default async function JoinPage({
         role={invite.role}
         schoolName={school.name || 'your school'}
         signedInEmail={signedInEmail}
+        hasAccount={Boolean(existingUser)}
       />
     </Shell>
   )

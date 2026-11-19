@@ -17,7 +17,6 @@ export type NavGroup = {
 
 const teachingPaths = [
   '/learning-progress',
-  '/activities',
   '/sessions',
   '/classes',
   '/curriculum',
@@ -43,7 +42,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
   }
   if (role === 'operator') {
     if (matchesPath(path, '/dashboard')) return 'home'
-    if (matchesPath(path, '/attendance')) return 'attendance'
+    if (matchesPath(path, '/attendance') || matchesPath(path, '/daily-log')) return 'attendance'
     if (matchesPath(path, '/enrolment')) return 'enrolment'
     if (matchesPath(path, '/families')) return 'families'
     if (matchesPath(path, '/students')) return 'students'
@@ -111,18 +110,18 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           links: [
             { href: '/students', label: 'Children', section: 'students', icon: 'people' },
             { href: '/families', label: 'Families', section: 'families', icon: 'people' },
-            { href: '/enrolment', label: 'Admissions Pipeline', section: 'enrolment', icon: 'admissions' },
+            { href: '/enrolment', label: 'Enrolment', section: 'enrolment', icon: 'admissions' },
             { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
           ],
         },
         {
           groupTitle: 'Learning & Studios',
           links: [
+            { href: '/classes', label: 'Rooms', section: 'classes', icon: 'classes', module: 'scheduling' },
+            { href: '/sessions', label: 'Daily Routine', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+            { href: '/curriculum', label: 'Learning Plans', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
             { href: '/attendance', label: 'Attendance & Kiosk', section: 'attendance', icon: 'attendance', module: 'attendance' },
             { href: '/classes/room-log', label: 'Room Log', section: 'room-log', icon: 'activity', module: 'daily_care' },
-            { href: '/sessions', label: 'Daily Routine', section: 'schedule', icon: 'schedule', module: 'scheduling' },
-            { href: '/classes', label: 'Rooms', section: 'classes', icon: 'classes', module: 'scheduling' },
-            { href: '/curriculum', label: 'Learning Plans', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
             { href: '/learning-progress', label: 'Daily Care & Milestones', section: 'progress', icon: 'portfolio', module: 'portfolios', alternateModule: 'gradebook' },
           ],
         },
@@ -157,18 +156,18 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           links: [
             { href: '/students', label: 'Students', section: 'students', icon: 'people' },
             { href: '/families', label: 'Families', section: 'families', icon: 'people' },
-            { href: '/enrolment', label: 'Admissions Pipeline', section: 'enrolment', icon: 'admissions' },
+            { href: '/enrolment', label: 'Enrolment', section: 'enrolment', icon: 'admissions' },
             { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
           ],
         },
         {
           groupTitle: 'Learning & Studios',
           links: [
+            { href: '/classes', label: 'Classrooms', section: 'classes', icon: 'classes', module: 'scheduling' },
+            { href: '/sessions', label: 'Bell Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+            { href: '/curriculum', label: 'Curriculum & Units', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
             { href: '/attendance', label: 'Period Attendance', section: 'attendance', icon: 'attendance', module: 'attendance' },
             { href: '/classes/room-log', label: 'Student Activity Log', section: 'room-log', icon: 'activity', module: 'daily_care' },
-            { href: '/sessions', label: 'Bell Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
-            { href: '/classes', label: 'Classrooms', section: 'classes', icon: 'classes', module: 'scheduling' },
-            { href: '/curriculum', label: 'Curriculum & Units', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
             { href: '/learning-progress', label: 'Student Progress', section: 'progress', icon: 'portfolio', module: 'gradebook' },
           ],
         },
@@ -203,18 +202,18 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         links: [
           { href: '/students', label: 'Students', section: 'students', icon: 'people' },
           { href: '/families', label: 'Families', section: 'families', icon: 'people' },
-          { href: '/enrolment', label: 'Admissions Pipeline', section: 'enrolment', icon: 'admissions' },
+          { href: '/enrolment', label: 'Enrolment', section: 'enrolment', icon: 'admissions' },
           { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
         ],
       },
       {
         groupTitle: 'Learning & Studios',
         links: [
-          { href: '/attendance', label: 'Attendance', section: 'attendance', icon: 'attendance', module: 'attendance' },
-          { href: '/classes/room-log', label: 'Activity Log', section: 'room-log', icon: 'activity', module: 'daily_care' },
-          { href: '/sessions', label: 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
           { href: '/classes', label: 'Classes', section: 'classes', icon: 'classes', module: 'scheduling' },
-          { href: '/curriculum', label: 'Curriculum', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
+          { href: '/sessions', label: 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+          { href: '/activities', label: 'Activities Library', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
+          { href: '/attendance', label: 'Attendance', section: 'attendance', icon: 'attendance', module: 'attendance' },
+          { href: '/classes/room-log', label: 'Daily Activity Log', section: 'room-log', icon: 'activity', module: 'daily_care' },
           { href: '/learning-progress', label: 'Progress Reports', section: 'progress', icon: 'portfolio', module: 'portfolios' },
         ],
       },

@@ -2,7 +2,13 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { getUserRole } from '@/lib/auth/roles'
-import { findAuthUserByEmail } from '@/lib/staff'
+import { getOrCreateInvite, INVITE_DAYS, markEmailed } from '@/lib/invitations'
+import { sendEmail } from '@/lib/email'
+import { invitationEmail } from '@/lib/email-templates'
+import { getSchoolProfile } from '@/lib/school-profile'
+import { siteOrigin as siteOriginOf } from '@/lib/site-origin'
+
+const siteOrigin = (req: NextRequest) => siteOriginOf(req.nextUrl.origin)
 
 async function getOperatorSchoolId(userId: string) {
   const admin = createAdminClient()
@@ -16,16 +22,6 @@ async function getOperatorSchoolId(userId: string) {
 
 function cleanEmail(email: unknown) {
   return typeof email === 'string' ? email.trim().toLowerCase() : ''
-}
-
-async function syncExistingTeacherUser(email: string, _schoolId: string) {
-  const authUser = await findAuthUserByEmail(email)
-  if (!authUser) return { userId: null, status: 'invited' as const }
-
-  if (getUserRole(authUser) !== 'teacher_guide' || !authUser.email_confirmed_at)
-    return { userId: null, status: 'invited' as const }
-
-  return { userId: authUser.id, status: 'active' as const }
 }
 
 export async function GET() {
@@ -70,19 +66,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Email is required' }, { status: 400 })
 
   const admin = createAdminClient()
-  const linked = await syncExistingTeacherUser(email, schoolId)
-  if ('error' in linked) return NextResponse.json({ error: linked.error }, { status: 409 })
 
   const { data, error } = await admin
     .from('staff_members')
     .upsert(
       {
         school_id: schoolId,
-        user_id: linked.userId,
+        user_id: null,
         name,
         email,
         role: 'teacher_guide',
-        status: linked.status,
+        status: 'invited',
       },
       { onConflict: 'school_id,email' },
     )
@@ -90,7 +84,31 @@ export async function POST(req: NextRequest) {
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
-  return NextResponse.json({ staffMember: data })
+
+  const invite = await getOrCreateInvite(
+    admin,
+    { schoolId, role: 'teacher_guide', email, staffMemberId: data.id, createdBy: user.id },
+    { fresh: true },
+  )
+  const path = `/join?token=${invite.token}`
+
+  let emailed = false
+  const school = await getSchoolProfile(admin, schoolId)
+  const message = invitationEmail({
+    schoolName: school.name,
+    logoUrl: school.logoUrl,
+    role: 'teacher_guide',
+    url: `${siteOrigin(req)}${path}`,
+    email,
+    days: INVITE_DAYS,
+  })
+  const result = await sendEmail({ to: email, replyTo: school.contactEmail, ...message })
+  if (result.sent) {
+    await markEmailed(admin, invite.id)
+    emailed = true
+  }
+
+  return NextResponse.json({ staffMember: data, emailed, path })
 }
 
 export async function PATCH(req: NextRequest) {

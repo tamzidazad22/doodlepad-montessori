@@ -9,9 +9,27 @@ import type { SessionRecord } from './timesheets'
 
 export type PayCycleType = 'weekly' | 'biweekly' | 'semimonthly' | 'monthly'
 
-export type PayrollCycleStatus = 'draft' | 'review' | 'approved' | 'synced'
+export type PayrollCycleStatus = 'draft' | 'review' | 'approved' | 'synced' | 'paid'
 
-export type PayrollItemStatus = 'ready' | 'missing_adp_id' | 'approved' | 'synced'
+export type PayrollItemStatus = 'ready' | 'missing_adp_id' | 'approved' | 'synced' | 'paid'
+
+export const PAYMENT_METHODS = [
+  'Direct Deposit / EFT',
+  'Paper Check',
+  'External Payroll (Gusto/QuickBooks)',
+  'Cash / Other',
+] as const
+
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number] | string
+
+export interface PayrollPaymentRecord {
+  staff_id: string
+  paid: boolean
+  paid_at: string
+  payment_date: string
+  payment_method: string
+  payment_reference?: string | null
+}
 
 export type EarningCode = 'REG' | 'OVT' | 'PREP' | 'MEET'
 
@@ -65,6 +83,11 @@ export interface PayrollItem {
   status: PayrollItemStatus
   audit_flags: string[]
   earnings?: PayrollEarningBreakdown[]
+  is_paid?: boolean
+  paid_at?: string | null
+  payment_date?: string | null
+  payment_method?: string | null
+  payment_reference?: string | null
 }
 
 export interface PayrollAuditAlert {
@@ -93,6 +116,8 @@ export interface PayrollCycle {
   total_staff_count: number
   adp_batch_id?: string | null
   synced_at?: string | null
+  paid_at?: string | null
+  paid_count?: number
   items: PayrollItem[]
   audit_alerts: PayrollAuditAlert[]
   created_at?: string
@@ -160,6 +185,27 @@ export function formatPeriodRangeLabel(startDateStr: string, endDateStr: string)
     return `${startMonth} ${start.getDate()} – ${endMonth} ${end.getDate()}, ${start.getFullYear()}`
   }
   return `${startMonth} ${start.getDate()}, ${start.getFullYear()} – ${endMonth} ${end.getDate()}, ${end.getFullYear()}`
+}
+
+/**
+ * Format a staff payment badge label: e.g. "Paid · Nov 19 (Direct Deposit)"
+ */
+export function formatPaymentBadgeLabel(dateStr?: string | null, method?: string | null): string {
+  let methodShort = method || ''
+  if (methodShort.includes('Direct Deposit')) methodShort = 'Direct Deposit'
+  else if (methodShort.includes('Check')) methodShort = 'Check'
+  else if (methodShort.includes('External Payroll') || methodShort.includes('Gusto') || methodShort.includes('QuickBooks')) methodShort = 'External Payroll'
+  else if (methodShort.includes('Cash')) methodShort = 'Cash / Other'
+
+  if (!dateStr) {
+    return methodShort ? `Paid (${methodShort})` : 'Paid'
+  }
+
+  const date = parseDateLocal(dateStr)
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  const formattedDate = !isNaN(date.getTime()) ? `${monthNames[date.getMonth()]} ${date.getDate()}` : dateStr
+
+  return methodShort ? `Paid · ${formattedDate} (${methodShort})` : `Paid · ${formattedDate}`
 }
 
 /**
@@ -395,6 +441,7 @@ export function aggregatePayrollItems(params: {
     hours: number
     notes?: string
   }>
+  payments?: Record<string, Partial<PayrollPaymentRecord>>
   startDate: string
   endDate: string
 }): PayrollItem[] {
@@ -404,6 +451,7 @@ export function aggregatePayrollItems(params: {
     sessions = [],
     timeEntries = [],
     manualEntries = [],
+    payments = {},
     startDate,
     endDate,
   } = params
@@ -507,10 +555,11 @@ export function aggregatePayrollItems(params: {
     })
 
     const auditFlags: string[] = []
-    let status: PayrollItemStatus = 'ready'
+    const payment = payments[member.id]
+    const isPaid = Boolean(payment && payment.paid)
+    let status: PayrollItemStatus = isPaid ? 'paid' : 'ready'
 
     if (!adpAssociateOid || adpAssociateOid.trim().length === 0) {
-      status = 'missing_adp_id'
       auditFlags.push('MISSING_ADP_OID')
     }
 
@@ -577,6 +626,11 @@ export function aggregatePayrollItems(params: {
       status,
       audit_flags: auditFlags,
       earnings,
+      is_paid: isPaid,
+      paid_at: isPaid ? (payment?.paid_at || null) : null,
+      payment_date: isPaid ? (payment?.payment_date || null) : null,
+      payment_method: isPaid ? (payment?.payment_method || null) : null,
+      payment_reference: isPaid ? (payment?.payment_reference || null) : null,
     })
   }
 

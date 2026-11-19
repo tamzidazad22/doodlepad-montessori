@@ -19,6 +19,8 @@ const {
   cleanClassRoster,
   currentPersonIds,
   validateClass,
+  sanitizeClassDraft,
+  formatCadenceBadge,
   parseGradeAndSection,
   formatClassSectionName,
   groupClassesByGrade,
@@ -252,4 +254,127 @@ test('initial class planning accepts an empty student roster with an assigned ed
   const result = validateClass({ ...draft(), student_ids: [], assignments: [] })
   assert.deepEqual(result.student_ids, [])
   assert.deepEqual(result.guide_ids, [teacher])
+})
+
+test('sanitizeClassDraft preserves and validates custom subjects with full session cadence', () => {
+  const customSub = {
+    id: 'sub-math-1',
+    name: 'Mathematics',
+    color: 'emerald',
+    cadence: 'twice_weekly',
+    sessions_per_week: 2,
+    preferred_days: ['tuesday', 'thursday'],
+    default_time: '09:00',
+    duration_minutes: 45,
+    guide_id: teacher,
+    notes: 'Focus on hands-on manipulatives',
+  }
+
+  const result = sanitizeClassDraft({
+    ...draft(),
+    custom_subjects: [customSub],
+  })
+
+  assert.equal(result.custom_subjects?.length, 1)
+  const saved = result.custom_subjects[0]
+  assert.equal(saved.id, 'sub-math-1')
+  assert.equal(saved.name, 'Mathematics')
+  assert.equal(saved.color, 'emerald')
+  assert.equal(saved.cadence, 'twice_weekly')
+  assert.equal(saved.sessions_per_week, 2)
+  assert.deepEqual(saved.preferred_days, ['tuesday', 'thursday'])
+  assert.equal(saved.default_time, '09:00')
+  assert.equal(saved.duration_minutes, 45)
+  assert.equal(saved.guide_id, teacher)
+  assert.equal(saved.notes, 'Focus on hands-on manipulatives')
+})
+
+test('sanitizeClassDraft rejects invalid cadence, times, and durations', () => {
+  assert.throws(
+    () =>
+      sanitizeClassDraft({
+        ...draft(),
+        custom_subjects: [{ id: '1', name: 'Art', cadence: 'hourly' }],
+      }),
+    /cadence/,
+  )
+
+  assert.throws(
+    () =>
+      sanitizeClassDraft({
+        ...draft(),
+        custom_subjects: [{ id: '1', name: 'Art', default_time: '25:99' }],
+      }),
+    /HH:MM/,
+  )
+
+  assert.throws(
+    () =>
+      sanitizeClassDraft({
+        ...draft(),
+        custom_subjects: [{ id: '1', name: 'Art', duration_minutes: 2 }],
+      }),
+    /duration/i,
+  )
+
+  assert.throws(
+    () =>
+      sanitizeClassDraft({
+        ...draft(),
+        custom_subjects: [{ id: '1', name: 'Art', preferred_days: ['saturday'] }],
+      }),
+    /weekdays/i,
+  )
+})
+
+test('formatCadenceBadge generates clean, human-readable session summaries', () => {
+  const badge1 = formatCadenceBadge({
+    id: '1',
+    name: 'Mathematics',
+    cadence: 'twice_weekly',
+    sessions_per_week: 2,
+    preferred_days: ['tuesday', 'thursday'],
+    default_time: '09:00',
+    duration_minutes: 45,
+  })
+  assert.equal(badge1, '2 sessions/wk · Tue, Thu · @ 9:00 AM (45 min)')
+
+  const badge2 = formatCadenceBadge({
+    id: '2',
+    name: 'Morning Circle',
+    cadence: 'daily',
+    sessions_per_week: 5,
+    preferred_days: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'],
+    default_time: '08:30',
+    duration_minutes: 30,
+  })
+  assert.equal(badge2, '5 sessions/wk · Mon–Fri · @ 8:30 AM (30 min)')
+
+  const badge3 = formatCadenceBadge({
+    id: '3',
+    name: 'Studio Art',
+    cadence: 'once_weekly',
+    sessions_per_week: 1,
+    preferred_days: ['friday'],
+    default_time: '13:30',
+    duration_minutes: 60,
+  })
+  assert.equal(badge3, '1 session/wk · Fri · @ 1:30 PM (60 min)')
+})
+
+test('cleanClassRoster clears guide_id if educator is no longer in school', () => {
+  const activeEducator = { id: teacher, name: 'Ms. Frizzle', status: 'active' }
+  const formerEducatorId = '11111111-1111-4111-8111-111111111111'
+
+  const raw = {
+    ...draft(),
+    custom_subjects: [
+      { id: 'sub-1', name: 'Active Sub', guide_id: teacher },
+      { id: 'sub-2', name: 'Former Sub', guide_id: formerEducatorId },
+    ],
+  }
+
+  const cleaned = cleanClassRoster(raw, [], [activeEducator])
+  assert.equal(cleaned.custom_subjects[0].guide_id, teacher)
+  assert.equal(cleaned.custom_subjects[1].guide_id, undefined)
 })

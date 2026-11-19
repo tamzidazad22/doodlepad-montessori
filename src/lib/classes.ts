@@ -61,10 +61,25 @@ export type ClassAssignment = {
   overrides: LearnerOverride[]
   snapshot?: CurriculumPlan
 }
+export type SessionCadence = 'once_weekly' | 'twice_weekly' | 'three_times_weekly' | 'daily' | 'custom'
+export type DayOfWeek =
+  | 'monday'
+  | 'tuesday'
+  | 'wednesday'
+  | 'thursday'
+  | 'friday'
+
 export type CustomSubject = {
   id: string
   name: string
   color?: string
+  cadence?: SessionCadence
+  sessions_per_week?: number
+  preferred_days?: DayOfWeek[]
+  default_time?: string // e.g. "09:00"
+  duration_minutes?: number // e.g. 45 or 60
+  guide_id?: string
+  notes?: string
 }
 export type ClassMaterialType = 'document' | 'text' | 'media' | 'curriculum_topic'
 export type ClassMaterial = {
@@ -136,11 +151,15 @@ export function cleanClassRoster<T extends ClassDraft>(
         student_ids.includes(override.student_id),
       ),
     })),
-    custom_subjects: schoolClass.custom_subjects || [],
+    custom_subjects: (schoolClass.custom_subjects || []).map((cs) => ({
+      ...cs,
+      guide_id: cs.guide_id && currentPersonIds([cs.guide_id], teachers).length ? cs.guide_id : undefined,
+    })),
     materials: schoolClass.materials || [],
   }
 }
-export function validateClass(value: unknown): ClassDraft {
+
+export function sanitizeClassDraft(value: unknown): ClassDraft {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new Error('Check the class form.')
   const b = value as Record<string, unknown>
@@ -215,7 +234,91 @@ export function validateClass(value: unknown): ClassDraft {
     const subjName = text(s.name, 'custom subject name', 100)
     if (!subjName) throw new Error('Custom subject must have a name.')
     const color = typeof s.color === 'string' && s.color.trim().length <= 50 ? s.color.trim() : undefined
-    return { id, name: subjName, color }
+
+    const VALID_CADENCES: SessionCadence[] = [
+      'once_weekly',
+      'twice_weekly',
+      'three_times_weekly',
+      'daily',
+      'custom',
+    ]
+    let cadence: SessionCadence | undefined = undefined
+    if (s.cadence !== undefined && s.cadence !== null && s.cadence !== '') {
+      if (typeof s.cadence !== 'string' || !VALID_CADENCES.includes(s.cadence as SessionCadence)) {
+        throw new Error('Check custom subject cadence.')
+      }
+      cadence = s.cadence as SessionCadence
+    }
+
+    let sessions_per_week: number | undefined = undefined
+    if (s.sessions_per_week !== undefined && s.sessions_per_week !== null && s.sessions_per_week !== '') {
+      const num = Number(s.sessions_per_week)
+      if (!Number.isInteger(num) || num < 1 || num > 14) {
+        throw new Error('Sessions per week must be between 1 and 14.')
+      }
+      sessions_per_week = num
+    }
+
+    const VALID_DAYS: DayOfWeek[] = [
+      'monday',
+      'tuesday',
+      'wednesday',
+      'thursday',
+      'friday',
+    ]
+    let preferred_days: DayOfWeek[] | undefined = undefined
+    if (Array.isArray(s.preferred_days)) {
+      const days = s.preferred_days.map((d) => String(d).toLowerCase().trim())
+      if (!days.every((d) => VALID_DAYS.includes(d as DayOfWeek))) {
+        throw new Error('Preferred days must be valid school weekdays (Monday through Friday).')
+      }
+      preferred_days = Array.from(new Set(days)) as DayOfWeek[]
+    }
+
+    let default_time: string | undefined = undefined
+    if (typeof s.default_time === 'string' && s.default_time.trim()) {
+      let timeStr = s.default_time.trim()
+      const m = timeStr.match(/^(\d{1,2}):([0-5][0-9])$/)
+      if (m) {
+        timeStr = `${m[1].padStart(2, '0')}:${m[2]}`
+      }
+      if (!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(timeStr)) {
+        throw new Error('Default time must be in HH:MM format.')
+      }
+      default_time = timeStr
+    }
+
+    let duration_minutes: number | undefined = undefined
+    if (s.duration_minutes !== undefined && s.duration_minutes !== null && s.duration_minutes !== '') {
+      const dur = Number(s.duration_minutes)
+      if (!Number.isInteger(dur) || dur < 5 || dur > 480) {
+        throw new Error('Duration must be between 5 and 480 minutes.')
+      }
+      duration_minutes = dur
+    }
+
+    let guide_id: string | undefined = undefined
+    if (typeof s.guide_id === 'string' && s.guide_id.trim()) {
+      guide_id = s.guide_id.trim()
+    }
+
+    let notes: string | undefined = undefined
+    if (typeof s.notes === 'string' && s.notes.trim()) {
+      notes = text(s.notes, 'subject notes', 1000, true)
+    }
+
+    return {
+      id,
+      name: subjName,
+      color,
+      cadence,
+      sessions_per_week,
+      preferred_days,
+      default_time,
+      duration_minutes,
+      guide_id,
+      notes,
+    }
   })
 
   // Materials validation
@@ -269,6 +372,73 @@ export function validateClass(value: unknown): ClassDraft {
     custom_subjects,
     materials,
   }
+}
+
+export const validateClass = sanitizeClassDraft
+
+export function formatCadenceBadge(subject: CustomSubject): string {
+  const parts: string[] = []
+
+  if (subject.sessions_per_week) {
+    parts.push(`${subject.sessions_per_week} session${subject.sessions_per_week === 1 ? '' : 's'}/wk`)
+  } else if (subject.cadence) {
+    const cadenceLabels: Record<SessionCadence, string> = {
+      once_weekly: '1 session/wk',
+      twice_weekly: '2 sessions/wk',
+      three_times_weekly: '3 sessions/wk',
+      daily: 'Daily (Mon–Fri)',
+      custom: 'Custom cadence',
+    }
+    parts.push(cadenceLabels[subject.cadence] || subject.cadence)
+  }
+
+  const dayMap: Record<DayOfWeek, string> = {
+    monday: 'Mon',
+    tuesday: 'Tue',
+    wednesday: 'Wed',
+    thursday: 'Thu',
+    friday: 'Fri',
+  }
+  const dayOrder: DayOfWeek[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday']
+
+  if (subject.preferred_days && subject.preferred_days.length > 0) {
+    const sortedDays = [...subject.preferred_days].sort(
+      (a, b) => dayOrder.indexOf(a) - dayOrder.indexOf(b),
+    )
+    if (sortedDays.length === 5) {
+      parts.push('Mon–Fri')
+    } else {
+      parts.push(sortedDays.map((d) => dayMap[d] || d).join(', '))
+    }
+  }
+
+  let timeString = ''
+  if (subject.default_time) {
+    const [h, m] = subject.default_time.split(':')
+    const hourNum = parseInt(h, 10)
+    if (!isNaN(hourNum)) {
+      const ampm = hourNum >= 12 ? 'PM' : 'AM'
+      const displayHour = hourNum % 12 === 0 ? 12 : hourNum % 12
+      timeString = `@ ${displayHour}:${m} ${ampm}`
+    } else {
+      timeString = `@ ${subject.default_time}`
+    }
+  }
+
+  if (subject.duration_minutes) {
+    const dur = `(${subject.duration_minutes} min)`
+    if (timeString) {
+      timeString += ` ${dur}`
+    } else {
+      timeString = dur
+    }
+  }
+
+  if (timeString) {
+    parts.push(timeString)
+  }
+
+  return parts.length > 0 ? parts.join(' · ') : 'Schedule not configured'
 }
 
 /**

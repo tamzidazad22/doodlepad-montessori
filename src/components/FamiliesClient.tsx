@@ -8,12 +8,13 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import FamilyManager, { ChildFields, emptyChild, initials, type ChildForm } from '@/components/FamilyManager'
 import FamilyBillingProfileCard from '@/app/(dashboard)/families/FamilyBillingProfileCard'
+import AddFamilyModal, { AddFamilyForm } from '@/app/(dashboard)/families/AddFamilyModal'
 import {
   parseFamilyBillingProfile,
   SLIDING_SCALE_TIERS,
   VOUCHER_PROGRAMS,
 } from '@/lib/family-billing-profile'
-import { activeChildren, searchFamilies, type FamilyView } from '@/lib/families'
+import { activeChildren, searchFamilies, type FamilyView, type UnassignedStudent } from '@/lib/families'
 import {
   AUDIENCE_TAG_VALUES,
   audienceLabel,
@@ -34,12 +35,14 @@ const label = 'mb-1 block text-sm font-medium text-[var(--navy)]'
  */
 export default function FamiliesClient({
   initialFamilies,
+  unassignedStudents = [],
   compact = false,
   bulkOnboarding = false,
   grades = [],
   currency = 'USD',
 }: {
   initialFamilies: FamilyView[]
+  unassignedStudents?: UnassignedStudent[]
   compact?: boolean
   bulkOnboarding?: boolean
   grades?: GradeChoice[]
@@ -48,22 +51,12 @@ export default function FamiliesClient({
   const router = useRouter()
   const [bulkInput, setBulkInput] = useState<'upload' | 'paste'>('upload')
   const [families, setFamilies] = useState(initialFamilies)
+  const [unassignedList, setUnassignedList] = useState<UnassignedStudent[]>(unassignedStudents)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<'active' | 'archived' | 'all'>('active')
   const [audienceFilter, setAudienceFilter] = useState<string>('all')
   const [adding, setAdding] = useState(initialFamilies.length === 0 && compact && !bulkOnboarding)
-  const [showSecondary, setShowSecondary] = useState(false)
-  const [form, setForm] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    secondary_parent_name: '',
-    secondary_parent_email: '',
-    secondary_parent_phone: '',
-  })
-  const [kids, setKids] = useState<ChildForm[]>([emptyChild()])
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   // Bulk CSV Import State
@@ -169,51 +162,17 @@ export default function FamiliesClient({
   const replace = (family: FamilyView) =>
     setFamilies((current) => current.map((f) => (f.id === family.id ? family : f)))
 
-  const startAdd = () => {
-    setForm({
-      name: '',
-      email: '',
-      phone: '',
-      secondary_parent_name: '',
-      secondary_parent_email: '',
-      secondary_parent_phone: '',
-    })
-    setShowSecondary(false)
-    setKids([emptyChild()])
-    setError('')
-    setAdding(true)
-  }
+  const startAdd = () => setAdding(true)
 
-  const setKid = (index: number, next: ChildForm) =>
-    setKids((current) => current.map((k, i) => (i === index ? next : k)))
-
-  const create = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setBusy(true)
-    setError('')
-    try {
-      const lastName = form.name.trim().split(/\s+/).slice(-1)[0] ?? ''
-      const children = kids
-        .filter((k) => k.first_name.trim() || k.last_name.trim())
-        .map((k) => ({ ...k, last_name: k.last_name.trim() || lastName }))
-      const res = await fetch('/api/families', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, children }),
-      })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok || !data.family) {
-        setError(data.error || 'The family could not be saved. Please try again.')
-        return
-      }
-      setFamilies((current) => [...current, data.family].sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email)))
-      setOpen(data.family.id)
-      setAdding(false)
-    } catch {
-      setError('The family could not be saved. Check your connection and try again.')
-    } finally {
-      setBusy(false)
+  const handleFamilyCreated = (newFamily: FamilyView, linkedStudentIds: string[]) => {
+    setFamilies((current) =>
+      [...current, newFamily].sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email)),
+    )
+    if (linkedStudentIds.length > 0) {
+      setUnassignedList((prev) => prev.filter((s) => !linkedStudentIds.includes(s.id)))
     }
+    setOpen(newFamily.id)
+    setAdding(false)
   }
 
   const archive = async (family: FamilyView, status: 'active' | 'inactive') => {
@@ -256,106 +215,6 @@ export default function FamiliesClient({
     document.body.removeChild(link)
     URL.revokeObjectURL(url)
   }
-
-  const addForm = (
-    <form onSubmit={create} className="space-y-5">
-      <fieldset className="space-y-3">
-        <legend className="text-sm font-semibold text-[var(--navy)]">Parent or guardian</legend>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className={label}>Name</label>
-            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-          </div>
-          <div>
-            <label className={label}>Email</label>
-            <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
-          </div>
-          <div>
-            <label className={label}>Phone (optional)</label>
-            <Input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-          </div>
-        </div>
-        <p className="text-xs text-[var(--slate)]">
-          The email is where the parent’s invitation goes. They use it to sign in.
-        </p>
-
-        <div>
-          <button
-            type="button"
-            className="text-xs font-semibold text-[var(--navy)] hover:underline inline-flex items-center gap-1"
-            onClick={() => setShowSecondary(!showSecondary)}
-          >
-            {showSecondary ? '− Remove second parent or guardian' : '+ Add second parent or guardian (optional)'}
-          </button>
-        </div>
-
-        {showSecondary && (
-          <div className="rounded-lg border border-[var(--line)] bg-slate-50/60 p-3.5 space-y-3">
-            <p className="text-xs font-semibold text-[var(--navy)]">Second Parent or Guardian</p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className={label}>Name</label>
-                <Input
-                  value={form.secondary_parent_name}
-                  onChange={(e) => setForm({ ...form, secondary_parent_name: e.target.value })}
-                  placeholder="Second parent name"
-                />
-              </div>
-              <div>
-                <label className={label}>Email</label>
-                <Input
-                  type="email"
-                  value={form.secondary_parent_email}
-                  onChange={(e) => setForm({ ...form, secondary_parent_email: e.target.value })}
-                  placeholder="second.parent@example.com"
-                />
-              </div>
-              <div>
-                <label className={label}>Phone (optional)</label>
-                <Input
-                  type="tel"
-                  value={form.secondary_parent_phone}
-                  onChange={(e) => setForm({ ...form, secondary_parent_phone: e.target.value })}
-                  placeholder="Optional phone"
-                />
-              </div>
-            </div>
-          </div>
-        )}
-      </fieldset>
-      <fieldset className="space-y-3">
-        <legend className="text-sm font-semibold text-[var(--navy)]">Children</legend>
-        {kids.map((kid, i) => (
-          <div key={i} className="rounded-lg border border-[var(--line)] p-3">
-            <ChildFields form={kid} onChange={(next) => setKid(i, next)} grades={grades} currency={currency} requireGrade />
-            {kids.length > 1 && (
-              <button
-                type="button"
-                className="mt-2 inline-flex items-center gap-1 text-xs text-[var(--slate)] hover:text-red-600"
-                onClick={() => setKids((current) => current.filter((_, j) => j !== i))}
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden /> Remove this child
-              </button>
-            )}
-          </div>
-        ))}
-        {kids.length < 12 && (
-          <Button type="button" variant="outline" size="sm" onClick={() => setKids((c) => [...c, emptyChild(form.name.trim().split(/\s+/).slice(-1)[0] ?? '')])}>
-            <Plus className="mr-1 h-4 w-4" aria-hidden /> Add another child
-          </Button>
-        )}
-        <p className="text-xs text-[var(--slate)]">You can add or change children later.</p>
-      </fieldset>
-      {error && (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      )}
-      <Button type="submit" disabled={busy}>
-        {busy ? 'Saving…' : 'Save family'}
-      </Button>
-    </form>
-  )
 
   return (
     <div className={compact ? 'space-y-5' : 'mx-auto max-w-6xl space-y-6 p-4 md:p-8'}>
@@ -403,7 +262,17 @@ export default function FamiliesClient({
           </Button>
         </div>
       )}
-      {compact && adding && <div className="rounded-[13px] border border-[var(--line)] bg-white p-5">{addForm}</div>}
+      {compact && adding && (
+        <div className="rounded-[13px] border border-[var(--line)] bg-white p-5">
+          <AddFamilyForm
+            onCreated={handleFamilyCreated}
+            onCancel={() => setAdding(false)}
+            grades={grades}
+            currency={currency}
+            unassignedStudents={unassignedList}
+          />
+        </div>
+      )}
 
       {!bulkOnboarding && families.length > 0 && (
         <div className="flex flex-wrap items-center gap-3">
@@ -536,7 +405,15 @@ export default function FamiliesClient({
                 </div>
                 {isOpen && (
                   <div className="space-y-4 border-t border-[var(--line)] bg-[var(--bg)] px-4 py-4">
-                    <FamilyManager family={family} actor="operator" onChange={replace} grades={grades} currency={currency} />
+                    <FamilyManager
+                      family={family}
+                      actor="operator"
+                      onChange={replace}
+                      grades={grades}
+                      currency={currency}
+                      unassignedStudents={unassignedList}
+                      onUnassignedStudentLinked={(id) => setUnassignedList((prev) => prev.filter((s) => s.id !== id))}
+                    />
                     <FamilyBillingProfileCard family={family} onUpdate={replace} currency={currency} />
                     <label className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-3 text-sm font-medium text-[var(--navy)]">
                       Audience tag
@@ -576,14 +453,14 @@ export default function FamiliesClient({
       )}
 
       {!compact && (
-        <Dialog open={adding} onOpenChange={setAdding}>
-          <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Add family</DialogTitle>
-            </DialogHeader>
-            {addForm}
-          </DialogContent>
-        </Dialog>
+        <AddFamilyModal
+          open={adding}
+          onOpenChange={setAdding}
+          onCreated={handleFamilyCreated}
+          grades={grades}
+          currency={currency}
+          unassignedStudents={unassignedList}
+        />
       )}
 
       <Dialog open={bulkModalOpen} onOpenChange={setBulkModalOpen}>

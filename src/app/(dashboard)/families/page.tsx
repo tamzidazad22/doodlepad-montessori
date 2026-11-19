@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
-import { loadFamilyViews } from '@/lib/families-server'
+import { loadFamilyViews, loadUnassignedStudents } from '@/lib/families-server'
 import { loadGradeOptions } from '@/lib/grades-server'
 import { DEFAULT_CURRENCY } from '@/lib/school-settings'
 import FamiliesClient from '@/components/FamiliesClient'
@@ -17,10 +17,16 @@ export default async function FamiliesPage({ compact = false, bulkOnboarding = f
   const { data: school } = await admin.from('schools').select('id,currency').eq('operator_id', user.id).maybeSingle()
   const grades = school ? await loadGradeOptions(admin, school.id as string) : []
   let families: Awaited<ReturnType<typeof loadFamilyViews>> = []
+  let unassignedStudents: Awaited<ReturnType<typeof loadUnassignedStudents>> = []
   let failed = false
   if (school) {
     try {
-      families = await loadFamilyViews(admin, { schoolId: school.id })
+      const [loadedFamilies, loadedUnassigned] = await Promise.all([
+        loadFamilyViews(admin, { schoolId: school.id }),
+        loadUnassignedStudents(admin, school.id),
+      ])
+      families = loadedFamilies
+      unassignedStudents = loadedUnassigned
     } catch {
       failed = true
     }
@@ -34,6 +40,7 @@ export default async function FamiliesPage({ compact = false, bulkOnboarding = f
       )}
       <FamiliesClient
         initialFamilies={families}
+        unassignedStudents={unassignedStudents}
         compact={compact}
         bulkOnboarding={bulkOnboarding}
         grades={grades}

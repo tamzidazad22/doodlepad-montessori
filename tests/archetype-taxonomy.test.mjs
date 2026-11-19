@@ -118,7 +118,7 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
     [
       { label: 'Children', href: '/students', module: undefined },
       { label: 'Families', href: '/families', module: undefined },
-      { label: 'Admissions Pipeline', href: '/enrolment', module: undefined },
+      { label: 'Enrolment', href: '/enrolment', module: undefined },
       { label: 'Forms', href: '/forms', module: 'forms' },
     ],
   )
@@ -128,11 +128,11 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
   assert.deepEqual(
     group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
     [
+      { label: 'Rooms', href: '/classes', module: 'scheduling' },
+      { label: 'Daily Routine', href: '/sessions', module: 'scheduling' },
+      { label: 'Learning Plans', href: '/curriculum', module: 'curriculum' },
       { label: 'Attendance & Kiosk', href: '/attendance', module: 'attendance' },
       { label: 'Room Log', href: '/classes/room-log', module: 'daily_care' },
-      { label: 'Daily Routine', href: '/sessions', module: 'scheduling' },
-      { label: 'Rooms', href: '/classes', module: 'scheduling' },
-      { label: 'Learning Plans', href: '/curriculum', module: 'curriculum' },
       { label: 'Daily Care & Milestones', href: '/learning-progress', module: 'portfolios' },
     ],
   )
@@ -189,7 +189,7 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
     [
       { label: 'Students', href: '/students', module: undefined },
       { label: 'Families', href: '/families', module: undefined },
-      { label: 'Admissions Pipeline', href: '/enrolment', module: undefined },
+      { label: 'Enrolment', href: '/enrolment', module: undefined },
       { label: 'Forms', href: '/forms', module: 'forms' },
     ],
   )
@@ -199,11 +199,11 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
   assert.deepEqual(
     group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
     [
-      { label: 'Attendance', href: '/attendance', module: 'attendance' },
-      { label: 'Activity Log', href: '/classes/room-log', module: 'daily_care' },
-      { label: 'Schedule', href: '/sessions', module: 'scheduling' },
       { label: 'Classes', href: '/classes', module: 'scheduling' },
-      { label: 'Curriculum', href: '/curriculum', module: 'curriculum' },
+      { label: 'Schedule', href: '/sessions', module: 'scheduling' },
+      { label: 'Activities Library', href: '/activities', module: 'curriculum' },
+      { label: 'Attendance', href: '/attendance', module: 'attendance' },
+      { label: 'Daily Activity Log', href: '/classes/room-log', module: 'daily_care' },
       { label: 'Progress Reports', href: '/learning-progress', module: 'portfolios' },
     ],
   )
@@ -260,7 +260,7 @@ test('operator primaryNavigation adapts structure and labels for elementary arch
     [
       { label: 'Students', href: '/students', module: undefined },
       { label: 'Families', href: '/families', module: undefined },
-      { label: 'Admissions Pipeline', href: '/enrolment', module: undefined },
+      { label: 'Enrolment', href: '/enrolment', module: undefined },
       { label: 'Forms', href: '/forms', module: 'forms' },
     ],
   )
@@ -270,11 +270,11 @@ test('operator primaryNavigation adapts structure and labels for elementary arch
   assert.deepEqual(
     group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
     [
+      { label: 'Classrooms', href: '/classes', module: 'scheduling' },
+      { label: 'Bell Schedule', href: '/sessions', module: 'scheduling' },
+      { label: 'Curriculum & Units', href: '/curriculum', module: 'curriculum' },
       { label: 'Period Attendance', href: '/attendance', module: 'attendance' },
       { label: 'Student Activity Log', href: '/classes/room-log', module: 'daily_care' },
-      { label: 'Bell Schedule', href: '/sessions', module: 'scheduling' },
-      { label: 'Classrooms', href: '/classes', module: 'scheduling' },
-      { label: 'Curriculum & Units', href: '/curriculum', module: 'curriculum' },
       { label: 'Student Progress', href: '/learning-progress', module: 'gradebook' },
     ],
   )
@@ -322,10 +322,10 @@ test('filterNavigationByModules respects archetype preset module toggles', () =>
     microPreset,
     'microschool',
   )
-  // Progress Reports and Curriculum are present
+  // Progress Reports and Activities Library are present
   const flatLabels = microGroups.flatMap((g) => g.links.map((l) => l.label))
   assert.ok(flatLabels.includes('Progress Reports'))
-  assert.ok(flatLabels.includes('Curriculum'))
+  assert.ok(flatLabels.includes('Activities Library'))
   assert.ok(flatLabels.includes('Schedule'))
 
   // Childcare has feed, daily care, but no curriculum or portfolios

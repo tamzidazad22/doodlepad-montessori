@@ -5,8 +5,10 @@ import { getRequestUser } from '@/lib/auth/request-user'
 import PayrollClient from './PayrollClient'
 import {
   type PayCycleType,
+  type PayrollCycleStatus,
   type StaffCompensationProfile,
   type PayrollCycle,
+  type PayrollPaymentRecord,
   generatePayPeriod,
   listPayPeriods,
   aggregatePayrollItems,
@@ -119,6 +121,12 @@ export default async function PayrollPage(props: {
     }
   }
 
+  const savedCycle = savedCycleRes.data
+  const savedPayments: Record<string, Partial<PayrollPaymentRecord>> =
+    savedCycle?.payload_snapshot && typeof savedCycle.payload_snapshot === 'object' && 'payments' in savedCycle.payload_snapshot
+      ? (savedCycle.payload_snapshot as { payments?: Record<string, Partial<PayrollPaymentRecord>> }).payments || {}
+      : {}
+
   // Aggregate items and run pre-flight audit
   const items = aggregatePayrollItems({
     staff,
@@ -127,6 +135,7 @@ export default async function PayrollPage(props: {
     timeEntries,
     startDate,
     endDate,
+    payments: savedPayments,
   })
 
   const audit = auditPayrollItems(items, openShifts)
@@ -143,14 +152,20 @@ export default async function PayrollPage(props: {
     totalMeetingHours += it.meeting_hours
   }
 
-  const savedCycle = savedCycleRes.data
+  const allItemsPaid = items.length > 0 && items.every((it) => it.is_paid)
+  const defaultStatus: PayrollCycleStatus = allItemsPaid
+    ? 'paid'
+    : audit.status === 'clean'
+      ? 'draft'
+      : 'review'
+
   const initialCycle: PayrollCycle = {
     id: savedCycle?.id || `cycle-${school.id}-${startDate}_${endDate}`,
     school_id: school.id,
     cycle_type: cycleType,
     start_date: startDate,
     end_date: endDate,
-    status: savedCycle?.status || (audit.status === 'clean' ? 'draft' : 'review'),
+    status: savedCycle?.status || defaultStatus,
     total_gross_pay: audit.totalGrossPay,
     total_hours: audit.totalHours,
     total_regular_hours: Math.round(totalRegularHours * 100) / 100,
