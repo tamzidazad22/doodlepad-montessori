@@ -422,7 +422,7 @@ export async function PATCH(req: NextRequest) {
   const isTargetPrimary = targetEmail === PRIMARY_SUPER_ADMIN_EMAIL.toLowerCase()
 
   const [schoolsRes, staffRes, familiesRes, accountsRes, studentsRes] = await Promise.all([
-    adminClient.from('schools').select('id, operator_id'),
+    adminClient.from('schools').select('id, operator_id, module_visibility'),
     adminClient.from('staff_members').select('school_id, user_id, email'),
     adminClient.from('families').select('school_id, user_id, email'),
     adminClient.from('student_accounts').select('school_id, user_id'),
@@ -479,6 +479,24 @@ export async function PATCH(req: NextRequest) {
     }
 
     const finalPermissions = newPermissions ?? ROLE_DEFAULT_PERMISSIONS[newRole]
+    const effectiveSchoolId = newSchoolId ?? targetCtx.schoolId
+    const selectedSchool = effectiveSchoolId
+      ? schoolsRes.data?.find((school) => school.id === effectiveSchoolId)
+      : null
+    const moduleVisibility = selectedSchool?.module_visibility
+    const isMicroschool =
+      typeof moduleVisibility === 'object' &&
+      moduleVisibility !== null &&
+      !Array.isArray(moduleVisibility) &&
+      moduleVisibility.school_model === 'microschool'
+    const microschoolUserRole =
+      newRole === 'school_admin'
+        ? 'operator'
+        : newRole === 'teacher'
+          ? 'teacher_guide'
+          : newRole === 'parent'
+            ? 'parent'
+            : newRole
 
     // Update Auth User
     const updatePayload: {
@@ -493,10 +511,11 @@ export async function PATCH(req: NextRequest) {
       },
     }
 
-    if (fullName !== undefined) {
+    if (fullName !== undefined || isMicroschool) {
       updatePayload.user_metadata = {
         ...(targetUser.user_metadata || {}),
-        full_name: fullName,
+        ...(fullName !== undefined ? { full_name: fullName } : {}),
+        ...(isMicroschool ? { role: microschoolUserRole } : {}),
       }
     }
 
@@ -507,9 +526,15 @@ export async function PATCH(req: NextRequest) {
     try {
       if (newSchoolId) {
         if (newRole === 'school_admin') {
-          await adminClient.from('schools').update({ operator_id: userId }).eq('id', newSchoolId)
+          const { error: schoolSyncError } = await adminClient
+            .from('schools')
+            .update({ operator_id: userId })
+            .eq('id', newSchoolId)
+          if (schoolSyncError) {
+            return NextResponse.json({ error: 'The school operator could not be updated.' }, { status: 500 })
+          }
         } else if (newRole === 'teacher') {
-          await adminClient.from('staff_members').upsert(
+          const { error: staffSyncError } = await adminClient.from('staff_members').upsert(
             {
               school_id: newSchoolId,
               user_id: userId,
@@ -520,8 +545,11 @@ export async function PATCH(req: NextRequest) {
             },
             { onConflict: 'school_id,email' },
           )
+          if (staffSyncError) {
+            return NextResponse.json({ error: 'The staff roster could not be updated.' }, { status: 500 })
+          }
         } else if (newRole === 'parent') {
-          await adminClient.from('families').upsert(
+          const { error: familySyncError } = await adminClient.from('families').upsert(
             {
               school_id: newSchoolId,
               user_id: userId,
@@ -531,18 +559,35 @@ export async function PATCH(req: NextRequest) {
             },
             { onConflict: 'school_id,email' },
           )
+          if (familySyncError) {
+            return NextResponse.json({ error: 'The family roster could not be updated.' }, { status: 500 })
+          }
+          if (isMicroschool) {
+            const { error: staffDeactivateError } = await adminClient
+              .from('staff_members')
+              .update({ status: 'inactive' })
+              .eq('school_id', newSchoolId)
+              .eq('user_id', userId)
+            if (staffDeactivateError) {
+              return NextResponse.json({ error: 'The previous staff role could not be deactivated.' }, { status: 500 })
+            }
+          }
         } else if (newRole === 'student') {
-          await adminClient.from('student_accounts').upsert(
+          const { error: studentSyncError } = await adminClient.from('student_accounts').upsert(
             {
               school_id: newSchoolId,
               user_id: userId,
             },
             { onConflict: 'school_id,user_id' },
           )
+          if (studentSyncError) {
+            return NextResponse.json({ error: 'The student account could not be updated.' }, { status: 500 })
+          }
         }
       }
     } catch (syncErr) {
       console.error('Error synchronizing domain tables:', syncErr)
+      return NextResponse.json({ error: 'The role associations could not be updated.' }, { status: 500 })
     }
 
     return NextResponse.json({ success: true })

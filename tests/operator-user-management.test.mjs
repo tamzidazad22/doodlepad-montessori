@@ -13,6 +13,8 @@ const OWN_SCHOOL_ID = '00000000-0000-4000-8000-000000000005'
 const OTHER_SCHOOL_ID = '00000000-0000-4000-8000-000000000006'
 const OWN_STAFF_ID = '00000000-0000-4000-8000-000000000007'
 const OTHER_STAFF_ID = '00000000-0000-4000-8000-000000000008'
+const OWN_PARENT_ID = '00000000-0000-4000-8000-000000000009'
+const OWN_PARENT_USER_ID = '00000000-0000-4000-8000-000000000010'
 
 test('consolidation keeps row ids separate from nullable auth user ids', () => {
   const users = roles.consolidateSchoolUsers({
@@ -60,10 +62,17 @@ function makeQuery(rows, writes) {
     maybeSingle() { one = true; return query },
     single() { one = true; return query },
     update(value) { mutation = { type: 'update', value }; return query },
+    insert(value) { mutation = { type: 'insert', value }; return query },
     delete() { mutation = { type: 'delete' }; return query },
     then(resolve) {
-      const filtered = rows.filter((row) => filters.every((filter) => filter(row)))
-      if (mutation?.type === 'update') {
+      let filtered = rows.filter((row) => filters.every((filter) => filter(row)))
+      if (mutation?.type === 'insert') {
+        const inserted = (Array.isArray(mutation.value) ? mutation.value : [mutation.value])
+          .map((row, index) => ({ id: row.id ?? `inserted-${rows.length + index + 1}`, ...row }))
+        rows.push(...inserted)
+        filtered = inserted
+        writes.push({ type: 'insert', rows: inserted, value: mutation.value })
+      } else if (mutation?.type === 'update') {
         filtered.forEach((row) => Object.assign(row, mutation.value))
         if (filtered.length) writes.push({ type: 'update', rows: filtered, value: mutation.value })
       } else if (mutation?.type === 'delete') {
@@ -81,21 +90,24 @@ function routeHarness() {
   const writes = []
   const tables = {
     schools: [
-      { id: OWN_SCHOOL_ID, operator_id: OPERATOR_ID },
-      { id: OTHER_SCHOOL_ID, operator_id: OTHER_OPERATOR_ID },
+      { id: OWN_SCHOOL_ID, operator_id: OPERATOR_ID, module_visibility: { school_model: 'microschool' } },
+      { id: OTHER_SCHOOL_ID, operator_id: OTHER_OPERATOR_ID, module_visibility: { school_model: 'microschool' } },
     ],
     staff_members: [
-      { id: OWN_STAFF_ID, school_id: OWN_SCHOOL_ID, user_id: OWN_USER_ID, email: 'own@example.test' },
-      { id: OTHER_STAFF_ID, school_id: OTHER_SCHOOL_ID, user_id: OTHER_USER_ID, email: 'other@example.test' },
+      { id: OWN_STAFF_ID, school_id: OWN_SCHOOL_ID, user_id: OWN_USER_ID, name: 'Own Teacher', email: 'own@example.test', role: 'teacher_guide', status: 'active' },
+      { id: OTHER_STAFF_ID, school_id: OTHER_SCHOOL_ID, user_id: OTHER_USER_ID, name: 'Other Teacher', email: 'other@example.test', role: 'teacher_guide', status: 'active' },
     ],
-    families: [],
+    families: [
+      { id: OWN_PARENT_ID, school_id: OWN_SCHOOL_ID, user_id: OWN_PARENT_USER_ID, name: 'Own Parent', email: 'parent@example.test', status: 'active' },
+    ],
     student_accounts: [],
     students: [],
     invitations: [],
   }
   const authUsers = new Map([
-    [OWN_USER_ID, { id: OWN_USER_ID, email: 'own@example.test', app_metadata: { role: 'teacher_guide' } }],
-    [OTHER_USER_ID, { id: OTHER_USER_ID, email: 'other@example.test', app_metadata: { role: 'teacher_guide' } }],
+    [OWN_USER_ID, { id: OWN_USER_ID, email: 'own@example.test', app_metadata: { role: 'teacher_guide' }, user_metadata: { role: 'teacher_guide', full_name: 'Own Teacher' } }],
+    [OWN_PARENT_USER_ID, { id: OWN_PARENT_USER_ID, email: 'parent@example.test', app_metadata: { role: 'parent' }, user_metadata: { role: 'parent', full_name: 'Own Parent' } }],
+    [OTHER_USER_ID, { id: OTHER_USER_ID, email: 'other@example.test', app_metadata: { role: 'teacher_guide' }, user_metadata: { role: 'teacher_guide', full_name: 'Other Teacher' } }],
   ])
   const admin = {
     from(table) { return makeQuery(tables[table] ?? [], writes) },
@@ -127,7 +139,7 @@ function routeHarness() {
     '@/lib/school-profile': { getSchoolProfile: async () => ({ name: 'Own School', contactEmail: null }) },
     '@/lib/site-origin': { siteOrigin: () => 'https://school.example.test' },
   })
-  return { route, updates, writes }
+  return { route, updates, writes, tables }
 }
 
 const patchRequest = (body) => ({ json: async () => body, url: 'https://school.example.test/api/operator/users' })
@@ -188,4 +200,122 @@ test('operator route does not let userId spoof a different auth account for a lo
 
   assert.equal(result.status, 200)
   assert.deepEqual(updates, [{ id: OWN_USER_ID, value: { password: 'valid-password' } }])
+})
+
+test('change_role promotes a parent to a teacher and creates an active staff roster entry', async () => {
+  const { route, updates, tables } = routeHarness()
+  const result = await route.PATCH(patchRequest({
+    action: 'change_role',
+    targetId: OWN_PARENT_ID,
+    kind: 'parent',
+    newRole: 'teacher_guide',
+  }))
+
+  assert.equal(result.status, 200)
+  assert.deepEqual(result.body, { success: true, newRole: 'teacher_guide' })
+  assert.ok(tables.staff_members.some((member) =>
+    member.school_id === OWN_SCHOOL_ID &&
+    member.user_id === OWN_PARENT_USER_ID &&
+    member.email === 'parent@example.test' &&
+    member.name === 'Own Parent' &&
+    member.role === 'teacher_guide' &&
+    member.status === 'active'))
+  assert.equal(updates.at(-1).id, OWN_PARENT_USER_ID)
+  assert.equal(updates.at(-1).value.app_metadata.role, 'teacher_guide')
+  assert.equal(updates.at(-1).value.user_metadata.role, 'teacher_guide')
+})
+
+test('change_role converts a teacher to a parent and deactivates their staff entry', async () => {
+  const { route, updates, tables } = routeHarness()
+  const result = await route.PATCH(patchRequest({
+    action: 'change_role',
+    targetId: OWN_STAFF_ID,
+    kind: 'staff',
+    newRole: 'parent',
+  }))
+
+  assert.equal(result.status, 200)
+  assert.deepEqual(result.body, { success: true, newRole: 'parent' })
+  assert.equal(tables.staff_members.find((member) => member.id === OWN_STAFF_ID).status, 'inactive')
+  assert.ok(tables.families.some((family) =>
+    family.school_id === OWN_SCHOOL_ID &&
+    family.user_id === OWN_USER_ID &&
+    family.email === 'own@example.test' &&
+    family.name === 'Own Teacher' &&
+    family.status === 'active'))
+  assert.equal(updates.at(-1).id, OWN_USER_ID)
+  assert.equal(updates.at(-1).value.app_metadata.role, 'parent')
+  assert.equal(updates.at(-1).value.user_metadata.role, 'parent')
+})
+
+test('change_role promotes a teacher to school operator', async () => {
+  const { route, updates, tables } = routeHarness()
+  const result = await route.PATCH(patchRequest({
+    action: 'change_role',
+    targetId: OWN_STAFF_ID,
+    kind: 'staff',
+    newRole: 'operator',
+  }))
+
+  assert.equal(result.status, 200)
+  assert.deepEqual(result.body, { success: true, newRole: 'operator' })
+  assert.equal(tables.schools.find((school) => school.id === OWN_SCHOOL_ID).operator_id, OWN_USER_ID)
+  assert.equal(updates.at(-1).id, OWN_USER_ID)
+  assert.equal(updates.at(-1).value.app_metadata.role, 'operator')
+  assert.equal(updates.at(-1).value.user_metadata.role, 'operator')
+})
+
+test('change_role rejects a cross-school roster target without writes', async () => {
+  const { route, updates, writes } = routeHarness()
+  const result = await route.PATCH(patchRequest({
+    action: 'change_role',
+    targetId: OTHER_STAFF_ID,
+    kind: 'staff',
+    newRole: 'parent',
+  }))
+
+  assert.ok([403, 404].includes(result.status), `expected forbidden/not found, received ${result.status}`)
+  assert.equal(updates.length, 0)
+  assert.equal(writes.length, 0)
+})
+
+test('change_role rejects a non-microschool without writes', async () => {
+  const { route, updates, writes, tables } = routeHarness()
+  tables.schools.find((school) => school.id === OWN_SCHOOL_ID).module_visibility.school_model = 'childcare'
+
+  const result = await route.PATCH(patchRequest({
+    action: 'change_role',
+    targetId: OWN_STAFF_ID,
+    kind: 'staff',
+    newRole: 'parent',
+  }))
+
+  assert.equal(result.status, 403)
+  assert.equal(updates.length, 0)
+  assert.equal(writes.length, 0)
+})
+
+test('change_role rejects a school-scoped roster target linked to the operator auth account', async () => {
+  const { route, updates, writes, tables } = routeHarness()
+  const operatorStaffId = '00000000-0000-4000-8000-000000000011'
+  tables.staff_members.push({
+    id: operatorStaffId,
+    school_id: OWN_SCHOOL_ID,
+    user_id: OPERATOR_ID,
+    name: 'Owner Duplicate',
+    email: 'owner@example.test',
+    role: 'teacher_guide',
+    status: 'active',
+  })
+
+  const result = await route.PATCH(patchRequest({
+    action: 'change_role',
+    targetId: operatorStaffId,
+    kind: 'staff',
+    newRole: 'parent',
+  }))
+
+  assert.equal(result.status, 403)
+  assert.equal(updates.length, 0)
+  assert.equal(writes.length, 0)
 })

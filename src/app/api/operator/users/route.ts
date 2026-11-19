@@ -15,10 +15,15 @@ const tables = {
 } as const
 
 type Kind = keyof typeof tables
+type NewRole = 'teacher_guide' | 'parent' | 'operator'
 type Admin = ReturnType<typeof createAdminClient>
 
 function isKind(kind: unknown): kind is Kind {
   return typeof kind === 'string' && Object.hasOwn(tables, kind)
+}
+
+function isNewRole(role: unknown): role is NewRole {
+  return role === 'teacher_guide' || role === 'parent' || role === 'operator'
 }
 
 function failure(error: string, status: number) {
@@ -27,6 +32,128 @@ function failure(error: string, status: number) {
 
 function findTarget(admin: Admin, schoolId: string, kind: Kind, id: string) {
   return admin.from(tables[kind]).select('*').eq('id', id).eq('school_id', schoolId).maybeSingle()
+}
+
+function normalizedEmail(value: unknown) {
+  return typeof value === 'string' ? value.trim().toLowerCase() : ''
+}
+
+async function changeRole(
+  admin: Admin,
+  schoolId: string,
+  operatorId: string,
+  kind: Kind,
+  targetId: string,
+  target: Record<string, unknown>,
+  newRole: NewRole,
+) {
+  let targetAuthUserId = typeof target.user_id === 'string' ? target.user_id : ''
+  if (kind === 'student') {
+    const { data: account, error } = await admin.from('student_accounts').select('user_id')
+      .eq('student_id', targetId).eq('school_id', schoolId).maybeSingle()
+    if (error) return failure('The student account could not be loaded.', 500)
+    targetAuthUserId = typeof account?.user_id === 'string' ? account.user_id : ''
+  }
+  if (targetId === operatorId || targetAuthUserId === operatorId) {
+    return failure('You cannot manage your operator account here.', 403)
+  }
+  if (!targetAuthUserId) return failure('This roster entry has no linked account.', 400)
+
+  const { data: school, error: schoolError } = await admin.from('schools')
+    .select('id,module_visibility').eq('id', schoolId).eq('operator_id', operatorId).maybeSingle()
+  if (schoolError) return failure('The school could not be loaded.', 500)
+  const visibility = school?.module_visibility
+  if (
+    !school ||
+    typeof visibility !== 'object' ||
+    visibility === null ||
+    Array.isArray(visibility) ||
+    visibility.school_model !== 'microschool'
+  ) {
+    return failure('Changing user roles is only available for microschools.', 403)
+  }
+
+  const { data: authData, error: authError } = await admin.auth.admin.getUserById(targetAuthUserId)
+  if (authError || !authData.user) return failure('The linked account could not be loaded.', 404)
+  const authUser = authData.user
+  const email = normalizedEmail(target.email ?? target.student_email ?? authUser.email)
+  if (!email) return failure('The linked account does not have an email address.', 400)
+  const rosterName =
+    typeof target.name === 'string' ? target.name.trim() :
+      typeof target.parent_name === 'string' ? target.parent_name.trim() :
+        [target.first_name, target.last_name]
+          .filter((part): part is string => typeof part === 'string' && Boolean(part.trim()))
+          .map((part) => part.trim())
+          .join(' ')
+  const metadataName = typeof authUser.user_metadata?.full_name === 'string'
+    ? authUser.user_metadata.full_name.trim()
+    : ''
+  const name = rosterName || metadataName || email.split('@')[0]
+
+  if (newRole === 'teacher_guide') {
+    const { data: staff, error } = await admin.from('staff_members').select('id,user_id,email')
+      .eq('school_id', schoolId)
+    if (error) return failure('The staff roster could not be loaded.', 500)
+    const existing = staff?.find((member) =>
+      member.user_id === targetAuthUserId || normalizedEmail(member.email) === email)
+    const rosterWrite = existing
+      ? admin.from('staff_members').update({ status: 'active' })
+        .eq('id', existing.id).eq('school_id', schoolId)
+      : admin.from('staff_members').insert({
+        school_id: schoolId,
+        user_id: targetAuthUserId,
+        name,
+        email,
+        role: 'teacher_guide',
+        status: 'active',
+      })
+    const { error: rosterError } = await rosterWrite
+    if (rosterError) return failure('The staff roster could not be updated.', 500)
+  } else if (newRole === 'parent') {
+    const [familiesResult, staffResult] = await Promise.all([
+      admin.from('families').select('id,user_id,email').eq('school_id', schoolId),
+      admin.from('staff_members').select('id,user_id,email').eq('school_id', schoolId),
+    ])
+    if (familiesResult.error || staffResult.error) {
+      return failure('The school roster could not be loaded.', 500)
+    }
+    const existing = familiesResult.data?.find((family) =>
+      family.user_id === targetAuthUserId || normalizedEmail(family.email) === email)
+    const familyWrite = existing
+      ? admin.from('families').update({ status: 'active' })
+        .eq('id', existing.id).eq('school_id', schoolId)
+      : admin.from('families').insert({
+        school_id: schoolId,
+        user_id: targetAuthUserId,
+        name,
+        email,
+        status: 'active',
+      })
+    const { error: familyError } = await familyWrite
+    if (familyError) return failure('The family roster could not be updated.', 500)
+
+    const staffMatches = staffResult.data?.filter((member) =>
+      member.user_id === targetAuthUserId || normalizedEmail(member.email) === email) ?? []
+    for (const member of staffMatches) {
+      const { error } = await admin.from('staff_members').update({ status: 'inactive' })
+        .eq('id', member.id).eq('school_id', schoolId)
+      if (error) return failure('The staff roster could not be updated.', 500)
+    }
+  }
+
+  const { error: updateError } = await admin.auth.admin.updateUserById(targetAuthUserId, {
+    app_metadata: { ...(authUser.app_metadata || {}), role: newRole },
+    user_metadata: { ...(authUser.user_metadata || {}), role: newRole },
+  })
+  if (updateError) return failure('The account role could not be updated.', 500)
+
+  if (newRole === 'operator') {
+    const { error } = await admin.from('schools').update({ operator_id: targetAuthUserId })
+      .eq('id', schoolId).eq('operator_id', operatorId)
+    if (error) return failure('The school operator could not be updated.', 500)
+  }
+
+  return NextResponse.json({ success: true, newRole })
 }
 
 async function resendInvite(
@@ -103,7 +230,7 @@ export async function PATCH(req: NextRequest) {
 
   const body = await req.json().catch(() => null)
   if (!body || typeof body !== 'object') return failure('Invalid request body.', 400)
-  const { action, targetId, kind, value, name, email, status, sendEmail: shouldSend } = body
+  const { action, targetId, kind, value, name, email, status, newRole, sendEmail: shouldSend } = body
   const { schoolId, user } = access
   if (kind === 'operator' || targetId === user.id) return failure('You cannot manage your operator account here.', 403)
   if (!isKind(kind) || typeof targetId !== 'string' || !targetId.trim()) {
@@ -114,6 +241,11 @@ export async function PATCH(req: NextRequest) {
   const { data: target, error } = await findTarget(admin, schoolId, kind, targetId)
   if (error) return failure('The roster entry could not be loaded.', 500)
   if (!target) return failure('Roster entry not found.', 404)
+
+  if (action === 'change_role') {
+    if (!isNewRole(newRole)) return failure('Specify a valid new role.', 400)
+    return changeRole(admin, schoolId, user.id, kind, targetId, target, newRole)
+  }
 
   if (action === 'resend_invite') {
     if (kind === 'student') return failure('Invitations are available for teachers and parents.', 400)

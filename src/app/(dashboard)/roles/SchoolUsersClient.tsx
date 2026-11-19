@@ -45,6 +45,7 @@ type Tab = 'users' | 'permissions'
 type RoleFilter = 'all' | RoleKey
 type StatusFilter = 'all' | 'active' | 'invited'
 type InviteRole = 'teacher' | 'parent'
+type ChangeRole = 'teacher_guide' | 'parent' | 'operator'
 
 const roleBadge: Record<RoleKey, { label: string; className: string }> = {
   operator: { label: 'Operator', className: 'border-emerald-300 bg-emerald-50 text-emerald-800' },
@@ -224,7 +225,26 @@ function RowActions({ user, onManage }: { user: RoleUser; onManage: (user: RoleU
   return <span className="text-xs font-semibold text-[var(--slate)]">You</span>
 }
 
-type ManageAction = 'reset_password' | 'confirm_email' | 'update_details' | 'toggle_status' | 'resend_invite'
+type ManageAction =
+  | 'reset_password'
+  | 'confirm_email'
+  | 'update_details'
+  | 'toggle_status'
+  | 'resend_invite'
+  | 'change_role'
+
+const roleOptions: Array<{ value: ChangeRole; label: string }> = [
+  { value: 'teacher_guide', label: 'Teacher / Guide' },
+  { value: 'parent', label: 'Parent / Guardian' },
+  { value: 'operator', label: 'School Operator' },
+]
+
+function currentChangeRole(user: RoleUser & { kind: ManageKind }): ChangeRole | null {
+  if (user.roleKey === 'staff' || user.kind === 'staff') return 'teacher_guide'
+  if (user.roleKey === 'parent' || user.kind === 'parent') return 'parent'
+  if (user.roleKey === 'operator') return 'operator'
+  return null
+}
 
 function SectionTitle({ id, children }: { id: string; children: React.ReactNode }) {
   return (
@@ -236,9 +256,11 @@ function SectionTitle({ id, children }: { id: string; children: React.ReactNode 
 
 function ManageUserModal({
   user,
+  schoolModel,
   onClose,
 }: {
   user: RoleUser & { kind: ManageKind }
+  schoolModel: string | null
   onClose: () => void
 }) {
   const router = useRouter()
@@ -264,6 +286,8 @@ function ManageUserModal({
   const [editEmail, setEditEmail] = useState(user.email ?? '')
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [error, setError] = useState('')
+  const currentRole = currentChangeRole(user)
+  const [newRole, setNewRole] = useState<ChangeRole>(currentRole ?? 'teacher_guide')
 
   const passwordValid = password.length >= 8 && password.length <= 72
   const detailsChanged =
@@ -383,6 +407,21 @@ function ManageUserModal({
         type: 'success',
       })
       router.refresh()
+    })
+  }
+
+  const onChangeRole = () => {
+    if (!currentRole || newRole === currentRole) return
+    void run('change_role', async () => {
+      await patch('change_role', { newRole })
+      const roleLabel = roleOptions.find((option) => option.value === newRole)?.label ?? 'new role'
+      toast({
+        title: 'Role changed',
+        description: `${user.displayName} is now a ${roleLabel}.`,
+        type: 'success',
+      })
+      router.refresh()
+      onClose()
     })
   }
 
@@ -590,6 +629,44 @@ function ManageUserModal({
           </form>
         </section>
 
+        {schoolModel === 'microschool' && currentRole && (
+          <section aria-labelledby="manage-role" className="space-y-3">
+            <SectionTitle id="manage-role">Change user type / role</SectionTitle>
+            <div>
+              <label htmlFor="manage-role-select" className="mb-1 block text-sm font-medium text-[var(--navy)]">
+                Role
+              </label>
+              <select
+                id="manage-role-select"
+                value={newRole}
+                onChange={(event) => setNewRole(event.target.value as ChangeRole)}
+                disabled={disabled}
+                className="h-10 w-full rounded-[9px] border border-[var(--line)] bg-white px-3 text-sm text-[var(--navy)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {roleOptions.map((option) => (
+                  <option key={option.value} value={option.value} disabled={option.value === currentRole}>
+                    {option.label}
+                    {option.value === currentRole ? ' (current)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {newRole === 'operator' && newRole !== currentRole && (
+              <p className="rounded-[10px] border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-800">
+                Promoting to Operator grants administrative privileges over this school.
+              </p>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              disabled={disabled || newRole === currentRole}
+              onClick={onChangeRole}
+            >
+              {busy === 'change_role' ? 'Changing role…' : 'Change role'}
+            </Button>
+          </section>
+        )}
+
         <section aria-labelledby="manage-status" className="space-y-3">
           <SectionTitle id="manage-status">Status &amp; removal</SectionTitle>
           <div className="flex flex-wrap gap-2">
@@ -668,9 +745,11 @@ function ManageUserModal({
 export default function SchoolUsersClient({
   initialUsers,
   defaultTab = 'users',
+  schoolModel,
 }: {
   initialUsers: RoleUser[]
   defaultTab?: Tab
+  schoolModel: string | null
 }) {
   const router = useRouter()
   const { toast } = useToast()
@@ -1010,6 +1089,7 @@ export default function SchoolUsersClient({
           <ManageUserModal
             key={`${managedUser.kind}-${managedUser.id}`}
             user={managedUser}
+            schoolModel={schoolModel}
             onClose={() => setManaging(null)}
           />
         )}

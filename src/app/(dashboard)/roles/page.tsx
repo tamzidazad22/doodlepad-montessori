@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { normalizeModuleVisibility } from '@/lib/modules'
 import { createAdminClient } from '@/lib/supabase/admin'
 import {
   consolidateSchoolUsers,
@@ -23,17 +24,22 @@ export default async function RolesPage(props: {
   }
 
   let users: RoleUser[] = []
+  let schoolModel: string | null = null
 
   if (user) {
     try {
       const admin = createAdminClient()
       const { data: school } = await admin
         .from('schools')
-        .select('id')
+        .select('id,module_visibility')
         .eq('operator_id', user.id)
         .maybeSingle()
 
       if (school) {
+        const rawVisibility = school.module_visibility
+        schoolModel = rawVisibility && typeof rawVisibility === 'object' && !Array.isArray(rawVisibility)
+          ? normalizeModuleVisibility(rawVisibility).school_model ?? null
+          : null
         const [staffRes, studentsRes, familiesRes, invitationsRes] = await Promise.all([
           admin
             .from('staff_members')
@@ -75,5 +81,5 @@ export default async function RolesPage(props: {
   const resolvedParams = props.searchParams ? await props.searchParams : undefined
   const defaultTab = resolvedParams?.tab === 'permissions' ? 'permissions' : 'users'
 
-  return <SchoolUsersClient initialUsers={users} defaultTab={defaultTab} />
+  return <SchoolUsersClient initialUsers={users} defaultTab={defaultTab} schoolModel={schoolModel} />
 }
