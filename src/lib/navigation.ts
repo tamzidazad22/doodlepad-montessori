@@ -166,8 +166,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
             { href: '/classes', label: 'Classrooms', section: 'classes', icon: 'classes', module: 'scheduling' },
             { href: '/sessions', label: 'Bell Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
             { href: '/curriculum', label: 'Curriculum & Units', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
-            { href: '/attendance', label: 'Period Attendance', section: 'attendance', icon: 'attendance', module: 'attendance' },
-            { href: '/classes/room-log', label: 'Student Activity Log', section: 'room-log', icon: 'activity', module: 'daily_care' },
+            { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care' },
             { href: '/learning-progress', label: 'Student Progress', section: 'progress', icon: 'portfolio', module: 'gradebook' },
           ],
         },
@@ -211,9 +210,8 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         links: [
           { href: '/classes', label: 'Classes', section: 'classes', icon: 'classes', module: 'scheduling' },
           { href: '/sessions', label: 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
-          { href: '/activities', label: 'Activities Library', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
-          { href: '/attendance', label: 'Attendance', section: 'attendance', icon: 'attendance', module: 'attendance' },
-          { href: '/classes/room-log', label: 'Daily Activity Log', section: 'room-log', icon: 'activity', module: 'daily_care' },
+          { href: '/curriculum', label: 'Curriculum', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
+          { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care' },
           { href: '/learning-progress', label: 'Progress Reports', section: 'progress', icon: 'portfolio', module: 'portfolios' },
         ],
       },
@@ -266,7 +264,6 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         groupTitle: 'My Learners',
         links: [
           { href: '/teacher-classes', label: 'My Classes', section: 'classes', icon: 'classes', module: 'scheduling' },
-          { href: '/activities', label: 'Activities', section: 'planning', icon: 'planning', module: 'curriculum' },
           { href: '/teacher-progress', label: 'Student Progress', section: 'progress', icon: 'progress', module: 'portfolios', alternateModule: 'gradebook' },
         ],
       },
@@ -350,7 +347,6 @@ export function workspaceNavigation(
       links = [
         { href: '/classes', label: 'Classes', section: 'classes' },
         { href: '/curriculum', label: 'Curriculum', section: 'curriculum' },
-        { href: '/activities', label: 'Activities', section: 'curriculum' },
         { href: '/sessions', label: 'Schedule', section: 'schedule', module: 'scheduling' },
         { href: '/learning-progress', label: 'Progress', section: 'progress' },
       ]
