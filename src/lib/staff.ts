@@ -25,17 +25,56 @@ export async function getSchoolIdForTeachingUser(user: User | null, role: UserRo
   }
 
   if (role === 'teacher_guide') {
+    const staffSelect = 'id,school_id,user_id,email,status'
+
     const { data: staffByUser } = await admin
       .from('staff_members')
-      .select('school_id')
+      .select(staffSelect)
       .eq('user_id', user.id)
-      .eq('status', 'active')
       .eq('role', 'teacher_guide')
+      .neq('status', 'inactive')
       .order('updated_at', { ascending: false })
       .limit(1)
       .maybeSingle()
 
-    if (staffByUser?.school_id) return staffByUser.school_id
+    let staff = staffByUser || null
+
+    if (!staff && user.email) {
+      const { data: staffByEmail } = await admin
+        .from('staff_members')
+        .select(staffSelect)
+        .ilike('email', user.email)
+        .eq('role', 'teacher_guide')
+        .neq('status', 'inactive')
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+
+      staff = staffByEmail || null
+    }
+
+    if (!staff) return null
+
+    if (staff.user_id !== user.id || staff.status === 'invited') {
+      const now = new Date().toISOString()
+
+      await admin
+        .from('staff_members')
+        .update({ user_id: user.id, status: 'active', updated_at: now })
+        .eq('id', staff.id)
+
+      if (user.email) {
+        await admin
+          .from('invitations')
+          .update({ accepted_at: now, accepted_user_id: user.id })
+          .eq('school_id', staff.school_id)
+          .ilike('email', user.email)
+          .is('accepted_at', null)
+          .is('revoked_at', null)
+      }
+    }
+
+    return staff.school_id
   }
 
   return null

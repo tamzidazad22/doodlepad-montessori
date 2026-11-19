@@ -16,7 +16,7 @@ export async function getTeacherWorkspace(user: User | null) {
     .select('id')
     .eq('school_id', schoolId)
     .eq('user_id', user.id)
-    .eq('status', 'active')
+    .neq('status', 'inactive')
     .eq('role', 'teacher_guide')
     .maybeSingle()
   if (staffError) throw new Error('We could not load your staff record. Try again.')
