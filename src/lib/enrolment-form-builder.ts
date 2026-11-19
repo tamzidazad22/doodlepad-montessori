@@ -23,7 +23,7 @@ export type CoreQuestion = {
   description?: string
   type: CoreQuestionType
   required: boolean
-  /** Whether a school may change `required`. Labels and helper text can always be edited. */
+  /** Whether a school may change the field's required or included state. */
   locked?: boolean
 }
 
@@ -33,20 +33,25 @@ export type CoreQuestionSection = {
   questions: CoreQuestion[]
 }
 
-export type CoreFieldOverride = { label?: string; description?: string; required?: boolean }
+export type CoreFieldOverride = { label?: string; description?: string; required?: boolean; enabled?: boolean }
 
 export type QuestionSet = { id: string; title: string }
+
+export type CustomSection = { id: string; title: string; description?: string; enabled?: boolean }
 
 export type EnrolmentFormBuilderSettings = {
   core_fields?: Record<string, CoreFieldOverride>
   second_guardian_enabled?: boolean
   question_sets?: QuestionSet[]
+  excluded_sections?: string[]
+  custom_sections?: CustomSection[]
 }
 
 /**
  * The questions built into every application, in the order the public form asks them. Locked
  * questions keep the invariants the submit API and approval rely on (who to invite, who the child
- * is, emergency care, someone to call, payment preference, and the signed agreements).
+ * is, emergency care when collected, someone to call when collected, payment preference, and
+ * the signed agreements).
  */
 export const CORE_QUESTION_SECTIONS: CoreQuestionSection[] = [
   {
@@ -197,14 +202,21 @@ export const CORE_QUESTION_SECTIONS: CoreQuestionSection[] = [
   },
 ]
 
+export const EXCLUDABLE_CORE_SECTION_IDS: ReadonlySet<string> = new Set(['health', 'contacts', 'activities'])
+
+const CORE_SECTION_IDS = new Set<string>(CORE_QUESTION_SECTIONS.map(({ id }) => id))
 const CORE_QUESTIONS = new Map(
-  CORE_QUESTION_SECTIONS.flatMap((section) => section.questions.map((q) => [q.id, q] as const)),
+  CORE_QUESTION_SECTIONS.flatMap((section) =>
+    section.questions.map((question) => [question.id, { question, sectionId: section.id }] as const),
+  ),
 )
 
 export const CORE_LABEL_MAX = 160
 export const CORE_DESCRIPTION_MAX = 400
 export const MAX_QUESTION_SETS = 12
 export const QUESTION_SET_TITLE_MAX = 80
+export const CUSTOM_SECTION_TITLE_MAX = 80
+export const CUSTOM_SECTION_DESCRIPTION_MAX = 400
 
 /** A core question as the public form should show it, after the school's edits. */
 export type ResolvedCoreField = {
@@ -212,6 +224,7 @@ export type ResolvedCoreField = {
   description?: string
   required: boolean
   locked: boolean
+  enabled: boolean
 }
 
 export type ResolvedCoreFields = Record<string, ResolvedCoreField>
@@ -236,7 +249,7 @@ export function validateFormBuilder(raw: unknown): EnrolmentFormBuilderSettings 
     const fields = body.core_fields
     if (fields && typeof fields === 'object' && !Array.isArray(fields)) {
       for (const [id, value] of Object.entries(fields as Record<string, unknown>)) {
-        const question = CORE_QUESTIONS.get(id)
+        const question = CORE_QUESTIONS.get(id)?.question
         if (!question || !value || typeof value !== 'object') continue
         const edit = value as Record<string, unknown>
         const override: CoreFieldOverride = {}
@@ -246,6 +259,7 @@ export function validateFormBuilder(raw: unknown): EnrolmentFormBuilderSettings 
         if (description && description !== question.description) override.description = description
         if (!question.locked && typeof edit.required === 'boolean' && edit.required !== question.required)
           override.required = edit.required
+        if (!question.locked && edit.enabled === false) override.enabled = false
         if (Object.keys(override).length) core[id] = override
       }
     }
@@ -254,6 +268,34 @@ export function validateFormBuilder(raw: unknown): EnrolmentFormBuilderSettings 
 
   if (typeof body.second_guardian_enabled === 'boolean')
     result.second_guardian_enabled = body.second_guardian_enabled
+
+  if ('excluded_sections' in body) {
+    const ids: unknown[] = Array.isArray(body.excluded_sections) ? body.excluded_sections : []
+    result.excluded_sections = [...new Set(ids.filter((id): id is string =>
+      typeof id === 'string' && EXCLUDABLE_CORE_SECTION_IDS.has(id),
+    ))]
+  }
+
+  if ('custom_sections' in body) {
+    const sections: CustomSection[] = []
+    const seen = new Set(CORE_SECTION_IDS)
+    for (const item of Array.isArray(body.custom_sections) ? body.custom_sections : []) {
+      if (!item || typeof item !== 'object') continue
+      const section = item as Record<string, unknown>
+      const id = slug(trimmed(section.id, 64))
+      const title = trimmed(section.title, CUSTOM_SECTION_TITLE_MAX)
+      if (!id || !title || seen.has(id)) continue
+      seen.add(id)
+      const description = trimmed(section.description, CUSTOM_SECTION_DESCRIPTION_MAX)
+      sections.push({
+        id,
+        title,
+        ...(description ? { description } : {}),
+        ...(section.enabled === false ? { enabled: false } : {}),
+      })
+    }
+    result.custom_sections = sections
+  }
 
   if ('question_sets' in body) {
     const sets: QuestionSet[] = []
@@ -286,6 +328,8 @@ export function normalizeFormBuilder(raw: unknown): Required<EnrolmentFormBuilde
     core_fields: clean.core_fields ?? {},
     second_guardian_enabled: clean.second_guardian_enabled ?? true,
     question_sets: clean.question_sets ?? [],
+    excluded_sections: clean.excluded_sections ?? [],
+    custom_sections: clean.custom_sections ?? [],
   }
 }
 
@@ -302,17 +346,36 @@ export function isSecondGuardianEnabled(builder: EnrolmentFormBuilderSettings | 
   return builder?.second_guardian_enabled !== false
 }
 
+/** Unknown section assignments fall back to the general intake or their legacy question set. */
+export function isFormSectionEnabled(
+  builder: EnrolmentFormBuilderSettings | undefined | null,
+  sectionId: string,
+): boolean {
+  if (CORE_SECTION_IDS.has(sectionId)) {
+    return !EXCLUDABLE_CORE_SECTION_IDS.has(sectionId) || !builder?.excluded_sections?.includes(sectionId)
+  }
+  return builder?.custom_sections?.find(({ id }) => id === sectionId)?.enabled !== false
+}
+
+export function getVisibleCustomQuestions<Q extends { section_id?: string }>(
+  questions: Q[],
+  builder: EnrolmentFormBuilderSettings | undefined | null,
+): Q[] {
+  return questions.filter(({ section_id }) => !section_id || isFormSectionEnabled(builder, section_id))
+}
+
 /** Every core question with the school's label, helper text and required edits applied. */
 export function resolveCoreFields(builder: EnrolmentFormBuilderSettings | undefined | null): ResolvedCoreFields {
-  const overrides = normalizeFormBuilder(builder).core_fields
+  const settings = normalizeFormBuilder(builder)
   const resolved: ResolvedCoreFields = {}
-  for (const [id, question] of CORE_QUESTIONS) {
-    const edit = overrides[id] ?? {}
+  for (const [id, { question, sectionId }] of CORE_QUESTIONS) {
+    const edit = settings.core_fields[id] ?? {}
     resolved[id] = {
       label: edit.label ?? question.label,
       description: edit.description ?? question.description,
       required: question.locked ? question.required : (edit.required ?? question.required),
       locked: question.locked === true,
+      enabled: isFormSectionEnabled(settings, sectionId) && edit.enabled !== false,
     }
   }
   return resolved
@@ -394,7 +457,8 @@ export function checkRequiredCoreFields(
   fields: ResolvedCoreFields,
   childPhotos: boolean[] = [],
 ): string | null {
-  const needs = (id: string) => fields[id]?.required === true && fields[id]?.locked === false
+  const needs = (id: string) =>
+    fields[id]?.required === true && fields[id]?.locked === false && fields[id]?.enabled !== false
   const missing = (id: string) => `Please answer “${fields[id].label}”.`
 
   const family: [string, string | null | undefined][] = [

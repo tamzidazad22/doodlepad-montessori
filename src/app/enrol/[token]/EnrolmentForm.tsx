@@ -1,6 +1,13 @@
 'use client'
 
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import {
+  useRef,
+  useState,
+  type FormEvent,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type TextareaHTMLAttributes,
+} from 'react'
 import { CheckCircle2, Plus, Trash2 } from 'lucide-react'
 import {
   ageFromBirthday,
@@ -15,6 +22,18 @@ import {
   validateCustomAnswers,
   type EnrolmentQuestion,
 } from '@/lib/enrolment-custom-questions'
+
+import {
+  CORE_QUESTION_SECTIONS,
+  getVisibleCustomQuestions,
+  groupQuestionsBySet,
+  isFormSectionEnabled,
+  isSecondGuardianEnabled,
+  normalizeFormBuilder,
+  resolveCoreFields,
+  type EnrolmentFormBuilderSettings,
+  type ResolvedCoreField,
+} from '@/lib/enrolment-form-builder'
 
 type Content = {
   intro: string
@@ -52,16 +71,15 @@ type ChildDraft = {
 type PersonDraft = { key: number; name: string; relationship: string; phone: string }
 
 const inputClass =
-  'mt-1 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2.5 text-sm text-[#0F172A] outline-none transition focus:border-[#10B981]'
-const labelClass = 'block text-sm font-semibold text-[#0F172A]'
+  'mt-1 w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm text-[var(--navy)] outline-none transition focus:border-[#10B981]'
+const labelClass = 'block text-sm font-semibold text-[var(--navy)]'
 const hintClass = 'mt-1 text-xs text-[#64748B]'
 const subheadClass = 'text-xs font-bold uppercase tracking-wide text-[#64748B]'
 const ghostButton =
-  'inline-flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-4 py-2.5 text-sm font-semibold text-[#0F172A] hover:border-[#CBD5E1]'
+  'inline-flex items-center gap-2 rounded-lg border border-[var(--line)] bg-white px-4 py-2.5 text-sm font-semibold text-[var(--navy)] hover:border-[#CBD5E1]'
 
-let nextKey = 1
-const blankChild = (): ChildDraft => ({
-  key: nextKey++,
+const blankChild = (key: number): ChildDraft => ({
+  key,
   first_name: '',
   last_name: '',
   preferred_name: '',
@@ -81,7 +99,7 @@ const blankChild = (): ChildDraft => ({
   photo: null,
   photoPreview: null,
 })
-const blankPerson = (): PersonDraft => ({ key: nextKey++, name: '', relationship: '', phone: '' })
+const blankPerson = (key: number): PersonDraft => ({ key, name: '', relationship: '', phone: '' })
 
 /** Shrinks a chosen photo to a small JPEG so the form uploads quickly and stays under the limit. */
 async function shrinkPhoto(file: File): Promise<Blob> {
@@ -103,34 +121,23 @@ async function shrinkPhoto(file: File): Promise<Blob> {
   throw new Error('too large')
 }
 
-/** A numbered section: a soft header band, then the fields. */
 function Section({
-  step,
   title,
   note,
   action,
   children,
 }: {
-  step: number | string
   title: string
   note?: string
   action?: ReactNode
   children: ReactNode
 }) {
   return (
-    <section className="overflow-hidden rounded-[13px] border border-[#E2E8F0] bg-white">
-      <div className="flex items-center justify-between gap-3 border-b border-[#E2E8F0] bg-[#F1F5F9] px-6 py-3.5 sm:px-8">
-        <div className="flex items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="flex h-7 min-w-7 items-center justify-center rounded-full bg-white px-2 text-xs font-bold text-[#0F172A] ring-1 ring-[#E2E8F0]"
-          >
-            {step}
-          </span>
-          <div>
-            <h2 className="text-base font-bold text-[#0F172A]">{title}</h2>
-            {note && <p className="text-xs text-[#64748B]">{note}</p>}
-          </div>
+    <section className="overflow-hidden rounded-[13px] border border-[var(--line)] bg-white">
+      <div className="flex items-center justify-between gap-3 border-b border-[var(--line)] bg-[#F1F5F9] px-6 py-3.5 sm:px-8">
+        <div>
+          <h2 className="text-base font-bold text-[var(--navy)]">{title}</h2>
+          {note && <p className="text-xs text-[#64748B]">{note}</p>}
         </div>
         {action}
       </div>
@@ -141,6 +148,58 @@ function Section({
 
 function Optional() {
   return <span className="font-normal text-[#94A3B8]"> (optional)</span>
+}
+
+function CoreField({
+  field,
+  id,
+  className,
+  children,
+}: {
+  field: ResolvedCoreField
+  id: string
+  className?: string
+  children: ReactNode
+}) {
+  if (!field.enabled) return null
+  return (
+    <div className={className}>
+      <label htmlFor={id} className={labelClass}>
+        {field.label}
+        {!field.required && <Optional />}
+      </label>
+      {children}
+      {field.description && <p className={hintClass}>{field.description}</p>}
+    </div>
+  )
+}
+
+type CoreControlProps = { field: ResolvedCoreField; id: string; className?: string }
+
+function CoreInput({
+  field,
+  id,
+  className,
+  ...input
+}: CoreControlProps & InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <CoreField field={field} id={id} className={className}>
+      <input {...input} id={id} required={field.required} className={inputClass} />
+    </CoreField>
+  )
+}
+
+function CoreTextarea({
+  field,
+  id,
+  className,
+  ...textarea
+}: CoreControlProps & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <CoreField field={field} id={id} className={className}>
+      <textarea {...textarea} id={id} required={field.required} className={inputClass} />
+    </CoreField>
+  )
 }
 
 function YesNoField({
@@ -167,8 +226,8 @@ function YesNoField({
             key={option}
             className={`flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-2 text-sm transition ${
               value === option
-                ? 'border-[#10B981] bg-[rgba(16,185,129,0.08)] text-[#0F172A]'
-                : 'border-[#E2E8F0] text-[#64748B] hover:border-[#CBD5E1]'
+                ? 'border-[#10B981] bg-[rgba(16,185,129,0.08)] text-[var(--navy)]'
+                : 'border-[var(--line)] text-[#64748B] hover:border-[#CBD5E1]'
             }`}
           >
             <input
@@ -196,6 +255,7 @@ function PeopleRows({
   max,
   addLabel,
   personLabel,
+  createPerson,
 }: {
   prefix: string
   people: PersonDraft[]
@@ -204,6 +264,7 @@ function PeopleRows({
   max: number
   addLabel: string
   personLabel: string
+  createPerson: () => PersonDraft
 }) {
   const patch = (key: number, change: Partial<PersonDraft>) =>
     onChange(people.map((p) => (p.key === key ? { ...p, ...change } : p)))
@@ -212,9 +273,9 @@ function PeopleRows({
       {people.map((person, index) => {
         const required = index < min
         return (
-          <div key={person.key} className="rounded-lg border border-[#E2E8F0] p-4">
+          <div key={person.key} className="rounded-lg border border-[var(--line)] p-4">
             <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold text-[#0F172A]">
+              <p className="text-sm font-semibold text-[var(--navy)]">
                 {personLabel} {index + 1}
               </p>
               {people.length > min && (
@@ -249,7 +310,7 @@ function PeopleRows({
         )
       })}
       {people.length < max && (
-        <button type="button" onClick={() => onChange([...people, blankPerson()])} className={ghostButton}>
+        <button type="button" onClick={() => onChange([...people, createPerson()])} className={ghostButton}>
           <Plus className="h-4 w-4" aria-hidden="true" /> {addLabel}
         </button>
       )}
@@ -262,16 +323,38 @@ export function EnrolmentForm({
   schoolName,
   content,
   customQuestions = [],
+  formBuilder,
 }: {
   token: string
   schoolName: string
   content: Content
   customQuestions?: EnrolmentQuestion[]
+  formBuilder?: EnrolmentFormBuilderSettings
 }) {
-  const [children, setChildren] = useState<ChildDraft[]>([blankChild()])
+  const builder = normalizeFormBuilder(formBuilder)
+  const fields = resolveCoreFields(builder)
+  const allowSecondGuardian = isSecondGuardianEnabled(builder)
+  const showHealth = isFormSectionEnabled(builder, 'health')
+  const showContacts = isFormSectionEnabled(builder, 'contacts')
+  const showActivities = isFormSectionEnabled(builder, 'activities')
+  const visibleQuestions = getVisibleCustomQuestions(customQuestions, builder)
+  const sectionIds = new Set([
+    ...CORE_QUESTION_SECTIONS.map((section) => section.id),
+    ...builder.custom_sections.map((section) => section.id),
+  ])
+  const intakeGroups = groupQuestionsBySet(
+    visibleQuestions.filter((question) => !question.section_id || !sectionIds.has(question.section_id)),
+    builder.question_sets,
+  )
+
+  const nextKey = useRef(4)
+  const createPerson = () => blankPerson(nextKey.current++)
+  const [children, setChildren] = useState<ChildDraft[]>(() => [blankChild(1)])
   const [secondParent, setSecondParent] = useState(false)
-  const [emergency, setEmergency] = useState<PersonDraft[]>([blankPerson()])
-  const [pickup, setPickup] = useState<PersonDraft[]>([])
+  const [emergency, setEmergency] = useState<PersonDraft[]>(() => [blankPerson(2)])
+  const [pickup, setPickup] = useState<PersonDraft[]>(() =>
+    fields.pickup_people.enabled && fields.pickup_people.required ? [blankPerson(3)] : [],
+  )
   const [paymentSplit, setPaymentSplit] = useState(false)
   const [payment, setPayment] = useState<PaymentMethod | ''>('')
   const [subsidy, setSubsidy] = useState<YesNo>('no')
@@ -308,8 +391,8 @@ export function EnrolmentForm({
     setSubmitting(true)
     setError('')
 
-    if (customQuestions.length > 0) {
-      const customValidation = validateCustomAnswers(customQuestions, customAnswers)
+    if (visibleQuestions.length > 0) {
+      const customValidation = validateCustomAnswers(visibleQuestions, customAnswers)
       if (!customValidation.valid) {
         const firstErr = Object.values(customValidation.errors)[0]
         setError(firstErr || 'Please check your answers to the intake questions.')
@@ -331,7 +414,7 @@ export function EnrolmentForm({
       home_address: value('home_address'),
       work_address: value('work_address'),
       languages_at_home: value('languages_at_home'),
-      second_guardian: secondParent
+      second_guardian: allowSecondGuardian && secondParent
         ? {
             name: value('g2_name'),
             relationship: value('g2_relationship'),
@@ -339,12 +422,12 @@ export function EnrolmentForm({
             phone: value('g2_phone'),
           }
         : null,
-      emergency_contacts: people(emergency),
-      pickup_people: people(pickup),
+      emergency_contacts: showContacts ? people(emergency) : [],
+      pickup_people: fields.pickup_people.enabled ? people(pickup) : [],
       doctor_name: value('doctor_name'),
       doctor_phone: value('doctor_phone'),
       payment_method: payment,
-      payment_split: secondParent && paymentSplit,
+      payment_split: allowSecondGuardian && secondParent && paymentSplit,
       payment_split_notes: value('payment_split_notes'),
       subsidy: subsidy === 'yes',
       subsidy_reference: value('subsidy_reference'),
@@ -377,7 +460,7 @@ export function EnrolmentForm({
     body.set('data', JSON.stringify(data))
     body.set('website', value('website'))
     children.forEach((c, index) => {
-      if (c.photo) body.set(`photo_${index}`, c.photo, 'photo.jpg')
+      if (fields.child_photo.enabled && c.photo) body.set(`photo_${index}`, c.photo, 'photo.jpg')
     })
     try {
       const res = await fetch(`/api/enrol/${encodeURIComponent(token)}`, { method: 'POST', body })
@@ -397,9 +480,9 @@ export function EnrolmentForm({
 
   if (done)
     return (
-      <div className="mt-8 rounded-[13px] border border-[#E2E8F0] bg-white p-6 text-center sm:p-8">
+      <div className="mt-8 rounded-[13px] border border-[var(--line)] bg-white p-6 text-center sm:p-8">
         <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[rgba(16,185,129,0.13)]">
-          <CheckCircle2 className="h-6 w-6 text-[#0E9E72]" />
+          <CheckCircle2 className="h-6 w-6 text-[var(--emerald-dark)]" />
         </div>
         <h2 className="text-xl font-bold">Application received</h2>
         <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#64748B]">
@@ -410,19 +493,27 @@ export function EnrolmentForm({
     )
 
   const childCount = children.length
-  const firstSection = 1
-  const childStep = (index: number) => firstSection + 1 + index
-  const contactsStep = firstSection + 1 + childCount
-  const paymentStep = contactsStep + 1
-  const hasCustomQuestions = customQuestions.length > 0
-  const intakeStep = paymentStep + 1
-  const agreementStep = hasCustomQuestions ? intakeStep + 1 : paymentStep + 1
+  const childName = (child: ChildDraft, index: number) => {
+    const name = child.preferred_name || child.first_name
+    return name ? `Child ${index + 1}: ${name}` : `Child ${index + 1}`
+  }
+  const sectionTitle = (id: string) => CORE_QUESTION_SECTIONS.find((section) => section.id === id)?.title ?? ''
+  const questionsInSection = (id: string) => visibleQuestions.filter((question) => question.section_id === id)
+  const renderCustomQuestions = (questions: EnrolmentQuestion[], className = 'space-y-4') =>
+    questions.length > 0 && (
+      <CustomQuestions
+        questions={questions}
+        answers={customAnswers}
+        onChange={(id, value) => setCustomAnswers((prev) => ({ ...prev, [id]: value }))}
+        className={className}
+      />
+    )
 
   return (
     <form onSubmit={handleSubmit} className="mt-6 space-y-6" ref={topRef}>
       {content.intro && <p className="text-base leading-7 text-[#475569]">{content.intro}</p>}
       <p className="text-sm text-[#64748B]">
-        This takes about ten minutes. Fields marked optional can be left blank.
+        Fields marked optional can be left blank.
       </p>
       {error && (
         <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -438,90 +529,44 @@ export function EnrolmentForm({
         </label>
       </div>
 
-      <Section step={firstSection} title="About you" note="Who we should contact and where to reach you.">
+      <Section title={sectionTitle('guardian')} note="Who we should contact and where to reach you.">
         <p className={subheadClass}>Primary guardian</p>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="parent_name" className={labelClass}>Full name</label>
-            <input id="parent_name" name="parent_name" required maxLength={120} autoComplete="name" className={inputClass} />
-          </div>
-          <div>
-            <label htmlFor="parent_relationship" className={labelClass}>
-              Relationship to your child<Optional />
-            </label>
-            <input id="parent_relationship" name="parent_relationship" maxLength={60} placeholder="Mother, father, grandparent…" className={inputClass} />
-          </div>
-          <div>
-            <label htmlFor="parent_email" className={labelClass}>Email</label>
-            <input id="parent_email" name="parent_email" type="email" required maxLength={254} autoComplete="email" className={inputClass} />
-            <p className={hintClass}>We will send your invitation to join here once you are approved.</p>
-          </div>
-          <div>
-            <label htmlFor="parent_phone" className={labelClass}>Mobile phone</label>
-            <input id="parent_phone" name="parent_phone" type="tel" required maxLength={40} autoComplete="tel" className={inputClass} />
-          </div>
-          <div className="sm:col-span-2">
-            <label htmlFor="home_address" className={labelClass}>
-              Home address<Optional />
-            </label>
-            <input id="home_address" name="home_address" maxLength={300} autoComplete="street-address" className={inputClass} />
-          </div>
-          <div>
-            <label htmlFor="work_address" className={labelClass}>
-              Work address<Optional />
-            </label>
-            <input id="work_address" name="work_address" maxLength={300} className={inputClass} />
-          </div>
-          <div>
-            <label htmlFor="languages_at_home" className={labelClass}>
-              Languages spoken at home<Optional />
-            </label>
-            <input id="languages_at_home" name="languages_at_home" maxLength={120} className={inputClass} />
-          </div>
+          <CoreInput field={fields.parent_name} id="parent_name" name="parent_name" maxLength={120} autoComplete="name" />
+          <CoreInput field={fields.parent_relationship} id="parent_relationship" name="parent_relationship" maxLength={60} placeholder="Mother, father, grandparent…" />
+          <CoreInput field={fields.parent_email} id="parent_email" name="parent_email" type="email" maxLength={254} autoComplete="email" />
+          <CoreInput field={fields.parent_phone} id="parent_phone" name="parent_phone" type="tel" maxLength={40} autoComplete="tel" />
+          <CoreInput field={fields.home_address} id="home_address" className="sm:col-span-2" name="home_address" maxLength={300} autoComplete="street-address" />
+          <CoreInput field={fields.work_address} id="work_address" name="work_address" maxLength={300} />
+          <CoreInput field={fields.languages_at_home} id="languages_at_home" name="languages_at_home" maxLength={120} />
         </div>
 
-        <label className="mt-6 flex cursor-pointer items-center gap-2 text-sm font-semibold">
-          <input type="checkbox" checked={secondParent} onChange={(e) => setSecondParent(e.target.checked)} />
-          Add a second guardian
-        </label>
-        {secondParent && (
+        {allowSecondGuardian && (
+          <label className="mt-6 flex cursor-pointer items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" checked={secondParent} onChange={(e) => setSecondParent(e.target.checked)} />
+            Add a second guardian
+          </label>
+        )}
+        {allowSecondGuardian && secondParent && (
           <div className="mt-4">
             <p className={subheadClass}>Second guardian</p>
             <div className="mt-3 grid gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="g2_name" className={labelClass}>Full name</label>
-                <input id="g2_name" name="g2_name" maxLength={120} className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor="g2_relationship" className={labelClass}>
-                  Relationship to your child<Optional />
-                </label>
-                <input id="g2_relationship" name="g2_relationship" maxLength={60} className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor="g2_email" className={labelClass}>Email</label>
-                <input id="g2_email" name="g2_email" type="email" maxLength={254} className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor="g2_phone" className={labelClass}>
-                  Mobile phone<Optional />
-                </label>
-                <input id="g2_phone" name="g2_phone" type="tel" maxLength={40} className={inputClass} />
-              </div>
+              <CoreInput field={fields.second_guardian_name} id="g2_name" name="g2_name" maxLength={120} />
+              <CoreInput field={fields.second_guardian_relationship} id="g2_relationship" name="g2_relationship" maxLength={60} />
+              <CoreInput field={fields.second_guardian_email} id="g2_email" name="g2_email" type="email" maxLength={254} />
+              <CoreInput field={fields.second_guardian_phone} id="g2_phone" name="g2_phone" type="tel" maxLength={40} />
             </div>
           </div>
         )}
+        {renderCustomQuestions(questionsInSection('guardian'), 'mt-6 space-y-4')}
       </Section>
 
       {children.map((child, index) => {
         const age = child.date_of_birth ? ageFromBirthday(child.date_of_birth) : null
-        const name = child.preferred_name || child.first_name
         return (
           <Section
             key={child.key}
-            step={childStep(index)}
-            title={childCount > 1 ? `Child ${index + 1}${name ? `: ${name}` : ''}` : 'Your child'}
-            note="Who they are, how we can look after them, and what you are happy for them to do."
+            title={childCount > 1 ? childName(child, index) : sectionTitle('child')}
             action={
               childCount > 1 ? (
                 <button
@@ -536,347 +581,229 @@ export function EnrolmentForm({
           >
             <p className={subheadClass}>About them</p>
             <div className="mt-3 grid gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor={`first-${child.key}`} className={labelClass}>First name</label>
-                <input id={`first-${child.key}`} required maxLength={60} value={child.first_name}
-                  onChange={(e) => update(child.key, { first_name: e.target.value })} className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor={`last-${child.key}`} className={labelClass}>Last name</label>
-                <input id={`last-${child.key}`} required maxLength={60} value={child.last_name}
-                  onChange={(e) => update(child.key, { last_name: e.target.value })} className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor={`pref-${child.key}`} className={labelClass}>
-                  Name they like to be called<Optional />
-                </label>
-                <input id={`pref-${child.key}`} maxLength={60} value={child.preferred_name}
-                  onChange={(e) => update(child.key, { preferred_name: e.target.value })} className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor={`dob-${child.key}`} className={labelClass}>Birthday</label>
-                <input id={`dob-${child.key}`} type="date" required value={child.date_of_birth}
+              <CoreInput field={fields.child_first_name} id={`first-${child.key}`} maxLength={60} value={child.first_name}
+                onChange={(e) => update(child.key, { first_name: e.target.value })} />
+              <CoreInput field={fields.child_last_name} id={`last-${child.key}`} maxLength={60} value={child.last_name}
+                onChange={(e) => update(child.key, { last_name: e.target.value })} />
+              <CoreInput field={fields.child_preferred_name} id={`pref-${child.key}`} maxLength={60} value={child.preferred_name}
+                onChange={(e) => update(child.key, { preferred_name: e.target.value })} />
+              <CoreField field={fields.child_date_of_birth} id={`dob-${child.key}`}>
+                <input id={`dob-${child.key}`} required={fields.child_date_of_birth.required} type="date" value={child.date_of_birth}
                   max={new Date().toISOString().slice(0, 10)}
                   onChange={(e) => update(child.key, { date_of_birth: e.target.value })} className={inputClass} />
                 {age !== null && <p className={hintClass}>Age {age}</p>}
-              </div>
-              <div>
-                <label htmlFor={`gender-${child.key}`} className={labelClass}>
-                  Gender<Optional />
-                </label>
-                <input id={`gender-${child.key}`} maxLength={60} value={child.gender}
-                  onChange={(e) => update(child.key, { gender: e.target.value })} className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor={`start-${child.key}`} className={labelClass}>
-                  Hoped-for start date<Optional />
-                </label>
-                <input id={`start-${child.key}`} type="date" value={child.start_date}
-                  onChange={(e) => update(child.key, { start_date: e.target.value })} className={inputClass} />
-              </div>
-              <div className="sm:col-span-2">
-                <label htmlFor={`prev-${child.key}`} className={labelClass}>
-                  Previous school or care<Optional />
-                </label>
-                <input id={`prev-${child.key}`} maxLength={120} value={child.previous_school}
-                  onChange={(e) => update(child.key, { previous_school: e.target.value })} className={inputClass} />
-              </div>
-              <div className="sm:col-span-2">
-                <label htmlFor={`photo-${child.key}`} className={labelClass}>
-                  Picture<Optional />
-                </label>
+              </CoreField>
+              <CoreInput field={fields.child_gender} id={`gender-${child.key}`} maxLength={60} value={child.gender}
+                onChange={(e) => update(child.key, { gender: e.target.value })} />
+              <CoreInput field={fields.child_start_date} id={`start-${child.key}`} type="date" value={child.start_date}
+                onChange={(e) => update(child.key, { start_date: e.target.value })} />
+              <CoreInput field={fields.child_previous_school} id={`prev-${child.key}`} className="sm:col-span-2" maxLength={120} value={child.previous_school}
+                onChange={(e) => update(child.key, { previous_school: e.target.value })} />
+              <CoreField field={fields.child_photo} id={`photo-${child.key}`} className="sm:col-span-2">
                 <div className="mt-1 flex items-center gap-3">
                   {child.photoPreview && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={child.photoPreview} alt="Chosen photo" className="h-14 w-14 rounded-full object-cover" />
                   )}
-                  <input id={`photo-${child.key}`} type="file" accept="image/png,image/jpeg,image/webp"
+                  <input id={`photo-${child.key}`} required={fields.child_photo.required} type="file" accept="image/png,image/jpeg,image/webp"
                     onChange={(e) => choosePhoto(child, e.target.files?.[0])}
-                    className="text-sm text-[#64748B] file:mr-3 file:rounded-lg file:border-0 file:bg-[#F1F5F9] file:px-3 file:py-2 file:text-sm file:font-semibold file:text-[#0F172A]" />
+                    className="text-sm text-[#64748B] file:mr-3 file:rounded-lg file:border-0 file:bg-[#F1F5F9] file:px-3 file:py-2 file:text-sm file:font-semibold file:text-[var(--navy)]" />
                 </div>
-              </div>
+              </CoreField>
             </div>
 
-            <p className={`${subheadClass} mt-8`}>Health and care</p>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label htmlFor={`allergies-${child.key}`} className={labelClass}>
-                  Allergies<Optional />
-                </label>
-                <textarea id={`allergies-${child.key}`} rows={2} maxLength={500} value={child.allergies}
-                  onChange={(e) => update(child.key, { allergies: e.target.value })} className={inputClass} />
-                <p className={hintClass}>Food, medication or environmental allergies, and what staff should do.</p>
-              </div>
-              <div className="sm:col-span-2">
-                <YesNoField
-                  legend="Does your child carry an epinephrine auto-injector?"
-                  name={`epipen-${child.key}`}
-                  value={child.carries_epipen}
-                  onChange={(v) => update(child.key, { carries_epipen: v })}
-                />
-              </div>
-              {child.carries_epipen === 'yes' && (
-                <div className="sm:col-span-2">
-                  <label htmlFor={`epipen-where-${child.key}`} className={labelClass}>Where is it kept?</label>
-                  <input id={`epipen-where-${child.key}`} maxLength={120} value={child.epipen_location}
-                    onChange={(e) => update(child.key, { epipen_location: e.target.value })} className={inputClass} />
-                </div>
-              )}
-              <div className="sm:col-span-2">
-                <label htmlFor={`conditions-${child.key}`} className={labelClass}>
-                  Ongoing medical conditions<Optional />
-                </label>
-                <textarea id={`conditions-${child.key}`} rows={2} maxLength={500} value={child.medical_conditions}
-                  onChange={(e) => update(child.key, { medical_conditions: e.target.value })} className={inputClass} />
-              </div>
-              <div className="sm:col-span-2">
-                <label htmlFor={`meds-${child.key}`} className={labelClass}>
-                  Medication needed during the school day<Optional />
-                </label>
-                <textarea id={`meds-${child.key}`} rows={2} maxLength={500} value={child.daytime_medication}
-                  onChange={(e) => update(child.key, { daytime_medication: e.target.value })} className={inputClass} />
-                <p className={hintClass}>Name, dose and time of day.</p>
-              </div>
-              <div>
-                <label htmlFor={`diet-${child.key}`} className={labelClass}>
-                  Dietary needs<Optional />
-                </label>
-                <textarea id={`diet-${child.key}`} rows={2} maxLength={500} value={child.dietary_needs}
-                  onChange={(e) => update(child.key, { dietary_needs: e.target.value })} className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor={`culture-${child.key}`} className={labelClass}>
-                  Religious or cultural needs<Optional />
-                </label>
-                <textarea id={`culture-${child.key}`} rows={2} maxLength={500} value={child.cultural_notes}
-                  onChange={(e) => update(child.key, { cultural_notes: e.target.value })} className={inputClass} />
-                <p className={hintClass}>For example prayer times or holidays.</p>
-              </div>
-              <div className="sm:col-span-2">
-                <YesNoField
-                  legend="If we cannot reach you, may staff arrange emergency medical care?"
-                  name={`care-${child.key}`}
-                  value={child.emergency_care_ok}
-                  onChange={(v) => update(child.key, { emergency_care_ok: v })}
-                  required
-                />
-              </div>
-            </div>
-
-            <fieldset className="mt-8">
-              <legend className={subheadClass}>I am happy for my child to take part in</legend>
-              <div className="mt-3 space-y-2">
-                {content.activities.map((activity) => (
-                  <label key={activity} className="flex cursor-pointer items-start gap-2 text-sm text-[#334155]">
-                    <input type="checkbox" className="mt-0.5"
-                      checked={child.consented_activities.includes(activity)}
-                      onChange={() => toggleConsent(child, activity)} />
-                    {activity}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+            {index === childCount - 1 && renderCustomQuestions(questionsInSection('child'), 'mt-6 space-y-4')}
           </Section>
         )
       })}
 
       {childCount < MAX_CHILDREN_PER_APPLICATION && (
-        <button type="button" onClick={() => setChildren((prev) => [...prev, blankChild()])} className={ghostButton}>
+        <button type="button" onClick={() => {
+          const child = blankChild(nextKey.current++)
+          setChildren((prev) => [...prev, child])
+        }} className={ghostButton}>
           <Plus className="h-4 w-4" aria-hidden="true" /> Add another child
         </button>
       )}
       {childCount > 1 && content.siblingNote && (
-        <p className="rounded-lg bg-[rgba(16,185,129,0.08)] px-4 py-3 text-sm text-[#0E9E72]">{content.siblingNote}</p>
+        <p className="rounded-lg bg-[rgba(16,185,129,0.08)] px-4 py-3 text-sm text-[var(--emerald-dark)]">{content.siblingNote}</p>
       )}
 
-      <Section step={contactsStep} title="People we can call" note="For the school day, and for pick-up.">
-        <p className={subheadClass}>Emergency contacts</p>
-        <p className={hintClass}>
-          Someone other than the guardians above who can be reached during the day.
-        </p>
-        <PeopleRows prefix="emergency" people={emergency} onChange={setEmergency} min={1}
-          max={MAX_EMERGENCY_CONTACTS} addLabel="Add another contact" personLabel="Contact" />
-
-        <p className={`${subheadClass} mt-8`}>Who can collect your child</p>
-        <p className={hintClass}>
-          Anyone besides you and your second guardian. Staff will only hand your child to the people listed.
-        </p>
-        <PeopleRows prefix="pickup" people={pickup} onChange={setPickup} min={0}
-          max={MAX_PICKUP_PEOPLE} addLabel="Add someone who can collect" personLabel="Person" />
-
-        <p className={`${subheadClass} mt-8`}>Family doctor</p>
-        <div className="mt-3 grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="doctor_name" className={labelClass}>
-              Doctor or clinic<Optional />
-            </label>
-            <input id="doctor_name" name="doctor_name" maxLength={120} className={inputClass} />
+      {showHealth && (
+        <Section title={sectionTitle('health')}>
+          <div className="space-y-6">
+            {children.map((child, index) => (
+              <div key={child.key}>
+                {childCount > 1 && (
+                  <p className={`${subheadClass} mb-3`}>{childName(child, index)}</p>
+                )}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <CoreTextarea field={fields.child_allergies} id={`allergies-${child.key}`} className="sm:col-span-2" rows={2} maxLength={500} value={child.allergies}
+                    onChange={(e) => update(child.key, { allergies: e.target.value })} />
+                  <div className="sm:col-span-2">
+                    <YesNoField
+                      legend={fields.child_carries_epipen.label}
+                      hint={fields.child_carries_epipen.description}
+                      required={fields.child_carries_epipen.required}
+                      name={`epipen-${child.key}`}
+                      value={child.carries_epipen}
+                      onChange={(v) => update(child.key, { carries_epipen: v })}
+                    />
+                  </div>
+                  {child.carries_epipen === 'yes' && (
+                    <CoreInput field={fields.child_epipen_location} id={`epipen-where-${child.key}`} className="sm:col-span-2" maxLength={120} value={child.epipen_location}
+                      onChange={(e) => update(child.key, { epipen_location: e.target.value })} />
+                  )}
+                  <CoreTextarea field={fields.child_medical_conditions} id={`conditions-${child.key}`} className="sm:col-span-2" rows={2} maxLength={500} value={child.medical_conditions}
+                    onChange={(e) => update(child.key, { medical_conditions: e.target.value })} />
+                  <CoreTextarea field={fields.child_daytime_medication} id={`meds-${child.key}`} className="sm:col-span-2" rows={2} maxLength={500} value={child.daytime_medication}
+                    onChange={(e) => update(child.key, { daytime_medication: e.target.value })} />
+                  <CoreTextarea field={fields.child_dietary_needs} id={`diet-${child.key}`} rows={2} maxLength={500} value={child.dietary_needs}
+                    onChange={(e) => update(child.key, { dietary_needs: e.target.value })} />
+                  <CoreTextarea field={fields.child_cultural_notes} id={`culture-${child.key}`} rows={2} maxLength={500} value={child.cultural_notes}
+                    onChange={(e) => update(child.key, { cultural_notes: e.target.value })} />
+                  <div className="sm:col-span-2">
+                    <YesNoField
+                      legend={fields.child_emergency_care_ok.label}
+                      hint={fields.child_emergency_care_ok.description}
+                      required={fields.child_emergency_care_ok.required}
+                      name={`care-${child.key}`}
+                      value={child.emergency_care_ok}
+                      onChange={(v) => update(child.key, { emergency_care_ok: v })}
+                    />
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
-          <div>
-            <label htmlFor="doctor_phone" className={labelClass}>
-              Phone<Optional />
-            </label>
-            <input id="doctor_phone" name="doctor_phone" type="tel" maxLength={40} className={inputClass} />
-          </div>
-        </div>
-      </Section>
+          {renderCustomQuestions(questionsInSection('health'), 'mt-6 space-y-4')}
+        </Section>
+      )}
 
-      <Section step={paymentStep} title="Fees and payment">
+      {showContacts && (
+        <Section title={sectionTitle('contacts')}>
+          <p className={subheadClass}>{fields.emergency_contacts.label}</p>
+          {fields.emergency_contacts.description && <p className={hintClass}>{fields.emergency_contacts.description}</p>}
+          <PeopleRows prefix="emergency" people={emergency} onChange={setEmergency} createPerson={createPerson} min={1}
+            max={MAX_EMERGENCY_CONTACTS} addLabel="Add another contact" personLabel="Contact" />
+
+          {fields.pickup_people.enabled && (
+            <div className="mt-8">
+              <p className={subheadClass}>
+                {fields.pickup_people.label}{!fields.pickup_people.required && <Optional />}
+              </p>
+              {fields.pickup_people.description && <p className={hintClass}>{fields.pickup_people.description}</p>}
+              <PeopleRows prefix="pickup" people={pickup} onChange={setPickup} createPerson={createPerson} min={fields.pickup_people.required ? 1 : 0}
+                max={MAX_PICKUP_PEOPLE} addLabel="Add someone who can collect" personLabel="Person" />
+            </div>
+          )}
+
+          {(fields.doctor_name.enabled || fields.doctor_phone.enabled) && (
+            <div className="mt-8 grid gap-4 sm:grid-cols-2">
+              <CoreInput field={fields.doctor_name} id="doctor_name" name="doctor_name" maxLength={120} />
+              <CoreInput field={fields.doctor_phone} id="doctor_phone" name="doctor_phone" type="tel" maxLength={40} />
+            </div>
+          )}
+          {renderCustomQuestions(questionsInSection('contacts'), 'mt-6 space-y-4')}
+        </Section>
+      )}
+
+      {showActivities && (content.activities.length > 0 || questionsInSection('activities').length > 0) && (
+        <Section title={sectionTitle('activities')}>
+          {content.activities.length > 0 && (
+            <div className="space-y-6">
+              {children.map((child, index) => (
+                <fieldset key={child.key}>
+                  <legend className={labelClass}>{fields.child_consented_activities.label}</legend>
+                  {childCount > 1 && (
+                    <p className={subheadClass}>{childName(child, index)}</p>
+                  )}
+                  {fields.child_consented_activities.description && (
+                    <p className={hintClass}>{fields.child_consented_activities.description}</p>
+                  )}
+                  <div className="mt-3 space-y-2">
+                    {content.activities.map((activity) => (
+                      <label key={activity} className="flex cursor-pointer items-start gap-2 text-sm text-[#334155]">
+                        <input type="checkbox" className="mt-0.5"
+                          checked={child.consented_activities.includes(activity)}
+                          onChange={() => toggleConsent(child, activity)} />
+                        {activity}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              ))}
+            </div>
+          )}
+          {renderCustomQuestions(questionsInSection('activities'), 'mt-6 space-y-4')}
+        </Section>
+      )}
+
+      <Section title="Fees and payment">
         <fieldset>
-          <legend className={labelClass}>Preferred payment method</legend>
+          <legend className={labelClass}>{fields.payment_method.label}</legend>
+          {fields.payment_method.description && <p className={hintClass}>{fields.payment_method.description}</p>}
           <div className="mt-2 flex flex-wrap gap-2">
             {PAYMENT_METHODS.map((m) => (
               <label key={m}
                 className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition ${
-                  payment === m ? 'border-[#10B981] bg-[rgba(16,185,129,0.08)]' : 'border-[#E2E8F0] text-[#64748B] hover:border-[#CBD5E1]'
+                  payment === m ? 'border-[#10B981] bg-[rgba(16,185,129,0.08)]' : 'border-[var(--line)] text-[#64748B] hover:border-[#CBD5E1]'
                 }`}>
-                <input type="radio" name="payment_method" value={m} required checked={payment === m}
+                <input type="radio" name="payment_method" value={m} required={fields.payment_method.required} checked={payment === m}
                   onChange={() => setPayment(m)} />
                 {PAYMENT_METHOD_LABELS[m]}
               </label>
             ))}
           </div>
         </fieldset>
-        {secondParent && (
+        {allowSecondGuardian && secondParent && (
           <div className="mt-5">
             <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
               <input type="checkbox" checked={paymentSplit} onChange={(e) => setPaymentSplit(e.target.checked)} />
-              Split payments between both guardians
+              {fields.payment_split.label}
             </label>
+            {fields.payment_split.description && <p className={hintClass}>{fields.payment_split.description}</p>}
             {paymentSplit && (
-              <div className="mt-3">
-                <label htmlFor="payment_split_notes" className={labelClass}>
-                  How should it be split?<Optional />
-                </label>
-                <textarea id="payment_split_notes" name="payment_split_notes" rows={2} maxLength={500} className={inputClass} />
-              </div>
+              <CoreTextarea field={fields.payment_split_notes} id="payment_split_notes" className="mt-3" name="payment_split_notes" rows={2} maxLength={500} />
             )}
           </div>
         )}
         <div className="mt-6 grid gap-4 sm:grid-cols-2">
           <div>
             <YesNoField
-              legend="Does a government subsidy or assistance apply?"
+              legend={fields.subsidy.label}
+              hint={fields.subsidy.description}
+              required={fields.subsidy.required}
               name="subsidy"
               value={subsidy}
               onChange={setSubsidy}
             />
             {subsidy === 'yes' && (
-              <div className="mt-3">
-                <label htmlFor="subsidy_reference" className={labelClass}>
-                  Reference number<Optional />
-                </label>
-                <input id="subsidy_reference" name="subsidy_reference" maxLength={120} className={inputClass} />
-              </div>
+              <CoreInput field={fields.subsidy_reference} id="subsidy_reference" className="mt-3" name="subsidy_reference" maxLength={120} />
             )}
           </div>
-          <div>
-            <label htmlFor="siblings_at_school" className={labelClass}>
-              Brothers or sisters already at the school<Optional />
-            </label>
-            <input id="siblings_at_school" name="siblings_at_school" maxLength={200} className={inputClass} />
-          </div>
+          <CoreInput field={fields.siblings_at_school} id="siblings_at_school" name="siblings_at_school" maxLength={200} />
         </div>
       </Section>
 
-      {hasCustomQuestions && (
-        <Section
-          step={intakeStep}
-          title="Intake questions"
-          note={`Additional questions from ${schoolName || 'the school'}.`}
-        >
-          <div className="space-y-4">
-            {customQuestions.map((q) => {
-              const value = customAnswers[q.id]
-              return (
-                <div key={q.id}>
-                  {q.type === 'checkbox' ? (
-                    <label className="flex cursor-pointer items-start gap-2.5 text-sm font-semibold text-[#0F172A]">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 h-4 w-4 rounded border-[#CBD5E1] text-[#10B981] focus:ring-[#10B981]"
-                        required={q.required}
-                        checked={Boolean(value)}
-                        onChange={(e) =>
-                          setCustomAnswers((prev) => ({ ...prev, [q.id]: e.target.checked }))
-                        }
-                      />
-                      <div>
-                        <span>{q.label}</span>
-                        {q.required ? (
-                          <span className="ml-1 font-bold text-red-500">*</span>
-                        ) : (
-                          <Optional />
-                        )}
-                        {q.description && <p className={hintClass}>{q.description}</p>}
-                      </div>
-                    </label>
-                  ) : (
-                    <div>
-                      <label htmlFor={`cq-${q.id}`} className={labelClass}>
-                        {q.label}
-                        {q.required ? (
-                          <span className="ml-1 font-bold text-red-500">*</span>
-                        ) : (
-                          <Optional />
-                        )}
-                      </label>
-                      {q.description && <p className={hintClass}>{q.description}</p>}
-                      {q.type === 'textarea' ? (
-                        <textarea
-                          id={`cq-${q.id}`}
-                          rows={3}
-                          className={inputClass}
-                          required={q.required}
-                          value={(value as string) || ''}
-                          onChange={(e) =>
-                            setCustomAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
-                          }
-                        />
-                      ) : q.type === 'select' ? (
-                        <select
-                          id={`cq-${q.id}`}
-                          className={inputClass}
-                          required={q.required}
-                          value={(value as string) || ''}
-                          onChange={(e) =>
-                            setCustomAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
-                          }
-                        >
-                          <option value="">Select an option...</option>
-                          {q.options?.map((opt) => (
-                            <option key={opt} value={opt}>
-                              {opt}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <input
-                          id={`cq-${q.id}`}
-                          type="text"
-                          className={inputClass}
-                          required={q.required}
-                          value={(value as string) || ''}
-                          onChange={(e) =>
-                            setCustomAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
-                          }
-                        />
-                      )}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-          </div>
+      {intakeGroups.map((group) => (
+        <Section key={group.id ?? 'intake'} title={group.title ?? 'Intake questions'}>
+          {renderCustomQuestions(group.questions)}
         </Section>
-      )}
+      ))}
 
-      <Section step={agreementStep} title="Agreement and signature">
+      {builder.custom_sections.filter((section) => section.enabled !== false).map((section) => (
+        <Section key={section.id} title={section.title} note={section.description}>
+          {renderCustomQuestions(questionsInSection(section.id))}
+        </Section>
+      ))}
+
+      <Section title="Agreement and signature">
         <div className="space-y-5">
           {[
-            { id: 'program', title: 'Program details', text: content.programDetails, label: 'I have read the program details.' },
-            { id: 'waiver', title: 'Liability waiver', text: content.waiver, label: 'I accept the liability waiver.' },
-            { id: 'terms', title: 'Terms', text: content.terms, label: 'I accept the terms.' },
+            { id: 'program', title: 'Program details', text: content.programDetails, field: fields.ack_program_details },
+            { id: 'waiver', title: 'Liability waiver', text: content.waiver, field: fields.ack_waiver },
+            { id: 'terms', title: 'Terms', text: content.terms, field: fields.ack_terms },
           ].map((item) => (
             <div key={item.id}>
               <h3 className="text-sm font-semibold">{item.title}</h3>
@@ -884,20 +811,16 @@ export function EnrolmentForm({
                 {item.text}
               </p>
               <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm">
-                <input type="checkbox" required checked={ack[item.id as keyof typeof ack]}
+                <input type="checkbox" required={item.field.required} checked={ack[item.id as keyof typeof ack]}
                   onChange={(e) => setAck((prev) => ({ ...prev, [item.id]: e.target.checked }))} />
-                {item.label}
+                {item.field.label}
               </label>
+              {item.field.description && <p className={hintClass}>{item.field.description}</p>}
             </div>
           ))}
-          <div>
-            <label htmlFor="signed_name" className={labelClass}>Type your full name to sign</label>
-            <input id="signed_name" name="signed_name" required maxLength={120} className={inputClass} />
-            <p className={hintClass}>
-              I confirm this information is accurate and I will tell the school if it changes.
-            </p>
-          </div>
+          <CoreInput field={fields.signed_name} id="signed_name" name="signed_name" maxLength={120} />
         </div>
+        {renderCustomQuestions(questionsInSection('agreements'), 'mt-6 space-y-4')}
       </Section>
 
       <button
@@ -908,5 +831,95 @@ export function EnrolmentForm({
         {submitting ? 'Sending…' : 'Send application'}
       </button>
     </form>
+  )
+}
+
+function CustomQuestions({
+  questions,
+  answers,
+  onChange,
+  className,
+}: {
+  questions: EnrolmentQuestion[]
+  answers: Record<string, unknown>
+  onChange: (id: string, value: boolean | string) => void
+  className: string
+}) {
+  return (
+    <div className={className}>
+      {questions.map((q) => {
+        const value = answers[q.id]
+        return (
+          <div key={q.id}>
+            {q.type === 'checkbox' ? (
+              <label className="flex cursor-pointer items-start gap-2.5 text-sm font-semibold text-[var(--navy)]">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 rounded border-[#CBD5E1] text-[#10B981] focus:ring-[#10B981]"
+                  required={q.required}
+                  checked={Boolean(value)}
+                  onChange={(e) => onChange(q.id, e.target.checked)}
+                />
+                <span>
+                  <span>{q.label}</span>
+                  {q.required ? (
+                    <span className="ml-1 font-bold text-red-500">*</span>
+                  ) : (
+                    <Optional />
+                  )}
+                  {q.description && <span className={`block ${hintClass}`}>{q.description}</span>}
+                </span>
+              </label>
+            ) : (
+              <div>
+                <label htmlFor={`cq-${q.id}`} className={labelClass}>
+                  {q.label}
+                  {q.required ? (
+                    <span className="ml-1 font-bold text-red-500">*</span>
+                  ) : (
+                    <Optional />
+                  )}
+                </label>
+                {q.description && <p className={hintClass}>{q.description}</p>}
+                {q.type === 'textarea' ? (
+                  <textarea
+                    id={`cq-${q.id}`}
+                    rows={3}
+                    className={inputClass}
+                    required={q.required}
+                    value={(value as string) || ''}
+                    onChange={(e) => onChange(q.id, e.target.value)}
+                  />
+                ) : q.type === 'select' ? (
+                  <select
+                    id={`cq-${q.id}`}
+                    className={inputClass}
+                    required={q.required}
+                    value={(value as string) || ''}
+                    onChange={(e) => onChange(q.id, e.target.value)}
+                  >
+                    <option value="">Select an option...</option>
+                    {q.options?.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    id={`cq-${q.id}`}
+                    type="text"
+                    className={inputClass}
+                    required={q.required}
+                    value={(value as string) || ''}
+                    onChange={(e) => onChange(q.id, e.target.value)}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </div>
   )
 }

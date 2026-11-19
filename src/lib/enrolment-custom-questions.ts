@@ -13,6 +13,8 @@ export type EnrolmentQuestion = {
   required: boolean
   /** The custom question set this question belongs to; absent means the general intake questions. */
   set_id?: string
+  /** The assigned core or custom section. Takes precedence over the legacy set. */
+  section_id?: string
 }
 
 export type SchoolEnrolmentSettings = {
@@ -20,7 +22,7 @@ export type SchoolEnrolmentSettings = {
   custom_questions: EnrolmentQuestion[]
   auto_packet_templates: string[]
   auto_assign_packet_on_approval: boolean
-  /** Core question edits, the second guardian toggle and custom question sets. */
+  /** Core question edits, section visibility, and custom sections. */
   form_builder?: EnrolmentFormBuilderSettings
 }
 
@@ -135,6 +137,11 @@ export function validateEnrolmentQuestions(data: unknown): EnrolmentQuestion[] {
       typeof raw.set_id === 'string'
         ? raw.set_id.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-').slice(0, 64)
         : ''
+    const sectionId =
+      typeof raw.section_id === 'string'
+        ? raw.section_id.trim().slice(0, 64).toLowerCase()
+          .replace(/[^a-z0-9_-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '')
+        : ''
 
     questions.push({
       id,
@@ -144,6 +151,7 @@ export function validateEnrolmentQuestions(data: unknown): EnrolmentQuestion[] {
       options,
       required,
       ...(setId ? { set_id: setId } : {}),
+      ...(sectionId ? { section_id: sectionId } : {}),
     })
   }
 

@@ -32,8 +32,22 @@ import {
   type SchoolEnrolmentSettings,
 } from '@/lib/enrolment-custom-questions'
 import type { ApplicationView } from '@/lib/enrolment-review-server'
-import { CORE_QUESTION_SECTIONS } from '@/lib/enrolment-form-builder'
-import { CoreQuestions, CustomQuestions } from './FormQuestions'
+import {
+  CORE_QUESTION_SECTIONS,
+  EXCLUDABLE_CORE_SECTION_IDS,
+  isFormSectionEnabled,
+  isSecondGuardianEnabled,
+  type CustomSection,
+} from '@/lib/enrolment-form-builder'
+import {
+  CoreQuestions,
+  CustomQuestions,
+  CustomSectionCard,
+  inclusionInput,
+  inclusionLabel,
+  QuestionSets,
+  SectionHeader,
+} from './FormQuestions'
 
 type FormState = EnrolmentFormSettings & { id: string; token: string }
 
@@ -378,6 +392,75 @@ function FormEditor({
   const [autoTemplates, setAutoTemplates] = useState<string[]>(settings.auto_packet_templates || [])
   const [autoAssign, setAutoAssign] = useState<boolean>(settings.auto_assign_packet_on_approval ?? true)
   const [builder, setBuilder] = useState(() => settings.form_builder ?? {})
+  const [focusedQuestionId, setFocusedQuestionId] = useState<string | null>(null)
+  const [newSectionId, setNewSectionId] = useState<string | null>(null)
+  const customSections = builder.custom_sections ?? []
+  const sets = builder.question_sets ?? []
+  const sectionOptions = [
+    ...CORE_QUESTION_SECTIONS,
+    ...customSections.map((section) => ({ ...section, title: section.title.trim() || 'Untitled section' })),
+  ].map((section) => ({
+    id: section.id,
+    title: section.title + (isFormSectionEnabled(builder, section.id) ? '' : ' (excluded)'),
+  }))
+
+  function updateCustomSection(id: string, patch: Partial<CustomSection>) {
+    if (patch.enabled !== undefined) {
+      setFocusedQuestionId(null)
+      setNewSectionId(null)
+    }
+    setBuilder((previous) => ({
+      ...previous,
+      custom_sections: (previous.custom_sections ?? []).map((section) => (
+        section.id === id ? { ...section, ...patch } : section
+      )),
+    }))
+  }
+
+  function addSection() {
+    const id = `section-${crypto.randomUUID()}`
+    setNewSectionId(id)
+    setBuilder((previous) => ({
+      ...previous,
+      custom_sections: [...(previous.custom_sections ?? []), { id, title: 'New section' }],
+    }))
+  }
+
+  function deleteSection(id: string) {
+    setBuilder((previous) => ({
+      ...previous,
+      custom_sections: (previous.custom_sections ?? []).filter((section) => section.id !== id),
+    }))
+    setQuestions((previous) => previous.map((question) => (
+      question.section_id === id ? { ...question, section_id: undefined } : question
+    )))
+  }
+
+  function toggleCoreSection(id: string, enabled: boolean) {
+    setFocusedQuestionId(null)
+    setBuilder((previous) => ({
+      ...previous,
+      excluded_sections: enabled
+        ? (previous.excluded_sections ?? []).filter((sectionId) => sectionId !== id)
+        : [...(previous.excluded_sections ?? []), id],
+    }))
+  }
+
+  function renderQuestions(sectionTitle: string, sectionId?: string) {
+    return (
+      <CustomQuestions
+        sectionId={sectionId}
+        sectionTitle={sectionTitle}
+        included={!sectionId || isFormSectionEnabled(builder, sectionId)}
+        sections={sectionOptions}
+        questions={questions}
+        sets={sets}
+        onQuestionsChange={setQuestions}
+        focusedQuestionId={focusedQuestionId}
+        focusQuestion={setFocusedQuestionId}
+      />
+    )
+  }
 
   const [savingAll, setSavingAll] = useState(false)
   const [feedbackMessage, setFeedbackMessage] = useState('')
@@ -406,8 +489,17 @@ function FormEditor({
         ? [...new Set(question.options?.map((option) => option.trim()).filter(Boolean))]
         : undefined,
     }))
-    const sets = (builder.question_sets ?? []).map((set) => ({ ...set, title: set.title.trim() }))
-    if (sets.some((set) => !set.title)) {
+    const normalizedSets = sets.map((set) => ({ ...set, title: set.title.trim() }))
+    const normalizedSections = customSections.map((section) => ({
+      ...section,
+      title: section.title.trim(),
+      description: section.description?.trim() || undefined,
+    }))
+    if (normalizedSections.some((section) => !section.title)) {
+      setValidationError('Enter a title for each section.')
+      return
+    }
+    if (normalizedSets.some((set) => !set.title)) {
       setValidationError('Enter a title for each question set.')
       return
     }
@@ -429,7 +521,7 @@ function FormEditor({
         return
       }
       const settingsSaved = await onSaveSettings({
-        form_builder: { ...builder, question_sets: sets },
+        form_builder: { ...builder, question_sets: normalizedSets, custom_sections: normalizedSections },
         custom_questions: normalizedQuestions,
         auto_packet_templates: autoTemplates,
         auto_assign_packet_on_approval: autoAssign,
@@ -439,7 +531,11 @@ function FormEditor({
         return
       }
       setQuestions(normalizedQuestions)
-      setBuilder((previous) => ({ ...previous, question_sets: sets }))
+      setBuilder((previous) => ({
+        ...previous,
+        question_sets: normalizedSets,
+        custom_sections: normalizedSections,
+      }))
       setFeedbackMessage('Form settings saved')
     } finally {
       setSavingAll(false)
@@ -457,6 +553,8 @@ function FormEditor({
     })
     setQuestions(settings.custom_questions || [])
     setBuilder(settings.form_builder ?? {})
+    setFocusedQuestionId(null)
+    setNewSectionId(null)
     setAutoTemplates(settings.auto_packet_templates || [])
     setAutoAssign(settings.auto_assign_packet_on_approval ?? true)
     setValidationError('')
@@ -574,59 +672,84 @@ function FormEditor({
           </div>
         </details>
 
-        {CORE_QUESTION_SECTIONS.map((section) => (
-          <div key={section.id} className="space-y-6">
-            {section.id === 'agreements' && (
-              <section className={`${card} space-y-4`}>
-                <CustomQuestions
-                  questions={questions}
-                  sets={builder.question_sets ?? []}
-                  onQuestionsChange={setQuestions}
-                  onSetsChange={(sets) => setBuilder((previous) => ({ ...previous, question_sets: sets }))}
-                />
-              </section>
-            )}
-            <section className={`${card} space-y-4`}>
-              <h2 className="text-base font-bold text-[var(--navy)]">{section.title}</h2>
-              {section.id === 'guardian' && (
-                <label className="flex items-center gap-2 text-sm font-medium text-[var(--navy)]">
-                  <input
-                    type="checkbox"
-                    checked={builder.second_guardian_enabled ?? false}
-                    onChange={(event) => setBuilder((previous) => ({
-                      ...previous,
-                      second_guardian_enabled: event.target.checked,
-                    }))}
-                    className="accent-[var(--emerald-dark)]"
-                  />
-                  Include an optional second guardian
-                </label>
-              )}
-              <CoreQuestions
-                section={section}
-                values={builder.core_fields}
-                onChange={(id, patch) => setBuilder((previous) => ({
-                  ...previous,
-                  core_fields: {
-                    ...previous.core_fields,
-                    [id]: { ...previous.core_fields?.[id], ...patch },
-                  },
-                }))}
-              />
-              {section.id === 'activities' && (
-                <div className="space-y-4 border-t border-[var(--line)] pt-4">
-                  <div>
-                    <label className={label} htmlFor="w-program">Program Details</label>
-                    <Textarea
-                      id="w-program"
-                      rows={3}
-                      placeholder={DEFAULT_PROGRAM_DETAILS}
-                      value={wording.program_details}
-                      onChange={(e) => setWordingField('program_details', e.target.value)}
-                    />
-                  </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-bold text-[var(--navy)]">Form sections</h2>
+          <Button type="button" variant="outline" size="sm" onClick={addSection}>
+            <Plus className="h-4 w-4" /> Add section
+          </Button>
+        </div>
 
-                  <div>
+        {CORE_QUESTION_SECTIONS.map((section) => {
+          const enabled = isFormSectionEnabled(builder, section.id)
+          const canExclude = EXCLUDABLE_CORE_SECTION_IDS.has(section.id)
+          return (
+            <div key={section.id} className="space-y-6">
+              {section.id === 'agreements' && (
+                <>
+                  {customSections.map((customSection) => {
+                    const title = customSection.title.trim() || 'Untitled section'
+                    return (
+                      <CustomSectionCard
+                        key={customSection.id}
+                        section={customSection}
+                        title={title}
+                        onChange={(patch) => updateCustomSection(customSection.id, patch)}
+                        onDelete={() => deleteSection(customSection.id)}
+                        focusTitle={customSection.id === newSectionId}
+                        hasQuestions={questions.some((question) => question.section_id === customSection.id)}
+                      >
+                        {renderQuestions(title, customSection.id)}
+                      </CustomSectionCard>
+                    )
+                  })}
+                  <section className={`${card} space-y-4`}>
+                    <h2 className="text-base font-bold text-[var(--navy)]">Additional questions</h2>
+                    {renderQuestions('Additional questions')}
+                    <QuestionSets
+                      questions={questions}
+                      sets={sets}
+                      onQuestionsChange={setQuestions}
+                      onSetsChange={(questionSets) => setBuilder((previous) => ({ ...previous, question_sets: questionSets }))}
+                    />
+                  </section>
+                </>
+              )}
+              <section className={`space-y-4 rounded-[13px] border border-[var(--line)] p-5 ${enabled ? 'bg-white' : 'bg-[var(--bg)]'}`}>
+                <SectionHeader
+                  title={section.title}
+                  included={enabled}
+                  onToggle={canExclude ? (included) => toggleCoreSection(section.id, included) : undefined}
+                />
+                {section.id === 'guardian' && (
+                  <label className={inclusionLabel}>
+                    <input
+                      type="checkbox"
+                      checked={isSecondGuardianEnabled(builder)}
+                      onChange={(event) => setBuilder((previous) => ({
+                        ...previous,
+                        second_guardian_enabled: event.target.checked,
+                      }))}
+                      className={inclusionInput}
+                    />
+                    Include an optional second guardian
+                  </label>
+                )}
+                {renderQuestions(section.title, section.id)}
+                {enabled && (
+                  <CoreQuestions
+                    section={section}
+                    values={builder.core_fields}
+                    onChange={(id, patch) => setBuilder((previous) => ({
+                      ...previous,
+                      core_fields: {
+                        ...previous.core_fields,
+                        [id]: { ...previous.core_fields?.[id], ...patch },
+                      },
+                    }))}
+                  />
+                )}
+                {enabled && section.id === 'activities' && (
+                  <div className="border-t border-[var(--line)] pt-4">
                     <label className={label} htmlFor="w-activities">Activities parents consent to (one per line)</label>
                     <Textarea
                       id="w-activities"
@@ -636,9 +759,10 @@ function FormEditor({
                       onChange={(e) => setWordingField('activities', e.target.value)}
                     />
                   </div>
-
-                  <div>
-                    <label className={label} htmlFor="w-sibling">Sibling Discount Note</label>
+                )}
+                {section.id === 'child' && (
+                  <div className="border-t border-[var(--line)] pt-4">
+                    <label className={label} htmlFor="w-sibling">Sibling discount note</label>
                     <Textarea
                       id="w-sibling"
                       rows={2}
@@ -647,36 +771,45 @@ function FormEditor({
                       onChange={(e) => setWordingField('sibling_discount_note', e.target.value)}
                     />
                   </div>
-                </div>
-              )}
-              {section.id === 'agreements' && (
-                <div className="space-y-4 border-t border-[var(--line)] pt-4">
-                  <div>
-                    <label className={label} htmlFor="w-waiver">Liability Waiver</label>
-                    <Textarea
-                      id="w-waiver"
-                      rows={4}
-                      placeholder={DEFAULT_WAIVER}
-                      value={wording.waiver_text}
-                      onChange={(e) => setWordingField('waiver_text', e.target.value)}
-                    />
+                )}
+                {section.id === 'agreements' && (
+                  <div className="space-y-4 border-t border-[var(--line)] pt-4">
+                    <div>
+                      <label className={label} htmlFor="w-program">Program details</label>
+                      <Textarea
+                        id="w-program"
+                        rows={3}
+                        placeholder={DEFAULT_PROGRAM_DETAILS}
+                        value={wording.program_details}
+                        onChange={(e) => setWordingField('program_details', e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className={label} htmlFor="w-waiver">Liability waiver</label>
+                      <Textarea
+                        id="w-waiver"
+                        rows={4}
+                        placeholder={DEFAULT_WAIVER}
+                        value={wording.waiver_text}
+                        onChange={(e) => setWordingField('waiver_text', e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className={label} htmlFor="w-terms">Terms and policies</label>
+                      <Textarea
+                        id="w-terms"
+                        rows={3}
+                        placeholder={DEFAULT_TERMS}
+                        value={wording.terms_text}
+                        onChange={(e) => setWordingField('terms_text', e.target.value)}
+                      />
+                    </div>
                   </div>
-
-                  <div>
-                    <label className={label} htmlFor="w-terms">Terms &amp; Policies</label>
-                    <Textarea
-                      id="w-terms"
-                      rows={3}
-                      placeholder={DEFAULT_TERMS}
-                      value={wording.terms_text}
-                      onChange={(e) => setWordingField('terms_text', e.target.value)}
-                    />
-                  </div>
-                </div>
-              )}
-            </section>
-          </div>
-        ))}
+                )}
+              </section>
+            </div>
+          )
+        })}
 
         <details className={card}>
           <summary className="cursor-pointer text-base font-bold text-[var(--navy)]">Post-approval paperwork (Auto-Packet Onboarding)</summary>

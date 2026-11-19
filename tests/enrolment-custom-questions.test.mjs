@@ -240,8 +240,8 @@ test('UI code in EnrolmentClient and EnrolmentForm contains question builder and
   const formContent = fs.readFileSync(path('src/app/enrol/[token]/EnrolmentForm.tsx'), 'utf8')
 
   // UI verification: Question builder
-  assert.ok(clientContent.includes('Custom Intake Questions'), 'Has Custom Intake Questions section')
-  assert.ok(clientContent.includes('Quick Preset Library'), 'Has Quick Preset Library')
+  assert.ok(clientContent.includes('Additional questions'), 'Preserves a place for legacy questions')
+  assert.ok(clientContent.includes('Add from presets'), 'Shows presets in section cards')
   assert.ok(clientContent.includes('addPresetQuestion'), 'Has preset question handler')
   assert.ok(clientContent.includes('Auto-Packet Onboarding'), 'Has Auto-Packet Onboarding section')
   assert.ok(clientContent.includes('Intake Answers'), 'Has Intake Answers badge section on ApplicationCard')
@@ -249,7 +249,6 @@ test('UI code in EnrolmentClient and EnrolmentForm contains question builder and
 
   // Rule verification: NO pill filters (must use select for question type)
   assert.ok(clientContent.includes('<select'), 'Uses standard select element')
-  assert.ok(clientContent.includes('id="new-q-type"'), 'Question type selector uses standard select')
 
   // Form verification: Dynamic custom questions
   assert.ok(formContent.includes('customQuestions'), 'EnrolmentForm accepts customQuestions prop')

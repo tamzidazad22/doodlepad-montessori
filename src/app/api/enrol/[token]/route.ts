@@ -15,6 +15,12 @@ import {
   validateCustomAnswers,
   saveInMemoryCustomAnswers,
 } from '@/lib/enrolment-custom-questions'
+import {
+  checkRequiredCoreFields,
+  getVisibleCustomQuestions,
+  isSecondGuardianEnabled,
+  resolveCoreFields,
+} from '@/lib/enrolment-form-builder'
 
 type Params = { params: Promise<{ token: string }> }
 
@@ -44,7 +50,8 @@ export async function GET(req: NextRequest, { params }: Params) {
       is_open: row.is_open,
       content: formContent(row),
     },
-    custom_questions: settings.custom_questions,
+    custom_questions: getVisibleCustomQuestions(settings.custom_questions, settings.form_builder),
+    form_builder: settings.form_builder,
   })
 }
 
@@ -80,18 +87,33 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (!row) return fail('This enrolment link is not valid.', 404)
   if (!row.is_open) return fail('This school is not taking applications right now.', 403)
 
-  const parsed = parseApplication(data, formContent(row).activities)
+  const settings = await getSchoolEnrolmentSettings(admin, row.school_id)
+  const builder = settings.form_builder
+  const coreFields = resolveCoreFields(builder)
+  const parsed = parseApplication(data, formContent(row).activities, new Date(), {
+    coreFields,
+    secondGuardianEnabled: isSecondGuardianEnabled(builder),
+  })
   if ('error' in parsed) return fail(parsed.error, 400)
   const { application } = parsed
+  const photos = application.children.map((_, index) => {
+    const file = form.get(`photo_${index}`)
+    return coreFields.child_photo.enabled && file instanceof File && file.size > 0 ? file : null
+  })
+  const missing = checkRequiredCoreFields(application, coreFields, photos.map(Boolean))
+  if (missing) return fail(missing, 400)
 
-  // Validate custom answers
-  const settings = await getSchoolEnrolmentSettings(admin, row.school_id)
+  const questions = getVisibleCustomQuestions(settings.custom_questions, builder)
   const rawDataObj = data && typeof data === 'object' ? (data as Record<string, unknown>) : {}
-  const customAnswers =
+  const submittedAnswers =
     rawDataObj.custom_answers && typeof rawDataObj.custom_answers === 'object'
       ? (rawDataObj.custom_answers as Record<string, unknown>)
       : {}
-  const answerValidation = validateCustomAnswers(settings.custom_questions, customAnswers)
+  const customAnswers = Object.fromEntries(
+    questions.filter((question) => Object.hasOwn(submittedAnswers, question.id))
+      .map((question) => [question.id, submittedAnswers[question.id]]),
+  )
+  const answerValidation = validateCustomAnswers(questions, customAnswers)
   if (!answerValidation.valid) {
     const firstErr = Object.values(answerValidation.errors)[0]
     return fail(firstErr || 'Please check your answers to the intake questions.', 400)
@@ -128,8 +150,8 @@ export async function POST(req: NextRequest, { params }: Params) {
   const cleanup = () => admin.storage.from(PHOTO_BUCKET).remove(uploaded).catch(() => undefined)
   try {
     for (const [index, child] of application.children.entries()) {
-      const file = form.get(`photo_${index}`)
-      if (!(file instanceof File) || file.size === 0) continue
+      const file = photos[index]
+      if (!file) continue
       if (file.size > MAX_PHOTO_BYTES) {
         await cleanup()
         return fail(`Child ${index + 1}: use a smaller photo.`, 413)

@@ -56,6 +56,7 @@ export default async function EnrolPage({
             schoolName={school.name}
             content={formContent(form)}
             customQuestions={settings.custom_questions}
+            formBuilder={settings.form_builder}
           />
         ) : (
           <div className="mt-8 rounded-[13px] border border-[#E2E8F0] bg-white p-8">

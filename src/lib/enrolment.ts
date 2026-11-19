@@ -1,4 +1,5 @@
 // Pure enrolment logic shared by the public form, the submit API, the review screen and tests.
+import type { ResolvedCoreFields } from '@/lib/enrolment-form-builder'
 import { EMAIL_PATTERN } from '@/lib/families'
 
 export const MAX_CHILDREN_PER_APPLICATION = 6
@@ -145,13 +146,13 @@ export function ageFromBirthday(dob: string, now = new Date()) {
   return age >= 0 ? age : null
 }
 
-function parseGuardian(raw: unknown): { guardian: Guardian | null } | { error: string } {
+function parseGuardian(raw: unknown, enabled: FieldEnabled): { guardian: Guardian | null } | { error: string } {
   if (!raw || typeof raw !== 'object') return { guardian: null }
   const body = raw as Record<string, unknown>
   const name = text(body.name, 120)
   const email = cleanEmail(body.email)
-  const phone = optional(body.phone, 40)
-  const relationship = optional(body.relationship, 60)
+  const phone = optional(enabled('second_guardian_phone') ? body.phone : undefined, 40)
+  const relationship = optional(enabled('second_guardian_relationship') ? body.relationship : undefined, 60)
   if (!name && !email && !phone) return { guardian: null }
   if (!name) return { error: 'Enter the second parent’s name, or clear their details.' }
   if (!EMAIL_PATTERN.test(email) || email.length > 254)
@@ -184,25 +185,26 @@ function parsePeople(
   return { people }
 }
 
-function parseDetails(body: Record<string, unknown>): { details: ApplicationDetails } | { error: string } {
-  const emergency = parsePeople(body.emergency_contacts, MAX_EMERGENCY_CONTACTS, 'emergency contacts')
+function parseDetails(body: Record<string, unknown>, enabled: FieldEnabled): { details: ApplicationDetails } | { error: string } {
+  const answer = (key: string) => enabled(key) ? body[key] : undefined
+  const emergency = parsePeople(answer('emergency_contacts'), MAX_EMERGENCY_CONTACTS, 'emergency contacts')
   if ('error' in emergency) return emergency
-  if (!emergency.people.length)
+  if (enabled('emergency_contacts') && !emergency.people.length)
     return { error: 'Add at least one emergency contact who is not you, so we have someone to call.' }
-  const pickup = parsePeople(body.pickup_people, MAX_PICKUP_PEOPLE, 'people who can collect your child')
+  const pickup = parsePeople(answer('pickup_people'), MAX_PICKUP_PEOPLE, 'people who can collect your child')
   if ('error' in pickup) return pickup
   const subsidy = body.subsidy === true
   return {
     details: {
-      parent_relationship: optional(body.parent_relationship, 60),
-      languages_at_home: optional(body.languages_at_home, 120),
+      parent_relationship: optional(answer('parent_relationship'), 60),
+      languages_at_home: optional(answer('languages_at_home'), 120),
       emergency_contacts: emergency.people,
       pickup_people: pickup.people,
-      doctor_name: optional(body.doctor_name, 120),
-      doctor_phone: optional(body.doctor_phone, 40),
+      doctor_name: optional(answer('doctor_name'), 120),
+      doctor_phone: optional(answer('doctor_phone'), 40),
       subsidy,
-      subsidy_reference: subsidy ? optional(body.subsidy_reference, 120) : null,
-      siblings_at_school: optional(body.siblings_at_school, 200),
+      subsidy_reference: subsidy ? optional(answer('subsidy_reference'), 120) : null,
+      siblings_at_school: optional(answer('siblings_at_school'), 200),
     },
   }
 }
@@ -212,8 +214,10 @@ function parseChild(
   position: number,
   activities: string[],
   now: Date,
+  enabled: FieldEnabled,
 ): { child: ChildApplication } | { error: string } {
   const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const answer = (key: string) => enabled(`child_${key}`) ? body[key] : undefined
   const label = `Child ${position}`
   const first = text(body.first_name, 60)
   const last = text(body.last_name, 60)
@@ -222,29 +226,31 @@ function parseChild(
   const age = ageFromBirthday(dob, now)
   if (age === null) return { error: `${label}: enter their birthday as a valid date in the past.` }
   if (age > 18) return { error: `${label}: check the birthday, as this child would be over 18.` }
-  const start = text(body.start_date, 10)
+  const start = text(answer('start_date'), 10)
   if (start && !DATE.test(start)) return { error: `${label}: enter the start date as a valid date.` }
-  if (typeof body.emergency_care_ok !== 'boolean')
+  const emergencyCare = answer('emergency_care_ok')
+  if (enabled('child_emergency_care_ok') && typeof emergencyCare !== 'boolean')
     return { error: `${label}: say whether staff may arrange emergency medical care if we cannot reach you.` }
-  const carriesEpipen = body.carries_epipen === true
-  const picked = Array.isArray(body.consented_activities) ? body.consented_activities : []
+  const carriesEpipen = answer('carries_epipen') === true
+  const consented = answer('consented_activities')
+  const picked = Array.isArray(consented) ? consented : []
   return {
     child: {
       first_name: first,
       last_name: last,
-      preferred_name: optional(body.preferred_name, 60),
+      preferred_name: optional(answer('preferred_name'), 60),
       date_of_birth: dob,
-      gender: optional(body.gender, 60),
-      previous_school: optional(body.previous_school, 120),
+      gender: optional(answer('gender'), 60),
+      previous_school: optional(answer('previous_school'), 120),
       start_date: start || null,
-      allergies: optional(body.allergies, 500),
-      carries_epipen: carriesEpipen,
-      epipen_location: carriesEpipen ? optional(body.epipen_location, 120) : null,
-      medical_conditions: optional(body.medical_conditions, 500),
-      daytime_medication: optional(body.daytime_medication, 500),
-      dietary_needs: optional(body.dietary_needs, 500),
-      cultural_notes: optional(body.cultural_notes, 500),
-      emergency_care_ok: body.emergency_care_ok,
+      allergies: optional(answer('allergies'), 500),
+      ...(enabled('child_carries_epipen') ? { carries_epipen: carriesEpipen } : {}),
+      epipen_location: carriesEpipen ? optional(answer('epipen_location'), 120) : null,
+      medical_conditions: optional(answer('medical_conditions'), 500),
+      daytime_medication: optional(answer('daytime_medication'), 500),
+      dietary_needs: optional(answer('dietary_needs'), 500),
+      cultural_notes: optional(answer('cultural_notes'), 500),
+      ...(typeof emergencyCare === 'boolean' ? { emergency_care_ok: emergencyCare } : {}),
       // Only activities the school actually offers can be consented to.
       consented_activities: activities.filter((a) => picked.includes(a)),
       photo_path: null,
@@ -252,10 +258,13 @@ function parseChild(
   }
 }
 
+type FieldEnabled = (id: string) => boolean
+
 /** How a school has set up its form, where that changes what an application must contain. */
 export type ApplicationRules = {
   /** Defaults to true. Schools may let families leave their phone number out. */
   phoneRequired?: boolean
+  coreFields?: ResolvedCoreFields
   /** Defaults to true. When false, any second guardian or payment split sent is ignored. */
   secondGuardianEnabled?: boolean
 }
@@ -273,14 +282,18 @@ export function parseApplication(
       ? { ...sent, second_guardian: null, payment_split: false, payment_split_notes: null }
       : sent
 
+  const enabled: FieldEnabled = (id) => rules.coreFields?.[id]?.enabled !== false
+  const answer = (key: string) => enabled(key) ? body[key] : undefined
   const parentName = text(body.parent_name, 120)
   if (!parentName) return { error: 'Enter the parent or guardian’s name.' }
   const email = cleanEmail(body.parent_email)
   if (!EMAIL_PATTERN.test(email) || email.length > 254) return { error: 'Enter a valid email address.' }
-  const phone = optional(body.parent_phone, 40)
-  if (!phone && rules.phoneRequired !== false) return { error: 'Enter a phone number we can reach you on.' }
+  const phone = optional(answer('parent_phone'), 40)
+  const phoneRequired = rules.coreFields?.parent_phone?.required ?? rules.phoneRequired ?? true
+  if (!phone && enabled('parent_phone') && phoneRequired)
+    return { error: 'Enter a phone number we can reach you on.' }
 
-  const second = parseGuardian(body.second_guardian)
+  const second = parseGuardian(body.second_guardian, enabled)
   if ('error' in second) return second
   if (second.guardian && second.guardian.email === email)
     return { error: 'The second parent needs a different email from yours, or leave them out.' }
@@ -289,11 +302,11 @@ export function parseApplication(
   if (!PAYMENT_METHODS.includes(method as PaymentMethod))
     return { error: 'Choose a preferred payment method.' }
   const split = body.payment_split === true
-  const splitNotes = split ? optional(body.payment_split_notes, 500) : null
+  const splitNotes = split ? optional(answer('payment_split_notes'), 500) : null
   if (split && !second.guardian)
     return { error: 'Add the second parent’s details to split payments between parents.' }
 
-  const parsedDetails = parseDetails(body)
+  const parsedDetails = parseDetails(body, enabled)
   if ('error' in parsedDetails) return parsedDetails
 
   const rawChildren = Array.isArray(body.children) ? body.children : []
@@ -302,7 +315,7 @@ export function parseApplication(
     return { error: `You can apply for up to ${MAX_CHILDREN_PER_APPLICATION} children at once.` }
   const children: ChildApplication[] = []
   for (const [index, child] of rawChildren.entries()) {
-    const parsed = parseChild(child, index + 1, offeredActivities, now)
+    const parsed = parseChild(child, index + 1, offeredActivities, now, enabled)
     if ('error' in parsed) return parsed
     children.push(parsed.child)
   }
@@ -318,8 +331,8 @@ export function parseApplication(
       parent_name: parentName,
       parent_email: email,
       parent_phone: phone,
-      home_address: optional(body.home_address, 300),
-      work_address: optional(body.work_address, 300),
+      home_address: optional(answer('home_address'), 300),
+      work_address: optional(answer('work_address'), 300),
       second_guardian: second.guardian,
       payment_method: method as PaymentMethod,
       payment_split: split,
