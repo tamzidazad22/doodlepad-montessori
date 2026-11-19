@@ -53,6 +53,7 @@ export async function createStripeCheckoutSession({
   if (!stripe || !isStripeConfigured())
     throw new Error('Online payments are not available yet. Contact your school.')
   const origin = paymentOrigin()
+  const minorAmount = paymentAmount(invoice.amount, invoice.currency)
   const metadata = { invoice_id: invoice.id, school_id: invoice.school_id }
   return stripe.checkout.sessions.create(
     {
@@ -66,7 +67,7 @@ export async function createStripeCheckoutSession({
         {
           price_data: {
             currency: invoice.currency.toLowerCase(),
-            unit_amount: paymentAmount(invoice.amount, invoice.currency),
+            unit_amount: minorAmount,
             product_data: {
               name: invoice.title,
               ...(invoice.description ? { description: invoice.description } : {}),
@@ -80,7 +81,7 @@ export async function createStripeCheckoutSession({
     },
     {
       stripeAccount: accountId,
-      idempotencyKey: `invoice-${invoice.id}-${previousSessionId || 'first'}`,
+      idempotencyKey: `invoice-${invoice.id}-${previousSessionId || 'first'}-${invoice.currency.toLowerCase()}-${minorAmount}`,
     },
   )
 }

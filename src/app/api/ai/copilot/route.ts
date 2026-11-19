@@ -439,8 +439,8 @@ Action Param Details (only if action is not null):
                 : 'Open the Calendar to choose the class and an assigned activity for this session.'
             }
           } else if (actionType === 'draft_invoices') {
-            const { familyId } = extractInvoiceParameters(userMessage, context)
-            actionCard = buildDraftInvoicesCard({ ...params, familyId }, context)
+            const { familyId, baseTuition } = extractInvoiceParameters(userMessage, context)
+            actionCard = buildDraftInvoicesCard({ ...params, familyId, baseTuition }, context)
             replyText = actionCard
               ? 'Review the recipient and amount before issuing the invoice.'
               : 'Which active family should receive this invoice? Enter the family name or email.'

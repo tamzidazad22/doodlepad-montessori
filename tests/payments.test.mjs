@@ -195,6 +195,7 @@ test('operator cannot change another school invoice, a paid invoice, or an invoi
     ...dependencies,
     '@/lib/email': { emailConfigured: () => false },
     '@/lib/invoice-mail-server': { emailInvoices: async () => ({ sent: 0, failed: 0 }) },
+    '@/lib/invoice-coverage': load('src/lib/invoice-coverage.ts'),
     '@/lib/site-origin': { siteOrigin: (origin) => origin },
   })
   const req = { json: async () => ({ id: 'invoice', status: 'void' }) }
@@ -209,6 +210,33 @@ test('operator cannot change another school invoice, a paid invoice, or an invoi
 function offlineSetup(change = {}) {
   const result = setup({ ...parent, id: 'owner', role: 'operator' }, change)
   result.dependencies['@/lib/payment-access'] = { operatorPayments: async () => ({ admin: result.db, school: { id: 'school' }, user: { id: 'owner' } }) }
+  result.dependencies['@/lib/offline-payments'] = load('src/lib/offline-payments.ts')
+  result.dependencies['@/lib/email'] = { emailConfigured: () => false }
+  result.dependencies['@/lib/email-templates'] = load('src/lib/email-templates.ts', {
+    '@/lib/invoice-coverage': load('src/lib/invoice-coverage.ts'),
+  })
+  result.dependencies['@/lib/school-profile'] = result.admissionDeps['@/lib/school-profile']
+  result.db.rpc = async (name, fields) => {
+    if (name === 'claim_invoice_offline_receipt') return { data: null }
+    assert.equal(name, 'record_invoice_offline_payment')
+    const current = result.tables.invoices.find((row) =>
+      row.id === fields.p_invoice_id && row.school_id === fields.p_school_id)
+    if (!current || current.status !== 'sent' || current.stripe_checkout_session_id !== fields.p_expected_session)
+      return { data: { outcome: 'conflict' } }
+    const remaining = payments.invoiceBalanceDue(current)
+    const amount = fields.p_amount ?? remaining
+    Object.assign(current, {
+      offline_paid_amount: (current.offline_paid_amount ?? 0) + amount,
+      status: amount === remaining ? 'paid' : 'sent',
+      paid_at: fields.p_paid_at,
+      payment_method: `offline_${fields.p_method}`,
+      payment_reference: fields.p_reference,
+      payment_note: fields.p_note,
+      payment_recorded_by: fields.p_user_id,
+      stripe_checkout_session_id: null,
+    })
+    return { data: { outcome: 'recorded', amount } }
+  }
   return { ...result, route: load('src/app/api/invoices/[id]/offline-payment/route.ts', result.dependencies) }
 }
 const offlineRequest = (patch = {}) => ({ nextUrl: { origin: 'https://app.test' }, json: async () => ({ method: 'bank_transfer', date: '2026-01-01', reference: 'BANK-123', note: 'Private accounting note', ...patch }) })
@@ -244,7 +272,7 @@ test('offline recording closes open Stripe checkout before recording and rejects
   stripe.checkout.sessions.expire = async () => { expired = true }
   assert.equal((await route.POST(offlineRequest(), invoiceParams)).status, 200)
   assert.equal(expired, true)
-  tables.invoices[0].status = 'sent'
+  Object.assign(tables.invoices[0], { status: 'sent', offline_paid_amount: 0, stripe_checkout_session_id: 'cs_open' })
   stripe.checkout.sessions.retrieve = async () => ({ id: 'cs_open', status: 'complete', payment_status: 'unpaid' })
   assert.equal((await route.POST(offlineRequest(), invoiceParams)).status, 409)
   assert.equal(tables.invoices[0].status, 'sent')

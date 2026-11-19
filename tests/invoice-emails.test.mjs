@@ -73,6 +73,8 @@ function mailer(sendResults) {
     sent,
     mod: loadTypescript(file('src/lib/invoice-mail-server.ts'), {
       'server-only': {},
+      '@/lib/invoice-coverage': loadTypescript(file('src/lib/invoice-coverage.ts')),
+      '@/lib/payments': loadTypescript(file('src/lib/payments.ts')),
       '@/lib/email': {
         emailConfigured: () => true,
         sendEmail: async (m) => (sent.push(m), sendResults.shift() ?? { sent: true, id: 'x' }),
@@ -138,4 +140,21 @@ test('a class announcement email names the class, and a school one does not', ()
   assert.ok(forClass.text.includes('for Explorers <3'))
   assert.ok(forClass.html.includes('Explorers &lt;3'))
   assert.ok(!templates.announcementEmail(input).text.includes(' for '))
+})
+
+test('new invoices covered by family credit still email the coverage dates and credit applied', async () => {
+  const { mod, sent } = mailer([])
+  const rows = [
+    {
+      id: 'covered', school_id: 's', status: 'paid', payment_method: 'family_credit',
+      title: 'Tuition', amount: 0, credit_applied_amount: 950, currency: 'USD',
+      period_start: '2026-12-01', period_end: '2026-12-31', parent_email: 'p@example.test',
+    },
+  ]
+  assert.deepEqual(await mod.emailInvoices(db(rows, []), 's', ['covered'], 'new', 'https://app.test'), {
+    sent: 1, failed: 0,
+  })
+  assert.match(sent[0].text, /Coverage Period: Dec 1, 2026 – Dec 31, 2026/)
+  assert.match(sent[0].text, /Family credit applied: \$950\.00/)
+  assert.doesNotMatch(sent[0].text, /View and pay/)
 })

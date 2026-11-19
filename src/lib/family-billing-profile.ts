@@ -28,6 +28,7 @@ export interface FamilyBillingProfile {
   tierLabel?: string
   discountPercent?: number
   discountAmount?: number
+  slidingScaleMonthlyRate?: number
   voucherProgram: VoucherProgramType
   voucherProgramLabel?: string
   voucherCaseNumber?: string
@@ -131,6 +132,11 @@ export function getDefaultBillingProfile(familyId?: string): FamilyBillingProfil
 
 const PROFILE_TAG = '[BILLING_PROFILE]:'
 
+function monthlyRate(value: unknown) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value >= 1_000_000) return undefined
+  return Math.round(value * 100) / 100 || undefined
+}
+
 /**
  * Serializes a FamilyBillingProfile to a safe string suitable for storing
  * in `payment_split_notes` or family metadata.
@@ -142,6 +148,7 @@ export function serializeFamilyBillingProfile(profile: FamilyBillingProfile): st
     tierLabel: profile.tierLabel || SLIDING_SCALE_TIERS[profile.tier || 'tier_1_full']?.label,
     discountPercent: Number(profile.discountPercent) || 0,
     discountAmount: Number(profile.discountAmount) || 0,
+    slidingScaleMonthlyRate: monthlyRate(profile.slidingScaleMonthlyRate),
     voucherProgram: profile.voucherProgram || 'none',
     voucherProgramLabel:
       profile.voucherProgramLabel || VOUCHER_PROGRAMS[profile.voucherProgram || 'none']?.defaultName || '',
@@ -194,6 +201,7 @@ export function parseFamilyBillingProfile(
         tierLabel: parsed.tierLabel || tierPreset.label,
         discountPercent: isNaN(discountPercent) ? 0 : discountPercent,
         discountAmount: Number(parsed.discountAmount) || 0,
+        slidingScaleMonthlyRate: monthlyRate(parsed.slidingScaleMonthlyRate),
         voucherProgram,
         voucherProgramLabel:
           parsed.voucherProgramLabel || VOUCHER_PROGRAMS[voucherProgram]?.defaultName || '',
@@ -251,13 +259,15 @@ export function calculateFamilyNetTuition(
     currency = 'USD',
   } = options
 
-  const base =
+  const agreedRate = period === 'monthly' ? monthlyRate(profile.slidingScaleMonthlyRate) : undefined
+  const base = agreedRate ?? (
     totalBaseTuition !== undefined
       ? Math.max(0, Number(totalBaseTuition) || 0)
       : Math.max(0, (Number(baseTuitionPerChild) || 0) * Math.max(1, activeChildCount))
+  )
 
   const tier = profile.tier || 'tier_1_full'
-  const isSlidingScale = tier !== 'tier_1_full'
+  const isSlidingScale = agreedRate === undefined && tier !== 'tier_1_full'
 
   let discountPercent = 0
   if (isSlidingScale) {
@@ -268,7 +278,7 @@ export function calculateFamilyNetTuition(
     }
   }
 
-  const discountAmount = profile.discountAmount || 0
+  const discountAmount = agreedRate === undefined ? profile.discountAmount || 0 : 0
 
   const hasVoucher = profile.voucherProgram && profile.voucherProgram !== 'none'
   const voucherAmount = hasVoucher ? Number(profile.monthlyVoucherAmount) || 0 : 0

@@ -1,19 +1,23 @@
 import { PoweredByDoodlepad, SchoolBrand } from '@/components/brand/SchoolBrand'
+import { invoiceCoverageLabel } from '@/lib/invoice-coverage'
 import { classifyInvoiceCategory } from '@/lib/billing'
+import { paymentMethodLabel } from '@/lib/offline-payments'
 import type { ParentInvoice } from './ParentBilling'
 
 export type ReceiptSchool = { name: string; logoUrl: string | null }
 
 export type ReceiptInvoice = Pick<
   ParentInvoice,
-  'id' | 'title' | 'description' | 'amount' | 'currency' | 'paid_at' | 'payment_method' | 'students'
->
+  'id' | 'title' | 'description' | 'amount' | 'currency' | 'paid_at' | 'payment_method' | 'students' | 'period_start' | 'period_end' | 'credit_applied_amount'
+> & { check_number?: string | null }
 
 export function ReceiptSummary({ invoice, school }: { invoice: ReceiptInvoice; school?: ReceiptSchool }) {
-  const amount = new Intl.NumberFormat('en-US', {
+  const coverage = invoiceCoverageLabel(invoice)
+  const formatter = new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: invoice.currency || 'USD',
-  }).format(Number(invoice.amount || 0))
+  })
+  const amount = formatter.format(Number(invoice.amount || 0))
 
   return (
     <section id="payment-receipt" className="space-y-4">
@@ -28,6 +32,7 @@ export function ReceiptSummary({ invoice, school }: { invoice: ReceiptInvoice; s
         <SchoolBrand name={school?.name} logoUrl={school?.logoUrl} />
         <p className="mt-4 text-xs font-semibold text-[var(--emerald-dark)]">Payment receipt</p>
         <h2 id="receipt-title" className="text-lg font-bold text-[var(--navy)]">{invoice.title}</h2>
+        {coverage && <p className="mt-1 text-sm font-medium text-[var(--navy)]">{coverage}</p>}
         <p className="text-xs text-[var(--slate)]">Reference: REC-{invoice.id.slice(0, 8).toUpperCase()}</p>
       </header>
       <div className="grid grid-cols-2 gap-2.5 text-xs">
@@ -62,13 +67,15 @@ export function ReceiptSummary({ invoice, school }: { invoice: ReceiptInvoice; s
         <div className="rounded-[10px] bg-[var(--bg-soft)] p-3">
           <p className="font-medium text-[var(--slate)]">Payment Method</p>
           <p className="mt-0.5 font-bold text-[var(--navy)]">
-            {invoice.payment_method?.startsWith('offline_')
-              ? invoice.payment_method.slice(8).replaceAll('_', ' ')
-              : invoice.payment_method === 'stripe'
-                ? 'Online Card / Apple Pay'
-                : 'Electronic payment'}
+            {paymentMethodLabel(invoice.payment_method)}
           </p>
         </div>
+        {invoice.check_number && (
+          <div className="rounded-[10px] bg-[var(--bg-soft)] p-3">
+            <p className="font-medium text-[var(--slate)]">Check number</p>
+            <p className="mt-0.5 font-bold text-[var(--navy)]">{invoice.check_number}</p>
+          </div>
+        )}
       </div>
 
       <div className="space-y-2 rounded-[10px] border border-[var(--line)] p-4">
@@ -78,6 +85,12 @@ export function ReceiptSummary({ invoice, school }: { invoice: ReceiptInvoice; s
             {amount}
           </span>
         </div>
+        {Number(invoice.credit_applied_amount) > 0 && (
+          <div className="flex items-center justify-between text-sm text-[var(--navy)]">
+            <span>Family credit applied</span>
+            <span>{formatter.format(Number(invoice.credit_applied_amount))}</span>
+          </div>
+        )}
         {invoice.description && (
           <p className="whitespace-pre-line border-t border-[var(--line)] pt-2 text-xs text-[var(--slate)]">
             {invoice.description}

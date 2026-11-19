@@ -8,6 +8,7 @@ import { validateSession } from '@/lib/learning-workflow'
 import { isUuid } from '@/lib/curriculum'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { findAuthUserByEmail } from '@/lib/staff'
+import { parseInvoiceCoverage } from '@/lib/invoice-coverage'
 import { validateCopilotEnrollment } from '@/lib/copilot/enrollment'
 
 export async function POST(req: NextRequest) {
@@ -59,6 +60,10 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ error: 'Choose an active family in this school.' }, { status: 403 })
         }
         const familyEmail = family.email
+        const coverage = parseInvoiceCoverage(payload.period_start, payload.period_end)
+        if (!coverage) {
+          return NextResponse.json({ error: 'Enter a valid coverage start and end date.' }, { status: 400 })
+        }
 
         const invoiceRow = {
           school_id: schoolId,
@@ -69,6 +74,7 @@ export async function POST(req: NextRequest) {
           amount: Number(payload.amount || 0),
           currency: String(payload.currency || 'USD').toUpperCase(),
           due_date: payload.dueDate ? String(payload.dueDate) : null,
+          ...coverage,
           status: 'sent',
           sent_at: new Date().toISOString(),
           created_at: new Date().toISOString(),

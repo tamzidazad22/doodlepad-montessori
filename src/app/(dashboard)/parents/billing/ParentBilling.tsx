@@ -3,7 +3,11 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ReceiptSummary, type ReceiptSchool } from './ReceiptSummary'
+import FamilyCreditCard from '@/components/FamilyCreditCard'
+import { invoiceCoverageLabel } from '@/lib/invoice-coverage'
 import { Button } from '@/components/ui/button'
+import { offlineReceiptUrl, paymentMethodLabel } from '@/lib/offline-payments'
+import { invoiceBalanceDue } from '@/lib/payments'
 import { EmptyNote } from '@/components/portal/PortalPage'
 import {
   dayString,
@@ -17,16 +21,29 @@ import {
 export type ParentInvoice = {
   id: string
   school_id: string | null
+  family_id?: string | null
   title: string
   description: string | null
   amount: number
   currency: string | null
   due_date: string | null
+  period_start?: string | null
+  period_end?: string | null
+  credit_applied_amount?: number | null
   status: 'sent' | 'paid' | 'void' | 'draft'
   paid_at: string | null
+  offline_paid_amount?: number | null
   payment_method?: string | null
   receipt_url?: string | null
   students?: { first_name: string; last_name: string } | null
+}
+
+export type OfflineReceipt = {
+  id: string
+  invoice_id: string
+  amount: number
+  method: string
+  paid_at: string
 }
 
 const money = (amount: number | string, currency = 'USD') =>
@@ -59,6 +76,7 @@ function getCategoryTextColor(category: InvoiceCategory) {
 /** A family's invoices: what is open, how to pay, and what was paid. */
 export default function ParentBilling({
   initialInvoices,
+  offlineReceipts = [],
   invoiceSchools,
   onlinePaymentsConfigured,
   paymentInstructions,
@@ -66,6 +84,7 @@ export default function ParentBilling({
   notice,
 }: {
   initialInvoices: ParentInvoice[]
+  offlineReceipts?: OfflineReceipt[]
   invoiceSchools: Record<string, ReceiptSchool>
   onlinePaymentsConfigured: boolean
   paymentInstructions: string | null
@@ -153,6 +172,8 @@ export default function ParentBilling({
         </p>
       )}
 
+      <FamilyCreditCard invoices={invoices} onApplied={refresh} refundEmail={contact.email} />
+
       {/* Open invoices section */}
       <section>
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
@@ -173,6 +194,7 @@ export default function ParentBilling({
             {open.map((invoice) => {
               const issuer = invoice.school_id && invoiceSchools[invoice.school_id]?.name
               const category = classifyInvoiceCategory(invoice)
+              const coverage = invoiceCoverageLabel(invoice)
               const dueStatus = getInvoiceDueStatus(invoice, today)
               const studentName = invoice.students
                 ? [invoice.students.first_name, invoice.students.last_name].filter(Boolean).join(' ')
@@ -229,6 +251,12 @@ export default function ParentBilling({
                     <div className="min-w-0">
                       {issuer && <p className="text-xs font-semibold text-[var(--slate)]">{issuer}</p>}
                       <h3 className="text-base font-bold text-[var(--navy)]">{invoice.title}</h3>
+                      {coverage && <p className="mt-1 text-sm font-medium text-[var(--navy)]">{coverage}</p>}
+                      {Number(invoice.credit_applied_amount) > 0 && (
+                        <p className="mt-1 text-xs text-[var(--slate)]">
+                          Family credit applied {money(Number(invoice.credit_applied_amount), invoice.currency || 'USD')}
+                        </p>
+                      )}
                       <p
                         className={`mt-0.5 text-sm ${dueStatus.variant === 'overdue' ? 'font-semibold text-red-700' : 'text-[var(--slate)]'}`}
                       >
@@ -244,7 +272,7 @@ export default function ParentBilling({
                     </div>
                     <div className="shrink-0 rounded-[8px] border-2 border-[var(--navy)] bg-slate-50 px-3.5 py-2 text-right shadow-2xs">
                       <p className="text-xl font-extrabold leading-tight text-[var(--navy)]">
-                        {money(invoice.amount, invoice.currency || 'USD')}
+                        {money(invoiceBalanceDue(invoice), invoice.currency || 'USD')}
                       </p>
                       <span className="block text-[10px] font-extrabold uppercase tracking-wider text-[var(--slate)]">
                         Amount due
@@ -333,13 +361,39 @@ export default function ParentBilling({
       {/* Payment history & printable receipts */}
       <section>
         <h2 className="mb-3 text-lg font-extrabold text-[var(--navy)]">Payment history</h2>
-        {paid.length === 0 ? (
+        {offlineReceipts.length > 0 && (
+          <ul className="mb-3 grid gap-2">
+            {offlineReceipts.map((receipt) => {
+              const invoice = invoices.find((item) => item.id === receipt.invoice_id)
+              if (!invoice) return null
+              return (
+                <li key={receipt.id} className="flex flex-wrap items-center justify-between gap-3 rounded-[13px] border border-[var(--line)] bg-white px-4 py-3">
+                  <div>
+                    <p className="text-sm font-semibold text-[var(--navy)]">{invoice.title}</p>
+                    <p className="text-xs text-[var(--slate)]">
+                      {paymentMethodLabel(`offline_${receipt.method}`)} · {money(receipt.amount, invoice.currency || 'USD')} ·{' '}
+                      {new Date(receipt.paid_at).toLocaleDateString('en-US', { timeZone: 'UTC' })}
+                    </p>
+                  </div>
+                  <Link
+                    className="text-sm font-semibold text-[var(--navy)] underline"
+                    href={offlineReceiptUrl(receipt.id)}
+                  >
+                    View payment receipt
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {paid.length === 0 && offlineReceipts.length === 0 ? (
           <EmptyNote>Paid invoices and receipts will appear here.</EmptyNote>
         ) : (
           <div className="grid gap-3">
             {paid.map((invoice) => {
               const issuer = invoice.school_id && invoiceSchools[invoice.school_id]?.name
               const category = classifyInvoiceCategory(invoice)
+              const coverage = invoiceCoverageLabel(invoice)
               const studentName = invoice.students
                 ? [invoice.students.first_name, invoice.students.last_name].filter(Boolean).join(' ')
                 : null
@@ -401,6 +455,12 @@ export default function ParentBilling({
                     <div className="min-w-0">
                       {issuer && <p className="text-xs font-semibold text-[var(--slate)]">{issuer}</p>}
                       <p className="text-sm font-semibold text-[var(--navy)]">{invoice.title}</p>
+                      {coverage && <p className="mt-1 text-xs text-[var(--navy)]">{coverage}</p>}
+                      {Number(invoice.credit_applied_amount) > 0 && (
+                        <p className="mt-1 text-xs text-[var(--slate)]">
+                          Family credit applied {money(Number(invoice.credit_applied_amount), invoice.currency || 'USD')}
+                        </p>
+                      )}
                       <p className="mt-0.5 text-xs text-[var(--slate)]">
                         Paid{' '}
                         {invoice.paid_at
@@ -411,7 +471,7 @@ export default function ParentBilling({
                             })
                           : ''}
                         {invoice.payment_method?.startsWith('offline_')
-                          ? ` · ${invoice.payment_method.slice(8).replaceAll('_', ' ')}`
+                          ? ` · ${paymentMethodLabel(invoice.payment_method)}`
                           : invoice.payment_method === 'stripe'
                             ? ' · Online'
                             : ''}
@@ -419,9 +479,14 @@ export default function ParentBilling({
                     </div>
 
                     <div className="flex items-center gap-2">
+                      {!(invoice.payment_method?.startsWith('offline_') &&
+                        offlineReceipts.some((receipt) => receipt.invoice_id === invoice.id)) && (
                       <button
                         type="button"
-                        onClick={() => setSelectedReceipt(invoice)}
+                        onClick={() => setSelectedReceipt({
+                          ...invoice,
+                          amount: invoice.payment_method === 'stripe' ? invoiceBalanceDue(invoice) : invoice.amount,
+                        })}
                         className="inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[var(--navy)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] shadow-2xs transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] active:translate-x-0 active:translate-y-0"
                       >
                         <svg
@@ -440,6 +505,7 @@ export default function ParentBilling({
                         </svg>
                         <span>Receipt</span>
                       </button>
+                      )}
 
                       {processorReceipt && (
                         <a

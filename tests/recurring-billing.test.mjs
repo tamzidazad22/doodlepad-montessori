@@ -58,8 +58,15 @@ const settings = loadTypescript(file('src/lib/school-settings.ts'), {
   '@/lib/payments': { PAYMENT_CURRENCIES: ['USD'] },
   '@/lib/recurring-billing': r,
 })
+const billing = loadTypescript(file('src/lib/billing.ts'))
+const familyProfile = loadTypescript(file('src/lib/family-billing-profile.ts'), {
+  '@/lib/billing': billing,
+})
+const coverage = loadTypescript(file('src/lib/invoice-coverage.ts'))
 const server = loadTypescript(file('src/lib/recurring-billing-server.ts'), {
   'server-only': {},
+  '@/lib/family-billing-profile': familyProfile,
+  '@/lib/invoice-coverage': coverage,
   '@/lib/recurring-billing': r,
   '@/lib/school-settings': settings,
 })
@@ -159,4 +166,20 @@ test('a school that does not charge recurring tuition gets no drafts', async () 
   assert.equal(tables.invoices.length, 0)
   tables.schools[0].recurring_enabled = true
   assert.equal(await server.createDraftInvoices(memoryDb(tables), 's', '2026-12-01'), 2)
+})
+
+test('recurring drafts use the family monthly rate and the full calendar month', async () => {
+  const tables = world()
+  tables.families[0].payment_split_notes = familyProfile.serializeFamilyBillingProfile({
+    ...familyProfile.getDefaultBillingProfile('f1'),
+    tier: 'tier_2',
+    discountPercent: 25,
+    slidingScaleMonthlyRate: 950,
+  })
+  assert.equal(await server.createDraftInvoices(memoryDb(tables), 's', '2028-02-01'), 2)
+  const draft = tables.invoices.find((invoice) => invoice.family_id === 'f1')
+  assert.equal(draft.amount, 950)
+  assert.equal(draft.period_start, '2028-02-01')
+  assert.equal(draft.period_end, '2028-02-29')
+  assert.match(draft.description, /Sliding scale monthly tuition/)
 })

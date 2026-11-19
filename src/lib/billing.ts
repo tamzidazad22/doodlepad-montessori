@@ -1,6 +1,7 @@
 export type BillingInvoice = {
   status: 'draft' | 'sent' | 'paid' | 'void'
   amount: number | string
+  offline_paid_amount?: number | string | null
   currency: string | null
   due_date: string | null
   paid_at: string | null
@@ -46,20 +47,34 @@ const cents = (amount: number | string) => Math.round(Number(amount || 0) * 100)
  * Money totals per currency, in major units. Currencies are never added together.
  * `collected` is what was paid in the same month as `today`.
  */
-export function summarize(invoices: BillingInvoice[], today = dayString()): CurrencyTotals[] {
+export function summarize(
+  invoices: BillingInvoice[],
+  today = dayString(),
+  offlinePayments?: { amount: number; currency: string | null; paid_at: string }[],
+): CurrencyTotals[] {
   const month = today.slice(0, 7)
   const by = new Map<string, { outstanding: number; overdue: number; collected: number }>()
   for (const invoice of invoices) {
     const currency = (invoice.currency || 'USD').toUpperCase()
     const row = by.get(currency) ?? { outstanding: 0, overdue: 0, collected: 0 }
     if (invoice.status === 'sent') {
-      row.outstanding += cents(invoice.amount)
-      if (isOverdue(invoice, today)) row.overdue += cents(invoice.amount)
+      const remaining = cents(invoice.amount) - cents(invoice.offline_paid_amount ?? 0)
+      row.outstanding += remaining
+      if (isOverdue(invoice, today)) row.overdue += remaining
     }
     if (invoice.status === 'paid' && invoice.paid_at) {
       const paidOn = dayString(new Date(invoice.paid_at))
-      if (paidOn.slice(0, 7) === month) row.collected += cents(invoice.amount)
+      if (paidOn.slice(0, 7) === month) {
+        row.collected += cents(invoice.amount) - (offlinePayments ? cents(invoice.offline_paid_amount ?? 0) : 0)
+      }
     }
+    by.set(currency, row)
+  }
+  for (const payment of offlinePayments ?? []) {
+    if (payment.paid_at.slice(0, 7) !== month) continue
+    const currency = (payment.currency || 'USD').toUpperCase()
+    const row = by.get(currency) ?? { outstanding: 0, overdue: 0, collected: 0 }
+    row.collected += cents(payment.amount)
     by.set(currency, row)
   }
   return [...by.entries()]
