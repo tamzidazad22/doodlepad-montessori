@@ -6,7 +6,6 @@ import { reminderDue } from '@/lib/invoice-reminders'
 import { emailInvoices } from '@/lib/invoice-mail-server'
 import { isGenerationDay, nextBillingPeriod, schoolToday } from '@/lib/recurring-billing'
 import { createDraftInvoices } from '@/lib/recurring-billing-server'
-import { parseFamilyBillingProfile, calculateFamilyNetTuition } from '@/lib/family-billing-profile'
 import { DEFAULT_TIME_ZONE, isValidTimeZone } from '@/lib/school-settings'
 import { siteOrigin } from '@/lib/site-origin'
 
@@ -55,65 +54,7 @@ export async function GET(req: NextRequest) {
       const today = schoolToday(zone)
       if (isGenerationDay(today, Number(school.invoice_generation_day) || undefined)) {
         const period = nextBillingPeriod(today)
-        const count = await createDraftInvoices(admin, school.id as string, period)
-        drafted += count
-
-        if (count > 0) {
-          const { data: drafts } = await admin
-            .from('invoices')
-            .select('id,family_id,amount,currency,description')
-            .eq('school_id', school.id)
-            .eq('billing_period', period)
-            .eq('status', 'draft')
-
-          if (drafts && drafts.length > 0) {
-            const familyIds = drafts.map((d) => d.family_id).filter(Boolean) as string[]
-            if (familyIds.length > 0) {
-              let famRes: any = await admin
-                .from('families')
-                .select('id,payment_split_notes,notes')
-                .in('id', familyIds)
-              if (famRes.error) {
-                famRes = await admin
-                  .from('families')
-                  .select('id,payment_split_notes')
-                  .in('id', familyIds)
-              }
-              const families = famRes.data || []
-              for (const invoice of drafts) {
-                const fam = families.find((f: any) => f.id === invoice.family_id)
-                const rawNotes = (fam as any)?.notes || (fam as any)?.payment_split_notes
-                if (rawNotes && typeof rawNotes === 'string' && rawNotes.includes('[BILLING_PROFILE]')) {
-                  const profile = parseFamilyBillingProfile(rawNotes, invoice.family_id)
-                  const hasProfileAid =
-                    profile.tier !== 'tier_1_full' ||
-                    profile.voucherProgram !== 'none' ||
-                    (profile.discountPercent || 0) > 0 ||
-                    (profile.discountAmount || 0) > 0
-
-                  if (hasProfileAid) {
-                    const netResult = calculateFamilyNetTuition({
-                      profile,
-                      totalBaseTuition: Number(invoice.amount) || 0,
-                      currency: invoice.currency || 'USD',
-                    })
-                    const newDescription = invoice.description
-                      ? `${invoice.description}\n\n${netResult.breakdownText}`
-                      : netResult.breakdownText
-
-                    await admin
-                      .from('invoices')
-                      .update({
-                        amount: netResult.netParentDue,
-                        description: newDescription,
-                      })
-                      .eq('id', invoice.id)
-                  }
-                }
-              }
-            }
-          }
-        }
+        drafted += await createDraftInvoices(admin, school.id as string, period)
       }
 
       if (school.invoice_reminders === false || budget <= 0) continue

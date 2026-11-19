@@ -31,7 +31,7 @@ export function calculateFamilyDraftTuition(options: {
   const planned = children.filter((c) => Number(c.planAmount) > 0)
 
   // No plans assigned: keep the legacy estimate based on the family-level profile.
-  if (planned.length === 0) {
+  if (profile.slidingScaleMonthlyRate !== undefined || planned.length === 0) {
     return calculateFamilyNetTuition({ profile, activeChildCount, currency })
   }
 

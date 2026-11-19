@@ -3,9 +3,10 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { loadFamilyViews } from '@/lib/families-server'
-import { DEFAULT_CURRENCY, isSupportedCurrency } from '@/lib/school-settings'
+import { DEFAULT_CURRENCY, DEFAULT_TIME_ZONE, isSupportedCurrency, isValidTimeZone } from '@/lib/school-settings'
 import OperatorBilling, { type OperatorInvoice } from './OperatorBilling'
 import { getRequestUser } from '@/lib/auth/request-user'
+import { operatorOfflinePayment, operatorOfflinePaymentSelect, type OperatorOfflinePayment } from '@/lib/offline-payments'
 import { STARTER_TUITION_PLANS, type TuitionPlan } from '@/lib/tuition-plans'
 
 /** The school's billing: every invoice by status, totals, and payments. Operators only. */
@@ -19,7 +20,9 @@ export default async function BillingPage() {
   if (!moduleVisibility.billing) redirect('/dashboard')
 
   let invoices: OperatorInvoice[] = []
+  let offlinePayments: OperatorOfflinePayment[] = []
   let defaultCurrency = DEFAULT_CURRENCY
+  let schoolTimeZone = DEFAULT_TIME_ZONE
   let families: Awaited<ReturnType<typeof loadFamilyViews>> = []
   let initialPlans: TuitionPlan[] = STARTER_TUITION_PLANS
 
@@ -34,7 +37,7 @@ export default async function BillingPage() {
         .order('created_at', { ascending: false })
         .limit(500),
       loadFamilyViews(admin, { schoolId }),
-      admin.from('schools').select('currency').eq('id', schoolId).maybeSingle(),
+      admin.from('schools').select('currency,time_zone').eq('id', schoolId).maybeSingle(),
       admin
         .from('tuition_plans')
         .select('*')
@@ -42,8 +45,18 @@ export default async function BillingPage() {
         .order('schedule_days', { ascending: false }),
     ])
 
+    if (isValidTimeZone(settings.data?.time_zone)) schoolTimeZone = settings.data.time_zone
     if (isSupportedCurrency(settings.data?.currency)) defaultCurrency = settings.data.currency
     invoices = invoiceRes.error ? [] : ((invoiceRes.data || []) as OperatorInvoice[])
+    const offlineInvoiceIds = invoices.filter((invoice) => Number(invoice.offline_paid_amount) > 0)
+      .map((invoice) => invoice.id)
+    if (offlineInvoiceIds.length) {
+      const { data } = await admin.from('invoice_offline_payments')
+        .select(operatorOfflinePaymentSelect)
+        .in('invoice_id', offlineInvoiceIds)
+        .order('paid_at', { ascending: false })
+      offlinePayments = (data ?? []).map(operatorOfflinePayment)
+    }
     // Invoices are addressed to a family, so the form needs the active ones.
     families = allFamilies.filter((family) => family.active)
 
@@ -67,8 +80,10 @@ export default async function BillingPage() {
   return (
     <OperatorBilling
       initialInvoices={invoices}
+      initialOfflinePayments={offlinePayments}
       families={families}
       defaultCurrency={defaultCurrency}
+      schoolTimeZone={schoolTimeZone}
       initialPlans={initialPlans}
     />
   )

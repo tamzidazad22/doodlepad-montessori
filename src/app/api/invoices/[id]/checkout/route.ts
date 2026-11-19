@@ -8,6 +8,7 @@ import {
   isStripeConfigured,
   stripeLiveMode,
 } from '@/lib/stripe'
+import { invoiceBalanceDue } from '@/lib/payments'
 import { settlePayment } from '@/lib/settle-payment'
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -83,7 +84,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
         return NextResponse.json({ url: previous.url })
     }
     const session = await createStripeCheckoutSession({
-      invoice,
+      invoice: { ...invoice, amount: invoiceBalanceDue(invoice) },
       accountId: connection.stripe_account_id,
       previousSessionId: invoice.stripe_checkout_session_id,
     })
@@ -104,6 +105,9 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
       .eq('id', invoice.id)
       .eq('school_id', invoice.school_id)
       .eq('status', 'sent')
+      .eq('amount', invoice.amount)
+      .eq('currency', invoice.currency)
+    if (invoice.offline_paid_amount != null) query.eq('offline_paid_amount', invoice.offline_paid_amount)
     const guarded = invoice.stripe_checkout_session_id
       ? query.eq('stripe_checkout_session_id', invoice.stripe_checkout_session_id)
       : query.is('stripe_checkout_session_id', null)

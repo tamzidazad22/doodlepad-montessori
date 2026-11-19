@@ -2,6 +2,8 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { invoiceEmail, type InvoiceEmailKind } from '@/lib/email-templates'
+import { invoiceBalanceDue } from '@/lib/payments'
+import { invoiceCoverageLabel } from '@/lib/invoice-coverage'
 import { getSchoolProfile } from '@/lib/school-profile'
 
 const SEND_GAP_MS = 600
@@ -16,8 +18,8 @@ const MARK: Record<InvoiceEmailKind, string[]> = {
 
 /**
  * Emails families about their open invoices and records each one that went out, so the same
- * email is never sent twice. Only invoices that are still open (sent, not paid or voided) are
- * mailed. A failed send is left unmarked and is tried again next time.
+ * email is never sent twice. New invoices covered by family credit also get an issue notice.
+ * A failed send is left unmarked and can be tried again.
  */
 export async function emailInvoices(
   admin: SupabaseClient,
@@ -31,21 +33,26 @@ export async function emailInvoices(
   const [{ data: invoices }, school] = await Promise.all([
     admin
       .from('invoices')
-      .select('id,title,amount,currency,due_date,parent_email')
+      .select('id,title,amount,currency,due_date,parent_email,period_start,period_end,offline_paid_amount,status,payment_method,credit_applied_amount')
       .eq('school_id', schoolId)
-      .eq('status', 'sent')
+      .in('status', kind === 'new' ? ['sent', 'paid'] : ['sent'])
       .in('id', invoiceIds),
     getSchoolProfile(admin, schoolId),
   ])
-  for (const [index, invoice] of (invoices ?? []).entries()) {
+  const eligible = (invoices ?? []).filter((invoice) =>
+    invoice.status === 'sent' || (kind === 'new' && invoice.payment_method === 'family_credit'))
+  for (const [index, invoice] of eligible.entries()) {
     if (index > 0) await new Promise((resolve) => setTimeout(resolve, SEND_GAP_MS))
     const message = invoiceEmail({
       kind,
       schoolName: school.name,
       logoUrl: school.logoUrl,
       title: String(invoice.title),
-      amount: Number(invoice.amount),
+      amount: invoiceBalanceDue(invoice),
       currency: String(invoice.currency || 'USD').toUpperCase(),
+      coverage: invoiceCoverageLabel(invoice),
+      creditApplied: Number(invoice.credit_applied_amount || 0),
+      paidByCredit: invoice.status === 'paid',
       dueDate: (invoice.due_date as string | null) ?? null,
       url: `${origin}/parents/billing`,
     })

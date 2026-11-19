@@ -1,6 +1,8 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { buildDraftInvoice, nextBillingPeriod, schoolToday } from '@/lib/recurring-billing'
+import { calculateFamilyNetTuition, parseFamilyBillingProfile } from '@/lib/family-billing-profile'
+import { monthlyInvoiceCoverage } from '@/lib/invoice-coverage'
 import { DEFAULT_TIME_ZONE, isValidTimeZone } from '@/lib/school-settings'
 
 /**
@@ -28,7 +30,7 @@ export async function createDraftInvoices(
 
   let families = admin
     .from('families')
-    .select('id,email')
+    .select('id,email,payment_split_notes')
     .eq('school_id', schoolId)
     .eq('status', 'active')
   if (familyIds) families = families.in('id', familyIds)
@@ -61,8 +63,28 @@ export async function createDraftInvoices(
       period,
     )
     if (!draft) continue
+    const profile = parseFamilyBillingProfile(family.payment_split_notes, family.id)
+    if (
+      profile.slidingScaleMonthlyRate !== undefined ||
+      profile.tier !== 'tier_1_full' ||
+      profile.voucherProgram !== 'none' ||
+      (profile.discountAmount ?? 0) > 0
+    ) {
+      const tuition = calculateFamilyNetTuition({
+        profile,
+        totalBaseTuition: draft.amount,
+        currency: draft.currency,
+      })
+      draft.amount = tuition.netParentDue
+      draft.description = profile.slidingScaleMonthlyRate !== undefined
+        ? `Sliding scale monthly tuition: ${tuition.breakdownText}`
+        : `${draft.description}
+
+${tuition.breakdownText}`
+    }
     rows.push({
       ...draft,
+      ...monthlyInvoiceCoverage(period),
       school_id: schoolId,
       family_id: family.id,
       parent_email: String(family.email).toLowerCase(),

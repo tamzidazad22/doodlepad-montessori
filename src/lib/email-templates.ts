@@ -121,14 +121,15 @@ export function invoiceEmail(input: {
   amount: number
   currency: string
   dueDate: string | null
+  coverage?: string | null
+  creditApplied?: number
+  paidByCredit?: boolean
   url: string
   logoUrl?: string | null
 }) {
   const school = input.schoolName.trim() || 'Your school'
-  const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: input.currency }).format(
-    input.amount,
-  )
-  const due = dueLabel(input.dueDate)
+  const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: input.currency })
+  const due = input.paidByCredit ? null : dueLabel(input.dueDate)
   const headline = {
     new: `New invoice from ${school}`,
     due_soon: `Reminder: ${input.title} is due soon`,
@@ -136,14 +137,23 @@ export function invoiceEmail(input: {
     reminder: `Reminder: ${input.title}`,
   }[input.kind]
   const intro = {
-    new: `${school} sent you an invoice.`,
+    new: input.paidByCredit
+      ? `${school} issued an invoice covered in full by your family credit.`
+      : `${school} sent you an invoice.`,
     due_soon: `This is a reminder that an invoice from ${school} is due soon.`,
     overdue: `An invoice from ${school} is past its due date. If you have already paid, thank you, and please ignore this.`,
     reminder: `This is a reminder about an invoice from ${school}.`,
   }[input.kind]
   const subject = input.kind === 'new' ? `${school}: new invoice, ${input.title}` : headline
-  const lines = [`${input.title}`, `Amount: ${money}`, ...(due ? [`Due: ${due}`] : [])]
-  const text = [intro, '', ...lines, '', `View and pay: ${input.url}`].join('\n')
+  const creditApplied = input.creditApplied ?? 0
+  const lines = [
+    input.title,
+    `Amount due: ${money.format(input.amount)}`,
+    ...(creditApplied > 0 ? [`Family credit applied: ${money.format(creditApplied)}`] : []),
+    ...(input.coverage ? [input.coverage] : []),
+    ...(due ? [`Due: ${due}`] : []),
+  ]
+  const text = [intro, '', ...lines, '', `${input.paidByCredit ? 'View invoice' : 'View and pay'}: ${input.url}`].join('\n')
   const rows = lines
     .slice(1)
     .map((line) => `<p style="margin:0 0 4px;font-size:15px;line-height:24px;color:#334155">${escapeHtml(line)}</p>`)
@@ -293,4 +303,25 @@ export function operatorWelcomeEmail(input: {
 </body></html>`
 
   return { subject, html, text }
+}
+
+export function paymentReceiptEmail(input: {
+  schoolName: string
+  title: string
+  amount: number
+  currency: string
+  url: string
+}) {
+  const school = input.schoolName.trim() || 'Your school'
+  const amount = new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: input.currency,
+  }).format(input.amount)
+  const subject = `Payment receipt from ${school}`
+  const body = `${school} recorded your payment of ${amount} for ${input.title}.`
+  return {
+    subject,
+    text: `${body}\n\nView receipt: ${input.url}`,
+    html: `<p>${escapeHtml(body)}</p><p><a href="${escapeHtml(input.url)}">View receipt</a></p>`,
+  }
 }

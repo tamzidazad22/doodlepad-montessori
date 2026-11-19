@@ -26,6 +26,7 @@ const schoolDb = fakeDatabase({
 function confirmation(role, { classes = [], rpcError = null } = {}) {
   const calls = { rpc: [], invoices: [] }
   const { POST } = loadTypescript(file('src/app/api/ai/copilot/execute/route.ts'), {
+    '@/lib/invoice-coverage': loadTypescript(file('src/lib/invoice-coverage.ts')),
     'next/server': { NextResponse: { json: (body, { status = 200 } = {}) => ({ status, body }) } },
     '@/lib/supabase/server': { createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: 'actor' } } }) } }) },
     '@/lib/supabase/admin': { createAdminClient: () => ({

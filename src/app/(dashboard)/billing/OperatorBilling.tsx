@@ -42,9 +42,12 @@ import {
   type InvoiceSortField,
   type TuitionCalculationParams,
 } from '@/lib/billing'
+import { schoolToday } from '@/lib/recurring-billing'
+import { invoiceCoverageLabel, monthlyInvoiceCoverage } from '@/lib/invoice-coverage'
 import { childName, type FamilyView } from '@/lib/families'
-import { parseFamilyBillingProfile, SLIDING_SCALE_TIERS, VOUCHER_PROGRAMS } from '@/lib/family-billing-profile'
-import { PAYMENT_CURRENCIES } from '@/lib/payments'
+import { calculateFamilyNetTuition, parseFamilyBillingProfile, SLIDING_SCALE_TIERS, VOUCHER_PROGRAMS } from '@/lib/family-billing-profile'
+import { invoiceBalanceDue, PAYMENT_CURRENCIES } from '@/lib/payments'
+import { CHECK_PHOTO_MAX_BYTES, CHECK_PHOTO_TYPES, paymentMethodLabel, type OperatorOfflinePayment } from '@/lib/offline-payments'
 import {
   STARTER_TUITION_PLANS,
   STATE_VOUCHER_PROGRAMS,
@@ -81,10 +84,14 @@ export type OperatorInvoice = {
   amount: number
   currency: string | null
   due_date: string | null
+  period_start?: string | null
+  period_end?: string | null
+  credit_applied_amount?: number | null
   status: 'draft' | 'sent' | 'paid' | 'void'
   paid_at: string | null
   stripe_checkout_session_id?: string | null
   last_reminder_at?: string | null
+  offline_paid_amount?: number | null
   payment_reference?: string | null
   payment_note?: string | null
   payment_method?: string | null
@@ -107,6 +114,8 @@ type InvoiceForm = {
   amount: string
   currency: string
   due_date: string
+  period_start: string
+  period_end: string
   status: 'sent' | 'draft'
 }
 const emptyForm: InvoiceForm = {
@@ -117,10 +126,52 @@ const emptyForm: InvoiceForm = {
   amount: '',
   currency: 'USD',
   due_date: '',
+  period_start: '',
+  period_end: '',
   status: 'sent',
 }
+function CoverageFields({
+  start,
+  end,
+  onChange,
+}: {
+  start: string
+  end: string
+  onChange: (coverage: { period_start: string; period_end: string }) => void
+}) {
+  return (
+    <fieldset className="grid grid-cols-2 gap-3">
+      <legend className={labelClass}>Coverage period</legend>
+      <label className="block space-y-1 text-sm">
+        <span>Start date</span>
+        <Input
+          type="date"
+          required={Boolean(end)}
+          max={end || undefined}
+          value={start}
+          onChange={(e) => onChange({ period_start: e.target.value, period_end: end })}
+        />
+      </label>
+      <label className="block space-y-1 text-sm">
+        <span>End date</span>
+        <Input
+          type="date"
+          required={Boolean(start)}
+          min={start || undefined}
+          value={end}
+          onChange={(e) => onChange({ period_start: start, period_end: e.target.value })}
+        />
+      </label>
+    </fieldset>
+  )
+}
+
 const emptyOffline = () => ({
+  request_id: '',
+  amount: '',
   method: 'bank_transfer',
+  check_number: '',
+  send_receipt: true,
   date: new Date().toISOString().slice(0, 10),
   reference: '',
   note: '',
@@ -129,16 +180,21 @@ const emptyOffline = () => ({
 /** The school's billing page: every invoice by status, money totals, and the actions on each. */
 export default function OperatorBilling({
   initialInvoices,
+  initialOfflinePayments = [],
   families,
   defaultCurrency = 'USD',
+  schoolTimeZone = 'UTC',
   initialPlans = STARTER_TUITION_PLANS,
 }: {
   initialInvoices: OperatorInvoice[]
+  initialOfflinePayments?: OperatorOfflinePayment[]
   families: FamilyView[]
   defaultCurrency?: string
+  schoolTimeZone?: string
   initialPlans?: TuitionPlan[]
 }) {
   const [invoices, setInvoices] = useState(initialInvoices)
+  const [offlinePayments, setOfflinePayments] = useState(initialOfflinePayments)
   const [filter, setFilter] = useState<BillingFilter>('open')
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -150,8 +206,19 @@ export default function OperatorBilling({
   const [offlineInvoice, setOfflineInvoice] = useState<OperatorInvoice | null>(null)
   const [offline, setOffline] = useState(emptyOffline())
   const [offlineError, setOfflineError] = useState('')
+  const [checkPhoto, setCheckPhoto] = useState<File | null>(null)
+  const [checkPhotoPreview, setCheckPhotoPreview] = useState<string | null>(null)
+  useEffect(() => {
+    if (!checkPhoto) {
+      setCheckPhotoPreview(null)
+      return
+    }
+    const url = URL.createObjectURL(checkPhoto)
+    setCheckPhotoPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [checkPhoto])
   const [editing, setEditing] = useState<OperatorInvoice | null>(null)
-  const [edit, setEdit] = useState({ title: '', description: '', amount: '', due_date: '' })
+  const [edit, setEdit] = useState({ title: '', description: '', amount: '', due_date: '', period_start: '', period_end: '' })
   const [editError, setEditError] = useState('')
 
   // View switch: Invoices or Tuition Plans & Voucher Ledger
@@ -265,9 +332,10 @@ export default function OperatorBilling({
       return
     }
 
-    const rawNotes = (pickedFamily as any).notes || pickedFamily.payment_split_notes
-    const profile = parseFamilyBillingProfile(rawNotes, pickedFamily.id)
+    const profile = parseFamilyBillingProfile(pickedFamily.payment_split_notes, pickedFamily.id)
+    const rate = profile.slidingScaleMonthlyRate
     const isNonDefault =
+      rate !== undefined ||
       profile.tier !== 'tier_1_full' ||
       profile.voucherProgram !== 'none' ||
       (profile.discountPercent ?? 0) > 0 ||
@@ -289,16 +357,19 @@ export default function OperatorBilling({
 
       setCalcParams((prev) => ({
         ...prev,
+        ...(rate !== undefined ? { baseTuition: rate, period: 'monthly' as const } : {}),
         discountType:
-          profile.tier !== 'tier_1_full'
+          rate !== undefined
+            ? 'none'
+            : profile.tier !== 'tier_1_full'
             ? 'sliding_scale'
             : discountPercent > 0 || (profile.discountAmount || 0) > 0
               ? 'custom'
               : 'none',
         discountLabel:
           profile.tierLabel || (profile.tier !== 'tier_1_full' ? tierPreset?.label || '' : ''),
-        discountPercent: discountPercent,
-        discountAmount: discountPercent === 0 ? profile.discountAmount || 0 : 0,
+        discountPercent: rate === undefined ? discountPercent : 0,
+        discountAmount: rate === undefined && discountPercent === 0 ? profile.discountAmount || 0 : 0,
         voucherProgram: voucherProg,
         voucherName: voucherName,
         voucherReference: profile.voucherCaseNumber || '',
@@ -310,10 +381,41 @@ export default function OperatorBilling({
     }
   }
 
+  const familyInvoiceDefaults = (familyId: string, currency: string) => {
+    const family = families.find((candidate) => candidate.id === familyId)
+    const profile = parseFamilyBillingProfile(family?.payment_split_notes, familyId)
+    if (profile.slidingScaleMonthlyRate === undefined) {
+      return { title: '', amount: '', period_start: '', period_end: '' }
+    }
+    return {
+      title: 'Monthly tuition',
+      ...monthlyInvoiceCoverage(`${schoolToday(schoolTimeZone).slice(0, 7)}-01`),
+      amount: String(calculateFamilyNetTuition({ profile, currency }).netParentDue),
+    }
+  }
+
   const today = dayString()
   const counts = useMemo(() => countByFilter(invoices, today), [invoices, today])
   const sendable = invoices.filter((i) => i.status === 'draft' && Number(i.amount) > 0).length
-  const totals = useMemo(() => summarize(invoices, today), [invoices, today])
+  const offlinePaymentsByInvoice = useMemo(() => {
+    const byInvoice = new Map<string, OperatorOfflinePayment[]>()
+    for (const payment of offlinePayments) {
+      const group = byInvoice.get(payment.invoice_id) ?? []
+      group.push(payment)
+      byInvoice.set(payment.invoice_id, group)
+    }
+    return byInvoice
+  }, [offlinePayments])
+  const totals = useMemo(() => {
+    const collectionPayments = invoices.flatMap((invoice) =>
+      (offlinePaymentsByInvoice.get(invoice.id) ?? []).map((payment) => ({
+        amount: payment.amount,
+        paid_at: payment.paid_at,
+        currency: invoice.currency,
+      })),
+    )
+    return summarize(invoices, today, collectionPayments)
+  }, [invoices, offlinePaymentsByInvoice, today])
   const familyByEmail = useMemo(
     () => new Map(families.map((family) => [family.email.toLowerCase(), family.name])),
     [families],
@@ -516,10 +618,12 @@ export default function OperatorBilling({
     setSaving(true)
     setOfflineError('')
     try {
+      const body = new FormData()
+      for (const [key, value] of Object.entries(offline)) body.append(key, String(value))
+      if (offline.method === 'check' && checkPhoto) body.append('check_photo', checkPhoto)
       const res = await fetch(`/api/invoices/${offlineInvoice.id}/offline-payment`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(offline),
+        body,
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok || !data.invoice) {
@@ -527,8 +631,19 @@ export default function OperatorBilling({
         return
       }
       replace(data.invoice)
+      const payment = data.payment as OperatorOfflinePayment | null
+      if (payment) {
+        setOfflinePayments((existing) => [
+          payment,
+          ...existing.filter((entry) => entry.id !== payment.id),
+        ])
+      }
       setOfflineInvoice(null)
-      setNotice('Payment recorded. The invoice is now paid.')
+      setCheckPhoto(null)
+      const message = data.invoice.status === 'paid'
+        ? 'Payment recorded. The invoice is paid.'
+        : 'Payment recorded. The invoice has a remaining balance.'
+      setNotice(data.warning ? `${message} ${data.warning}` : message)
     } catch {
       setOfflineError('Could not record the payment. Check your connection and try again.')
     } finally {
@@ -555,11 +670,14 @@ export default function OperatorBilling({
         <Button
           disabled={families.length === 0}
           onClick={() => {
+            const familyId = families.length === 1 ? families[0].id : ''
             setForm({
               ...emptyForm,
+              ...familyInvoiceDefaults(familyId, defaultCurrency),
               currency: defaultCurrency,
-              family_id: families.length === 1 ? families[0].id : '',
+              family_id: familyId,
             })
+            applyFamilyProfile(familyId)
             setFormError('')
             setShowForm(true)
           }}
@@ -700,6 +818,7 @@ export default function OperatorBilling({
           {shown.map((invoice) => {
             const late = isOverdue(invoice, today)
             const familyName = familyByEmail.get(invoice.parent_email.toLowerCase())
+            const coverage = invoiceCoverageLabel(invoice)
             const checkoutStarted = Boolean(invoice.stripe_checkout_session_id)
             const busy = busyId === invoice.id
             return (
@@ -732,6 +851,12 @@ export default function OperatorBilling({
                           )}
                       </div>
                       <h3 className="mt-2 font-bold text-[var(--navy)]">{invoice.title}</h3>
+                      {coverage && <p className="mt-1 text-sm font-medium text-[var(--navy)]">{coverage}</p>}
+                      {Number(invoice.credit_applied_amount) > 0 && (
+                        <p className="mt-1 text-xs text-[var(--slate)]">
+                          Family credit applied {money(Number(invoice.credit_applied_amount), invoice.currency || 'USD')}
+                        </p>
+                      )}
                       <p className="mt-1 text-sm text-[var(--slate)]">
                         {familyName ?? invoice.parent_email}
                         {invoice.students
@@ -746,7 +871,7 @@ export default function OperatorBilling({
                     </div>
                     <div className="text-right">
                       <p className="text-xl font-black text-[var(--navy)]">
-                        {money(invoice.amount, invoice.currency || 'USD')}
+                        {money(invoice.status === 'sent' ? invoiceBalanceDue(invoice) : invoice.amount, invoice.currency || 'USD')}
                       </p>
                       {invoice.status === 'draft' && !(Number(invoice.amount) > 0) && (
                         <p className="mt-1 text-xs font-semibold text-amber-800">Amount needed</p>
@@ -758,7 +883,7 @@ export default function OperatorBilling({
                     <p className="mt-3 text-xs text-[var(--slate)]">
                       Paid {invoice.paid_at ? new Date(invoice.paid_at).toLocaleDateString() : ''}
                       {invoice.payment_method?.startsWith('offline_')
-                        ? ` · ${invoice.payment_method.slice(8).replaceAll('_', ' ')}`
+                        ? ` · ${paymentMethodLabel(invoice.payment_method)}`
                         : invoice.payment_method === 'stripe'
                           ? ' · Stripe'
                           : ''}
@@ -779,6 +904,24 @@ export default function OperatorBilling({
                       )}
                     </p>
                   )}
+
+                  {invoice.status === 'sent' && Number(invoice.offline_paid_amount || 0) > 0 && (
+                    <p className="mt-3 text-xs text-[var(--slate)]">
+                      {money(invoice.offline_paid_amount ?? 0, invoice.currency || 'USD')} received offline
+                      {invoice.payment_reference ? ` · ${invoice.payment_reference}` : ''}
+                    </p>
+                  )}
+                  {offlinePaymentsByInvoice.get(invoice.id)?.filter((payment) => payment.has_check_photo).map((payment) => (
+                    <a
+                      key={payment.id}
+                      href={`/api/invoices/${invoice.id}/offline-payment?photo=${payment.id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-2 mr-3 inline-block text-sm font-semibold text-[var(--navy)] underline"
+                    >
+                      View check {payment.check_number} photo
+                    </a>
+                  ))}
 
                   {(invoice.status === 'draft' || invoice.status === 'sent') && (
                     <div className="mt-4 flex flex-wrap gap-2">
@@ -803,6 +946,8 @@ export default function OperatorBilling({
                               description: invoice.description ?? '',
                               amount: String(Number(invoice.amount)),
                               due_date: invoice.due_date ?? '',
+                              period_start: invoice.period_start ?? '',
+                              period_end: invoice.period_end ?? '',
                             })
                             setEditing(invoice)
                           }}
@@ -816,7 +961,12 @@ export default function OperatorBilling({
                           disabled={busy}
                           onClick={() => {
                             setOfflineError('')
-                            setOffline(emptyOffline())
+                            setCheckPhoto(null)
+                            setOffline({
+                              ...emptyOffline(),
+                              request_id: crypto.randomUUID(),
+                              amount: invoiceBalanceDue(invoice).toFixed(2),
+                            })
                             setOfflineInvoice(invoice)
                           }}
                         >
@@ -833,14 +983,16 @@ export default function OperatorBilling({
                           Send reminder
                         </Button>
                       )}
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => changeStatus(invoice, 'void')}
-                      >
-                        {checkoutStarted ? 'Cancel checkout and void' : 'Void'}
-                      </Button>
+                      {!Number(invoice.offline_paid_amount || 0) && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => changeStatus(invoice, 'void')}
+                        >
+                          {checkoutStarted ? 'Cancel checkout and void' : 'Void'}
+                        </Button>
+                      )}
                       {invoice.status === 'sent' && invoice.last_reminder_at && (
                         <p className="w-full text-xs text-[var(--slate)]">
                           Last reminded {new Date(invoice.last_reminder_at).toLocaleDateString()}
@@ -862,7 +1014,7 @@ export default function OperatorBilling({
       )}
 
       <Dialog open={showForm} onOpenChange={setShowForm}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>New invoice</DialogTitle>
           </DialogHeader>
@@ -875,7 +1027,17 @@ export default function OperatorBilling({
                 value={form.family_id}
                 onChange={(e) => {
                   const familyId = e.target.value
-                  setForm({ ...form, family_id: familyId, student_id: '' })
+                  const defaults = familyInvoiceDefaults(familyId, form.currency)
+                  const hasCoverage = form.period_start || form.period_end
+                  setForm({
+                    ...form,
+                    title: form.title || defaults.title || '',
+                    amount: defaults.amount,
+                    family_id: familyId,
+                    student_id: '',
+                    period_start: hasCoverage ? form.period_start : defaults.period_start || '',
+                    period_end: hasCoverage ? form.period_end : defaults.period_end || '',
+                  })
                   applyFamilyProfile(familyId)
                 }}
               >
@@ -991,6 +1153,12 @@ export default function OperatorBilling({
                 </select>
               </div>
             </div>
+
+            <CoverageFields
+              start={form.period_start}
+              end={form.period_end}
+              onChange={(coverage) => setForm({ ...form, ...coverage })}
+            />
             <div>
               <label className={labelClass}>Description</label>
               <Textarea
@@ -1029,7 +1197,7 @@ export default function OperatorBilling({
           if (!open && !saving) setEditing(null)
         }}
       >
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Edit draft</DialogTitle>
           </DialogHeader>
@@ -1079,6 +1247,12 @@ export default function OperatorBilling({
                 />
               </div>
             </div>
+
+            <CoverageFields
+              start={edit.period_start}
+              end={edit.period_end}
+              onChange={(coverage) => setEdit({ ...edit, ...coverage })}
+            />
             <div>
               <label className={labelClass}>Description</label>
               <Textarea
@@ -1113,29 +1287,49 @@ export default function OperatorBilling({
       <Dialog
         open={Boolean(offlineInvoice)}
         onOpenChange={(open) => {
-          if (!open && !saving) setOfflineInvoice(null)
+          if (!open && !saving) {
+            setOfflineInvoice(null)
+            setCheckPhoto(null)
+          }
         }}
       >
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Record payment</DialogTitle>
           </DialogHeader>
           <form onSubmit={recordOffline} className="mt-4 space-y-4">
             <p className="text-sm text-[var(--slate)]">
-              Record the full payment of{' '}
-              {offlineInvoice ? money(offlineInvoice.amount, offlineInvoice.currency || 'USD') : ''}{' '}
-              for {offlineInvoice?.title}. Use this only after the school has received the money.
+              {offlineInvoice?.title} has a remaining balance of{' '}
+              {offlineInvoice ? money(invoiceBalanceDue(offlineInvoice), offlineInvoice.currency || 'USD') : ''}.
+              Record money the school has already received.
             </p>
+            <label className="block text-sm font-medium">
+              Amount received
+              <Input
+                className="mt-1"
+                type="number"
+                required
+                min="0.01"
+                max={offlineInvoice ? invoiceBalanceDue(offlineInvoice).toFixed(2) : undefined}
+                step="0.01"
+                value={offline.amount}
+                onChange={(e) => setOffline({ ...offline, amount: e.target.value })}
+              />
+            </label>
             <label className="block text-sm font-medium">
               Payment method
               <select
                 className={`${fieldClass} mt-1`}
                 value={offline.method}
-                onChange={(e) => setOffline({ ...offline, method: e.target.value })}
+                onChange={(e) => {
+                  setOffline({ ...offline, method: e.target.value, check_number: '', reference: '' })
+                  setCheckPhoto(null)
+                  setOfflineError('')
+                }}
               >
                 <option value="bank_transfer">Bank transfer</option>
                 <option value="cash">Cash</option>
-                <option value="cheque">Cheque</option>
+                <option value="check">Check</option>
                 <option value="other">Other</option>
               </select>
             </label>
@@ -1150,16 +1344,63 @@ export default function OperatorBilling({
                 onChange={(e) => setOffline({ ...offline, date: e.target.value })}
               />
             </label>
-            <label className="block text-sm font-medium">
-              Reference (optional)
-              <Input
-                className="mt-1"
-                maxLength={200}
-                placeholder="Transfer reference or cheque number"
-                value={offline.reference}
-                onChange={(e) => setOffline({ ...offline, reference: e.target.value })}
-              />
-            </label>
+            {offline.method === 'check' ? (
+              <>
+                <label className="block text-sm font-medium">
+                  Check number
+                  <Input
+                    className="mt-1"
+                    required
+                    maxLength={200}
+                    value={offline.check_number}
+                    onChange={(e) => setOffline({ ...offline, check_number: e.target.value })}
+                  />
+                </label>
+                <label className="block text-sm font-medium">
+                  Check photo / scan (optional)
+                  <Input
+                    className="mt-1"
+                    type="file"
+                    accept={CHECK_PHOTO_TYPES.join(',')}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] ?? null
+                      if (file && (file.size > CHECK_PHOTO_MAX_BYTES || !CHECK_PHOTO_TYPES.some((type) => type === file.type))) {
+                        setOfflineError('Choose a JPEG, PNG or PDF check photo or scan up to 4 MB.')
+                        e.target.value = ''
+                        setCheckPhoto(null)
+                        return
+                      }
+                      setOfflineError('')
+                      setCheckPhoto(file)
+                    }}
+                  />
+                </label>
+                {checkPhotoPreview && checkPhoto?.type.startsWith('image/') && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={checkPhotoPreview} alt="Check photo preview" className="max-h-36 rounded-md border border-[var(--line)] object-contain" />
+                )}
+                {checkPhotoPreview && checkPhoto?.type === 'application/pdf' && (
+                  <a
+                    href={checkPhotoPreview}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm font-semibold text-[var(--navy)] underline"
+                  >
+                    Preview scan: {checkPhoto.name}
+                  </a>
+                )}
+              </>
+            ) : (
+              <label className="block text-sm font-medium">
+                Reference (optional)
+                <Input
+                  className="mt-1"
+                  maxLength={200}
+                  value={offline.reference}
+                  onChange={(e) => setOffline({ ...offline, reference: e.target.value })}
+                />
+              </label>
+            )}
             <label className="block text-sm font-medium">
               Internal note (optional)
               <Textarea
@@ -1168,6 +1409,15 @@ export default function OperatorBilling({
                 value={offline.note}
                 onChange={(e) => setOffline({ ...offline, note: e.target.value })}
               />
+            </label>
+            <label className="flex items-start gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                className="mt-0.5 accent-[var(--emerald)]"
+                checked={offline.send_receipt}
+                onChange={(e) => setOffline({ ...offline, send_receipt: e.target.checked })}
+              />
+              Send receipt to parent automatically
             </label>
             {offlineError && (
               <p role="alert" className="text-sm text-red-700">

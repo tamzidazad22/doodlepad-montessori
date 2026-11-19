@@ -17,6 +17,12 @@ export function paymentAmount(amount: unknown, currency: string) {
 export function literalEmail(email: string) {
   return email.replace(/[\\%_]/g, '\\$&')
 }
+export function invoiceBalanceDue(invoice: { amount: unknown; offline_paid_amount?: unknown }) {
+  const invoiceCents = Math.round(Number(invoice.amount) * 100)
+  const offlineCents = Math.round(Number(invoice.offline_paid_amount ?? 0) * 100)
+  return Math.max(0, invoiceCents - offlineCents) / 100
+}
+
 export function paymentMatches(
   session: {
     payment_status: string
@@ -25,7 +31,7 @@ export function paymentMatches(
     metadata: Record<string, string> | null
     client_reference_id: string | null
   },
-  invoice: { id: string; school_id: string; amount: unknown; currency: string },
+  invoice: { id: string; school_id: string; amount: unknown; offline_paid_amount?: unknown; currency: string },
 ) {
   return (
     session.payment_status === 'paid' &&
@@ -33,7 +39,7 @@ export function paymentMatches(
     session.metadata?.school_id === invoice.school_id &&
     session.client_reference_id === invoice.id &&
     session.currency?.toUpperCase() === invoice.currency.toUpperCase() &&
-    session.amount_total === paymentAmount(invoice.amount, invoice.currency)
+    session.amount_total === paymentAmount(invoiceBalanceDue(invoice), invoice.currency)
   )
 }
 

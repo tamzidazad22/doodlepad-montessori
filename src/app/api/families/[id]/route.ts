@@ -56,6 +56,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       typeof body.secondary_parent_phone === 'string' && body.secondary_parent_phone.trim()
         ? body.secondary_parent_phone.trim()
         : null
+  if ('payment_split_notes' in body && access.actor !== 'operator')
+    return fail('Only your school can change billing settings.', 403)
   if ('payment_split_notes' in body)
     update.payment_split_notes =
       typeof body.payment_split_notes === 'string'

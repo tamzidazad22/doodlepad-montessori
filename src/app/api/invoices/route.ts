@@ -6,6 +6,7 @@ import { literalEmail, paymentAmount, parentInvoice } from '@/lib/payments'
 import { closeCheckout } from '@/lib/close-checkout'
 import { emailConfigured } from '@/lib/email'
 import { emailInvoices } from '@/lib/invoice-mail-server'
+import { parseInvoiceCoverage } from '@/lib/invoice-coverage'
 import { siteOrigin } from '@/lib/site-origin'
 
 function cleanInvoicePayload(body: Record<string, unknown>, schoolId: string, parentEmail: string) {
@@ -101,7 +102,14 @@ export async function POST(req: NextRequest) {
     .maybeSingle()
   if (!family || family.status !== 'active')
     return NextResponse.json({ error: 'Choose a family to bill.' }, { status: 400 })
-  const payload = cleanInvoicePayload(body, school.id, String(family.email).toLowerCase())
+  const coverage = parseInvoiceCoverage(body.period_start, body.period_end)
+  if (!coverage)
+    return NextResponse.json({ error: 'Enter a valid coverage start and end date.' }, { status: 400 })
+  const payload = {
+    ...cleanInvoicePayload(body, school.id, String(family.email).toLowerCase()),
+    family_id: family.id,
+    ...coverage,
+  }
   if (!(typeof body.currency === 'string' && body.currency.trim())) {
     // No currency chosen: use the school's own. (Quietly stays USD until the setting exists.)
     const { data: settings } = await admin
@@ -151,7 +159,7 @@ export async function POST(req: NextRequest) {
     .single()
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
   // A sent invoice is emailed to the family after the response.
-  const emailing = data.status === 'sent' && emailConfigured()
+  const emailing = payload.status === 'sent' && emailConfigured()
   if (emailing) {
     const origin = siteOrigin(req.nextUrl.origin)
     after(() => emailInvoices(admin, school.id, [data.id], 'new', origin))
@@ -219,6 +227,10 @@ export async function PATCH(req: NextRequest) {
       )
     if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due))
       return NextResponse.json({ error: 'Choose a valid due date.' }, { status: 400 })
+    const coverage = parseInvoiceCoverage(edits.period_start, edits.period_end)
+    if (!coverage)
+      return NextResponse.json({ error: 'Enter a valid coverage start and end date.' }, { status: 400 })
+    const hasCoverageEdit = 'period_start' in edits || 'period_end' in edits
     const { data: draft } = await admin
       .from('invoices')
       .select('id,currency')
@@ -239,7 +251,14 @@ export async function PATCH(req: NextRequest) {
     }
     const { data: edited, error } = await admin
       .from('invoices')
-      .update({ title, description, amount, due_date: due, updated_at: new Date().toISOString() })
+      .update({
+        title,
+        description,
+        amount,
+        due_date: due,
+        ...(hasCoverageEdit ? coverage : {}),
+        updated_at: new Date().toISOString(),
+      })
       .eq('id', id)
       .eq('school_id', school.id)
       .eq('status', 'draft')
@@ -254,7 +273,7 @@ export async function PATCH(req: NextRequest) {
     'Paid invoices and invoices with a Stripe checkout are protected. Contact the school if a correction is needed.'
   const { data: current } = await admin
     .from('invoices')
-    .select('id,status,amount,stripe_checkout_session_id')
+    .select('id,status,amount,stripe_checkout_session_id,offline_paid_amount,credit_applied_amount')
     .eq('id', id)
     .eq('school_id', school.id)
     .maybeSingle()
@@ -264,6 +283,8 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: 'Set the amount before sending this invoice.' }, { status: 400 })
   if (!['draft', 'sent'].includes(current.status))
     return NextResponse.json({ error: protectedMessage }, { status: 409 })
+  if (status !== 'sent' && Number(current.offline_paid_amount) > 0)
+    return NextResponse.json({ error: 'This invoice has a recorded payment and must remain open until settled.' }, { status: 409 })
 
   // A family may have started paying online. Voiding ends that checkout first (or reports that
   // they already paid); any other change stays blocked while a checkout exists.
@@ -280,12 +301,14 @@ export async function PATCH(req: NextRequest) {
     updated_at: new Date().toISOString(),
   }
 
-  const query = admin
+  let query = admin
     .from('invoices')
     .update(update)
     .eq('id', id)
     .eq('school_id', school.id)
     .eq('status', current.status)
+  if (current.offline_paid_amount != null) query = query.eq('offline_paid_amount', current.offline_paid_amount)
+  if (current.credit_applied_amount != null) query = query.eq('credit_applied_amount', current.credit_applied_amount)
   const guarded = current.stripe_checkout_session_id
     ? query.eq('stripe_checkout_session_id', current.stripe_checkout_session_id)
     : query.is('stripe_checkout_session_id', null)

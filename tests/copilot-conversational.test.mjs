@@ -12,6 +12,8 @@ const familyBillingProfile = loadTypescript(file('src/lib/family-billing-profile
 const families = loadTypescript(file('src/lib/families.ts'))
 const enrollment = loadTypescript(file('src/lib/copilot/enrollment.ts'), { '@/lib/families': families })
 const tools = loadTypescript(file('src/lib/copilot/tools.ts'), {
+  '@/lib/invoice-coverage': loadTypescript(file('src/lib/invoice-coverage.ts')),
+  '@/lib/recurring-billing': loadTypescript(file('src/lib/recurring-billing.ts')),
   '@/lib/billing': billing,
   './enrollment': enrollment,
   '@/lib/form-templates': formTemplates,
@@ -208,6 +210,7 @@ test('enrollment uses user-provided name, email and grade without invented billi
 
 test('enrollment confirmation rejects missing names and reserved example addresses before database access', async () => {
   const execute = loadTypescript(file('src/app/api/ai/copilot/execute/route.ts'), {
+    '@/lib/invoice-coverage': loadTypescript(file('src/lib/invoice-coverage.ts')),
     'next/server': { NextResponse: { json: (body, { status = 200 } = {}) => ({ status, body }) } },
     '@/lib/supabase/server': { createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: 'operator' } } }) } }) },
     '@/lib/supabase/admin': { createAdminClient: () => ({ from: () => assert.fail('Invalid enrollment reached the database') }) },

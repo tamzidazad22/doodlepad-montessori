@@ -31,6 +31,8 @@ export async function settlePayment(session: Stripe.Checkout.Session, accountId:
     return true
   }
   if (invoice.status !== 'sent') throw new Error('Invoice is no longer payable')
+  if (invoice.stripe_checkout_session_id && invoice.stripe_checkout_session_id !== session.id)
+    throw new Error('Invoice checkout changed before settlement')
   const intentId =
     typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id
   let receiptUrl: string | null = null
@@ -44,7 +46,7 @@ export async function settlePayment(session: Stripe.Checkout.Session, accountId:
       receiptUrl = intent.latest_charge.receipt_url
   }
   const now = new Date().toISOString()
-  const { data, error: updateError } = await admin
+  const update = admin
     .from('invoices')
     .update({
       status: 'paid',
@@ -58,8 +60,13 @@ export async function settlePayment(session: Stripe.Checkout.Session, accountId:
     .eq('id', invoice.id)
     .eq('school_id', invoice.school_id)
     .eq('status', 'sent')
-    .select('id')
-    .maybeSingle()
+    .eq('amount', invoice.amount)
+    .eq('currency', invoice.currency)
+  if (invoice.offline_paid_amount != null) update.eq('offline_paid_amount', invoice.offline_paid_amount)
+  const guarded = invoice.stripe_checkout_session_id
+    ? update.eq('stripe_checkout_session_id', invoice.stripe_checkout_session_id)
+    : update.is('stripe_checkout_session_id', null)
+  const { data, error: updateError } = await guarded.select('id').maybeSingle()
   if (updateError) throw new Error('Payment could not be saved')
   if (!data) {
     const { data: settled, error: readError } = await admin

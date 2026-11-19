@@ -7,6 +7,7 @@ type Closed = { ok: true } | { ok: false; error: string; status: number }
 
 const WORDS = {
   record: { before: 'recording an offline payment', again: 'recording another payment' },
+  credit: { before: 'applying family credit', again: 'applying family credit' },
   cancel: { before: 'cancelling this invoice', again: 'cancelling this invoice' },
 } as const
 

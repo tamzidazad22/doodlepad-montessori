@@ -1,4 +1,6 @@
 import { validateCopilotEnrollment } from './enrollment'
+import { invoiceCoverageLabel, monthlyInvoiceCoverage } from '@/lib/invoice-coverage'
+import { periodLabel, schoolToday } from '@/lib/recurring-billing'
 import { calculateTuitionBreakdown, type TuitionCalculationParams } from '@/lib/billing'
 import {
   parseFamilyBillingProfile,
@@ -72,7 +74,8 @@ export type StaffWeeklyHours = {
  * Builds an ActionCard for drafting tuition invoices with sliding-scale and voucher deductions.
  */
 export function buildDraftInvoicesCard(
-  params: TuitionCalculationParams & {
+  params: Omit<TuitionCalculationParams, 'baseTuition'> & {
+    baseTuition?: number
     title?: string
     dueDate?: string
     familyId?: string
@@ -84,8 +87,14 @@ export function buildDraftInvoicesCard(
   const family = context.families.find((f) => f.id === params.familyId)
   if (!family?.email) return undefined
 
-  // If no explicit discount or voucher overrides were passed in params, auto-apply family billing profile
-  let resolvedParams = { ...params }
+  const profile = family.billingProfile ?? parseFamilyBillingProfile(family.notes, family.id)
+  const period = params.period ?? 'monthly'
+  const agreedRate = period === 'monthly' ? profile.slidingScaleMonthlyRate : undefined
+  const resolvedParams: TuitionCalculationParams & Pick<typeof params, 'title' | 'dueDate'> = {
+    ...params,
+    period,
+    baseTuition: params.baseTuition ?? agreedRate ?? 1000,
+  }
   const hasExplicitDiscount =
     (params.discountType && params.discountType !== 'none') ||
     Boolean(params.discountPercent) ||
@@ -93,61 +102,39 @@ export function buildDraftInvoicesCard(
   const hasExplicitVoucher =
     (params.voucherProgram && params.voucherProgram !== 'none') || Boolean(params.voucherAmount)
 
-  if (family && (!hasExplicitDiscount || !hasExplicitVoucher)) {
-    const profile =
-      family.billingProfile ||
-      (family.notes ? parseFamilyBillingProfile(family.notes, family.id) : null)
-
-    if (profile) {
-      if (!hasExplicitDiscount) {
-        const tier = profile.tier || 'tier_1_full'
-        const isSlidingScale = tier !== 'tier_1_full'
-        const tierPreset = SLIDING_SCALE_TIERS[tier]
-        const discountPercent =
-          profile.discountPercent !== undefined && profile.discountPercent > 0
-            ? profile.discountPercent
-            : isSlidingScale
-              ? tierPreset?.defaultDiscountPercent || 0
-              : 0
-        const discountAmount = profile.discountAmount || 0
-
-        if (isSlidingScale || discountPercent > 0 || discountAmount > 0) {
-          resolvedParams.discountType = isSlidingScale ? 'sliding_scale' : 'custom'
-          resolvedParams.discountLabel =
-            profile.tierLabel || (isSlidingScale ? tierPreset?.label : 'Sliding-Scale Discount')
-          if (discountPercent > 0) {
-            resolvedParams.discountPercent = discountPercent
-          } else if (discountAmount > 0) {
-            resolvedParams.discountAmount = discountAmount
-          }
-        }
-      }
-
-      if (!hasExplicitVoucher) {
-        if (profile.voucherProgram && profile.voucherProgram !== 'none') {
-          const voucherAmount = Number(profile.monthlyVoucherAmount) || 0
-          if (voucherAmount > 0) {
-            resolvedParams.voucherProgram = profile.voucherProgram
-            resolvedParams.voucherName =
-              profile.voucherProgramLabel ||
-              VOUCHER_PROGRAMS[profile.voucherProgram]?.defaultName ||
-              'State Voucher Remittance Credit'
-            resolvedParams.voucherReference = profile.voucherCaseNumber || ''
-            resolvedParams.voucherAmount = voucherAmount
-          }
-        }
-      }
+  if (!hasExplicitDiscount && agreedRate === undefined) {
+    const tier = profile.tier || 'tier_1_full'
+    const isSlidingScale = tier !== 'tier_1_full'
+    const tierPreset = SLIDING_SCALE_TIERS[tier]
+    const discountPercent = profile.discountPercent || tierPreset?.defaultDiscountPercent || 0
+    const discountAmount = profile.discountAmount || 0
+    if (isSlidingScale || discountPercent > 0 || discountAmount > 0) {
+      resolvedParams.discountType = isSlidingScale ? 'sliding_scale' : 'custom'
+      resolvedParams.discountLabel = profile.tierLabel || tierPreset?.label
+      if (discountPercent > 0) resolvedParams.discountPercent = discountPercent
+      else if (discountAmount > 0) resolvedParams.discountAmount = discountAmount
     }
   }
 
+  if (!hasExplicitVoucher && profile.voucherProgram !== 'none' && (profile.monthlyVoucherAmount ?? 0) > 0) {
+    resolvedParams.voucherProgram = profile.voucherProgram
+    resolvedParams.voucherName =
+      profile.voucherProgramLabel || VOUCHER_PROGRAMS[profile.voucherProgram]?.defaultName
+    resolvedParams.voucherReference = profile.voucherCaseNumber
+    resolvedParams.voucherAmount = profile.monthlyVoucherAmount
+  }
+
   const result = calculateTuitionBreakdown(resolvedParams)
-  const title = resolvedParams.title || `Monthly Tuition (${new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' })})`
+  const month = `${schoolToday(context.timeZone || 'UTC').slice(0, 7)}-01`
+  const coverage = period === 'monthly' ? monthlyInvoiceCoverage(month) : undefined
+  const title = resolvedParams.title || `Monthly Tuition (${periodLabel(month)})`
   const dueDate = resolvedParams.dueDate || new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0]
 
   const breakdown: { label: string; value?: string }[] = [
     { label: 'Recipient', value: family.name || family.email },
     { label: 'Recipient email', value: family.email },
     { label: 'Base Tuition', value: `$${result.baseAmount.toFixed(2)}` },
+    ...(coverage ? [{ label: invoiceCoverageLabel(coverage) ?? '' }] : []),
   ]
 
   if (result.discountDeduction > 0) {
@@ -190,6 +177,7 @@ export function buildDraftInvoicesCard(
       amount: result.finalAmount,
       currency: context.currency || 'USD',
       dueDate,
+      ...coverage,
       status: 'sent',
       voucherAmount: result.voucherDeduction,
       voucherProgram: resolvedParams.voucherProgram,
@@ -1122,11 +1110,8 @@ export function extractInvoiceParameters(
     discountPercent = 20
   }
 
-  let baseTuition = 1000
   const amountMatch = message.match(/\$(\d{3,5})/)
-  if (amountMatch) {
-    baseTuition = parseInt(amountMatch[1], 10)
-  }
+  const baseTuition = amountMatch ? Number(amountMatch[1]) : undefined
 
   const directFamily = context.families.filter((family) =>
     lower.includes(family.id.toLowerCase()) ||
@@ -1138,8 +1123,8 @@ export function extractInvoiceParameters(
   const candidates = directFamily.length ? directFamily : namedFamilies
   const matchedFamily = candidates.length === 1 ? candidates[0] : undefined
 
-  const monthName = new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' })
-  const title = `Monthly Tuition & Care (${monthName})`
+  const month = `${schoolToday(context.timeZone || 'UTC').slice(0, 7)}-01`
+  const title = `Monthly Tuition & Care (${periodLabel(month)})`
 
   return {
     baseTuition,

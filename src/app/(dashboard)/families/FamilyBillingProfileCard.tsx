@@ -15,6 +15,7 @@ import {
   Mail,
   UserCheck,
 } from 'lucide-react'
+import FamilyCreditCard from '@/components/FamilyCreditCard'
 import { formatSecondaryGuardianPickup } from '@/lib/operations-command'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -201,7 +202,8 @@ export default function FamilyBillingProfileCard({
     }
   }
 
-  const hasSlidingDiscount = profile.tier !== 'tier_1_full'
+  const customRate = profile.slidingScaleMonthlyRate
+  const hasSlidingDiscount = customRate === undefined && profile.tier !== 'tier_1_full'
   const hasVoucher = profile.voucherProgram !== 'none'
 
   const secondaryPickup = formatSecondaryGuardianPickup({
@@ -250,6 +252,8 @@ export default function FamilyBillingProfileCard({
         </div>
       </div>
 
+      <FamilyCreditCard key={family.id} operatorFamily={family} defaultCurrency={currency} />
+
       {/* Main Badges & Summary */}
       <div className="grid gap-3 sm:grid-cols-2">
         {/* Tier Card */}
@@ -257,7 +261,7 @@ export default function FamilyBillingProfileCard({
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1">
               <BadgePercent className="h-3 w-3 text-slate-400" />
-              Sliding-Scale Tier
+              {customRate === undefined ? 'Sliding-scale tier' : 'Sliding scale monthly tuition rate'}
             </span>
             <span
               className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${
@@ -266,18 +270,21 @@ export default function FamilyBillingProfileCard({
                   : 'bg-slate-200/80 text-slate-700'
               }`}
             >
-              {SLIDING_SCALE_TIERS[profile.tier]?.label || 'Tier 1 - Full'}
+              {customRate === undefined
+                ? SLIDING_SCALE_TIERS[profile.tier]?.label || 'Tier 1 - Full'
+                : `${new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(customRate)}/month`}
             </span>
           </div>
           <p className="text-xs text-slate-600">
-            {SLIDING_SCALE_TIERS[profile.tier]?.description ||
-              'Standard full-price tuition.'}
+            {customRate === undefined
+              ? SLIDING_SCALE_TIERS[profile.tier]?.description || 'Standard full-price tuition.'
+              : 'Monthly tuition for the whole family.'}
           </p>
-          {profile.discountPercent ? (
+          {hasSlidingDiscount && profile.discountPercent ? (
             <p className="text-[11px] font-semibold text-purple-700">
               Effective discount: {profile.discountPercent}% off
             </p>
-          ) : profile.discountAmount ? (
+          ) : hasSlidingDiscount && profile.discountAmount ? (
             <p className="text-[11px] font-semibold text-purple-700">
               Flat discount: ${profile.discountAmount}/month off
             </p>
@@ -500,73 +507,91 @@ export default function FamilyBillingProfileCard({
               <legend className="text-xs font-bold uppercase tracking-wider text-[var(--navy)] px-1">
                 1. Tuition Tier & Sliding Scale
               </legend>
-
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-slate-700">Tuition Tier Preset</span>
-                <select
-                  value={draft.tier}
-                  onChange={(e) => {
-                    const nextTier = e.target.value as SlidingTier
-                    const preset = SLIDING_SCALE_TIERS[nextTier]
-                    setDraft({
-                      ...draft,
-                      tier: nextTier,
-                      tierLabel: preset?.label,
-                      discountPercent: preset?.defaultDiscountPercent ?? 0,
-                    })
-                  }}
-                  className="w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 text-xs font-medium text-[var(--navy)]"
-                >
-                  {Object.entries(SLIDING_SCALE_TIERS).map(([key, info]) => (
-                    <option key={key} value={key}>
-                      {info.label}
-                    </option>
-                  ))}
-                </select>
+              <label className="block space-y-1 text-xs font-semibold text-slate-700">
+                <span>Sliding scale monthly tuition rate ({currency})</span>
+                <Input
+                  type="number"
+                  min="0.01"
+                  max="999999.99"
+                  step="0.01"
+                  placeholder="Leave blank to use tuition tiers"
+                  value={draft.slidingScaleMonthlyRate ?? ''}
+                  onChange={(e) => setDraft({
+                    ...draft,
+                    slidingScaleMonthlyRate: e.target.value === '' ? undefined : e.target.valueAsNumber,
+                  })}
+                />
               </label>
-
-              {draft.tier === 'custom' && (
-                <div className="grid gap-3 sm:grid-cols-2 pt-2">
+              {draft.slidingScaleMonthlyRate === undefined && (
+                <div className="space-y-2">
                   <label className="block space-y-1">
-                    <span className="text-xs font-semibold text-slate-700">
-                      Custom Discount Percentage (%)
-                    </span>
-                    <Input
-                      type="number"
-                      min={0}
-                      max={100}
-                      value={draft.discountPercent || ''}
-                      placeholder="e.g. 15"
-                      onChange={(e) =>
+                    <span className="text-xs font-semibold text-slate-700">Tuition Tier Preset</span>
+                    <select
+                      value={draft.tier}
+                      onChange={(e) => {
+                        const nextTier = e.target.value as SlidingTier
+                        const preset = SLIDING_SCALE_TIERS[nextTier]
                         setDraft({
                           ...draft,
-                          discountPercent: Number(e.target.value) || 0,
-                          discountAmount: 0,
+                          tier: nextTier,
+                          tierLabel: preset?.label,
+                          discountPercent: preset?.defaultDiscountPercent ?? 0,
                         })
-                      }
-                      className="text-xs"
-                    />
+                      }}
+                      className="w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 text-xs font-medium text-[var(--navy)]"
+                    >
+                      {Object.entries(SLIDING_SCALE_TIERS).map(([key, info]) => (
+                        <option key={key} value={key}>
+                          {info.label}
+                        </option>
+                      ))}
+                    </select>
                   </label>
 
-                  <label className="block space-y-1">
-                    <span className="text-xs font-semibold text-slate-700">
-                      Or Flat Monthly Reduction ($/mo)
-                    </span>
-                    <Input
-                      type="number"
-                      min={0}
-                      value={draft.discountAmount || ''}
-                      placeholder="e.g. 200"
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          discountAmount: Number(e.target.value) || 0,
-                          discountPercent: 0,
-                        })
-                      }
-                      className="text-xs"
-                    />
-                  </label>
+                  {draft.tier === 'custom' && (
+                    <div className="grid gap-3 sm:grid-cols-2 pt-2">
+                      <label className="block space-y-1">
+                        <span className="text-xs font-semibold text-slate-700">
+                          Custom Discount Percentage (%)
+                        </span>
+                        <Input
+                          type="number"
+                          min={0}
+                          max={100}
+                          value={draft.discountPercent || ''}
+                          placeholder="e.g. 15"
+                          onChange={(e) =>
+                            setDraft({
+                              ...draft,
+                              discountPercent: Number(e.target.value) || 0,
+                              discountAmount: 0,
+                            })
+                          }
+                          className="text-xs"
+                        />
+                      </label>
+
+                      <label className="block space-y-1">
+                        <span className="text-xs font-semibold text-slate-700">
+                          Or Flat Monthly Reduction ($/mo)
+                        </span>
+                        <Input
+                          type="number"
+                          min={0}
+                          value={draft.discountAmount || ''}
+                          placeholder="e.g. 200"
+                          onChange={(e) =>
+                            setDraft({
+                              ...draft,
+                              discountAmount: Number(e.target.value) || 0,
+                              discountPercent: 0,
+                            })
+                          }
+                          className="text-xs"
+                        />
+                      </label>
+                    </div>
+                  )}
                 </div>
               )}
             </fieldset>
