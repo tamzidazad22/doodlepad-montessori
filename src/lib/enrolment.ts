@@ -252,20 +252,33 @@ function parseChild(
   }
 }
 
+/** How a school has set up its form, where that changes what an application must contain. */
+export type ApplicationRules = {
+  /** Defaults to true. Schools may let families leave their phone number out. */
+  phoneRequired?: boolean
+  /** Defaults to true. When false, any second guardian or payment split sent is ignored. */
+  secondGuardianEnabled?: boolean
+}
+
 /** Validates a submitted application. Returns the cleaned fields or a message the parent can act on. */
 export function parseApplication(
   raw: unknown,
   offeredActivities: string[],
   now = new Date(),
+  rules: ApplicationRules = {},
 ): { application: ApplicationInput } | { error: string } {
-  const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const sent = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const body =
+    rules.secondGuardianEnabled === false
+      ? { ...sent, second_guardian: null, payment_split: false, payment_split_notes: null }
+      : sent
 
   const parentName = text(body.parent_name, 120)
   if (!parentName) return { error: 'Enter the parent or guardian’s name.' }
   const email = cleanEmail(body.parent_email)
   if (!EMAIL_PATTERN.test(email) || email.length > 254) return { error: 'Enter a valid email address.' }
   const phone = optional(body.parent_phone, 40)
-  if (!phone) return { error: 'Enter a phone number we can reach you on.' }
+  if (!phone && rules.phoneRequired !== false) return { error: 'Enter a phone number we can reach you on.' }
 
   const second = parseGuardian(body.second_guardian)
   if ('error' in second) return second

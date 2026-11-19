@@ -12,6 +12,7 @@ const path = (file) => fileURLToPath(new URL(`../${file}`, import.meta.url))
 const load = (file, dependencies) => loadTypescript(path(file), dependencies)
 const families = load('src/lib/families.ts')
 const enrolment = load('src/lib/enrolment.ts', { '@/lib/families': families })
+const formBuilder = load('src/lib/enrolment-form-builder.ts', { '@/lib/enrolment': enrolment })
 const enrolmentServer = load('src/lib/enrolment-server.ts', {
   'server-only': {}, 'node:crypto': crypto,
 })
@@ -338,6 +339,11 @@ test('the admissions pipeline loads only its school leads and records the operat
     '@/lib/enrolment': enrolment,
     '@/lib/form-templates': load('src/lib/form-templates.ts'),
     '@/lib/enrolment-custom-questions': load('src/lib/enrolment-custom-questions.ts'),
+    '@/lib/enrolment-form-builder': formBuilder,
+    './FormQuestions': {
+      CoreQuestions: () => null,
+      CustomQuestions: () => null,
+    },
   }, {
     fetch: (url, options) => {
       assert.equal(url, `/api/enrolment/applications/${lead.id}`)

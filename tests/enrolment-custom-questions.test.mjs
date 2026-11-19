@@ -233,7 +233,10 @@ test('post-admission plan filters starter form templates based on auto_packet_te
 })
 
 test('UI code in EnrolmentClient and EnrolmentForm contains question builder and custom answers display', () => {
-  const clientContent = fs.readFileSync(path('src/app/(dashboard)/enrolment/EnrolmentClient.tsx'), 'utf8')
+  const clientContent = [
+    fs.readFileSync(path('src/app/(dashboard)/enrolment/EnrolmentClient.tsx'), 'utf8'),
+    fs.readFileSync(path('src/app/(dashboard)/enrolment/FormQuestions.tsx'), 'utf8'),
+  ].join('\n')
   const formContent = fs.readFileSync(path('src/app/enrol/[token]/EnrolmentForm.tsx'), 'utf8')
 
   // UI verification: Question builder

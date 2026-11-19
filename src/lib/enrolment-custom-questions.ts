@@ -1,5 +1,6 @@
 // Pure domain logic for custom enrolment questions and auto-packet settings.
 // Shared by the question builder, public enrolment form, review screen, and unit tests.
+import type { EnrolmentFormBuilderSettings } from '@/lib/enrolment-form-builder'
 
 export type QuestionType = 'text' | 'textarea' | 'select' | 'checkbox'
 
@@ -10,6 +11,8 @@ export type EnrolmentQuestion = {
   type: QuestionType
   options?: string[]
   required: boolean
+  /** The custom question set this question belongs to; absent means the general intake questions. */
+  set_id?: string
 }
 
 export type SchoolEnrolmentSettings = {
@@ -17,6 +20,8 @@ export type SchoolEnrolmentSettings = {
   custom_questions: EnrolmentQuestion[]
   auto_packet_templates: string[]
   auto_assign_packet_on_approval: boolean
+  /** Core question edits, the second guardian toggle and custom question sets. */
+  form_builder?: EnrolmentFormBuilderSettings
 }
 
 export const DEFAULT_AUTO_PACKET_TEMPLATES = [
@@ -76,6 +81,8 @@ export function defaultEnrolmentSettings(schoolId: string): SchoolEnrolmentSetti
 }
 
 const VALID_TYPES: readonly QuestionType[] = ['text', 'textarea', 'select', 'checkbox']
+// Reserved for the form-builder settings stored alongside the questions (see enrolment-form-builder).
+const RESERVED_IDS = new Set(['__form_builder'])
 
 export function validateEnrolmentQuestions(data: unknown): EnrolmentQuestion[] {
   if (!Array.isArray(data)) return []
@@ -90,7 +97,7 @@ export function validateEnrolmentQuestions(data: unknown): EnrolmentQuestion[] {
     if (!label) continue
 
     let id = typeof raw.id === 'string' ? raw.id.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-') : ''
-    if (!id || seenIds.has(id)) {
+    if (!id || seenIds.has(id) || RESERVED_IDS.has(id)) {
       const base = label.toLowerCase().replace(/[^a-z0-9_-]/g, '-').slice(0, 32) || 'q'
       id = `${base}-${Math.random().toString(36).slice(2, 7)}`
     }
@@ -124,6 +131,11 @@ export function validateEnrolmentQuestions(data: unknown): EnrolmentQuestion[] {
       }
     }
 
+    const setId =
+      typeof raw.set_id === 'string'
+        ? raw.set_id.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-').slice(0, 64)
+        : ''
+
     questions.push({
       id,
       label,
@@ -131,6 +143,7 @@ export function validateEnrolmentQuestions(data: unknown): EnrolmentQuestion[] {
       type,
       options,
       required,
+      ...(setId ? { set_id: setId } : {}),
     })
   }
 
