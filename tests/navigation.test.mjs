@@ -56,6 +56,7 @@ test('operator routes map accurately to active section indicators', () => {
   assert.equal(n.navigationSection('operator', '/learning-progress'), 'progress')
 
   assert.equal(n.navigationSection('operator', '/attendance'), 'attendance')
+  assert.equal(n.navigationSection('operator', '/daily-log'), 'attendance')
   assert.equal(n.navigationSection('operator', '/enrolment'), 'enrolment')
   assert.equal(n.navigationSection('operator', '/families'), 'families')
   assert.equal(n.navigationSection('operator', '/students'), 'students')
@@ -90,7 +91,7 @@ test('teacher navigation excludes school administration', () => {
   )
   assert.deepEqual(
     groups.flatMap((g) => g.links).map((l) => l.label),
-    ["Today's Hub", 'Sessions Calendar', 'My Classes', 'Activities', 'Student Progress', 'Messages'],
+    ["Today's Hub", 'Sessions Calendar', 'My Classes', 'Student Progress', 'Messages'],
   )
 })
 
@@ -101,13 +102,12 @@ test('operator teaching tabs go straight to each tool, with no planning hub', ()
     [
       ['Classes', '/classes'],
       ['Curriculum', '/curriculum'],
-      ['Activities', '/activities'],
       ['Schedule', '/sessions'],
       ['Progress', '/learning-progress'],
     ],
   )
-  assert.equal(n.workspaceLinkActive('/activities', '/activities', ''), true)
-  assert.equal(n.workspaceLinkActive('/activities', '/sessions', ''), false)
+  assert.equal(n.workspaceLinkActive('/curriculum', '/curriculum', ''), true)
+  assert.equal(n.workspaceLinkActive('/curriculum', '/sessions', ''), false)
   assert.deepEqual(n.workspaceNavigation('teacher_guide', '/activities', '', v).links, [])
 })
 
