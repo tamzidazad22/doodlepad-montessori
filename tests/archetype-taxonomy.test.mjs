@@ -27,9 +27,9 @@ test('getArchetypeVocabulary returns correct vocabulary per archetype', () => {
   assert.equal(microVocab.classGroupSingular, 'Class')
   assert.equal(microVocab.classGroupPlural, 'Classes')
   assert.equal(microVocab.calendarUnit, 'Schedule')
-  assert.equal(microVocab.assessment, 'Living Portfolios')
+  assert.equal(microVocab.assessment, 'Progress Reports')
   assert.equal(microVocab.badgeLabel, '🎒 Microschool')
-  assert.equal(microVocab.badgeDescription, 'Inquiry-led learning, living portfolios, guides & ESA vouchers')
+  assert.equal(microVocab.badgeDescription, 'Inquiry-led learning, progress reports, guides & ESA vouchers')
   assert.equal(microVocab.pillLabel, '🎒 Microschool')
 
   // 2. Childcare
@@ -198,7 +198,7 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
   assert.deepEqual(
     group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
     [
-      { label: 'Living Portfolios', href: '/learning-progress', module: 'portfolios' },
+      { label: 'Progress Reports', href: '/learning-progress', module: 'portfolios' },
       { label: 'Curriculum & Quests', href: '/curriculum', module: 'curriculum' },
       { label: 'Classes', href: '/classes', module: 'scheduling' },
     ],
@@ -361,9 +361,9 @@ test('filterNavigationByModules respects archetype preset module toggles', () =>
     microPreset,
     'microschool',
   )
-  // Living Portfolios and Curriculum are present
+  // Progress Reports and Curriculum are present
   const flatLabels = microGroups.flatMap((g) => g.links.map((l) => l.label))
-  assert.ok(flatLabels.includes('Living Portfolios'))
+  assert.ok(flatLabels.includes('Progress Reports'))
   assert.ok(flatLabels.includes('Curriculum & Quests'))
   assert.ok(flatLabels.includes('Schedule'))
 
@@ -383,7 +383,7 @@ test('filterNavigationByModules respects archetype preset module toggles', () =>
   assert.ok(caregiverLinks.some((link) => link.href === '/classes/room-log'))
   assert.ok(!caregiverLinks.some((link) => link.href === '/sessions'))
   assert.ok(childLabels.includes('Caregivers'))
-  assert.ok(!childLabels.includes('Living Portfolios'))
+  assert.ok(!childLabels.includes('Progress Reports'))
   assert.ok(!childLabels.includes('Curriculum & Quests'))
 })
 
@@ -398,7 +398,7 @@ test('getArchetypeTaxonomy, telemetry cards, and quick actions work properly', (
   assert.equal(taxonomy.groupLabel, 'Class')
   assert.equal(taxonomy.groupsLabel, 'Classes')
   assert.equal(taxonomy.scheduleLabel, 'Schedule')
-  assert.equal(taxonomy.assessmentLabel, 'Living Portfolios')
+  assert.equal(taxonomy.assessmentLabel, 'Progress Reports')
   assert.ok(taxonomy.telemetry.card1.title.includes('Students'))
 
   const cards = tax.getArchetypeTelemetryCards('childcare')

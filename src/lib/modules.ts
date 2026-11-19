@@ -1,5 +1,5 @@
 export type ModuleKey =
-  | 'portfolios'     // Living Portfolios & Student Mastery
+  | 'portfolios'     // Progress Reports & Student Mastery
   | 'curriculum'     // Studio Planning & Inquiry Curriculum
   | 'gradebook'      // Traditional Gradebook & Report Cards
   | 'daily_care'     // Naps, Meals, Diapers & Infant Care Logs
@@ -141,7 +141,7 @@ export const MODULE_SETTINGS: ModuleSetting[] = [
   {
     key: 'portfolios',
     label: 'Student Portfolios',
-    description: 'Living portfolios showcasing student mastery, project artifacts, and learning reflections.',
+    description: 'Progress reports showcasing student mastery, project artifacts, and learning reflections.',
     category: 'academics',
     archetypes: ['microschool'],
   },

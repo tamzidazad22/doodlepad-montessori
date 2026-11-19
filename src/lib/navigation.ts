@@ -166,7 +166,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         {
           groupTitle: 'Inquiry & Mastery',
           links: [
-            { href: '/learning-progress', label: 'Living Portfolios', section: 'progress', icon: 'progress', module: 'portfolios' },
+            { href: '/learning-progress', label: 'Progress Reports', section: 'progress', icon: 'progress', module: 'portfolios' },
             { href: '/curriculum', label: 'Curriculum & Quests', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
             { href: '/classes', label: 'Classes', section: 'classes', icon: 'classes', module: 'scheduling' },
           ],

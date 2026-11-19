@@ -23,9 +23,9 @@ export const ARCHETYPE_VOCABULARIES: Record<SchoolArchetype, ArchetypeVocabulary
     classGroupSingular: 'Class',
     classGroupPlural: 'Classes',
     calendarUnit: 'Schedule',
-    assessment: 'Living Portfolios',
+    assessment: 'Progress Reports',
     badgeLabel: '🎒 Microschool',
-    badgeDescription: 'Inquiry-led learning, living portfolios, guides & ESA vouchers',
+    badgeDescription: 'Inquiry-led learning, progress reports, guides & ESA vouchers',
     pillLabel: '🎒 Microschool',
   },
   childcare: {
@@ -249,7 +249,7 @@ export const ARCHETYPE_QUICK_ACTIONS: Record<SchoolArchetype, ArchetypeQuickActi
   microschool: [
     { id: 'kiosk', label: 'Attendance', href: '/attendance', module: 'attendance' },
     { id: 'roster', label: 'Student Roster', href: '/students' },
-    { id: 'portfolios', label: 'Living Portfolios', href: '/learning-progress', module: 'portfolios' },
+    { id: 'portfolios', label: 'Progress Reports', href: '/learning-progress', module: 'portfolios' },
     { id: 'calendar', label: 'Schedule', href: '/sessions', module: 'scheduling' },
     { id: 'guides', label: 'Guides & Staff', href: '/staff' },
   ],
@@ -333,7 +333,7 @@ export const ARCHETYPE_TAXONOMIES: Record<SchoolArchetype, ArchetypeTaxonomy> = 
     learnerLabel: 'Student',
     learnersLabel: 'Students',
     scheduleLabel: 'Schedule',
-    assessmentLabel: 'Living Portfolios',
+    assessmentLabel: 'Progress Reports',
     telemetry: {
       card1: {
         title: 'Students on Campus',
@@ -346,10 +346,10 @@ export const ARCHETYPE_TAXONOMIES: Record<SchoolArchetype, ArchetypeTaxonomy> = 
         actionLabel: 'View Timesheets →',
       },
       card3: {
-        title: 'Living Portfolios',
+        title: 'Progress Reports',
         subtext: 'Inquiry units & active learner projects',
         actionHref: '/learning-progress',
-        actionLabel: 'View Portfolios →',
+        actionLabel: 'View Progress Reports →',
       },
       card4: {
         title: 'Tuition & ESAs',
