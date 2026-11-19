@@ -8,7 +8,7 @@ import { detectArchetype, normalizeModuleVisibility, type SchoolArchetype } from
 import type { SessionRecord } from '@/lib/timesheets'
 
 export default async function StaffPage(props: {
-  searchParams?: Promise<{ tab?: string }> | { tab?: string }
+  searchParams?: Promise<{ tab?: string; record?: string }> | { tab?: string; record?: string }
   compact?: boolean
 } = {}) {
   const compact = props.compact ?? false
@@ -78,6 +78,7 @@ export default async function StaffPage(props: {
       initialSessions={sessions}
       initialOpenEntries={openEntries}
       defaultTab={defaultTab}
+      linkedRecordId={resolvedParams?.record}
       schoolModel={schoolModel}
     />
   )

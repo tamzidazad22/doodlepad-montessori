@@ -4,25 +4,35 @@ import { useState, type ComponentType } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
+  ArrowRight,
   BookOpen,
   Check,
   ClipboardList,
   Copy,
+  Eye,
+  EyeOff,
   GraduationCap,
   KeyRound,
   LayoutDashboard,
+  Link as LinkIcon,
+  Mail,
+  MailCheck,
   MessageSquare,
   Plus,
+  RefreshCw,
   Search,
   Settings,
+  Trash2,
+  UserCheck,
+  UserX,
   Users,
+  X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useToast } from '@/components/ui/ToastProvider'
-import InviteActions from '@/components/InviteActions'
 import {
   filterRoleUsers,
   inviteLinkFor,
@@ -150,38 +160,509 @@ function CopyInviteButton({ token }: { token: string }) {
   )
 }
 
-function RowActions({ user }: { user: RoleUser }) {
-  if (user.kind === 'staff' && user.status === 'invited' && user.staffId) {
-    return <InviteActions target={{ kind: 'teacher', staffId: user.staffId }} invited />
+type ManageKind = 'staff' | 'parent' | 'student'
+
+const isManageable = (user: RoleUser): user is RoleUser & { kind: ManageKind } =>
+  user.kind === 'staff' || user.kind === 'parent' || user.kind === 'student'
+
+const fullRecord: Record<ManageKind, { href: string; label: string }> = {
+  staff: { href: '/staff', label: 'Staff' },
+  parent: { href: '/families', label: 'Families' },
+  student: { href: '/students', label: 'Students' },
+}
+
+const PASSWORD_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+
+/** A 12-character alphanumeric password from the browser's secure random source. */
+function generatePassword(length = 12): string {
+  const chars = PASSWORD_CHARS
+  // Rejection sampling keeps every character equally likely.
+  const limit = 256 - (256 % chars.length)
+  let out = ''
+  while (out.length < length) {
+    const bytes = new Uint8Array(length * 2)
+    crypto.getRandomValues(bytes)
+    for (const byte of bytes) {
+      if (byte < limit) out += chars[byte % chars.length]
+      if (out.length === length) break
+    }
   }
-  if (user.kind === 'parent' && user.status === 'invited' && user.familyId) {
-    return <InviteActions target={{ kind: 'parent', familyId: user.familyId }} invited />
+  return out
+}
+
+async function copyText(value: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(value)
+    return true
+  } catch {
+    return false
   }
+}
+
+const smallButton =
+  'inline-flex items-center gap-1.5 rounded-[9px] border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] disabled:cursor-not-allowed disabled:opacity-50'
+
+function RowActions({ user, onManage }: { user: RoleUser; onManage: (user: RoleUser) => void }) {
   if (user.kind === 'invitation' && user.inviteToken) {
     return <CopyInviteButton token={user.inviteToken} />
   }
 
-  const href =
-    user.kind === 'student'
-      ? '/students'
-      : user.kind === 'staff'
-        ? '/staff'
-        : user.kind === 'parent'
-          ? '/families'
-          : null
-
-  if (href) {
+  if (isManageable(user)) {
     return (
-      <Link
-        href={href}
-        className="inline-flex items-center gap-1.5 rounded-[9px] border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+      <button
+        type="button"
+        onClick={() => onManage(user)}
+        aria-haspopup="dialog"
+        aria-label={`Manage ${user.displayName}`}
+        className={smallButton}
       >
         Manage
-      </Link>
+      </button>
     )
   }
 
   return <span className="text-xs font-semibold text-[var(--slate)]">You</span>
+}
+
+type ManageAction = 'reset_password' | 'confirm_email' | 'update_details' | 'toggle_status' | 'resend_invite'
+
+function SectionTitle({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <h3 id={id} className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--slate)]">
+      {children}
+    </h3>
+  )
+}
+
+function ManageUserModal({
+  user,
+  onClose,
+}: {
+  user: RoleUser & { kind: ManageKind }
+  onClose: () => void
+}) {
+  const router = useRouter()
+  const { toast } = useToast()
+  const kind = user.kind
+  const badge = roleBadge[user.roleKey]
+  const record = fullRecord[kind]
+  const userId = user.userId ?? null
+  const targetId = (kind === 'staff' ? user.staffId : kind === 'parent' ? user.familyId : user.studentId) ?? user.id
+
+  // Students sign in with a school login and PIN, not an email account, so email-based
+  // credentials, invitations, and email confirmation only apply to staff and parents.
+  const hasEmailAccess = kind !== 'student'
+  // Someone still on a pending invite has nothing to activate yet; they activate by joining.
+  const canToggleStatus = kind !== 'student' && (user.status === 'active' || Boolean(userId))
+
+  const [busy, setBusy] = useState<ManageAction | 'copy_link' | 'remove' | null>(null)
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [savedPassword, setSavedPassword] = useState<string | null>(null)
+  const [passwordCopied, setPasswordCopied] = useState(false)
+  const [editName, setEditName] = useState(user.displayName)
+  const [editEmail, setEditEmail] = useState(user.email ?? '')
+  const [confirmRemove, setConfirmRemove] = useState(false)
+  const [error, setError] = useState('')
+
+  const passwordValid = password.length >= 8 && password.length <= 72
+  const detailsChanged =
+    editName.trim() !== user.displayName || (hasEmailAccess && editEmail.trim().toLowerCase() !== (user.email ?? ''))
+
+  const patch = async (action: ManageAction, extra: Record<string, unknown> = {}) => {
+    const res = await fetch('/api/operator/users', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, targetId, kind, userId, ...extra }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok || data.success === false) {
+      throw new Error(data.error || 'That change could not be saved. Try again.')
+    }
+    return data as { success: true; message?: string; inviteUrl?: string; emailed?: boolean; emailError?: string }
+  }
+
+  const run = async (key: ManageAction | 'copy_link' | 'remove', work: () => Promise<void>) => {
+    setBusy(key)
+    setError('')
+    try {
+      await work()
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Something went wrong. Check your connection and try again.'
+      setError(message)
+      toast({ title: 'Action not completed', description: message, type: 'error' })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const onSetPassword = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!passwordValid) {
+      setError('Use a password between 8 and 72 characters.')
+      return
+    }
+    const value = password
+    void run('reset_password', async () => {
+      await patch('reset_password', { value })
+      setSavedPassword(value)
+      setPasswordCopied(false)
+      setPassword('')
+      toast({ title: 'Password updated', description: `Share the new password with ${user.displayName}.`, type: 'success' })
+      router.refresh()
+    })
+  }
+
+  const onCopyPassword = async () => {
+    if (!savedPassword) return
+    if (await copyText(savedPassword)) {
+      setPasswordCopied(true)
+      toast({ title: 'Password copied', type: 'success' })
+    } else {
+      toast({ title: 'Could not copy password', description: 'Select the password and copy it manually.', type: 'error' })
+    }
+  }
+
+  const onCopyLink = () =>
+    run('copy_link', async () => {
+      const data = await patch('resend_invite', { sendEmail: false })
+      if (!data.inviteUrl) throw new Error('The access link could not be created. Try again.')
+      const url = data.inviteUrl.startsWith('http') ? data.inviteUrl : `${window.location.origin}${data.inviteUrl}`
+      if (await copyText(url)) {
+        toast({ title: 'Access link copied', description: 'Any earlier link for this person no longer works.', type: 'success' })
+      } else {
+        throw new Error('Could not copy the link. Check clipboard permissions and try again.')
+      }
+      router.refresh()
+    })
+
+  const onResendInvite = () =>
+    run('resend_invite', async () => {
+      const data = await patch('resend_invite', { sendEmail: true })
+      if (data.emailed === false) {
+        toast({
+          title: 'Invite email not sent',
+          description: data.emailError || 'Use “Copy access link” to share it directly.',
+          type: 'warning',
+        })
+      } else {
+        toast({ title: 'Invite email sent', description: user.email ? `We emailed ${user.email}.` : undefined, type: 'success' })
+      }
+      router.refresh()
+    })
+
+  const onConfirmEmail = () =>
+    run('confirm_email', async () => {
+      await patch('confirm_email')
+      toast({ title: 'Email confirmed', description: `${user.displayName} can sign in without a confirmation email.`, type: 'success' })
+      router.refresh()
+    })
+
+  const onSaveDetails = (e: React.FormEvent) => {
+    e.preventDefault()
+    const name = editName.trim()
+    const email = editEmail.trim()
+    if (!name) {
+      setError('Enter a name before saving.')
+      return
+    }
+    void run('update_details', async () => {
+      await patch('update_details', hasEmailAccess ? { name, email } : { name })
+      toast({ title: 'Details saved', type: 'success' })
+      router.refresh()
+    })
+  }
+
+  const onToggleStatus = () => {
+    const status = user.status === 'active' ? 'inactive' : 'active'
+    void run('toggle_status', async () => {
+      await patch('toggle_status', { status })
+      toast({
+        title: status === 'active' ? 'User activated' : 'User deactivated',
+        description: `${user.displayName} is now ${status}.`,
+        type: 'success',
+      })
+      router.refresh()
+    })
+  }
+
+  const onRemove = () =>
+    run('remove', async () => {
+      const params = new URLSearchParams({ id: targetId, kind })
+      const res = await fetch(`/api/operator/users?${params.toString()}`, { method: 'DELETE' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || data.success === false) {
+        throw new Error(data.error || 'This person could not be removed. Try again.')
+      }
+      toast({ title: 'Removed from school', description: `${user.displayName} no longer has access.`, type: 'success' })
+      onClose()
+      router.refresh()
+    })
+
+  const disabled = busy !== null
+
+  return (
+    <DialogContent
+      aria-describedby={undefined}
+      className="max-h-[90vh] max-w-xl overflow-y-auto p-0 [&>button:last-child]:hidden"
+    >
+      <div className="flex items-start gap-4 border-b border-[var(--line)] p-6">
+        <div
+          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-bold ${avatarTint[user.roleKey]}`}
+          aria-hidden
+        >
+          {initials(user.displayName)}
+        </div>
+        <div className="min-w-0 flex-1">
+          <DialogTitle className="truncate text-lg font-bold text-[var(--navy)]">{user.displayName}</DialogTitle>
+          <p className="truncate text-sm text-[var(--slate)]">{user.email || user.login || user.subMeta || '—'}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${badge.className}`}>
+              {badge.label}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                user.status === 'active'
+                  ? 'bg-[var(--emerald-tint)] text-emerald-800'
+                  : 'bg-amber-50 text-amber-800'
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${user.status === 'active' ? 'bg-emerald-500' : 'bg-amber-500'}`}
+                aria-hidden
+              />
+              {user.status === 'active' ? 'Active' : 'Invited'}
+            </span>
+          </div>
+        </div>
+        <DialogClose
+          aria-label="Close"
+          className="rounded-[9px] p-1.5 text-[var(--slate)] hover:bg-[var(--bg-soft)] hover:text-[var(--navy)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]"
+        >
+          <X className="h-4 w-4" aria-hidden />
+        </DialogClose>
+      </div>
+
+      <div className="space-y-6 p-6">
+        {error && (
+          <div role="alert" className="rounded-[10px] border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
+            {error}
+          </div>
+        )}
+
+        {hasEmailAccess ? (
+          <section aria-labelledby="manage-password" className="space-y-3">
+            <SectionTitle id="manage-password">Password &amp; credentials</SectionTitle>
+            <form onSubmit={onSetPassword} className="space-y-3">
+              <label htmlFor="manage-new-password" className="block text-sm font-medium text-[var(--navy)]">
+                New password
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <div className="relative min-w-0 flex-1">
+                  <Input
+                    id="manage-new-password"
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="8 to 72 characters"
+                    autoComplete="new-password"
+                    minLength={8}
+                    maxLength={72}
+                    className="pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-[var(--slate)] hover:text-[var(--navy)]"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className={smallButton}
+                  disabled={disabled}
+                  onClick={() => {
+                    setPassword(generatePassword())
+                    setShowPassword(true)
+                  }}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden />
+                  Generate password
+                </button>
+              </div>
+              <Button type="submit" size="sm" disabled={disabled || !passwordValid}>
+                <KeyRound className="mr-2 h-4 w-4" aria-hidden />
+                {busy === 'reset_password' ? 'Setting password…' : 'Set password'}
+              </Button>
+            </form>
+            {savedPassword && (
+              <div
+                role="status"
+                className="flex flex-wrap items-center gap-3 rounded-[10px] border border-emerald-200 bg-[var(--emerald-tint)] px-4 py-3"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-emerald-900">Password set. Share it securely.</p>
+                  <code className="mt-1 block break-all font-mono text-sm text-[var(--navy)]">{savedPassword}</code>
+                </div>
+                <button type="button" className={smallButton} onClick={onCopyPassword}>
+                  {passwordCopied ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Copy className="h-3.5 w-3.5" aria-hidden />}
+                  {passwordCopied ? 'Copied' : 'Copy password'}
+                </button>
+              </div>
+            )}
+          </section>
+        ) : (
+          <section aria-labelledby="manage-password" className="space-y-2">
+            <SectionTitle id="manage-password">Sign-in</SectionTitle>
+            <p className="rounded-[10px] border border-[var(--line)] bg-[var(--bg-soft)] p-4 text-sm leading-6 text-[var(--slate)]">
+              {user.login
+                ? `Signs in with the school login “${user.login}”${user.hasPin ? ' and a 4-digit PIN' : ''}.`
+                : 'No student login has been set up yet.'}{' '}
+              Change login details from the {record.label} page.
+            </p>
+          </section>
+        )}
+
+        {hasEmailAccess && (
+          <section aria-labelledby="manage-access" className="space-y-3">
+            <SectionTitle id="manage-access">Access &amp; invitations</SectionTitle>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={smallButton} disabled={disabled} onClick={onCopyLink}>
+                <LinkIcon className="h-3.5 w-3.5" aria-hidden />
+                {busy === 'copy_link' ? 'Copying…' : 'Copy access link'}
+              </button>
+              <button
+                type="button"
+                className={smallButton}
+                disabled={disabled || !user.email}
+                onClick={onResendInvite}
+              >
+                <Mail className="h-3.5 w-3.5" aria-hidden />
+                {busy === 'resend_invite' ? 'Sending…' : 'Resend invite email'}
+              </button>
+              <button
+                type="button"
+                className={smallButton}
+                disabled={disabled || !userId}
+                onClick={onConfirmEmail}
+              >
+                <MailCheck className="h-3.5 w-3.5" aria-hidden />
+                {busy === 'confirm_email' ? 'Confirming…' : 'Confirm email'}
+              </button>
+            </div>
+            {!userId && (
+              <p className="text-xs text-[var(--slate)]">
+                Email confirmation is available once they create their account.
+              </p>
+            )}
+          </section>
+        )}
+
+        <section aria-labelledby="manage-details" className="space-y-3">
+          <SectionTitle id="manage-details">Edit details</SectionTitle>
+          <form onSubmit={onSaveDetails} className="space-y-3">
+            <div>
+              <label htmlFor="manage-name" className="mb-1 block text-sm font-medium text-[var(--navy)]">
+                Full name
+              </label>
+              <Input id="manage-name" value={editName} onChange={(e) => setEditName(e.target.value)} />
+            </div>
+            {hasEmailAccess && (
+              <div>
+                <label htmlFor="manage-email" className="mb-1 block text-sm font-medium text-[var(--navy)]">
+                  Email
+                </label>
+                <Input
+                  id="manage-email"
+                  type="email"
+                  value={editEmail}
+                  onChange={(e) => setEditEmail(e.target.value)}
+                  placeholder="name@example.com"
+                />
+              </div>
+            )}
+            <Button type="submit" size="sm" variant="outline" disabled={disabled || !detailsChanged}>
+              {busy === 'update_details' ? 'Saving…' : 'Save changes'}
+            </Button>
+          </form>
+        </section>
+
+        <section aria-labelledby="manage-status" className="space-y-3">
+          <SectionTitle id="manage-status">Status &amp; removal</SectionTitle>
+          <div className="flex flex-wrap gap-2">
+            {canToggleStatus && (
+              <button type="button" className={smallButton} disabled={disabled} onClick={onToggleStatus}>
+                {user.status === 'active' ? (
+                  <UserX className="h-3.5 w-3.5" aria-hidden />
+                ) : (
+                  <UserCheck className="h-3.5 w-3.5" aria-hidden />
+                )}
+                {busy === 'toggle_status' ? 'Updating…' : user.status === 'active' ? 'Deactivate user' : 'Activate user'}
+              </button>
+            )}
+            {!confirmRemove && (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => setConfirmRemove(true)}
+                className="inline-flex items-center gap-1.5 rounded-[9px] border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                Remove from school
+              </button>
+            )}
+          </div>
+          {confirmRemove && (
+            <div
+              role="alertdialog"
+              aria-labelledby="manage-remove-title"
+              aria-describedby="manage-remove-desc"
+              className="rounded-[10px] border border-red-200 bg-red-50 p-4"
+            >
+              <p id="manage-remove-title" className="text-sm font-bold text-red-800">
+                Remove {user.displayName} from your school?
+              </p>
+              <p id="manage-remove-desc" className="mt-1 text-sm leading-6 text-red-700">
+                They will lose access to this school. This can’t be undone.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={onRemove}
+                  className="inline-flex items-center gap-1.5 rounded-[9px] bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {busy === 'remove' ? 'Removing…' : 'Yes, remove'}
+                </button>
+                <button
+                  type="button"
+                  className={smallButton}
+                  disabled={disabled}
+                  onClick={() => setConfirmRemove(false)}
+                  autoFocus
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+
+      <div className="border-t border-[var(--line)] bg-[var(--bg-soft)] px-6 py-4">
+        <Link
+          href={record.href}
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--navy)] hover:underline"
+        >
+          Open full record in {record.label}
+          <ArrowRight className="h-4 w-4" aria-hidden />
+        </Link>
+      </div>
+    </DialogContent>
+  )
 }
 
 export default function SchoolUsersClient({
@@ -207,6 +688,11 @@ export default function SchoolUsersClient({
   const [formError, setFormError] = useState('')
 
   const users = initialUsers
+  // Track the open row by identity so a refresh shows fresh data, and a removed row closes the modal.
+  const [managing, setManaging] = useState<{ id: string; kind: RoleUser['kind'] } | null>(null)
+  const managedUser = managing
+    ? users.find((u) => u.id === managing.id && u.kind === managing.kind) ?? null
+    : null
   const counts = roleCounts(users)
   const filtered = filterRoleUsers(users, { search, role: roleFilter, status: statusFilter })
 
@@ -466,7 +952,10 @@ export default function SchoolUsersClient({
                             </td>
                             <td className="px-5 py-4">
                               <div className="flex justify-end">
-                                <RowActions user={user} />
+                                <RowActions
+                                  user={user}
+                                  onManage={(u) => setManaging({ id: u.id, kind: u.kind })}
+                                />
                               </div>
                             </td>
                           </tr>
@@ -516,7 +1005,17 @@ export default function SchoolUsersClient({
         </div>
       )}
 
-      <Dialog open={showInvite} onOpenChange={(open) => (open ? setShowInvite(true) : closeInvite())}>
+      <Dialog open={Boolean(managedUser)} onOpenChange={(open) => { if (!open) setManaging(null) }}>
+        {managedUser && isManageable(managedUser) && (
+          <ManageUserModal
+            key={`${managedUser.kind}-${managedUser.id}`}
+            user={managedUser}
+            onClose={() => setManaging(null)}
+          />
+        )}
+      </Dialog>
+
+      <Dialog open={showInvite}onOpenChange={(open) => (open ? setShowInvite(true) : closeInvite())}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Invite team member</DialogTitle>

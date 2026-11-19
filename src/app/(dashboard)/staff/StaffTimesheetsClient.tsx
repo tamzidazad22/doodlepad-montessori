@@ -50,6 +50,7 @@ interface StaffTimesheetsClientProps {
   initialOpenEntries?: Array<{ id: string; staff_member_id?: string; clock_in_at?: string; clock_out_at?: string | null }>
   compact?: boolean
   defaultTab?: 'roster' | 'timesheets'
+  linkedRecordId?: string
 }
 
 /**
@@ -75,6 +76,7 @@ export default function StaffTimesheetsClient({
   initialOpenEntries = [],
   compact = false,
   defaultTab = 'roster',
+  linkedRecordId,
   schoolModel = 'custom',
 }: StaffTimesheetsClientProps) {
   const [activeTab, setActiveTab] = useState<'roster' | 'timesheets'>(defaultTab)
@@ -163,7 +165,7 @@ export default function StaffTimesheetsClient({
 
   // If in compact mode, render StaffClient directly
   if (compact) {
-    return <StaffClient compact={compact} initialStaff={initialStaff} classNames={classNames} schoolModel={schoolModel} />
+    return <StaffClient compact={compact} initialStaff={initialStaff} classNames={classNames} linkedRecordId={linkedRecordId} schoolModel={schoolModel} />
   }
 
   // Sync hours from sessions
@@ -391,7 +393,7 @@ export default function StaffTimesheetsClient({
 
       {activeTab === 'roster' ? (
         <div className="-mt-6">
-          <StaffClient compact={false} initialStaff={initialStaff} classNames={classNames} schoolModel={schoolModel} />
+          <StaffClient compact={false} initialStaff={initialStaff} classNames={classNames} linkedRecordId={linkedRecordId} schoolModel={schoolModel} />
         </div>
       ) : (
         <div className="mx-auto max-w-6xl space-y-4 px-4 pb-8 md:px-8">

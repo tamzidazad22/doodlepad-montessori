@@ -1,0 +1,191 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { loadTypescript } from './helpers/load-typescript.mjs'
+
+const source = (relative) => new URL(`../${relative}`, import.meta.url).pathname
+const roles = loadTypescript(source('src/lib/roles-users.ts'), {})
+
+const OPERATOR_ID = '00000000-0000-4000-8000-000000000001'
+const OWN_USER_ID = '00000000-0000-4000-8000-000000000002'
+const OTHER_OPERATOR_ID = '00000000-0000-4000-8000-000000000003'
+const OTHER_USER_ID = '00000000-0000-4000-8000-000000000004'
+const OWN_SCHOOL_ID = '00000000-0000-4000-8000-000000000005'
+const OTHER_SCHOOL_ID = '00000000-0000-4000-8000-000000000006'
+const OWN_STAFF_ID = '00000000-0000-4000-8000-000000000007'
+const OTHER_STAFF_ID = '00000000-0000-4000-8000-000000000008'
+
+test('consolidation keeps row ids separate from nullable auth user ids', () => {
+  const users = roles.consolidateSchoolUsers({
+    operator: { id: OPERATOR_ID, email: 'owner@example.test' },
+    staff: [
+      { id: 'staff-linked', email: 'linked@example.test', user_id: OWN_USER_ID, status: 'active' },
+      { id: 'staff-invited', email: 'invited@example.test', user_id: null, status: 'invited' },
+    ],
+    families: [
+      { id: 'family-linked', email: 'parent@example.test', user_id: 'family-auth-user' },
+      { id: 'family-invited', email: 'pending@example.test', user_id: null },
+    ],
+    students: [{ id: 'student-row', first_name: 'Ada' }],
+    invitations: [{ id: 'invite-row', email: 'new@example.test', role: 'parent', token: 'token' }],
+  })
+
+  assert.deepEqual(
+    users.map(({ id, userId }) => [id, userId]),
+    [
+      [OPERATOR_ID, OPERATOR_ID],
+      ['staff-linked', OWN_USER_ID],
+      ['staff-invited', null],
+      ['family-linked', 'family-auth-user'],
+      ['family-invited', null],
+      ['student-row', null],
+      ['invite-row', null],
+    ],
+  )
+})
+
+function response(body, options = {}) {
+  return { body, status: options.status ?? 200 }
+}
+
+function makeQuery(rows, writes) {
+  const filters = []
+  let one = false
+  let mutation = null
+  const query = {
+    select() { return query },
+    eq(column, value) {
+      filters.push((row) => row[column] === value)
+      return query
+    },
+    maybeSingle() { one = true; return query },
+    single() { one = true; return query },
+    update(value) { mutation = { type: 'update', value }; return query },
+    delete() { mutation = { type: 'delete' }; return query },
+    then(resolve) {
+      const filtered = rows.filter((row) => filters.every((filter) => filter(row)))
+      if (mutation?.type === 'update') {
+        filtered.forEach((row) => Object.assign(row, mutation.value))
+        if (filtered.length) writes.push({ type: 'update', rows: filtered, value: mutation.value })
+      } else if (mutation?.type === 'delete') {
+        for (const row of filtered) rows.splice(rows.indexOf(row), 1)
+        if (filtered.length) writes.push({ type: 'delete', rows: filtered })
+      }
+      return Promise.resolve(resolve({ data: one ? (filtered[0] ?? null) : filtered, error: null }))
+    },
+  }
+  return query
+}
+
+function routeHarness() {
+  const updates = []
+  const writes = []
+  const tables = {
+    schools: [
+      { id: OWN_SCHOOL_ID, operator_id: OPERATOR_ID },
+      { id: OTHER_SCHOOL_ID, operator_id: OTHER_OPERATOR_ID },
+    ],
+    staff_members: [
+      { id: OWN_STAFF_ID, school_id: OWN_SCHOOL_ID, user_id: OWN_USER_ID, email: 'own@example.test' },
+      { id: OTHER_STAFF_ID, school_id: OTHER_SCHOOL_ID, user_id: OTHER_USER_ID, email: 'other@example.test' },
+    ],
+    families: [],
+    student_accounts: [],
+    students: [],
+    invitations: [],
+  }
+  const authUsers = new Map([
+    [OWN_USER_ID, { id: OWN_USER_ID, email: 'own@example.test', app_metadata: { role: 'teacher_guide' } }],
+    [OTHER_USER_ID, { id: OTHER_USER_ID, email: 'other@example.test', app_metadata: { role: 'teacher_guide' } }],
+  ])
+  const admin = {
+    from(table) { return makeQuery(tables[table] ?? [], writes) },
+    auth: { admin: {
+      async getUserById(id) { return { data: { user: authUsers.get(id) ?? null }, error: null } },
+      async updateUserById(id, value) { updates.push({ id, value }); return { data: {}, error: null } },
+      async deleteUser(id) { authUsers.delete(id); return { data: {}, error: null } },
+    } },
+  }
+  const currentUser = { id: OPERATOR_ID, email: 'owner@example.test', app_metadata: { role: 'operator' } }
+  const route = loadTypescript(source('src/app/api/operator/users/route.ts'), {
+    'next/server': { NextResponse: { json: response } },
+    '@/lib/supabase/admin': { createAdminClient: () => admin },
+    '@/lib/auth/operator': {
+      requireOperatorSchool: async () => ({ schoolId: OWN_SCHOOL_ID, user: currentUser }),
+    },
+    '@/lib/supabase/server': {
+      createClient: async () => ({ auth: { getUser: async () => ({ data: { user: currentUser }, error: null }) } }),
+    },
+    '@/lib/auth/request-user': { getRequestUser: async () => currentUser },
+    '@/lib/auth/roles': { getUserRole: (user) => user?.app_metadata?.role ?? null },
+    '@/lib/invitations': {
+      getOrCreateInvite: async () => ({ id: 'invite', token: 'token' }),
+      markEmailed: async () => {},
+      INVITE_DAYS: 7,
+    },
+    '@/lib/email': { sendEmail: async () => ({ sent: true }) },
+    '@/lib/email-templates': { invitationEmail: () => ({ subject: 'Invite', html: '' }) },
+    '@/lib/school-profile': { getSchoolProfile: async () => ({ name: 'Own School', contactEmail: null }) },
+    '@/lib/site-origin': { siteOrigin: () => 'https://school.example.test' },
+  })
+  return { route, updates, writes }
+}
+
+const patchRequest = (body) => ({ json: async () => body, url: 'https://school.example.test/api/operator/users' })
+const deleteRequest = (targetId, kind) => {
+  const url = new URL('https://school.example.test/api/operator/users')
+  url.searchParams.set('id', targetId)
+  url.searchParams.set('kind', kind)
+  return { url: url.href, nextUrl: url }
+}
+
+test('reset_password accepts 8–72 characters and rejects values outside that range', async () => {
+  for (const [length, expectedStatus] of [[7, 400], [8, 200], [72, 200], [73, 400]]) {
+    const { route, updates } = routeHarness()
+    const result = await route.PATCH(patchRequest({
+      targetId: OWN_STAFF_ID,
+      kind: 'staff',
+      userId: OWN_USER_ID,
+      action: 'reset_password',
+      value: 'p'.repeat(length),
+    }))
+    assert.equal(result.status, expectedStatus, `password length ${length}`)
+    assert.equal(updates.length, expectedStatus === 200 ? 1 : 0, `password length ${length} auth write`)
+  }
+})
+
+test('operator route rejects a real cross-school roster target for PATCH', async () => {
+  const { route, updates } = routeHarness()
+  const result = await route.PATCH(patchRequest({
+    targetId: OTHER_STAFF_ID,
+    kind: 'staff',
+    userId: OTHER_USER_ID,
+    action: 'reset_password',
+    value: 'valid-password',
+  }))
+
+  assert.ok([403, 404].includes(result.status), `expected forbidden/not found, received ${result.status}`)
+  assert.equal(updates.length, 0)
+})
+
+test('operator route rejects a real cross-school roster target for DELETE', async () => {
+  const { route, updates, writes } = routeHarness()
+  const result = await route.DELETE(deleteRequest(OTHER_STAFF_ID, 'staff'))
+
+  assert.ok([403, 404].includes(result.status), `expected forbidden/not found, received ${result.status}`)
+  assert.equal(updates.length, 0)
+  assert.equal(writes.length, 0)
+})
+
+test('operator route does not let userId spoof a different auth account for a local target', async () => {
+  const { route, updates } = routeHarness()
+  const result = await route.PATCH(patchRequest({
+    targetId: OWN_STAFF_ID,
+    kind: 'staff',
+    userId: OTHER_USER_ID,
+    action: 'reset_password',
+    value: 'valid-password',
+  }))
+
+  assert.equal(result.status, 200)
+  assert.deepEqual(updates, [{ id: OWN_USER_ID, value: { password: 'valid-password' } }])
+})

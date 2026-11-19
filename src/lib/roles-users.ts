@@ -12,6 +12,8 @@ export type RoleKey = 'operator' | 'staff' | 'parent' | 'student'
 
 export interface RoleUser {
   id: string
+  /** Backing Supabase Auth user id, when this roster entry has an account. */
+  userId: string | null
   kind: RoleUserKind
   /** Invitations map to their invited role. */
   roleKey: RoleKey
@@ -22,7 +24,7 @@ export interface RoleUser {
   hasPin: boolean
   /** Secondary line, e.g. "Grade 3" for students. */
   subMeta: string | null
-  status: 'active' | 'invited'
+  status: 'active' | 'inactive' | 'invited'
   inviteToken: string | null
   staffId: string | null
   familyId: string | null
@@ -51,6 +53,7 @@ export interface StudentInput {
   name?: string | null
   grade_level?: string | number | null
   status?: string | null
+  student_email?: string | null
   login_identifier?: string | null
   pin?: string | null
 }
@@ -127,6 +130,7 @@ export function consolidateSchoolUsers(input: ConsolidateInput): RoleUser[] {
     if (email) knownEmails.add(email)
     users.push({
       id: input.operator.id,
+      userId: input.operator.id,
       kind: 'operator',
       roleKey: 'operator',
       displayName: text(input.operator.name) || email || 'Operator',
@@ -147,6 +151,7 @@ export function consolidateSchoolUsers(input: ConsolidateInput): RoleUser[] {
     if (email) knownEmails.add(email)
     users.push({
       id: member.id,
+      userId: member.user_id ?? null,
       kind: 'staff',
       roleKey: 'staff',
       displayName: text(member.name) || email || 'Teacher / Guide',
@@ -154,7 +159,7 @@ export function consolidateSchoolUsers(input: ConsolidateInput): RoleUser[] {
       login: null,
       hasPin: false,
       subMeta: 'Teacher / Guide',
-      status: member.status === 'active' ? 'active' : 'invited',
+      status: member.status === 'inactive' ? 'inactive' : member.status === 'active' ? 'active' : 'invited',
       inviteToken: null,
       staffId: member.id,
       familyId: null,
@@ -167,6 +172,7 @@ export function consolidateSchoolUsers(input: ConsolidateInput): RoleUser[] {
     if (email) knownEmails.add(email)
     users.push({
       id: family.id,
+      userId: family.user_id ?? null,
       kind: 'parent',
       roleKey: 'parent',
       displayName: text(family.name) || email || 'Parent',
@@ -174,7 +180,7 @@ export function consolidateSchoolUsers(input: ConsolidateInput): RoleUser[] {
       login: null,
       hasPin: false,
       subMeta: 'Parent / Guardian',
-      status: family.user_id ? 'active' : 'invited',
+      status: family.status === 'inactive' ? 'inactive' : family.user_id ? 'active' : 'invited',
       inviteToken: null,
       staffId: null,
       familyId: family.id,
@@ -184,17 +190,24 @@ export function consolidateSchoolUsers(input: ConsolidateInput): RoleUser[] {
 
   for (const student of input.students ?? []) {
     const name = text(student.name) || `${text(student.first_name)} ${text(student.last_name)}`.trim()
+    const email = normEmail(student.student_email)
     const login = text(student.login_identifier) || null
     users.push({
       id: student.id,
+      userId: null,
       kind: 'student',
       roleKey: 'student',
       displayName: name || login || 'Student',
-      email: null,
+      email,
       login,
       hasPin: Boolean(text(student.pin)),
       subMeta: formatGrade(student.grade_level),
-      status: student.status && student.status !== 'active' && student.status !== 'enrolled' ? 'invited' : 'active',
+      status:
+        student.status === 'inactive'
+          ? 'inactive'
+          : student.status && student.status !== 'active' && student.status !== 'enrolled'
+            ? 'invited'
+            : 'active',
       inviteToken: null,
       staffId: null,
       familyId: null,
@@ -211,6 +224,7 @@ export function consolidateSchoolUsers(input: ConsolidateInput): RoleUser[] {
     if (email) knownEmails.add(email)
     users.push({
       id: invite.id,
+      userId: null,
       kind: 'invitation',
       roleKey: inviteRoleKey(invite.role),
       displayName: email || 'Pending invitation',
@@ -232,7 +246,7 @@ export function consolidateSchoolUsers(input: ConsolidateInput): RoleUser[] {
 export interface FilterOpts {
   search?: string
   role?: 'all' | RoleKey
-  status?: 'all' | 'active' | 'invited'
+  status?: 'all' | 'active' | 'inactive' | 'invited'
 }
 
 /** Filters the roster by free-text search (name/email/login), role, and status. */

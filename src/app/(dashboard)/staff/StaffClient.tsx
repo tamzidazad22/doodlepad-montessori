@@ -18,12 +18,14 @@ export default function StaffClient({
   initialStaff,
   classNames = {},
   compact = false,
+  linkedRecordId,
   schoolModel = 'custom',
 }: {
   initialStaff: StaffMember[]
   // Class names each teacher teaches, by staff member id.
   classNames?: Record<string, string[]>
   compact?: boolean
+  linkedRecordId?: string
   schoolModel?: SchoolArchetype
 }) {
   const vocabulary = getArchetypeVocabulary(schoolModel)
@@ -196,7 +198,11 @@ export default function StaffClient({
       ) : (
         <div className="space-y-3">
           {filteredStaff.map((member) => (
-            <Card key={member.id}>
+            <Card
+              key={member.id}
+              id={`record-${member.id}`}
+              className={`scroll-mt-4 ${member.id === linkedRecordId ? 'ring-2 ring-[var(--emerald)] ring-offset-2' : ''}`}
+            >
               <CardContent className="p-5">
                 <div className="flex items-center gap-4">
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-soft)] text-[var(--role-teacher)]">

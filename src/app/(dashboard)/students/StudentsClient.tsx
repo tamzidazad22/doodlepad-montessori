@@ -113,6 +113,7 @@ interface Props {
   emergencySchool?: EmergencySheetSchool
   schoolName?: string
   schoolModel?: SchoolArchetype
+  linkedRecordId?: string
 }
 
 export default function StudentsClient({
@@ -128,6 +129,7 @@ export default function StudentsClient({
   emergencySchool = { name: '', logoUrl: null, phone: null, email: null, address: null, website: null },
   schoolName,
   schoolModel = 'custom',
+  linkedRecordId,
 }: Props) {
   const [students, setStudents] = useState<Student[]>(() => initialStudents.map(normalizeStudent))
   const [attendance, setAttendance] = useState<Record<string, string>>(initialAttendance)
@@ -135,7 +137,11 @@ export default function StudentsClient({
   const [classFilter, setClassFilter] = useState('')
   const vocabulary = getArchetypeVocabulary(schoolModel)
   const people = vocabulary.learnerPlural.toLowerCase()
-  const [statusFilter, setStatusFilter] = useState<'active' | 'inactive' | 'all'>('active')
+  const [statusFilter, setStatusFilter] = useState<'active' | 'inactive' | 'all'>(() =>
+    linkedRecordId && initialStudents.some((student) => student.id === linkedRecordId && student.status === 'inactive')
+      ? 'inactive'
+      : 'active',
+  )
   const [showAddModal, setShowAddModal] = useState(false)
   const [editStudent, setEditStudent] = useState<Student | null>(null)
   const [form, setForm] = useState<FormState>(emptyStudent)
@@ -453,7 +459,11 @@ export default function StudentsClient({
                 const inClasses = classNames(student.id)
                 const open = expandedStudent === student.id
                 return (
-                  <li key={student.id} className={inactive ? 'bg-[var(--bg)]' : ''}>
+                  <li
+                    key={student.id}
+                    id={`record-${student.id}`}
+                    className={`${inactive ? 'bg-[var(--bg)]' : ''} scroll-mt-4 ${student.id === linkedRecordId ? 'relative z-10 ring-2 ring-inset ring-[var(--emerald)]' : ''}`}
+                  >
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 sm:flex-nowrap">
                       <div
                         aria-hidden

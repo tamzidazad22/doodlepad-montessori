@@ -15,7 +15,11 @@ import { detectArchetype, normalizeModuleVisibility, type SchoolArchetype } from
 import { redirect } from 'next/navigation'
 import { getRequestUser } from '@/lib/auth/request-user'
 
-export default async function StudentsPage() {
+export default async function StudentsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ record?: string }> | { record?: string }
+} = {}) {
   const supabase = await createClient()
   const user = await getRequestUser()
   const role = getUserRole(user)
@@ -95,6 +99,7 @@ export default async function StudentsPage() {
       })
     }
   }
+  const linkedRecordId = (await searchParams)?.record
 
   return (
     <StudentsClient
@@ -110,6 +115,7 @@ export default async function StudentsPage() {
       emergencySchool={emergencySchool}
       schoolName={schoolName}
       schoolModel={schoolModel}
+      linkedRecordId={linkedRecordId}
     />
   )
 }

@@ -40,6 +40,7 @@ export default function FamiliesClient({
   bulkOnboarding = false,
   grades = [],
   currency = 'USD',
+  linkedRecordId,
 }: {
   initialFamilies: FamilyView[]
   unassignedStudents?: UnassignedStudent[]
@@ -47,6 +48,7 @@ export default function FamiliesClient({
   bulkOnboarding?: boolean
   grades?: GradeChoice[]
   currency?: string
+  linkedRecordId?: string
 }) {
   const router = useRouter()
   const [bulkInput, setBulkInput] = useState<'upload' | 'paste'>('upload')
@@ -54,7 +56,11 @@ export default function FamiliesClient({
   const [unassignedList, setUnassignedList] = useState<UnassignedStudent[]>(unassignedStudents)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<string | null>(null)
-  const [statusFilter, setStatusFilter] = useState<'active' | 'archived' | 'all'>('active')
+  const [statusFilter, setStatusFilter] = useState<'active' | 'archived' | 'all'>(() =>
+    linkedRecordId && initialFamilies.some((family) => family.id === linkedRecordId && !family.active)
+      ? 'archived'
+      : 'active',
+  )
   const [audienceFilter, setAudienceFilter] = useState<string>('all')
   const [adding, setAdding] = useState(initialFamilies.length === 0 && compact && !bulkOnboarding)
   const [error, setError] = useState('')
@@ -342,7 +348,11 @@ export default function FamiliesClient({
             const isOpen = open === family.id
             const kidsNow = activeChildren(family)
             return (
-              <li key={family.id} className={family.active ? '' : 'bg-[var(--bg)]'}>
+              <li
+                key={family.id}
+                id={`record-${family.id}`}
+                className={`${family.active ? '' : 'bg-[var(--bg)]'} scroll-mt-4 ${family.id === linkedRecordId ? 'relative z-10 ring-2 ring-inset ring-[var(--emerald)]' : ''}`}
+              >
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5">
                   <div
                     aria-hidden

@@ -7,7 +7,15 @@ import { DEFAULT_CURRENCY } from '@/lib/school-settings'
 import FamiliesClient from '@/components/FamiliesClient'
 import { getRequestUser } from '@/lib/auth/request-user'
 
-export default async function FamiliesPage({ compact = false, bulkOnboarding = false }: { compact?: boolean; bulkOnboarding?: boolean } = {}) {
+export default async function FamiliesPage({
+  compact = false,
+  bulkOnboarding = false,
+  searchParams,
+}: {
+  compact?: boolean
+  bulkOnboarding?: boolean
+  searchParams?: Promise<{ record?: string }> | { record?: string }
+} = {}) {
   const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
@@ -31,6 +39,7 @@ export default async function FamiliesPage({ compact = false, bulkOnboarding = f
       failed = true
     }
   }
+  const linkedRecordId = (await searchParams)?.record
   return (
     <>
       {failed && (
@@ -45,6 +54,7 @@ export default async function FamiliesPage({ compact = false, bulkOnboarding = f
         bulkOnboarding={bulkOnboarding}
         grades={grades}
         currency={String(school?.currency || DEFAULT_CURRENCY).toUpperCase()}
+        linkedRecordId={linkedRecordId}
       />
     </>
   )
