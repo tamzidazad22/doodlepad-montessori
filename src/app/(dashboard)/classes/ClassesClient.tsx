@@ -101,8 +101,8 @@ export default function ClassesClient({
 
   // Dialog States
   const [createGradeOpen, setCreateGradeOpen] = useState(false)
-  const [addSectionOpen, setAddSectionOpen] = useState(false)
-  const [selectedGradeForSection, setSelectedGradeForSection] = useState('')
+  const [addClassOpen, setAddClassOpen] = useState(false)
+  const [selectedGradeForClass, setSelectedGradeForClass] = useState('')
 
   // Onboarding target count state (used in compact mode)
   const [targetCount, setTargetCount] = useState(initialTargetCount)
@@ -165,9 +165,9 @@ export default function ClassesClient({
     setNotice('')
   }
 
-  const openAddSectionToGrade = (gradeName: string) => {
-    setSelectedGradeForSection(gradeName)
-    setAddSectionOpen(true)
+  const openAddClassToGrade = (gradeName: string) => {
+    setSelectedGradeForClass(gradeName)
+    setAddClassOpen(true)
   }
 
   const openEdit = (c: SchoolClass) => {
@@ -193,7 +193,7 @@ export default function ClassesClient({
     }
   }
 
-  const handleSectionCreated = (newClass: SchoolClass) => {
+  const handleClassCreated = (newClass: SchoolClass) => {
     setClasses((prev) => {
       return [...prev.filter((c) => c.id !== newClass.id), newClass].sort((a, b) =>
         a.name.localeCompare(b.name),
@@ -273,9 +273,9 @@ export default function ClassesClient({
       if (!matchesArchive) return false
       const term = search.toLowerCase()
       if (!term) return true
-      const { grade, section } = parseGradeAndSection(c)
+      const { grade, className } = parseGradeAndSection(c)
       const matchesName = c.name.toLowerCase().includes(term)
-      const matchesSection = section.toLowerCase().includes(term)
+      const matchesClassName = className.toLowerCase().includes(term)
       const matchesGrade = grade.toLowerCase().includes(term)
       const matchesCohort = (c.grade_notes || '').toLowerCase().includes(term)
       const matchesTeacher = c.guide_ids.some((gId) =>
@@ -291,7 +291,7 @@ export default function ClassesClient({
       })
       return (
         matchesName ||
-        matchesSection ||
+        matchesClassName ||
         matchesGrade ||
         matchesCohort ||
         matchesTeacher ||
@@ -333,7 +333,7 @@ export default function ClassesClient({
           const target = classes.find((c) => c.id === classId)
           if (target) openEdit(target)
         }}
-        onAddSiblingSection={(gradeName) => openAddSectionToGrade(gradeName)}
+        onAddSiblingClass={(gradeName) => openAddClassToGrade(gradeName)}
         onUpdate={update}
         onSave={save}
         onClose={close}
@@ -341,8 +341,8 @@ export default function ClassesClient({
     )
   }
 
-  const renderSectionCard = (c: SchoolClass) => {
-    const { grade, section } = parseGradeAndSection(c)
+  const renderClassCard = (c: SchoolClass) => {
+    const { grade, className } = parseGradeAndSection(c)
     const hasGrade = Boolean(grade) && grade.toLowerCase() !== 'general'
     const enrolledStudentCount = currentPersonIds(c.student_ids, students, true).length
     const enrolledTeacherList = currentPersonIds(c.guide_ids, teachers, true)
@@ -380,8 +380,8 @@ export default function ClassesClient({
                   {hasGrade ? grade : c.name}
                 </button>
               </h3>
-              {hasGrade && section && section !== grade && (
-                <p className="mt-0.5 text-sm text-slate-500">{section}</p>
+              {hasGrade && className && className !== grade && (
+                <p className="mt-0.5 text-sm text-slate-500">{className}</p>
               )}
               {c.grouping === 'mixed_age' && (
                 <span className="mt-1.5 inline-block rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-medium text-purple-700 border border-purple-200">
@@ -511,13 +511,13 @@ export default function ClassesClient({
                     onSelect={() => setCreateGradeOpen(true)}
                     className="cursor-pointer rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-[var(--bg-soft)]"
                   >
-                    New grade and sections
+                    New grade and classes
                   </DropdownMenu.Item>
                   <DropdownMenu.Item
-                    onSelect={() => openAddSectionToGrade(availableGrades[0] || '')}
+                    onSelect={() => openAddClassToGrade(availableGrades[0] || '')}
                     className="cursor-pointer rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-[var(--bg-soft)]"
                   >
-                    Add single section
+                    Add class
                   </DropdownMenu.Item>
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
@@ -550,7 +550,7 @@ export default function ClassesClient({
         <section className={panel} aria-label="Class setup">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <label className="space-y-2">
-              <span className="block font-semibold">How many classes / sections?</span>
+              <span className="block font-semibold">How many classes?</span>
               <div className="flex gap-2">
                 <Input
                   aria-label="Number of classes"
@@ -609,7 +609,7 @@ export default function ClassesClient({
                 value={editor.draft.name}
                 maxLength={100}
                 required
-                placeholder={schoolModel === 'childcare' ? 'e.g. Sunflowers' : 'e.g. Grade 1 - Section A'}
+                placeholder={schoolModel === 'childcare' ? 'e.g. Sunflowers' : 'e.g. Grade 1 - Class A'}
                 onChange={(e) => update({ name: e.target.value })}
               />
             </label>
@@ -748,13 +748,13 @@ export default function ClassesClient({
           {viewMode === 'grouped' && (
             <div className="space-y-8">
               {gradeGroups.map((group) => {
-                const totalStudents = group.sections.reduce(
+                const totalStudents = group.classes.reduce(
                   (sum, s) => sum + currentPersonIds(s.student_ids, students, true).length,
                   0,
                 )
                 const uniqueTeacherIds = Array.from(
                   new Set(
-                    group.sections.flatMap((s) =>
+                    group.classes.flatMap((s) =>
                       currentPersonIds(s.guide_ids, teachers, true),
                     ),
                   ),
@@ -779,7 +779,7 @@ export default function ClassesClient({
                               {isGeneral ? 'General / Ungrouped' : group.grade}
                             </h2>
                             <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
-                              {group.sections.length} section{group.sections.length === 1 ? '' : 's'}
+                              {group.classes.length} {group.classes.length === 1 ? 'class' : 'classes'}
                             </span>
                           </div>
                           <p className="text-xs text-slate-500 mt-0.5">
@@ -794,18 +794,18 @@ export default function ClassesClient({
                           type="button"
                           size="sm"
                           variant="outline"
-                          onClick={() => openAddSectionToGrade(group.grade)}
+                          onClick={() => openAddClassToGrade(group.grade)}
                           className="flex items-center gap-1.5 text-xs font-semibold text-[var(--navy)] hover:bg-white"
                         >
                           <Plus className="h-3.5 w-3.5" />
-                          Add Section to {group.grade}
+                          Add Class to {group.grade}
                         </Button>
                       )}
                     </div>
 
-                    {/* Section Cards Grid */}
+                    {/* Class Cards Grid */}
                     <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                      {group.sections.map((c) => renderSectionCard(c))}
+                      {group.classes.map((c) => renderClassCard(c))}
                     </div>
                   </section>
                 )
@@ -813,10 +813,10 @@ export default function ClassesClient({
             </div>
           )}
 
-          {/* All Sections Flat Grid View */}
+          {/* All Classes Grid */}
           {viewMode === 'list' && (
             <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-              {filteredClasses.map((c) => renderSectionCard(c))}
+              {filteredClasses.map((c) => renderClassCard(c))}
             </div>
           )}
 
@@ -857,14 +857,14 @@ export default function ClassesClient({
       />
 
       <AddSectionDialog
-        open={addSectionOpen}
-        onOpenChange={setAddSectionOpen}
-        gradeName={selectedGradeForSection}
-        existingSections={classes.filter(
-          (c) => parseGradeAndSection(c).grade.toLowerCase() === selectedGradeForSection.toLowerCase(),
+        open={addClassOpen}
+        onOpenChange={setAddClassOpen}
+        gradeName={selectedGradeForClass}
+        existingClasses={classes.filter(
+          (c) => parseGradeAndSection(c).grade.toLowerCase() === selectedGradeForClass.toLowerCase(),
         )}
         teachers={teachers}
-        onCreated={handleSectionCreated}
+        onCreated={handleClassCreated}
       />
     </div>
   )

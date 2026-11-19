@@ -24,7 +24,7 @@ import {
   ALL_COHORT_PRESETS,
 } from '@/lib/classes'
 
-interface SectionEntry {
+interface ClassEntry {
   id: string
   name: string
   guideIds: string[]
@@ -49,8 +49,8 @@ export default function CreateGradeDialog({
   const [isCustom, setIsCustom] = useState(false)
   const [grouping, setGrouping] = useState<'same_age' | 'mixed_age'>('same_age')
   const defaultTeacherId = teachers.length === 1 ? teachers[0].id : ''
-  const [sections, setSections] = useState<SectionEntry[]>([
-    { id: '1', name: 'Section A', guideIds: defaultTeacherId ? [defaultTeacherId] : [] },
+  const [classes, setClasses] = useState<ClassEntry[]>([
+    { id: '1', name: 'Class A', guideIds: defaultTeacherId ? [defaultTeacherId] : [] },
   ])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -60,13 +60,13 @@ export default function CreateGradeDialog({
     (g) => g.trim() && !presetLabels.has(g.toLowerCase()),
   )
 
-  const handleAddSection = () => {
+  const handleAddClass = () => {
     const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-    const nextIndex = sections.length
+    const nextIndex = classes.length
     const suggestedLetter = letters[nextIndex] || String(nextIndex + 1)
-    const suggestedName = `Section ${suggestedLetter}`
+    const suggestedName = `Class ${suggestedLetter}`
 
-    setSections((prev) => [
+    setClasses((prev) => [
       ...prev,
       {
         id: String(Date.now() + Math.random()),
@@ -76,19 +76,19 @@ export default function CreateGradeDialog({
     ])
   }
 
-  const handleRemoveSection = (index: number) => {
-    if (sections.length <= 1) return
-    setSections((prev) => prev.filter((_, i) => i !== index))
+  const handleRemoveClass = (index: number) => {
+    if (classes.length <= 1) return
+    setClasses((prev) => prev.filter((_, i) => i !== index))
   }
 
-  const handleUpdateSectionName = (index: number, name: string) => {
-    setSections((prev) =>
+  const handleUpdateClassName = (index: number, name: string) => {
+    setClasses((prev) =>
       prev.map((s, i) => (i === index ? { ...s, name } : s)),
     )
   }
 
-  const handleToggleSectionTeacher = (index: number, teacherId: string) => {
-    setSections((prev) =>
+  const handleToggleClassTeacher = (index: number, teacherId: string) => {
+    setClasses((prev) =>
       prev.map((s, i) => {
         if (i !== index) return s
         const exists = s.guideIds.includes(teacherId)
@@ -108,21 +108,21 @@ export default function CreateGradeDialog({
       return
     }
 
-    if (sections.length === 0) {
-      setError('Please add at least one section.')
+    if (classes.length === 0) {
+      setError('Please add at least one class.')
       return
     }
 
     // Validation
-    for (let i = 0; i < sections.length; i++) {
-      const s = sections[i]
+    for (let i = 0; i < classes.length; i++) {
+      const s = classes[i]
       if (!s.name.trim()) {
-        setError(`Please enter a name for section #${i + 1}.`)
+        setError(`Please enter a name for class #${i + 1}.`)
         return
       }
       if (s.guideIds.length === 0) {
         setError(
-          `Please assign at least one teacher to ${s.name || `Section #${i + 1}`}.`,
+          `Please assign at least one teacher to ${s.name || `Class #${i + 1}`}.`,
         )
         return
       }
@@ -134,8 +134,8 @@ export default function CreateGradeDialog({
     try {
       const createdList: SchoolClass[] = []
 
-      // Create each section in sequence
-      for (const s of sections) {
+      // Create each class in sequence
+      for (const s of classes) {
         const fullClassName = formatClassSectionName(trimmedGrade, s.name.trim())
         const payload = {
           name: fullClassName,
@@ -156,7 +156,7 @@ export default function CreateGradeDialog({
         const data = await res.json()
         if (!res.ok) {
           throw new Error(
-            data.error || `Could not create section "${s.name}". Please try again.`,
+            data.error || `Could not create class "${s.name}". Please try again.`,
           )
         }
         createdList.push(data.schoolClass as SchoolClass)
@@ -166,8 +166,8 @@ export default function CreateGradeDialog({
       // Reset
       setGradeName('')
       setIsCustom(false)
-      setSections([
-        { id: '1', name: 'Section A', guideIds: defaultTeacherId ? [defaultTeacherId] : [] },
+      setClasses([
+        { id: '1', name: 'Class A', guideIds: defaultTeacherId ? [defaultTeacherId] : [] },
       ])
       onOpenChange(false)
     } catch (err) {
@@ -183,10 +183,10 @@ export default function CreateGradeDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl font-bold text-[var(--navy)]">
             <GraduationCap className="h-5 w-5 text-emerald-600" />
-            Create Grade & Sections
+            Create Grade & Classes
           </DialogTitle>
           <p className="text-xs text-slate-500">
-            Define a grade or age cohort and add one or multiple sections under it (like in Canvas).
+            Define a grade or age cohort and add one or multiple classes under it.
           </p>
         </DialogHeader>
 
@@ -301,45 +301,45 @@ export default function CreateGradeDialog({
             </div>
           </div>
 
-          {/* Multiple Sections under this Grade */}
+          {/* Multiple Classes under this Grade */}
           <div className="space-y-3 border-t border-[var(--line)] pt-4">
             <div className="flex items-center justify-between">
               <div>
                 <span className="block text-xs font-semibold text-[var(--navy)]">
-                  Sections under this Grade ({sections.length})
+                  Classes under this Grade ({classes.length})
                 </span>
                 <p className="text-[11px] text-slate-500">
-                  Each section gets its own student roster and scheduled sessions.
+                  Each class gets its own student roster and scheduled sessions.
                 </p>
               </div>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={handleAddSection}
+                onClick={handleAddClass}
                 className="flex items-center gap-1.5 text-xs text-[var(--navy)] border-[var(--line)] hover:bg-slate-50"
               >
                 <Plus className="h-3.5 w-3.5 text-emerald-600" />
-                Add another section
+                Add another class
               </Button>
             </div>
 
             <div className="space-y-3">
-              {sections.map((section, idx) => (
+              {classes.map((classEntry, idx) => (
                 <div
-                  key={section.id}
+                  key={classEntry.id}
                   className="rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-3 space-y-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-slate-500">
-                      Section {idx + 1}
+                      Class {idx + 1}
                     </span>
-                    {sections.length > 1 && (
+                    {classes.length > 1 && (
                       <button
                         type="button"
-                        onClick={() => handleRemoveSection(idx)}
+                        onClick={() => handleRemoveClass(idx)}
                         className="text-slate-400 hover:text-red-600 transition-colors p-1"
-                        title="Remove section"
+                        title="Remove class"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -349,13 +349,13 @@ export default function CreateGradeDialog({
                   <div className="grid gap-3 sm:grid-cols-2">
                     <label className="space-y-1">
                       <span className="text-[11px] font-medium text-slate-600">
-                        Section Name *
+                        Class Name *
                       </span>
                       <Input
-                        value={section.name}
-                        placeholder="e.g. Section A or Morning Cohort"
+                        value={classEntry.name}
+                        placeholder="e.g. Class A or Morning Cohort"
                         required
-                        onChange={(e) => handleUpdateSectionName(idx, e.target.value)}
+                        onChange={(e) => handleUpdateClassName(idx, e.target.value)}
                         className="bg-white text-xs h-8"
                       />
                     </label>
@@ -376,8 +376,8 @@ export default function CreateGradeDialog({
                             >
                               <input
                                 type="checkbox"
-                                checked={section.guideIds.includes(t.id)}
-                                onChange={() => handleToggleSectionTeacher(idx, t.id)}
+                                checked={classEntry.guideIds.includes(t.id)}
+                                onChange={() => handleToggleClassTeacher(idx, t.id)}
                                 className="accent-[var(--navy)] h-3.5 w-3.5"
                               />
                               <span className="truncate">{t.name}</span>
@@ -392,7 +392,7 @@ export default function CreateGradeDialog({
                     <p className="text-[10px] text-slate-400 pt-0.5">
                       Full class identifier:{' '}
                       <strong className="text-slate-600">
-                        {formatClassSectionName(gradeName.trim(), section.name.trim() || `Section ${idx + 1}`)}
+                        {formatClassSectionName(gradeName.trim(), classEntry.name.trim() || `Class ${idx + 1}`)}
                       </strong>
                     </p>
                   )}
@@ -418,7 +418,7 @@ export default function CreateGradeDialog({
             >
               {saving
                 ? 'Creating…'
-                : `Create Grade & ${sections.length} Section${sections.length === 1 ? '' : 's'}`}
+                : `Create Grade & ${classes.length} ${classes.length === 1 ? 'Class' : 'Classes'}`}
             </Button>
           </div>
         </form>

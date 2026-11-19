@@ -460,9 +460,11 @@ export function parseGradeAndSection(schoolClass: { name: string; grade_notes?: 
       section = section.replace(regex, '').trim()
     }
   }
+  section = section || schoolClass.name
   return {
     grade,
-    section: section || schoolClass.name,
+    section,
+    className: section,
     fullName: schoolClass.name,
   }
 }
@@ -482,6 +484,7 @@ export function formatClassSectionName(grade: string, section: string): string {
 
 export type GradeGroup = {
   grade: string
+  classes: SchoolClass[]
   sections: SchoolClass[]
 }
 
@@ -505,8 +508,8 @@ export function groupClassesByGrade(classes: SchoolClass[]): GradeGroup[] {
     return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
   })
 
-  return sortedGrades.map((grade) => ({
-    grade,
-    sections: map.get(grade)!,
-  }))
+  return sortedGrades.map((grade) => {
+    const gradeClasses = map.get(grade)!
+    return { grade, classes: gradeClasses, sections: gradeClasses }
+  })
 }

@@ -177,6 +177,7 @@ test('parseGradeAndSection extracts grade and section name cleanly', () => {
     {
       grade: 'Grade 1',
       section: 'Section A',
+      className: 'Section A',
       fullName: 'Grade 1 - Section A',
     },
   )
@@ -186,6 +187,7 @@ test('parseGradeAndSection extracts grade and section name cleanly', () => {
     {
       grade: 'Kindergarten',
       section: 'Morning Cohort',
+      className: 'Morning Cohort',
       fullName: 'Kindergarten : Morning Cohort',
     },
   )
@@ -195,6 +197,7 @@ test('parseGradeAndSection extracts grade and section name cleanly', () => {
     {
       grade: 'General',
       section: 'Casa 1',
+      className: 'Casa 1',
       fullName: 'Casa 1',
     },
   )
@@ -216,6 +219,7 @@ test('groupClassesByGrade groups classes and puts General at the end', () => {
   ]
   const groups = groupClassesByGrade(sample)
   assert.equal(groups.length, 3)
+  for (const group of groups) assert.strictEqual(group.classes, group.sections)
   assert.equal(groups[0].grade, 'Grade 1')
   assert.equal(groups[0].sections.length, 2)
   assert.equal(groups[0].sections[0].name, 'Grade 1 - Section A')

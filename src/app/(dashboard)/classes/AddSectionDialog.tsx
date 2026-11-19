@@ -21,7 +21,7 @@ interface AddSectionDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   gradeName: string
-  existingSections: SchoolClass[]
+  existingClasses: SchoolClass[]
   teachers: ClassPerson[]
   onCreated: (newClass: SchoolClass) => void
 }
@@ -30,11 +30,11 @@ export default function AddSectionDialog({
   open,
   onOpenChange,
   gradeName,
-  existingSections,
+  existingClasses,
   teachers,
   onCreated,
 }: AddSectionDialogProps) {
-  const [sectionName, setSectionName] = useState('')
+  const [className, setClassName] = useState('')
   const defaultTeacherId = teachers.length === 1 ? teachers[0].id : ''
   const [guideIds, setGuideIds] = useState<string[]>(
     defaultTeacherId ? [defaultTeacherId] : [],
@@ -45,28 +45,29 @@ export default function AddSectionDialog({
 
   useEffect(() => {
     if (open) {
-      // Suggest next section name based on existing sections
+      // Suggest the next available class name
       const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-      const existingNames = existingSections.map(
-        (s) => parseGradeAndSection(s).section.toLowerCase(),
-      )
-      let suggested = 'Section A'
+      const existingNames = new Set(existingClasses.map((existingClass) => {
+        const name = parseGradeAndSection(existingClass).className.toLowerCase()
+        return name.replace(/^section ([a-z])$/, 'class $1')
+      }))
+      let suggested = 'Class A'
       for (let i = 0; i < letters.length; i++) {
-        const candidate = `section ${letters[i].toLowerCase()}`
-        if (!existingNames.includes(candidate)) {
-          suggested = `Section ${letters[i]}`
+        const candidate = `class ${letters[i].toLowerCase()}`
+        if (!existingNames.has(candidate)) {
+          suggested = `Class ${letters[i]}`
           break
         }
       }
-      setSectionName(suggested)
+      setClassName(suggested)
       setGuideIds(defaultTeacherId ? [defaultTeacherId] : [])
       setError('')
       // Inherit grouping from sibling if present
-      if (existingSections.length > 0 && existingSections[0].grouping !== 'unspecified') {
-        setGrouping(existingSections[0].grouping)
+      if (existingClasses.length > 0 && existingClasses[0].grouping !== 'unspecified') {
+        setGrouping(existingClasses[0].grouping)
       }
     }
-  }, [open, existingSections, defaultTeacherId])
+  }, [open, existingClasses, defaultTeacherId])
 
   const handleToggleTeacher = (tId: string) => {
     setGuideIds((prev) =>
@@ -76,13 +77,13 @@ export default function AddSectionDialog({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    const trimmedSection = sectionName.trim()
-    if (!trimmedSection) {
-      setError('Please enter a section name.')
+    const trimmedClassName = className.trim()
+    if (!trimmedClassName) {
+      setError('Please enter a class name.')
       return
     }
     if (guideIds.length === 0) {
-      setError('Please assign at least one teacher to this section.')
+      setError('Please assign at least one teacher to this class.')
       return
     }
 
@@ -90,7 +91,7 @@ export default function AddSectionDialog({
     setError('')
 
     try {
-      const fullClassName = formatClassSectionName(gradeName, trimmedSection)
+      const fullClassName = formatClassSectionName(gradeName, trimmedClassName)
       const payload = {
         name: fullClassName,
         grade_notes: gradeName.trim(),
@@ -109,7 +110,7 @@ export default function AddSectionDialog({
 
       const data = await res.json()
       if (!res.ok) {
-        throw new Error(data.error || 'Could not create section. Please try again.')
+        throw new Error(data.error || 'Could not create class. Please try again.')
       }
 
       onCreated(data.schoolClass as SchoolClass)
@@ -127,10 +128,10 @@ export default function AddSectionDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg font-bold text-[var(--navy)]">
             <Plus className="h-5 w-5 text-emerald-600" />
-            Add Section to {gradeName}
+            Add Class to {gradeName}
           </DialogTitle>
           <p className="text-xs text-slate-500">
-            Create a new section under {gradeName} to assign teachers and enroll students.
+            Create a new class under {gradeName} to assign teachers and enroll students.
           </p>
         </DialogHeader>
 
@@ -147,21 +148,21 @@ export default function AddSectionDialog({
 
           <label className="block space-y-1.5">
             <span className="text-xs font-semibold text-[var(--navy)]">
-              Section Name *
+              Class Name *
             </span>
             <Input
-              value={sectionName}
+              value={className}
               maxLength={60}
               required
-              placeholder="e.g. Section B or Afternoon Cohort"
-              onChange={(e) => setSectionName(e.target.value)}
+              placeholder="e.g. Class B or Afternoon Cohort"
+              onChange={(e) => setClassName(e.target.value)}
               className="text-sm font-medium"
             />
-            {gradeName && sectionName.trim() && (
+            {gradeName && className.trim() && (
               <p className="text-[11px] text-slate-400">
                 Full class name:{' '}
                 <strong className="text-slate-600">
-                  {formatClassSectionName(gradeName, sectionName.trim())}
+                  {formatClassSectionName(gradeName, className.trim())}
                 </strong>
               </p>
             )}
@@ -202,7 +203,7 @@ export default function AddSectionDialog({
               <label className="flex items-center gap-2 cursor-pointer text-slate-700">
                 <input
                   type="radio"
-                  name="add-section-cohort-type"
+                  name="add-class-cohort-type"
                   checked={grouping === 'same_age'}
                   onChange={() => setGrouping('same_age')}
                   className="accent-[var(--navy)]"
@@ -212,7 +213,7 @@ export default function AddSectionDialog({
               <label className="flex items-center gap-2 cursor-pointer text-slate-700">
                 <input
                   type="radio"
-                  name="add-section-cohort-type"
+                  name="add-class-cohort-type"
                   checked={grouping === 'mixed_age'}
                   onChange={() => setGrouping('mixed_age')}
                   className="accent-[var(--navy)]"
@@ -239,7 +240,7 @@ export default function AddSectionDialog({
               disabled={saving}
               className="bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)] text-xs"
             >
-              {saving ? 'Adding…' : 'Add Section'}
+              {saving ? 'Adding…' : 'Add Class'}
             </Button>
           </div>
         </form>

@@ -81,7 +81,7 @@ interface ClassWorkspaceProps {
   availableGrades?: string[]
   allClasses?: SchoolClass[]
   onSwitchClass?: (classId: string) => void
-  onAddSiblingSection?: (gradeName: string) => void
+  onAddSiblingClass?: (gradeName: string) => void
   onUpdate: (patch: Partial<ClassDraft>) => void
   onSave: (e: React.FormEvent) => void
   onClose: () => void
@@ -110,7 +110,7 @@ export default function ClassWorkspace({
   availableGrades = [],
   allClasses = [],
   onSwitchClass,
-  onAddSiblingSection,
+  onAddSiblingClass,
   onUpdate,
   onSave,
   onClose,
@@ -146,7 +146,7 @@ export default function ClassWorkspace({
   const customSubjects: CustomSubject[] = d.custom_subjects || []
   const materials: ClassMaterial[] = d.materials || []
 
-  const { grade, section } = parseGradeAndSection(d)
+  const { grade, className } = parseGradeAndSection(d)
 
   const presetLabels = new Set(ALL_COHORT_PRESETS.map((p) => p.label.toLowerCase()))
   const customSchoolGrades = availableGrades.filter(
@@ -167,8 +167,8 @@ export default function ClassWorkspace({
       ? matchingPreset.label
       : matchingSchoolGrade || (currentGrade ? '__custom__' : '')
 
-  // Find other sections belonging to the same grade
-  const siblingSections = allClasses.filter(
+  // Find other classes belonging to the same grade
+  const siblingClasses = allClasses.filter(
     (c) =>
       c.id !== editor.id &&
       !c.archived &&
@@ -486,11 +486,11 @@ export default function ClassWorkspace({
               className="flex items-center gap-1.5 text-slate-600 hover:text-[var(--navy)]"
             >
               <ArrowLeft className="h-4 w-4" />
-              All grades & sections
+              All grades & classes
             </Button>
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-bold text-[var(--navy)]">
-                {section || d.name.trim() || (isNew ? 'Untitled Section' : 'Section')}
+                {className || d.name.trim() || (isNew ? 'Untitled Class' : 'Class')}
               </h1>
               {grade && grade.toLowerCase() !== 'general' && (
                 <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
@@ -519,14 +519,14 @@ export default function ClassWorkspace({
             )}
           </div>
 
-          {/* Sibling Sections Quick-Switcher */}
-          {grade && grade.toLowerCase() !== 'general' && (siblingSections.length > 0 || onAddSiblingSection) && (
+          {/* Sibling Classes Quick-Switcher */}
+          {grade && grade.toLowerCase() !== 'general' && (siblingClasses.length > 0 || onAddSiblingClass) && (
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              <span className="text-[11px] font-medium text-slate-500">Sections in {grade}:</span>
+              <span className="text-[11px] font-medium text-slate-500">Classes in {grade}:</span>
               <span className="rounded bg-[var(--navy)] text-white px-2 py-0.5 text-[11px] font-semibold">
-                {section || 'Current'}
+                {className || 'Current'}
               </span>
-              {siblingSections.map((sib) => {
+              {siblingClasses.map((sib) => {
                 const sibInfo = parseGradeAndSection(sib)
                 return (
                   <button
@@ -538,18 +538,18 @@ export default function ClassWorkspace({
                     }}
                     className="rounded border border-[var(--line)] bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100 hover:text-[var(--navy)] transition-colors"
                   >
-                    {sibInfo.section}
+                    {sibInfo.className}
                   </button>
                 )
               })}
-              {onAddSiblingSection && (
+              {onAddSiblingClass && (
                 <button
                   type="button"
-                  onClick={() => onAddSiblingSection(grade)}
+                  onClick={() => onAddSiblingClass(grade)}
                   className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors ml-1"
                 >
                   <Plus className="h-3 w-3" />
-                  Add Section
+                  Add Class
                 </button>
               )}
             </div>
@@ -571,7 +571,7 @@ export default function ClassWorkspace({
             className="flex items-center gap-2 bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)] disabled:opacity-50"
           >
             <Save className="h-4 w-4" />
-            {saving ? 'Saving…' : isNew ? 'Create section' : 'Save changes'}
+            {saving ? 'Saving…' : isNew ? 'Create class' : 'Save changes'}
           </Button>
         </div>
       </div>
@@ -597,7 +597,7 @@ export default function ClassWorkspace({
       )}
 
       {/* Canvas-Style Tab Navigation */}
-      <nav aria-label="Class sections" className="flex border-b border-[var(--line)]">
+      <nav aria-label="Class navigation" className="flex border-b border-[var(--line)]">
         <button
           type="button"
           onClick={() => setActiveTab('people')}
@@ -640,7 +640,7 @@ export default function ClassWorkspace({
           }`}
         >
           <Settings className="h-4 w-4" />
-          Grade & Section Settings
+          Grade & Class Settings
         </button>
 
         {editor.id && (
@@ -684,7 +684,7 @@ export default function ClassWorkspace({
               className="flex items-center gap-2 bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)] text-xs"
             >
               <UserPlus className="h-4 w-4" />
-              + Add People to Section
+              + Add People to Class
             </Button>
           </div>
 
@@ -693,7 +693,7 @@ export default function ClassWorkspace({
               <thead className="border-b border-[var(--line)] bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
                 <tr>
                   <th scope="col" className="px-5 py-3">Name</th>
-                  <th scope="col" className="px-5 py-3">Role in Section</th>
+                  <th scope="col" className="px-5 py-3">Role in Class</th>
                   <th scope="col" className="px-5 py-3">Status</th>
                   <th scope="col" className="px-5 py-3 text-right">Actions</th>
                 </tr>
@@ -785,8 +785,8 @@ export default function ClassWorkspace({
                   <tr>
                     <td colSpan={4} className="p-8 text-center text-slate-500">
                       {peopleSearch
-                        ? 'No people match your search in this section.'
-                        : 'No teachers or students enrolled yet. Click "+ Add People to Section" above.'}
+                        ? 'No people match your search in this class.'
+                        : 'No teachers or students enrolled yet. Click "+ Add People to Class" above.'}
                     </td>
                   </tr>
                 )}
@@ -996,7 +996,7 @@ export default function ClassWorkspace({
                     : 'No materials found for this subject filter'}
                 </h3>
                 <p className="mt-1 text-xs text-slate-500 max-w-md mx-auto">
-                  Organize your section just like Canvas LMS: upload documents, write lesson plans, link external videos/boards, or bring in curriculum topics.
+                  Organize your class just like Canvas LMS: upload documents, write lesson plans, link external videos/boards, or bring in curriculum topics.
                 </p>
               </div>
 
@@ -1347,13 +1347,13 @@ export default function ClassWorkspace({
         </div>
       )}
 
-      {/* TAB 3: GRADE & SECTION SETTINGS */}
+      {/* TAB 3: GRADE & CLASS SETTINGS */}
       {activeTab === 'settings' && (
         <div className="rounded-[13px] border border-[var(--line)] bg-white p-6 space-y-6">
           <div>
-            <h2 className="text-base font-semibold text-[var(--navy)]">Grade & Section Settings</h2>
+            <h2 className="text-base font-semibold text-[var(--navy)]">Grade & Class Settings</h2>
             <p className="text-xs text-slate-500">
-              Configure the grade level, section name, cohort composition, and active status.
+              Configure the grade level, class name, cohort composition, and active status.
             </p>
           </div>
 
@@ -1371,7 +1371,7 @@ export default function ClassWorkspace({
                     setIsCustomGrade(true)
                   } else {
                     setIsCustomGrade(false)
-                    const newFullName = formatClassSectionName(val, section)
+                    const newFullName = formatClassSectionName(val, className)
                     const preset = ALL_COHORT_PRESETS.find((p) => p.label === val)
                     onUpdate({
                       grade_notes: val,
@@ -1419,7 +1419,7 @@ export default function ClassWorkspace({
                     placeholder="e.g. Forest Pod, Mixed Studio, or STEM Explorers"
                     onChange={(e) => {
                       const newGrade = e.target.value
-                      const newFullName = formatClassSectionName(newGrade, section)
+                      const newFullName = formatClassSectionName(newGrade, className)
                       onUpdate({
                         grade_notes: newGrade,
                         name: newFullName,
@@ -1432,15 +1432,15 @@ export default function ClassWorkspace({
             </div>
 
             <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-[var(--navy)]">Section Name *</span>
+              <span className="text-xs font-semibold text-[var(--navy)]">Class Name *</span>
               <Input
-                value={section}
+                value={className}
                 maxLength={100}
                 required
-                placeholder="e.g. Section A, Room 101, Morning Cohort"
+                placeholder="e.g. Class A, Room 101, Morning Cohort"
                 onChange={(e) => {
-                  const newSection = e.target.value
-                  const newFullName = formatClassSectionName(d.grade_notes || '', newSection)
+                  const newClassName = e.target.value
+                  const newFullName = formatClassSectionName(d.grade_notes || '', newClassName)
                   onUpdate({ name: newFullName })
                 }}
               />
@@ -1453,26 +1453,26 @@ export default function ClassWorkspace({
             </label>
           </div>
 
-          {/* Sibling Sections in this grade */}
+          {/* Sibling Classes in this grade */}
           {grade && grade.toLowerCase() !== 'general' && (
             <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <GraduationCap className="h-4 w-4 text-slate-600" />
                   <span className="text-xs font-semibold text-[var(--navy)]">
-                    All Sections in {grade} ({siblingSections.length + 1})
+                    All Classes in {grade} ({siblingClasses.length + 1})
                   </span>
                 </div>
-                {onAddSiblingSection && (
+                {onAddSiblingClass && (
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => onAddSiblingSection(grade)}
+                    onClick={() => onAddSiblingClass(grade)}
                     className="text-xs h-7 text-emerald-700 hover:bg-white"
                   >
                     <Plus className="mr-1 h-3 w-3" />
-                    Add section to {grade}
+                    Add class to {grade}
                   </Button>
                 )}
               </div>
@@ -1480,7 +1480,7 @@ export default function ClassWorkspace({
               <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3">
                 <div className="rounded-lg border-2 border-[var(--navy)] bg-white p-3 text-xs shadow-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-[var(--navy)]">{section}</span>
+                    <span className="font-bold text-[var(--navy)]">{className}</span>
                     <span className="rounded bg-[var(--navy)] text-white px-1.5 py-0.5 text-[9px] font-semibold">
                       Current
                     </span>
@@ -1490,7 +1490,7 @@ export default function ClassWorkspace({
                   </p>
                 </div>
 
-                {siblingSections.map((sib) => {
+                {siblingClasses.map((sib) => {
                   const sibInfo = parseGradeAndSection(sib)
                   const sibStudentCount = currentPersonIds(sib.student_ids, students, true).length
                   const sibTeacherCount = currentPersonIds(sib.guide_ids, teachers, true).length
@@ -1500,7 +1500,7 @@ export default function ClassWorkspace({
                       className="rounded-lg border border-[var(--line)] bg-white p-3 text-xs hover:border-slate-300 transition-colors"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-semibold text-slate-800">{sibInfo.section}</span>
+                        <span className="font-semibold text-slate-800">{sibInfo.className}</span>
                         <button
                           type="button"
                           onClick={() => {
@@ -1642,10 +1642,10 @@ export default function ClassWorkspace({
                 onChange={(e) => onUpdate({ archived: e.target.checked })}
                 className="h-4 w-4 rounded border-slate-300 accent-[var(--navy)]"
               />
-              Archive this section
+              Archive this class
             </label>
             <p className="text-xs text-slate-500">
-              Archiving hides this section from active schedules and rosters, but retains all student records.
+              Archiving hides this class from active schedules and rosters, but retains all student records.
             </p>
           </div>
         </div>
