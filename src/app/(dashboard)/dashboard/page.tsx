@@ -2,7 +2,7 @@ import OnboardingPrompt from '@/components/OnboardingPrompt'
 import { isUuid } from '@/lib/curriculum'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { ArrowRight, ShieldCheck } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import Link from 'next/link'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { redirect } from 'next/navigation'
@@ -242,7 +242,7 @@ export default async function DashboardPage({
       href: taxonomy.telemetry.card4.actionHref,
       value: invoices.error ? 'Unavailable' : `${unpaid.length} open invoices`,
     },
-  ].filter((metric) => metric !== false)
+  ].filter((metric): metric is { label: string; href: string; value: string | number } => Boolean(metric))
   const links = quickActions.filter((action) =>
     !((v.scheduling && action.href === '/sessions') ||
       (isChildcare && action.href === '/classes/room-log') ||
@@ -253,12 +253,32 @@ export default async function DashboardPage({
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:p-8">
       {/* 1. Calm Header */}
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-4 pb-2 border-b border-[var(--line)]">
         <div className="min-w-0">
           <h1 className="truncate text-2xl font-bold tracking-tight text-[var(--navy)] sm:text-3xl">
             {greeting}, {firstName}
           </h1>
-          <p className="mt-1 text-sm text-[var(--slate)]">{formattedToday}</p>
+          <p className="mt-0.5 text-sm text-[var(--slate)]">{formattedToday}</p>
+        </div>
+
+        {/* Quiet Status in Header */}
+        <div id="attention" className="shrink-0">
+          {pending.length === 0 ? (
+            <div className="flex items-center gap-2 rounded-full border border-emerald-200/80 bg-emerald-50/70 px-3 py-1 text-xs font-medium text-emerald-800">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              <span>All systems clear</span>
+            </div>
+          ) : (
+            <a
+              href="#pending-attention"
+              className="flex items-center gap-2 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+              <span>
+                {pending.length} {pending.length === 1 ? 'item requires attention' : 'items require attention'}
+              </span>
+            </a>
+          )}
         </div>
       </header>
 
@@ -276,136 +296,192 @@ export default async function DashboardPage({
         </p>
       )}
 
-      {/* 4. Main Layout: Today's Rhythm + Action Items */}
-      <div className={isChildcare || !v.scheduling ? "space-y-6" : "grid grid-cols-1 gap-6 lg:grid-cols-3"}>
-        {v.scheduling && !isChildcare && (
-          <section aria-labelledby="today-heading" className="space-y-3 lg:col-span-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="today-heading" className="text-lg font-bold text-[var(--navy)]">Today</h2>
-              <Link href="/sessions" className="text-sm font-semibold text-[var(--navy)] hover:underline">
-                {taxonomy.scheduleLabel} →
-              </Link>
+      {/* Needs Attention Panel (Only rendered when there are actionable pending items) */}
+      {pending.length > 0 && (
+        <section id="pending-attention" aria-label="Needs attention" className="space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="flex h-2 w-2 rounded-full bg-amber-500" />
+              <h2 className="text-sm font-semibold text-[var(--navy)]">Needs Attention</h2>
             </div>
-            {todayEvents.length > 0 ? (
-              <ul className="divide-y divide-[var(--line)] rounded-[13px] border border-[var(--line)] bg-white">
-                {todayEvents.map((event) => (
-                  <li key={event.id} className="flex flex-wrap justify-between gap-3 p-4 text-sm">
-                    <div>
-                      <p className="font-semibold text-[var(--navy)]">{event.title}</p>
-                      <p className="mt-1 text-[var(--slate)]">
-                        {event.className}
-                        {event.teachers.length > 0 && ` · ${event.teachers.join(', ')}`}
-                      </p>
-                    </div>
-                    <span className="text-[var(--slate)]">
-                      {formatTimeInSchoolZone(event.startsAt, timeZone)} – {formatTimeInSchoolZone(event.endsAt, timeZone)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="rounded-[13px] border border-[var(--line)] bg-white p-4 text-sm text-[var(--slate)]">
-                No {taxonomy.groupLabel.toLowerCase()} sessions scheduled today.
-              </p>
-            )}
-          </section>
-        )}
-
-        {/* Needs Attention Panel (1/3 width) */}
-        <section id="attention" aria-label="Needs attention" className="space-y-3 lg:col-span-1">
-          <div className="flex items-center justify-between pb-1">
-            <div>
-              <h2 className="text-base font-bold text-[var(--navy)] sm:text-lg">Needs Attention</h2>
-              <p className="text-xs text-[var(--slate)]">
-                {pending.length === 0
-                  ? 'All systems clear'
-                  : `${pending.length} ${pending.length === 1 ? 'item requires review' : 'items require review'}`}
-              </p>
-            </div>
+            <span className="text-xs text-[var(--slate)]">
+              {pending.length} {pending.length === 1 ? 'item requires review' : 'items require review'}
+            </span>
           </div>
 
-          {pending.length > 0 ? (
-            <ul className="divide-y divide-slate-100 rounded-[12px] border border-[var(--line)] bg-white shadow-xs overflow-hidden">
-              {pending.map((t) => (
-                <li key={t.label}>
-                  <Link
-                    href={t.href}
-                    className="flex items-center justify-between gap-3 p-3.5 text-sm transition-colors hover:bg-[var(--bg-soft)]"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-amber-300 bg-amber-50 px-1.5 text-xs font-extrabold text-amber-800">
-                        {t.count}
-                      </span>
-                      <span className="font-bold text-[var(--navy)]">{t.label}</span>
+          <ul className="divide-y divide-amber-100/70 rounded-xl border border-amber-200/80 bg-white overflow-hidden shadow-2xs">
+            {pending.map((t) => (
+              <li key={t.label}>
+                <Link
+                  href={t.href}
+                  className="flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-amber-50/40"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-amber-300 bg-amber-50 px-1.5 text-xs font-extrabold text-amber-800">
+                      {t.count}
                     </span>
-                    <ArrowRight className="h-4 w-4 text-[var(--slate-light)]" aria-hidden />
-                  </Link>
+                    <span className="font-semibold text-[var(--navy)]">{t.label}</span>
+                  </span>
+                  <ArrowRight className="h-4 w-4 text-[var(--slate-light)]" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* 2. Today's Rhythm */}
+      {v.scheduling && !isChildcare && (
+        <section aria-labelledby="today-heading" className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 id="today-heading" className="text-base font-bold text-[var(--navy)]">Today</h2>
+            <Link href="/sessions" className="text-xs font-semibold text-[var(--navy)] hover:underline inline-flex items-center gap-1">
+              {taxonomy.scheduleLabel} →
+            </Link>
+          </div>
+          {todayEvents.length > 0 ? (
+            <ul className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)] bg-white shadow-2xs overflow-hidden">
+              {todayEvents.map((event) => (
+                <li key={event.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm transition-colors hover:bg-[var(--bg-soft)]">
+                  <div>
+                    <p className="font-semibold text-[var(--navy)]">{event.title}</p>
+                    <p className="mt-0.5 text-xs text-[var(--slate)]">
+                      {event.className}
+                      {event.teachers.length > 0 && ` · ${event.teachers.join(', ')}`}
+                    </p>
+                  </div>
+                  <span className="rounded-md border border-[var(--line)] bg-stone-50 px-2.5 py-1 text-xs text-[var(--slate)] tabular-nums">
+                    {formatTimeInSchoolZone(event.startsAt, timeZone)} – {formatTimeInSchoolZone(event.endsAt, timeZone)}
+                  </span>
                 </li>
               ))}
             </ul>
           ) : (
-            <div className="rounded-[12px] border border-[var(--line)] bg-white p-5 text-center shadow-xs">
-              <div className="mx-auto flex h-8 w-8 items-center justify-center rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 mb-2">
-                <ShieldCheck className="h-4 w-4" />
-              </div>
-              <p className="text-sm font-bold text-[var(--navy)]">All systems clear</p>
-              <p className="mt-1 text-xs text-[var(--slate)]">
-                No pending operational items require your attention right now.
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-white/70 px-4 py-3 text-sm">
+              <span className="text-[var(--slate)]">
+                No {taxonomy.groupLabel.toLowerCase()} sessions scheduled today.
+              </span>
+              <Link
+                href="/sessions"
+                className="text-xs font-semibold text-[var(--navy)] hover:underline inline-flex items-center gap-1 shrink-0"
+              >
+                Open {taxonomy.scheduleLabel.toLowerCase()}
+                <ArrowRight className="h-3 w-3" />
+              </Link>
             </div>
           )}
         </section>
-      </div>
-      {isChildcare ? (
+      )}
 
-        <section aria-label="Live care and staffing" className="flex flex-wrap items-center justify-between gap-4 rounded-[13px] border border-[var(--line)] bg-white p-4">
-          <dl className="flex flex-wrap gap-x-6 gap-y-2">
+      {/* 3. School Overview & Quick Actions */}
+      {isChildcare ? (
+        <section aria-label="Live care and staffing" className="rounded-xl border border-[var(--line)] bg-white overflow-hidden shadow-2xs">
+          <div className="border-b border-[var(--line)] bg-stone-50/40 px-4 py-2.5">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
+              Live Care &amp; Staffing
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[var(--line)]">
             {v.attendance && (
-              <div>
-                <dt className="text-sm text-[var(--slate)]">Children on site</dt>
-                <dd className="font-semibold tabular-nums text-[var(--navy)]">{legacyAttendance.error ? 'Unavailable' : doorPresence.checkedInNow}</dd>
-              </div>
+              <Link
+                href="/attendance"
+                className="group flex flex-col justify-between p-4 transition-colors hover:bg-[var(--bg-soft)]"
+              >
+                <span className="text-xs text-[var(--slate)] group-hover:text-[var(--navy)]">
+                  Children on site
+                </span>
+                <span className="mt-1 text-xl font-semibold tabular-nums text-[var(--navy)]">
+                  {legacyAttendance.error ? 'Unavailable' : doorPresence.checkedInNow}
+                </span>
+              </Link>
             )}
-            <div>
-              <dt className="text-sm text-[var(--slate)]">Caregivers clocked in</dt>
-              <dd className="font-semibold tabular-nums text-[var(--navy)]">
+            <Link
+              href="/staff?tab=timesheets"
+              className="group flex flex-col justify-between p-4 transition-colors hover:bg-[var(--bg-soft)]"
+            >
+              <span className="text-xs text-[var(--slate)] group-hover:text-[var(--navy)]">
+                Caregivers clocked in
+              </span>
+              <span className="mt-1 text-xl font-semibold tabular-nums text-[var(--navy)]">
                 {openStaffEntries.error || allStaffMembers.error ? 'Unavailable' : clockedInCaregivers}
-              </dd>
-            </div>
-          </dl>
-          {v.daily_care && (
-            <Link href="/classes/room-log" className="rounded-[9px] bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--navy-hover)]">
-              Open Room Log
+              </span>
             </Link>
+          </div>
+          {(links.length > 0 || v.daily_care) && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] bg-stone-50/30 px-4 py-2.5 text-xs">
+              {links.length > 0 && (
+                <nav aria-label="Quick actions" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="font-medium text-[var(--slate)]">Quick access:</span>
+                  {links.map((action, idx) => (
+                    <span key={action.href} className="inline-flex items-center gap-3">
+                      {idx > 0 && <span className="text-[var(--slate-light)]">·</span>}
+                      <Link
+                        href={action.href}
+                        className="font-medium text-[var(--navy)] hover:underline"
+                      >
+                        {action.label}
+                      </Link>
+                    </span>
+                  ))}
+                </nav>
+              )}
+              {v.daily_care && (
+                <Link
+                  href="/classes/room-log"
+                  className="ml-auto inline-flex items-center gap-1 font-semibold text-[var(--navy)] hover:underline"
+                >
+                  Open Room Log →
+                </Link>
+              )}
+            </div>
           )}
         </section>
       ) : (
-        <section aria-label="School overview" className="space-y-3">
-          <h2 className="text-lg font-bold text-[var(--navy)]">School overview</h2>
-          <dl className="flex flex-wrap gap-x-6 gap-y-3 rounded-[13px] border border-[var(--line)] bg-white p-4">
+        <section aria-label="School overview" className="rounded-xl border border-[var(--line)] bg-white overflow-hidden shadow-2xs">
+          <div className="border-b border-[var(--line)] bg-stone-50/40 px-4 py-2.5">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
+              School Overview
+            </h2>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--line)]">
             {overview.map((metric) => (
-              <div key={metric.href}>
-                <dt className="text-sm">
-                  <Link href={metric.href} className="text-[var(--slate)] hover:text-[var(--navy)] hover:underline">
-                    {metric.label}
-                  </Link>
-                </dt>
-                <dd className="font-semibold tabular-nums text-[var(--navy)]">{metric.value}</dd>
-              </div>
+              <Link
+                key={metric.href}
+                href={metric.href}
+                className="group flex flex-col justify-between p-4 transition-colors hover:bg-[var(--bg-soft)]"
+              >
+                <span className="text-xs text-[var(--slate)] transition-colors group-hover:text-[var(--navy)]">
+                  {metric.label}
+                </span>
+                <span className="mt-1 text-xl font-semibold tabular-nums text-[var(--navy)]">
+                  {metric.value}
+                </span>
+              </Link>
             ))}
-          </dl>
+          </div>
+          {links.length > 0 && (
+            <nav
+              aria-label="Quick actions"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--line)] bg-stone-50/30 px-4 py-2.5 text-xs"
+            >
+              <span className="font-medium text-[var(--slate)]">Quick access:</span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                {links.map((action, idx) => (
+                  <span key={action.href} className="inline-flex items-center gap-3">
+                    {idx > 0 && <span className="text-[var(--slate-light)]">·</span>}
+                    <Link
+                      href={action.href}
+                      className="font-medium text-[var(--navy)] hover:underline"
+                    >
+                      {action.label}
+                    </Link>
+                  </span>
+                ))}
+              </div>
+            </nav>
+          )}
         </section>
       )}
-      {links.length > 0 && (
-        <nav aria-label="Quick actions" className="flex flex-wrap gap-2">
-          {links.map((action) => (
-            <Link key={action.href} href={action.href} className="rounded-[9px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)]">
-              {action.label}
-            </Link>
-          ))}
-        </nav>
-      )}
-
     </div>
   )
 }
