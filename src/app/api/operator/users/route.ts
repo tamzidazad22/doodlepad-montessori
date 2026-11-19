@@ -178,11 +178,42 @@ async function resendInvite(
   const { data: roster, error } = await findTarget(admin, schoolId, role === 'parent' ? 'parent' : 'staff', rosterId)
   if (error) return failure('The invitation recipient could not be loaded.', 500)
   if (!roster) return failure('Invitation recipient not found.', 404)
-  if (roster.status === 'inactive' || roster.user_id) {
-    return failure('This recipient cannot receive a new invitation.', 409)
+  if (roster.status === 'inactive') {
+    return failure('Activate this account before sending an invitation or access link.', 409)
   }
   const email = typeof roster.email === 'string' ? roster.email.trim().toLowerCase() : ''
   if (!email) return failure('Add an email address before creating an invitation.', 400)
+
+  if (roster.user_id) {
+    const destination = role === 'parent' ? '/parents' : '/teacher-account'
+    const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
+      type: 'magiclink',
+      email,
+      options: { redirectTo: `${siteOrigin(new URL(req.url).origin)}${destination}` },
+    })
+    if (linkErr || !linkData?.properties?.action_link) {
+      return failure('The access link could not be generated.', 500)
+    }
+    const accessUrl = linkData.properties.action_link
+    if (!send) return NextResponse.json({ success: true, inviteUrl: accessUrl })
+
+    const school = await getSchoolProfile(admin, schoolId)
+    const message = invitationEmail({
+      schoolName: school.name,
+      logoUrl: school.logoUrl,
+      role,
+      url: accessUrl,
+      email,
+      days: INVITE_DAYS,
+    })
+    const result = await sendEmail({ to: email, replyTo: school.contactEmail, ...message })
+    return NextResponse.json({
+      success: true,
+      inviteUrl: accessUrl,
+      emailed: result.sent,
+      emailError: result.sent ? undefined : result.message,
+    })
+  }
 
   try {
     const invite = await getOrCreateInvite(admin, {

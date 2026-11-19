@@ -115,6 +115,9 @@ function routeHarness() {
       async getUserById(id) { return { data: { user: authUsers.get(id) ?? null }, error: null } },
       async updateUserById(id, value) { updates.push({ id, value }); return { data: {}, error: null } },
       async deleteUser(id) { authUsers.delete(id); return { data: {}, error: null } },
+      async generateLink({ email }) {
+        return { data: { properties: { action_link: `https://school.example.test/auth/magic?email=${encodeURIComponent(email)}` } }, error: null }
+      },
     } },
   }
   const currentUser = { id: OPERATOR_ID, email: 'owner@example.test', app_metadata: { role: 'operator' } }
@@ -318,4 +321,45 @@ test('change_role rejects a school-scoped roster target linked to the operator a
   assert.equal(result.status, 403)
   assert.equal(updates.length, 0)
   assert.equal(writes.length, 0)
+})
+
+test('resend_invite generates a sign-in link for an active staff member with user_id', async () => {
+  const { route } = routeHarness()
+
+  // copy_link (send=false)
+  const copyResult = await route.PATCH(patchRequest({
+    action: 'resend_invite',
+    targetId: OWN_STAFF_ID,
+    kind: 'staff',
+    sendEmail: false,
+  }))
+  assert.equal(copyResult.status, 200)
+  assert.ok(copyResult.body.inviteUrl?.startsWith('https://'), 'copy: inviteUrl is a URL')
+  assert.ok(!copyResult.body.inviteUrl?.includes('/join?token='), 'copy: not a /join token link')
+
+  // send=true
+  const sendResult = await route.PATCH(patchRequest({
+    action: 'resend_invite',
+    targetId: OWN_STAFF_ID,
+    kind: 'staff',
+    sendEmail: true,
+  }))
+  assert.equal(sendResult.status, 200)
+  assert.ok(sendResult.body.inviteUrl?.startsWith('https://'), 'send: inviteUrl is a URL')
+  assert.ok(!sendResult.body.inviteUrl?.includes('/join?token='), 'send: not a /join token link')
+  assert.equal(sendResult.body.emailed, true, 'send: emailed flag is true')
+})
+
+test('resend_invite returns 409 for inactive staff member', async () => {
+  const { route, tables } = routeHarness()
+  tables.staff_members.find((m) => m.id === OWN_STAFF_ID).status = 'inactive'
+
+  const result = await route.PATCH(patchRequest({
+    action: 'resend_invite',
+    targetId: OWN_STAFF_ID,
+    kind: 'staff',
+    sendEmail: false,
+  }))
+  assert.equal(result.status, 409)
+  assert.ok(result.body.error?.includes('Activate'), `expected activation message, got: ${result.body.error}`)
 })

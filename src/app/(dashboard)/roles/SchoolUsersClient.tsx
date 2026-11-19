@@ -580,7 +580,7 @@ function ManageUserModal({
                 onClick={onResendInvite}
               >
                 <Mail className="h-3.5 w-3.5" aria-hidden />
-                {busy === 'resend_invite' ? 'Sending…' : 'Resend invite email'}
+                {busy === 'resend_invite' ? 'Sending…' : user.status === 'active' ? 'Send sign-in link' : 'Resend invite email'}
               </button>
               <button
                 type="button"
