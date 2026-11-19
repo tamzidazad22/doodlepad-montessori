@@ -131,8 +131,7 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
       { label: 'Rooms', href: '/classes', module: 'scheduling' },
       { label: 'Daily Routine', href: '/sessions', module: 'scheduling' },
       { label: 'Learning Plans', href: '/curriculum', module: 'curriculum' },
-      { label: 'Attendance & Kiosk', href: '/attendance', module: 'attendance' },
-      { label: 'Room Log', href: '/classes/room-log', module: 'daily_care' },
+      { label: 'Daily Log & Attendance', href: '/attendance', module: 'attendance' },
       { label: 'Daily Care & Milestones', href: '/learning-progress', module: 'portfolios' },
     ],
   )
@@ -201,9 +200,8 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
     [
       { label: 'Classes', href: '/classes', module: 'scheduling' },
       { label: 'Schedule', href: '/sessions', module: 'scheduling' },
-      { label: 'Activities Library', href: '/activities', module: 'curriculum' },
-      { label: 'Attendance', href: '/attendance', module: 'attendance' },
-      { label: 'Daily Activity Log', href: '/classes/room-log', module: 'daily_care' },
+      { label: 'Curriculum', href: '/curriculum', module: 'curriculum' },
+      { label: 'Daily Log & Attendance', href: '/attendance', module: 'attendance' },
       { label: 'Progress Reports', href: '/learning-progress', module: 'portfolios' },
     ],
   )
@@ -273,8 +271,7 @@ test('operator primaryNavigation adapts structure and labels for elementary arch
       { label: 'Classrooms', href: '/classes', module: 'scheduling' },
       { label: 'Bell Schedule', href: '/sessions', module: 'scheduling' },
       { label: 'Curriculum & Units', href: '/curriculum', module: 'curriculum' },
-      { label: 'Period Attendance', href: '/attendance', module: 'attendance' },
-      { label: 'Student Activity Log', href: '/classes/room-log', module: 'daily_care' },
+      { label: 'Daily Log & Attendance', href: '/attendance', module: 'attendance' },
       { label: 'Student Progress', href: '/learning-progress', module: 'gradebook' },
     ],
   )
