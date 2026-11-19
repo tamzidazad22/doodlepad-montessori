@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef, useCallback } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname, useSearchParams, useRouter } from 'next/navigation'
@@ -28,7 +28,6 @@ import { createClient } from '@/lib/supabase/client'
 import type { UserRole } from '@/lib/auth/roles'
 import { DEFAULT_MODULE_VISIBILITY, detectArchetype, type ModuleVisibility } from '@/lib/modules'
 import { filterNavigationByModules, matchesPath, navigationSection, primaryNavigation, type NavGroup } from '@/lib/navigation'
-import { getArchetypePillLabel } from '@/lib/archetype-taxonomy'
 import { formatShortcut, useModifierKeyLabel } from '@/lib/use-modifier-key'
 import { areaForPath, badgeText, type Badges } from '@/lib/badges'
 
@@ -159,6 +158,49 @@ export function Sidebar({
   const slugify = (text: string) =>
     text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
 
+  const navRef = useRef<HTMLElement>(null)
+  const [canScrollDown, setCanScrollDown] = useState(false)
+
+  const checkScroll = useCallback(() => {
+    const el = navRef.current
+    if (!el) return
+    const hasOverflow = el.scrollHeight > el.clientHeight + 4
+    const notAtBottom = el.scrollTop + el.clientHeight < el.scrollHeight - 8
+    setCanScrollDown(hasOverflow && notAtBottom)
+  }, [])
+
+  useEffect(() => {
+    checkScroll()
+    const el = navRef.current
+    if (!el) return
+
+    let observer: ResizeObserver | null = null
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => {
+        checkScroll()
+      })
+      observer.observe(el)
+      if (el.firstElementChild) {
+        observer.observe(el.firstElementChild)
+      }
+    }
+
+    window.addEventListener('resize', checkScroll)
+    const timer = setTimeout(checkScroll, 220)
+
+    return () => {
+      window.removeEventListener('resize', checkScroll)
+      observer?.disconnect()
+      clearTimeout(timer)
+    }
+  }, [checkScroll, expandedSections, open])
+
+  const handleScrollDown = () => {
+    const el = navRef.current
+    if (!el) return
+    el.scrollBy({ top: 120, behavior: 'smooth' })
+  }
+
   const signOut = async () => {
     await createClient().auth.signOut()
     router.push('/login')
@@ -194,44 +236,45 @@ export function Sidebar({
         }}
         className={`fixed left-0 top-0 z-50 h-dvh w-60 flex-col bg-[var(--navy)] ${open ? 'flex' : 'hidden md:flex'}`}
       >
-        <header className="border-b border-white/10 px-5 py-5">
-          <div className="flex items-start justify-between gap-3">
-            <Link href={homeHref} onClick={() => setOpen(false)} className="min-w-0">
+        <header className="border-b border-white/10 px-4 py-4">
+          <div className="flex items-center justify-between gap-2">
+            <Link
+              href={homeHref}
+              onClick={() => setOpen(false)}
+              className="flex min-w-0 flex-1 items-center gap-3"
+              title={displaySchoolName}
+            >
               {schoolLogoUrl && (
                 <Image
                   src={schoolLogoUrl}
                   alt=""
-                  width={160}
-                  height={40}
+                  width={36}
+                  height={36}
                   unoptimized
-                  className="mb-2 h-10 w-auto max-w-full rounded-md bg-white p-1 object-contain"
+                  className="h-9 w-9 shrink-0 rounded-md bg-white p-1 object-contain"
                 />
               )}
-              <span className="block break-words text-base font-bold leading-snug text-white">{displaySchoolName}</span>
+              <span className="truncate text-sm font-semibold tracking-tight leading-snug text-white">
+                {displaySchoolName}
+              </span>
             </Link>
             <button
               aria-label="Close navigation"
-              className="shrink-0 text-white md:hidden"
+              className="shrink-0 p-1 text-white md:hidden"
               onClick={() => setOpen(false)}
             >
               <X className="h-5 w-5" />
             </button>
           </div>
-          {role === 'operator' && (
-            <div className="mt-3">
-              <Link
-                href="/settings"
-                onClick={() => setOpen(false)}
-                title="Switch School Model"
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-[11px] font-medium text-slate-300 transition-colors hover:border-emerald-400/50 hover:bg-white/10 hover:text-white"
-              >
-                <span>{getArchetypePillLabel(archetype)}</span>
-              </Link>
-            </div>
-          )}
         </header>
 
-        <nav aria-label="Main sections" className="flex-1 space-y-1.5 overflow-y-auto px-3 py-3">
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <nav
+            ref={navRef}
+            onScroll={checkScroll}
+            aria-label="Main sections"
+            className="flex-1 space-y-1.5 overflow-y-auto px-3 py-3 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+          >
           {groups.map((group, groupIdx) => {
             const groupKey = group.groupTitle || `group-${groupIdx}`
             const hasTitle = Boolean(group.groupTitle)
@@ -335,6 +378,22 @@ export function Sidebar({
             )
           })}
         </nav>
+
+        {canScrollDown && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center pb-1.5 pt-6 bg-gradient-to-t from-[var(--navy)] via-[var(--navy)]/80 to-transparent transition-opacity duration-200">
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={handleScrollDown}
+              aria-label="Scroll down to see more menu items"
+              title="Scroll down"
+              className="pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full bg-white/10 text-slate-300 shadow-sm backdrop-blur-xs transition-colors hover:bg-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-400"
+            >
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </div>
 
         <footer className="space-y-1 border-t border-white/10 px-3 py-4">
           {(role === 'operator' || role === 'teacher_guide') && (

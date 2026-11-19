@@ -63,16 +63,18 @@ function renderSidebar(logoUrl) {
   return { header, footer }
 }
 
-test('sidebar header uses the school name, custom logo, and school model', () => {
+test('sidebar header uses the school name and custom logo', () => {
   const { header } = renderSidebar(schoolLogoUrl)
   assert.match(header, /<img\b[^>]*src="https:\/\/school\.example\/sage-logo\.png"/)
-  assert.match(header, /Sage Montessori[\s\S]*🎒 Microschool/)
+  assert.match(header, /Sage Montessori/)
+  assert.doesNotMatch(header, /🎒|Microschool/)
   assert.doesNotMatch(header, /Doodlepad/)
 })
 
 test('sidebar without a logo keeps the school name and credits Doodlepad below navigation', () => {
   const { header, footer } = renderSidebar(null)
-  assert.match(header, /Sage Montessori[\s\S]*🎒 Microschool/)
+  assert.match(header, /Sage Montessori/)
+  assert.doesNotMatch(header, /🎒|Microschool/)
   assert.doesNotMatch(header, /<img\b|Doodlepad/)
   assert.match(footer, /Powered by Doodlepad/)
 })
