@@ -2,7 +2,9 @@
 // post-admission onboarding plan (Epic 6.3). Everything here is pure and
 // framework-free so it can be unit-tested and reused on the server or client.
 
-export type StarterFormCategory = 'health' | 'liability' | 'consent' | 'billing'
+import { EOI_CORE_FIELDS } from '@/lib/enrolment'
+
+export type StarterFormCategory = 'health' | 'liability' | 'consent' | 'billing' | 'inquiry'
 
 export type StarterFormTemplate = {
   /** Stable identifier used in URLs and lookups. */
@@ -14,6 +16,27 @@ export type StarterFormTemplate = {
   category: StarterFormCategory
   /** One field per entry — mirrors the newline-delimited fields the create-form API expects. */
   fields: string[]
+}
+
+/**
+ * Expression of interest / inquiry template for prospective families before application.
+ */
+export const EXPRESSION_OF_INTEREST_TEMPLATE: StarterFormTemplate = {
+  id: 'expression-of-interest',
+  title: 'Expression of Interest / Inquiry Form',
+  description:
+    'Lightweight intake form for prospective families to share child details and ask questions before applying.',
+  category: 'inquiry',
+  fields: [
+    'Child first name',
+    'Child last name',
+    'Child date of birth',
+    'Parent / guardian full name',
+    'Email address',
+    'Phone number',
+    'Target start date',
+    'Notes, questions, or learning goals',
+  ],
 }
 
 /**
@@ -92,9 +115,18 @@ export const STARTER_FORM_TEMPLATES: StarterFormTemplate[] = [
   },
 ]
 
-/** Looks up a starter template by its stable id. */
+/**
+ * All form templates available in the library, including pre-application inquiries and
+ * post-admission onboarding essentials.
+ */
+export const ALL_FORM_TEMPLATES: StarterFormTemplate[] = [
+  EXPRESSION_OF_INTEREST_TEMPLATE,
+  ...STARTER_FORM_TEMPLATES,
+]
+
+/** Looks up a template by its stable id. */
 export function getStarterTemplateById(id: string): StarterFormTemplate | undefined {
-  return STARTER_FORM_TEMPLATES.find((template) => template.id === id)
+  return ALL_FORM_TEMPLATES.find((template) => template.id === id)
 }
 
 export type MissingFormsStudent = { id: string; name?: string | null }

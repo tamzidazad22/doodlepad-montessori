@@ -45,6 +45,7 @@ import {
   type SchoolForm,
 } from '@/lib/forms'
 import {
+  ALL_FORM_TEMPLATES,
   STARTER_FORM_TEMPLATES,
   type StarterFormTemplate,
 } from '@/lib/form-templates'
@@ -160,6 +161,7 @@ export default function FormsClient({
   const [error, setError] = useState('')
   const [remindingId, setRemindingId] = useState<string | null>(null)
   const [reminders, setReminders] = useState<Record<string, { tone: 'ok' | 'error'; text: string }>>({})
+  const [importTemplateOpen, setImportTemplateOpen] = useState(false)
   const [eoiOpen, setEoiOpen] = useState(false)
   const [origin, setOrigin] = useState('')
   const [eoiCopied, setEoiCopied] = useState(false)
@@ -476,15 +478,13 @@ export default function FormsClient({
         </div>
         {isOperator && (
           <div className="flex flex-wrap items-center gap-2">
-            {showEoi && (
-              <Button
-                variant="outline"
-                onClick={() => setEoiOpen(true)}
-                className="gap-2"
-              >
-                <Copy className="h-4 w-4" /> Clone as Expression of Interest
-              </Button>
-            )}
+            <Button
+              variant="outline"
+              onClick={() => setImportTemplateOpen(true)}
+              className="gap-2"
+            >
+              <LayoutTemplate className="h-4 w-4" /> Import template
+            </Button>
             <Button onClick={startNewForm} className="gap-2">
               <Plus className="h-4 w-4" /> New form
             </Button>
@@ -524,7 +524,7 @@ export default function FormsClient({
             <LayoutTemplate className="h-4 w-4" />
             <span>Templates</span>
             <span className="rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-xs font-medium text-[var(--slate)]">
-              {STARTER_FORM_TEMPLATES.length}
+              {ALL_FORM_TEMPLATES.length}
             </span>
           </button>
           <button
@@ -561,44 +561,6 @@ export default function FormsClient({
       {/* TAB 1: ACTIVE FORMS */}
       {(!isOperator || activeTab === 'active') && (
         <div className="space-y-6">
-          {/* Quick starter bar */}
-          {isOperator && (
-            <div className="rounded-[13px] border border-[var(--line)] bg-[var(--bg)] p-4">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-bold text-[var(--navy)]">
-                    Starter Form Templates
-                  </h3>
-                  <p className="text-xs text-[var(--slate)]">
-                    Launch a pre-built essential form directly into the Form Builder.
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {STARTER_FORM_TEMPLATES.map((template) => (
-                    <Button
-                      key={template.id}
-                      variant="outline"
-                      size="sm"
-                      onClick={() => applyTemplateToBuilder(template)}
-                      className="gap-1.5 bg-white text-xs text-[var(--navy)] hover:border-[var(--emerald)] hover:text-[var(--emerald-dark)]"
-                    >
-                      <Plus className="h-3.5 w-3.5 text-[var(--emerald)]" />
-                      {template.title.split('Form')[0].trim()}
-                    </Button>
-                  ))}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setActiveTab('templates')}
-                    className="text-xs text-[var(--emerald-dark)] hover:underline"
-                  >
-                    View all templates →
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
-
           {/* Forms List */}
           <div className="space-y-4">
             {forms.length === 0 ? (
@@ -620,10 +582,10 @@ export default function FormsClient({
                       </Button>
                       <Button
                         variant="outline"
-                        onClick={() => setActiveTab('templates')}
+                        onClick={() => setImportTemplateOpen(true)}
                         className="gap-2"
                       >
-                        <LayoutTemplate className="h-4 w-4" /> Browse templates
+                        <LayoutTemplate className="h-4 w-4" /> Import template
                       </Button>
                     </div>
                   )}
@@ -939,10 +901,11 @@ export default function FormsClient({
           </div>
 
           <div className="grid gap-6 md:grid-cols-2">
-            {STARTER_FORM_TEMPLATES.map((template) => {
+            {ALL_FORM_TEMPLATES.map((template) => {
               const fields = template.fields
                 .map((raw, idx) => parseFormField(raw, idx))
                 .filter((f): f is FormFieldDefinition => f !== null)
+              const isEoi = template.id === 'expression-of-interest'
 
               return (
                 <Card key={template.id} className="flex flex-col justify-between">
@@ -981,7 +944,16 @@ export default function FormsClient({
                       </ul>
                     </div>
 
-                    <div className="mt-6 pt-4 border-t border-[var(--line)] flex items-center justify-end">
+                    <div className="mt-6 pt-4 border-t border-[var(--line)] flex flex-wrap items-center justify-end gap-2">
+                      {isEoi && showEoi && (
+                        <Button
+                          variant="outline"
+                          onClick={() => setEoiOpen(true)}
+                          className="gap-2 w-full sm:w-auto"
+                        >
+                          <Copy className="h-4 w-4" /> Clone as Expression of Interest
+                        </Button>
+                      )}
                       <Button
                         onClick={() => applyTemplateToBuilder(template)}
                         className="gap-2 w-full sm:w-auto"
@@ -1046,7 +1018,7 @@ export default function FormsClient({
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {STARTER_FORM_TEMPLATES.map((tpl) => (
+                    {ALL_FORM_TEMPLATES.map((tpl) => (
                       <Button
                         key={tpl.id}
                         type="button"
@@ -1557,6 +1529,76 @@ export default function FormsClient({
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Import Template Dialog */}
+      {isOperator && (
+        <Dialog open={importTemplateOpen} onOpenChange={setImportTemplateOpen}>
+          <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-3xl">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-xl font-bold text-[var(--navy)]">
+                <LayoutTemplate className="h-5 w-5 text-[var(--emerald)]" />
+                Import form template
+              </DialogTitle>
+              <DialogDescription>
+                Choose from standardized microschool templates or public inquiry forms to launch in the builder.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4 py-2 sm:grid-cols-2">
+              {ALL_FORM_TEMPLATES.map((template) => {
+                const isEoi = template.id === 'expression-of-interest'
+                return (
+                  <div
+                    key={template.id}
+                    className="flex flex-col justify-between rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4 transition-all hover:border-[var(--emerald)] hover:shadow-sm"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <Badge variant="secondary" className="uppercase text-[10px] tracking-wider">
+                          {template.category}
+                        </Badge>
+                        <span className="rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--slate)]">
+                          {template.fields.length} fields
+                        </span>
+                      </div>
+                      <h4 className="mt-2 text-base font-bold text-[var(--navy)]">
+                        {template.title}
+                      </h4>
+                      <p className="mt-1 text-xs text-[var(--slate)]">
+                        {template.description}
+                      </p>
+                    </div>
+                    <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-3">
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          applyTemplateToBuilder(template)
+                          setImportTemplateOpen(false)
+                        }}
+                        className="gap-1.5 text-xs"
+                      >
+                        <Plus className="h-3.5 w-3.5" /> Use in Builder
+                      </Button>
+                      {isEoi && showEoi && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setImportTemplateOpen(false)
+                            setEoiOpen(true)
+                          }}
+                          className="gap-1.5 text-xs"
+                        >
+                          <Copy className="h-4 w-4" /> Clone as Expression of Interest
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
 
       {/* Expression of Interest Dialog */}
       {showEoi && (
