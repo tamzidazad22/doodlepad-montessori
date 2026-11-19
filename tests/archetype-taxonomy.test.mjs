@@ -425,8 +425,7 @@ test('Dashboard page integrates archetype model pill, dynamic telemetry, and voc
 
   // Header model badge
   assert.ok(!dashboardContent.includes('taxonomy.modelLabel'), 'Header no longer repeats the sidebar school-type pill')
-  assert.ok(dashboardContent.includes('Change school type'), 'Header includes plain school-type link')
-  assert.ok(dashboardContent.includes('href="/settings"'), 'Links to /settings')
+  assert.ok(!dashboardContent.includes('Change school type'), 'Header does not include school-type change link')
 
   // Telemetry cards
   assert.ok(dashboardContent.includes('taxonomy.telemetry.card1.title'), 'Card 1 uses taxonomy title')

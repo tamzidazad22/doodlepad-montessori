@@ -203,6 +203,13 @@ export default async function DashboardPage({
   const currentHour = Math.floor(localMinutes / 60)
   const greeting =
     currentHour < 12 ? 'Good morning' : currentHour < 17 ? 'Good afternoon' : 'Good evening'
+  const rawName =
+    (typeof user.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()) ||
+    (typeof user.user_metadata?.name === 'string' && user.user_metadata.name.trim()) ||
+    (typeof user.user_metadata?.contactName === 'string' && user.user_metadata.contactName.trim()) ||
+    user.email?.split('@')[0] ||
+    ''
+  const firstName = rawName.split(' ')[0] || school.data?.name || 'there'
 
   const formattedToday = new Intl.DateTimeFormat('en-US', {
     weekday: 'long',
@@ -248,17 +255,9 @@ export default async function DashboardPage({
       {/* 1. Calm Header */}
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="truncate text-2xl font-bold tracking-tight text-[var(--navy)] sm:text-3xl">
-              {greeting}, {school.data?.name || 'your school'}
-            </h1>
-            <Link
-              href="/settings"
-              className="text-xs font-semibold text-[var(--slate)] hover:text-[var(--navy)] hover:underline"
-            >
-              Change school type
-            </Link>
-          </div>
+          <h1 className="truncate text-2xl font-bold tracking-tight text-[var(--navy)] sm:text-3xl">
+            {greeting}, {firstName}
+          </h1>
           <p className="mt-1 text-sm text-[var(--slate)]">{formattedToday}</p>
         </div>
       </header>
