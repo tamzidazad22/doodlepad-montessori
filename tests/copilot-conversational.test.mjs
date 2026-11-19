@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { loadTypescript } from './helpers/load-typescript.mjs'
+import { loadExecuteRoute } from './helpers/copilot-registry.mjs'
 
 const file = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
 const billing = loadTypescript(file('src/lib/billing.ts'))
@@ -12,8 +13,6 @@ const familyBillingProfile = loadTypescript(file('src/lib/family-billing-profile
 const families = loadTypescript(file('src/lib/families.ts'))
 const enrollment = loadTypescript(file('src/lib/copilot/enrollment.ts'), { '@/lib/families': families })
 const tools = loadTypescript(file('src/lib/copilot/tools.ts'), {
-  '@/lib/invoice-coverage': loadTypescript(file('src/lib/invoice-coverage.ts')),
-  '@/lib/recurring-billing': loadTypescript(file('src/lib/recurring-billing.ts')),
   '@/lib/billing': billing,
   './enrollment': enrollment,
   '@/lib/form-templates': formTemplates,
@@ -209,19 +208,11 @@ test('enrollment uses user-provided name, email and grade without invented billi
 })
 
 test('enrollment confirmation rejects missing names and reserved example addresses before database access', async () => {
-  const execute = loadTypescript(file('src/app/api/ai/copilot/execute/route.ts'), {
-    '@/lib/invoice-coverage': loadTypescript(file('src/lib/invoice-coverage.ts')),
-    'next/server': { NextResponse: { json: (body, { status = 200 } = {}) => ({ status, body }) } },
-    '@/lib/supabase/server': { createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: 'operator' } } }) } }) },
-    '@/lib/supabase/admin': { createAdminClient: () => ({ from: () => assert.fail('Invalid enrollment reached the database') }) },
-    '@/lib/auth/roles': { getUserRole: () => 'operator' },
-    '@/lib/school-context': { getPrimarySchoolContextForUser: async () => ({ schoolId: 'school' }) },
-    '@/lib/school-week': {},
-    '@/lib/learning-workflow': {},
-    '@/lib/curriculum': {},
-    '@/lib/portal-server': {},
-    '@/lib/staff': {},
-    '@/lib/copilot/enrollment': enrollment,
+  const execute = loadExecuteRoute({
+    role: 'operator',
+    user: { id: 'operator' },
+    admin: { from: () => assert.fail('Invalid enrollment reached the database') },
+    schoolId: 'school',
   })
   for (const payload of [
     { firstName: 'Maya', lastName: 'Lin', parentEmail: 'family@example.com' },
