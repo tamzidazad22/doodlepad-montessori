@@ -44,7 +44,7 @@ type SpeechRecognitionLike = {
   stop: () => void
   onresult: ((event: SpeechRecognitionEventLike) => void) | null
   onend: (() => void) | null
-  onerror: (() => void) | null
+  onerror: ((event: { error?: string }) => void) | null
   onstart: (() => void) | null
 }
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike
@@ -130,6 +130,16 @@ export default function SchoolCopilot({
   const [speechSupported, setSpeechSupported] = useState(false)
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
   const dictationBaseRef = useRef('')
+  const finalTranscriptRef = useRef('')
+  const userStoppedRef = useRef(true)
+  const [micError, setMicError] = useState('')
+
+  // The inline mic note clears itself after a few seconds.
+  useEffect(() => {
+    if (!micError) return
+    const t = setTimeout(() => setMicError(''), 6000)
+    return () => clearTimeout(t)
+  }, [micError])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -142,22 +152,50 @@ export default function SchoolCopilot({
 
     const recognition = new Ctor()
     recognition.lang = 'en-US'
-    recognition.continuous = false
+    recognition.continuous = true
     recognition.interimResults = true
     recognition.onstart = () => setListening(true)
-    recognition.onend = () => setListening(false)
-    recognition.onerror = () => setListening(false)
-    recognition.onresult = (event) => {
-      let transcript = ''
-      for (let i = event.resultIndex; i < event.results.length; i += 1) {
-        transcript += event.results[i][0].transcript
+    recognition.onend = () => {
+      // Browsers end a session after a pause; keep going unless the guide stopped it
+      // or an error told us not to retry.
+      if (userStoppedRef.current) {
+        setListening(false)
+        return
       }
-      setInput(`${dictationBaseRef.current}${transcript}`.slice(0, 2000))
+      try {
+        recognition.start()
+      } catch {
+        userStoppedRef.current = true
+        setListening(false)
+      }
+    }
+    recognition.onerror = (event) => {
+      const code = event?.error
+      if (code === 'no-speech' || code === 'aborted') return
+      userStoppedRef.current = true
+      setListening(false)
+      setMicError(
+        code === 'not-allowed' || code === 'service-not-allowed'
+          ? 'Microphone access is blocked. Allow it in your browser to dictate.'
+          : code === 'audio-capture'
+          ? 'No microphone was found. Check that one is connected.'
+          : 'Dictation stopped unexpectedly. Please try again.',
+      )
+    }
+    recognition.onresult = (event) => {
+      let interim = ''
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const result = event.results[i]
+        if (result.isFinal) finalTranscriptRef.current += result[0].transcript
+        else interim += result[0].transcript
+      }
+      setInput(`${dictationBaseRef.current}${finalTranscriptRef.current}${interim}`.slice(0, 2000))
     }
 
     recognitionRef.current = recognition
     setSpeechSupported(true)
     return () => {
+      userStoppedRef.current = true
       try {
         recognition.stop()
       } catch {
@@ -171,9 +209,13 @@ export default function SchoolCopilot({
     const recognition = recognitionRef.current
     if (!recognition) return
     if (listening) {
+      userStoppedRef.current = true
       recognition.stop()
       return
     }
+    setMicError('')
+    userStoppedRef.current = false
+    finalTranscriptRef.current = ''
     const current = input.trim()
     dictationBaseRef.current = current ? `${current} ` : ''
     try {
@@ -238,6 +280,7 @@ export default function SchoolCopilot({
     async (text: string) => {
       const trimmed = text.trim()
       if (!trimmed || loading) return
+      userStoppedRef.current = true
       try {
         recognitionRef.current?.stop()
       } catch {
@@ -721,6 +764,11 @@ export default function SchoolCopilot({
                   </button>
                 )}
               </form>
+              {micError && (
+                <p role="status" className="mt-2 text-xs text-[#64748B]">
+                  {micError}
+                </p>
+              )}
             </div>
           </div>
         </div>
