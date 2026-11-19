@@ -93,61 +93,54 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
   assert.deepEqual(
     groups.map((g) => g.groupTitle),
     [
-      'Care & Kiosk',
-      'Learning & Routines',
-      'Enrollment & Admissions',
-      'Children & Families',
-      'Care Center Operations',
+      undefined,
+      'Children & Admissions',
+      'Learning & Studios',
+      'Finance & Staff',
       'Administration',
     ],
   )
 
-  const group1 = groups[0]
-  assert.equal(group1.groupTitle, 'Care & Kiosk')
+  const group0 = groups[0]
+  assert.equal(group0.groupTitle, undefined)
   assert.deepEqual(
-    group1.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    group0.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
     [
-      { label: 'Home', href: '/dashboard', module: undefined },
-      { label: 'Attendance & Kiosk', href: '/attendance', module: 'attendance' },
-      { label: 'Room Log', href: '/classes/room-log', module: 'daily_care' },
-    ],
-  )
-
-  const group2 = groups[1]
-  assert.equal(group2.groupTitle, 'Learning & Routines')
-  assert.deepEqual(
-    group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
-    [
-      { label: 'Learning Plans', href: '/curriculum', module: 'curriculum' },
-      { label: 'Progress', href: '/learning-progress', module: 'portfolios' },
-      { label: 'Rooms', href: '/classes', module: 'scheduling' },
-      { label: 'Room Schedule', href: '/sessions', module: 'scheduling' },
-    ],
-  )
-
-  assert.deepEqual(
-    groups[2].links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
-    [
-      { label: 'Admissions Pipeline', href: '/enrolment', module: undefined },
-      { label: 'Admissions & Forms', href: '/forms', module: 'forms' },
-    ],
-  )
-
-  const group3 = groups[3]
-  assert.equal(group3.groupTitle, 'Children & Families')
-  assert.deepEqual(
-    group3.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
-    [
-      { label: 'Families', href: '/families', module: undefined },
-      { label: 'Children', href: '/students', module: undefined },
+      { label: 'Dashboard', href: '/dashboard', module: undefined },
       { label: 'Messages & Announcements', href: '/parents', module: 'communication' },
     ],
   )
 
-  const group5 = groups[4]
-  assert.equal(group5.groupTitle, 'Care Center Operations')
+  const group1 = groups[1]
+  assert.equal(group1.groupTitle, 'Children & Admissions')
   assert.deepEqual(
-    group5.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    group1.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    [
+      { label: 'Children', href: '/students', module: undefined },
+      { label: 'Families', href: '/families', module: undefined },
+      { label: 'Admissions Pipeline', href: '/enrolment', module: undefined },
+      { label: 'Forms', href: '/forms', module: 'forms' },
+    ],
+  )
+
+  const group2 = groups[2]
+  assert.equal(group2.groupTitle, 'Learning & Studios')
+  assert.deepEqual(
+    group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    [
+      { label: 'Attendance & Kiosk', href: '/attendance', module: 'attendance' },
+      { label: 'Room Log', href: '/classes/room-log', module: 'daily_care' },
+      { label: 'Daily Routine', href: '/sessions', module: 'scheduling' },
+      { label: 'Rooms', href: '/classes', module: 'scheduling' },
+      { label: 'Learning Plans', href: '/curriculum', module: 'curriculum' },
+      { label: 'Daily Care & Milestones', href: '/learning-progress', module: 'portfolios' },
+    ],
+  )
+
+  const group3 = groups[3]
+  assert.equal(group3.groupTitle, 'Finance & Staff')
+  assert.deepEqual(
+    group3.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
     [
       { label: 'Tuition & Billing', href: '/billing', module: 'billing' },
       { label: 'Caregivers', href: '/staff', module: undefined },
@@ -155,10 +148,10 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
     ],
   )
 
-  const group6 = groups[5]
-  assert.equal(group6.groupTitle, 'Administration')
+  const group4 = groups[4]
+  assert.equal(group4.groupTitle, 'Administration')
   assert.deepEqual(
-    group6.links.map((l) => ({ label: l.label, href: l.href })),
+    group4.links.map((l) => ({ label: l.label, href: l.href })),
     [
       { label: 'Settings', href: '/settings' },
       { label: 'Roles', href: '/roles' },
@@ -171,81 +164,65 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
   assert.deepEqual(
     groups.map((g) => g.groupTitle),
     [
-      'School Operations',
-      'Inquiry & Mastery',
-      'Enrollment & Admissions',
-      'Students & Families',
-      'Tuition & ESAs',
-      'Guides & Payroll',
+      undefined,
+      'Students & Admissions',
+      'Learning & Studios',
+      'Finance & Staff',
       'Administration',
     ],
   )
 
-  const group1 = groups[0]
-  assert.equal(group1.groupTitle, 'School Operations')
+  const group0 = groups[0]
+  assert.equal(group0.groupTitle, undefined)
   assert.deepEqual(
-    group1.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    group0.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
     [
-      { label: 'Home', href: '/dashboard', module: undefined },
-      { label: 'Attendance', href: '/attendance', module: 'attendance' },
-      { label: 'Schedule', href: '/sessions', module: 'scheduling' },
-      { label: 'Daily Activity Log', href: '/classes/room-log', module: 'daily_care' },
-    ],
-  )
-
-  const group2 = groups[1]
-  assert.equal(group2.groupTitle, 'Inquiry & Mastery')
-  assert.deepEqual(
-    group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
-    [
-      { label: 'Progress Reports', href: '/learning-progress', module: 'portfolios' },
-      { label: 'Curriculum & Quests', href: '/curriculum', module: 'curriculum' },
-      { label: 'Classes', href: '/classes', module: 'scheduling' },
-    ],
-  )
-
-  assert.deepEqual(
-    groups[2].links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
-    [
-      { label: 'Admissions Pipeline', href: '/enrolment', module: undefined },
-      { label: 'Admissions & Forms', href: '/forms', module: 'forms' },
-    ],
-  )
-
-  const group3 = groups[3]
-  assert.equal(group3.groupTitle, 'Students & Families')
-  assert.deepEqual(
-    group3.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
-    [
-      { label: 'Families', href: '/families', module: undefined },
-      { label: 'Students', href: '/students', module: undefined },
+      { label: 'Dashboard', href: '/dashboard', module: undefined },
       { label: 'Messages & Announcements', href: '/parents', module: 'communication' },
     ],
   )
 
-  const group4 = groups[4]
-  assert.equal(group4.groupTitle, 'Tuition & ESAs')
+  const group1 = groups[1]
+  assert.equal(group1.groupTitle, 'Students & Admissions')
   assert.deepEqual(
-    group4.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    group1.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
     [
-      { label: 'Invoicing & Billing', href: '/billing', module: 'billing' },
+      { label: 'Students', href: '/students', module: undefined },
+      { label: 'Families', href: '/families', module: undefined },
+      { label: 'Admissions Pipeline', href: '/enrolment', module: undefined },
+      { label: 'Forms', href: '/forms', module: 'forms' },
     ],
   )
 
-  const group5 = groups[5]
-  assert.equal(group5.groupTitle, 'Guides & Payroll')
+  const group2 = groups[2]
+  assert.equal(group2.groupTitle, 'Learning & Studios')
   assert.deepEqual(
-    group5.links.map((l) => ({ label: l.label, href: l.href })),
+    group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
     [
-      { label: 'Guides & Staff', href: '/staff' },
+      { label: 'Attendance', href: '/attendance', module: 'attendance' },
+      { label: 'Activity Log', href: '/classes/room-log', module: 'daily_care' },
+      { label: 'Schedule', href: '/sessions', module: 'scheduling' },
+      { label: 'Classes', href: '/classes', module: 'scheduling' },
+      { label: 'Curriculum', href: '/curriculum', module: 'curriculum' },
+      { label: 'Progress Reports', href: '/learning-progress', module: 'portfolios' },
+    ],
+  )
+
+  const group3 = groups[3]
+  assert.equal(group3.groupTitle, 'Finance & Staff')
+  assert.deepEqual(
+    group3.links.map((l) => ({ label: l.label, href: l.href })),
+    [
+      { label: 'Invoicing & Billing', href: '/billing' },
+      { label: 'Staff', href: '/staff' },
       { label: 'Payroll', href: '/payroll' },
     ],
   )
 
-  const group6 = groups[6]
-  assert.equal(group6.groupTitle, 'Administration')
+  const group4 = groups[4]
+  assert.equal(group4.groupTitle, 'Administration')
   assert.deepEqual(
-    group6.links.map((l) => ({ label: l.label, href: l.href })),
+    group4.links.map((l) => ({ label: l.label, href: l.href })),
     [
       { label: 'Settings', href: '/settings' },
       { label: 'Roles', href: '/roles' },
@@ -258,81 +235,65 @@ test('operator primaryNavigation adapts structure and labels for elementary arch
   assert.deepEqual(
     groups.map((g) => g.groupTitle),
     [
-      'School Operations',
-      'Academics & Standards',
-      'Enrollment & Admissions',
-      'Students & Records',
-      'Tuition & Finance',
-      'Faculty & Payroll',
+      undefined,
+      'Students & Admissions',
+      'Learning & Studios',
+      'Finance & Staff',
       'Administration',
     ],
   )
 
-  const group1 = groups[0]
-  assert.equal(group1.groupTitle, 'School Operations')
+  const group0 = groups[0]
+  assert.equal(group0.groupTitle, undefined)
   assert.deepEqual(
-    group1.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    group0.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
     [
-      { label: 'Home', href: '/dashboard', module: undefined },
-      { label: 'Period Attendance', href: '/attendance', module: 'attendance' },
-      { label: 'Bell Schedule', href: '/sessions', module: 'scheduling' },
-      { label: 'Student Activity Log', href: '/classes/room-log', module: 'daily_care' },
-    ],
-  )
-
-  const group2 = groups[1]
-  assert.equal(group2.groupTitle, 'Academics & Standards')
-  assert.deepEqual(
-    group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
-    [
-      { label: 'Curriculum & Units', href: '/curriculum', module: 'curriculum' },
-      { label: 'Student Progress', href: '/learning-progress', module: 'gradebook' },
-      { label: 'Classrooms', href: '/classes', module: 'scheduling' },
-    ],
-  )
-
-  assert.deepEqual(
-    groups[2].links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
-    [
-      { label: 'Admissions Pipeline', href: '/enrolment', module: undefined },
-      { label: 'Admissions & Forms', href: '/forms', module: 'forms' },
-    ],
-  )
-
-  const group3 = groups[3]
-  assert.equal(group3.groupTitle, 'Students & Records')
-  assert.deepEqual(
-    group3.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
-    [
-      { label: 'Families', href: '/families', module: undefined },
-      { label: 'Students', href: '/students', module: undefined },
+      { label: 'Dashboard', href: '/dashboard', module: undefined },
       { label: 'Messages & Announcements', href: '/parents', module: 'communication' },
     ],
   )
 
-  const group4 = groups[4]
-  assert.equal(group4.groupTitle, 'Tuition & Finance')
+  const group1 = groups[1]
+  assert.equal(group1.groupTitle, 'Students & Admissions')
   assert.deepEqual(
-    group4.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    group1.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
     [
-      { label: 'Invoicing & Billing', href: '/billing', module: 'billing' },
+      { label: 'Students', href: '/students', module: undefined },
+      { label: 'Families', href: '/families', module: undefined },
+      { label: 'Admissions Pipeline', href: '/enrolment', module: undefined },
+      { label: 'Forms', href: '/forms', module: 'forms' },
     ],
   )
 
-  const group5 = groups[5]
-  assert.equal(group5.groupTitle, 'Faculty & Payroll')
+  const group2 = groups[2]
+  assert.equal(group2.groupTitle, 'Learning & Studios')
   assert.deepEqual(
-    group5.links.map((l) => ({ label: l.label, href: l.href })),
+    group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
     [
-      { label: 'Teachers & Faculty', href: '/staff' },
+      { label: 'Period Attendance', href: '/attendance', module: 'attendance' },
+      { label: 'Student Activity Log', href: '/classes/room-log', module: 'daily_care' },
+      { label: 'Bell Schedule', href: '/sessions', module: 'scheduling' },
+      { label: 'Classrooms', href: '/classes', module: 'scheduling' },
+      { label: 'Curriculum & Units', href: '/curriculum', module: 'curriculum' },
+      { label: 'Student Progress', href: '/learning-progress', module: 'gradebook' },
+    ],
+  )
+
+  const group3 = groups[3]
+  assert.equal(group3.groupTitle, 'Finance & Staff')
+  assert.deepEqual(
+    group3.links.map((l) => ({ label: l.label, href: l.href })),
+    [
+      { label: 'Invoicing & Billing', href: '/billing' },
+      { label: 'Teachers', href: '/staff' },
       { label: 'Payroll', href: '/payroll' },
     ],
   )
 
-  const group6 = groups[6]
-  assert.equal(group6.groupTitle, 'Administration')
+  const group4 = groups[4]
+  assert.equal(group4.groupTitle, 'Administration')
   assert.deepEqual(
-    group6.links.map((l) => ({ label: l.label, href: l.href })),
+    group4.links.map((l) => ({ label: l.label, href: l.href })),
     [
       { label: 'Settings', href: '/settings' },
       { label: 'Roles', href: '/roles' },
@@ -346,11 +307,11 @@ test('primaryNavigation fallback maintains default 5 groups when archetype is om
 
   assert.deepEqual(
     groupsWithoutArch.map((g) => g.groupTitle),
-    ['Daily Operations', 'Enrollment & Admissions', 'Students & Families', 'Academics', 'Finances & Admin'],
+    [undefined, 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
   )
   assert.deepEqual(
     groupsWithCustom.map((g) => g.groupTitle),
-    ['Daily Operations', 'Enrollment & Admissions', 'Students & Families', 'Academics', 'Finances & Admin'],
+    [undefined, 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
   )
 })
 
@@ -364,7 +325,7 @@ test('filterNavigationByModules respects archetype preset module toggles', () =>
   // Progress Reports and Curriculum are present
   const flatLabels = microGroups.flatMap((g) => g.links.map((l) => l.label))
   assert.ok(flatLabels.includes('Progress Reports'))
-  assert.ok(flatLabels.includes('Curriculum & Quests'))
+  assert.ok(flatLabels.includes('Curriculum'))
   assert.ok(flatLabels.includes('Schedule'))
 
   // Childcare has feed, daily care, but no curriculum or portfolios
@@ -384,7 +345,7 @@ test('filterNavigationByModules respects archetype preset module toggles', () =>
   assert.ok(!caregiverLinks.some((link) => link.href === '/sessions'))
   assert.ok(childLabels.includes('Caregivers'))
   assert.ok(!childLabels.includes('Progress Reports'))
-  assert.ok(!childLabels.includes('Curriculum & Quests'))
+  assert.ok(!childLabels.includes('Curriculum'))
 })
 
 test('getArchetypeTaxonomy, telemetry cards, and quick actions work properly', () => {

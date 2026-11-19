@@ -77,17 +77,14 @@ test('sidebar without a logo keeps the school name and credits Doodlepad below n
   assert.match(footer, /Powered by Doodlepad/)
 })
 
-test('operators have a dedicated Enrollment & Admissions group in every school model', () => {
-  const expectedLinks = [
-    { href: '/enrolment', label: 'Admissions Pipeline', section: 'enrolment', icon: 'work' },
-    { href: '/forms', label: 'Admissions & Forms', section: 'forms', icon: 'forms', module: 'forms' },
-  ]
-
+test('operators have admissions and forms in their admissions group in every school model', () => {
   for (const archetype of ['microschool', 'childcare', 'elementary', 'custom']) {
     const groups = primaryNavigation('operator', archetype)
-    const enrollment = groups.filter((group) => group.groupTitle === 'Enrollment & Admissions')
-    assert.deepEqual(enrollment.map((group) => group.links), [expectedLinks], archetype)
-    const otherRoutes = groups.filter((group) => group !== enrollment[0])
+    const admissionsGroup = groups.find((group) => group.groupTitle && group.groupTitle.includes('Admissions'))
+    assert.ok(admissionsGroup, archetype)
+    const hrefs = admissionsGroup.links.map((link) => link.href)
+    assert.ok(hrefs.includes('/enrolment') && hrefs.includes('/forms'), archetype)
+    const otherRoutes = groups.filter((group) => group !== admissionsGroup)
       .flatMap((group) => group.links.map((link) => link.href))
     assert.ok(!otherRoutes.includes('/enrolment') && !otherRoutes.includes('/forms'), archetype)
 
@@ -96,11 +93,10 @@ test('operators have a dedicated Enrollment & Admissions group in every school m
       { ...ARCHETYPE_PRESETS.microschool, forms: false },
       archetype,
     )
-    assert.deepEqual(
-      visibleGroups.find((group) => group.groupTitle === 'Enrollment & Admissions')?.links,
-      expectedLinks.slice(0, 1),
-      `${archetype} with Forms hidden`,
-    )
+    const visibleAdmissionsGroup = visibleGroups.find((group) => group.groupTitle && group.groupTitle.includes('Admissions'))
+    const visibleHrefs = visibleAdmissionsGroup?.links.map((link) => link.href) ?? []
+    assert.ok(visibleHrefs.includes('/enrolment'), `${archetype} with Forms hidden retains enrolment`)
+    assert.ok(!visibleHrefs.includes('/forms'), `${archetype} with Forms hidden hides forms`)
   }
 })
 

@@ -43,6 +43,7 @@ const icons = {
   curriculum: BookOpen,
   schedule: Calendar,
   progress: TrendingUp,
+  portfolio: TrendingUp,
   announcements: MessageSquare,
   messages: MessageSquare,
   billing: CreditCard,
@@ -52,9 +53,12 @@ const icons = {
   account: Settings,
   family: Users,
   feed: Camera,
+  activity: Camera,
   planning: BookOpen,
   learning: BookOpen,
   today: LayoutDashboard,
+  admissions: FileText,
+  staff: Users,
 }
 
 export function Sidebar({

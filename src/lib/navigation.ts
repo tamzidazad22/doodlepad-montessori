@@ -15,14 +15,6 @@ export type NavGroup = {
   links: NavLink[]
 }
 
-const enrollmentGroup: NavGroup = {
-  groupTitle: 'Enrollment & Admissions',
-  links: [
-    { href: '/enrolment', label: 'Admissions Pipeline', section: 'enrolment', icon: 'work' },
-    { href: '/forms', label: 'Admissions & Forms', section: 'forms', icon: 'forms', module: 'forms' },
-  ],
-}
-
 const teachingPaths = [
   '/learning-progress',
   '/activities',
@@ -109,87 +101,36 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
     if (archetype === 'childcare') {
       return [
         {
-          groupTitle: 'Care & Kiosk',
           links: [
-            { href: '/dashboard', label: 'Home', section: 'home', icon: 'home' },
-            { href: '/attendance', label: 'Attendance & Kiosk', section: 'attendance', icon: 'attendance', module: 'attendance' },
-            { href: '/classes/room-log', label: 'Room Log', section: 'room-log', icon: 'feed', module: 'daily_care' },
-          ],
-        },
-        {
-          groupTitle: 'Learning & Routines',
-          links: [
-            { href: '/curriculum', label: 'Learning Plans', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
-            { href: '/learning-progress', label: 'Progress', section: 'progress', icon: 'progress', module: 'portfolios', alternateModule: 'gradebook' },
-            { href: '/classes', label: 'Rooms', section: 'classes', icon: 'classes', module: 'scheduling' },
-            { href: '/sessions', label: 'Room Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
-          ],
-        },
-        enrollmentGroup,
-        {
-          groupTitle: 'Children & Families',
-          links: [
-            { href: '/families', label: 'Families', section: 'families', icon: 'people' },
-            { href: '/students', label: 'Children', section: 'students', icon: 'people' },
+            { href: '/dashboard', label: 'Dashboard', section: 'home', icon: 'home' },
             { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
           ],
         },
         {
-          groupTitle: 'Care Center Operations',
+          groupTitle: 'Children & Admissions',
+          links: [
+            { href: '/students', label: 'Children', section: 'students', icon: 'people' },
+            { href: '/families', label: 'Families', section: 'families', icon: 'people' },
+            { href: '/enrolment', label: 'Admissions Pipeline', section: 'enrolment', icon: 'admissions' },
+            { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
+          ],
+        },
+        {
+          groupTitle: 'Learning & Studios',
+          links: [
+            { href: '/attendance', label: 'Attendance & Kiosk', section: 'attendance', icon: 'attendance', module: 'attendance' },
+            { href: '/classes/room-log', label: 'Room Log', section: 'room-log', icon: 'activity', module: 'daily_care' },
+            { href: '/sessions', label: 'Daily Routine', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+            { href: '/classes', label: 'Rooms', section: 'classes', icon: 'classes', module: 'scheduling' },
+            { href: '/curriculum', label: 'Learning Plans', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
+            { href: '/learning-progress', label: 'Daily Care & Milestones', section: 'progress', icon: 'portfolio', module: 'portfolios', alternateModule: 'gradebook' },
+          ],
+        },
+        {
+          groupTitle: 'Finance & Staff',
           links: [
             { href: '/billing', label: 'Tuition & Billing', section: 'billing', icon: 'billing', module: 'billing' },
-            { href: '/staff', label: 'Caregivers', section: 'staff', icon: 'people' },
-            { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll' },
-          ],
-        },
-        {
-          groupTitle: 'Administration',
-          links: [
-            { href: '/settings', label: 'Settings', section: 'settings', icon: 'settings' },
-            { href: '/roles', label: 'Roles', section: 'roles', icon: 'roles' },
-          ],
-        },
-      ]
-    }
-
-    if (archetype === 'microschool') {
-      return [
-        {
-          groupTitle: 'School Operations',
-          links: [
-            { href: '/dashboard', label: 'Home', section: 'home', icon: 'home' },
-            { href: '/attendance', label: 'Attendance', section: 'attendance', icon: 'attendance', module: 'attendance' },
-            { href: '/sessions', label: 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
-            { href: '/classes/room-log', label: 'Daily Activity Log', section: 'room-log', icon: 'feed', module: 'daily_care' },
-          ],
-        },
-        {
-          groupTitle: 'Inquiry & Mastery',
-          links: [
-            { href: '/learning-progress', label: 'Progress Reports', section: 'progress', icon: 'progress', module: 'portfolios' },
-            { href: '/curriculum', label: 'Curriculum & Quests', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
-            { href: '/classes', label: 'Classes', section: 'classes', icon: 'classes', module: 'scheduling' },
-          ],
-        },
-        enrollmentGroup,
-        {
-          groupTitle: 'Students & Families',
-          links: [
-            { href: '/families', label: 'Families', section: 'families', icon: 'people' },
-            { href: '/students', label: 'Students', section: 'students', icon: 'people' },
-            { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
-          ],
-        },
-        {
-          groupTitle: 'Tuition & ESAs',
-          links: [
-            { href: '/billing', label: 'Invoicing & Billing', section: 'billing', icon: 'billing', module: 'billing' },
-          ],
-        },
-        {
-          groupTitle: 'Guides & Payroll',
-          links: [
-            { href: '/staff', label: 'Guides & Staff', section: 'staff', icon: 'people' },
+            { href: '/staff', label: 'Caregivers', section: 'staff', icon: 'staff' },
             { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll' },
           ],
         },
@@ -206,41 +147,36 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
     if (archetype === 'elementary') {
       return [
         {
-          groupTitle: 'School Operations',
           links: [
-            { href: '/dashboard', label: 'Home', section: 'home', icon: 'home' },
-            { href: '/attendance', label: 'Period Attendance', section: 'attendance', icon: 'attendance', module: 'attendance' },
-            { href: '/sessions', label: 'Bell Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
-            { href: '/classes/room-log', label: 'Student Activity Log', section: 'room-log', icon: 'feed', module: 'daily_care' },
-          ],
-        },
-        {
-          groupTitle: 'Academics & Standards',
-          links: [
-            { href: '/curriculum', label: 'Curriculum & Units', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
-            { href: '/learning-progress', label: 'Student Progress', section: 'progress', icon: 'progress', module: 'gradebook' },
-            { href: '/classes', label: 'Classrooms', section: 'classes', icon: 'classes', module: 'scheduling' },
-          ],
-        },
-        enrollmentGroup,
-        {
-          groupTitle: 'Students & Records',
-          links: [
-            { href: '/families', label: 'Families', section: 'families', icon: 'people' },
-            { href: '/students', label: 'Students', section: 'students', icon: 'people' },
+            { href: '/dashboard', label: 'Dashboard', section: 'home', icon: 'home' },
             { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
           ],
         },
         {
-          groupTitle: 'Tuition & Finance',
+          groupTitle: 'Students & Admissions',
           links: [
-            { href: '/billing', label: 'Invoicing & Billing', section: 'billing', icon: 'billing', module: 'billing' },
+            { href: '/students', label: 'Students', section: 'students', icon: 'people' },
+            { href: '/families', label: 'Families', section: 'families', icon: 'people' },
+            { href: '/enrolment', label: 'Admissions Pipeline', section: 'enrolment', icon: 'admissions' },
+            { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
           ],
         },
         {
-          groupTitle: 'Faculty & Payroll',
+          groupTitle: 'Learning & Studios',
           links: [
-            { href: '/staff', label: 'Teachers & Faculty', section: 'staff', icon: 'people' },
+            { href: '/attendance', label: 'Period Attendance', section: 'attendance', icon: 'attendance', module: 'attendance' },
+            { href: '/classes/room-log', label: 'Student Activity Log', section: 'room-log', icon: 'activity', module: 'daily_care' },
+            { href: '/sessions', label: 'Bell Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+            { href: '/classes', label: 'Classrooms', section: 'classes', icon: 'classes', module: 'scheduling' },
+            { href: '/curriculum', label: 'Curriculum & Units', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
+            { href: '/learning-progress', label: 'Student Progress', section: 'progress', icon: 'portfolio', module: 'gradebook' },
+          ],
+        },
+        {
+          groupTitle: 'Finance & Staff',
+          links: [
+            { href: '/billing', label: 'Invoicing & Billing', section: 'billing', icon: 'billing', module: 'billing' },
+            { href: '/staff', label: 'Teachers', section: 'staff', icon: 'staff' },
             { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll' },
           ],
         },
@@ -254,40 +190,47 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
       ]
     }
 
-    // Default / custom fallback: keep clean logical groups for backwards compatibility
+    // Microschool, default & custom fallback
     return [
       {
-        groupTitle: 'Daily Operations',
         links: [
-          { href: '/dashboard', label: 'Home', section: 'home', icon: 'home' },
-          { href: '/attendance', label: 'Attendance', section: 'attendance', icon: 'attendance', module: 'attendance' },
+          { href: '/dashboard', label: 'Dashboard', section: 'home', icon: 'home' },
+          { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
         ],
       },
-      enrollmentGroup,
       {
-        groupTitle: 'Students & Families',
+        groupTitle: 'Students & Admissions',
         links: [
-          { href: '/families', label: 'Families', section: 'families', icon: 'people' },
           { href: '/students', label: 'Students', section: 'students', icon: 'people' },
-          { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'messages', module: 'communication' },
+          { href: '/families', label: 'Families', section: 'families', icon: 'people' },
+          { href: '/enrolment', label: 'Admissions Pipeline', section: 'enrolment', icon: 'admissions' },
+          { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
         ],
       },
       {
-        groupTitle: 'Academics',
+        groupTitle: 'Learning & Studios',
         links: [
-          { href: '/classes', label: 'Classes', section: 'classes', icon: 'classes', module: 'scheduling' },
-          { href: '/curriculum', label: 'Curriculum', section: 'curriculum', icon: 'teaching', module: 'curriculum' },
+          { href: '/attendance', label: 'Attendance', section: 'attendance', icon: 'attendance', module: 'attendance' },
+          { href: '/classes/room-log', label: 'Activity Log', section: 'room-log', icon: 'activity', module: 'daily_care' },
           { href: '/sessions', label: 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
-          { href: '/learning-progress', label: 'Progress', section: 'progress', icon: 'progress', module: 'portfolios' },
+          { href: '/classes', label: 'Classes', section: 'classes', icon: 'classes', module: 'scheduling' },
+          { href: '/curriculum', label: 'Curriculum', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
+          { href: '/learning-progress', label: 'Progress Reports', section: 'progress', icon: 'portfolio', module: 'portfolios' },
         ],
       },
       {
-        groupTitle: 'Finances & Admin',
+        groupTitle: 'Finance & Staff',
         links: [
-          { href: '/billing', label: 'Billing', section: 'billing', icon: 'billing', module: 'billing' },
-          { href: '/staff', label: 'Staff & Teachers', section: 'staff', icon: 'people' },
+          { href: '/billing', label: 'Invoicing & Billing', section: 'billing', icon: 'billing', module: 'billing' },
+          { href: '/staff', label: 'Staff', section: 'staff', icon: 'staff' },
           { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll' },
+        ],
+      },
+      {
+        groupTitle: 'Administration',
+        links: [
           { href: '/settings', label: 'Settings', section: 'settings', icon: 'settings' },
+          { href: '/roles', label: 'Roles', section: 'roles', icon: 'roles' },
         ],
       },
     ]

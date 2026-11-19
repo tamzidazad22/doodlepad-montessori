@@ -19,26 +19,28 @@ test('operator has grouped navigation sections', () => {
   const groups = n.primaryNavigation('operator')
   assert.deepEqual(
     groups.map((g) => g.groupTitle),
-    ['Daily Operations', 'Enrollment & Admissions', 'Students & Families', 'Academics', 'Finances & Admin'],
+    [undefined, 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
   )
   assert.deepEqual(
     groups.flatMap((g) => g.links).map((l) => l.label),
     [
-      'Home',
-      'Attendance',
-      'Admissions Pipeline',
-      'Admissions & Forms',
-      'Families',
-      'Students',
+      'Dashboard',
       'Messages & Announcements',
+      'Students',
+      'Families',
+      'Admissions Pipeline',
+      'Forms',
+      'Attendance',
+      'Activity Log',
+      'Schedule',
       'Classes',
       'Curriculum',
-      'Schedule',
-      'Progress',
-      'Billing',
-      'Staff & Teachers',
+      'Progress Reports',
+      'Invoicing & Billing',
+      'Staff',
       'Payroll',
       'Settings',
+      'Roles',
     ],
   )
 })

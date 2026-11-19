@@ -57,13 +57,11 @@ test('Collapsible navigation initializes with only active section expanded by de
     initial[key] = isGroupActive(g)
   })
 
-  // 'School Operations' contains Home (/dashboard)
-  assert.equal(initial['School Operations'], true, 'School Operations must be expanded')
-  assert.equal(initial['Inquiry & Mastery'], false, 'Inquiry & Mastery must be collapsed by default')
-  assert.equal(initial['Enrollment & Admissions'], false, 'Enrollment & Admissions must be collapsed by default')
-  assert.equal(initial['Students & Families'], false, 'Students & Families must be collapsed by default')
-  assert.equal(initial['Tuition & ESAs'], false, 'Tuition & ESAs must be collapsed by default')
-  assert.equal(initial['Guides & Payroll'], false, 'Guides & Payroll must be collapsed by default')
+  // Top un-nested group contains Dashboard (/dashboard)
+  assert.equal(initial['group-0'], true, 'Top un-nested group must be active')
+  assert.equal(initial['Students & Admissions'], false, 'Students & Admissions must be collapsed by default')
+  assert.equal(initial['Learning & Studios'], false, 'Learning & Studios must be collapsed by default')
+  assert.equal(initial['Finance & Staff'], false, 'Finance & Staff must be collapsed by default')
   assert.equal(initial['Administration'], false, 'Administration must be collapsed by default')
 })
 
@@ -83,15 +81,17 @@ test('Collapsible navigation expands active section when on deeper pages', () =>
     state[key] = isGroupActive(g)
   })
 
-  assert.equal(state['School Operations'], false, 'School Operations must be collapsed')
-  assert.equal(state['Inquiry & Mastery'], true, 'Inquiry & Mastery must be expanded because /curriculum is active')
-  assert.equal(state['Students & Families'], false, 'Students & Families must be collapsed')
+  assert.equal(state['group-0'], false, 'Top un-nested group must be inactive')
+  assert.equal(state['Students & Admissions'], false, 'Students & Admissions must be collapsed')
+  assert.equal(state['Learning & Studios'], true, 'Learning & Studios must be expanded because /curriculum is active')
+  assert.equal(state['Finance & Staff'], false, 'Finance & Staff must be collapsed')
+  assert.equal(state['Administration'], false, 'Administration must be collapsed')
 })
 
 test('Badge rollup sums unread counts across collapsed group links', () => {
   const groups = nav.primaryNavigation('operator', 'microschool')
-  const enrollmentGroup = groups.find((g) => g.groupTitle === 'Enrollment & Admissions')
-  assert.ok(enrollmentGroup, 'Enrollment & Admissions group must exist')
+  const studentsAdmissionsGroup = groups.find((g) => g.groupTitle === 'Students & Admissions')
+  assert.ok(studentsAdmissionsGroup, 'Students & Admissions group must exist')
 
   const sampleBadges = {
     forms: 4,
@@ -110,6 +110,6 @@ test('Badge rollup sums unread counts across collapsed group links', () => {
     return count
   }
 
-  assert.equal(getGroupBadgeCount(enrollmentGroup), 6, 'Total badges in collapsed group must be 6')
-  assert.equal(badgesLib.badgeText(getGroupBadgeCount(enrollmentGroup)), '6')
+  assert.equal(getGroupBadgeCount(studentsAdmissionsGroup), 6, 'Total badges in collapsed group must be 6')
+  assert.equal(badgesLib.badgeText(getGroupBadgeCount(studentsAdmissionsGroup)), '6')
 })
