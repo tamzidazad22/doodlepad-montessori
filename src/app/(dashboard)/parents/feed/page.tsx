@@ -42,7 +42,6 @@ export default async function ParentDailyFeedPage({
 
   return (
     <PortalPage
-      school={{ name: base.school.name, logoUrl: base.school.logoUrl }}
       title="Daily Moments & Feed"
       subtitle="Live classroom activities, meals, rest logs, and photos from your child's guide."
     >

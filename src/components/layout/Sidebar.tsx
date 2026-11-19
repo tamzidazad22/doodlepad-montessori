@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { usePathname, useSearchParams, useRouter } from 'next/navigation'
 import {
   LayoutDashboard,
@@ -23,7 +24,6 @@ import {
   ChevronDown,
   Bot,
 } from 'lucide-react'
-import { Logo } from '@/components/brand/Logo'
 import { createClient } from '@/lib/supabase/client'
 import type { UserRole } from '@/lib/auth/roles'
 import { DEFAULT_MODULE_VISIBILITY, detectArchetype, type ModuleVisibility } from '@/lib/modules'
@@ -59,9 +59,13 @@ const icons = {
 
 export function Sidebar({
   role,
+  schoolName,
+  schoolLogoUrl,
   moduleVisibility = DEFAULT_MODULE_VISIBILITY,
 }: {
   role: UserRole
+  schoolName: string | null
+  schoolLogoUrl: string | null
   moduleVisibility?: ModuleVisibility
 }) {
   const path = usePathname(),
@@ -99,6 +103,7 @@ export function Sidebar({
   const modifier = useModifierKeyLabel()
   const archetype = detectArchetype(moduleVisibility)
   const groups = filterNavigationByModules(primaryNavigation(role, archetype), moduleVisibility, archetype)
+  const displaySchoolName = schoolName?.trim() || 'School portal'
   const homeHref = groups[0]?.links[0]?.href ?? '/dashboard'
 
   // Helper to determine if a group contains the current active route
@@ -166,7 +171,7 @@ export function Sidebar({
         >
           <Menu className="h-5 w-5" />
         </button>
-        <span className="font-semibold">Doodlepad</span>
+        <span className="truncate font-semibold">{displaySchoolName}</span>
       </div>
 
       {open && (
@@ -185,14 +190,24 @@ export function Sidebar({
         }}
         className={`fixed left-0 top-0 z-50 h-dvh w-60 flex-col bg-[var(--navy)] ${open ? 'flex' : 'hidden md:flex'}`}
       >
-        <div className="border-b border-white/10 px-5 py-5">
-          <div className="flex items-center justify-between">
-            <Link href={homeHref} onClick={() => setOpen(false)}>
-              <Logo variant="reversed" height={30} />
+        <header className="border-b border-white/10 px-5 py-5">
+          <div className="flex items-start justify-between gap-3">
+            <Link href={homeHref} onClick={() => setOpen(false)} className="min-w-0">
+              {schoolLogoUrl && (
+                <Image
+                  src={schoolLogoUrl}
+                  alt=""
+                  width={160}
+                  height={40}
+                  unoptimized
+                  className="mb-2 h-10 w-auto max-w-full rounded-md bg-white p-1 object-contain"
+                />
+              )}
+              <span className="block break-words text-base font-bold leading-snug text-white">{displaySchoolName}</span>
             </Link>
             <button
               aria-label="Close navigation"
-              className="text-white md:hidden"
+              className="shrink-0 text-white md:hidden"
               onClick={() => setOpen(false)}
             >
               <X className="h-5 w-5" />
@@ -210,7 +225,7 @@ export function Sidebar({
               </Link>
             </div>
           )}
-        </div>
+        </header>
 
         <nav aria-label="Main sections" className="flex-1 space-y-1.5 overflow-y-auto px-3 py-3">
           {groups.map((group, groupIdx) => {
@@ -317,7 +332,7 @@ export function Sidebar({
           })}
         </nav>
 
-        <div className="space-y-1 border-t border-white/10 px-3 py-4">
+        <footer className="space-y-1 border-t border-white/10 px-3 py-4">
           {(role === 'operator' || role === 'teacher_guide') && (
             <button
               type="button"
@@ -359,7 +374,8 @@ export function Sidebar({
             <LogOut className="h-4 w-4 shrink-0" />
             Sign out
           </button>
-        </div>
+          <p className="px-4 pt-2 text-xs text-slate-400">Powered by Doodlepad</p>
+        </footer>
       </aside>
     </>
   )

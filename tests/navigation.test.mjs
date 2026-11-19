@@ -19,22 +19,22 @@ test('operator has grouped navigation sections', () => {
   const groups = n.primaryNavigation('operator')
   assert.deepEqual(
     groups.map((g) => g.groupTitle),
-    ['Daily Operations', 'Students & Families', 'Academics', 'Communication', 'Finances & Admin'],
+    ['Daily Operations', 'Enrollment & Admissions', 'Students & Families', 'Academics', 'Finances & Admin'],
   )
   assert.deepEqual(
     groups.flatMap((g) => g.links).map((l) => l.label),
     [
       'Home',
       'Attendance',
-      'Enrolment',
+      'Admissions Pipeline',
+      'Admissions & Forms',
       'Families',
       'Students',
-      'Forms',
+      'Messages & Announcements',
       'Classes',
       'Curriculum',
       'Schedule',
       'Progress',
-      'Messages & Announcements',
       'Billing',
       'Staff & Teachers',
       'Payroll',
@@ -74,7 +74,7 @@ test('people tabs list families first, and billing links keep their active tab',
       ['Families', '/families'],
       ['Students', '/students'],
       ['Teachers', '/staff'],
-      ['Enrolment', '/enrolment'],
+      ['Enrollment', '/enrolment'],
     ],
   )
   assert.equal(n.navigationSection('operator', '/billing', ''), 'billing')
@@ -154,7 +154,7 @@ test('attendance tab appears in people workspace when attendance module is enabl
       ['Students', '/students'],
       ['Attendance', '/attendance'],
       ['Teachers', '/staff'],
-      ['Enrolment', '/enrolment'],
+      ['Enrollment', '/enrolment'],
     ],
   )
   assert.equal(n.navigationSection('operator', '/attendance'), 'attendance')

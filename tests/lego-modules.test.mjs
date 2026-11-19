@@ -179,7 +179,7 @@ test('filterNavigationByModules filters operator navigation for microschool pres
   // In microschool, all operator groups and links are active
   assert.deepEqual(
     filtered.map((g) => g.groupTitle),
-    ['Daily Operations', 'Students & Families', 'Academics', 'Communication', 'Finances & Admin'],
+    ['Daily Operations', 'Enrollment & Admissions', 'Students & Families', 'Academics', 'Finances & Admin'],
   )
 
   const academicsGroup = filtered.find((g) => g.groupTitle === 'Academics')
@@ -202,16 +202,15 @@ test('filterNavigationByModules filters operator navigation when modules are dis
   // When scheduling, curriculum, portfolios are false, Academics group has 0 links and is removed
   assert.deepEqual(
     filtered.map((g) => g.groupTitle),
-    ['Daily Operations', 'Students & Families', 'Communication', 'Finances & Admin'],
+    ['Daily Operations', 'Enrollment & Admissions', 'Students & Families', 'Finances & Admin'],
   )
 
   // Daily Operations has Home and Attendance
   const ops = filtered.find((g) => g.groupTitle === 'Daily Operations')
   assert.deepEqual(ops.links.map((l) => l.label), ['Home', 'Attendance'])
 
-  // Communication has Messages & Announcements (communication: true)
-  const comms = filtered.find((g) => g.groupTitle === 'Communication')
-  assert.deepEqual(comms.links.map((l) => l.label), ['Messages & Announcements'])
+  const families = filtered.find((g) => g.groupTitle === 'Students & Families')
+  assert.deepEqual(families.links.map((l) => l.label), ['Families', 'Students', 'Messages & Announcements'])
 })
 
 test('filterNavigationByModules filters operator navigation when portfolios is disabled', () => {
@@ -221,7 +220,7 @@ test('filterNavigationByModules filters operator navigation when portfolios is d
 
   assert.deepEqual(
     filtered.map((g) => g.groupTitle),
-    ['Daily Operations', 'Students & Families', 'Academics', 'Communication', 'Finances & Admin'],
+    ['Daily Operations', 'Enrollment & Admissions', 'Students & Families', 'Academics', 'Finances & Admin'],
   )
 
   // When portfolios is false, scheduling and curriculum remain
@@ -232,17 +231,16 @@ test('filterNavigationByModules filters operator navigation when portfolios is d
   )
 })
 
-test('filterNavigationByModules removes groups when all links are disabled', () => {
+test('filterNavigationByModules keeps enrollment and family groups when optional links are disabled', () => {
   const groups = nav.primaryNavigation('operator')
-  // Turn off communication -> Communication group disappears
-  const noComm = { ...m.ARCHETYPE_PRESETS.microschool, communication: false }
-  const filtered = nav.filterNavigationByModules(groups, noComm)
+  const visibility = { ...m.ARCHETYPE_PRESETS.microschool, communication: false, forms: false }
+  const filtered = nav.filterNavigationByModules(groups, visibility)
 
-  assert.deepEqual(
-    filtered.map((g) => g.groupTitle),
-    ['Daily Operations', 'Students & Families', 'Academics', 'Finances & Admin'],
-  )
-  assert.equal(filtered.some((g) => g.groupTitle === 'Communication'), false)
+  const admissions = filtered.find((g) => g.groupTitle === 'Enrollment & Admissions')
+  assert.deepEqual(admissions.links.map((l) => l.label), ['Admissions Pipeline'])
+
+  const families = filtered.find((g) => g.groupTitle === 'Students & Families')
+  assert.deepEqual(families.links.map((l) => l.label), ['Families', 'Students'])
 })
 
 test('filterNavigationByModules filters teacher, student, and parent navigation', () => {

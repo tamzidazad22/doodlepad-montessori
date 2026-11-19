@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation'
-import { Logo } from '@/components/brand/Logo'
+import { PoweredByDoodlepad, SchoolBrand } from '@/components/brand/SchoolBrand'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { formContent } from '@/lib/enrolment'
 import { findFormByToken } from '@/lib/enrolment-server'
@@ -8,7 +8,7 @@ import { getSchoolEnrolmentSettings } from '@/lib/enrolment-settings-server'
 import { EnrolmentForm } from './EnrolmentForm'
 
 export const metadata = {
-  title: 'Apply to enrol · Doodlepad Microschools',
+  title: 'Enrollment application',
   // Application links are for the people the school shares them with, not for search results.
   robots: { index: false, follow: false },
 }
@@ -24,23 +24,17 @@ export default async function EnrolPage({ params }: { params: Promise<{ token: s
   ])
 
   return (
-    <main className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
+    <main className="flex min-h-screen flex-col bg-[var(--bg)] text-[var(--navy)]">
       <header className="border-b border-[#E2E8F0] bg-white">
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-5 py-4 sm:px-6">
-          {school.logoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={school.logoUrl} alt="" className="h-9 w-auto max-w-[160px]" />
-          ) : (
-            <Logo height={32} />
-          )}
-          <span className="text-sm font-semibold text-[#64748B]">{school.name}</span>
+          <SchoolBrand name={school.name} logoUrl={school.logoUrl} />
         </div>
       </header>
 
-      <div className="mx-auto max-w-3xl px-5 py-10 sm:px-6">
-        <p className="text-xs font-bold uppercase tracking-wide text-[#B45309]">Enrolment</p>
+      <div className="mx-auto w-full max-w-3xl flex-1 px-5 py-10 sm:px-6">
+        <p className="text-xs font-bold uppercase tracking-wide text-[#B45309]">Enrollment</p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight">
-          Apply to join {school.name || 'our school'}
+          Apply to join
         </h1>
 
         {form.is_open ? (
@@ -62,6 +56,9 @@ export default async function EnrolPage({ params }: { params: Promise<{ token: s
           </div>
         )}
       </div>
+      <footer className="py-5 text-center">
+        <PoweredByDoodlepad />
+      </footer>
     </main>
   )
 }

@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { PortalPage } from '@/components/portal/PortalPage'
 import { getParentBase, loadInvoices } from '@/lib/parent-portal-server'
+import { getSchoolProfile } from '@/lib/school-profile'
 import { isStripeConfigured } from '@/lib/stripe'
 import ParentBilling, { type ParentInvoice } from './ParentBilling'
 
@@ -15,10 +16,21 @@ export default async function ParentBillingPage({
   if (!base.moduleVisibility.billing && base.awaiting.length === 0) redirect('/parents')
   const invoices = (await loadInvoices(base)) as unknown as ParentInvoice[]
 
+  const schoolIds = [...new Set(
+    invoices.map((invoice) => invoice.school_id).filter((schoolId): schoolId is string => Boolean(schoolId)),
+  )]
+  const invoiceSchools = Object.fromEntries(
+    await Promise.all(schoolIds.map(async (schoolId) => {
+      const school = schoolId === base.schoolIds[0] ? base.school : await getSchoolProfile(base.admin, schoolId)
+      return [schoolId, { name: school.name, logoUrl: school.logoUrl }] as const
+    })),
+  )
+
   return (
     <PortalPage title="Billing" subtitle="Your open invoices and payment history.">
       <ParentBilling
         initialInvoices={invoices}
+        invoiceSchools={invoiceSchools}
         onlinePaymentsConfigured={isStripeConfigured()}
         paymentInstructions={base.paymentInstructions}
         contact={{ email: base.school.contactEmail, phone: base.school.phone }}

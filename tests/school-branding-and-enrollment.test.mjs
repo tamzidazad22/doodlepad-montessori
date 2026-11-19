@@ -1,0 +1,207 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import ts from 'typescript'
+import { fakeDatabase, loadTypescript } from './helpers/load-typescript.mjs'
+
+const require = createRequire(import.meta.url)
+const sourceFile = (path) => fileURLToPath(new URL(`../src/${path}`, import.meta.url))
+const { ARCHETYPE_PRESETS } = loadTypescript(sourceFile('lib/modules.ts'))
+const { filterNavigationByModules, primaryNavigation } = loadTypescript(sourceFile('lib/navigation.ts'))
+
+function loadComponent(path, imports = {}) {
+  const { outputText } = ts.transpileModule(readFileSync(sourceFile(path), 'utf8'), {
+    compilerOptions: {
+      jsx: ts.JsxEmit.ReactJSX,
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+  })
+  const compiled = { exports: {} }
+  const requireDependency = (name) => {
+    if (Object.hasOwn(imports, name)) return imports[name]
+    if (name === 'next/navigation') {
+      return {
+        usePathname: () => '/enrolment',
+        useSearchParams: () => new URLSearchParams(),
+        useRouter: () => ({}),
+      }
+    }
+    if (name === '@/lib/supabase/client') {
+      return {
+        createClient() {
+          throw new Error('Sidebar should render without a Supabase client')
+        },
+      }
+    }
+    if (name.startsWith('@/components/')) return loadComponent(`${name.slice(2)}.tsx`, imports)
+    if (name.startsWith('@/lib/')) {
+      return loadTypescript(sourceFile(`${name.slice(2)}.ts`), { react: require('react') })
+    }
+    return require(name)
+  }
+  new Function('module', 'exports', 'require', outputText)(compiled, compiled.exports, requireDependency)
+  return compiled.exports
+}
+
+const { Sidebar } = loadComponent('components/layout/Sidebar.tsx')
+const schoolLogoUrl = 'https://school.example/sage-logo.png'
+
+function renderSidebar(logoUrl) {
+  const html = renderToStaticMarkup(createElement(Sidebar, {
+    role: 'operator',
+    schoolName: 'Sage Montessori',
+    schoolLogoUrl: logoUrl,
+    moduleVisibility: ARCHETYPE_PRESETS.microschool,
+  }))
+  const [, header, footer] = html.match(/<aside\b[^>]*>.*?<header\b[^>]*>(.*?)<\/header>.*?<\/nav>.*?<footer\b[^>]*>(.*?)<\/footer>.*?<\/aside>/s) ?? []
+  assert.ok(header && footer, 'Sidebar has branding regions above and below navigation')
+  return { header, footer }
+}
+
+test('sidebar header uses the school name, custom logo, and school model', () => {
+  const { header } = renderSidebar(schoolLogoUrl)
+  assert.match(header, /<img\b[^>]*src="https:\/\/school\.example\/sage-logo\.png"/)
+  assert.match(header, /Sage Montessori[\s\S]*🎒 Microschool/)
+  assert.doesNotMatch(header, /Doodlepad/)
+})
+
+test('sidebar without a logo keeps the school name and credits Doodlepad below navigation', () => {
+  const { header, footer } = renderSidebar(null)
+  assert.match(header, /Sage Montessori[\s\S]*🎒 Microschool/)
+  assert.doesNotMatch(header, /<img\b|Doodlepad/)
+  assert.match(footer, /Powered by Doodlepad/)
+})
+
+test('operators have a dedicated Enrollment & Admissions group in every school model', () => {
+  const expectedLinks = [
+    { href: '/enrolment', label: 'Admissions Pipeline', section: 'enrolment', icon: 'work' },
+    { href: '/forms', label: 'Admissions & Forms', section: 'forms', icon: 'forms', module: 'forms' },
+  ]
+
+  for (const archetype of ['microschool', 'childcare', 'elementary', 'custom']) {
+    const groups = primaryNavigation('operator', archetype)
+    const enrollment = groups.filter((group) => group.groupTitle === 'Enrollment & Admissions')
+    assert.deepEqual(enrollment.map((group) => group.links), [expectedLinks], archetype)
+    const otherRoutes = groups.filter((group) => group !== enrollment[0])
+      .flatMap((group) => group.links.map((link) => link.href))
+    assert.ok(!otherRoutes.includes('/enrolment') && !otherRoutes.includes('/forms'), archetype)
+
+    const visibleGroups = filterNavigationByModules(
+      groups,
+      { ...ARCHETYPE_PRESETS.microschool, forms: false },
+      archetype,
+    )
+    assert.deepEqual(
+      visibleGroups.find((group) => group.groupTitle === 'Enrollment & Admissions')?.links,
+      expectedLinks.slice(0, 1),
+      `${archetype} with Forms hidden`,
+    )
+  }
+})
+
+const school = { id: 'sage-school', name: 'Sage Montessori', logoUrl: schoolLogoUrl }
+
+function assertSchoolBrand(html) {
+  const [, header, footer] = html.match(/<header\b[^>]*>(.*?)<\/header>.*?<footer\b[^>]*>(.*?)<\/footer>/s) ?? []
+  assert.ok(header && footer, 'School branding wraps the page content')
+  assert.match(header, /Sage Montessori/)
+  assert.match(header, /<img\b[^>]*src="https:\/\/school\.example\/sage-logo\.png"/)
+  assert.match(footer.replace(/<[^>]+>/g, ''), /Powered by Doodlepad/)
+}
+
+test('a public enrollment form uses the school associated with its token', async () => {
+  const admin = {}
+  const { default: EnrolPage } = loadComponent('app/enrol/[token]/page.tsx', {
+    '@/lib/supabase/admin': { createAdminClient: () => admin },
+    '@/lib/enrolment': { formContent: () => ({}) },
+    '@/lib/enrolment-server': {
+      async findFormByToken(client, token) {
+        assert.equal(client, admin)
+        assert.equal(token, 'sage-application-token')
+        return { school_id: school.id, is_open: true }
+      },
+    },
+    '@/lib/school-profile': {
+      async getSchoolProfile(client, schoolId) {
+        assert.equal(client, admin)
+        assert.equal(schoolId, school.id)
+        return school
+      },
+    },
+    '@/lib/enrolment-settings-server': { getSchoolEnrolmentSettings: async () => ({ custom_questions: [] }) },
+    './EnrolmentForm': { EnrolmentForm: () => createElement('form') },
+  })
+
+  const page = await EnrolPage({ params: Promise.resolve({ token: 'sage-application-token' }) })
+  const html = renderToStaticMarkup(page)
+  assertSchoolBrand(html)
+  assert.match(html, /<form>/)
+})
+
+test('printable receipts show the invoicing school for the verified parent of a paid invoice', async () => {
+  const billingPath = 'app/(dashboard)/parents/billing'
+  const user = { email: 'sage_parent@example.com', email_confirmed_at: '2026-01-01' }
+  const paid = {
+    id: 'own-paid', school_id: school.id, status: 'paid', parent_email: 'Sage_Parent@example.com',
+    title: 'November tuition', amount: 500, currency: 'USD',
+  }
+  const database = fakeDatabase({
+    invoices: [
+      paid,
+      { ...paid, id: 'own-unpaid', status: 'sent' },
+      { ...paid, id: 'other-parent', parent_email: 'sagexparent@example.com' },
+    ],
+  })
+  const admin = {
+    from(table) {
+      const query = database.from(table)
+      return Object.assign(query, { overrideTypes: () => query })
+    },
+  }
+  const notFound = new Error('Receipt not found')
+  const redirectToParents = new Error('Redirect to /parents')
+  const base = { admin, user, school: { name: 'Other school' }, moduleVisibility: { billing: true }, awaiting: [] }
+  let schoolLookups = 0
+  const { default: ParentReceiptPage } = loadComponent(`${billingPath}/receipt/[id]/page.tsx`, {
+    'next/navigation': {
+      notFound: () => { throw notFound },
+      redirect(path) {
+        assert.equal(path, '/parents')
+        throw redirectToParents
+      },
+    },
+    '@/lib/parent-portal-server': { getParentBase: async () => base },
+    '@/lib/school-profile': {
+      async getSchoolProfile(client, schoolId) {
+        assert.equal(client, admin)
+        assert.equal(schoolId, school.id)
+        schoolLookups++
+        return school
+      },
+    },
+    '../../ReceiptSummary': loadComponent(`${billingPath}/ReceiptSummary.tsx`),
+    './PrintReceiptButton': { PrintReceiptButton: () => null },
+  })
+  const openReceipt = (id) => ParentReceiptPage({ params: Promise.resolve({ id }) })
+
+  const html = renderToStaticMarkup(await openReceipt(paid.id))
+  assertSchoolBrand(html)
+  assert.match(html, /November tuition/)
+  await assert.rejects(openReceipt('own-unpaid'), (error) => error === notFound)
+  await assert.rejects(openReceipt('other-parent'), (error) => error === notFound)
+  user.email_confirmed_at = null
+  await assert.rejects(openReceipt(paid.id), (error) => error === notFound)
+  assert.equal(schoolLookups, 1)
+
+  user.email_confirmed_at = '2026-01-01'
+  base.moduleVisibility.billing = false
+  await assert.rejects(openReceipt(paid.id), (error) => error === redirectToParents)
+  assert.equal(schoolLookups, 1)
+  base.awaiting = [{ id: 'pending-admission' }]
+  assertSchoolBrand(renderToStaticMarkup(await openReceipt(paid.id)))
+})

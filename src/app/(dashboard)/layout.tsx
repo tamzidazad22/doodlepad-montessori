@@ -2,6 +2,7 @@ import { canOpenSchoolPortal } from '@/lib/operator-onboarding'
 import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
 import { Sidebar } from '@/components/layout/Sidebar'
+import { PoweredByDoodlepad, SchoolBrand } from '@/components/brand/SchoolBrand'
 import SchoolCopilot from '@/components/copilot/SchoolCopilot'
 import { getUserRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
@@ -22,17 +23,27 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const role = getUserRole(user)
   const impersonation = await getSupportImpersonation()
   if (!(await canOpenSchoolPortal(user, impersonation))) redirect('/getting-started')
-  const { moduleVisibility } = await getPrimarySchoolContextForUser(user, role)
+  const { moduleVisibility, schoolName, schoolLogoUrl } = await getPrimarySchoolContextForUser(user, role)
 
   return (
     <ToastProvider>
       <div className="flex h-full min-h-screen bg-[var(--bg)]">
         <Suspense>
-          <Sidebar role={role} moduleVisibility={moduleVisibility} />
+          <Sidebar role={role} moduleVisibility={moduleVisibility} schoolName={schoolName} schoolLogoUrl={schoolLogoUrl} />
         </Suspense>
         <main className="min-w-0 flex-1 pt-14 md:ml-60 md:pt-0 min-h-screen flex flex-col">
           {impersonation && <SupportImpersonationBanner impersonation={impersonation} />}
+          {role === 'parent' && (
+            <header className="border-b border-[var(--line)] bg-white px-4 py-4 sm:px-6">
+              <SchoolBrand name={schoolName} logoUrl={schoolLogoUrl} fallbackName="Family portal" />
+            </header>
+          )}
           <div className="flex-1">{children}</div>
+          {role === 'parent' && (
+            <footer className="px-4 py-6 text-center">
+              <PoweredByDoodlepad />
+            </footer>
+          )}
         </main>
         {(role === 'operator' || role === 'teacher_guide') && <SchoolCopilot role={role} moduleVisibility={moduleVisibility} />}
         <GlobalCommandPalette moduleVisibility={moduleVisibility} />

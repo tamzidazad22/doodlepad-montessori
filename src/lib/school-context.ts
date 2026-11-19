@@ -4,6 +4,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import type { UserRole } from '@/lib/auth/roles'
 import { getSchoolIdForTeachingUser } from '@/lib/staff'
 import { normalizeModuleVisibility } from '@/lib/modules'
+import { isMissingColumn } from '@/lib/admission-access'
+import { schoolLogoUrl } from '@/lib/school-settings'
 import { getSupportImpersonation } from '@/lib/support-impersonation'
 
 // Cached per request and keyed by user id + role, so the layout and the page don't each
@@ -52,67 +54,57 @@ export async function getPrimarySchoolIdForUser(user: User | null, role: UserRol
   return schoolIds[0] || null
 }
 
+function toSchoolContext(
+  schoolId: string | null,
+  school: { name: string | null; logo_path: string | null; module_visibility: unknown } | null,
+) {
+  return {
+    schoolId,
+    schoolName: school?.name ?? null,
+    schoolLogoUrl: schoolLogoUrl(school?.logo_path),
+    moduleVisibility: normalizeModuleVisibility(school?.module_visibility),
+  }
+}
+
 const primaryContextForUserId = cache(async (userId: string, role: UserRole) => {
   const admin = createAdminClient()
+
+  async function findSchool(column: 'id' | 'operator_id', value: string) {
+    const { data, error } = await admin
+      .from('schools')
+      .select('id, name, logo_path, module_visibility')
+      .eq(column, value)
+      .maybeSingle()
+
+    if (!isMissingColumn(error)) return data
+
+    const { data: legacySchool } = await admin
+      .from('schools')
+      .select('id, name, module_visibility')
+      .eq(column, value)
+      .maybeSingle()
+    return legacySchool && { ...legacySchool, logo_path: null }
+  }
 
   if (role === 'operator') {
     const impersonation = await getSupportImpersonation().catch(() => null)
     if (impersonation?.schoolId) {
-      const { data: school } = await admin
-        .from('schools')
-        .select('id, module_visibility')
-        .eq('id', impersonation.schoolId)
-        .maybeSingle()
-
-      if (school) {
-        return {
-          schoolId: school.id,
-          moduleVisibility: normalizeModuleVisibility(school.module_visibility),
-        }
-      }
+      const school = await findSchool('id', impersonation.schoolId)
+      if (school) return toSchoolContext(school.id, school)
     }
 
-    const { data: school } = await admin
-      .from('schools')
-      .select('id, module_visibility')
-      .eq('operator_id', userId)
-      .maybeSingle()
-
-    return {
-      schoolId: school?.id || null,
-      moduleVisibility: normalizeModuleVisibility(school?.module_visibility),
-    }
-  }
-
-  if (role === 'teacher_guide') {
-    const schoolId = await getSchoolIdForTeachingUser({ id: userId } as User, role)
-    if (!schoolId) return { schoolId: null, moduleVisibility: normalizeModuleVisibility(null) }
-
-    const { data: school } = await admin
-      .from('schools')
-      .select('module_visibility')
-      .eq('id', schoolId)
-      .maybeSingle()
-
-    return {
-      schoolId,
-      moduleVisibility: normalizeModuleVisibility(school?.module_visibility),
-    }
+    const school = await findSchool('operator_id', userId)
+    return toSchoolContext(school?.id || null, school)
   }
 
   const schoolId = (await schoolIdsForUserId(userId, role))[0] || null
-  if (!schoolId) return { schoolId: null, moduleVisibility: normalizeModuleVisibility(null) }
+  if (!schoolId) return toSchoolContext(null, null)
 
-  const { data: school } = await admin
-    .from('schools')
-    .select('module_visibility')
-    .eq('id', schoolId)
-    .maybeSingle()
-
-  return { schoolId, moduleVisibility: normalizeModuleVisibility(school?.module_visibility) }
+  const school = await findSchool('id', schoolId)
+  return toSchoolContext(schoolId, school)
 })
 
 export async function getPrimarySchoolContextForUser(user: User | null, role: UserRole) {
-  if (!user) return { schoolId: null, moduleVisibility: normalizeModuleVisibility(null) }
+  if (!user) return toSchoolContext(null, null)
   return primaryContextForUserId(user.id, role)
 }

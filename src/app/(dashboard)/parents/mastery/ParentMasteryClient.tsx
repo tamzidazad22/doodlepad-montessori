@@ -60,7 +60,6 @@ export default function ParentMasteryClient({
 
   return (
     <PortalPage
-      school={school}
       title={showPortfolio ? 'Learning & portfolio' : 'Progress'}
       subtitle={showPortfolio ? 'Skill progress and work selected for the showcase.' : 'Skill progress from recorded observations.'}
     >

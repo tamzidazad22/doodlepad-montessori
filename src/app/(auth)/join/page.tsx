@@ -1,11 +1,12 @@
 import Link from 'next/link'
-import { Logo } from '@/components/brand/Logo'
+import { PoweredByDoodlepad, SchoolBrand } from '@/components/brand/SchoolBrand'
+import { getSchoolProfile, type SchoolProfile } from '@/lib/school-profile'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { findInviteByToken, inviteState } from '@/lib/invitations'
 import JoinForm from './JoinForm'
 
-export const metadata = { title: 'Join your school · Doodlepad' }
+export const metadata = { title: 'Join your school' }
 
 const PROBLEMS = {
   missing: 'This invitation link is not valid.',
@@ -14,17 +15,20 @@ const PROBLEMS = {
   expired: 'This invitation has expired.',
 } as const
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ children, school }: { children: React.ReactNode; school?: SchoolProfile }) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#fbfaf7] p-4">
-      <div className="w-full max-w-md">
-        <div className="mb-8 text-center">
-          <Logo height={40} />
-        </div>
+    <main className="flex min-h-screen flex-col items-center bg-[var(--bg)] p-4">
+      <div className="my-auto w-full max-w-md py-8">
+        <header className="mb-8 flex justify-center">
+          <SchoolBrand name={school?.name} logoUrl={school?.logoUrl} />
+        </header>
         <section className="rounded-2xl border border-[var(--line)] bg-white p-8 shadow-sm">
           {children}
         </section>
       </div>
+      <footer className="py-4 text-center">
+        <PoweredByDoodlepad />
+      </footer>
     </main>
   )
 }
@@ -62,19 +66,19 @@ export default async function JoinPage({
     )
   }
 
-  const [{ data: school }, auth] = await Promise.all([
-    admin.from('schools').select('name').eq('id', invite.school_id).maybeSingle(),
+  const [school, auth] = await Promise.all([
+    getSchoolProfile(admin, invite.school_id),
     createClient().then((db) => db.auth.getUser()),
   ])
   const signedInEmail = auth.data.user?.email ?? null
 
   return (
-    <Shell>
+    <Shell school={school}>
       <JoinForm
         token={token}
         email={invite.email}
         role={invite.role}
-        schoolName={school?.name || 'your school'}
+        schoolName={school.name || 'your school'}
         signedInEmail={signedInEmail}
       />
     </Shell>

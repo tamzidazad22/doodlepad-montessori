@@ -60,6 +60,7 @@ test('Collapsible navigation initializes with only active section expanded by de
   // 'School Operations' contains Home (/dashboard)
   assert.equal(initial['School Operations'], true, 'School Operations must be expanded')
   assert.equal(initial['Inquiry & Mastery'], false, 'Inquiry & Mastery must be collapsed by default')
+  assert.equal(initial['Enrollment & Admissions'], false, 'Enrollment & Admissions must be collapsed by default')
   assert.equal(initial['Learners & Families'], false, 'Learners & Families must be collapsed by default')
   assert.equal(initial['Tuition & ESAs'], false, 'Tuition & ESAs must be collapsed by default')
   assert.equal(initial['Guides & Payroll'], false, 'Guides & Payroll must be collapsed by default')
@@ -89,8 +90,8 @@ test('Collapsible navigation expands active section when on deeper pages', () =>
 
 test('Badge rollup sums unread counts across collapsed group links', () => {
   const groups = nav.primaryNavigation('operator', 'microschool')
-  const learnersGroup = groups.find((g) => g.groupTitle === 'Learners & Families')
-  assert.ok(learnersGroup, 'Learners & Families group must exist')
+  const enrollmentGroup = groups.find((g) => g.groupTitle === 'Enrollment & Admissions')
+  assert.ok(enrollmentGroup, 'Enrollment & Admissions group must exist')
 
   const sampleBadges = {
     forms: 4,
@@ -109,6 +110,6 @@ test('Badge rollup sums unread counts across collapsed group links', () => {
     return count
   }
 
-  assert.equal(getGroupBadgeCount(learnersGroup), 6, 'Total badges in collapsed group must be 6')
-  assert.equal(badgesLib.badgeText(getGroupBadgeCount(learnersGroup)), '6')
+  assert.equal(getGroupBadgeCount(enrollmentGroup), 6, 'Total badges in collapsed group must be 6')
+  assert.equal(badgesLib.badgeText(getGroupBadgeCount(enrollmentGroup)), '6')
 })

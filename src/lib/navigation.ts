@@ -15,6 +15,14 @@ export type NavGroup = {
   links: NavLink[]
 }
 
+const enrollmentGroup: NavGroup = {
+  groupTitle: 'Enrollment & Admissions',
+  links: [
+    { href: '/enrolment', label: 'Admissions Pipeline', section: 'enrolment', icon: 'work' },
+    { href: '/forms', label: 'Admissions & Forms', section: 'forms', icon: 'forms', module: 'forms' },
+  ],
+}
+
 const teachingPaths = [
   '/learning-progress',
   '/activities',
@@ -117,18 +125,12 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
             { href: '/sessions', label: 'Room Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
           ],
         },
+        enrollmentGroup,
         {
           groupTitle: 'Children & Families',
           links: [
-            { href: '/enrolment', label: 'Enrolment', section: 'enrolment', icon: 'work' },
             { href: '/families', label: 'Families', section: 'families', icon: 'people' },
             { href: '/students', label: 'Children', section: 'students', icon: 'people' },
-            { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
-          ],
-        },
-        {
-          groupTitle: 'Family Connection',
-          links: [
             { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
           ],
         },
@@ -169,13 +171,12 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
             { href: '/classes', label: 'Classes', section: 'classes', icon: 'classes', module: 'scheduling' },
           ],
         },
+        enrollmentGroup,
         {
           groupTitle: 'Learners & Families',
           links: [
-            { href: '/enrolment', label: 'Enrolment', section: 'enrolment', icon: 'work' },
             { href: '/families', label: 'Families', section: 'families', icon: 'people' },
             { href: '/students', label: 'Learners', section: 'students', icon: 'people' },
-            { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
             { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
           ],
         },
@@ -221,13 +222,12 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
             { href: '/classes', label: 'Classrooms', section: 'classes', icon: 'classes', module: 'scheduling' },
           ],
         },
+        enrollmentGroup,
         {
           groupTitle: 'Students & Records',
           links: [
-            { href: '/enrolment', label: 'Enrolment', section: 'enrolment', icon: 'work' },
             { href: '/families', label: 'Families', section: 'families', icon: 'people' },
             { href: '/students', label: 'Students', section: 'students', icon: 'people' },
-            { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
             { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
           ],
         },
@@ -263,13 +263,13 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           { href: '/attendance', label: 'Attendance', section: 'attendance', icon: 'attendance', module: 'attendance' },
         ],
       },
+      enrollmentGroup,
       {
         groupTitle: 'Students & Families',
         links: [
-          { href: '/enrolment', label: 'Enrolment', section: 'enrolment', icon: 'work' },
           { href: '/families', label: 'Families', section: 'families', icon: 'people' },
           { href: '/students', label: 'Students', section: 'students', icon: 'people' },
-          { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
+          { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'messages', module: 'communication' },
         ],
       },
       {
@@ -279,12 +279,6 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           { href: '/curriculum', label: 'Curriculum', section: 'curriculum', icon: 'teaching', module: 'curriculum' },
           { href: '/sessions', label: 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
           { href: '/learning-progress', label: 'Progress', section: 'progress', icon: 'progress', module: 'portfolios' },
-        ],
-      },
-      {
-        groupTitle: 'Communication',
-        links: [
-          { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'messages', module: 'communication' },
         ],
       },
       {
@@ -432,7 +426,7 @@ export function workspaceNavigation(
         { href: '/students', label: 'Students', section: 'students' },
         { href: '/attendance', label: 'Attendance', section: 'attendance', module: 'attendance' },
         { href: '/staff', label: 'Teachers', section: 'staff' },
-        { href: '/enrolment', label: 'Enrolment', section: 'enrolment' },
+        { href: '/enrolment', label: 'Enrollment', section: 'enrolment' },
       ]
     }
     if (section === 'announcements' || section === 'forms') {

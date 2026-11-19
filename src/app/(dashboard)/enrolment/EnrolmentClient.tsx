@@ -161,7 +161,7 @@ export default function EnrolmentClient({
     <div className="mx-auto max-w-4xl space-y-5 p-4 sm:p-6">
       <div>
         <p className="text-xs font-bold uppercase tracking-wide text-[var(--role-operator)]">People</p>
-        <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-[var(--navy)]">Enrolment</h1>
+        <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-[var(--navy)]">Enrollment</h1>
         <p className="mt-1 text-sm text-[var(--slate)]">
           Share one link. Parents apply for their children; you approve, and they get an email to join.
         </p>
@@ -416,7 +416,7 @@ function CustomQuestionsAndPacketsSettings({
           <span className="text-xs text-[var(--slate)]">{questions.length} questions configured</span>
         </div>
         <p className="mt-1 text-xs text-[var(--slate)]">
-          Ask prospective parents additional questions on the public enrolment form.
+          Ask prospective parents additional questions on the public enrollment form.
         </p>
 
         {/* Current Questions List */}

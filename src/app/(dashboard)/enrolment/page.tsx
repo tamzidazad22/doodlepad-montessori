@@ -18,7 +18,7 @@ export default async function EnrolmentPage() {
   const admin = createAdminClient()
   const { data: school } = await admin.from('schools').select('id,currency').eq('operator_id', user.id).maybeSingle()
   if (!school)
-    return <p className="p-6 text-sm text-[var(--slate)]">Set up your school first, then come back to open enrolment.</p>
+    return <p className="p-6 text-sm text-[var(--slate)]">Set up your school first, then come back to open enrollment.</p>
 
   const loaded = await Promise.all([
     getOrCreateForm(admin, school.id as string),
@@ -28,7 +28,7 @@ export default async function EnrolmentPage() {
   if (!loaded)
     return (
       <p role="alert" className="p-6 text-sm text-red-700">
-        Enrolment could not be loaded. If this keeps happening, ask whoever manages your database to apply the latest update.
+        Enrollment could not be loaded. If this keeps happening, ask whoever manages your database to apply the latest update.
       </p>
     )
   // Grades are optional: without them (or before the admission update) every child is admitted.

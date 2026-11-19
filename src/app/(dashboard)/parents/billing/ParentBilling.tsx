@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { ReceiptSummary, type ReceiptSchool } from './ReceiptSummary'
 import { Button } from '@/components/ui/button'
 import { EmptyNote } from '@/components/portal/PortalPage'
 import {
@@ -14,6 +16,7 @@ import {
 
 export type ParentInvoice = {
   id: string
+  school_id: string | null
   title: string
   description: string | null
   amount: number
@@ -56,12 +59,14 @@ function getCategoryTextColor(category: InvoiceCategory) {
 /** A family's invoices: what is open, how to pay, and what was paid. */
 export default function ParentBilling({
   initialInvoices,
+  invoiceSchools,
   onlinePaymentsConfigured,
   paymentInstructions,
   contact,
   notice,
 }: {
   initialInvoices: ParentInvoice[]
+  invoiceSchools: Record<string, ReceiptSchool>
   onlinePaymentsConfigured: boolean
   paymentInstructions: string | null
   contact: { email: string | null; phone: string | null }
@@ -75,6 +80,8 @@ export default function ParentBilling({
   const open = invoices.filter((i) => i.status === 'sent')
   const paid = invoices.filter((i) => i.status === 'paid')
   const totals = summarize(invoices, today).filter((t) => t.outstanding > 0)
+  const selectedReceiptUrl = selectedReceipt && getInvoiceReceiptUrl(selectedReceipt)
+  const selectedProcessorReceipt = selectedReceiptUrl && /^https?:\/\//.test(selectedReceiptUrl) ? selectedReceiptUrl : null
 
   const refresh = async () => {
     const res = await fetch('/api/invoices', { cache: 'no-store' })
@@ -164,6 +171,7 @@ export default function ParentBilling({
         ) : (
           <div className="grid gap-4">
             {open.map((invoice) => {
+              const issuer = invoice.school_id && invoiceSchools[invoice.school_id]?.name
               const category = classifyInvoiceCategory(invoice)
               const dueStatus = getInvoiceDueStatus(invoice, today)
               const studentName = invoice.students
@@ -219,6 +227,7 @@ export default function ParentBilling({
                   {/* Title & Amount header with High-contrast amount tile */}
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
+                      {issuer && <p className="text-xs font-semibold text-[var(--slate)]">{issuer}</p>}
                       <h3 className="text-base font-bold text-[var(--navy)]">{invoice.title}</h3>
                       <p
                         className={`mt-0.5 text-sm ${dueStatus.variant === 'overdue' ? 'font-semibold text-red-700' : 'text-[var(--slate)]'}`}
@@ -329,11 +338,13 @@ export default function ParentBilling({
         ) : (
           <div className="grid gap-3">
             {paid.map((invoice) => {
+              const issuer = invoice.school_id && invoiceSchools[invoice.school_id]?.name
               const category = classifyInvoiceCategory(invoice)
               const studentName = invoice.students
                 ? [invoice.students.first_name, invoice.students.last_name].filter(Boolean).join(' ')
                 : null
               const receiptUrl = getInvoiceReceiptUrl(invoice)
+              const processorReceipt = receiptUrl && /^https?:\/\//.test(receiptUrl) ? receiptUrl : null
 
               return (
                 <article
@@ -388,6 +399,7 @@ export default function ParentBilling({
 
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-2.5">
                     <div className="min-w-0">
+                      {issuer && <p className="text-xs font-semibold text-[var(--slate)]">{issuer}</p>}
                       <p className="text-sm font-semibold text-[var(--navy)]">{invoice.title}</p>
                       <p className="mt-0.5 text-xs text-[var(--slate)]">
                         Paid{' '}
@@ -429,10 +441,10 @@ export default function ParentBilling({
                         <span>Receipt</span>
                       </button>
 
-                      {invoice.receipt_url && (
+                      {processorReceipt && (
                         <a
                           className="text-xs font-semibold text-[var(--slate)] underline hover:text-[var(--navy)]"
-                          href={invoice.receipt_url}
+                          href={processorReceipt}
                           target="_blank"
                           rel="noopener noreferrer"
                         >
@@ -454,89 +466,13 @@ export default function ParentBilling({
           role="dialog"
           aria-modal="true"
           aria-labelledby="receipt-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs print:static print:backdrop-blur-none"
         >
-          <div className="w-full max-w-lg space-y-4 rounded-[13px] border border-[var(--line)] bg-white p-6 shadow-2xl">
-            <div className="flex items-start justify-between border-b border-[var(--line)] pb-3">
-              <div>
-                <span className="mb-1 inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  Payment Receipt
-                </span>
-                <h3 id="receipt-title" className="text-lg font-bold text-[var(--navy)]">
-                  {selectedReceipt.title}
-                </h3>
-                <p className="text-xs text-[var(--slate)]">
-                  Reference: REC-{selectedReceipt.id.slice(0, 8).toUpperCase()}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedReceipt(null)}
-                className="rounded-lg p-1 text-[var(--slate)] transition hover:bg-[var(--bg-soft)] hover:text-[var(--navy)]"
-                aria-label="Close"
-              >
-                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5 text-xs">
-              <div className="rounded-[10px] bg-[var(--bg-soft)] p-3">
-                <p className="font-medium text-[var(--slate)]">Student</p>
-                <p className="mt-0.5 font-bold text-[var(--navy)]">
-                  {selectedReceipt.students
-                    ? [selectedReceipt.students.first_name, selectedReceipt.students.last_name]
-                        .filter(Boolean)
-                        .join(' ')
-                    : 'Enrolled Student'}
-                </p>
-              </div>
-              <div className="rounded-[10px] bg-[var(--bg-soft)] p-3">
-                <p className="font-medium text-[var(--slate)]">Category</p>
-                <p className="mt-0.5 font-bold text-[var(--navy)]">
-                  {classifyInvoiceCategory(selectedReceipt)}
-                </p>
-              </div>
-              <div className="rounded-[10px] bg-[var(--bg-soft)] p-3">
-                <p className="font-medium text-[var(--slate)]">Payment Date</p>
-                <p className="mt-0.5 font-bold text-[var(--navy)]">
-                  {selectedReceipt.paid_at
-                    ? new Date(selectedReceipt.paid_at).toLocaleDateString('en-GB', {
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                      })
-                    : 'Confirmed'}
-                </p>
-              </div>
-              <div className="rounded-[10px] bg-[var(--bg-soft)] p-3">
-                <p className="font-medium text-[var(--slate)]">Payment Method</p>
-                <p className="mt-0.5 font-bold text-[var(--navy)]">
-                  {selectedReceipt.payment_method?.startsWith('offline_')
-                    ? selectedReceipt.payment_method.slice(8).replaceAll('_', ' ')
-                    : selectedReceipt.payment_method === 'stripe'
-                      ? 'Online Card / Apple Pay'
-                      : 'Electronic payment'}
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-2 rounded-[10px] border border-[var(--line)] p-4">
-              <div className="flex items-center justify-between text-sm font-semibold text-[var(--navy)]">
-                <span>Amount Paid</span>
-                <span className="text-base font-extrabold text-[var(--navy)]">
-                  {money(selectedReceipt.amount, selectedReceipt.currency || 'USD')}
-                </span>
-              </div>
-              {selectedReceipt.description && (
-                <p className="whitespace-pre-line border-t border-[var(--line)] pt-2 text-xs text-[var(--slate)]">
-                  {selectedReceipt.description}
-                </p>
-              )}
-            </div>
+          <div className="max-h-full w-full max-w-lg space-y-4 overflow-y-auto rounded-[13px] border border-[var(--line)] bg-white p-6 shadow-2xl print:overflow-visible">
+            <ReceiptSummary
+              invoice={selectedReceipt}
+              school={selectedReceipt.school_id ? invoiceSchools[selectedReceipt.school_id] : undefined}
+            />
 
             <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[var(--line)] pt-3">
               <Button
@@ -546,19 +482,20 @@ export default function ParentBilling({
               >
                 Close
               </Button>
-              {selectedReceipt.receipt_url && (
+              <Link
+                href={`/parents/billing/receipt/${encodeURIComponent(selectedReceipt.id)}`}
+                className="text-xs font-semibold text-[var(--navy)] underline"
+              >
+                Open receipt link
+              </Link>
+              {selectedProcessorReceipt && (
                 <a
-                  href={selectedReceipt.receipt_url}
+                  href={selectedProcessorReceipt}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-[10px] border border-[var(--line)] bg-white px-3 py-2 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                  className="text-xs font-semibold text-[var(--navy)] underline"
                 >
-                  <span>Stripe receipt</span>
-                  <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                    <polyline points="15 3 21 3 21 9" />
-                    <line x1="10" y1="14" x2="21" y2="3" />
-                  </svg>
+                  Stripe receipt
                 </a>
               )}
               <Button
