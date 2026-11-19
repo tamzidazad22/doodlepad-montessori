@@ -2,7 +2,10 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import StudentsClient from './StudentsClient'
 import { loadGradeOptions } from '@/lib/grades-server'
-import { loadFieldTripRoster, type FieldTripStudent } from '@/lib/field-trip-server'
+import { loadFieldTripRoster, loadEmergencySheetRoster, type FieldTripStudent } from '@/lib/field-trip-server'
+import { buildEmergencyBinder, type EmergencySheetData } from '@/lib/emergency-sheet'
+import { getSchoolProfile } from '@/lib/school-profile'
+import type { EmergencySheetSchool } from '@/components/students/EmergencySheet'
 import type { GradeChoice } from '@/lib/grades'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getSchoolTimeZone } from '@/lib/school-week'
@@ -28,7 +31,16 @@ export default async function StudentsPage() {
   let grades: GradeChoice[] = []
   let currency = 'USD'
   let emergencyRoster: FieldTripStudent[] = []
+  let emergencySheets: EmergencySheetData[] = []
   let schoolName = ''
+  let emergencySchool: EmergencySheetSchool = {
+    name: '',
+    logoUrl: null,
+    phone: null,
+    email: null,
+    address: null,
+    website: null,
+  }
   const attendance: Record<string, string> = {}
   // "Today" is the school's calendar day, not the server's (UTC) day.
   let today = todayIn(DEFAULT_TIME_ZONE)
@@ -42,6 +54,19 @@ export default async function StudentsPage() {
       schoolName = String(school.name || '')
       today = todayIn(await getSchoolTimeZone(createAdminClient(), school.id))
       emergencyRoster = await loadFieldTripRoster(createAdminClient(), school.id)
+      const [emergencySources, schoolProfile] = await Promise.all([
+        loadEmergencySheetRoster(createAdminClient(), school.id),
+        getSchoolProfile(createAdminClient(), school.id),
+      ])
+      emergencySheets = buildEmergencyBinder(emergencySources, today)
+      emergencySchool = {
+        name: schoolProfile.name || schoolName,
+        logoUrl: schoolProfile.logoUrl,
+        phone: schoolProfile.phone,
+        email: schoolProfile.contactEmail,
+        address: schoolProfile.address,
+        website: schoolProfile.website,
+      }
       const [studentData, classData, attData, familyData] = await Promise.all([
         supabase.from('students').select('*').eq('school_id', school.id).order('last_name'),
         supabase
@@ -81,6 +106,8 @@ export default async function StudentsPage() {
       initialStudents={students}
       initialAttendance={attendance}
       emergencyRoster={emergencyRoster}
+      emergencySheets={emergencySheets}
+      emergencySchool={emergencySchool}
       schoolName={schoolName}
       schoolModel={schoolModel}
     />

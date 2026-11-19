@@ -61,6 +61,9 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       typeof body.payment_split_notes === 'string'
         ? body.payment_split_notes
         : null
+  if ('audience' in body)
+    update.audience =
+      typeof body.audience === 'string' && body.audience.trim() ? body.audience.trim() : null
 
   if ('email' in body && cleanEmail(body.email) !== access.family.email.toLowerCase()) {
     if (access.actor !== 'operator') return fail('Ask your school to change the email.', 403)
@@ -91,6 +94,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     delete update.secondary_parent_email
     delete update.secondary_parent_phone
     delete update.payment_split_notes
+    delete update.audience
     const retry = await admin.from('families').update(update).eq('id', id)
     error = retry.error
   }

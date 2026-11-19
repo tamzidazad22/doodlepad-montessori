@@ -19,6 +19,8 @@ export type FamilyRow = {
   secondary_guardian_email?: string | null
   secondary_guardian_phone?: string | null
   payment_split_notes?: string | null
+  /** Audience segment (see `audience-tags.ts`). May be absent before the migration is applied. */
+  audience?: string | null
 }
 
 export type ChildRow = {
@@ -68,6 +70,8 @@ export type FamilyView = {
   secondary_guardian_email?: string
   secondary_guardian_phone?: string
   payment_split_notes?: string
+  /** Audience segment key (see `audience-tags.ts`); defaults to `current_family`. */
+  audience: string
   active: boolean
   /** The parent has accepted the invitation and can sign in. */
   joined: boolean
@@ -169,6 +173,7 @@ export function buildFamilyViews(input: {
       secondary_guardian_email: clean(f.secondary_guardian_email || f.secondary_parent_email).toLowerCase(),
       secondary_guardian_phone: clean(f.secondary_guardian_phone || f.secondary_parent_phone),
       payment_split_notes: clean(f.payment_split_notes),
+      audience: clean(f.audience) || 'current_family',
       active: f.status === 'active',
       joined: Boolean(f.user_id),
       invited: !f.user_id && input.invitedFamilyIds.has(f.id),

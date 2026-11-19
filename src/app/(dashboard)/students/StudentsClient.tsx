@@ -19,8 +19,10 @@ import Link from 'next/link'
 import { GRADE_OPTIONS } from '@/lib/families'
 import { gradeChoiceLabel, matchGrade, type GradeChoice } from '@/lib/grades'
 import FieldTripEmergencySheet from '@/components/students/FieldTripEmergencySheet'
+import EmergencySheet, { type EmergencySheetSchool } from '@/components/students/EmergencySheet'
 import KioskBadgeSheet from '@/components/students/KioskBadgeSheet'
 import type { FieldTripStudent } from '@/lib/field-trip-server'
+import type { EmergencySheetData } from '@/lib/emergency-sheet'
 import {
   Users,
   Plus,
@@ -106,6 +108,9 @@ interface Props {
   currency?: string
   // Print-ready emergency roster for off-site trips, built from enrolment details.
   emergencyRoster?: FieldTripStudent[]
+  // Full per-learner compliance packets for the emergency sheet / field-trip binder.
+  emergencySheets?: EmergencySheetData[]
+  emergencySchool?: EmergencySheetSchool
   schoolName?: string
   schoolModel?: SchoolArchetype
 }
@@ -119,6 +124,8 @@ export default function StudentsClient({
   grades = [],
   currency = 'USD',
   emergencyRoster = [],
+  emergencySheets = [],
+  emergencySchool = { name: '', logoUrl: null, phone: null, email: null, address: null, website: null },
   schoolName,
   schoolModel = 'custom',
 }: Props) {
@@ -155,6 +162,12 @@ export default function StudentsClient({
 
   const activeStudents = students.filter((s) => s.status === 'active')
   const inactiveCount = students.length - activeStudents.length
+  // Per-learner compliance packets, keyed by student id for the row-level print button.
+  const sheetsById = new Map(emergencySheets.map((sheet) => [sheet.id, sheet]))
+  // The binder prints a full sheet per active learner who has a compliance packet.
+  const activeSheets = activeStudents
+    .map((s) => sheetsById.get(s.id))
+    .filter((sheet): sheet is EmergencySheetData => Boolean(sheet))
   const familyName = (id: string | null) => families.find((f) => f.id === id)?.name ?? ''
   const presentCount = activeStudents.filter((s) =>
     ['present', 'late'].includes(attendance[s.id] ?? ''),
@@ -325,6 +338,7 @@ export default function StudentsClient({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <FieldTripEmergencySheet roster={emergencyRoster} schoolName={schoolName} />
+              <EmergencySheet sheets={activeSheets} school={emergencySchool} binder />
               <KioskBadgeSheet
                 students={activeStudents.map((s) => ({
                   id: s.id,
@@ -520,6 +534,14 @@ export default function StudentsClient({
                           <div className="sm:col-span-3">
                             <dt className="mb-0.5 text-xs text-[var(--slate)]">Notes</dt>
                             <dd className="whitespace-pre-wrap text-[var(--navy)]">{student.notes}</dd>
+                          </div>
+                        )}
+                        {sheetsById.has(student.id) && (
+                          <div className="sm:col-span-3">
+                            <EmergencySheet
+                              sheets={[sheetsById.get(student.id)!]}
+                              school={emergencySchool}
+                            />
                           </div>
                         )}
                       </dl>

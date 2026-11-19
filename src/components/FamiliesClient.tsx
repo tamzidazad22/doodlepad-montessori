@@ -14,6 +14,11 @@ import {
   VOUCHER_PROGRAMS,
 } from '@/lib/family-billing-profile'
 import { activeChildren, searchFamilies, type FamilyView } from '@/lib/families'
+import {
+  AUDIENCE_TAG_VALUES,
+  audienceLabel,
+  exportContactsCsv,
+} from '@/lib/audience-tags'
 import type { GradeChoice } from '@/lib/grades'
 import {
   parseFamilyRosterCsv,
@@ -46,6 +51,7 @@ export default function FamiliesClient({
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<'active' | 'archived' | 'all'>('active')
+  const [audienceFilter, setAudienceFilter] = useState<string>('all')
   const [adding, setAdding] = useState(initialFamilies.length === 0 && compact && !bulkOnboarding)
   const [showSecondary, setShowSecondary] = useState(false)
   const [form, setForm] = useState({
@@ -147,8 +153,16 @@ export default function FamiliesClient({
 
   const inactiveCount = families.filter((f) => !f.active).length
   const shown = useMemo(
-    () => searchFamilies(families.filter((f) => statusFilter === 'all' || f.active === (statusFilter === 'active')), query),
-    [families, query, statusFilter],
+    () =>
+      searchFamilies(
+        families.filter(
+          (f) =>
+            (statusFilter === 'all' || f.active === (statusFilter === 'active')) &&
+            (audienceFilter === 'all' || (f.audience || 'current_family') === audienceFilter),
+        ),
+        query,
+      ),
+    [families, query, statusFilter, audienceFilter],
   )
   const childCount = families.filter((f) => f.active).reduce((n, f) => n + activeChildren(f).length, 0)
 
@@ -212,6 +226,35 @@ export default function FamiliesClient({
     const data = await res.json().catch(() => ({}))
     if (res.ok && data.family) replace(data.family)
     else setError(data.error || 'That did not save. Please try again.')
+  }
+
+  const setAudience = async (family: FamilyView, audience: string) => {
+    // Optimistic update keeps the badge and filter responsive.
+    replace({ ...family, audience })
+    const res = await fetch(`/api/families/${family.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audience }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (res.ok && data.family) replace(data.family)
+    else {
+      replace(family)
+      setError(data.error || 'The audience tag could not be saved. Please try again.')
+    }
+  }
+
+  const handleExportCsv = () => {
+    const csv = exportContactsCsv(shown, audienceFilter)
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.setAttribute('download', 'family-contacts.csv')
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
   }
 
   const addForm = (
@@ -386,6 +429,24 @@ export default function FamiliesClient({
               <option value="all">All statuses</option>
             </select>
           </label>
+          <label className="flex items-center gap-2 text-sm font-medium text-[var(--navy)]">
+            Audience
+            <select
+              value={audienceFilter}
+              onChange={(e) => setAudienceFilter(e.target.value)}
+              className="h-10 rounded-lg border border-[var(--line)] bg-white px-3 text-sm"
+            >
+              <option value="all">All audiences</option>
+              {AUDIENCE_TAG_VALUES.map((value) => (
+                <option key={value} value={value}>
+                  {audienceLabel(value)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Button variant="outline" onClick={handleExportCsv} disabled={shown.length === 0}>
+            <Download className="mr-2 h-4 w-4" aria-hidden /> Export CSV
+          </Button>
         </div>
       )}
 
@@ -448,6 +509,9 @@ export default function FamiliesClient({
                           </>
                         )
                       })()}
+                      <span className="rounded-md border border-[var(--line)] bg-[var(--bg-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--slate)]">
+                        {audienceLabel(family.audience)}
+                      </span>
                     </div>
                     <p className="truncate text-sm text-[var(--slate)]">
                       {kidsNow.length
@@ -474,6 +538,20 @@ export default function FamiliesClient({
                   <div className="space-y-4 border-t border-[var(--line)] bg-[var(--bg)] px-4 py-4">
                     <FamilyManager family={family} actor="operator" onChange={replace} grades={grades} currency={currency} />
                     <FamilyBillingProfileCard family={family} onUpdate={replace} currency={currency} />
+                    <label className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-3 text-sm font-medium text-[var(--navy)]">
+                      Audience tag
+                      <select
+                        value={family.audience || 'current_family'}
+                        onChange={(e) => setAudience(family, e.target.value)}
+                        className="h-10 rounded-lg border border-[var(--line)] bg-white px-3 text-sm"
+                      >
+                        {AUDIENCE_TAG_VALUES.map((value) => (
+                          <option key={value} value={value}>
+                            {audienceLabel(value)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                     <div className="border-t border-[var(--line)] pt-3">
                       <button
                         type="button"
