@@ -1,5 +1,5 @@
 # Doodlepad Microschool OS — Engineering & Architecture Handover
-*Last Updated: 2026-11-16 (Post-Lego Modular Engine & Design System V3)*
+*Last Updated: 2026-11-19 (Post-Enrolment Form Customizer, Inquiry Forms & Modular Engine V3.2)*
 
 Welcome to **Doodlepad**. This document is the master engineering, architectural, and operational handover for Codex, incoming engineers, and autonomous dev agents.
 
@@ -27,7 +27,7 @@ Doodlepad is the **Composable Lego-Brick Operating System for Modern Alternative
   - **Backend / Auth**: Supabase Auth & PostgreSQL with Row Level Security (RLS).
   - **Payments & Billing**: Stripe Connect (direct school payouts & offline ledger tracking).
   - **Transactional Email**: Resend API.
-  - **Test Runner**: Native Node.js Test Runner (`node --test tests/*.test.mjs`, **666 passing tests, 0 failures**).
+  - **Test Runner**: Native Node.js Test Runner (`node --test tests/*.test.mjs`, **1,125 passing tests, 0 failures**).
 
 ---
 
@@ -143,6 +143,20 @@ Doodlepad follows an uncompromising **Tactile Editorial** design philosophy docu
 
 ---
 
+### 2.8 Enrolment Application Form Customizer & Forms Intake Architecture
+- **Intuitive Form Customizer (`/enrolment`, `src/lib/enrolment-form-builder.ts`, `src/app/(dashboard)/enrolment/FormQuestions.tsx`)**:
+  - **Section-Level Controls**: Toggle visibility on/off for core sections (`health`, `contacts`, `activities`) and custom sections. Excluded sections are completely omitted from the public registration form (`/enrol/[token]`).
+  - **Field-Level Toggles**: Non-locked core fields feature live toggles with visual status badges ("Included in form" / "Excluded from form").
+  - **In-Section Question Addition**: Direct `+ Add question` action embedded inside each section header card, automatically scoping new questions to that section (`section_id`).
+  - **Custom Sections**: Operators can create custom sections (`+ Add section`), assign titles/descriptions, move custom questions into them, and delete sections as needed.
+  - **Backwards Compatibility**: Stored non-destructively in `enrolment_form_settings.builder.excluded_sections`, `builder.custom_sections`, and `builder.core_field_overrides`. No database migrations required.
+  - **Validation Integrity**: Public submission endpoint (`src/app/api/enrol/[token]/route.ts`) checks `checkRequiredCoreFields()` while skipping fields that belong to excluded sections or are set to `enabled: false`.
+- **Inquiry & Expression of Interest Forms (`/forms`, `src/lib/forms.ts`)**:
+  - `isInquiryForm(form)` isolates prospective inquiry / intake forms (e.g. Expression of Interest) from enrolled student paperwork.
+  - Does NOT track enrolled students as "pending" for inquiry forms, preventing false "1 awaiting response" or "Remind families" notifications.
+
+---
+
 ## 3. Roles & Multi-Tenant Security
 
 ### User Roles
@@ -166,8 +180,11 @@ Doodlepad follows an uncompromising **Tactile Editorial** design philosophy docu
 We maintain an exceptionally strict test harness with zero skipped or failing tests:
 
 ```bash
-# 1. Run full test suite (666 tests, ~2.7s)
+# 1. Run full test suite (1,125 tests, ~14s)
 node --test tests/*.test.mjs
+
+# Fast targeted tests during iteration (<1s)
+node --test tests/enrolment*.test.mjs tests/forms.test.mjs tests/no-sparkles.test.mjs
 
 # 2. Run TypeScript static typecheck (0 errors)
 npx tsc --noEmit
