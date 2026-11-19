@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition, useMemo, useEffect, useRef } from 'react'
+import Link from 'next/link'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
   Clock,
@@ -27,6 +28,9 @@ import {
   formatTimeZoneLabel,
   computeShiftDurationMinutes,
   formatShiftDuration,
+  getRollCallStatus,
+  ROLL_CALL_STATUSES,
+  type RollCallStatus,
   type StudentAttendanceRow,
   type StaffTimeEntryRow,
 } from '@/lib/attendance-timeclock'
@@ -93,6 +97,30 @@ type StaffMember = {
   status: string
 }
 
+const rollCallLabels = {
+  present: 'Present',
+  tardy: 'Tardy',
+  absent: 'Absent',
+  excused: 'Excused',
+  unrecorded: 'Unrecorded',
+}
+
+const rollCallFilters = [...ROLL_CALL_STATUSES, 'unrecorded'] as const
+
+const rollCallBadges = {
+  present: 'bg-[var(--emerald-tint)] text-emerald-800',
+  tardy: 'bg-amber-100 text-amber-900',
+  absent: 'bg-rose-100 text-rose-800',
+  excused: 'bg-slate-200 text-slate-800',
+  unrecorded: 'bg-[var(--bg-soft)] text-[var(--slate)]',
+}
+
+type RollCallMark = {
+  student_id: string
+  status: RollCallStatus
+  notes?: string
+}
+
 export default function AttendanceTimeclockClient({
   schoolName,
   timeZone,
@@ -108,6 +136,7 @@ export default function AttendanceTimeclockClient({
   initialAdvanceNotices = [],
   initialShowHeadcount = false,
   moduleVisibility,
+  teacherView = false,
 }: {
   schoolId: string
   schoolName: string
@@ -124,6 +153,7 @@ export default function AttendanceTimeclockClient({
   initialAdvanceNotices?: AdvanceAbsence[]
   initialShowHeadcount?: boolean
   moduleVisibility?: ModuleVisibility
+  teacherView?: boolean
 }) {
   const [activeTab, setActiveTab] = useState<'students' | 'staff'>(initialTab)
   const [staffView, setStaffView] = useState<'roster' | 'history'>('roster')
@@ -135,17 +165,27 @@ export default function AttendanceTimeclockClient({
   const [openEntries, setOpenEntries] = useState<StaffTimeEntryRow[]>(initialOpenEntries)
 
   const { toast } = useToast()
-  const vocabulary = getArchetypeVocabulary(moduleVisibility ? detectArchetype(moduleVisibility) : 'custom')
+  const archetype = moduleVisibility ? detectArchetype(moduleVisibility) : 'microschool'
+  const isCareModel = archetype === 'childcare'
+  const isAcademicModel = archetype === 'microschool' || archetype === 'elementary' || archetype === 'custom'
+  const vocabulary = getArchetypeVocabulary(archetype)
   const [rosterFilter, setRosterFilter] = useState<AttendanceRosterFilter>('all')
+  const [rollCallFilter, setRollCallFilter] = useState('all')
+  const [rollCallNote, setRollCallNote] = useState<{
+    student: Student
+    status: RollCallStatus
+    notes: string
+  } | null>(null)
 
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedClassId, setSelectedClassId] = useState<string>('all')
   const [isPending, startTransition] = useTransition()
+  const rollCallSaveInProgress = useRef(false)
   const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
   // Emergency Headcount & Evacuation Roll Call state
   const isHealthSafetyActive = moduleVisibility?.health_safety !== false
-  const [showHeadcountModal, setShowHeadcountModal] = useState(isHealthSafetyActive && initialShowHeadcount)
+  const [showHeadcountModal, setShowHeadcountModal] = useState(!teacherView && isHealthSafetyActive && initialShowHeadcount)
 
   // Morning Fast Check-In state
   const [showFastCheckInModal, setShowFastCheckInModal] = useState(false)
@@ -168,13 +208,14 @@ export default function AttendanceTimeclockClient({
 
   // Check URL query param ?view=headcount on mount
   useEffect(() => {
+    if (teacherView) return
     if (typeof window !== 'undefined' && isHealthSafetyActive) {
       const params = new URLSearchParams(window.location.search)
       if (params.get('view') === 'headcount') {
         setShowHeadcountModal(true)
       }
     }
-  }, [isHealthSafetyActive])
+  }, [isHealthSafetyActive, teacherView])
 
   // Modal for editing staff time entry
   const [editingEntry, setEditingEntry] = useState<StaffTimeEntryRow | null>(null)
@@ -217,13 +258,13 @@ export default function AttendanceTimeclockClient({
   }, [staff, openEntries])
   const staleShiftCount = openEntries.filter((entry) => isStaleShift(entry.clock_in_at, 10)).length
 
-  // Map student_id -> class names
+  // Map student_id -> classes
   const studentClassesMap = useMemo(() => {
-    const map = new Map<string, string[]>()
+    const map = new Map<string, SchoolClass[]>()
     for (const c of classes) {
       for (const sId of c.student_ids || []) {
         const list = map.get(sId) || []
-        list.push(c.name)
+        list.push(c)
         map.set(sId, list)
       }
     }
@@ -243,17 +284,22 @@ export default function AttendanceTimeclockClient({
     })
   }, [students, searchQuery, selectedClassId, classes])
 
-  // Filter students by door check-in status (all / present / absent / checked_out)
+  // Use the active workflow's status for the roster filter.
   const rosterStudents = useMemo(() => {
-    return filterAttendanceRoster(filteredStudents, rosterFilter, attendanceMap)
-  }, [filteredStudents, rosterFilter, attendanceMap])
+    if (isCareModel) return filterAttendanceRoster(filteredStudents, rosterFilter, attendanceMap)
+    return rollCallFilter === 'all'
+      ? filteredStudents
+      : filteredStudents.filter((student) => getRollCallStatus(attendanceMap.get(student.id)) === rollCallFilter)
+  }, [filteredStudents, rosterFilter, rollCallFilter, attendanceMap, isCareModel])
 
   // Student Attendance Statistics
   const studentStats = useMemo(() => {
     let checkedIn = 0
     let checkedOut = 0
+    const rollCall = { present: 0, tardy: 0, absent: 0, excused: 0, unrecorded: 0 }
     for (const s of students) {
       const row = attendanceMap.get(s.id)
+      rollCall[getRollCallStatus(row)] += 1
       if (row?.check_out_at) {
         checkedOut += 1
       } else if (row?.check_in_at) {
@@ -266,6 +312,7 @@ export default function AttendanceTimeclockClient({
       checkedIn,
       checkedOut,
       notArrived: Math.max(0, notArrived),
+      rollCall,
     }
   }, [students, attendanceMap])
 
@@ -273,7 +320,7 @@ export default function AttendanceTimeclockClient({
   const studentsWithClasses = useMemo(() => {
     return students.map((s) => ({
       ...s,
-      className: studentClassesMap.get(s.id)?.[0] || 'Unassigned',
+      className: studentClassesMap.get(s.id)?.[0]?.name || 'Unassigned',
     }))
   }, [students, studentClassesMap])
 
@@ -286,10 +333,11 @@ export default function AttendanceTimeclockClient({
   const notCheckedInVisibleStudents = useMemo(() => {
     return rosterStudents.filter((s) => !attendanceMap.get(s.id)?.check_in_at)
   }, [rosterStudents, attendanceMap])
+  const unrecordedVisibleStudents = rosterStudents.filter((student) => !attendanceMap.has(student.id))
 
   // Switch Date
   const handleDateChange = async (newDate: string) => {
-    setCurrentDate(newDate)
+    if (teacherView || !newDate || isPending || rollCallSaveInProgress.current) return
     setActionMessage(null)
     startTransition(async () => {
       try {
@@ -297,11 +345,11 @@ export default function AttendanceTimeclockClient({
           fetch(`/api/attendance?date=${newDate}`),
           fetch(`/api/time-clock?from=${newDate}&to=${newDate}`),
         ])
-        if (attRes.ok) {
-          const attJson = await attRes.json()
-          setAttendance(attJson.attendance || [])
-          setAdvanceNotices(attJson.advance_notices || [])
-        }
+        if (!attRes.ok) throw new Error('Attendance could not be loaded.')
+        const attJson = await attRes.json()
+        setCurrentDate(newDate)
+        setAttendance(attJson.attendance || [])
+        setAdvanceNotices(attJson.advance_notices || [])
         if (timeRes.ok) {
           const timeJson = await timeRes.json()
           setStaffEntries(timeJson.entries || [])
@@ -320,6 +368,50 @@ export default function AttendanceTimeclockClient({
     const mm = String(d.getMonth() + 1).padStart(2, '0')
     const dd = String(d.getDate()).padStart(2, '0')
     handleDateChange(`${yyyy}-${mm}-${dd}`)
+  }
+
+  function saveRollCall(marks: RollCallMark[], onlyUnrecorded = false) {
+    if (!marks.length || isPending || rollCallSaveInProgress.current) return
+    rollCallSaveInProgress.current = true
+    setActionMessage(null)
+    startTransition(async () => {
+      let markedCount = 0
+      try {
+        // Limit each request so all school rosters fit the attendance API's batch limit.
+        const batchSize = 100
+        for (let index = 0; index < marks.length; index += batchSize) {
+          const records = marks.slice(index, index + batchSize).map((mark) => ({ ...mark, date: currentDate }))
+          const response = await fetch('/api/attendance', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ records, roll_call: true, only_unrecorded: onlyUnrecorded }),
+          })
+          const data = await response.json()
+          if (!response.ok) throw new Error(data.error || 'Could not save attendance.')
+
+          const saved: StudentAttendanceRow[] = data.attendance
+          if (!Array.isArray(saved)) throw new Error('Could not confirm attendance was saved.')
+          const updatedIds = new Set(saved.map((row) => row.student_id))
+          setAttendance((previous) => [...previous.filter((row) => !updatedIds.has(row.student_id)), ...saved])
+          markedCount += onlyUnrecorded ? data.marked_count ?? saved.length : saved.length
+        }
+        if (onlyUnrecorded) {
+          setActionMessage({
+            type: 'success',
+            text: markedCount === 1 ? 'Marked 1 learner present.' : `Marked ${markedCount} learners present.`,
+          })
+        }
+        setRollCallNote(null)
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : 'Could not save attendance.'
+        setActionMessage({
+          type: 'error',
+          text: markedCount > 0 ? `Saved attendance for ${markedCount} learners before an error. ${reason}` : reason,
+        })
+      } finally {
+        rollCallSaveInProgress.current = false
+      }
+    })
   }
 
   // Student 1-Tap Check-In / Check-Out
@@ -621,13 +713,15 @@ export default function AttendanceTimeclockClient({
             </span>
           </div>
           <p className="mt-1 text-sm text-slate-500">
-            Timestamped arrivals, departures, and staff time clock, shown in {formatTimeZoneLabel(timeZone)}.
+            {isCareModel
+              ? `Timestamped arrivals, departures, and staff time clock, shown in ${formatTimeZoneLabel(timeZone)}.`
+              : `Daily presence and roll-call attendance for learners, shown in ${formatTimeZoneLabel(timeZone)}.`}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           {/* Tab Switcher */}
-          <div className="flex flex-wrap items-center gap-1 rounded-[7px] border border-[var(--line)] bg-slate-100 p-1">
+          {!teacherView && <div className="flex flex-wrap items-center gap-1 rounded-[7px] border border-[var(--line)] bg-slate-100 p-1">
             <button
               onClick={() => {
                 setActiveTab('students')
@@ -661,10 +755,21 @@ export default function AttendanceTimeclockClient({
                 </span>
               )}
             </button>
-          </div>
-          {activeTab === 'students' && (
+          </div>}
+          {activeTab === 'students' && isCareModel && (
             <Button type="button" onClick={() => setShowFastCheckInModal(true)}>
               Check in
+            </Button>
+          )}
+          {activeTab === 'students' && isAcademicModel && (
+            <Button
+              type="button"
+              variant="emerald"
+              disabled={isPending || unrecordedVisibleStudents.length === 0}
+              onClick={() => saveRollCall(unrecordedVisibleStudents.map(({ id }) => ({ student_id: id, status: 'present' })), true)}
+            >
+              <CheckCircle2 aria-hidden="true" className="mr-2 h-4 w-4" />
+              Mark All Present
             </Button>
           )}
         </div>
@@ -694,7 +799,7 @@ export default function AttendanceTimeclockClient({
       )}
 
       {/* Date and Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {!teacherView && <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => shiftDate(-1)}
@@ -710,6 +815,7 @@ export default function AttendanceTimeclockClient({
               aria-label="Attendance date"
               value={currentDate}
               onChange={(e) => handleDateChange(e.target.value)}
+              disabled={isPending}
               className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-sm font-semibold text-[var(--navy)] focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
             />
           </div>
@@ -724,6 +830,7 @@ export default function AttendanceTimeclockClient({
           {currentDate !== today && (
             <button
               onClick={() => handleDateChange(today)}
+              disabled={isPending}
               className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200"
             >
               Today
@@ -772,11 +879,19 @@ export default function AttendanceTimeclockClient({
                   <Download aria-hidden="true" className="h-4 w-4" />
                   Export CSV
                 </DropdownMenu.Item>
+                {activeTab === 'students' && archetype === 'elementary' && (
+                  <DropdownMenu.Item
+                    asChild
+                    className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)]"
+                  >
+                    <Link href="/sessions?view=attendance">Period attendance</Link>
+                  </DropdownMenu.Item>
+                )}
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
         </div>
-      </div>
+      </div>}
 
       {/* TAB 1: Student Check-In / Out */}
       {activeTab === 'students' && (
@@ -818,35 +933,51 @@ export default function AttendanceTimeclockClient({
               <label htmlFor="attendance-status" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
                 Attendance status
               </label>
-              <select
-                id="attendance-status"
-                value={rosterFilter}
-                onChange={(e) => setRosterFilter(e.target.value as AttendanceRosterFilter)}
-                className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
-              >
-                <option value="all">All statuses</option>
-                <option value="present">On site</option>
-                <option value="absent">Not checked in</option>
-                <option value="checked_out">Checked out</option>
-              </select>
+              {isCareModel ? (
+                <select
+                  id="attendance-status"
+                  value={rosterFilter}
+                  onChange={(e) => setRosterFilter(e.target.value as AttendanceRosterFilter)}
+                  className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+                >
+                  <option value="all">All statuses</option>
+                  <option value="present">On site</option>
+                  <option value="absent">Not checked in</option>
+                  <option value="checked_out">Checked out</option>
+                </select>
+              ) : (
+                <select
+                  id="attendance-status"
+                  value={rollCallFilter}
+                  onChange={(e) => setRollCallFilter(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+                >
+                  <option value="all">All statuses</option>
+                  {rollCallFilters.map((status) => (
+                    <option key={status} value={status}>{rollCallLabels[status]}</option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <dl className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-[var(--slate)]">
-              {[
+              {(isCareModel ? [
                 ['Total active', studentStats.total],
                 ['On site', studentStats.checkedIn],
                 ['Checked out', studentStats.checkedOut],
                 ['Not checked in', studentStats.notArrived],
-              ].map(([label, count]) => (
+              ] : rollCallFilters.map((status) => [
+                rollCallLabels[status], studentStats.rollCall[status],
+              ])).map(([label, count]) => (
                 <div key={label} className="flex items-baseline gap-1.5">
                   <dt>{label}</dt>
                   <dd className="font-semibold tabular-nums text-[var(--navy)]">{count}</dd>
                 </div>
               ))}
             </dl>
-            {notCheckedInVisibleStudents.length > 0 && (
+            {isCareModel && notCheckedInVisibleStudents.length > 0 && (
               <Button
                 type="button"
                 variant="secondary"
@@ -870,6 +1001,7 @@ export default function AttendanceTimeclockClient({
               ) : (
                 rosterStudents.map((student) => {
                   const att = attendanceMap.get(student.id)
+                  const status = getRollCallStatus(att)
                   const checkInTime = att?.check_in_at
                     ? formatTimeInSchoolZone(att.check_in_at, timeZone)
                     : null
@@ -878,7 +1010,7 @@ export default function AttendanceTimeclockClient({
                     : null
                   const isCheckedIn = Boolean(att?.check_in_at && !att?.check_out_at)
                   const isCheckedOut = Boolean(att?.check_out_at)
-                  const classNames = studentClassesMap.get(student.id) || []
+                  const studentClasses = studentClassesMap.get(student.id) || []
                   const notice = getStudentAdvanceNoticeForDate(advanceNotices, student.id, currentDate)
                   const initials = `${student.first_name?.[0] || ''}${student.last_name?.[0] || ''}`.toUpperCase()
 
@@ -897,7 +1029,11 @@ export default function AttendanceTimeclockClient({
                             <h3 className="font-bold text-[var(--navy)] text-base">
                               {student.first_name} {student.last_name}
                             </h3>
-                            {isCheckedOut ? (
+                            {isAcademicModel ? (
+                              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${rollCallBadges[status]}`}>
+                                {rollCallLabels[status]}
+                              </span>
+                            ) : isCheckedOut ? (
                               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
                                 <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
                                 Departed {checkOutTime}
@@ -916,19 +1052,22 @@ export default function AttendanceTimeclockClient({
 
                             {notice && <AdvanceNoticeBadge notice={notice} />}
                             {isHealthSafetyActive && <AttendanceHealthAlerts student={student} />}
-                            {moduleVisibility?.daily_care && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-200 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
-                                🍼 Daily Care
-                              </span>
+                            {isCareModel && moduleVisibility?.daily_care && (
+                              <Link
+                                href={studentClasses[0] ? `/classes/${studentClasses[0].id}/daily-feed` : '/classes/room-log'}
+                                className="rounded-full border border-[var(--line)] bg-[var(--bg-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--navy)] hover:underline"
+                              >
+                                Daily Care
+                              </Link>
                             )}
                           </div>
 
                           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                             {student.grade_level && <span>{formatGradeLabel(student.grade_level)}</span>}
-                            {classNames.length > 0 && (
+                            {studentClasses.length > 0 && (
                               <>
                                 <span>·</span>
-                                <span>{classNames.join(', ')}</span>
+                                <span>{studentClasses.map((group) => group.name).join(', ')}</span>
                               </>
                             )}
                             {att?.notes && (
@@ -937,9 +1076,9 @@ export default function AttendanceTimeclockClient({
                                 <span className="italic text-slate-600">{att.notes}</span>
                               </>
                             )}
-                            {isHealthSafetyActive && (
+                            {isCareModel && isHealthSafetyActive && (
                               <>
-                                {(student.grade_level || classNames.length > 0 || att?.notes) && (
+                                {(student.grade_level || studentClasses.length > 0 || att?.notes) && (
                                   <span>·</span>
                                 )}
                                 <button
@@ -957,12 +1096,49 @@ export default function AttendanceTimeclockClient({
                         </div>
                       </div>
 
-                      {/* Row actions depend on state: check in, then check out, then corrections only */}
+                      {isAcademicModel ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div
+                            role="group"
+                            aria-label={`Attendance for ${student.first_name} ${student.last_name}`}
+                            className="inline-grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden rounded-[7px] border border-[var(--line)]"
+                          >
+                            {ROLL_CALL_STATUSES.map((option) => (
+                              <button
+                                key={option}
+                                type="button"
+                                aria-pressed={status === option}
+                                disabled={isPending}
+                                onClick={() => {
+                                  if (status !== option) saveRollCall([{ student_id: student.id, status: option }])
+                                }}
+                                className={`min-h-10 px-2.5 text-xs font-semibold transition focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--emerald)] disabled:opacity-50 ${status === option ? 'bg-[var(--navy)] text-white' : 'bg-white text-[var(--navy)] hover:bg-[var(--bg-soft)]'}`}
+                              >
+                                {rollCallLabels[option]}
+                              </button>
+                            ))}
+                          </div>
+                          {status !== 'present' && status !== 'unrecorded' && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              disabled={isPending}
+                              onClick={() => {
+                                setActionMessage(null)
+                                setRollCallNote({ student, status, notes: att?.notes ?? '' })
+                              }}
+                            >
+                              {att?.notes ? 'Edit note' : 'Add note'}
+                            </Button>
+                          )}
+                        </div>
+                      ) : (
                       <div className="flex shrink-0 items-center gap-2">
                         {!att?.check_in_at && (
                           <Button
                             type="button"
-                            variant="secondary"
+                            variant="emerald"
                             onClick={() => handleStudentCheck(student.id, 'in')}
                             disabled={isPending}
                             className="min-h-[44px] px-5"
@@ -1022,6 +1198,7 @@ export default function AttendanceTimeclockClient({
                           </DropdownMenu.Root>
                         )}
                       </div>
+                      )}
                     </div>
                   )
                 })
@@ -1353,8 +1530,51 @@ export default function AttendanceTimeclockClient({
         </DialogContent>
       </Dialog>
 
+      {rollCallNote && (
+        <Dialog open onOpenChange={(open) => {
+          if (!open && !isPending) setRollCallNote(null)
+        }}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Attendance note</DialogTitle>
+              <DialogDescription>
+                {rollCallNote.student.first_name} {rollCallNote.student.last_name} · {rollCallLabels[rollCallNote.status]}
+              </DialogDescription>
+            </DialogHeader>
+            <form className="space-y-3" onSubmit={(event) => {
+              event.preventDefault()
+              saveRollCall([{
+                student_id: rollCallNote.student.id,
+                status: rollCallNote.status,
+                notes: rollCallNote.notes.trim() || undefined,
+              }])
+            }}>
+              <label htmlFor="roll-call-note" className="block text-sm font-semibold text-[var(--navy)]">
+                Note or reason (optional)
+              </label>
+              <textarea
+                id="roll-call-note"
+                rows={3}
+                maxLength={5000}
+                value={rollCallNote.notes}
+                onChange={(event) => setRollCallNote({ ...rollCallNote, notes: event.target.value })}
+                disabled={isPending}
+                className="w-full rounded-lg border border-[var(--line)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+              />
+              {actionMessage?.type === 'error' && <p role="alert" className="text-sm text-rose-700">{actionMessage.text}</p>}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="secondary" disabled={isPending} onClick={() => setRollCallNote(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isPending}>Save note</Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+      )}
+
       {/* 1. Emergency Headcount / Evacuation Roll Call Modal */}
-      {showHeadcountModal && isHealthSafetyActive && (
+      {showHeadcountModal && isHealthSafetyActive && !teacherView && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-2 sm:p-4 overflow-y-auto">
           <style>{`
             @media print {
@@ -1392,7 +1612,10 @@ export default function AttendanceTimeclockClient({
                       Emergency Headcount & Evacuation Roll Call
                     </h2>
                     <p className="text-xs text-slate-500">
-                      Official building occupancy manifest for {schoolName} · Stamped {emergencyHeadcount.timestamp}
+                      {isCareModel
+                        ? `Official building occupancy manifest for ${schoolName}`
+                        : `Attendance manifest for ${schoolName} · ${currentDate}`}
+                      {' · Stamped '}{emergencyHeadcount.timestamp}
                     </p>
                   </div>
                 </div>
@@ -1418,10 +1641,10 @@ export default function AttendanceTimeclockClient({
               <div className="rounded-xl border-2 border-red-500 bg-red-50 p-4 text-red-950">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-lg font-extrabold tracking-tight">
-                    🚨 {emergencyHeadcount.totalCount} humans in the building: {emergencyHeadcount.studentsOnSite.length} students, {emergencyHeadcount.staffOnSite.length} staff
+                    {emergencyHeadcount.totalCount} {isCareModel ? 'people in the building' : 'people on the manifest'}: {emergencyHeadcount.studentsOnSite.length} students, {emergencyHeadcount.staffOnSite.length} staff
                   </span>
                   <span className="rounded-md bg-red-200/80 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-red-900">
-                    Live Occupancy
+                    {isCareModel ? 'Live Occupancy' : 'Verify at the assembly point'}
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-red-800">
@@ -1433,7 +1656,7 @@ export default function AttendanceTimeclockClient({
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="font-bold text-[var(--navy)] text-sm uppercase tracking-wider">
-                    Students Checked In On Site ({emergencyHeadcount.studentsOnSite.length})
+                    {isCareModel ? 'Students Checked In On Site' : 'Students on the Attendance List'} ({emergencyHeadcount.studentsOnSite.length})
                   </h3>
                 </div>
 
@@ -1445,15 +1668,15 @@ export default function AttendanceTimeclockClient({
                         <th className="px-3 py-2.5">Class / Grade</th>
                         <th className="px-3 py-2.5">Primary Guardian Phone</th>
                         <th className="px-3 py-2.5">Pickup Person</th>
-                        <th className="px-3 py-2.5">Arrived At</th>
+                        {isCareModel && <th className="px-3 py-2.5">Arrived At</th>}
                         <th className="px-3 py-2.5 text-center">Status</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {emergencyHeadcount.studentsOnSite.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="p-4 text-center text-slate-400">
-                            No students currently checked in.
+                          <td colSpan={isCareModel ? 6 : 5} className="p-4 text-center text-slate-400">
+                            {isCareModel ? 'No students currently checked in.' : 'No students on the attendance list.'}
                           </td>
                         </tr>
                       ) : (
@@ -1480,9 +1703,11 @@ export default function AttendanceTimeclockClient({
                             <td className="px-3 py-2.5 text-slate-600">
                               {s.pickup_guardian || 'Primary Guardian'}
                             </td>
-                            <td className="px-3 py-2.5 text-slate-500 font-mono">
-                              {s.check_in_at ? formatTimeInSchoolZone(s.check_in_at, timeZone) : 'Present'}
-                            </td>
+                            {isCareModel && (
+                              <td className="px-3 py-2.5 text-slate-500 font-mono">
+                                {s.check_in_at ? formatTimeInSchoolZone(s.check_in_at, timeZone) : 'Present'}
+                              </td>
+                            )}
                             <td className="px-3 py-2.5 text-center">
                               <span className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-emerald-700">
                                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
@@ -1563,7 +1788,7 @@ export default function AttendanceTimeclockClient({
       )}
 
       {/* 2. Fast Roster Batch Check-In Confirmation Modal */}
-      {showBatchCheckInModal && (
+      {isCareModel && showBatchCheckInModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between border-b border-[var(--line)] pb-4">
@@ -1589,7 +1814,7 @@ export default function AttendanceTimeclockClient({
                 {notCheckedInVisibleStudents.map((s) => (
                   <div key={s.id} className="flex justify-between">
                     <span>{s.first_name} {s.last_name}</span>
-                    <span className="text-slate-400">{studentClassesMap.get(s.id)?.[0] || 'Unassigned'}</span>
+                    <span className="text-slate-400">{studentClassesMap.get(s.id)?.[0]?.name || 'Unassigned'}</span>
                   </div>
                 ))}
               </div>
@@ -1698,7 +1923,7 @@ export default function AttendanceTimeclockClient({
       )}
 
       {/* 4. Door-Side Guardian Emergency Quick-Card Modal */}
-      {emergencyStudent && isHealthSafetyActive && (
+      {isCareModel && emergencyStudent && isHealthSafetyActive && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between border-b border-[var(--line)] pb-4">
@@ -1722,7 +1947,7 @@ export default function AttendanceTimeclockClient({
                   {emergencyStudent.first_name} {emergencyStudent.last_name}
                 </p>
                 <p className="text-xs text-slate-500">
-                  {studentClassesMap.get(emergencyStudent.id)?.join(', ') || 'General Roster'}
+                  {studentClassesMap.get(emergencyStudent.id)?.map((group) => group.name).join(', ') || 'General Roster'}
                   {emergencyStudent.grade_level ? ` · ${formatGradeLabel(emergencyStudent.grade_level)}` : ''}
                 </p>
                 <AttendanceHealthAlerts student={emergencyStudent} className="mt-2" />
@@ -1849,7 +2074,7 @@ export default function AttendanceTimeclockClient({
       )}
 
       {/* Morning Fast Check-In Modal */}
-      <FastCheckInModal
+      {isCareModel && <FastCheckInModal
         isOpen={showFastCheckInModal}
         onClose={() => setShowFastCheckInModal(false)}
         students={students}
@@ -1859,7 +2084,7 @@ export default function AttendanceTimeclockClient({
         }}
         onBatchCheckIn={handleBatchCheckInStudents}
         currentDate={currentDate}
-      />
+      />}
     </div>
   )
 }

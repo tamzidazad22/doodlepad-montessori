@@ -3,10 +3,10 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { getRequestUser } from '@/lib/auth/request-user'
+import { getTeacherWorkspace } from '@/lib/portal-server'
 import { schoolToday } from '@/lib/attendance-timeclock'
 import { loadFieldTripRoster } from '@/lib/field-trip-server'
 import AttendanceTimeclockClient from './AttendanceTimeclockClient'
-import LearningWorkspace from '@/components/LearningWorkspace'
 import { detectArchetype } from '@/lib/modules'
 
 export default async function AttendancePage(props: {
@@ -16,24 +16,16 @@ export default async function AttendancePage(props: {
   if (!user) redirect('/login')
   const role = getUserRole(user)
 
-  if (role !== 'operator') {
+  if (role !== 'operator' && role !== 'teacher_guide') {
     redirect(getRoleHomePath(role))
   }
 
   const { schoolId, moduleVisibility } = await getPrimarySchoolContextForUser(user, role)
   if (!schoolId || moduleVisibility.attendance === false) {
-    redirect('/dashboard')
+    redirect(getRoleHomePath(role))
   }
 
   const resolvedParams = props.searchParams ? await props.searchParams : undefined
-  if (detectArchetype(moduleVisibility) === 'elementary' && !resolvedParams?.tab && !resolvedParams?.view) {
-    return (
-      <div className="mx-auto max-w-6xl p-4 md:p-8">
-        <LearningWorkspace mode="period-attendance" />
-      </div>
-    )
-  }
-
   const admin = createAdminClient()
   const { data: school } = await admin
     .from('schools')
@@ -43,6 +35,56 @@ export default async function AttendancePage(props: {
 
   const timeZone = school?.time_zone || 'America/New_York'
   const today = schoolToday(timeZone)
+
+  if (role === 'teacher_guide') {
+    if (detectArchetype(moduleVisibility) === 'childcare') redirect('/teacher-home')
+    const workspace = await getTeacherWorkspace(user)
+    if (workspace.schoolId !== schoolId) redirect('/teacher-home')
+    const [students, attendance, notices] = workspace.studentIds.length ? await Promise.all([
+      admin.from('students')
+        .select('id, first_name, last_name, grade_level, allergies')
+        .eq('school_id', schoolId)
+        .eq('status', 'active')
+        .in('id', workspace.studentIds)
+        .order('last_name'),
+      admin.from('attendance')
+        .select('*')
+        .eq('school_id', schoolId)
+        .eq('date', today)
+        .in('student_id', workspace.studentIds),
+      admin.from('advance_absences')
+        .select('*')
+        .eq('school_id', schoolId)
+        .eq('status', 'acknowledged')
+        .lte('start_date', today)
+        .gte('end_date', today)
+        .in('student_id', workspace.studentIds),
+    ]) : [null, null, null]
+
+    if (students?.error || attendance?.error) {
+      return <p role="alert" className="p-8 text-rose-700">Attendance could not be loaded. Refresh to try again.</p>
+    }
+
+    return (
+      <AttendanceTimeclockClient
+        schoolId={schoolId}
+        schoolName={school?.name || ''}
+        timeZone={timeZone}
+        today={today}
+        initialDate={today}
+        initialTab="students"
+        moduleVisibility={moduleVisibility}
+        teacherView
+        students={students?.data || []}
+        classes={workspace.classes}
+        staff={[]}
+        initialAttendance={attendance?.data || []}
+        initialStaffEntries={[]}
+        initialOpenEntries={[]}
+        initialAdvanceNotices={notices?.data || []}
+      />
+    )
+  }
 
   const initialDate = resolvedParams?.date || today
   const initialTab = resolvedParams?.tab === 'staff' ? 'staff' : 'students'

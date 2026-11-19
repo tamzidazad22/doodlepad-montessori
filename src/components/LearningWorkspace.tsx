@@ -483,9 +483,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
           <h1 className="text-2xl font-semibold text-[var(--navy)]">Period attendance</h1>
           <div className="flex flex-wrap items-center gap-4 text-sm font-medium">
             <Link className="underline" href={classroomId ? `/sessions?class=${encodeURIComponent(classroomId)}` : '/sessions'}>Bell schedule</Link>
-            {data.role === 'operator' && (
-              <Link className="underline" href="/attendance?view=door">Door tablet &amp; staff clock</Link>
-            )}
+            <Link className="underline" href="/attendance">Daily attendance</Link>
           </div>
         </header>
         <div className="grid gap-3 sm:grid-cols-3">
