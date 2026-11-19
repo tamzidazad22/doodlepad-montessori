@@ -16,8 +16,8 @@ export interface ArchetypeVocabulary {
 
 export const ARCHETYPE_VOCABULARIES: Record<SchoolArchetype, ArchetypeVocabulary> = {
   microschool: {
-    learnerSingular: 'Learner',
-    learnerPlural: 'Learners',
+    learnerSingular: 'Student',
+    learnerPlural: 'Students',
     educatorSingular: 'Guide',
     educatorPlural: 'Guides',
     classGroupSingular: 'Class',
@@ -102,8 +102,8 @@ export const ARCHETYPE_TELEMETRY_CARDS: Record<SchoolArchetype, ArchetypeTelemet
   microschool: [
     {
       id: 'presence',
-      title: 'Learners on Campus',
-      description: 'Learners checked in at school today',
+      title: 'Students on Campus',
+      description: 'Students checked in at school today',
       href: '/attendance',
       actionLabel: 'View Attendance →',
       metricType: 'attendance',
@@ -248,7 +248,7 @@ export const ARCHETYPE_TELEMETRY_CARDS: Record<SchoolArchetype, ArchetypeTelemet
 export const ARCHETYPE_QUICK_ACTIONS: Record<SchoolArchetype, ArchetypeQuickActionDef[]> = {
   microschool: [
     { id: 'kiosk', label: 'Attendance', href: '/attendance', module: 'attendance' },
-    { id: 'roster', label: 'Learner Roster', href: '/students' },
+    { id: 'roster', label: 'Student Roster', href: '/students' },
     { id: 'portfolios', label: 'Living Portfolios', href: '/learning-progress', module: 'portfolios' },
     { id: 'calendar', label: 'Schedule', href: '/sessions', module: 'scheduling' },
     { id: 'guides', label: 'Guides & Staff', href: '/staff' },
@@ -330,13 +330,13 @@ export const ARCHETYPE_TAXONOMIES: Record<SchoolArchetype, ArchetypeTaxonomy> = 
     groupsLabel: 'Classes',
     teacherLabel: 'Guide',
     teachersLabel: 'Guides',
-    learnerLabel: 'Learner',
-    learnersLabel: 'Learners',
+    learnerLabel: 'Student',
+    learnersLabel: 'Students',
     scheduleLabel: 'Schedule',
     assessmentLabel: 'Living Portfolios',
     telemetry: {
       card1: {
-        title: 'Learners on Campus',
+        title: 'Students on Campus',
         actionHref: '/attendance',
         actionLabel: 'View Attendance →',
       },

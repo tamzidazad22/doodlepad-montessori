@@ -61,7 +61,7 @@ test('Collapsible navigation initializes with only active section expanded by de
   assert.equal(initial['School Operations'], true, 'School Operations must be expanded')
   assert.equal(initial['Inquiry & Mastery'], false, 'Inquiry & Mastery must be collapsed by default')
   assert.equal(initial['Enrollment & Admissions'], false, 'Enrollment & Admissions must be collapsed by default')
-  assert.equal(initial['Learners & Families'], false, 'Learners & Families must be collapsed by default')
+  assert.equal(initial['Students & Families'], false, 'Students & Families must be collapsed by default')
   assert.equal(initial['Tuition & ESAs'], false, 'Tuition & ESAs must be collapsed by default')
   assert.equal(initial['Guides & Payroll'], false, 'Guides & Payroll must be collapsed by default')
   assert.equal(initial['Administration'], false, 'Administration must be collapsed by default')
@@ -85,7 +85,7 @@ test('Collapsible navigation expands active section when on deeper pages', () =>
 
   assert.equal(state['School Operations'], false, 'School Operations must be collapsed')
   assert.equal(state['Inquiry & Mastery'], true, 'Inquiry & Mastery must be expanded because /curriculum is active')
-  assert.equal(state['Learners & Families'], false, 'Learners & Families must be collapsed')
+  assert.equal(state['Students & Families'], false, 'Students & Families must be collapsed')
 })
 
 test('Badge rollup sums unread counts across collapsed group links', () => {

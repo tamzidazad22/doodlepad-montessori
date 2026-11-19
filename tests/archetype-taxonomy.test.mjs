@@ -20,8 +20,8 @@ const mod = loadTypescript(modulesPath)
 test('getArchetypeVocabulary returns correct vocabulary per archetype', () => {
   // 1. Microschool
   const microVocab = tax.getArchetypeVocabulary('microschool')
-  assert.equal(microVocab.learnerSingular, 'Learner')
-  assert.equal(microVocab.learnerPlural, 'Learners')
+  assert.equal(microVocab.learnerSingular, 'Student')
+  assert.equal(microVocab.learnerPlural, 'Students')
   assert.equal(microVocab.educatorSingular, 'Guide')
   assert.equal(microVocab.educatorPlural, 'Guides')
   assert.equal(microVocab.classGroupSingular, 'Class')
@@ -174,7 +174,7 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
       'School Operations',
       'Inquiry & Mastery',
       'Enrollment & Admissions',
-      'Learners & Families',
+      'Students & Families',
       'Tuition & ESAs',
       'Guides & Payroll',
       'Administration',
@@ -213,12 +213,12 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
   )
 
   const group3 = groups[3]
-  assert.equal(group3.groupTitle, 'Learners & Families')
+  assert.equal(group3.groupTitle, 'Students & Families')
   assert.deepEqual(
     group3.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
     [
       { label: 'Families', href: '/families', module: undefined },
-      { label: 'Learners', href: '/students', module: undefined },
+      { label: 'Students', href: '/students', module: undefined },
       { label: 'Messages & Announcements', href: '/parents', module: 'communication' },
     ],
   )
@@ -391,15 +391,15 @@ test('getArchetypeTaxonomy, telemetry cards, and quick actions work properly', (
   const taxonomy = tax.getArchetypeTaxonomy('microschool')
   assert.equal(taxonomy.modelEmoji, '🎒')
   assert.equal(taxonomy.modelLabel, 'Microschool')
-  assert.equal(taxonomy.learnerLabel, 'Learner')
-  assert.equal(taxonomy.learnersLabel, 'Learners')
+  assert.equal(taxonomy.learnerLabel, 'Student')
+  assert.equal(taxonomy.learnersLabel, 'Students')
   assert.equal(taxonomy.teacherLabel, 'Guide')
   assert.equal(taxonomy.teachersLabel, 'Guides')
   assert.equal(taxonomy.groupLabel, 'Class')
   assert.equal(taxonomy.groupsLabel, 'Classes')
   assert.equal(taxonomy.scheduleLabel, 'Schedule')
   assert.equal(taxonomy.assessmentLabel, 'Living Portfolios')
-  assert.ok(taxonomy.telemetry.card1.title.includes('Learners'))
+  assert.ok(taxonomy.telemetry.card1.title.includes('Students'))
 
   const cards = tax.getArchetypeTelemetryCards('childcare')
   assert.ok(cards.length > 0)

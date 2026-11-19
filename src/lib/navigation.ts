@@ -173,10 +173,10 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         },
         enrollmentGroup,
         {
-          groupTitle: 'Learners & Families',
+          groupTitle: 'Students & Families',
           links: [
             { href: '/families', label: 'Families', section: 'families', icon: 'people' },
-            { href: '/students', label: 'Learners', section: 'students', icon: 'people' },
+            { href: '/students', label: 'Students', section: 'students', icon: 'people' },
             { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
           ],
         },
