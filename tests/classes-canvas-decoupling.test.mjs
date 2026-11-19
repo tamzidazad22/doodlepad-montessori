@@ -210,17 +210,11 @@ test('Copilot Image Generation: checkImageIntent detects requests and extracts p
   const { loadTypescript } = await import('./helpers/load-typescript.mjs')
   const { fileURLToPath } = await import('node:url')
   const file = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
-  const { checkImageIntent, isImageRefusal } = loadTypescript(file('src/app/api/ai/copilot/route.ts'), {
-    'next/server': { NextResponse: {} },
-    '@google/generative-ai': {},
-    '@/lib/supabase/server': {},
-    '@/lib/supabase/admin': {},
-    '@/lib/auth/roles': {},
-    '@/lib/school-context': {},
-    '@/lib/portal-server': {},
-    '@/lib/copilot/tools': {},
-    '@/lib/form-templates': {},
-  })
+  // The image-intent helpers now live in the shared image-generation module.
+  const { checkImageIntent, isImageRefusal } = loadTypescript(
+    file('src/lib/copilot/image-generation.ts'),
+    {},
+  )
 
   // Test intent detection
   const r1 = checkImageIntent('Create an image of a mango')

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { fakeDatabase, loadTypescript } from './helpers/load-typescript.mjs'
+import { loadExecuteRoute } from './helpers/copilot-registry.mjs'
 
 const file = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url))
 const curriculum = loadTypescript(file('src/lib/curriculum.ts'))
@@ -25,30 +26,25 @@ const schoolDb = fakeDatabase({
 
 function confirmation(role, { classes = [], rpcError = null } = {}) {
   const calls = { rpc: [], invoices: [] }
-  const { POST } = loadTypescript(file('src/app/api/ai/copilot/execute/route.ts'), {
-    'next/server': { NextResponse: { json: (body, { status = 200 } = {}) => ({ status, body }) } },
-    '@/lib/supabase/server': { createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: 'actor' } } }) } }) },
-    '@/lib/supabase/admin': { createAdminClient: () => ({
-      from(table) {
-        if (table !== 'invoices') return schoolDb.from(table)
-        return { insert: (row) => {
-          calls.invoices.push(row)
-          return { select: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) }
-        } }
-      },
-      async rpc(name, args) {
-        calls.rpc.push({ name, args })
-        return { data: rpcError ? null : { id: 'new-session' }, error: rpcError }
-      },
-    }) },
-    '@/lib/auth/roles': { getUserRole: () => role },
-    '@/lib/school-context': { getPrimarySchoolContextForUser: async () => ({ schoolId: 'ours' }) },
-    '@/lib/school-week': { getSchoolTimeZone: async () => 'America/Toronto' },
-    '@/lib/learning-workflow': learningWorkflow,
-    '@/lib/curriculum': curriculum,
-    '@/lib/portal-server': { getTeacherWorkspace: async () => ({ schoolId: 'ours', classes }) },
-    '@/lib/staff': {},
-    '@/lib/copilot/enrollment': {},
+  const admin = {
+    from(table) {
+      if (table !== 'invoices') return schoolDb.from(table)
+      return { insert: (row) => {
+        calls.invoices.push(row)
+        return { select: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) }
+      } }
+    },
+    async rpc(name, args) {
+      calls.rpc.push({ name, args })
+      return { data: rpcError ? null : { id: 'new-session' }, error: rpcError }
+    },
+  }
+  const { POST } = loadExecuteRoute({
+    role,
+    admin,
+    schoolId: 'ours',
+    teacherWorkspace: async () => ({ schoolId: 'ours', classes }),
+    mocks: { '@/lib/curriculum': curriculum, '@/lib/learning-workflow': learningWorkflow },
   })
   return {
     calls,
