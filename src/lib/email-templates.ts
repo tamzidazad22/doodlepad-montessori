@@ -71,13 +71,18 @@ export function invitationEmail(input: {
   email: string
   days: number
   logoUrl?: string | null
+  enrollmentUrl?: string
 }) {
   const { label, detail } = ROLE_COPY[input.role]
   const school = input.schoolName.trim() || 'Your school'
-  const subject = `${school} invited you to Doodlepad`
+  const subject = input.enrollmentUrl ? `Enrollment offer from ${school}` : `${school} invited you to Doodlepad`
+  const intro = input.enrollmentUrl
+    ? `${school} has sent you an enrollment offer. Complete the enrollment application to get started.`
+    : `${school} has invited you to join Doodlepad as ${label}.`
   const expiry = `This link works for ${input.days} days and only with ${input.email}.`
   const text = [
-    `${school} has invited you to join Doodlepad as ${label}.`,
+    intro,
+    ...(input.enrollmentUrl ? ['', `Complete the enrollment application: ${input.enrollmentUrl}`] : []),
     '',
     detail,
     '',
@@ -92,7 +97,8 @@ export function invitationEmail(input: {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #e5e7eb;border-radius:16px">
 <tr><td style="padding:32px">
 ${logoBlock(input.logoUrl, school)}<p style="margin:0 0 20px;font-size:18px;font-weight:700;color:#0b1f3a">Doodlepad</p>
-<h1 style="margin:0 0 12px;font-size:20px;line-height:28px;color:#0b1f3a">${escapeHtml(school)} invited you to join as ${label}</h1>
+<h1 style="margin:0 0 12px;font-size:20px;line-height:28px;color:#0b1f3a">${input.enrollmentUrl ? escapeHtml(subject) : `${escapeHtml(school)} invited you to join as ${label}`}</h1>
+${input.enrollmentUrl ? `<p style="margin:0 0 24px;font-size:15px;line-height:24px;color:#475569">Complete the enrollment application to get started. <a href="${escapeHtml(input.enrollmentUrl)}">Open the enrollment application</a>.</p>` : ''}
 <p style="margin:0 0 24px;font-size:15px;line-height:24px;color:#475569">${escapeHtml(detail)}</p>
 <p style="margin:0 0 24px"><a href="${escapeHtml(input.url)}" style="display:inline-block;background:#0b1f3a;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:10px">Accept invitation</a></p>
 <p style="margin:0 0 8px;font-size:13px;line-height:20px;color:#64748b">${escapeHtml(expiry)}</p>

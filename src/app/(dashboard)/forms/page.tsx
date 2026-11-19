@@ -5,6 +5,7 @@ import { getPrimarySchoolIdForUser, getSchoolIdsForUser } from '@/lib/school-con
 import FormsClient from './FormsClient'
 import type { SchoolForm } from '@/lib/forms'
 import { loadSchoolForms } from '@/lib/forms-server'
+import { getOrCreateForm } from '@/lib/enrolment-server'
 import { getRequestUser } from '@/lib/auth/request-user'
 
 export default async function FormsPage() {
@@ -17,11 +18,21 @@ export default async function FormsPage() {
 
   const admin = createAdminClient()
   let forms: SchoolForm[] = []
+  let eoiToken: string | null = null
 
   if (user && role === 'operator') {
     const schoolId = await getPrimarySchoolIdForUser(user, role)
 
-    if (schoolId) forms = await loadSchoolForms(admin, schoolId)
+    if (schoolId) {
+      forms = await loadSchoolForms(admin, schoolId)
+
+      try {
+        const enrolmentForm = await getOrCreateForm(admin, schoolId)
+        eoiToken = enrolmentForm.token ?? null
+      } catch {
+        eoiToken = null
+      }
+    }
   }
 
   if (user?.email && role === 'parent') {
@@ -44,5 +55,5 @@ export default async function FormsPage() {
     }
   }
 
-  return <FormsClient viewerRole={role} initialForms={forms} />
+  return <FormsClient viewerRole={role} initialForms={forms} eoiToken={eoiToken} />
 }

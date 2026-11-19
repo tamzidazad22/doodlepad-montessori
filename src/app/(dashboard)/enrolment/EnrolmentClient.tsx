@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { ArrowRight, Check, CheckCircle2, Copy, Link2, Loader2, Plus, Trash2, X, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { buildPostAdmissionOnboardingPlan, STARTER_FORM_TEMPLATES } from '@/lib/form-templates'
@@ -61,7 +62,7 @@ export default function EnrolmentClient({
   const [form, setForm] = useState(initialForm)
   const [applications, setApplications] = useState(initialApplications)
   const [settings, setSettings] = useState<SchoolEnrolmentSettings>(initialSettings || DEFAULT_SETTINGS)
-  const [tab, setTab] = useState<'pending' | 'reviewed'>('pending')
+  const [tab, setTab] = useState<'pending' | 'reviewed' | 'inquiries'>('pending')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
@@ -72,7 +73,14 @@ export default function EnrolmentClient({
 
   const link = typeof window === 'undefined' ? '' : `${window.location.origin}/enrol/${form.token}`
   const pending = useMemo(() => applications.filter((a) => a.status === 'pending'), [applications])
-  const reviewed = useMemo(() => applications.filter((a) => a.status !== 'pending'), [applications])
+  const reviewed = useMemo(
+    () => applications.filter((a) => a.status === 'approved' || a.status === 'rejected'),
+    [applications],
+  )
+  const inquiries = useMemo(
+    () => applications.filter((a) => a.status === 'inquiry' || a.status === 'offer_sent'),
+    [applications],
+  )
 
   async function saveSettings(patch: Record<string, unknown>) {
     setError('')
@@ -157,6 +165,32 @@ export default function EnrolmentClient({
     }
   }
 
+  async function sendOffer(id: string) {
+    setBusy(id)
+    setError('')
+    setMessage('')
+    try {
+      const res = await fetch(`/api/enrolment/applications/${id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'invite' }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || data.status !== 'offer_sent') {
+        setError(data.error || 'The enrollment offer could not be sent. Try again.')
+        return
+      }
+      setApplications((prev) => prev.map((app) => (
+        app.id === id ? { ...app, status: 'offer_sent', reviewed_at: data.reviewedAt } : app
+      )))
+      setMessage(data.message)
+    } catch {
+      setError('The enrollment offer could not be sent. Check your connection and try again.')
+    } finally {
+      setBusy('')
+    }
+  }
+
   return (
     <div className="mx-auto max-w-4xl space-y-5 p-4 sm:p-6">
       <div>
@@ -175,10 +209,11 @@ export default function EnrolmentClient({
           <label htmlFor="enrolment-status-filter" className="text-sm font-medium text-[var(--navy)]">
             Applications
           </label>
-          <select id="enrolment-status-filter" value={tab} onChange={(e) => setTab(e.target.value as 'pending' | 'reviewed')}
+          <select id="enrolment-status-filter" value={tab} onChange={(e) => setTab(e.target.value as 'pending' | 'reviewed' | 'inquiries')}
             className="h-9 rounded-lg border border-[var(--line)] bg-white px-3 text-sm font-medium text-[var(--navy)]">
             <option value="pending">To review ({pending.length})</option>
             <option value="reviewed">Reviewed ({reviewed.length})</option>
+            <option value="inquiries">Inquiries &amp; Leads ({inquiries.length})</option>
           </select>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -226,22 +261,37 @@ export default function EnrolmentClient({
         </div>
       </div>
 
-      {(tab === 'pending' ? pending : reviewed).length === 0 && (
-        <p className={`${card} text-sm text-[var(--slate)]`}>
-          {tab === 'pending' ? 'No applications waiting. New ones will appear here.' : 'Nothing reviewed yet.'}
-        </p>
+      {tab === 'inquiries' ? (
+        <>
+          {inquiries.length === 0 && (
+            <p className={`${card} text-sm text-[var(--slate)]`}>
+              No inquiries yet. Expression-of-interest leads will appear here.
+            </p>
+          )}
+          {inquiries.map((app) => (
+            <InquiryCard key={app.id} app={app} busy={busy === app.id} onSendOffer={sendOffer} />
+          ))}
+        </>
+      ) : (
+        <>
+          {(tab === 'pending' ? pending : reviewed).length === 0 && (
+            <p className={`${card} text-sm text-[var(--slate)]`}>
+              {tab === 'pending' ? 'No applications waiting. New ones will appear here.' : 'Nothing reviewed yet.'}
+            </p>
+          )}
+          {(tab === 'pending' ? pending : reviewed).map((app) => (
+            <ApplicationCard
+              key={app.id}
+              app={app}
+              busy={busy === app.id}
+              onReview={review}
+              grades={grades}
+              currency={currency}
+              settings={settings}
+            />
+          ))}
+        </>
       )}
-      {(tab === 'pending' ? pending : reviewed).map((app) => (
-        <ApplicationCard
-          key={app.id}
-          app={app}
-          busy={busy === app.id}
-          onReview={review}
-          grades={grades}
-          currency={currency}
-          settings={settings}
-        />
-      ))}
     </div>
   )
 }
@@ -619,6 +669,83 @@ function CustomQuestionsAndPacketsSettings({
         {saved && <span className="text-sm font-medium text-[var(--emerald-dark)]">Saved successfully</span>}
       </div>
     </div>
+  )
+}
+
+function InquiryCard({
+  app,
+  busy,
+  onSendOffer,
+}: {
+  app: ApplicationView
+  busy: boolean
+  onSendOffer: (id: string) => void
+}) {
+  const child = app.children[0]
+  const childName = child ? `${child.first_name} ${child.last_name}` : 'Prospective student'
+  const age = child ? ageFromBirthday(child.date_of_birth) : null
+  const targetStart = child?.start_date
+    || (typeof app.custom_answers?.target_start_date === 'string' ? app.custom_answers.target_start_date : null)
+  const notes = app.custom_answers?.notes
+  const offerSent = app.status === 'offer_sent'
+
+  return (
+    <article className={card}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-bold text-[var(--navy)]">{childName}</h2>
+          <p className="mt-1 text-sm text-[var(--slate)]">
+            Inquired <time dateTime={app.created_at}>{dateLabel(app.created_at)}</time>
+          </p>
+        </div>
+        <Badge variant={offerSent ? 'success' : 'secondary'}>{offerSent ? 'Offer sent' : 'Inquiry'}</Badge>
+      </div>
+      <dl className="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+        <div>
+          <dt className="text-[var(--slate)]">Age</dt>
+          <dd>{age ?? 'Not provided'}</dd>
+        </div>
+        <div>
+          <dt className="text-[var(--slate)]">Target start date</dt>
+          <dd>
+            {targetStart ? (
+              <time dateTime={targetStart}>
+                {new Date(`${targetStart}T00:00:00Z`).toLocaleDateString('en-US', {
+                  month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+                })}
+              </time>
+            ) : 'Not provided'}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-[var(--slate)]">Parent or guardian</dt>
+          <dd>{app.parent_name}</dd>
+        </div>
+        <div>
+          <dt className="text-[var(--slate)]">Email</dt>
+          <dd className="break-words">{app.parent_email}</dd>
+        </div>
+        <div>
+          <dt className="text-[var(--slate)]">Phone</dt>
+          <dd>{app.parent_phone || 'Not provided'}</dd>
+        </div>
+        {typeof notes === 'string' && notes && (
+          <div className="sm:col-span-2">
+            <dt className="text-[var(--slate)]">Notes</dt>
+            <dd className="whitespace-pre-wrap break-words">{notes}</dd>
+          </div>
+        )}
+      </dl>
+      <div className="mt-4 border-t border-[var(--line)] pt-4">
+        {offerSent ? (
+          app.reviewed_at && <p className="text-sm text-[var(--slate)]">Sent {dateLabel(app.reviewed_at)}</p>
+        ) : (
+          <Button type="button" disabled={busy} onClick={() => onSendOffer(app.id)}>
+            {busy ? 'Sending…' : 'Send Enrollment Offer'}
+          </Button>
+        )}
+      </div>
+    </article>
   )
 }
 

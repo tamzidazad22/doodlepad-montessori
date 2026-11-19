@@ -16,6 +16,8 @@ export async function sendEmail(input: {
   subject: string
   html: string
   text: string
+  /** Reuse this key when retrying the same send. */
+  idempotencyKey?: string
   /** Where replies go: the school's contact email. Falls back to EMAIL_REPLY_TO. */
   replyTo?: string | null
 }): Promise<SendResult> {
@@ -27,7 +29,11 @@ export async function sendEmail(input: {
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      headers: {
+        Authorization: `Bearer ${key}`,
+        'Content-Type': 'application/json',
+        ...(input.idempotencyKey ? { 'Idempotency-Key': input.idempotencyKey } : {}),
+      },
       body: JSON.stringify({
         from,
         to: [input.to],

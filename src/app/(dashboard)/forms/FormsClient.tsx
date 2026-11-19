@@ -1,7 +1,7 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { Bell, FileText, Plus, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Bell, Check, Copy, FileText, Plus, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -18,6 +18,7 @@ import { Textarea } from '@/components/ui/textarea'
 import type { UserRole } from '@/lib/auth/roles'
 import { getFormFields, type SchoolForm } from '@/lib/forms'
 import { STARTER_FORM_TEMPLATES, type StarterFormTemplate } from '@/lib/form-templates'
+import { EOI_CORE_FIELDS } from '@/lib/enrolment'
 
 const TEMPLATE_CATEGORY_LABELS: Record<StarterFormTemplate['category'], string> = {
   health: 'Health & safety',
@@ -29,9 +30,10 @@ const TEMPLATE_CATEGORY_LABELS: Record<StarterFormTemplate['category'], string> 
 type FormsClientProps = {
   viewerRole: UserRole
   initialForms: SchoolForm[]
+  eoiToken?: string | null
 }
 
-export default function FormsClient({ viewerRole, initialForms }: FormsClientProps) {
+export default function FormsClient({ viewerRole, initialForms, eoiToken }: FormsClientProps) {
   const [forms, setForms] = useState(initialForms)
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
@@ -45,7 +47,28 @@ export default function FormsClient({ viewerRole, initialForms }: FormsClientPro
   const [error, setError] = useState('')
   const [remindingId, setRemindingId] = useState<string | null>(null)
   const [reminders, setReminders] = useState<Record<string, { tone: 'ok' | 'error'; text: string }>>({})
+  const [eoiOpen, setEoiOpen] = useState(false)
+  const [origin, setOrigin] = useState('')
+  const [eoiCopied, setEoiCopied] = useState(false)
   const isOperator = viewerRole === 'operator'
+  const showEoi = isOperator && Boolean(eoiToken)
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') setOrigin(window.location.origin)
+  }, [])
+
+  const eoiLink = origin && eoiToken ? `${origin}/enrol/${eoiToken}?mode=eoi` : ''
+
+  const copyEoiLink = async () => {
+    if (!eoiLink) return
+    try {
+      await navigator.clipboard.writeText(eoiLink)
+      setEoiCopied(true)
+      setTimeout(() => setEoiCopied(false), 2000)
+    } catch {
+      setEoiCopied(false)
+    }
+  }
 
   const remindFamilies = async (form: SchoolForm) => {
     setRemindingId(form.id)
@@ -197,9 +220,16 @@ export default function FormsClient({ viewerRole, initialForms }: FormsClientPro
           </p>
         </div>
         {isOperator && (
-          <Button onClick={() => setOpen(true)} className="gap-2">
-            <Plus className="h-4 w-4" /> New form
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {showEoi && (
+              <Button variant="outline" onClick={() => setEoiOpen(true)} className="gap-2">
+                <Copy className="h-4 w-4" /> Clone as Expression of Interest
+              </Button>
+            )}
+            <Button onClick={() => setOpen(true)} className="gap-2">
+              <Plus className="h-4 w-4" /> New form
+            </Button>
+          </div>
         )}
       </div>
 
@@ -425,6 +455,38 @@ export default function FormsClient({ viewerRole, initialForms }: FormsClientPro
           </div>
         </DialogContent>
       </Dialog>
+
+      {showEoi && (
+        <Dialog open={eoiOpen} onOpenChange={setEoiOpen}>
+          <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>Expression of Interest form</DialogTitle>
+              <DialogDescription>
+                A stripped-down public inquiry form that captures a lead without the family creating an account.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-5">
+              <div>
+                <p className="mb-2 text-sm font-medium text-[var(--navy)]">What families are asked</p>
+                <div className="flex flex-wrap gap-2">
+                  {EOI_CORE_FIELDS.map((field) => <Badge key={field} variant="outline">{field}</Badge>)}
+                </div>
+              </div>
+              <div>
+                <p className="mb-1 text-sm font-medium text-[var(--navy)]">Shareable link</p>
+                <p className="mb-2 text-sm text-[var(--slate)]">Share this public link anywhere families can click it.</p>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input readOnly value={eoiLink} onFocus={(e) => e.currentTarget.select()} />
+                  <Button type="button" onClick={copyEoiLink} className="gap-1.5 whitespace-nowrap" disabled={!eoiLink}>
+                    {eoiCopied ? <Check className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}
+                    {eoiCopied ? 'Copied' : 'Copy link'}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   )
 }

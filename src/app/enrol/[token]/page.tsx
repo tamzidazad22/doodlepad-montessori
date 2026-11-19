@@ -6,6 +6,7 @@ import { findFormByToken } from '@/lib/enrolment-server'
 import { getSchoolProfile } from '@/lib/school-profile'
 import { getSchoolEnrolmentSettings } from '@/lib/enrolment-settings-server'
 import { EnrolmentForm } from './EnrolmentForm'
+import { EoiForm } from './EoiForm'
 
 export const metadata = {
   title: 'Enrollment application',
@@ -13,8 +14,16 @@ export const metadata = {
   robots: { index: false, follow: false },
 }
 
-export default async function EnrolPage({ params }: { params: Promise<{ token: string }> }) {
+export default async function EnrolPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ token: string }>
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>
+}) {
   const { token } = await params
+  const { mode } = await searchParams
+  const isEoi = mode === 'eoi'
   const admin = createAdminClient()
   const form = await findFormByToken(admin, token).catch(() => null)
   if (!form) notFound()
@@ -32,12 +41,16 @@ export default async function EnrolPage({ params }: { params: Promise<{ token: s
       </header>
 
       <div className="mx-auto w-full max-w-3xl flex-1 px-5 py-10 sm:px-6">
-        <p className="text-xs font-bold uppercase tracking-wide text-[#B45309]">Enrollment</p>
+        <p className="text-xs font-bold uppercase tracking-wide text-[#B45309]">
+          {isEoi ? 'Expression of Interest' : 'Enrollment'}
+        </p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight">
-          Apply to join
+          {isEoi ? 'Inquire about enrollment' : 'Apply to join'}
         </h1>
 
-        {form.is_open ? (
+        {isEoi ? (
+          <EoiForm token={token} schoolName={school.name} />
+        ) : form.is_open ? (
           <EnrolmentForm
             token={token}
             schoolName={school.name}
