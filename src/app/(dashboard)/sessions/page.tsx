@@ -1,11 +1,13 @@
 import LearningWorkspace from '@/components/LearningWorkspace'
 import WeekCalendar from '@/components/WeekCalendar'
+import WallSchedule from '@/components/schedule/WallSchedule'
+import type { WallSession } from '@/lib/wall-schedule'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole, getRoleHomePath } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { detectArchetype } from '@/lib/modules'
 import { loadSchoolWeek } from '@/lib/school-week'
-import { addDays } from '@/lib/week-calendar'
+import { addDays, formatRange } from '@/lib/week-calendar'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
@@ -64,17 +66,41 @@ export default async function SessionsPage({
     }
     const attendanceQuery = new URLSearchParams({ view: 'attendance' })
     if (classroomId) attendanceQuery.set('class', classroomId)
+    const wallSessions: WallSession[] = week.days.flatMap((day) =>
+      day.events.map((event) => ({
+        id: event.id,
+        classroom: event.className,
+        title: event.title,
+        staff: event.teachers,
+        date: day.date,
+        startMin: event.startMin,
+        endMin: event.endMin,
+      })),
+    )
+    const wallDays = week.days.map((day) => ({
+      date: day.date,
+      weekday: day.weekday,
+      label: new Date(`${day.date}T00:00:00Z`).toLocaleDateString('en-US', {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        timeZone: 'UTC',
+      }),
+    }))
     calendar = (
       <>
-        <nav aria-label="Schedule view" className="flex gap-1">
-          {(['calendar', 'agenda'] as const).map((view) => (
-            <Link key={view} href={scheduleHref(week.start, view)}
-              aria-current={scheduleView === view ? 'page' : undefined}
-              className={`rounded-lg px-3 py-2 text-sm font-semibold capitalize ${scheduleView === view ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-[var(--slate)] hover:bg-[var(--bg-soft)]'}`}>
-              {view}
-            </Link>
-          ))}
-        </nav>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <nav aria-label="Schedule view" className="flex gap-1">
+            {(['calendar', 'agenda'] as const).map((view) => (
+              <Link key={view} href={scheduleHref(week.start, view)}
+                aria-current={scheduleView === view ? 'page' : undefined}
+                className={`rounded-lg px-3 py-2 text-sm font-semibold capitalize ${scheduleView === view ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-[var(--slate)] hover:bg-[var(--bg-soft)]'}`}>
+                {view}
+              </Link>
+            ))}
+          </nav>
+          <WallSchedule sessions={wallSessions} days={wallDays} weekLabel={formatRange(week.start, week.end)} />
+        </div>
         {isElementary && (
           <form action="/sessions" method="get" className="flex flex-wrap items-end gap-3">
             <input type="hidden" name="week" value={week.start} />
