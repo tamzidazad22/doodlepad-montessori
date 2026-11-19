@@ -49,6 +49,14 @@ export function isInquiryForm(form: Pick<SchoolForm, 'title'> & { description?: 
 }
 
 /**
+ * Builds the public, no-account enrolment link families can use to submit an expression of
+ * interest. Matches the existing `/enrol/<token>?mode=eoi` pattern used across the app.
+ */
+export function buildPublicFormLink(origin: string, token: string): string {
+  return `${origin}/enrol/${token}?mode=eoi`
+}
+
+/**
  * For the school's view: names each response by its family and lists the active families that have
  * not answered a published form assigned to enrolled families. Families are matched by email.
  */

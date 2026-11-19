@@ -372,6 +372,137 @@ const DAY_INDEX: Record<string, number> = {
   sunday: 6,
 }
 
+// getUTCDay(): 0 = Sunday .. 6 = Saturday
+const WEEKDAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+
+export function generateSubjectSeriesDrafts(opts: {
+  cls: ClassForScheduleGeneration
+  title: string
+  startDate: string
+  daysOfWeek: string[]
+  time: string
+  durationMinutes?: number
+  totalSessions?: number
+  endDate?: string
+  timeZone: string
+  schoolId?: string | null
+}): GeneratedSessionDraft[] {
+  const {
+    cls,
+    title,
+    startDate,
+    daysOfWeek,
+    time,
+    durationMinutes,
+    totalSessions,
+    endDate,
+    timeZone,
+    schoolId = null,
+  } = opts || ({} as typeof opts)
+
+  if (!cls || !Array.isArray(cls.student_ids) || cls.student_ids.length === 0) {
+    throw new Error('Class must have at least one enrolled student to generate calendar sessions.')
+  }
+  if (!Array.isArray(cls.guide_ids) || cls.guide_ids.length === 0) {
+    throw new Error('Class must have at least one educator assigned to generate calendar sessions.')
+  }
+
+  const seriesTitle = typeof title === 'string' ? title.trim() : ''
+  if (!seriesTitle) {
+    throw new Error('Enter a subject or topic title for this series.')
+  }
+
+  const zone = typeof timeZone === 'string' && timeZone.trim() ? timeZone.trim() : 'America/Toronto'
+
+  const rawStart = typeof startDate === 'string' && startDate.includes('T') ? startDate.slice(0, 10) : startDate
+  if (typeof rawStart !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(rawStart)) {
+    throw new Error('Choose a valid start date for this series.')
+  }
+
+  const timeStrRaw = typeof time === 'string' ? time.trim() : ''
+  const timeMatch = timeStrRaw.match(/^(\d{1,2}):([0-5][0-9])$/)
+  if (!timeMatch || Number(timeMatch[1]) > 23) {
+    throw new Error('Choose a valid start time in HH:MM format.')
+  }
+  const timeStr = `${timeMatch[1].padStart(2, '0')}:${timeMatch[2]}`
+
+  const duration =
+    typeof durationMinutes === 'number' && durationMinutes > 0 ? durationMinutes : 60
+
+  const wantedDays = new Set(
+    (Array.isArray(daysOfWeek) ? daysOfWeek : [])
+      .map((d) => (typeof d === 'string' ? d.toLowerCase().trim() : ''))
+      .filter((d) => d in DAY_INDEX),
+  )
+  if (wantedDays.size === 0) {
+    throw new Error('Choose at least one day of the week for this series.')
+  }
+
+  const useCount = typeof totalSessions === 'number' && Number.isFinite(totalSessions) && totalSessions >= 1
+  const targetCount = useCount ? Math.floor(totalSessions as number) : 0
+  const rawEnd =
+    typeof endDate === 'string' && endDate.includes('T') ? endDate.slice(0, 10) : endDate
+  const hasEnd = !useCount && typeof rawEnd === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawEnd)
+  if (!useCount && !hasEnd) {
+    throw new Error('Choose a number of sessions or an end date for this series.')
+  }
+
+  const drafts: GeneratedSessionDraft[] = []
+  let cursor = rawStart
+  for (let i = 0; i < 1000; i++) {
+    if (useCount && drafts.length >= targetCount) break
+    if (hasEnd && cursor > (rawEnd as string)) break
+
+    const weekdayName = WEEKDAY_NAMES[new Date(Date.parse(`${cursor}T00:00:00Z`)).getUTCDay()]
+    if (wantedDays.has(weekdayName)) {
+      const localInput = `${cursor}T${timeStr}`
+      let starts_at: string | null = null
+      try {
+        starts_at = zonedIso(localInput, zone)
+      } catch {
+        starts_at = null
+      }
+      if (starts_at) {
+        const ends_at = new Date(Date.parse(starts_at) + duration * 60000).toISOString()
+        drafts.push({
+          class_id: cls.id,
+          activity_id: null,
+          title: seriesTitle,
+          topic: seriesTitle,
+          custom_topic: seriesTitle,
+          student_ids: cls.student_ids,
+          guide_ids: cls.guide_ids,
+          starts_at,
+          ends_at,
+          timezone: zone,
+          status: 'planned',
+          private_notes: `Subject: ${seriesTitle}`,
+          adaptations: {},
+          activity_snapshot: {
+            id: globalThis.crypto?.randomUUID
+              ? globalThis.crypto.randomUUID()
+              : `standalone-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            school_id: schoolId,
+            plan_id: null,
+            unit_index: null,
+            unit_title: null,
+            title: seriesTitle,
+            instructions: '',
+            goals: [],
+            materials: '',
+            resources: [],
+            archived: false,
+            version: 1,
+          },
+        })
+      }
+    }
+    cursor = addDays(cursor, 1)
+  }
+
+  return drafts
+}
+
 export function generateClassScheduleDrafts(
   first:
     | {

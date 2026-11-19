@@ -1,7 +1,7 @@
 'use client'
 import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
 import { addDays, isDateString, localDateTime, todayIn } from '@/lib/week-calendar'
-import { Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
@@ -22,6 +22,8 @@ import {
   label,
   zonedInput,
   zonedIso,
+  mondayOf,
+  generateSubjectSeriesDrafts,
   type LearningActivity,
   type LearningSession,
   type LearningRecord,
@@ -210,6 +212,63 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     [legacy, setLegacy] = useState('')
   const [sessionActivitySearch, setSessionActivitySearch] = useState('')
   const [showSwapActivityPicker, setShowSwapActivityPicker] = useState(false)
+  // Course / subject series scheduling (multiple sessions created in one batch).
+  const [seriesMode, setSeriesMode] = useState(false)
+  const [series, setSeries] = useState<{
+    title: string
+    daysOfWeek: string[]
+    time: string
+    durationMinutes: number
+    startDate: string
+    lengthMode: 'count' | 'range'
+    totalSessions: number
+    endDate: string
+  }>({
+    title: '',
+    daysOfWeek: [],
+    time: '09:00',
+    durationMinutes: 60,
+    startDate: '',
+    lengthMode: 'count',
+    totalSessions: 12,
+    endDate: '',
+  })
+  const updateSeries = (patch: Partial<typeof series>) => {
+    setSeries((s) => ({ ...s, ...patch }))
+    setError('')
+    setDirty(true)
+  }
+  // Live preview of the dated sessions a course / subject series will produce.
+  const seriesPreview = useMemo((): { drafts: ReturnType<typeof generateSubjectSeriesDrafts>; error: string } => {
+    if (!seriesMode || !data || session?.id) return { drafts: [], error: '' }
+    const c = data.classes.find((x) => x.id === (session?.class_id || ''))
+    if (!c) return { drafts: [], error: 'Choose a class to preview the series.' }
+    try {
+      const drafts = generateSubjectSeriesDrafts({
+        cls: {
+          id: c.id,
+          name: c.name,
+          student_ids: session?.student_ids?.length
+            ? session.student_ids
+            : activeRosterIds(c.student_ids, data.students),
+          guide_ids: session?.guide_ids?.length
+            ? session.guide_ids
+            : activeRosterIds(c.guide_ids, data.teachers),
+        },
+        title: series.title,
+        startDate: series.startDate,
+        daysOfWeek: series.daysOfWeek,
+        time: series.time,
+        durationMinutes: series.durationMinutes,
+        totalSessions: series.lengthMode === 'count' ? series.totalSessions : undefined,
+        endDate: series.lengthMode === 'range' ? series.endDate : undefined,
+        timeZone: session?.timezone || data.timeZone || DEFAULT_TIME_ZONE,
+      })
+      return { drafts, error: '' }
+    } catch (e) {
+      return { drafts: [], error: e instanceof Error ? e.message : 'Check the series details.' }
+    }
+  }, [seriesMode, data, session?.id, session?.class_id, session?.student_ids, session?.guide_ids, session?.timezone, series])
   const [dirty, setDirty] = useState(false)
   // One-click unblocker: generates a starter curriculum plan so new guides are never stuck
   // at the "curriculum required" wall before they can add activities.
@@ -398,6 +457,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     setActivity(null)
     setSession(null)
     setRecord(null)
+    setSeriesMode(false)
     setDirty(false)
     setError('')
   }
@@ -483,6 +543,18 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     )
     setSessionActivitySearch('')
     setShowSwapActivityPicker(false)
+    setSeriesMode(false)
+    const defaultStart = addDays(mondayOf(todayIn(data?.timeZone || DEFAULT_TIME_ZONE)), 7)
+    setSeries({
+      title: '',
+      daysOfWeek: [],
+      time: '09:00',
+      durationMinutes: 60,
+      startDate: defaultStart,
+      lengthMode: 'count',
+      totalSessions: 12,
+      endDate: '',
+    })
     setActivity(null)
     setRecord(null)
     setDirty(false)
@@ -1063,6 +1135,54 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
           className={panel}
           onSubmit={async (e) => {
             e.preventDefault()
+            if (seriesMode && !session.id) {
+              if (!session.class_id) {
+                setError('Choose a class for this series.')
+                return
+              }
+              if (!session.student_ids.length || !session.guide_ids.length) {
+                setError(`Choose at least one student and teacher from ${cls?.name || 'this class'}.`)
+                return
+              }
+              if (seriesPreview.error) {
+                setError(seriesPreview.error)
+                return
+              }
+              if (!seriesPreview.drafts.length) {
+                setError('No sessions match these settings. Adjust the days or dates.')
+                return
+              }
+              const payloadSessions = seriesPreview.drafts.map((d) => ({
+                class_id: d.class_id,
+                activity_id: null,
+                title: d.title,
+                topic: d.topic,
+                custom_topic: d.custom_topic,
+                student_ids: d.student_ids,
+                guide_ids: d.guide_ids,
+                starts_at: d.starts_at,
+                ends_at: d.ends_at,
+                timezone: d.timezone,
+                status: 'planned' as const,
+                private_notes: d.private_notes,
+                adaptations: {},
+              }))
+              const count = payloadSessions.length
+              if (
+                await save({
+                  action: 'batch_sessions',
+                  class_id: session.class_id,
+                  sessions: payloadSessions,
+                })
+              ) {
+                setNotice(
+                  `${count} session${count === 1 ? '' : 's'} scheduled successfully for ${cls?.name || 'this class'}.`,
+                )
+                setSession(null)
+                setSeriesMode(false)
+              }
+              return
+            }
             if (!session.student_ids.length) {
               setError(`Choose at least one student from ${cls?.name || 'this class'}.`)
               return
@@ -1123,6 +1243,33 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
             )}
           </div>
 
+          {!session.id && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setSeriesMode(false)}
+                className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
+                  !seriesMode
+                    ? 'bg-[var(--navy)] text-white'
+                    : 'bg-[var(--bg-soft)] text-[var(--slate)] hover:text-[var(--navy)]'
+                }`}
+              >
+                Standalone session
+              </button>
+              <button
+                type="button"
+                onClick={() => setSeriesMode(true)}
+                className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
+                  seriesMode
+                    ? 'bg-[var(--navy)] text-white'
+                    : 'bg-[var(--bg-soft)] text-[var(--slate)] hover:text-[var(--navy)]'
+                }`}
+              >
+                Course / subject series
+              </button>
+            </div>
+          )}
+
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="text-sm">
               Class
@@ -1152,30 +1299,236 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
               </select>
             </label>
 
-            <div className="space-y-1">
-              <label className="text-sm font-medium text-slate-700">
-                Session Topic / Subject Title
-              </label>
-              <Input
-                placeholder="e.g. Mathematics, Morning Circle, Science Workshop..."
-                value={session.title || session.custom_topic || ''}
-                onChange={(e) =>
-                  updateSession({
-                    title: e.target.value,
-                    custom_topic: e.target.value,
-                  })
-                }
-                className="text-sm"
-                required={!session.activity_id}
-              />
-              {!session.activity_id && (
-                <p className="text-xs text-slate-500">
-                  Runs as an independent learning block (activities can be attached below anytime).
-                </p>
-              )}
-            </div>
+            {!seriesMode && (
+              <div className="space-y-1">
+                <label className="text-sm font-medium text-slate-700">
+                  Session Topic / Subject Title
+                </label>
+                <Input
+                  placeholder="e.g. Mathematics, Morning Circle, Science Workshop..."
+                  value={session.title || session.custom_topic || ''}
+                  onChange={(e) =>
+                    updateSession({
+                      title: e.target.value,
+                      custom_topic: e.target.value,
+                    })
+                  }
+                  className="text-sm"
+                  required={!session.activity_id}
+                />
+                {!session.activity_id && (
+                  <p className="text-xs text-slate-500">
+                    Runs as an independent learning block (activities can be attached below anytime).
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
+          {seriesMode && !session.id && (
+            <div className="space-y-4 rounded-xl border border-[var(--line)] bg-slate-50/50 p-4">
+              <div>
+                <h4 className="text-sm font-bold text-[var(--navy)] flex items-center gap-1.5">
+                  <Layers className="h-4 w-4 text-[var(--emerald-dark)]" />
+                  Course / subject series
+                </h4>
+                <p className="text-xs text-slate-500">
+                  Schedule a whole subject at once. Doodlepad creates one planned session per chosen day.
+                </p>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-sm font-medium text-slate-700">Subject / topic title</label>
+                <Input
+                  placeholder="e.g. Algebra Foundations, Term 1 Reading..."
+                  value={series.title}
+                  onChange={(e) => updateSeries({ title: e.target.value })}
+                  className="text-sm"
+                />
+                {cls?.custom_subjects?.length ? (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {cls.custom_subjects.map((subject) => (
+                      <button
+                        key={subject.id}
+                        type="button"
+                        onClick={() =>
+                          updateSeries({
+                            title: subject.name,
+                            daysOfWeek:
+                              subject.preferred_days && subject.preferred_days.length
+                                ? subject.preferred_days.map((d) => d.toLowerCase())
+                                : series.daysOfWeek,
+                            time: subject.default_time || series.time,
+                            durationMinutes: subject.duration_minutes || series.durationMinutes,
+                          })
+                        }
+                        className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                          series.title === subject.name
+                            ? 'border-[var(--emerald-dark)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
+                            : 'border-[var(--line)] bg-white text-[var(--slate)] hover:text-[var(--navy)]'
+                        }`}
+                      >
+                        {subject.name}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-sm font-medium text-slate-700">Recurring days</label>
+                <div className="flex flex-wrap gap-2">
+                  {([
+                    ['monday', 'Mon'],
+                    ['tuesday', 'Tue'],
+                    ['wednesday', 'Wed'],
+                    ['thursday', 'Thu'],
+                    ['friday', 'Fri'],
+                    ['saturday', 'Sat'],
+                    ['sunday', 'Sun'],
+                  ] as const).map(([value, labelText]) => {
+                    const on = series.daysOfWeek.includes(value)
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() =>
+                          updateSeries({
+                            daysOfWeek: on
+                              ? series.daysOfWeek.filter((d) => d !== value)
+                              : [...series.daysOfWeek, value],
+                          })
+                        }
+                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                          on
+                            ? 'bg-[var(--navy)] text-white'
+                            : 'bg-white border border-[var(--line)] text-[var(--slate)] hover:text-[var(--navy)]'
+                        }`}
+                      >
+                        {labelText}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="text-sm">
+                  Start time
+                  <Input
+                    type="time"
+                    value={series.time}
+                    onChange={(e) => updateSeries({ time: e.target.value })}
+                  />
+                </label>
+                <label className="text-sm">
+                  Duration
+                  <select
+                    className={select}
+                    value={series.durationMinutes}
+                    onChange={(e) => updateSeries({ durationMinutes: Number(e.target.value) })}
+                  >
+                    {[30, 45, 60, 90, 120].map((m) => (
+                      <option key={m} value={m}>
+                        {m} minutes
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-sm">
+                  Starting date
+                  <Input
+                    type="date"
+                    value={series.startDate}
+                    onChange={(e) => updateSeries({ startDate: e.target.value })}
+                  />
+                </label>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700">Series length</label>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="radio"
+                      name="series-length"
+                      checked={series.lengthMode === 'count'}
+                      onChange={() => updateSeries({ lengthMode: 'count' })}
+                    />
+                    By number of sessions
+                    <Input
+                      type="number"
+                      min={1}
+                      max={200}
+                      disabled={series.lengthMode !== 'count'}
+                      value={series.totalSessions}
+                      onChange={(e) => updateSeries({ totalSessions: Number(e.target.value) })}
+                      className="w-20"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="radio"
+                      name="series-length"
+                      checked={series.lengthMode === 'range'}
+                      onChange={() => updateSeries({ lengthMode: 'range' })}
+                    />
+                    By term / end date
+                    <Input
+                      type="date"
+                      disabled={series.lengthMode !== 'range'}
+                      value={series.endDate}
+                      onChange={(e) => updateSeries({ endDate: e.target.value })}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div
+                className={`rounded-lg p-3 text-sm ${
+                  seriesPreview.error
+                    ? 'bg-amber-50 text-amber-900'
+                    : seriesPreview.drafts.length
+                      ? 'bg-emerald-50 text-[var(--emerald-dark)]'
+                      : 'bg-[var(--bg-soft)] text-[var(--slate)]'
+                }`}
+              >
+                {seriesPreview.error ? (
+                  <p>{seriesPreview.error}</p>
+                ) : seriesPreview.drafts.length ? (
+                  <p>
+                    <span className="font-semibold">
+                      {seriesPreview.drafts.length} session
+                      {seriesPreview.drafts.length === 1 ? '' : 's'} scheduled:
+                    </span>{' '}
+                    {(() => {
+                      const fmt = (iso: string) =>
+                        new Intl.DateTimeFormat('en-CA', {
+                          timeZone: session.timezone || data.timeZone || DEFAULT_TIME_ZONE,
+                          month: 'short',
+                          day: 'numeric',
+                        }).format(new Date(iso))
+                      const dates = seriesPreview.drafts.map((d) => fmt(d.starts_at))
+                      const lastIso = seriesPreview.drafts[seriesPreview.drafts.length - 1].starts_at
+                      const lastYear = new Intl.DateTimeFormat('en-CA', {
+                        timeZone: session.timezone || data.timeZone || DEFAULT_TIME_ZONE,
+                        year: 'numeric',
+                      }).format(new Date(lastIso))
+                      const lead = dates.slice(0, 3).join(', ')
+                      return dates.length > 4
+                        ? `${lead} … ${dates[dates.length - 1]}, ${lastYear}`
+                        : `${dates.join(', ')}, ${lastYear}`
+                    })()}
+                  </p>
+                ) : (
+                  <p>Add a title, days, and length to preview the schedule.</p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {!seriesMode && (
+            <>
           {/* Activity / Curriculum Attachment Section */}
           <div className="space-y-3 rounded-xl border border-[var(--line)] bg-slate-50/50 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1385,6 +1738,8 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
               />
             </label>
           )}
+            </>
+          )}
           {cls && available(cls).length === 0 && (
             <p className="text-xs text-slate-500">
               Optional:{' '}
@@ -1444,26 +1799,28 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
               )}
             </div>
           )}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="text-sm">
-              Starts
-              <Input
-                required
-                type="datetime-local"
-                value={session.starts_at}
-                onChange={(e) => updateSession({ starts_at: e.target.value })}
-              />
-            </label>
-            <label className="text-sm">
-              Ends
-              <Input
-                required
-                type="datetime-local"
-                value={session.ends_at}
-                onChange={(e) => updateSession({ ends_at: e.target.value })}
-              />
-            </label>
-          </div>
+          {!seriesMode && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="text-sm">
+                Starts
+                <Input
+                  required
+                  type="datetime-local"
+                  value={session.starts_at}
+                  onChange={(e) => updateSession({ starts_at: e.target.value })}
+                />
+              </label>
+              <label className="text-sm">
+                Ends
+                <Input
+                  required
+                  type="datetime-local"
+                  value={session.ends_at}
+                  onChange={(e) => updateSession({ ends_at: e.target.value })}
+                />
+              </label>
+            </div>
+          )}
           <label className="block text-sm">
             Time zone
             <Input
@@ -1546,23 +1903,36 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
               </label>
             </div>
           </details>
-          <label className="block text-sm">
-            Session status
-            <select
-              className={select}
-              value={session.status}
-              onChange={(e) => updateSession({ status: e.target.value as SessionForm['status'] })}
-            >
-              {['planned', 'completed', 'cancelled'].map((s) => (
-                <option key={s} value={s}>
-                  {label(s)}
-                </option>
-              ))}
-            </select>
-          </label>
+          {!seriesMode && (
+            <label className="block text-sm">
+              Session status
+              <select
+                className={select}
+                value={session.status}
+                onChange={(e) => updateSession({ status: e.target.value as SessionForm['status'] })}
+              >
+                {['planned', 'completed', 'cancelled'].map((s) => (
+                  <option key={s} value={s}>
+                    {label(s)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="flex gap-3">
-            <Button disabled={busy || !session.student_ids.length || !session.guide_ids.length}>
-              {busy ? 'Saving…' : 'Save session'}
+            <Button
+              disabled={
+                busy ||
+                !session.student_ids.length ||
+                !session.guide_ids.length ||
+                (seriesMode && !session.id && !seriesPreview.drafts.length)
+              }
+            >
+              {busy
+                ? 'Saving…'
+                : seriesMode && !session.id
+                  ? `Schedule ${seriesPreview.drafts.length || ''} session${seriesPreview.drafts.length === 1 ? '' : 's'}`.replace('  ', ' ')
+                  : 'Save session'}
             </Button>
             <Button type="button" variant="outline" onClick={close}>
               Cancel

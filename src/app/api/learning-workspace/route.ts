@@ -527,6 +527,87 @@ export async function POST(req: NextRequest) {
         sessions: inserted || [],
       })
     }
+    if (b.action === 'batch_sessions') {
+      const classId = b.class_id
+      if (!isUuid(classId)) throw new Error('Choose a class.')
+      if (role === 'teacher_guide' && !a.classes.some((c) => c.id === classId))
+        return NextResponse.json({ error: 'Class access denied.' }, { status: 403 })
+
+      let clsData: any = a.classes.find((c) => c.id === classId)
+      if (!clsData) {
+        const { data: fetched } = await db
+          .from('school_classes')
+          .select('id, school_id')
+          .eq('id', classId)
+          .maybeSingle()
+        if (fetched) clsData = fetched
+      }
+      if (!clsData) throw new Error('Class not found.')
+      if (clsData.school_id && clsData.school_id !== schoolId)
+        return NextResponse.json({ error: 'Class access denied.' }, { status: 403 })
+
+      const rawSessions = Array.isArray(b.sessions) ? b.sessions : []
+      if (!rawSessions.length) throw new Error('Add at least one session to schedule.')
+      if (rawSessions.length > 200) throw new Error('Schedule at most 200 sessions at once.')
+
+      const timeZoneFallback = await getSchoolTimeZone(db, schoolId)
+
+      const toInsert = rawSessions.map((raw: unknown) => {
+        const payload = validateSession(raw)
+        if (payload.class_id !== classId)
+          throw new Error('All sessions must belong to the selected class.')
+        const title = payload.title || payload.topic || payload.custom_topic || 'Class Session'
+        const sid = globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : undefined
+        const row: Record<string, unknown> = {
+          school_id: schoolId,
+          class_id: classId,
+          activity_id: null,
+          title,
+          custom_topic: payload.custom_topic || title,
+          activity_snapshot: {
+            id: globalThis.crypto?.randomUUID
+              ? globalThis.crypto.randomUUID()
+              : `standalone-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            school_id: schoolId,
+            plan_id: null,
+            unit_index: null,
+            unit_title: null,
+            title,
+            instructions: '',
+            goals: [],
+            materials: payload.materials || '',
+            resources: [],
+            archived: false,
+            version: 1,
+          },
+          student_ids: payload.student_ids,
+          guide_ids: payload.guide_ids,
+          adaptations: payload.adaptations || {},
+          starts_at: payload.starts_at,
+          ends_at: payload.ends_at,
+          timezone: payload.timezone || timeZoneFallback,
+          status: payload.status,
+          private_notes: payload.private_notes || '',
+          version: 1,
+        }
+        if (sid) row.id = sid
+        return row
+      })
+
+      const { data: inserted, error: insertErr } = await db
+        .from('learning_sessions')
+        .insert(toInsert)
+        .select('*')
+
+      if (insertErr) throw insertErr
+
+      return NextResponse.json({
+        ok: true,
+        generated: (inserted || []).length,
+        createdCount: (inserted || []).length,
+        sessions: inserted || [],
+      })
+    }
     if (b.action === 'session') {
       const payload = validateSession(b)
       if (!a.classes.some((c) => c.id === payload.class_id))

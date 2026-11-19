@@ -7,7 +7,7 @@ const file = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
 const formsLib = loadTypescript(file('src/lib/forms.ts'))
 const templatesLib = loadTypescript(file('src/lib/form-templates.ts'))
 
-const { getFormFields, getStructuredFormFields, parseFormField, attachResponders } = formsLib
+const { getFormFields, getStructuredFormFields, parseFormField, attachResponders, isInquiryForm, buildPublicFormLink } = formsLib
 const { STARTER_FORM_TEMPLATES, getStarterTemplateById } = templatesLib
 
 test('structured field types include text, textarea, signature, checkbox, date, and file', () => {
@@ -100,6 +100,31 @@ test('attachResponders accurately matches families and identifies pending submis
   const attached = attachResponders(forms, families)
   assert.equal(attached[0].form_responses[0].responder_name, 'Silva Family')
   assert.deepEqual(attached[0].pending_families, ['Chen Family'])
+})
+
+test('buildPublicFormLink builds the no-account enrolment URL with the eoi mode query', () => {
+  assert.equal(
+    buildPublicFormLink('https://school.doodlepad.app', 'tok_abc123'),
+    'https://school.doodlepad.app/enrol/tok_abc123?mode=eoi',
+  )
+  assert.equal(
+    buildPublicFormLink('http://localhost:3000', 'tok_xyz'),
+    'http://localhost:3000/enrol/tok_xyz?mode=eoi',
+  )
+})
+
+test('isInquiryForm distinguishes inquiry/EOI forms from standard paperwork forms', () => {
+  assert.equal(isInquiryForm({ title: 'Expression of Interest', description: null }), true)
+  assert.equal(isInquiryForm({ title: 'Prospective family inquiry', description: null }), true)
+  assert.equal(
+    isInquiryForm({ title: 'New family form', description: 'Join our waitlist' }),
+    true,
+  )
+  assert.equal(isInquiryForm({ title: 'Emergency Medical Release', description: null }), false)
+  assert.equal(
+    isInquiryForm({ title: 'Field Trip Consent', description: 'Walking trip permission' }),
+    false,
+  )
 })
 
 test('attachResponders leaves pending families empty for inquiry forms', () => {

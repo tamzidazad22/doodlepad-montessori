@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  ExternalLink,
   Eye,
   FileText,
   LayoutTemplate,
@@ -37,6 +38,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import type { UserRole } from '@/lib/auth/roles'
 import {
+  buildPublicFormLink,
   getFormFields,
   getStructuredFormFields,
   isInquiryForm,
@@ -166,6 +168,7 @@ export default function FormsClient({
   const [eoiOpen, setEoiOpen] = useState(false)
   const [origin, setOrigin] = useState('')
   const [eoiCopied, setEoiCopied] = useState(false)
+  const [copiedFormId, setCopiedFormId] = useState<string | null>(null)
 
   const isOperator = viewerRole === 'operator'
   const showEoi = isOperator && Boolean(eoiToken)
@@ -174,7 +177,7 @@ export default function FormsClient({
     if (typeof window !== 'undefined') setOrigin(window.location.origin)
   }, [])
 
-  const eoiLink = origin && eoiToken ? `${origin}/enrol/${eoiToken}?mode=eoi` : ''
+  const eoiLink = origin && eoiToken ? buildPublicFormLink(origin, eoiToken) : ''
 
   const copyEoiLink = async () => {
     if (!eoiLink) return
@@ -184,6 +187,20 @@ export default function FormsClient({
       setTimeout(() => setEoiCopied(false), 2000)
     } catch {
       setEoiCopied(false)
+    }
+  }
+
+  const copyPublicLink = async (form: SchoolForm) => {
+    if (!eoiLink) return
+    try {
+      await navigator.clipboard.writeText(eoiLink)
+      setCopiedFormId(form.id)
+      setTimeout(
+        () => setCopiedFormId((current) => (current === form.id ? null : current)),
+        2000,
+      )
+    } catch {
+      setCopiedFormId(null)
     }
   }
 
@@ -619,6 +636,13 @@ export default function FormsClient({
                             </Badge>
                             {isOperator &&
                               form.status === 'published' &&
+                              (inquiry ? (
+                                <Badge variant="success">🌐 Public shareable form</Badge>
+                              ) : (
+                                <Badge variant="secondary">👥 Parent portal form</Badge>
+                              ))}
+                            {isOperator &&
+                              form.status === 'published' &&
                               waiting > 0 && (
                                 <span className="text-sm font-semibold text-[var(--navy)]">
                                   {waiting} awaiting response
@@ -695,6 +719,37 @@ export default function FormsClient({
                                 View responses
                                 {waiting > 0 && ` · ${waiting} waiting`}
                               </Button>
+                              {inquiry && (
+                                <>
+                                  <Button
+                                    size="sm"
+                                    className="gap-1.5"
+                                    disabled={!eoiLink}
+                                    onClick={() => copyPublicLink(form)}
+                                  >
+                                    {copiedFormId === form.id ? (
+                                      <>
+                                        <Check className="h-4 w-4" /> Copied!
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="h-4 w-4" /> Copy public link
+                                      </>
+                                    )}
+                                  </Button>
+                                  {eoiLink && (
+                                    <Button asChild variant="outline" size="sm" className="gap-1.5">
+                                      <a
+                                        href={eoiLink}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                      >
+                                        <ExternalLink className="h-4 w-4" /> Open form
+                                      </a>
+                                    </Button>
+                                  )}
+                                </>
+                              )}
                               {!inquiry && (
                                 <Button
                                   variant="outline"
@@ -711,6 +766,17 @@ export default function FormsClient({
                               )}
                             </div>
                           )}
+                          {form.status === 'published' &&
+                            (inquiry ? (
+                              <p className="text-sm text-[var(--slate)]">
+                                Share this link on your school website or social media to intake
+                                prospective inquiries without requiring an account.
+                              </p>
+                            ) : (
+                              <p className="text-sm text-[var(--slate)]">
+                                Available to enrolled families at Parent Portal (/parents/forms).
+                              </p>
+                            ))}
                           {reminders[form.id] && (
                             <p
                               role="status"
