@@ -158,6 +158,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
             { href: '/dashboard', label: 'Home', section: 'home', icon: 'home' },
             { href: '/attendance', label: 'Attendance', section: 'attendance', icon: 'attendance', module: 'attendance' },
             { href: '/sessions', label: 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+            { href: '/classes/room-log', label: 'Daily Activity Log', section: 'room-log', icon: 'feed', module: 'daily_care' },
           ],
         },
         {

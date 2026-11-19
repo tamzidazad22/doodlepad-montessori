@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { MessageSquare, Plus, Send, ArrowLeft, Megaphone } from 'lucide-react'
 import type {
   ConversationWithMeta,
@@ -8,7 +9,14 @@ import type {
   ParticipantRole,
   ParticipantSummary,
 } from '@/lib/messaging'
-import { formatMessageTimestamp } from '@/lib/messaging'
+import {
+  formatMessageTimestamp,
+  EMPTY_INBOX_HINTS,
+  getEmptyInboxCopy,
+  getNewConversationButtonTitle,
+} from '@/lib/messaging'
+
+export { EMPTY_INBOX_HINTS, getEmptyInboxCopy, getNewConversationButtonTitle }
 
 interface Me {
   id: string
@@ -274,6 +282,13 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
               <button
                 onClick={() => setShowNew(true)}
                 disabled={recipients.length === 0}
+                title={
+                  recipients.length === 0
+                    ? role === 'operator'
+                      ? 'Add staff guides or families to start messaging'
+                      : 'No recipients available yet'
+                    : undefined
+                }
                 className="inline-flex items-center gap-1.5 rounded-[9px] bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--navy-hover)] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -288,9 +303,7 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
                   <MessageSquare className="mx-auto mb-2 h-8 w-8 text-[var(--slate-light)]" />
                   <p className="text-sm font-semibold text-[var(--navy)]">No conversations yet</p>
                   <p className="mt-1 text-xs text-[var(--slate)]">
-                    {recipients.length
-                      ? 'Start a thread to begin messaging.'
-                      : 'You can message once your classes are set up.'}
+                    {getEmptyInboxCopy(role, recipients.length)}
                   </p>
                 </div>
               ) : (
@@ -346,17 +359,55 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
           {/* Active thread */}
           <section className={`flex flex-col ${activeId ? 'flex' : 'hidden md:flex'}`}>
             {!activeConversation ? (
-              <div className="flex flex-1 items-center justify-center p-10 text-center">
-                <div>
-                  <MessageSquare className="mx-auto mb-3 h-10 w-10 text-[var(--slate-light)]" />
-                  <p className="text-sm font-semibold text-[var(--navy)]">
-                    Select a conversation
-                  </p>
-                  <p className="mt-1 text-xs text-[var(--slate)]">
-                    Choose a thread on the left, or start a new one.
-                  </p>
+              conversations.length === 0 && recipients.length === 0 && role === 'operator' ? (
+                <div className="flex flex-1 items-center justify-center p-8 text-center">
+                  <div className="max-w-md">
+                    <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--bg-soft)] text-[var(--navy)]">
+                      <MessageSquare className="h-6 w-6 text-[var(--navy)]" />
+                    </div>
+                    <h2 className="text-base font-bold text-[var(--navy)]">
+                      Direct messaging is ready
+                    </h2>
+                    <p className="mt-1.5 text-xs leading-relaxed text-[var(--slate)]">
+                      Once staff guides or families are added to your school, you can send 1:1 direct messages here as the School Office.
+                    </p>
+                    <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                      <Link
+                        href="/staff"
+                        className="inline-flex items-center gap-1.5 rounded-[9px] border border-[var(--line)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--navy)] transition-colors hover:bg-[var(--bg-soft)]"
+                      >
+                        Manage Staff Guides
+                      </Link>
+                      <Link
+                        href="/families"
+                        className="inline-flex items-center gap-1.5 rounded-[9px] border border-[var(--line)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--navy)] transition-colors hover:bg-[var(--bg-soft)]"
+                      >
+                        View Families
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => setTab('announcements')}
+                        className="inline-flex items-center gap-1.5 rounded-[9px] bg-[var(--navy)] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--navy-hover)]"
+                      >
+                        <Megaphone className="h-3.5 w-3.5" />
+                        Post School Announcement
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="flex flex-1 items-center justify-center p-10 text-center">
+                  <div>
+                    <MessageSquare className="mx-auto mb-3 h-10 w-10 text-[var(--slate-light)]" />
+                    <p className="text-sm font-semibold text-[var(--navy)]">
+                      Select a conversation
+                    </p>
+                    <p className="mt-1 text-xs text-[var(--slate)]">
+                      Choose a thread on the left, or start a new one.
+                    </p>
+                  </div>
+                </div>
+              )
             ) : (
               <>
                 <header className="flex items-center gap-3 border-b border-[var(--line)] px-4 py-3">

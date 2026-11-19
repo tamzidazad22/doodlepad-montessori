@@ -190,6 +190,7 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
       { label: 'Home', href: '/dashboard', module: undefined },
       { label: 'Attendance', href: '/attendance', module: 'attendance' },
       { label: 'Schedule', href: '/sessions', module: 'scheduling' },
+      { label: 'Daily Activity Log', href: '/classes/room-log', module: 'daily_care' },
     ],
   )
 

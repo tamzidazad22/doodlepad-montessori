@@ -47,6 +47,8 @@ const blank = (): ClassDraft => ({
   student_ids: [],
   guide_ids: [],
   assignments: [],
+  custom_subjects: [],
+  materials: [],
 })
 
 const panel = 'rounded-[13px] border border-[var(--line)] bg-white p-5 space-y-4'

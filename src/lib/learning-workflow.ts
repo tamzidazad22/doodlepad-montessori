@@ -19,7 +19,7 @@ export type LearningActivity = {
 export type LearningSession = {
   id: string
   class_id: string
-  activity_id: string
+  activity_id: string | null
   activity_snapshot: LearningActivity
   student_ids: string[]
   guide_ids: string[]
@@ -30,6 +30,10 @@ export type LearningSession = {
   private_notes: string
   adaptations: Record<string, string>
   version: number
+  title?: string
+  topic?: string
+  custom_topic?: string
+  materials?: string
 }
 export type LearningRecord = {
   id: string
@@ -146,12 +150,21 @@ export function validateActivity(value: unknown) {
 }
 export function validateSession(value: unknown) {
   const b = object(value)
-  if (
-    !isUuid(b.class_id) ||
-    !isUuid(b.activity_id) ||
-    !['planned', 'completed', 'cancelled'].includes(String(b.status))
-  )
-    throw new Error('Choose a class and activity.')
+  const hasActivityId = isUuid(b.activity_id)
+  const title = typeof b.title === 'string' ? text(b.title, 200, true) : ''
+  const topic = typeof b.topic === 'string' ? text(b.topic, 200, true) : ''
+  const custom_topic = typeof b.custom_topic === 'string' ? text(b.custom_topic, 200, true) : ''
+  const customTitle = title || topic || custom_topic
+
+  if (!isUuid(b.class_id)) {
+    throw new Error('Choose a class.')
+  }
+  if (!hasActivityId && !customTitle) {
+    throw new Error('Choose an activity or enter a class topic.')
+  }
+  if (!['planned', 'completed', 'cancelled'].includes(String(b.status))) {
+    throw new Error('Choose a valid session status.')
+  }
   const starts = text(b.starts_at, 50, true),
     ends = text(b.ends_at, 50, true),
     timezone = text(b.timezone, 100, true)
@@ -167,7 +180,10 @@ export function validateSession(value: unknown) {
   } catch {
     throw new Error('Choose a valid timezone.')
   }
-  const adaptations = object(b.adaptations)
+  const adaptations =
+    b.adaptations && typeof b.adaptations === 'object' && !Array.isArray(b.adaptations)
+      ? (b.adaptations as Record<string, unknown>)
+      : {}
   const student_ids = ids(b.student_ids, false, 'student')
   const clean: Record<string, string> = {}
   for (const [id, note] of Object.entries(adaptations)) {
@@ -176,14 +192,18 @@ export function validateSession(value: unknown) {
   }
   return {
     class_id: b.class_id,
-    activity_id: b.activity_id,
+    activity_id: hasActivityId ? b.activity_id : null,
+    title: customTitle || undefined,
+    topic: topic || customTitle || undefined,
+    custom_topic: custom_topic || customTitle || undefined,
+    materials: typeof b.materials === 'string' && b.materials.trim() ? text(b.materials, 5000) : undefined,
     student_ids,
     guide_ids: ids(b.guide_ids, false, 'teacher'),
     starts_at: new Date(starts).toISOString(),
     ends_at: new Date(ends).toISOString(),
     timezone,
     status: b.status,
-    private_notes: text(b.private_notes, 5000),
+    private_notes: typeof b.private_notes === 'string' ? text(b.private_notes, 5000) : '',
     adaptations: clean,
   }
 }
@@ -207,6 +227,13 @@ export function validateRecord(value: unknown) {
 }
 // Adaptations are teacher-private; students receive only instructions and explicitly selected feedback.
 export function safeStudentSession(s: LearningSession) {
+  const snap = s.activity_snapshot || {
+    title: (s as any).title || (s as any).custom_topic || 'Session',
+    instructions: '',
+    goals: [],
+    materials: '',
+    resources: [],
+  }
   return {
     id: s.id,
     class_id: s.class_id,
@@ -215,11 +242,11 @@ export function safeStudentSession(s: LearningSession) {
     timezone: s.timezone,
     status: s.status,
     activity: {
-      title: s.activity_snapshot.title,
-      instructions: s.activity_snapshot.instructions,
-      goals: s.activity_snapshot.goals,
-      materials: s.activity_snapshot.materials,
-      resources: s.activity_snapshot.resources,
+      title: snap.title || (s as any).title || (s as any).custom_topic || 'Session',
+      instructions: snap.instructions || '',
+      goals: snap.goals || [],
+      materials: snap.materials || '',
+      resources: snap.resources || [],
     },
   }
 }

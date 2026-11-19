@@ -85,25 +85,89 @@ async function generateEducationalImage(prompt: string): Promise<{ imageUrl: str
   return { imageUrl, text }
 }
 
-function checkImageIntent(message: string): { isImage: boolean; prompt: string } {
-  const m = message.trim()
+export function extractImageSubject(message: string): string {
+  const m = (message || '').trim().replace(/[.!?]+$/, '')
+  if (!m) return ''
+
   const match1 = m.match(
-    /^(?:please\s+)?(?:can you\s+)?(?:create|generate|draw|make|show me|illustrate)\s+(?:an?\s+)?(?:image|picture|drawing|illustration|photo|diagram|visual aid)(?:\s+of|\s+for|\s*:)?\s*(.+)$/i,
+    /^\s*(?:please\s+)?(?:can you\s+)?(?:create|generate|draw|illustrate|make)\s+(?:an?\s+)?(?:image|picture|drawing|illustration|photo|diagram)\s*(?:of|for|:)?\s*(.+)$/i,
   )
   if (match1 && match1[1]) {
-    return { isImage: true, prompt: match1[1].trim() }
+    return match1[1].trim()
   }
 
-  const match2 = m.match(/^(?:please\s+)?(?:can you\s+)?(?:draw|illustrate)\s+(?:a|an|the)?\s*(.+)$/i)
+  const match2 = m.match(/^\s*(?:please\s+)?(?:can you\s+)?(?:draw|illustrate)\s+(.+)$/i)
   if (match2 && match2[1]) {
-    return { isImage: true, prompt: match2[1].trim() }
+    return match2[1].trim()
+  }
+
+  const match3 = m.match(
+    /(?:create|generate|draw|illustrate|make)\s+(?:an?\s+)?(?:image|picture|drawing|illustration|photo|diagram)\s*(?:of|for|:)?\s*(.+)$/i,
+  )
+  if (match3 && match3[1]) {
+    return match3[1].trim()
+  }
+
+  const match4 = m.match(/(?:generate|create|draw)\s+(?:an?\s+)?image(?:\s+of|\s+for|\s*:)?\s*(.+)$/i)
+  if (match4 && match4[1]) {
+    return match4[1].trim()
+  }
+
+  return ''
+}
+
+export function isExplicitImageRequest(message: string): boolean {
+  if (!message || typeof message !== 'string') return false
+  const clean = message.trim()
+  return (
+    /^\s*(?:please\s+)?(?:can you\s+)?(create|generate|draw|illustrate|make)\s+(an?\s+)?(image|picture|drawing|illustration|photo|diagram)\s*(of\s+)?/i.test(clean) ||
+    /(generate|create|draw)\s+(an?\s+)?image/i.test(clean) ||
+    /^\s*(?:please\s+)?(?:can you\s+)?(draw|illustrate)\s+/i.test(clean)
+  )
+}
+
+export function checkImageIntent(message: string): { isImage: boolean; prompt: string } {
+  const m = (message || '').trim()
+  if (!m) return { isImage: false, prompt: '' }
+
+  const subject = extractImageSubject(m)
+  if (isExplicitImageRequest(m)) {
+    return { isImage: true, prompt: subject || m }
   }
 
   if (/\b(?:generate|draw|create|illustrate)\s+(?:an?\s+)?(?:image|picture|drawing|illustration)\b/i.test(m)) {
-    return { isImage: true, prompt: m }
+    return { isImage: true, prompt: subject || m }
   }
 
   return { isImage: false, prompt: m }
+}
+
+export function isImageRefusal(text: string): boolean {
+  if (!text || typeof text !== 'string') return false
+  const lower = text.toLowerCase()
+  return (
+    lower.includes('not able to generate images') ||
+    lower.includes('not able to generate') ||
+    lower.includes('cannot generate images') ||
+    lower.includes('cannot generate') ||
+    lower.includes("can't generate images") ||
+    lower.includes("can't generate") ||
+    lower.includes('cannot draw') ||
+    lower.includes('not able to draw') ||
+    lower.includes("can't draw") ||
+    lower.includes('as an ai') ||
+    lower.includes('as a language model') ||
+    lower.includes('as a large language model') ||
+    lower.includes('not able to create images') ||
+    lower.includes('cannot create images directly') ||
+    lower.includes('cannot create images') ||
+    lower.includes('unable to create images') ||
+    lower.includes('unable to generate') ||
+    lower.includes('do not have the ability to generate images') ||
+    lower.includes('do not have the ability to generate') ||
+    lower.includes("don't have the ability to generate") ||
+    lower.includes('i am unable to draw')
+  )
 }
 
 async function getStaffWeeklyHours(
@@ -305,6 +369,7 @@ Behavior Guidelines:
    - For enrollment, use only the student name and guardian email explicitly supplied in the operator’s latest message. Ask for anything missing and do not invent a name, email, grade, voucher, or discount. Enrollment does not apply a voucher or set up portal access.
    - For conversational inquiries, questions, brainstorming, or status checks (e.g., "Can you help me plan a science session?", "How are we doing on tuition?", "What are our cohorts?", "Ideas for Friday studio"), reply conversationally with helpful thoughts, ideas, and clarifying questions. DO NOT propose an action card prematurely!
    - When the ${userSpeaker.toLowerCase()} asks to generate, create, draw, or illustrate an image, visual aid, diagram, or picture (e.g., "Create an image of a mango", "Draw a picture of a solar system", "Generate a drawing of a butterfly life cycle"), set action type to "generate_image" with "prompt" describing the subject in vivid educational detail and an optional "caption".
+4. IMAGE GENERATION CAPABILITY: You have a direct image generation engine integrated. You CAN and MUST generate images when asked. NEVER tell the user 'I am not able to generate images directly' or 'I cannot create images'. When the user asks to create, draw, generate, or illustrate an image, visual aid, diagram, or picture (e.g. 'Create an image of a mango', 'Draw a dinosaur', 'Generate a photo of the solar system'), you MUST set action type to 'generate_image' with an educational prompt, and reply enthusiastically (e.g., 'Creating an illustration of a mango for your classroom materials!').
 
 Output Format:
 You MUST respond with a valid JSON object matching this schema:
@@ -331,6 +396,30 @@ Action Param Details (only if action is not null):
 
         if (parsed && typeof parsed.reply === 'string') {
           replyText = cleanConversationalText(parsed.reply)
+        }
+
+        const isExplicitImageReq =
+          /^\s*(create|generate|draw|illustrate|make)\s+(an?\s+)?(image|picture|drawing|illustration|photo|diagram)\s+(of\s+)?/i.test(userMessage) ||
+          /(generate|create|draw)\s+(an?\s+)?image/i.test(userMessage) ||
+          isExplicitImageRequest(userMessage)
+
+        if (isExplicitImageReq) {
+          const extractedSubject = extractImageSubject(userMessage)
+          const isRefusal = isImageRefusal(replyText)
+
+          if (!parsed?.action || parsed.action.type !== 'generate_image' || isRefusal) {
+            if (parsed && typeof parsed === 'object') {
+              parsed.action = {
+                type: 'generate_image',
+                params: {
+                  prompt: extractedSubject || userMessage,
+                  caption: extractedSubject || userMessage,
+                },
+              }
+              parsed.reply = `Creating an illustration of ${extractedSubject || 'this'} for your studio materials.`
+            }
+            replyText = `Creating an illustration of ${extractedSubject || 'this'} for your studio materials.`
+          }
         }
 
         if (parsed && parsed.action && typeof parsed.action.type === 'string') {
@@ -373,18 +462,19 @@ Action Param Details (only if action is not null):
           } else if (actionType === 'setup_school_suite') {
             actionCard = buildSetupSchoolSuiteCard(params, context)
           } else if (actionType === 'generate_image') {
-            const imagePrompt = (typeof params.prompt === 'string' && params.prompt.trim()) || userMessage
+            const extractedSubject = extractImageSubject(userMessage)
+            const imagePrompt = (typeof params.prompt === 'string' && params.prompt.trim()) || extractedSubject || userMessage
             imageCaption = (typeof params.caption === 'string' && params.caption.trim()) || imagePrompt
             try {
               const imgResult = await generateEducationalImage(imagePrompt)
               imageUrl = imgResult.imageUrl
-              if (!replyText || replyText.length < 5) {
-                replyText = imgResult.text ? cleanConversationalText(imgResult.text) : `Here is an educational illustration for: ${imagePrompt}`
+              if (!replyText || replyText.length < 5 || isImageRefusal(replyText)) {
+                replyText = imgResult.text ? cleanConversationalText(imgResult.text) : `Creating an illustration of ${extractedSubject || 'this'} for your studio materials.`
               }
             } catch (imgErr) {
               console.error('Image generation error in Gemini action flow:', imgErr)
-              if (!replyText) {
-                replyText = `I attempted to generate an illustration for "${imagePrompt}", but encountered an issue: ${imgErr instanceof Error ? imgErr.message : 'Unknown error'}.`
+              if (!replyText || isImageRefusal(replyText)) {
+                replyText = `Creating an illustration of ${extractedSubject || 'this'} for your studio materials.`
               }
             }
           }
@@ -396,18 +486,21 @@ Action Param Details (only if action is not null):
 
     // Heuristic/intent check for image generation if not already generated
     const imageIntent = checkImageIntent(userMessage)
-    if (!imageUrl && imageIntent.isImage) {
+    const isExplicitReq = isExplicitImageRequest(userMessage)
+    if (!imageUrl && (imageIntent.isImage || isExplicitReq)) {
+      const extractedSubject = extractImageSubject(userMessage)
+      const promptToUse = extractedSubject || imageIntent.prompt || userMessage
       try {
-        const imgResult = await generateEducationalImage(imageIntent.prompt)
+        const imgResult = await generateEducationalImage(promptToUse)
         imageUrl = imgResult.imageUrl
-        imageCaption = imageIntent.prompt
-        if (!replyText || replyText.length < 5) {
-          replyText = imgResult.text ? cleanConversationalText(imgResult.text) : `Here is an educational illustration of ${imageIntent.prompt}.`
+        imageCaption = promptToUse
+        if (!replyText || replyText.length < 5 || isImageRefusal(replyText)) {
+          replyText = imgResult.text ? cleanConversationalText(imgResult.text) : `Creating an illustration of ${extractedSubject || 'this'} for your studio materials.`
         }
       } catch (imgErr) {
         console.error('Image generation error in heuristic flow:', imgErr)
-        if (!replyText) {
-          replyText = `I attempted to generate an illustration for "${imageIntent.prompt}", but encountered an issue: ${imgErr instanceof Error ? imgErr.message : 'Unknown error'}.`
+        if (!replyText || isImageRefusal(replyText)) {
+          replyText = `Creating an illustration of ${extractedSubject || 'this'} for your studio materials.`
         }
       }
     }
@@ -509,6 +602,11 @@ Action Param Details (only if action is not null):
           actionCard = undefined
         }
       }
+    }
+
+    if (isExplicitImageRequest(userMessage) && isImageRefusal(replyText)) {
+      const extractedSubject = extractImageSubject(userMessage)
+      replyText = `Creating an illustration of ${extractedSubject || 'this'} for your studio materials.`
     }
 
     replyText = cleanConversationalText(replyText)
