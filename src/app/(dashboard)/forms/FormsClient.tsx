@@ -169,6 +169,7 @@ export default function FormsClient({
   const [origin, setOrigin] = useState('')
   const [eoiCopied, setEoiCopied] = useState(false)
   const [copiedFormId, setCopiedFormId] = useState<string | null>(null)
+  const [copiedFormSpecificId, setCopiedFormSpecificId] = useState<string | null>(null)
 
   const isOperator = viewerRole === 'operator'
   const showEoi = isOperator && Boolean(eoiToken)
@@ -201,6 +202,21 @@ export default function FormsClient({
       )
     } catch {
       setCopiedFormId(null)
+    }
+  }
+
+  const copyFormSpecificLink = async (formId: string) => {
+    if (!origin) return
+    const link = `${origin}/eoi/${formId}`
+    try {
+      await navigator.clipboard.writeText(link)
+      setCopiedFormSpecificId(formId)
+      setTimeout(
+        () => setCopiedFormSpecificId((current) => (current === formId ? null : current)),
+        2000,
+      )
+    } catch {
+      setCopiedFormSpecificId(null)
     }
   }
 
@@ -734,6 +750,23 @@ export default function FormsClient({
                                     ) : (
                                       <>
                                         <Copy className="h-4 w-4" /> Copy public link
+                                      </>
+                                    )}
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="gap-1.5"
+                                    disabled={!origin}
+                                    onClick={() => copyFormSpecificLink(form.id)}
+                                  >
+                                    {copiedFormSpecificId === form.id ? (
+                                      <>
+                                        <Check className="h-4 w-4" /> Copied!
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="h-4 w-4" /> Copy form link
                                       </>
                                     )}
                                   </Button>

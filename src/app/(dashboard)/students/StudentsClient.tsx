@@ -21,8 +21,10 @@ import { gradeChoiceLabel, matchGrade, type GradeChoice } from '@/lib/grades'
 import FieldTripEmergencySheet from '@/components/students/FieldTripEmergencySheet'
 import EmergencySheet, { type EmergencySheetSchool } from '@/components/students/EmergencySheet'
 import KioskBadgeSheet from '@/components/students/KioskBadgeSheet'
+import StateLicensingPacket from '@/components/students/StateLicensingPacket'
 import type { FieldTripStudent } from '@/lib/field-trip-server'
 import type { EmergencySheetData } from '@/lib/emergency-sheet'
+import { buildCentralRecord } from '@/lib/central-student-record'
 import {
   Users,
   Plus,
@@ -156,6 +158,7 @@ export default function StudentsClient({
   const [attendanceError, setAttendanceError] = useState('')
   const [expandedStudent, setExpandedStudent] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<'roster' | 'attendance'>('roster')
+  const isMicroschool = schoolModel === 'microschool'
 
   const refreshStudents = useCallback(async () => {
     const res = await fetch('/api/students')
@@ -540,6 +543,41 @@ export default function StudentsClient({
                             <dd className="break-words text-[var(--navy)]">{value || '—'}</dd>
                           </div>
                         ))}
+                        {isMicroschool && sheetsById.has(student.id) && (() => {
+                          const sheet = sheetsById.get(student.id)!
+                          return (
+                            <div className="sm:col-span-3 rounded-[10px] border border-[var(--line)] bg-white p-3">
+                              <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-[var(--slate)]">
+                                Central Record
+                              </p>
+                              <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+                                {[
+                                  ['Preferred name', sheet.preferredName],
+                                  ['Grade', sheet.grade],
+                                  ['Classroom', sheet.classroom],
+                                  ['Allergies', sheet.medical.allergies],
+                                  ['Dietary restrictions', sheet.medical.dietaryRestrictions],
+                                  ['Daily medications', sheet.medical.dailyMedications],
+                                  ['Medical conditions', sheet.medical.medicalConditions],
+                                  ['Pediatrician', sheet.medical.pediatricianName],
+                                  ['Hospital preference', sheet.medical.hospitalPreference],
+                                  ['Primary guardian', sheet.primaryGuardian?.name ?? null],
+                                  ['Guardian phone', sheet.primaryGuardian?.phone ?? null],
+                                  ['Guardian email', sheet.primaryGuardian?.email ?? null],
+                                  ['Emergency contact', sheet.emergencyContacts[0]?.name ?? null],
+                                  ['Emergency phone', sheet.emergencyContacts[0]?.phone ?? null],
+                                  ['Consent authorized', sheet.consent.emergencyCareAuthorized ? 'Yes' : 'No'],
+                                  ['Consent signed by', sheet.consent.signedBy],
+                                ].map(([label, value]) => (
+                                  <div key={label as string} className="py-0.5">
+                                    <span className="text-[11px] text-[var(--slate)]">{label}: </span>
+                                    <span className="text-[12px] text-[var(--navy)]">{(value as string | null) || '—'}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )
+                        })()}
                         {student.notes && (
                           <div className="sm:col-span-3">
                             <dt className="mb-0.5 text-xs text-[var(--slate)]">Notes</dt>
@@ -551,6 +589,47 @@ export default function StudentsClient({
                             <EmergencySheet
                               sheets={[sheetsById.get(student.id)!]}
                               school={emergencySchool}
+                            />
+                          </div>
+                        )}
+                        {isMicroschool && sheetsById.has(student.id) && (
+                          <div className="sm:col-span-3">
+                            <StateLicensingPacket
+                              record={buildCentralRecord(
+                                {
+                                  id: student.id,
+                                  firstName: student.first_name,
+                                  lastName: student.last_name,
+                                  birthDate: student.date_of_birth,
+                                  grade: student.grade_level,
+                                  ...(() => {
+                                    const sheet = sheetsById.get(student.id)!
+                                    return {
+                                      preferredName: sheet.preferredName ?? undefined,
+                                      classroom: sheet.classroom ?? undefined,
+                                      photoUrl: sheet.photoUrl ?? undefined,
+                                      guardians: sheet.guardians,
+                                      emergencyContacts: sheet.emergencyContacts,
+                                      pickupPeople: sheet.pickupPeople,
+                                      allergies: sheet.medical.allergies ?? undefined,
+                                      dietaryRestrictions: sheet.medical.dietaryRestrictions ?? undefined,
+                                      dailyMedications: sheet.medical.dailyMedications ?? undefined,
+                                      medicalConditions: sheet.medical.medicalConditions ?? undefined,
+                                      carriesEpipen: sheet.medical.carriesEpipen,
+                                      epipenLocation: sheet.medical.epipenLocation ?? undefined,
+                                      pediatricianName: sheet.medical.pediatricianName ?? undefined,
+                                      pediatricianPhone: sheet.medical.pediatricianPhone ?? undefined,
+                                      hospitalPreference: sheet.medical.hospitalPreference ?? undefined,
+                                      consentSignedBy: sheet.consent.signedBy ?? undefined,
+                                      consentSignedAt: sheet.consent.signedAt ?? undefined,
+                                      emergencyCareOk: sheet.consent.emergencyCareAuthorized,
+                                    }
+                                  })(),
+                                },
+                                today,
+                              )}
+                              schoolToday={today}
+                              studentName={fullName(student)}
                             />
                           </div>
                         )}

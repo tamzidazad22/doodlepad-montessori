@@ -161,3 +161,17 @@ export function getStructuredFormFields(form: Pick<SchoolForm, 'fields'>): FormF
     .filter((f): f is FormFieldDefinition => f !== null)
 }
 
+/**
+ * Pre-fills a form's answers from a Central Student Record. Returns a partial answers map
+ * (field label → value) for every field whose label matches a known profile field. Fields
+ * with no matching value are omitted so the caller can merge over existing answers.
+ *
+ * Import CentralStudentRecord and autoFillFields from central-student-record to use this.
+ * This overload accepts an already-computed fill map to keep forms.ts dependency-free.
+ */
+export function mergeAutoFill(
+  existing: Record<string, string>,
+  prefilled: Record<string, string>,
+): Record<string, string> {
+  return { ...prefilled, ...existing }
+}
