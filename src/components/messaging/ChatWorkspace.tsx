@@ -310,7 +310,7 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
                 <ul>
                   {conversations.map((c) => {
                     const other = c.otherParticipants[0]
-                    const meta = other ? ROLE_META[other.role] : ROLE_META.operator
+                    const meta = other && ROLE_META[other.role] ? ROLE_META[other.role] : ROLE_META.operator
                     const isActive = c.id === activeId
                     return (
                       <li key={c.id}>
@@ -425,10 +425,10 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
                     {activeConversation.otherParticipants[0] && (
                       <span
                         className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                          ROLE_META[activeConversation.otherParticipants[0].role].badge
+                          (ROLE_META[activeConversation.otherParticipants[0].role] ?? ROLE_META.operator).badge
                         }`}
                       >
-                        {ROLE_META[activeConversation.otherParticipants[0].role].label}
+                        {(ROLE_META[activeConversation.otherParticipants[0].role] ?? ROLE_META.operator).label}
                         {activeConversation.otherParticipants[0].subtitle
                           ? ` · ${activeConversation.otherParticipants[0].subtitle}`
                           : ''}

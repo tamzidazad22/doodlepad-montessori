@@ -216,3 +216,25 @@ test('decorateConversation formats operator office conversations with parents', 
   assert.equal(decorated.otherParticipants[0].role, 'parent')
   assert.equal(decorated.otherParticipants[0].subtitle, 'Maya’s parent')
 })
+
+test('decorateConversation formats School Office title from parent view', () => {
+  const directory = {
+    'usr-operator-1': { id: 'usr-operator-1', name: 'Doodlepad Academy Office', role: 'operator' },
+    'usr-parent-1': { id: 'usr-parent-1', name: 'David Lin', role: 'parent', subtitle: 'Maya’s parent' },
+  }
+  const convo = {
+    id: 'c-office-parent',
+    participant_ids: ['usr-operator-1', 'usr-parent-1'],
+    last_message_at: '2026-11-21T11:00:00Z',
+    created_at: '2026-11-20T10:00:00Z',
+  }
+  const decorated = m.decorateConversation(
+    convo,
+    [],
+    'usr-parent-1',
+    directory,
+  )
+  assert.equal(decorated.displayTitle, 'Doodlepad Academy Office')
+  assert.equal(decorated.otherParticipants[0].role, 'operator')
+})
+

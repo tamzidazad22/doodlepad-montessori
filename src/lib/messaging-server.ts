@@ -65,7 +65,7 @@ export async function getMessagingIdentity(user: User): Promise<MessagingIdentit
       userId: user.id,
       role: 'operator',
       schoolId: school?.id ?? null,
-      name: 'School office',
+      name: school?.name ? `${school.name.trim()} Office` : 'School Office',
     }
   }
 
@@ -140,7 +140,7 @@ export async function getRecipientsForUser(user: User): Promise<ParticipantSumma
 
 type Admin = ReturnType<typeof createAdminClient>
 
-/** A parent can message the guides of their children's classes. */
+/** A parent can message the guides of their children's classes and the School Office. */
 async function parentRecipients(admin: Admin, user: User): Promise<ParticipantSummary[]> {
   const familyIds = user.email_confirmed_at ? await getParentFamilyIds(admin, user.id) : []
   if (!familyIds.length) return []
@@ -150,13 +150,33 @@ async function parentRecipients(admin: Admin, user: User): Promise<ParticipantSu
     .in('family_id', familyIds)
     .eq('status', 'active')
   if (!kids?.length) return []
-  const schoolId = kids[0].school_id
+  const schoolIds = Array.from(
+    new Set(kids.map((k) => k.school_id).filter((x): x is string => Boolean(x))),
+  )
   const kidIds = new Set(kids.map((k) => k.id))
+
+  const officeRecipients: ParticipantSummary[] = []
+  if (schoolIds.length) {
+    const { data: schools } = await admin
+      .from('schools')
+      .select('id, name, operator_id')
+      .in('id', schoolIds)
+    for (const school of schools ?? []) {
+      if (school.operator_id && school.operator_id !== user.id) {
+        officeRecipients.push({
+          id: school.operator_id,
+          name: `${school.name ? school.name.trim() : 'School'} Office`,
+          role: 'operator',
+          subtitle: 'School Office',
+        })
+      }
+    }
+  }
 
   const { data: classes } = await admin
     .from('school_classes')
     .select('id, name, student_ids, guide_ids')
-    .eq('school_id', schoolId)
+    .in('school_id', schoolIds)
     .eq('archived', false)
   const guideIds = new Set<string>()
   for (const c of classes ?? []) {
@@ -164,38 +184,56 @@ async function parentRecipients(admin: Admin, user: User): Promise<ParticipantSu
       for (const g of c.guide_ids ?? []) guideIds.add(g)
     }
   }
-  if (!guideIds.size) return []
 
-  const { data: staff } = await admin
-    .from('staff_members')
-    .select('id, name, email, user_id')
-    .in('id', [...guideIds])
-    .eq('status', 'active')
-  return dedupeById(
-    (staff ?? [])
-      .filter((s) => s.user_id)
+  let staffRecipients: ParticipantSummary[] = []
+  if (guideIds.size) {
+    const { data: staff } = await admin
+      .from('staff_members')
+      .select('id, name, email, user_id')
+      .in('id', [...guideIds])
+      .eq('status', 'active')
+    staffRecipients = (staff ?? [])
+      .filter((s) => s.user_id && s.user_id !== user.id)
       .map((s) => ({
         id: s.user_id as string,
         name: s.name?.trim() || s.email?.split('@')[0] || 'Guide',
         role: 'teacher_guide' as ParticipantRole,
         subtitle: 'Your child’s guide',
-      })),
-  )
+      }))
+  }
+
+  return dedupeById([...officeRecipients, ...staffRecipients])
 }
 
-/** A guide can message the parents and students of their classes. */
+/** A guide can message the parents and students of their classes, and the School Office. */
 async function teacherRecipients(admin: Admin, user: User): Promise<ParticipantSummary[]> {
   const w = await getTeacherWorkspace(user)
   if (!w.schoolId) return []
+
+  const officeRecipients: ParticipantSummary[] = []
+  const { data: school } = await admin
+    .from('schools')
+    .select('id, name, operator_id')
+    .eq('id', w.schoolId)
+    .maybeSingle()
+  if (school?.operator_id && school.operator_id !== user.id) {
+    officeRecipients.push({
+      id: school.operator_id,
+      name: `${school.name ? school.name.trim() : 'School'} Office`,
+      role: 'operator',
+      subtitle: 'School Office',
+    })
+  }
+
   const studentIds = Array.from(new Set(w.classes.flatMap((c) => c.student_ids ?? [])))
-  if (!studentIds.length) return []
+  if (!studentIds.length) return officeRecipients
 
   const { data: students } = await admin
     .from('students')
     .select('id, first_name, last_name, family_id')
     .in('id', studentIds)
     .eq('status', 'active')
-  if (!students?.length) return []
+  if (!students?.length) return officeRecipients
 
   const familyIds = Array.from(
     new Set(students.map((s) => s.family_id).filter((x): x is string => Boolean(x))),
@@ -215,7 +253,7 @@ async function teacherRecipients(admin: Admin, user: User): Promise<ParticipantS
   for (const s of students) {
     const childName = `${s.first_name} ${s.last_name}`.trim()
     const fam = s.family_id ? familyById.get(s.family_id) : undefined
-    if (fam?.user_id) {
+    if (fam?.user_id && fam.user_id !== user.id) {
       recipients.push({
         id: fam.user_id,
         name: fam.name?.trim() || `${childName}’s parent`,
@@ -224,7 +262,7 @@ async function teacherRecipients(admin: Admin, user: User): Promise<ParticipantS
       })
     }
     const studentUserId = accountByStudent.get(s.id)
-    if (studentUserId) {
+    if (studentUserId && studentUserId !== user.id) {
       recipients.push({
         id: studentUserId,
         name: childName,
@@ -233,7 +271,7 @@ async function teacherRecipients(admin: Admin, user: User): Promise<ParticipantS
       })
     }
   }
-  return dedupeById(recipients)
+  return dedupeById([...officeRecipients, ...recipients])
 }
 
 /** A student can message the guides of their classes. */
@@ -259,7 +297,7 @@ async function studentRecipients(admin: Admin, user: User): Promise<ParticipantS
     .eq('status', 'active')
   return dedupeById(
     (staff ?? [])
-      .filter((s) => s.user_id)
+      .filter((s) => s.user_id && s.user_id !== user.id)
       .map((s) => ({
         id: s.user_id as string,
         name: s.name?.trim() || s.email?.split('@')[0] || 'Guide',
@@ -283,7 +321,7 @@ async function operatorRecipients(admin: Admin, user: User): Promise<Participant
     .eq('school_id', school.id)
     .eq('status', 'active')
   const staffRecipients = (staff ?? [])
-    .filter((s) => s.user_id)
+    .filter((s) => s.user_id && s.user_id !== user.id)
     .map((s) => ({
       id: s.user_id as string,
       name: s.name?.trim() || s.email?.split('@')[0] || 'Guide',
@@ -293,10 +331,37 @@ async function operatorRecipients(admin: Admin, user: User): Promise<Participant
 
   const { data: families } = await admin
     .from('families')
-    .select('id, name, user_id')
+    .select('id, name, email, user_id')
     .eq('school_id', school.id)
+
+  const unlinked = (families ?? []).filter((f) => !f.user_id && f.email)
+  if (unlinked.length) {
+    try {
+      const emailMap = new Map<string, string>()
+      for (let page = 1; page <= 5; page++) {
+        const { data: userData, error } = await admin.auth.admin.listUsers({ page, perPage: 200 })
+        if (error || !userData?.users?.length) break
+        for (const u of userData.users) {
+          if (u.email && u.id) {
+            emailMap.set(u.email.trim().toLowerCase(), u.id)
+          }
+        }
+        if (userData.users.length < 200) break
+      }
+      for (const f of unlinked) {
+        const matchedUserId = f.email ? emailMap.get(f.email.trim().toLowerCase()) : undefined
+        if (matchedUserId) {
+          f.user_id = matchedUserId
+          await admin.from('families').update({ user_id: matchedUserId }).eq('id', f.id)
+        }
+      }
+    } catch {
+      // ignore auth check failures gracefully
+    }
+  }
+
   const familyRecipients = (families ?? [])
-    .filter((f) => f.user_id)
+    .filter((f) => f.user_id && f.user_id !== user.id)
     .map((f) => ({
       id: f.user_id as string,
       name: f.name?.trim() || 'Parent',
@@ -320,14 +385,25 @@ export async function resolveParticipants(
   const admin = createAdminClient()
 
   try {
-    const [{ data: staff }, { data: families }, { data: accounts }] = await Promise.all([
+    const [{ data: staff }, { data: families }, { data: accounts }, { data: schools }] = await Promise.all([
       admin.from('staff_members').select('user_id, name, email').in('user_id', unknown),
       admin.from('families').select('user_id, name').in('user_id', unknown),
       admin.from('student_accounts').select('user_id, student_id').in('user_id', unknown),
+      admin.from('schools').select('operator_id, name').in('operator_id', unknown),
     ])
 
+    for (const sch of schools ?? []) {
+      if (sch.operator_id) {
+        directory[sch.operator_id] = {
+          id: sch.operator_id,
+          name: sch.name ? `${sch.name.trim()} Office` : 'School Office',
+          role: 'operator',
+        }
+      }
+    }
+
     for (const s of staff ?? []) {
-      if (s.user_id) {
+      if (s.user_id && !directory[s.user_id]) {
         directory[s.user_id] = {
           id: s.user_id,
           name: s.name?.trim() || s.email?.split('@')[0] || 'Guide',
@@ -336,7 +412,7 @@ export async function resolveParticipants(
       }
     }
     for (const f of families ?? []) {
-      if (f.user_id) {
+      if (f.user_id && !directory[f.user_id]) {
         directory[f.user_id] = { id: f.user_id, name: f.name?.trim() || 'Parent', role: 'parent' }
       }
     }
@@ -349,7 +425,7 @@ export async function resolveParticipants(
       const studentById = new Map((students ?? []).map((st) => [st.id, st]))
       for (const a of accounts ?? []) {
         const st = studentById.get(a.student_id)
-        if (a.user_id && st) {
+        if (a.user_id && st && !directory[a.user_id]) {
           directory[a.user_id] = {
             id: a.user_id,
             name: `${st.first_name} ${st.last_name}`.trim(),
