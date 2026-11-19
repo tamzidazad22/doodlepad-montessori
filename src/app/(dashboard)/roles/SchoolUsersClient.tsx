@@ -907,7 +907,7 @@ export default function SchoolUsersClient({
 
       {tab === 'users' ? (
         <div className="space-y-5">
-          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
             <label className="relative block">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--slate-light)]" />
               <Input
@@ -917,6 +917,23 @@ export default function SchoolUsersClient({
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9"
               />
+            </label>
+            <label className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-[var(--slate)]">Role</span>
+              <select
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value as RoleFilter)}
+                className="h-10 rounded-[9px] border border-[var(--line)] bg-white px-3 text-sm text-[var(--navy)]"
+              >
+                {roleFilters.map((item) => {
+                  const count = item.key === 'all' ? counts.all : counts[item.key]
+                  return (
+                    <option key={item.key} value={item.key}>
+                      {item.label} ({count})
+                    </option>
+                  )
+                })}
+              </select>
             </label>
             <label className="flex items-center gap-2">
               <span className="text-xs font-semibold text-[var(--slate)]">Status</span>
@@ -930,28 +947,6 @@ export default function SchoolUsersClient({
                 <option value="invited">Invited</option>
               </select>
             </label>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {roleFilters.map((item) => {
-              const count = item.key === 'all' ? counts.all : counts[item.key]
-              const active = roleFilter === item.key
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setRoleFilter(item.key)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    active
-                      ? 'border-[var(--navy)] bg-[var(--navy)] text-white'
-                      : 'border-[var(--line)] bg-white text-[var(--navy)] hover:bg-[var(--bg-soft)]'
-                  }`}
-                >
-                  {item.label}
-                  <span className={active ? 'text-white/80' : 'text-[var(--slate)]'}>{count}</span>
-                </button>
-              )
-            })}
           </div>
 
           <Card className="overflow-hidden">
