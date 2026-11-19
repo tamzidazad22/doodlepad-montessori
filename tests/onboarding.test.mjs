@@ -494,9 +494,10 @@ test('guided planning accepts invited educators, defers students, and requires e
   data.teachers[0].user_id = null
   let progress = setupProgress(data, { guided: true })
   assert.equal(progress.ready, true)
-  assert.equal(progress.total, 4)
+  assert.equal(progress.total, 3)
   assert.equal(progress.steps.find((step) => step.id === 'families').done, false)
   assert.equal(progress.steps.find((step) => step.id === 'families').required, false)
+  assert.equal(progress.steps.find((step) => step.id === 'curriculum').required, false)
   data.school.module_visibility = { ...modules.ARCHETYPE_PRESETS.microschool, school_model: undefined }
   progress = setupProgress(data, { guided: true })
   assert.equal(progress.ready, false)
@@ -508,6 +509,21 @@ test('guided planning accepts invited educators, defers students, and requires e
   data.school.module_visibility = { ...modules.ARCHETYPE_PRESETS.childcare, school_model: 'childcare', curriculum: false }
   data.classes[0].assignments = []
   progress = setupProgress(data, { guided: true })
+  assert.equal(progress.ready, true)
+  assert.equal(progress.total, 3)
+})
+
+test('in guided mode, missing curriculum does not block ready and curriculum is marked required: false', () => {
+  const data = fixture()
+  data.school.time_zone = 'America/Toronto'
+  data.school.module_visibility = { ...modules.ARCHETYPE_PRESETS.microschool, school_model: 'microschool' }
+  data.classes[0].assignments = []
+  data.plans = []
+  const progress = setupProgress(data, { guided: true })
+  const curriculumStep = progress.steps.find((step) => step.id === 'curriculum')
+  assert.equal(curriculumStep.done, false)
+  assert.equal(curriculumStep.required, false)
+  assert.equal(curriculumStep.description.includes('You can flesh out lesson plans and schedules later.'), true)
   assert.equal(progress.ready, true)
   assert.equal(progress.total, 3)
 })

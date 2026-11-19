@@ -27,7 +27,7 @@ export const SETUP_STEPS = [
   {
     id: 'curriculum',
     title: 'Choose what each class will learn',
-    description: 'Choose a class, then add its subjects and topics.',
+    description: 'Choose a class, then add its subjects and topics. You can flesh out lesson plans and schedules later.',
     requires: ['class'],
     action: 'Choose curriculum',
   },
@@ -179,6 +179,7 @@ export const STEP_GUIDES: Record<SetupStepId, StepGuide> = {
       'Assign the plan to your class studio.',
     ],
     proTips: [
+      'You can flesh out lesson plans and schedules later.',
       'You can use the "Add topics in bulk, one per line" tool to paste 10–20 unit titles from your existing curriculum in one click.',
       'You can start with a simple 2-unit outline for Week 1 and expand topics as the term progresses.',
     ],
@@ -297,7 +298,7 @@ export function setupProgress(data: SetupData, options: { guided?: boolean } = {
               'Import student details for your existing families, or collect them through your enrolment link.',
           }
         : {}),
-      required: !options.guided || step.id !== 'families',
+      required: !options.guided || (step.id !== 'families' && step.id !== 'curriculum'),
       done: done[step.id],
       missing: step.requires.filter((id) => !done[id]),
       guide: STEP_GUIDES[step.id],

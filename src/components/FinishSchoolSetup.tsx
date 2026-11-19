@@ -1,10 +1,20 @@
 'use client'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-export function FinishSchoolSetup() {
+export function FinishSchoolSetup({
+  label,
+  variant,
+  size,
+  className,
+}: {
+  label?: string
+  variant?: 'default' | 'accent' | 'emerald' | 'outline' | 'secondary' | 'destructive' | 'ghost' | 'link'
+  size?: 'default' | 'sm' | 'lg' | 'icon'
+  className?: string
+} = {}) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  return <div className="space-y-3"><Button disabled={busy} onClick={async () => {
+  return <div className="space-y-3"><Button disabled={busy} variant={variant} size={size} className={className} onClick={async () => {
     setBusy(true)
     setError('')
     try {
@@ -16,5 +26,5 @@ export function FinishSchoolSetup() {
       setError(failure instanceof Error ? failure.message : 'Setup could not be completed.')
       setBusy(false)
     }
-  }}>{busy ? 'Finishing…' : 'Finish setup and open portal'}</Button>{error && <p role="alert" className="text-sm text-red-700">{error}</p>}</div>
+  }}>{busy ? 'Finishing…' : (label || 'Finish setup and open portal')}</Button>{error && <p role="alert" className="text-sm text-red-700">{error}</p>}</div>
 }

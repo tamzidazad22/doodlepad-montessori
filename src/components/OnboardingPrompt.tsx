@@ -22,7 +22,7 @@ export default async function OnboardingPrompt({
         </Link>
       </p>
     )
-  const { progress } = state
+  const progress = state.guidedProgress || state.progress
   if (progress.ready || normalizeModuleVisibility(state.school?.module_visibility).onboarding_completed_at) return null
   const next = progress.steps.find((s) => s.id === progress.next)
   return (
