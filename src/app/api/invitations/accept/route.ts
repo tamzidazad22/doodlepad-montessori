@@ -97,6 +97,7 @@ export async function POST(req: NextRequest) {
         password,
         email_confirm: true,
         app_metadata: { role: invite.role, school_id: invite.school_id },
+        user_metadata: { role: invite.role },
       })
       if (created.error) {
         const msg = (created.error.message || '').toLowerCase()
@@ -141,6 +142,7 @@ export async function POST(req: NextRequest) {
   if (alreadyActive) {
     await admin.auth.admin.updateUserById(user.id, {
       app_metadata: { ...user.app_metadata, role: invite.role, school_id: invite.school_id },
+      user_metadata: { ...user.user_metadata, role: invite.role },
     })
     return NextResponse.json({
       ok: true,

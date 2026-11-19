@@ -6,6 +6,14 @@
 - **Always Delegate**: **Never write implementation code or modify project files directly.** All coding, refactoring, feature work, and test-writing MUST be delegated to worker agents (Codex / Claude first, Antigravity subagents upon quota limits).
 - **Orchestration**: Break down requirements into modular tickets, launch parallel dev worker agents, verify output/tests, and keep the user updated on velocity and roadmap status.
 
+## Strict Interactive Guardrails & Anti-Hang Protocol
+- **Zero Async Wait / Message Board Loops in Interactive Mode**: Never use `swarm_wait`, unbounded background polling, or message-board wait loops during user interaction. All worker agent invocations (`claude -p`, `codex exec`) and tool calls must execute with strict bounded timeouts and return promptly.
+- **Strict Execution Timeouts**: Set `WaitMsBeforeAsync` to <= 5000ms. Never allow a tool call or process to hang the conversation turn.
+- **Immediate Emergency Ack & Fallback**: When the user reports an urgent production issue, login blockage, or live demo emergency:
+  1. The IMMEDIATE FIRST action must be a direct acknowledgment and manual unblock (e.g., direct 1-click magic link or instant credential reset) delivered to the user.
+  2. Never execute prolonged, silent diagnostics while the user is actively blocked.
+- **Pre-Demo Credential & Fallback Verification**: Always guarantee that tested, static credentials and one-click bypass links are in the user's hands prior to any demonstration.
+
 <!-- BEGIN:nextjs-agent-rules -->
 # This is NOT the Next.js you know
 

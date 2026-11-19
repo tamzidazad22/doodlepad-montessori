@@ -281,6 +281,7 @@ export async function acceptInvite(
 
   const { error: roleError } = await admin.auth.admin.updateUserById(user.id, {
     app_metadata: { ...user.app_metadata, role: invite.role, school_id: invite.school_id },
+    user_metadata: { ...user.user_metadata, role: invite.role },
   })
   if (roleError) return { ok: false, error: 'The invitation could not be accepted.', status: 500 }
 

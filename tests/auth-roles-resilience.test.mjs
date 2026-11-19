@@ -1,0 +1,47 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
+import { loadTypescript } from './helpers/load-typescript.mjs'
+
+const path = (file) => fileURLToPath(new URL(`../src/lib/${file}`, import.meta.url))
+const roles = loadTypescript(path('auth/roles.ts'))
+const { getUserRole, getRoleHomePath } = roles
+
+test('role only in user_metadata resolves correctly', () => {
+  assert.equal(getUserRole({ user_metadata: { role: 'teacher_guide' } }), 'teacher_guide')
+  assert.equal(getUserRole({ user_metadata: { role: 'parent' } }), 'parent')
+  assert.equal(getUserRole({ user_metadata: { role: 'student' } }), 'student')
+})
+
+test("'teacher' alias in user_metadata maps to 'teacher_guide'", () => {
+  assert.equal(getUserRole({ user_metadata: { role: 'teacher' } }), 'teacher_guide')
+})
+
+test('role in app_metadata resolves correctly', () => {
+  assert.equal(getUserRole({ app_metadata: { role: 'parent' } }), 'parent')
+  assert.equal(getUserRole({ app_metadata: { role: 'student' } }), 'student')
+  assert.equal(getUserRole({ app_metadata: { role: 'teacher_guide' } }), 'teacher_guide')
+})
+
+test('app_metadata.role takes precedence over user_metadata.role when both exist', () => {
+  assert.equal(
+    getUserRole({ app_metadata: { role: 'parent' }, user_metadata: { role: 'student' } }),
+    'parent',
+  )
+})
+
+test("fallback to 'operator' when neither app_metadata nor user_metadata has a role", () => {
+  assert.equal(getUserRole({ app_metadata: {}, user_metadata: {} }), 'operator')
+})
+
+test("fallback to 'operator' for null/undefined user", () => {
+  assert.equal(getUserRole(null), 'operator')
+  assert.equal(getUserRole(undefined), 'operator')
+})
+
+test('getRoleHomePath maps each role to its home path', () => {
+  assert.equal(getRoleHomePath('teacher_guide'), '/teacher-home')
+  assert.equal(getRoleHomePath('parent'), '/parents')
+  assert.equal(getRoleHomePath('student'), '/student-home')
+  assert.equal(getRoleHomePath('operator'), '/dashboard')
+})
