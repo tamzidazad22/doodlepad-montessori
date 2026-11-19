@@ -1,5 +1,5 @@
 # Doodlepad Microschool OS — Engineering & Architecture Handover
-*Last Updated: 2026-11-19 (Post-Enrolment Form Customizer, Inquiry Forms & Modular Engine V3.2)*
+*Last Updated: 2026-11-19 (Post-Course Series Planner, Student 4-Digit PIN, and Class Workspace Polish)*
 
 Welcome to **Doodlepad**. This document is the master engineering, architectural, and operational handover for Codex, incoming engineers, and autonomous dev agents.
 
@@ -27,7 +27,7 @@ Doodlepad is the **Composable Lego-Brick Operating System for Modern Alternative
   - **Backend / Auth**: Supabase Auth & PostgreSQL with Row Level Security (RLS).
   - **Payments & Billing**: Stripe Connect (direct school payouts & offline ledger tracking).
   - **Transactional Email**: Resend API.
-  - **Test Runner**: Native Node.js Test Runner (`node --test tests/*.test.mjs`, **1,125 passing tests, 0 failures**).
+  - **Test Runner**: Native Node.js Test Runner (`node --test tests/*.test.mjs`, **1,139 passing tests, 0 failures**).
 
 ---
 
@@ -157,6 +157,35 @@ Doodlepad follows an uncompromising **Tactile Editorial** design philosophy docu
 
 ---
 
+### 2.9 Public Expression of Interest Links & Paperwork Routing
+- Form cards on `/forms` display explicit status destinations (`🌐 Public Shareable Form` vs. `👥 Parent Portal Form`).
+- One-click public link copying (`buildPublicFormLink`) with instant visual feedback.
+- Direct external-link opening (`/enrol/{token}?mode=eoi`).
+
+---
+
+### 2.10 Multi-Session Course & Subject Planner (`generateSubjectSeriesDrafts`)
+- Segmented scheduler toggle: `[ Standalone Session ]` vs. `[ Course / Subject Series ]`.
+- Arbitrary N-session planning (e.g. 12, 24, 36) or term date range recurrence on specific weekdays.
+- Live date preview before saving.
+- Atomic batch persistence via `batch_sessions` API action.
+- Fixed `learning_sessions` schema column bug: topic/title is stored strictly in `activity_snapshot.title`, matching PostgreSQL schema.
+
+---
+
+### 2.11 Young Learner 4-Digit PIN & Tablet Kiosk Sync
+- `POST /api/students/[id]/login` accepts 4-digit numeric PINs or 8+ character passwords (`isValidStudentSecret`).
+- `POST /api/students/kiosk-sync` enables one-click tablet PIN initialization for all active learners directly from the `🪪 Kiosk PIN & QR cards` sheet.
+- QR codes encode `/login?kiosk=1&learner={name}` which auto-opens `YoungLearnerLogin` straight to the 4-digit keypad with pre-filled name.
+
+---
+
+### 2.12 Class Workspace Terminology & Header Redesign
+- Complete consolidation from legacy "Section" to "Class".
+- Header decluttering with clean top breadcrumb (`← Back to Classes`), readable typography, and singular/plural counts without robotic parentheses.
+
+---
+
 ## 3. Roles & Multi-Tenant Security
 
 ### User Roles
@@ -180,7 +209,7 @@ Doodlepad follows an uncompromising **Tactile Editorial** design philosophy docu
 We maintain an exceptionally strict test harness with zero skipped or failing tests:
 
 ```bash
-# 1. Run full test suite (1,125 tests, ~14s)
+# 1. Run full test suite (1,139 tests, ~14s)
 node --test tests/*.test.mjs
 
 # Fast targeted tests during iteration (<1s)
