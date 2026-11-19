@@ -34,9 +34,11 @@ function createRouteModule({
     },
   ],
   deleteError = null,
+  userDeleteError = null,
 } = {}) {
   const deletedFromTables = []
   const updatedUsers = []
+  const deletedUsers = []
 
   const mockAdminClient = {
     from: (table) => {
@@ -76,6 +78,14 @@ function createRouteModule({
           data: { users: usersList },
           error: null,
         }),
+        deleteUser: async (userId) => {
+          deletedUsers.push(userId)
+          const err = typeof userDeleteError === 'function' ? userDeleteError(userId) : userDeleteError
+          if (err) {
+            return { data: null, error: err }
+          }
+          return { data: { user: null }, error: null }
+        },
         updateUserById: async (userId, payload) => {
           updatedUsers.push({ userId, payload })
           return { error: null }
@@ -121,6 +131,7 @@ function createRouteModule({
     handlers: mod,
     deletedFromTables,
     updatedUsers,
+    deletedUsers,
   }
 }
 
@@ -203,9 +214,9 @@ test('DELETE returns 404 when school record is not found', async () => {
   assert.equal(res.body.error, 'School not found')
 })
 
-test('DELETE successfully executes cascading dependent cleanup and deletes school via query param', async () => {
+test('DELETE successfully executes cascading dependent cleanup, deletes school, and permanently purges users via query param', async () => {
   const targetSchoolId = 'c3d9b1a0-4b2a-4a6c-9a4f-5f0e1c2d3e4f'
-  const { handlers, deletedFromTables, updatedUsers } = createRouteModule()
+  const { handlers, deletedFromTables, deletedUsers } = createRouteModule()
 
   const req = {
     url: `http://localhost:3000/api/admin/schools?id=${targetSchoolId}`,
@@ -230,10 +241,29 @@ test('DELETE successfully executes cascading dependent cleanup and deletes schoo
   const classDeleteIndex = cleanedTableNames.indexOf('school_classes')
   assert.ok(schoolDeleteIndex > classDeleteIndex, 'School deleted after child tables')
 
-  // Verify user unassignment: operator and staff members have school_id cleared
-  assert.equal(updatedUsers.length, 2, 'Unassigns operator and staff user')
-  assert.equal(updatedUsers[0].payload.app_metadata.school_id, null)
-  assert.equal(updatedUsers[1].payload.app_metadata.school_id, null)
+  // Verify user purge: operator and staff members are permanently purged from Supabase Auth
+  assert.equal(deletedUsers.length, 2, 'Permanently deletes operator and staff user accounts')
+  assert.ok(deletedUsers.includes('op-1'), 'Purges operator account')
+  assert.ok(deletedUsers.includes('teacher-1'), 'Purges teacher account')
+  assert.ok(!deletedUsers.includes('other-user'), 'Does not purge users from other schools')
+})
+
+test('DELETE continues successfully and handles errors gracefully when individual user purge fails', async () => {
+  const targetSchoolId = 'c3d9b1a0-4b2a-4a6c-9a4f-5f0e1c2d3e4f'
+  const { handlers, deletedUsers } = createRouteModule({
+    userDeleteError: (userId) => (userId === 'op-1' ? { message: 'Auth service timeout' } : null),
+  })
+
+  const req = {
+    url: `http://localhost:3000/api/admin/schools?id=${targetSchoolId}`,
+    json: async () => ({}),
+  }
+
+  const res = await handlers.DELETE(req)
+  assert.equal(res.status, 200)
+  assert.equal(res.body.success, true)
+  assert.equal(res.body.deletedSchoolId, targetSchoolId)
+  assert.equal(deletedUsers.length, 2, 'Still attempts deletion of all affected users')
 })
 
 test('DELETE successfully accepts school ID from JSON body', async () => {

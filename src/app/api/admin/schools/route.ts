@@ -540,7 +540,7 @@ export async function PATCH(req: NextRequest) {
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-// DELETE — permanently delete a school, clean up dependent records, and unassign users. Super admins only.
+// DELETE — permanently delete a school, clean up dependent records, and purge associated users. Super admins only.
 export async function DELETE(req: NextRequest) {
   const access = await requirePlatformAdmin()
   if ('error' in access) {
@@ -638,7 +638,8 @@ export async function DELETE(req: NextRequest) {
   }
 
   // If the school had an operator_id or users associated with school_id,
-  // update user app_metadata to clear school_id so they are unassigned rather than broken.
+  // permanently purge those user accounts from Supabase Auth so attempting
+  // to log in fails with "Invalid login credentials", preventing orphaned users from landing back in /getting-started.
   try {
     const { data: userData } = await adminClient.auth.admin.listUsers()
     const allUsers = userData?.users ?? []
@@ -648,18 +649,25 @@ export async function DELETE(req: NextRequest) {
         (school.operator_id && u.id === school.operator_id)
     )
 
-    for (const u of affectedUsers) {
-      const existingAppMeta = (u.app_metadata || {}) as Record<string, unknown>
-      const updatedAppMeta: Record<string, unknown> = {
-        ...existingAppMeta,
-        school_id: null,
-      }
-      await adminClient.auth.admin.updateUserById(u.id, {
-        app_metadata: updatedAppMeta,
-      })
+    const userIdsToDelete = new Set<string>(affectedUsers.map((u) => u.id))
+    if (school.operator_id) {
+      userIdsToDelete.add(school.operator_id)
     }
+
+    await Promise.allSettled(
+      Array.from(userIdsToDelete).map(async (userId) => {
+        try {
+          const { error } = await adminClient.auth.admin.deleteUser(userId)
+          if (error) {
+            console.error(`Failed to delete user ${userId} following school deletion:`, error)
+          }
+        } catch (err) {
+          console.error(`Exception deleting user ${userId} following school deletion:`, err)
+        }
+      })
+    )
   } catch (err) {
-    console.error('Failed to unassign users following school deletion:', err)
+    console.error('Failed to purge users following school deletion:', err)
   }
 
   return NextResponse.json({ success: true, deletedSchoolId: schoolId })
