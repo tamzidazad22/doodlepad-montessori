@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireStudentManager } from '@/lib/auth/operator'
 import {
+  isValidStudentSecret,
   isValidUsername,
   normalizeUsername,
   suggestUsername,
   usernameToEmail,
 } from '@/lib/auth/student-login'
+import { deriveLearnerPinHint } from '@/lib/kiosk-badges'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -26,6 +28,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
     hasLogin: Boolean(data),
     username: data?.username ?? null,
     suggestion: suggestUsername(access.firstName),
+    pinHint: deriveLearnerPinHint({ id, first_name: access.firstName }),
   })
 }
 
@@ -36,7 +39,8 @@ export async function POST(req: NextRequest, { params }: Params) {
   if ('error' in access) return fail(access.error, access.status)
   const body = await req.json().catch(() => ({}))
   const password = typeof body.password === 'string' ? body.password : ''
-  if (password.length < 8) return fail('Choose a password of at least 8 characters.', 400)
+  if (!isValidStudentSecret(password))
+    return fail('Choose a 4-digit secret code or a password of at least 8 characters.', 400)
 
   const admin = createAdminClient()
   const { data: child } = await admin.from('students').select('*').eq('id', id).maybeSingle()

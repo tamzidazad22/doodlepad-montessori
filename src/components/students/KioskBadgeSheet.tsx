@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Printer, QrCode, X } from 'lucide-react'
+import { Printer, QrCode, RefreshCw, X } from 'lucide-react'
 import { buildKioskBadge, type KioskStudent } from '@/lib/kiosk-badges'
 
 // Prints cut-out classroom-tablet login cards for young learners (ages 3–8): each card shows the
@@ -25,6 +25,33 @@ export default function KioskBadgeSheet({
   schoolName?: string
 }) {
   const [open, setOpen] = useState(false)
+  const [syncing, setSyncing] = useState(false)
+  const [syncMessage, setSyncMessage] = useState('')
+  const [syncError, setSyncError] = useState('')
+
+  const syncPins = async () => {
+    setSyncing(true)
+    setSyncError('')
+    setSyncMessage('')
+    try {
+      const res = await fetch('/api/students/kiosk-sync', { method: 'POST' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setSyncError(data.error || 'The PINs could not be synced. Try again.')
+        return
+      }
+      const count: number = typeof data.count === 'number' ? data.count : 0
+      setSyncMessage(
+        count === 0
+          ? 'Every learner already has a tablet sign-in.'
+          : `Synced ${count} student PIN${count === 1 ? '' : 's'}.`,
+      )
+    } catch {
+      setSyncError('The PINs could not be synced. Try again.')
+    } finally {
+      setSyncing(false)
+    }
+  }
 
   // Origin is only known in the browser; fall back to a relative link for server render safety.
   const origin = typeof window !== 'undefined' ? window.location.origin : ''
@@ -75,6 +102,16 @@ export default function KioskBadgeSheet({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  onClick={syncPins}
+                  disabled={syncing}
+                  aria-busy={syncing}
+                  className="inline-flex items-center gap-2 rounded-lg border border-[var(--line)] bg-white px-4 py-2 text-sm font-semibold text-[var(--navy)] transition-colors hover:bg-[var(--bg-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] disabled:opacity-40"
+                >
+                  <RefreshCw className={`h-4 w-4 text-[var(--emerald-dark)] ${syncing ? 'animate-spin' : ''}`} />
+                  {syncing ? 'Syncing…' : 'Sync PINs for tablet sign-in'}
+                </button>
+                <button
+                  type="button"
                   onClick={() => window.print()}
                   disabled={badges.length === 0}
                   className="inline-flex items-center gap-2 rounded-lg bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--navy-hover)] disabled:opacity-40"
@@ -92,6 +129,17 @@ export default function KioskBadgeSheet({
                 </button>
               </div>
             </div>
+
+            {syncMessage && (
+              <p role="status" className="mb-4 text-sm font-semibold text-[var(--emerald-dark)] print:hidden">
+                {syncMessage}
+              </p>
+            )}
+            {syncError && (
+              <p role="alert" className="mb-4 text-sm text-red-700 print:hidden">
+                {syncError}
+              </p>
+            )}
 
             <div id="kiosk-print">
               <div className="mb-3 border-b-2 border-[var(--navy)] pb-2">

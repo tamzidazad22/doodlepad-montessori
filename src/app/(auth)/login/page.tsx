@@ -109,7 +109,10 @@ function LoginContent() {
             </Button>
           </form>
 
-          <YoungLearnerLogin />
+          <YoungLearnerLogin
+            initialOpen={Boolean(params.get('kiosk'))}
+            initialLearner={params.get('learner') || ''}
+          />
 
           <p className="mt-6 text-center text-sm text-gray-500">
             New school?{' '}

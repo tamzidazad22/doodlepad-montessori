@@ -13,19 +13,27 @@ import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 const AVATARS = ['🦊', '🐸', '🐥', '🦋', '🐙', '🦕', '🌟', '🌈']
 const PIN_LENGTH = 4
 
-export default function YoungLearnerLogin() {
+export default function YoungLearnerLogin({
+  initialOpen = false,
+  initialLearner = '',
+}: {
+  initialOpen?: boolean
+  initialLearner?: string
+} = {}) {
   const router = useRouter()
-  const [open, setOpen] = useState(false)
-  const [step, setStep] = useState<'who' | 'pin'>('who')
-  const [username, setUsername] = useState('')
+  // A kiosk card's tap-to-open link pre-fills the learner and jumps straight to the keypad.
+  const hasInitialLearner = Boolean(initialLearner.trim())
+  const [open, setOpen] = useState(initialOpen || hasInitialLearner)
+  const [step, setStep] = useState<'who' | 'pin'>(hasInitialLearner ? 'pin' : 'who')
+  const [username, setUsername] = useState(initialLearner)
   const [avatar, setAvatar] = useState(AVATARS[0])
   const [pin, setPin] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
   function reset() {
-    setStep('who')
-    setUsername('')
+    setStep(hasInitialLearner ? 'pin' : 'who')
+    setUsername(hasInitialLearner ? initialLearner : '')
     setPin('')
     setError('')
     setLoading(false)

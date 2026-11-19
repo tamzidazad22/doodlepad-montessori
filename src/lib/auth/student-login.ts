@@ -26,6 +26,14 @@ export function isStudentLoginEmail(email: string | null | undefined) {
   return Boolean(email?.toLowerCase().endsWith(`@${STUDENT_LOGIN_DOMAIN}`))
 }
 
+/**
+ * A student secret is either a 4-digit classroom code (for tablet sign-in) or a password of at
+ * least 8 characters. Shared by the login route and the young-learner kiosk so both agree.
+ */
+export function isValidStudentSecret(password: string) {
+  return /^\d{4}$/.test(password) || password.length >= 8
+}
+
 export function suggestUsername(firstName: string, random: () => number = Math.random) {
   const base =
     firstName

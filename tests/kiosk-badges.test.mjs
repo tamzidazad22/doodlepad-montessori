@@ -41,6 +41,32 @@ test('buildKioskLoginUrl strips trailing slash and encodes the learner', () => {
   assert.ok(!url.includes('.app//login'))
 })
 
+test('a kiosk URL round-trips to the learner identifier it was built from', () => {
+  const student = { id: 'x', first_name: 'Maya', last_name: 'Khan' }
+  const identifier = kb.kioskLoginIdentifier(student)
+  const url = kb.buildKioskLoginUrl('https://school.doodlepad.app', student)
+  const parsed = new URL(url)
+  assert.equal(parsed.pathname, '/login')
+  assert.equal(parsed.searchParams.get('kiosk'), '1')
+  // The learner param decodes back to exactly the derived identifier the card prints.
+  assert.equal(parsed.searchParams.get('learner'), identifier)
+  assert.equal(identifier, 'mayakhan')
+})
+
+test('deriveLearnerPinHint is a deterministic 4-digit code that is never 0000', () => {
+  for (const student of [
+    { id: 'a', first_name: 'Ada' },
+    { id: 'b', username: 'leo.k' },
+    { id: 'c' },
+    { id: 'd', first_name: 'Zoe', last_name: 'Ng' },
+  ]) {
+    const pin = kb.deriveLearnerPinHint(student)
+    assert.match(pin, /^\d{4}$/)
+    assert.notEqual(pin, '0000')
+    assert.equal(pin, kb.deriveLearnerPinHint(student))
+  }
+})
+
 test('buildQrMatrix is square with corner finder patterns and is deterministic', () => {
   const grid = kb.buildQrMatrix('https://example.test/login?kiosk=1&learner=maya')
   assert.equal(grid.length, 21)

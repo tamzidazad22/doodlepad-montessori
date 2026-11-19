@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 
 type State =
   | { status: 'loading' }
-  | { status: 'ready'; hasLogin: boolean; username: string | null; suggestion: string }
+  | { status: 'ready'; hasLogin: boolean; username: string | null; suggestion: string; pinHint: string }
   | { status: 'error'; message: string }
 
 /**
@@ -40,6 +40,7 @@ export default function StudentLoginPanel({
         hasLogin: data.hasLogin,
         username: data.username,
         suggestion: data.suggestion,
+        pinHint: data.pinHint ?? '',
       })
       setUsername((u) => u || data.suggestion)
     } catch (e) {
@@ -127,13 +128,23 @@ export default function StudentLoginPanel({
         <Input
           id={`sp-${studentId}`}
           type="text"
-          minLength={8}
           autoComplete="off"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
         />
-        <p className="mt-1 text-xs text-[var(--slate)]">At least 8 characters. Write it down for {name}.</p>
+        <p className="mt-1 text-xs text-[var(--slate)]">
+          Choose a 4-digit secret code for classroom tablets, or a password (8+ characters).
+        </p>
+        {state.pinHint && (
+          <button
+            type="button"
+            onClick={() => setPassword(state.pinHint)}
+            className="mt-2 inline-flex items-center rounded-full border border-[var(--line)] bg-white px-3 py-1 text-xs font-semibold text-[var(--navy)] transition-colors hover:bg-[var(--bg-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]"
+          >
+            Use kiosk starter PIN (e.g. 1234)
+          </button>
+        )}
       </div>
       <div className="flex gap-2">
         <Button type="submit" disabled={busy}>
