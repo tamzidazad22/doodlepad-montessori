@@ -186,6 +186,18 @@ Doodlepad follows an uncompromising **Tactile Editorial** design philosophy docu
 
 ---
 
+### 2.13 Production Password Reset Flow Repair (DP-AUTH-03)
+- **Problem**: Operators resetting passwords on school.doodlepad.ai hit a broken flow — the reset link signed them in but dropped them on the dashboard/getting-started instead of the reset form, or failed entirely.
+- **Root cause**: `forgot-password` requested `redirectTo: .../reset-password` directly, bypassing the server-side PKCE code exchange at `/auth/callback`; the callback ignored any destination and always redirected to the role home; and `/reset-password` had no fallback code exchange for links that landed on it directly with a `?code=`.
+- **Implementation**:
+  - `forgot-password` now requests `redirectTo: ${origin}/auth/callback?next=/reset-password`, routing recovery links through the server PKCE handler.
+  - `src/app/auth/callback/route.ts` reads `next` and, when it is a safe root-relative path, redirects there after a successful exchange; otherwise it keeps the role-based home redirect.
+  - `src/lib/auth/safe-redirect.ts` (`safeNextPath`) sanitises `next`, rejecting absolute, protocol-relative (`//host`) and backslash payloads to prevent open-redirect abuse.
+  - `src/app/reset-password/page.tsx` adds a browser-side `exchangeCodeForSession` fallback when a raw `?code=` is present with no active session, transitioning to `ready` on success or `expired` with a clear message on failure.
+- **Verification**: `tests/password-reset-flow.test.mjs` covers `safeNextPath` safety, the callback `next` wiring, the `forgot-password` redirect target, and the reset-page fallback. Full suite + `npx tsc --noEmit` pass.
+
+---
+
 ## 3. Roles & Multi-Tenant Security
 
 ### User Roles

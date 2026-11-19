@@ -23,15 +23,39 @@ export default function ResetPasswordPage() {
   // message if the link was already used, expired or opened in a different browser.
   useEffect(() => {
     const supabase = createClient()
+    const params = new URLSearchParams(window.location.search)
+    const code = params.get('code')
     const failed = /error/.test(window.location.hash) || /error/.test(window.location.search)
+
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session && !failed) setLinkState('ready')
     })
-    supabase.auth.getSession().then(({ data }) => {
-      if (failed) setLinkState('expired')
-      else if (data.session) setLinkState('ready')
-    })
     const timer = setTimeout(() => setLinkState((s) => (s === 'checking' ? 'expired' : s)), 4000)
+
+    async function resolveLink() {
+      if (failed) {
+        setLinkState('expired')
+        return
+      }
+      const { data } = await supabase.auth.getSession()
+      if (data.session) {
+        setLinkState('ready')
+        return
+      }
+      // Some reset links (or a direct Supabase redirect) land here with a raw PKCE code and no
+      // session yet. Exchange it in the browser as a fallback so the form can still open.
+      if (code) {
+        const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code)
+        if (exchangeError) {
+          setError('This reset link could not be verified. Request a new one and open it in the same browser.')
+          setLinkState('expired')
+        } else {
+          setLinkState('ready')
+        }
+      }
+    }
+    void resolveLink()
+
     return () => {
       listener.subscription.unsubscribe()
       clearTimeout(timer)

@@ -13,6 +13,9 @@ export function loadTypescript(path, dependencies = {}) {
     if (name === '@/lib/modules' || name === './modules') {
       return loadTypescript(new URL('../../src/lib/modules.ts', import.meta.url).pathname, dependencies)
     }
+    if (name === '@/lib/auth/safe-redirect' || name === './safe-redirect') {
+      return loadTypescript(new URL('../../src/lib/auth/safe-redirect.ts', import.meta.url).pathname, dependencies)
+    }
     throw new Error(`Unexpected import ${name}`)
   }
   mod._compile(
