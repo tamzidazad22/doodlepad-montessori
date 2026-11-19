@@ -10,7 +10,6 @@ import {
   Link2,
   Loader2,
   Plus,
-  Trash2,
   X,
   Zap,
 } from 'lucide-react'
@@ -28,13 +27,13 @@ import {
   type EnrolmentFormSettings,
 } from '@/lib/enrolment'
 import {
-  STARTER_INTAKE_QUESTIONS,
   formatCustomAnswersSummary,
   type EnrolmentQuestion,
-  type QuestionType,
   type SchoolEnrolmentSettings,
 } from '@/lib/enrolment-custom-questions'
 import type { ApplicationView } from '@/lib/enrolment-review-server'
+import { CORE_QUESTION_SECTIONS } from '@/lib/enrolment-form-builder'
+import { CoreQuestions, CustomQuestions } from './FormQuestions'
 
 type FormState = EnrolmentFormSettings & { id: string; token: string }
 
@@ -94,18 +93,23 @@ export default function EnrolmentClient({
   async function saveSettings(patch: Record<string, unknown>) {
     setError('')
     setMessage('')
-    const res = await fetch('/api/enrolment', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(patch),
-    })
-    const data = await res.json().catch(() => ({}))
-    if (!res.ok || !data.form) {
-      setError(data.error || 'That did not save. Please try again.')
+    try {
+      const res = await fetch('/api/enrolment', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.form) {
+        setError(data.error || 'That did not save. Please try again.')
+        return false
+      }
+      setForm(data.form)
+      return true
+    } catch {
+      setError('That did not save. Please check your connection.')
       return false
     }
-    setForm(data.form)
-    return true
   }
 
   async function saveEnrolmentSettings(patch: Partial<SchoolEnrolmentSettings>) {
@@ -369,149 +373,16 @@ function FormEditor({
     sibling_discount_note: form.sibling_discount_note ?? '',
     activities: (form.activities ?? []).join('\n'),
   })
-  const [wordingSaving, setWordingSaving] = useState(false)
 
   const [questions, setQuestions] = useState<EnrolmentQuestion[]>(settings.custom_questions || [])
   const [autoTemplates, setAutoTemplates] = useState<string[]>(settings.auto_packet_templates || [])
   const [autoAssign, setAutoAssign] = useState<boolean>(settings.auto_assign_packet_on_approval ?? true)
-  const [packetsSaving, setPacketsSaving] = useState(false)
+  const [builder, setBuilder] = useState(() => settings.form_builder ?? {})
 
   const [savingAll, setSavingAll] = useState(false)
   const [feedbackMessage, setFeedbackMessage] = useState('')
 
-  // Custom question form inputs
-  const [newLabel, setNewLabel] = useState('')
-  const [newDesc, setNewDesc] = useState('')
-  const [newType, setNewType] = useState<QuestionType>('text')
-  const [newOptions, setNewOptions] = useState('')
-  const [newRequired, setNewRequired] = useState(false)
   const [validationError, setValidationError] = useState('')
-
-  const PRESET_LIBRARY: Array<{ label: string; question: EnrolmentQuestion }> = [
-    {
-      label: 'Montessori Readiness',
-      question: {
-        id: 'montessori-readiness',
-        label: 'Montessori Readiness',
-        description: 'Child’s focus, curiosity, and self-directed activity preferences',
-        type: 'textarea',
-        required: false,
-      },
-    },
-    {
-      label: 'Toilet Independence',
-      question: {
-        id: 'potty-training-status',
-        label: 'Potty training status',
-        description: 'Is your child independently potty trained?',
-        type: 'select',
-        options: ['Fully independent', 'Needs occasional reminders', 'In progress / requires assistance'],
-        required: true,
-      },
-    },
-    {
-      label: 'Dietary Needs',
-      question: {
-        id: 'dietary-restrictions',
-        label: 'Dietary restrictions or food allergies',
-        description: 'Please list any specific dietary needs, allergies, or restrictions.',
-        type: 'textarea',
-        required: false,
-      },
-    },
-    {
-      label: 'Previous Schooling',
-      question: {
-        id: 'previous-schooling',
-        label: 'Previous schooling or pod experience',
-        description: 'Tell us about your child’s prior learning environment, preschool, or homeschool pod.',
-        type: 'textarea',
-        required: false,
-      },
-    },
-    {
-      label: 'Referral Source',
-      question: {
-        id: 'referral-source',
-        label: 'How did you hear about us?',
-        description: 'Word of mouth, social media, neighborhood flyer, or community referral.',
-        type: 'select',
-        options: ['Word of mouth / Friend', 'Social media', 'Community flyer / Event', 'Search engine', 'Other'],
-        required: false,
-      },
-    },
-    {
-      label: 'Emergency Hospital',
-      question: {
-        id: 'emergency-hospital-preference',
-        label: 'Emergency hospital preference',
-        description: 'Preferred hospital or emergency medical care facility in case of acute emergency.',
-        type: 'text',
-        required: false,
-      },
-    },
-  ]
-
-  function addPresetQuestion(preset: EnrolmentQuestion) {
-    setValidationError('')
-    if (questions.some((q) => q.id === preset.id || q.label.toLowerCase() === preset.label.toLowerCase())) {
-      setValidationError(`"${preset.label}" is already in your custom questions.`)
-      return
-    }
-    setQuestions((prev) => [...prev, preset])
-  }
-
-  function handleAddCustomQuestion() {
-    setValidationError('')
-    const trimmedLabel = newLabel.trim()
-    if (!trimmedLabel) {
-      setValidationError('Please enter a question label.')
-      return
-    }
-
-    const id =
-      trimmedLabel
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '') || `q-${Date.now()}`
-
-    if (questions.some((q) => q.id === id)) {
-      setValidationError('A question with this label already exists.')
-      return
-    }
-
-    let parsedOptions: string[] | undefined = undefined
-    if (newType === 'select') {
-      parsedOptions = newOptions
-        .split(',')
-        .map((o) => o.trim())
-        .filter(Boolean)
-      if (parsedOptions.length === 0) {
-        setValidationError('Please specify at least one option for a dropdown question (comma-separated).')
-        return
-      }
-    }
-
-    const newQ: EnrolmentQuestion = {
-      id,
-      label: trimmedLabel,
-      description: newDesc.trim() || undefined,
-      type: newType,
-      options: parsedOptions,
-      required: newRequired,
-    }
-
-    setQuestions((prev) => [...prev, newQ])
-    setNewLabel('')
-    setNewDesc('')
-    setNewType('text')
-    setNewOptions('')
-    setNewRequired(false)
-  }
-
-  function removeQuestion(id: string) {
-    setQuestions((prev) => prev.filter((q) => q.id !== id))
-  }
 
   function toggleTemplate(templateId: string) {
     setAutoTemplates((prev) =>
@@ -524,57 +395,54 @@ function FormEditor({
     setWording((prev) => ({ ...prev, [key]: val }))
   }
 
-  async function handleSaveWording() {
-    setWordingSaving(true)
-    const ok = await onSaveWording({
-      intro: wording.intro,
-      program_details: wording.program_details,
-      waiver_text: wording.waiver_text,
-      terms_text: wording.terms_text,
-      sibling_discount_note: wording.sibling_discount_note,
-      activities: wording.activities.split('\n'),
-    })
-    setWordingSaving(false)
-    if (ok) {
-      setFeedbackMessage('Form settings saved')
-      setTimeout(() => setFeedbackMessage(''), 4000)
-    }
-  }
-
-  async function handleSavePackets() {
-    setPacketsSaving(true)
-    const ok = await onSaveSettings({
-      custom_questions: questions,
-      auto_packet_templates: autoTemplates,
-      auto_assign_packet_on_approval: autoAssign,
-    })
-    setPacketsSaving(false)
-    if (ok) {
-      setFeedbackMessage('Form settings saved')
-      setTimeout(() => setFeedbackMessage(''), 4000)
-    }
-  }
-
   async function handleSaveAll() {
-    setSavingAll(true)
     setFeedbackMessage('')
-    const okW = await onSaveWording({
-      intro: wording.intro,
-      program_details: wording.program_details,
-      waiver_text: wording.waiver_text,
-      terms_text: wording.terms_text,
-      sibling_discount_note: wording.sibling_discount_note,
-      activities: wording.activities.split('\n'),
-    })
-    const okP = await onSaveSettings({
-      custom_questions: questions,
-      auto_packet_templates: autoTemplates,
-      auto_assign_packet_on_approval: autoAssign,
-    })
-    setSavingAll(false)
-    if (okW && okP) {
+    setValidationError('')
+
+    const normalizedQuestions = questions.map((question) => ({
+      ...question,
+      label: question.label.trim(),
+      options: question.type === 'select'
+        ? [...new Set(question.options?.map((option) => option.trim()).filter(Boolean))]
+        : undefined,
+    }))
+    const sets = (builder.question_sets ?? []).map((set) => ({ ...set, title: set.title.trim() }))
+    if (sets.some((set) => !set.title)) {
+      setValidationError('Enter a title for each question set.')
+      return
+    }
+    if (normalizedQuestions.some((question) => !question.label)) {
+      setValidationError('Enter a label for each custom question.')
+      return
+    }
+    const emptyDropdown = normalizedQuestions.find((question) => question.type === 'select' && !question.options?.length)
+    if (emptyDropdown) {
+      setValidationError(`Add at least one dropdown option for “${emptyDropdown.label}”.`)
+      return
+    }
+
+    setSavingAll(true)
+    try {
+      const wordingSaved = await onSaveWording({ ...wording, activities: wording.activities.split('\n') })
+      if (!wordingSaved) {
+        setValidationError('Form wording could not be saved. Try saving again.')
+        return
+      }
+      const settingsSaved = await onSaveSettings({
+        form_builder: { ...builder, question_sets: sets },
+        custom_questions: normalizedQuestions,
+        auto_packet_templates: autoTemplates,
+        auto_assign_packet_on_approval: autoAssign,
+      })
+      if (!settingsSaved) {
+        setValidationError('Wording was saved. Questions and paperwork could not be saved. Try saving again.')
+        return
+      }
+      setQuestions(normalizedQuestions)
+      setBuilder((previous) => ({ ...previous, question_sets: sets }))
       setFeedbackMessage('Form settings saved')
-      setTimeout(() => setFeedbackMessage(''), 4000)
+    } finally {
+      setSavingAll(false)
     }
   }
 
@@ -588,11 +456,11 @@ function FormEditor({
       activities: (form.activities ?? []).join('\n'),
     })
     setQuestions(settings.custom_questions || [])
+    setBuilder(settings.form_builder ?? {})
     setAutoTemplates(settings.auto_packet_templates || [])
     setAutoAssign(settings.auto_assign_packet_on_approval ?? true)
     setValidationError('')
     setFeedbackMessage('Form settings restored to saved values')
-    setTimeout(() => setFeedbackMessage(''), 3000)
   }
 
   return (
@@ -672,375 +540,204 @@ function FormEditor({
         </div>
       </div>
 
-      {/* Form Wording Card */}
-      <div className={card}>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
-          <div>
-            <h2 className="text-base font-bold text-[var(--navy)]">Form Wording &amp; Policies</h2>
-            <p className="text-xs text-[var(--slate)]">
-              Headline, Introduction description, and confirmation messages shown to parents.
-            </p>
+      <fieldset disabled={savingAll} className="min-w-0 space-y-6">
+        <details className={card}>
+          <summary className="cursor-pointer text-base font-bold text-[var(--navy)]">Application wording</summary>
+          <div className="mt-4 space-y-4">
+            <div>
+              <label className={label} htmlFor="w-intro">Headline &amp; Welcome Introduction</label>
+              <Textarea
+                id="w-intro"
+                rows={2}
+                placeholder="e.g. Welcome to our microschool community! Please tell us about your child."
+                value={wording.intro}
+                onChange={(e) => setWordingField('intro', e.target.value)}
+              />
+              <p className="mt-1 text-xs text-[var(--slate)]">
+                Displayed prominently at the top of your public enrollment form.
+              </p>
+            </div>
+
+            <div>
+              <label className={label} htmlFor="w-thankyou">Thank-You Confirmation Message</label>
+              <Textarea
+                id="w-thankyou"
+                rows={2}
+                readOnly
+                className="bg-[var(--bg-soft)] text-[var(--slate)] cursor-default"
+                value="Thank you. The school will review your application. Once it is approved you will get an email with a link to join Doodlepad."
+              />
+              <p className="mt-1 text-xs text-[var(--slate)]">
+                Shown to parents on screen immediately after submitting their application.
+              </p>
+            </div>
           </div>
-          <Button
-            size="sm"
-            disabled={wordingSaving}
-            onClick={handleSaveWording}
-          >
-            {wordingSaving ? 'Saving…' : 'Save wording'}
-          </Button>
-        </div>
+        </details>
 
-        <div className="mt-4 space-y-4">
-          <p className="text-xs text-[var(--slate)]">Leave a box empty to use the standard wording.</p>
-
-          <div>
-            <label className={label} htmlFor="w-intro">Headline &amp; Welcome Introduction</label>
-            <Textarea
-              id="w-intro"
-              rows={2}
-              placeholder="e.g. Welcome to our microschool community! Please tell us about your child."
-              value={wording.intro}
-              onChange={(e) => setWordingField('intro', e.target.value)}
-            />
-            <p className="mt-1 text-xs text-[var(--slate)]">
-              Displayed prominently at the top of your public enrollment form.
-            </p>
-          </div>
-
-          <div>
-            <label className={label} htmlFor="w-program">Program Details</label>
-            <Textarea
-              id="w-program"
-              rows={3}
-              placeholder={DEFAULT_PROGRAM_DETAILS}
-              value={wording.program_details}
-              onChange={(e) => setWordingField('program_details', e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label className={label} htmlFor="w-activities">Activities parents consent to (one per line)</label>
-            <Textarea
-              id="w-activities"
-              rows={4}
-              placeholder={DEFAULT_ACTIVITIES.join('\n')}
-              value={wording.activities}
-              onChange={(e) => setWordingField('activities', e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label className={label} htmlFor="w-waiver">Liability Waiver</label>
-            <Textarea
-              id="w-waiver"
-              rows={4}
-              placeholder={DEFAULT_WAIVER}
-              value={wording.waiver_text}
-              onChange={(e) => setWordingField('waiver_text', e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label className={label} htmlFor="w-terms">Terms &amp; Policies</label>
-            <Textarea
-              id="w-terms"
-              rows={3}
-              placeholder={DEFAULT_TERMS}
-              value={wording.terms_text}
-              onChange={(e) => setWordingField('terms_text', e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label className={label} htmlFor="w-sibling">Sibling Discount Note</label>
-            <Textarea
-              id="w-sibling"
-              rows={2}
-              placeholder="Shown when a parent adds a second child, for example: Families with two or more children get 10% off."
-              value={wording.sibling_discount_note}
-              onChange={(e) => setWordingField('sibling_discount_note', e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label className={label} htmlFor="w-thankyou">Thank-You Confirmation Message</label>
-            <Textarea
-              id="w-thankyou"
-              rows={2}
-              readOnly
-              className="bg-[var(--bg-soft)] text-[var(--slate)] cursor-default"
-              value="Thank you. The school will review your application. Once it is approved you will get an email with a link to join Doodlepad."
-            />
-            <p className="mt-1 text-xs text-[var(--slate)]">
-              Shown to parents on screen immediately after submitting their application.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Custom Intake Questions Card (Google Forms Style) */}
-      <div className={card}>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
-          <div>
-            <h2 className="text-base font-bold text-[var(--navy)]">Custom Intake Questions</h2>
-            <p className="text-xs text-[var(--slate)]">
-              Ask prospective parents additional questions on the public enrollment form.
-            </p>
-          </div>
-          <span className="rounded-full bg-[var(--bg-soft)] px-3 py-1 text-xs font-semibold text-[var(--navy)]">
-            {questions.length} questions configured
-          </span>
-        </div>
-
-        {/* Current Questions List */}
-        <div className="mt-4 space-y-3">
-          {questions.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-[var(--line)] p-6 text-center text-xs text-[var(--slate)]">
-              No custom questions yet. Add from the preset library below or create custom questions like in Google Forms.
-            </p>
-          ) : (
-            questions.map((q) => (
-              <div
-                key={q.id}
-                className="rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-4 text-sm transition-all hover:border-[var(--slate)]/40"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-1.5 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-[var(--navy)]">{q.label}</span>
-                      <span className="rounded-md border border-[var(--line)] bg-white px-2 py-0.5 text-[11px] font-mono text-[var(--navy)]">
-                        {q.type}
-                      </span>
-                      {q.required ? (
-                        <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800">
-                          Required
-                        </span>
-                      ) : (
-                        <span className="rounded-md bg-white px-2 py-0.5 text-[11px] text-[var(--slate)]">
-                          Optional
-                        </span>
-                      )}
-                    </div>
-                    {q.description && <p className="text-xs text-[var(--slate)]">{q.description}</p>}
-                    {q.type === 'select' && (
-                      <div className="mt-2 space-y-1 text-xs">
-                        <p className="font-medium text-[var(--navy)]">
-                          Options: <span className="font-normal text-[var(--slate)]">{q.options?.join(', ')}</span>
-                        </p>
-                        <input
-                          type="text"
-                          aria-label={`Options for ${q.label}`}
-                          placeholder="Update options (comma-separated)"
-                          defaultValue={q.options?.join(', ')}
-                          onBlur={(e) => {
-                            const newOpts = e.target.value.split(',').map((o) => o.trim()).filter(Boolean)
-                            if (newOpts.length > 0) {
-                              setQuestions((prev) =>
-                                prev.map((item) => (item.id === q.id ? { ...item, options: newOpts } : item))
-                              )
-                            }
-                          }}
-                          className="h-8 w-full max-w-md rounded-lg border border-[var(--line)] bg-white px-2.5 text-xs text-[var(--navy)] focus:outline-hidden focus:ring-1 focus:ring-[var(--navy)]"
-                        />
-                      </div>
-                    )}
+        {CORE_QUESTION_SECTIONS.map((section) => (
+          <div key={section.id} className="space-y-6">
+            {section.id === 'agreements' && (
+              <section className={`${card} space-y-4`}>
+                <CustomQuestions
+                  questions={questions}
+                  sets={builder.question_sets ?? []}
+                  onQuestionsChange={setQuestions}
+                  onSetsChange={(sets) => setBuilder((previous) => ({ ...previous, question_sets: sets }))}
+                />
+              </section>
+            )}
+            <section className={`${card} space-y-4`}>
+              <h2 className="text-base font-bold text-[var(--navy)]">{section.title}</h2>
+              {section.id === 'guardian' && (
+                <label className="flex items-center gap-2 text-sm font-medium text-[var(--navy)]">
+                  <input
+                    type="checkbox"
+                    checked={builder.second_guardian_enabled ?? false}
+                    onChange={(event) => setBuilder((previous) => ({
+                      ...previous,
+                      second_guardian_enabled: event.target.checked,
+                    }))}
+                    className="accent-[var(--emerald-dark)]"
+                  />
+                  Include an optional second guardian
+                </label>
+              )}
+              <CoreQuestions
+                section={section}
+                values={builder.core_fields}
+                onChange={(id, patch) => setBuilder((previous) => ({
+                  ...previous,
+                  core_fields: {
+                    ...previous.core_fields,
+                    [id]: { ...previous.core_fields?.[id], ...patch },
+                  },
+                }))}
+              />
+              {section.id === 'activities' && (
+                <div className="space-y-4 border-t border-[var(--line)] pt-4">
+                  <div>
+                    <label className={label} htmlFor="w-program">Program Details</label>
+                    <Textarea
+                      id="w-program"
+                      rows={3}
+                      placeholder={DEFAULT_PROGRAM_DETAILS}
+                      value={wording.program_details}
+                      onChange={(e) => setWordingField('program_details', e.target.value)}
+                    />
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <label className="flex items-center gap-1.5 text-xs text-[var(--navy)] font-medium cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={q.required}
-                        onChange={(e) => {
-                          setQuestions((prev) =>
-                            prev.map((item) => (item.id === q.id ? { ...item, required: e.target.checked } : item))
-                          )
-                        }}
-                        className="h-3.5 w-3.5 rounded border-[var(--line)] text-[var(--navy)] focus:ring-[var(--navy)]"
-                      />
-                      Required
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => removeQuestion(q.id)}
-                      aria-label={`Delete question ${q.label}`}
-                      className="rounded-lg p-1.5 text-[var(--slate)] hover:bg-white hover:text-red-600 transition-colors"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+
+                  <div>
+                    <label className={label} htmlFor="w-activities">Activities parents consent to (one per line)</label>
+                    <Textarea
+                      id="w-activities"
+                      rows={4}
+                      placeholder={DEFAULT_ACTIVITIES.join('\n')}
+                      value={wording.activities}
+                      onChange={(e) => setWordingField('activities', e.target.value)}
+                    />
+                  </div>
+
+                  <div>
+                    <label className={label} htmlFor="w-sibling">Sibling Discount Note</label>
+                    <Textarea
+                      id="w-sibling"
+                      rows={2}
+                      placeholder="Shown when a parent adds a second child, for example: Families with two or more children get 10% off."
+                      value={wording.sibling_discount_note}
+                      onChange={(e) => setWordingField('sibling_discount_note', e.target.value)}
+                    />
                   </div>
                 </div>
-              </div>
-            ))
-          )}
-        </div>
+              )}
+              {section.id === 'agreements' && (
+                <div className="space-y-4 border-t border-[var(--line)] pt-4">
+                  <div>
+                    <label className={label} htmlFor="w-waiver">Liability Waiver</label>
+                    <Textarea
+                      id="w-waiver"
+                      rows={4}
+                      placeholder={DEFAULT_WAIVER}
+                      value={wording.waiver_text}
+                      onChange={(e) => setWordingField('waiver_text', e.target.value)}
+                    />
+                  </div>
 
-        {/* Quick Preset Library */}
-        <div className="mt-5 rounded-xl border border-[var(--line)] bg-white p-4">
-          <p className="text-xs font-bold uppercase tracking-wide text-[var(--slate)]">Quick Preset Library</p>
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            {PRESET_LIBRARY.map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                onClick={() => addPresetQuestion(item.question)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] px-3 py-1.5 text-xs font-medium text-[var(--navy)] hover:border-[var(--emerald)] hover:bg-white transition-colors"
-              >
-                <Plus className="h-3.5 w-3.5 text-[var(--emerald-dark)]" />
-                {item.label}
-              </button>
-            ))}
+                  <div>
+                    <label className={label} htmlFor="w-terms">Terms &amp; Policies</label>
+                    <Textarea
+                      id="w-terms"
+                      rows={3}
+                      placeholder={DEFAULT_TERMS}
+                      value={wording.terms_text}
+                      onChange={(e) => setWordingField('terms_text', e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
+            </section>
           </div>
-        </div>
+        ))}
 
-        {/* Add a Custom Question */}
-        <div className="mt-5 rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-4 space-y-3">
-          <p className="text-xs font-bold uppercase tracking-wide text-[var(--slate)]">Add a Custom Question</p>
-          {validationError && (
-            <p className="rounded-md bg-red-50 p-2.5 text-xs text-red-700">{validationError}</p>
-          )}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <label className={label} htmlFor="new-q-label">Question Label *</label>
-              <input
-                id="new-q-label"
-                type="text"
-                placeholder="e.g. Swimming proficiency or comfort in water"
-                value={newLabel}
-                onChange={(e) => setNewLabel(e.target.value)}
-                className="h-9 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm focus:outline-hidden focus:ring-1 focus:ring-[var(--navy)]"
-              />
-            </div>
+        <details className={card}>
+          <summary className="cursor-pointer text-base font-bold text-[var(--navy)]">Post-approval paperwork (Auto-Packet Onboarding)</summary>
+          <div className="mt-4 space-y-4">
             <div>
-              <label className={label} htmlFor="new-q-type">Question Type</label>
-              <select
-                id="new-q-type"
-                aria-label="Question type"
-                value={newType}
-                onChange={(e) => setNewType(e.target.value as QuestionType)}
-                className="h-9 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm font-medium text-[var(--navy)] focus:outline-hidden focus:ring-1 focus:ring-[var(--navy)]"
-              >
-                <option value="text">Single-line text</option>
-                <option value="textarea">Multi-line text (paragraph)</option>
-                <option value="select">Dropdown selection</option>
-                <option value="checkbox">Yes / No checkbox</option>
-              </select>
-            </div>
-            <div>
-              <label className={label} htmlFor="new-q-desc">Description (optional)</label>
-              <input
-                id="new-q-desc"
-                type="text"
-                placeholder="Help text shown under label"
-                value={newDesc}
-                onChange={(e) => setNewDesc(e.target.value)}
-                className="h-9 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm focus:outline-hidden focus:ring-1 focus:ring-[var(--navy)]"
-              />
-            </div>
-            {newType === 'select' && (
-              <div className="sm:col-span-2">
-                <label className={label} htmlFor="new-q-options">Dropdown Options (comma-separated) *</label>
-                <input
-                  id="new-q-options"
-                  type="text"
-                  placeholder="e.g. Non-swimmer, Beginner, Confident swimmer"
-                  value={newOptions}
-                  onChange={(e) => setNewOptions(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm focus:outline-hidden focus:ring-1 focus:ring-[var(--navy)]"
-                />
-              </div>
-            )}
-            <div className="sm:col-span-2 flex items-center justify-between pt-1">
-              <label className="flex items-center gap-2 text-sm text-[var(--navy)] font-medium cursor-pointer">
+              <label className="flex items-center gap-2.5 text-sm font-semibold text-[var(--navy)] cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={newRequired}
-                  onChange={(e) => setNewRequired(e.target.checked)}
+                  checked={autoAssign}
+                  onChange={(e) => setAutoAssign(e.target.checked)}
                   className="h-4 w-4 rounded border-[var(--line)] text-[var(--navy)] focus:ring-[var(--navy)]"
                 />
-                Mark as required
+                Automatically assign onboarding packet when an application is approved
               </label>
-              <Button type="button" size="sm" onClick={handleAddCustomQuestion}>
-                <Plus className="mr-1 h-3.5 w-3.5" />
-                Add question
-              </Button>
+              <p className="mt-1 ml-6.5 text-xs text-[var(--slate)]">
+                When an operator approves a student, these starter forms and onboarding steps will be queued for the family.
+              </p>
+            </div>
+
+            <div className="space-y-2 pt-2">
+              <p className="text-xs font-semibold text-[var(--slate)]">
+                Starter paperwork templates included in auto-packet:
+              </p>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {STARTER_FORM_TEMPLATES.map((tmpl) => {
+                  const isChecked = autoTemplates.includes(tmpl.id)
+                  return (
+                    <label
+                      key={tmpl.id}
+                      className={`flex items-start gap-3 rounded-xl border p-3.5 cursor-pointer transition-colors ${
+                        isChecked
+                          ? 'border-[var(--emerald)] bg-[var(--emerald-tint)]/30'
+                          : 'border-[var(--line)] bg-white hover:bg-[var(--bg-soft)]'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => toggleTemplate(tmpl.id)}
+                        className="mt-0.5 h-4 w-4 rounded border-[var(--line)] text-[var(--navy)] focus:ring-[var(--navy)]"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-[var(--navy)]">{tmpl.title}</p>
+                        <p className="mt-0.5 text-xs text-[var(--slate)] line-clamp-2">{tmpl.description}</p>
+                      </div>
+                    </label>
+                  )
+                })}
+              </div>
             </div>
           </div>
-        </div>
-      </div>
-
-      {/* Auto-Packet Onboarding Card */}
-      <div className={card}>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
-          <div>
-            <h2 className="text-base font-bold text-[var(--navy)]">Auto-Packet Onboarding</h2>
-            <p className="text-xs text-[var(--slate)]">
-              Documents &amp; packets checklist automatically assigned upon enrollment approval (Emergency contact form, Medical release, Media release, Family handbook).
-            </p>
-          </div>
-          <Button
-            size="sm"
-            disabled={packetsSaving}
-            onClick={handleSavePackets}
-          >
-            {packetsSaving ? 'Saving…' : 'Save packet settings'}
-          </Button>
-        </div>
-
-        <div className="mt-4 space-y-4">
-          <div>
-            <label className="flex items-center gap-2.5 text-sm font-semibold text-[var(--navy)] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={autoAssign}
-                onChange={(e) => setAutoAssign(e.target.checked)}
-                className="h-4 w-4 rounded border-[var(--line)] text-[var(--navy)] focus:ring-[var(--navy)]"
-              />
-              Automatically assign onboarding packet when an application is approved
-            </label>
-            <p className="mt-1 ml-6.5 text-xs text-[var(--slate)]">
-              When an operator approves a student, these starter forms and onboarding steps will be queued for the family.
-            </p>
-          </div>
-
-          <div className="space-y-2 pt-2">
-            <p className="text-xs font-semibold text-[var(--slate)]">
-              Starter paperwork templates included in auto-packet:
-            </p>
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              {STARTER_FORM_TEMPLATES.map((tmpl) => {
-                const isChecked = autoTemplates.includes(tmpl.id)
-                return (
-                  <label
-                    key={tmpl.id}
-                    className={`flex items-start gap-3 rounded-xl border p-3.5 cursor-pointer transition-colors ${
-                      isChecked
-                        ? 'border-[var(--emerald)] bg-[var(--emerald-tint)]/30'
-                        : 'border-[var(--line)] bg-white hover:bg-[var(--bg-soft)]'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={() => toggleTemplate(tmpl.id)}
-                      className="mt-0.5 h-4 w-4 rounded border-[var(--line)] text-[var(--navy)] focus:ring-[var(--navy)]"
-                    />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[var(--navy)]">{tmpl.title}</p>
-                      <p className="mt-0.5 text-xs text-[var(--slate)] line-clamp-2">{tmpl.description}</p>
-                    </div>
-                  </label>
-                )
-              })}
-            </div>
-          </div>
-        </div>
-      </div>
+        </details>
+      </fieldset>
 
       {/* Sticky Bottom Action Bar */}
       <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-white/95 p-4 shadow-lg backdrop-blur-sm">
         <div className="flex items-center gap-2">
-          {feedbackMessage ? (
-            <span className="flex items-center gap-1.5 text-sm font-semibold text-[var(--emerald-dark)]">
+          {validationError ? (
+            <p role="alert" className="text-sm text-red-700">{validationError}</p>
+          ) : feedbackMessage ? (
+            <span role="status" className="flex items-center gap-1.5 text-sm font-semibold text-[var(--emerald-dark)]">
               <CheckCircle2 className="h-4 w-4 text-[var(--emerald)]" />
               {feedbackMessage}
             </span>
@@ -1058,7 +755,7 @@ function FormEditor({
             onClick={handleReset}
             disabled={savingAll}
           >
-            Reset to original
+            Reset to saved
           </Button>
           <Button
             type="button"
