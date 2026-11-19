@@ -76,21 +76,20 @@ export async function POST(req: NextRequest) {
   return res
 }
 
-// DELETE — Clear impersonation cookie and return to admin schools. Platform admins only.
+// DELETE — Clear impersonation cookie. No auth required — anyone must be able to exit support mode.
 export async function DELETE(req: NextRequest) {
-  const access = await requirePlatformAdmin()
-  if ('error' in access) {
-    return NextResponse.json({ error: access.error }, { status: access.status })
-  }
-
   const currentCookie = req.cookies.get(SUPPORT_IMPERSONATION_COOKIE)?.value
   const parsed = parseImpersonationCookie(currentCookie)
 
+  // Try to get admin identity for audit logging; fall back to cookie data if not a platform admin.
+  const access = await requirePlatformAdmin()
   if (parsed) {
+    const adminId = !('error' in access) ? access.user.id : (parsed.adminId ?? 'unknown')
+    const adminEmail = !('error' in access) ? (access.user.email ?? '') : (parsed.adminEmail ?? '')
     logImpersonationAudit({
       action: 'stop',
-      adminId: access.user.id,
-      adminEmail: access.user.email ?? '',
+      adminId,
+      adminEmail,
       schoolId: parsed.schoolId,
       schoolName: parsed.schoolName,
       timestamp: new Date().toISOString(),
@@ -114,11 +113,19 @@ export async function DELETE(req: NextRequest) {
   return res
 }
 
-// GET — Check current support impersonation status.
+// GET — Check current impersonation status, or exit via ?exit=true (no auth required for exit).
 export async function GET(req: NextRequest) {
-  const access = await requirePlatformAdmin()
-  if ('error' in access) {
-    return NextResponse.json({ error: access.error }, { status: access.status })
+  if (req.nextUrl.searchParams.get('exit') === 'true') {
+    const res = NextResponse.redirect(new URL('/dashboard', req.nextUrl.origin), 302)
+    res.cookies.set({
+      name: SUPPORT_IMPERSONATION_COOKIE,
+      value: '',
+      httpOnly: true,
+      path: '/',
+      sameSite: 'lax',
+      maxAge: 0,
+    })
+    return res
   }
 
   const currentCookie = req.cookies.get(SUPPORT_IMPERSONATION_COOKIE)?.value

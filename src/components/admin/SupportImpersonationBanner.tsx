@@ -12,22 +12,18 @@ export function SupportImpersonationBanner({
   const [exiting, setExiting] = useState(false)
 
   const handleExit = async () => {
+    setExiting(true)
     try {
-      setExiting(true)
-      const res = await fetch('/api/admin/impersonate', {
-        method: 'DELETE',
-      })
+      const res = await fetch('/api/admin/impersonate', { method: 'DELETE' })
       if (res.ok) {
         window.location.href = '/admin/schools'
-      } else {
-        const data = await res.json().catch(() => ({}))
-        alert(data.error || 'Failed to exit support view.')
-        setExiting(false)
+        return
       }
     } catch {
-      alert('Network error exiting support view.')
-      setExiting(false)
+      // Network error — fall through to redirect-based fallback below
     }
+    // Fallback: server-side cookie clear via redirect (works even when DELETE returns non-2xx)
+    window.location.href = '/api/admin/impersonate?exit=true'
   }
 
   return (
