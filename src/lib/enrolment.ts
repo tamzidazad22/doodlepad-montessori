@@ -126,11 +126,17 @@ export function cleanEmail(value: unknown) {
   return typeof value === 'string' ? value.trim().toLowerCase() : ''
 }
 
+function parseCalendarDate(value: string): Date | null {
+  if (!DATE.test(value) || value.startsWith('0000-')) return null
+  const date = new Date(`${value}T00:00:00Z`)
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return null
+  return date
+}
+
 /** Whole years between a birthday and today, or null when the date is not a real past date. */
 export function ageFromBirthday(dob: string, now = new Date()) {
-  if (!DATE.test(dob)) return null
-  const born = new Date(`${dob}T00:00:00Z`)
-  if (Number.isNaN(born.getTime()) || born.toISOString().slice(0, 10) !== dob) return null
+  const born = parseCalendarDate(dob)
+  if (!born) return null
   let age = now.getUTCFullYear() - born.getUTCFullYear()
   const beforeBirthday =
     now.getUTCMonth() < born.getUTCMonth() ||
@@ -317,7 +323,99 @@ export function parseApplication(
   }
 }
 
-export type ApplicationStatus = 'pending' | 'approved' | 'rejected'
+/** The fields an Expression of Interest asks for, shown on the public form and the clone button. */
+export const EOI_CORE_FIELDS = [
+  'Child first name',
+  'Child last name',
+  'Child date of birth',
+  'Parent/guardian full name',
+  'Email',
+  'Phone',
+  'Target start date',
+  'Notes / questions',
+] as const
+
+export type EoiInquiry = {
+  guardian_name: string
+  email: string
+  phone: string | null
+  child_first_name: string
+  child_last_name: string
+  child_date_of_birth: string // 'YYYY-MM-DD'
+  target_start_date: string | null // 'YYYY-MM-DD' or null
+  notes: string | null
+}
+
+/** Validates a public EOI submission. Returns the cleaned inquiry or a message the parent can act on. */
+export function parseEoiInquiry(raw: unknown, now = new Date()): { inquiry: EoiInquiry } | { error: string } {
+  const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+
+  const guardianName = text(body.guardian_name, 120)
+  if (!guardianName) return { error: 'Enter the parent or guardian’s name.' }
+  const email = cleanEmail(body.email)
+  if (!EMAIL_PATTERN.test(email) || email.length > 254) return { error: 'Enter a valid email address.' }
+  const phone = optional(body.phone, 40)
+
+  const firstName = text(body.child_first_name, 60)
+  const lastName = text(body.child_last_name, 60)
+  if (!firstName || !lastName) return { error: 'Enter the child’s first and last name.' }
+
+  const dob = typeof body.child_date_of_birth === 'string' ? body.child_date_of_birth.trim() : ''
+  const age = ageFromBirthday(dob, now)
+  if (age === null || age > 18) return { error: 'Enter the child’s birthday as a valid date in the past.' }
+
+  const start = typeof body.target_start_date === 'string' ? body.target_start_date.trim() : ''
+  if (start && !parseCalendarDate(start)) return { error: 'Enter the target start date as a valid date.' }
+
+  return {
+    inquiry: {
+      guardian_name: guardianName,
+      email,
+      phone,
+      child_first_name: firstName,
+      child_last_name: lastName,
+      child_date_of_birth: dob,
+      target_start_date: start || null,
+      notes: optional(body.notes, 1000),
+    },
+  }
+}
+
+/** Turns a cleaned EOI into the column values for an enrolment_applications INSERT. */
+export function buildEoiApplicationRow(inquiry: EoiInquiry): {
+  status: 'inquiry'
+  parent_name: string
+  parent_email: string
+  parent_phone: string | null
+  children: ChildApplication[]
+  acknowledgements: { signed_name: string }
+  custom_answers: Record<string, unknown>
+} {
+  return {
+    status: 'inquiry',
+    parent_name: inquiry.guardian_name,
+    parent_email: inquiry.email,
+    parent_phone: inquiry.phone,
+    children: [
+      {
+        first_name: inquiry.child_first_name,
+        last_name: inquiry.child_last_name,
+        preferred_name: null,
+        date_of_birth: inquiry.child_date_of_birth,
+        allergies: null,
+        cultural_notes: null,
+        consented_activities: [],
+        photo_path: null,
+        start_date: inquiry.target_start_date,
+        emergency_care_ok: false,
+      },
+    ],
+    acknowledgements: { signed_name: '' },
+    custom_answers: { eoi: true, target_start_date: inquiry.target_start_date, notes: inquiry.notes },
+  }
+}
+
+export type ApplicationStatus = 'pending' | 'approved' | 'rejected' | 'inquiry' | 'offer_sent'
 
 export type ApplicationRow = {
   id: string

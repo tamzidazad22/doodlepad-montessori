@@ -98,6 +98,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   }
 
   // Gentle throttles in place of a captcha: per form per hour, and per email per day.
+  const applicationStatuses = ['pending', 'approved', 'rejected']
   const hourAgo = new Date(Date.now() - 3_600_000).toISOString()
   const dayAgo = new Date(Date.now() - 86_400_000).toISOString()
   const [recent, sameEmail] = await Promise.all([
@@ -105,11 +106,13 @@ export async function POST(req: NextRequest, { params }: Params) {
       .from('enrolment_applications')
       .select('id', { count: 'exact', head: true })
       .eq('form_id', row.id)
+      .in('status', applicationStatuses)
       .gte('created_at', hourAgo),
     admin
       .from('enrolment_applications')
       .select('id', { count: 'exact', head: true })
       .eq('form_id', row.id)
+      .in('status', applicationStatuses)
       .ilike('parent_email', literalLike(application.parent_email))
       .gte('created_at', dayAgo),
   ])

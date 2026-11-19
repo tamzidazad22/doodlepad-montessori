@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireOperatorSchool } from '@/lib/auth/operator'
-import { approveApplication, rejectApplication } from '@/lib/enrolment-review-server'
+import { approveApplication, rejectApplication, sendEnrollmentOffer } from '@/lib/enrolment-review-server'
 import { siteOrigin } from '@/lib/site-origin'
 
 type Params = { params: Promise<{ id: string }> }
 
-/** Approves or declines one application. Operators only, and only within their own school. */
+/** Reviews an application or sends an offer to an inquiry within the operator's school. */
 export async function POST(req: NextRequest, { params }: Params) {
   const { id } = await params
   const access = await requireOperatorSchool()
@@ -35,5 +35,14 @@ export async function POST(req: NextRequest, { params }: Params) {
     })
     return NextResponse.json(result.ok ? result : { error: result.error }, { status: result.ok ? 200 : result.status })
   }
-  return NextResponse.json({ error: 'Choose approve or reject.' }, { status: 400 })
+  if (body.action === 'invite') {
+    const result = await sendEnrollmentOffer(admin, {
+      schoolId: access.schoolId,
+      applicationId: id,
+      reviewerId: access.user.id,
+      origin: siteOrigin(req.nextUrl.origin),
+    })
+    return NextResponse.json(result.ok ? result : { error: result.error }, { status: result.ok ? 200 : result.status })
+  }
+  return NextResponse.json({ error: 'Choose approve, reject or invite.' }, { status: 400 })
 }

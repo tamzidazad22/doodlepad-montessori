@@ -6,7 +6,7 @@ import {
   type ChildApplication,
 } from '@/lib/enrolment'
 import { admissionInvoiceRow, planAdmissions } from '@/lib/admission'
-import { literalLike, PHOTO_BUCKET } from '@/lib/enrolment-server'
+import { getOrCreateForm, literalLike, PHOTO_BUCKET } from '@/lib/enrolment-server'
 import { toGrade } from '@/lib/grades-server'
 import { emailInvoices } from '@/lib/invoice-mail-server'
 import { schoolToday } from '@/lib/recurring-billing'
@@ -398,6 +398,153 @@ export async function approveApplication(
     if (createdFamilyId) await admin.from('families').delete().eq('id', createdFamilyId)
     await release()
     return { ok: false, error: 'The application could not be approved. Nothing was changed. Try again.', status: 500 }
+  }
+}
+
+/**
+ * Invites the parent behind an open inquiry (an EOI lead) to create an account and complete the
+ * full enrollment packet. Finds or creates a minimal family, sends the parent invitation, and
+ * records the offer as sent once the email service accepts it.
+ */
+export async function sendEnrollmentOffer(
+  admin: SupabaseClient,
+  input: {
+    schoolId: string
+    applicationId: string
+    reviewerId: string
+    origin: string
+  },
+): Promise<
+  | { ok: true; emailed: true; status: 'offer_sent'; reviewedAt: string | null; message: string }
+  | { ok: false; error: string; status: number }
+> {
+  const { data: row, error: loadError } = await admin
+    .from('enrolment_applications')
+    .select('id,status,parent_name,parent_email,parent_phone,reviewed_at')
+    .eq('id', input.applicationId)
+    .eq('school_id', input.schoolId)
+    .maybeSingle()
+  if (loadError) return { ok: false, error: 'The enrollment offer could not be sent. Try again.', status: 500 }
+  if (!row) return { ok: false, error: 'This inquiry no longer exists.', status: 404 }
+  const email = (row.parent_email as string).toLowerCase()
+  const result = (reviewedAt: string | null) => ({
+    ok: true as const,
+    emailed: true as const,
+    status: 'offer_sent' as const,
+    reviewedAt,
+    message: `Enrollment offer sent to ${email}.`,
+  })
+  if (row.status === 'offer_sent') return result(row.reviewed_at)
+  if (row.status !== 'inquiry') return { ok: false, error: 'This is not an open inquiry.', status: 409 }
+
+  try {
+    const form = await getOrCreateForm(admin, input.schoolId)
+    if (!form.is_open) {
+      return {
+        ok: false,
+        error: 'Start accepting applications in Form settings, then send the enrollment offer.',
+        status: 409,
+      }
+    }
+
+    const findFamily = () => admin
+      .from('families')
+      .select('id,status')
+      .eq('school_id', input.schoolId)
+      .ilike('email', literalLike(email))
+      .maybeSingle()
+    const found = await findFamily()
+    if (found.error) throw new Error('lookup')
+
+    let family = found.data
+    if (!family) {
+      const { data: made, error } = await admin
+        .from('families')
+        .insert({
+          school_id: input.schoolId,
+          name: row.parent_name,
+          email,
+          phone: row.parent_phone,
+        })
+        .select('id,status')
+        .single()
+      if (error?.code === '23505') {
+        const existing = await findFamily()
+        if (existing.error) throw new Error('lookup')
+        family = existing.data
+      } else if (error) {
+        throw new Error('family')
+      } else {
+        family = made
+      }
+    }
+    if (!family) throw new Error('family')
+    if (family.status !== 'active') {
+      return {
+        ok: false,
+        error: 'This parent’s family is archived. Reactivate it under Families, then send the offer.',
+        status: 409,
+      }
+    }
+    const familyId = family.id as string
+
+    const invite = await getOrCreateInvite(admin, {
+      schoolId: input.schoolId,
+      role: 'parent',
+      email,
+      familyId,
+      createdBy: input.reviewerId,
+    })
+
+    const school = await getSchoolProfile(admin, input.schoolId)
+    const message = invitationEmail({
+      schoolName: school.name,
+      role: 'parent',
+      url: `${input.origin}/join?token=${invite.token}`,
+      email,
+      days: INVITE_DAYS,
+      logoUrl: school.logoUrl,
+      enrollmentUrl: `${input.origin}/enrol/${form.token}`,
+    })
+    const sent = await sendEmail({
+      to: email,
+      replyTo: school.contactEmail,
+      idempotencyKey: `enrollment-offer/${input.applicationId}`,
+      ...message,
+    })
+    if (!sent.sent) return { ok: false, error: sent.message, status: 503 }
+
+    const reviewedAt = new Date().toISOString()
+    const { data: recorded, error: recordError } = await admin
+      .from('enrolment_applications')
+      .update({
+        status: 'offer_sent',
+        reviewed_at: reviewedAt,
+        reviewed_by: input.reviewerId,
+        family_id: familyId,
+      })
+      .eq('id', row.id)
+      .eq('school_id', input.schoolId)
+      .eq('status', 'inquiry')
+      .select('reviewed_at')
+      .maybeSingle()
+    if (recordError) throw new Error('record')
+
+    if (!recorded) {
+      const current = await admin
+        .from('enrolment_applications')
+        .select('status,reviewed_at')
+        .eq('id', row.id)
+        .eq('school_id', input.schoolId)
+        .maybeSingle()
+      if (current.data?.status === 'offer_sent') return result(current.data.reviewed_at)
+      throw new Error('record')
+    }
+
+    await admin.from('invitations').update({ emailed_at: reviewedAt }).eq('id', invite.id)
+    return result(reviewedAt)
+  } catch {
+    return { ok: false, error: 'The enrollment offer could not be sent. Try again.', status: 500 }
   }
 }
 

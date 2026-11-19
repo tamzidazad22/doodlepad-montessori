@@ -135,9 +135,13 @@ test('a public enrollment form uses the school associated with its token', async
     },
     '@/lib/enrolment-settings-server': { getSchoolEnrolmentSettings: async () => ({ custom_questions: [] }) },
     './EnrolmentForm': { EnrolmentForm: () => createElement('form') },
+    './EoiForm': { EoiForm: () => createElement('form') },
   })
 
-  const page = await EnrolPage({ params: Promise.resolve({ token: 'sage-application-token' }) })
+  const page = await EnrolPage({
+    params: Promise.resolve({ token: 'sage-application-token' }),
+    searchParams: Promise.resolve({}),
+  })
   const html = renderToStaticMarkup(page)
   assertSchoolBrand(html)
   assert.match(html, /<form>/)

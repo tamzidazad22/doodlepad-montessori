@@ -43,7 +43,8 @@ test('operator billing replaced status pill buttons with invoice status dropdown
 test('enrolment replaced review pill buttons with status dropdown', () => {
   const content = readSource('src/app/(dashboard)/enrolment/EnrolmentClient.tsx')
   assert.ok(content.includes('value={tab}'), 'Must have select bound to tab')
-  assert.ok(content.includes('onChange={(e) => setTab(e.target.value as \'pending\' | \'reviewed\')}'), 'Must update tab on change')
+  assert.match(content, /onChange=\{\(e\) => setTab\(e\.target\.value\b/, 'Must update tab on change')
+  assert.match(content, /<option value="inquiries">Inquiries/, 'Must include inquiries in the status dropdown')
 })
 
 test('parent portal ChildFilter replaced chip links with dropdown select', () => {

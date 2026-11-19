@@ -16,6 +16,8 @@ export async function sendEmail(input: {
   subject: string
   html: string
   text: string
+  /** Reuse this key when retrying the same send. */
+  idempotencyKey?: string
   /** Where replies go: the school's contact email. Falls back to EMAIL_REPLY_TO. */
   replyTo?: string | null
   idempotencyKey?: string
