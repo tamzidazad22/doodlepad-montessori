@@ -101,3 +101,22 @@ test('attachResponders accurately matches families and identifies pending submis
   assert.equal(attached[0].form_responses[0].responder_name, 'Silva Family')
   assert.deepEqual(attached[0].pending_families, ['Chen Family'])
 })
+
+test('attachResponders leaves pending families empty for inquiry forms', () => {
+  const form = {
+    id: 'form_1',
+    school_id: 'sch_1',
+    title: 'Expression of Interest / Inquiry',
+    description: null,
+    fields: ['Family Name'],
+    audience: 'parents',
+    status: 'published',
+    created_by: 'op_1',
+    created_at: new Date().toISOString(),
+    updated_at: null,
+  }
+  const families = [{ name: 'Chen Family', email: 'chen@example.com' }]
+
+  const [attached] = attachResponders([form], families)
+  assert.deepEqual(attached.pending_families, [])
+})

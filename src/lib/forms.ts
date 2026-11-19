@@ -43,9 +43,14 @@ export type FormResponse = {
   responder_name?: string
 }
 
+export function isInquiryForm(form: Pick<SchoolForm, 'title'> & { description?: string | null }): boolean {
+  const inquiryTerms = /expression of interest|inquiry|prospective|waitlist/i
+  return inquiryTerms.test(form.title) || inquiryTerms.test(form.description ?? '')
+}
+
 /**
  * For the school's view: names each response by its family and lists the active families that have
- * not answered a published form. Families are matched by email, as responses are.
+ * not answered a published form assigned to enrolled families. Families are matched by email.
  */
 export function attachResponders(
   forms: SchoolForm[],
@@ -62,7 +67,7 @@ export function attachResponders(
       ...form,
       form_responses: responses,
       pending_families:
-        form.status === 'published'
+        form.status === 'published' && !isInquiryForm(form)
           ? families.filter((f) => !answered.has(f.email.toLowerCase())).map((f) => f.name)
           : [],
     }

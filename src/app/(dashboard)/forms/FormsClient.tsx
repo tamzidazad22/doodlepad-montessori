@@ -39,6 +39,7 @@ import type { UserRole } from '@/lib/auth/roles'
 import {
   getFormFields,
   getStructuredFormFields,
+  isInquiryForm,
   parseFormField,
   type FormFieldDefinition,
   type FormFieldType,
@@ -597,7 +598,8 @@ export default function FormsClient({
                 const stringFields = getFormFields(form)
                 const responses = form.form_responses || []
                 const completed = responses.length > 0
-                const waiting = form.pending_families?.length ?? 0
+                const inquiry = isInquiryForm(form)
+                const waiting = inquiry ? 0 : (form.pending_families?.length ?? 0)
 
                 return (
                   <Card key={form.id}>
@@ -691,24 +693,22 @@ export default function FormsClient({
                                 onClick={() => setViewing(form)}
                               >
                                 View responses
-                                {(form.pending_families?.length ?? 0) > 0 &&
-                                   ` · ${form.pending_families?.length} waiting`}
+                                {waiting > 0 && ` · ${waiting} waiting`}
                               </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="gap-1.5"
-                                disabled={
-                                  remindingId === form.id ||
-                                  (form.pending_families?.length ?? 0) === 0
-                                }
-                                onClick={() => remindFamilies(form)}
-                              >
-                                <Bell className="h-4 w-4" />
-                                {remindingId === form.id
-                                  ? 'Sending…'
-                                  : 'Remind families'}
-                              </Button>
+                              {!inquiry && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="gap-1.5"
+                                  disabled={remindingId === form.id || waiting === 0}
+                                  onClick={() => remindFamilies(form)}
+                                >
+                                  <Bell className="h-4 w-4" />
+                                  {remindingId === form.id
+                                    ? 'Sending…'
+                                    : 'Remind families'}
+                                </Button>
+                              )}
                             </div>
                           )}
                           {reminders[form.id] && (
@@ -1476,8 +1476,8 @@ export default function FormsClient({
             <DialogDescription>
               {viewing?.form_responses?.length ?? 0} response
               {viewing?.form_responses?.length === 1 ? '' : 's'}
-              {(viewing?.pending_families?.length ?? 0) > 0 &&
-                ` · ${viewing?.pending_families?.length} waiting`}
+              {viewing && !isInquiryForm(viewing) && (viewing.pending_families?.length ?? 0) > 0 &&
+                ` · ${viewing.pending_families?.length} waiting`}
             </DialogDescription>
           </DialogHeader>
           {viewing && (
