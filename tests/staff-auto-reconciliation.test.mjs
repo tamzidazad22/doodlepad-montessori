@@ -1,9 +1,10 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { loadTypescript, fakeDatabase } from './helpers/load-typescript.mjs'
 
 const loadStaff = (tables) =>
-  loadTypescript(new URL('../src/lib/staff.ts', import.meta.url).pathname, {
+  loadTypescript(fileURLToPath(new URL('../src/lib/staff.ts', import.meta.url)), {
     '@/lib/supabase/admin': { createAdminClient: () => fakeDatabase(tables) },
     '@/lib/auth/roles': { isOperatorRole: (r) => r === 'operator' || r === 'co_operator' || r === 'admin' },
   })

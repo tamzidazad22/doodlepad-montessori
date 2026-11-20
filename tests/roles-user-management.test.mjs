@@ -1,8 +1,9 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { loadTypescript } from './helpers/load-typescript.mjs'
 
-const lib = loadTypescript(new URL('../src/lib/roles-users.ts', import.meta.url).pathname, {})
+const lib = loadTypescript(fileURLToPath(new URL('../src/lib/roles-users.ts', import.meta.url)), {})
 
 function sampleUsers() {
   return lib.consolidateSchoolUsers({
@@ -38,7 +39,7 @@ function sampleUsers() {
 }
 
 test('operator access gating: a non-operator is redirected to their role home', async () => {
-  const pagePath = new URL('../src/app/(dashboard)/roles/page.tsx', import.meta.url).pathname
+  const pagePath = fileURLToPath(new URL('../src/app/(dashboard)/roles/page.tsx', import.meta.url))
   let redirectedTo = null
   let adminTouched = false
 

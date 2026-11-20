@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as crypto from 'node:crypto'
@@ -34,7 +35,7 @@ test('adding staff automatically generates an invitation and sends an email', as
     },
   }
 
-  const route = loadTypescript(new URL('../src/app/api/staff/route.ts', import.meta.url).pathname, {
+  const route = loadTypescript(fileURLToPath(new URL('../src/app/api/staff/route.ts', import.meta.url)), {
     'next/server': {
       NextResponse: {
         json: (body, options = {}) => ({ body, status: options.status || 200 }),
@@ -142,7 +143,7 @@ test('adding staff when email fails still returns staffMember and path with emai
     },
   }
 
-  const route = loadTypescript(new URL('../src/app/api/staff/route.ts', import.meta.url).pathname, {
+  const route = loadTypescript(fileURLToPath(new URL('../src/app/api/staff/route.ts', import.meta.url)), {
     'next/server': {
       NextResponse: {
         json: (body, options = {}) => ({ body, status: options.status || 200 }),
@@ -193,7 +194,7 @@ test('adding staff when email fails still returns staffMember and path with emai
 })
 
 test('acceptInvite attaches app_metadata.school_id to the user on invite acceptance', async () => {
-  const invites = loadTypescript(new URL('../src/lib/invitations.ts', import.meta.url).pathname, {
+  const invites = loadTypescript(fileURLToPath(new URL('../src/lib/invitations.ts', import.meta.url)), {
     'server-only': {},
     'node:crypto': crypto,
   })

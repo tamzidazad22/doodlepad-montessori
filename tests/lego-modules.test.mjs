@@ -7,7 +7,7 @@ import { loadTypescript } from './helpers/load-typescript.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(__dirname, '..')
-const readSource = (rel) => fs.readFileSync(path.join(root, rel), 'utf8')
+const readSource = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n')
 
 const modulesPath = fileURLToPath(new URL('../src/lib/modules.ts', import.meta.url))
 const navigationPath = fileURLToPath(new URL('../src/lib/navigation.ts', import.meta.url))
