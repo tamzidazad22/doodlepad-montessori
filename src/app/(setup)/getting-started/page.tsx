@@ -3,7 +3,7 @@ import EnrolmentPage from '@/app/(dashboard)/enrolment/page'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Check, ArrowRight, Info, Lightbulb, Compass, HelpCircle } from 'lucide-react'
-import { getUserRole, getRoleHomePath } from '@/lib/auth/roles'
+import { getUserRole, getRoleHomePath, isOperatorRole } from '@/lib/auth/roles'
 import { loadSetup } from '@/lib/onboarding-server'
 import SetupSchool from '@/components/SetupSchool'
 import FamiliesPage from '@/app/(dashboard)/families/page'
@@ -19,7 +19,7 @@ export default async function GettingStarted({
   const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
-  if (role !== 'operator') redirect(getRoleHomePath(role))
+  if (!isOperatorRole(role)) redirect(getRoleHomePath(role))
   const params = await searchParams
   let state: Awaited<ReturnType<typeof loadSetup>>
   try {

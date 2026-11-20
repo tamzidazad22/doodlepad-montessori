@@ -6,6 +6,7 @@ import { getTeacherWorkspace } from '@/lib/portal-server'
 import { literalEmail } from '@/lib/payments'
 import { getStudentProfile, loadStudentAnnouncements } from '@/lib/student-portal'
 import type { Badges, SeenArea } from '@/lib/badges'
+import { isOperatorRole, type UserRole } from '@/lib/auth/roles'
 
 /** When this person last opened an area. Before they ever did, only things newer than their account count. */
 async function seenAt(admin: SupabaseClient, user: User, area: SeenArea) {
@@ -120,7 +121,7 @@ async function studentBadges(admin: SupabaseClient, user: User): Promise<Badges>
 export async function loadBadges(admin: SupabaseClient, user: User, role: string): Promise<Badges> {
   if (role === 'teacher_guide') return teacherBadges(admin, user)
   if (role === 'parent') return parentBadges(admin, user)
-  if (role === 'operator') return operatorBadges(admin, user)
+  if (isOperatorRole(role as UserRole)) return operatorBadges(admin, user)
   if (role === 'student') return studentBadges(admin, user)
   return {}
 }

@@ -1,7 +1,7 @@
 import 'server-only'
 import type { User } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getUserRole } from '@/lib/auth/roles'
+import { getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { getStudentProfile } from '@/lib/student-portal'
 import { getParentFamilyIds } from '@/lib/families-server'
@@ -55,7 +55,7 @@ export async function getMessagingIdentity(user: User): Promise<MessagingIdentit
   const role = getUserRole(user)
   const admin = createAdminClient()
 
-  if (role === 'operator') {
+  if (isOperatorRole(role)) {
     const { data: school } = await admin
       .from('schools')
       .select('id, name')
@@ -131,7 +131,7 @@ export async function getRecipientsForUser(user: User): Promise<ParticipantSumma
     if (role === 'parent') return await parentRecipients(admin, user)
     if (role === 'teacher_guide') return await teacherRecipients(admin, user)
     if (role === 'student') return await studentRecipients(admin, user)
-    if (role === 'operator') return await operatorRecipients(admin, user)
+    if (isOperatorRole(role)) return await operatorRecipients(admin, user)
   } catch {
     // fall through to empty; routes supply demo recipients when nothing resolves
   }

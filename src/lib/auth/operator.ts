@@ -2,7 +2,7 @@ import 'server-only'
 import type { User } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getUserRole } from '@/lib/auth/roles'
+import { getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 
 type Failure = { error: string; status: number }
@@ -26,7 +26,7 @@ export async function requireOperatorSchool(): Promise<
     data: { user },
   } = await db.auth.getUser()
   if (!user) return { error: 'Sign in to continue.', status: 401 }
-  if (getUserRole(user) !== 'operator') return { error: 'Only school operators can do this.', status: 403 }
+  if (!isOperatorRole(getUserRole(user))) return { error: 'Only school operators can do this.', status: 403 }
   const { data: school, error } = await createAdminClient()
     .from('schools')
     .select('id')
@@ -58,7 +58,7 @@ export async function requireFamilyManager(familyId: string): Promise<
   if (error) return { error: 'The family could not be loaded.', status: 503 }
   if (!family) return { error: 'Family not found.', status: 404 }
   const role = getUserRole(user)
-  if (role === 'operator') {
+  if (isOperatorRole(role)) {
     const { data: school } = await admin
       .from('schools')
       .select('id')

@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import ParentsClient from './ParentsClient'
 import ParentHome from './ParentHome'
@@ -19,7 +19,7 @@ export default async function ParentsPage({
   const user = await getRequestUser()
   const role = getUserRole(user)
 
-  if (role !== 'operator' && role !== 'parent') redirect(getRoleHomePath(role))
+  if (!isOperatorRole(role) && role !== 'parent') redirect(getRoleHomePath(role))
   if (role === 'parent') return <ParentHome />
   if (!user) redirect('/login')
 
