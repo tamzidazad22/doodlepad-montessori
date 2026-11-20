@@ -77,12 +77,43 @@ export function resolveFieldFromRecord(
 
   // ── Medical / health ──────────────────────────────────────────────────────
   if (/allerg/.test(lower)) return record.medical.allergies
-  if (/dietary restriction|diet/.test(lower)) return record.medical.dietaryRestrictions
+  if (/dietary|diet/.test(lower)) return record.medical.dietaryRestrictions
+  if (/epipen|rescue med/.test(lower)) {
+    if (!record.medical.carriesEpipen) return 'No'
+    return record.medical.epipenLocation ? `Yes — ${record.medical.epipenLocation}` : 'Yes'
+  }
   if (/medication|daily med/.test(lower)) return record.medical.dailyMedications
-  if (/medical condition/.test(lower)) return record.medical.medicalConditions
-  if (/pediatrician/.test(lower)) return record.medical.pediatricianName
-  if (/pediatrician.*phone|doctor.*phone/.test(lower)) return record.medical.pediatricianPhone
+  if (/medical condition|mobility.*consideration|considerations for outing/.test(lower))
+    return record.medical.medicalConditions
+  // Combined pediatrician name & phone must be matched before the generic pediatrician check
+  if (/pediatrician.*phone|doctor.*phone|pediatrician name & phone/.test(lower)) {
+    return [record.medical.pediatricianName, record.medical.pediatricianPhone]
+      .filter(Boolean)
+      .join(' — ') || null
+  }
+  if (/pediatrician|doctor/.test(lower)) return record.medical.pediatricianName || null
   if (/hospital/.test(lower)) return record.medical.hospitalPreference
+
+  // ── Emergency contacts ─────────────────────────────────────────────────────
+  const contacts = record.emergencyContacts
+
+  const formatContact = (c: { name: string; relationship: string; phone: string | null }) =>
+    `${c.name} (${c.relationship})${c.phone ? ` — ${c.phone}` : ''}`
+
+  // Contact 2 (explicit index)
+  if (/emergency.*contact.*2|contact.*2/.test(lower)) {
+    const c = contacts[1]
+    return c ? formatContact(c) : null
+  }
+  // Contact 1 or trip-reachable contact (includes phone in answer)
+  if (/emergency.*contact.*1|contact.*1|emergency.*contact.*phone.*trip|emergency.*reachable/.test(lower)) {
+    const c = contacts[0]
+    return c ? formatContact(c) : null
+  }
+  // Generic emergency contact name
+  if (/emergency.*contact/.test(lower)) return contacts[0]?.name ?? null
+  // Generic emergency phone
+  if (/emergency.*phone/.test(lower)) return contacts[0]?.phone ?? null
 
   // ── Guardian fields ────────────────────────────────────────────────────────
   if (/primary.*guardian|parent.*name|guardian.*name/.test(lower))
@@ -97,13 +128,26 @@ export function resolveFieldFromRecord(
   if (/secondary.*phone/.test(lower)) return record.secondaryGuardian?.phone ?? null
   if (/secondary.*email/.test(lower)) return record.secondaryGuardian?.email ?? null
 
-  // ── Emergency contacts ─────────────────────────────────────────────────────
-  if (/emergency.*contact/.test(lower)) return record.emergencyContacts[0]?.name ?? null
-  if (/emergency.*phone/.test(lower)) return record.emergencyContacts[0]?.phone ?? null
-
   // ── Consent ───────────────────────────────────────────────────────────────
+  if (/emergency medical treatment|consent to emergency|emergency treatment/.test(lower)) {
+    return record.consent.emergencyCareAuthorized ? 'I consent' : 'No'
+  }
   if (/consent|authorize/.test(lower)) {
     return record.consent.emergencyCareAuthorized ? 'Yes' : 'No'
+  }
+
+  // ── Signature ─────────────────────────────────────────────────────────────
+  if (/signature/.test(lower)) {
+    if (!record.consent.signedBy) return null
+    const datePart = record.consent.signedAt
+      ? new Date(record.consent.signedAt).toLocaleDateString()
+      : ''
+    return datePart ? `${record.consent.signedBy} — ${datePart}` : record.consent.signedBy
+  }
+
+  // ── Subsidy / case number ─────────────────────────────────────────────────
+  if (/case or authorization|reference number|voucher.*number/.test(lower)) {
+    return record.formFields['subsidy_reference'] ?? record.formFields['case_number'] ?? null
   }
 
   // ── Passthrough from prior form responses ─────────────────────────────────

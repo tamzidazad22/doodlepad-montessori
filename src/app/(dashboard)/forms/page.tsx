@@ -4,7 +4,8 @@ import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getPrimarySchoolIdForUser, getSchoolIdsForUser } from '@/lib/school-context'
 import FormsClient from './FormsClient'
 import type { SchoolForm } from '@/lib/forms'
-import { loadSchoolForms } from '@/lib/forms-server'
+import { loadSchoolForms, loadParentLearnerProfiles } from '@/lib/forms-server'
+import type { ParentLearnerProfile } from '@/lib/forms-server'
 import { getOrCreateForm } from '@/lib/enrolment-server'
 import { getRequestUser } from '@/lib/auth/request-user'
 
@@ -55,5 +56,10 @@ export default async function FormsPage() {
     }
   }
 
-  return <FormsClient viewerRole={role} initialForms={forms} eoiToken={eoiToken} />
+  let learners: ParentLearnerProfile[] = []
+  if (user && role === 'parent') {
+    learners = await loadParentLearnerProfiles(admin, user)
+  }
+
+  return <FormsClient viewerRole={role} initialForms={forms} eoiToken={eoiToken} learners={learners} />
 }

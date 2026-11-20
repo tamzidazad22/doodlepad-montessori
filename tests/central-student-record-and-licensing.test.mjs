@@ -200,6 +200,99 @@ test('auto-fill: autoFillFields builds map omitting empty values', () => {
   assert.ok(!Object.hasOwn(filled, 'Daily Medications'))
 })
 
+test('auto-fill: resolveFieldFromRecord maps EpiPen field (no epipen)', () => {
+  assert.equal(csr.resolveFieldFromRecord('EpiPen / rescue medication carried? If yes, where is it kept?', baseRecord), 'No')
+})
+
+test('auto-fill: resolveFieldFromRecord maps EpiPen field (with epipen and location)', () => {
+  const rec = csr.buildCentralRecord(
+    makeSource({ carriesEpipen: true, epipenLocation: 'Red backpack' }),
+    SCHOOL_TODAY,
+  )
+  assert.equal(csr.resolveFieldFromRecord('EpiPen / rescue medication carried? If yes, where is it kept?', rec), 'Yes — Red backpack')
+})
+
+test('auto-fill: resolveFieldFromRecord maps combined pediatrician name & phone', () => {
+  assert.equal(
+    csr.resolveFieldFromRecord('Pediatrician name & phone number', baseRecord),
+    'Dr. Chen — 555-7777',
+  )
+})
+
+test('auto-fill: resolveFieldFromRecord maps emergency contact 1 with relationship and phone', () => {
+  const val = csr.resolveFieldFromRecord('Emergency contact 1 — name, relationship & phone', baseRecord)
+  assert.equal(val, 'Grandpa Lou (Grandparent) — 555-9000')
+})
+
+test('auto-fill: resolveFieldFromRecord maps emergency contact & phone reachable during trips', () => {
+  const val = csr.resolveFieldFromRecord('Emergency contact & phone reachable during trips', baseRecord)
+  assert.equal(val, 'Grandpa Lou (Grandparent) — 555-9000')
+})
+
+test('auto-fill: resolveFieldFromRecord maps emergency contact 2 when it exists', () => {
+  const rec = csr.buildCentralRecord(
+    makeSource({
+      emergencyContacts: [
+        { name: 'Grandpa Lou', relationship: 'Grandparent', phone: '555-9000' },
+        { name: 'Aunt Sara', relationship: 'Aunt', phone: '555-9001' },
+      ],
+    }),
+    SCHOOL_TODAY,
+  )
+  const val = csr.resolveFieldFromRecord('Emergency contact 2 — name, relationship & phone', rec)
+  assert.equal(val, 'Aunt Sara (Aunt) — 555-9001')
+})
+
+test('auto-fill: resolveFieldFromRecord maps emergency contact 2 returns null when missing', () => {
+  assert.equal(csr.resolveFieldFromRecord('Emergency contact 2 — name, relationship & phone', baseRecord), null)
+})
+
+test('auto-fill: resolveFieldFromRecord maps emergency medical treatment consent (I consent)', () => {
+  assert.equal(
+    csr.resolveFieldFromRecord('I consent to emergency medical treatment if a parent cannot be reached (type "I consent")', baseRecord),
+    'I consent',
+  )
+})
+
+test('auto-fill: resolveFieldFromRecord maps signature field', () => {
+  const val = csr.resolveFieldFromRecord('Parent / guardian signature & date', baseRecord)
+  // Should contain the signer's name
+  assert.ok(val && val.includes('Ji-ho Park'), `Expected signature to include Ji-ho Park, got: ${val}`)
+})
+
+test('auto-fill: resolveFieldFromRecord maps subsidy reference from formFields', () => {
+  const rec = csr.buildCentralRecord(makeSource(), SCHOOL_TODAY, null, { subsidy_reference: 'MA-2026-XYZ' })
+  assert.equal(csr.resolveFieldFromRecord('Case or authorization reference number', rec), 'MA-2026-XYZ')
+})
+
+test('auto-fill: autoFillFields pre-fills all STARTER_FORM_TEMPLATES medical-emergency fields', () => {
+  const rec = csr.buildCentralRecord(
+    makeSource({ carriesEpipen: true, epipenLocation: 'Red backpack' }),
+    SCHOOL_TODAY,
+  )
+  const labels = [
+    'Student full name',
+    'Student date of birth',
+    'Known allergies (food, environmental, medication)',
+    'EpiPen / rescue medication carried? If yes, where is it kept?',
+    'Daily medications & dosage administered during school hours',
+    'Pediatrician name & phone number',
+    'Preferred hospital / urgent care',
+    'Emergency contact 1 — name, relationship & phone',
+    'Emergency contact 2 — name, relationship & phone',
+    'I consent to emergency medical treatment if a parent cannot be reached (type "I consent")',
+    'Parent / guardian signature & date',
+  ]
+  const filled = csr.autoFillFields(labels, rec)
+  assert.equal(filled['Student full name'], 'Lena Park')
+  assert.equal(filled['Student date of birth'], '2022-03-15')
+  assert.equal(filled['Known allergies (food, environmental, medication)'], 'Tree nuts')
+  assert.equal(filled['EpiPen / rescue medication carried? If yes, where is it kept?'], 'Yes — Red backpack')
+  assert.equal(filled['Pediatrician name & phone number'], 'Dr. Chen — 555-7777')
+  assert.equal(filled['Emergency contact 1 — name, relationship & phone'], 'Grandpa Lou (Grandparent) — 555-9000')
+  assert.equal(filled['I consent to emergency medical treatment if a parent cannot be reached (type "I consent")'], 'I consent')
+})
+
 // ============================================================================
 // (3) MA EEC template generation
 // ============================================================================

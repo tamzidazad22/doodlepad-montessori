@@ -145,3 +145,23 @@ test('attachResponders leaves pending families empty for inquiry forms', () => {
   const [attached] = attachResponders([form], families)
   assert.deepEqual(attached.pending_families, [])
 })
+
+test('STARTER_FORM_TEMPLATES field labels are present and cover expected medical-emergency fields', () => {
+  const medicalTemplate = STARTER_FORM_TEMPLATES.find((t) => t.id === 'medical-emergency')
+  assert.ok(medicalTemplate, 'medical-emergency template should exist')
+
+  const fields = medicalTemplate.fields
+  assert.ok(fields.some((f) => /allerg/i.test(f)), 'should have allergy field')
+  assert.ok(fields.some((f) => /epipen/i.test(f)), 'should have epipen field')
+  assert.ok(fields.some((f) => /pediatrician/i.test(f)), 'should have pediatrician field')
+  assert.ok(fields.some((f) => /emergency.*contact.*1/i.test(f)), 'should have emergency contact 1 field')
+  assert.ok(fields.some((f) => /emergency.*contact.*2/i.test(f)), 'should have emergency contact 2 field')
+  assert.ok(fields.some((f) => /consent.*emergency.*medical|emergency.*treatment/i.test(f)), 'should have consent field')
+})
+
+test('field-trip-waiver template has mobility/considerations field matching resolveFieldFromRecord', () => {
+  const waiver = STARTER_FORM_TEMPLATES.find((t) => t.id === 'field-trip-waiver')
+  assert.ok(waiver, 'field-trip-waiver template should exist')
+  const considerationsField = waiver.fields.find((f) => /consideration/i.test(f))
+  assert.ok(considerationsField, 'should have considerations field')
+})

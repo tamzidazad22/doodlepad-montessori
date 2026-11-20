@@ -53,6 +53,9 @@ import {
   type StarterFormTemplate,
 } from '@/lib/form-templates'
 import { EOI_CORE_FIELDS } from '@/lib/enrolment'
+import type { CentralStudentRecord } from '@/lib/central-student-record'
+import { autoFillFields } from '@/lib/central-student-record'
+import { mergeAutoFill } from '@/lib/forms'
 
 const FIELD_TYPE_LABELS: Record<FormFieldType, string> = {
   text: 'Text',
@@ -140,16 +143,25 @@ const DEFAULT_NEW_FIELDS: FormFieldDefinition[] = [
   { id: 'f_init_3', label: 'Parent / guardian signature & date', type: 'signature', required: true },
 ]
 
+type LearnerOption = {
+  id: string
+  name: string
+  grade: string | null
+  record: CentralStudentRecord
+}
+
 type FormsClientProps = {
   viewerRole: UserRole
   initialForms: SchoolForm[]
   eoiToken?: string | null
+  learners?: LearnerOption[]
 }
 
 export default function FormsClient({
   viewerRole,
   initialForms,
   eoiToken,
+  learners = [],
 }: FormsClientProps) {
   const [forms, setForms] = useState(initialForms)
   const [activeTab, setActiveTab] = useState<'active' | 'templates' | 'builder'>('active')
@@ -168,8 +180,13 @@ export default function FormsClient({
   const [eoiOpen, setEoiOpen] = useState(false)
   const [origin, setOrigin] = useState('')
   const [eoiCopied, setEoiCopied] = useState(false)
+  const [selectedLearnerId, setSelectedLearnerId] = useState<string | null>(
+    learners.length > 0 ? learners[0].id : null,
+  )
   const [copiedFormId, setCopiedFormId] = useState<string | null>(null)
   const [copiedFormSpecificId, setCopiedFormSpecificId] = useState<string | null>(null)
+
+  const selectedLearner = learners.find((l) => l.id === selectedLearnerId) ?? learners[0] ?? null
 
   const isOperator = viewerRole === 'operator'
   const showEoi = isOperator && Boolean(eoiToken)
@@ -470,7 +487,11 @@ export default function FormsClient({
     const res = await fetch('/api/forms', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ formId: form.id, answers }),
+      body: JSON.stringify({
+        formId: form.id,
+        answers,
+        ...(selectedLearnerId ? { studentId: selectedLearnerId } : {}),
+      }),
     })
     const data = await res.json()
 
@@ -493,6 +514,15 @@ export default function FormsClient({
         [field]: value,
       },
     }))
+  }
+
+  const getPrefilled = (formId: string): Record<string, string> => {
+    if (!selectedLearner) return activeAnswers[formId] || {}
+    const form = forms.find((f) => f.id === formId)
+    if (!form) return activeAnswers[formId] || {}
+    const labels = getStructuredFormFields(form).map((f) => f.label)
+    const prefill = autoFillFields(labels, selectedLearner.record)
+    return mergeAutoFill(activeAnswers[formId] || {}, prefill)
   }
 
   return (
@@ -849,6 +879,34 @@ export default function FormsClient({
                       ) : (
                         /* Parent View - Form To Complete */
                         <div className="mt-5 space-y-4">
+                          {/* Learner selector */}
+                          {learners.length > 1 && (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs font-semibold text-[var(--slate)] uppercase tracking-wider">
+                                Paperwork for:
+                              </span>
+                              {learners.map((l) => (
+                                <button
+                                  key={l.id}
+                                  type="button"
+                                  onClick={() => setSelectedLearnerId(l.id)}
+                                  className={`rounded-full px-3 py-1 text-xs font-semibold border transition-colors ${
+                                    selectedLearnerId === l.id
+                                      ? 'bg-[var(--navy)] text-white border-[var(--navy)]'
+                                      : 'bg-white text-[var(--navy)] border-[var(--line)] hover:border-[var(--navy)]'
+                                  }`}
+                                >
+                                  {l.name}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          {/* Pre-fill banner */}
+                          {selectedLearner && (
+                            <div className="rounded-lg bg-[var(--emerald-tint)] border border-emerald-200 px-4 py-3 text-sm text-[var(--emerald-dark)]">
+                              <span className="font-semibold">Pre-filled</span> from {selectedLearner.name}&apos;s enrolment application (allergies, emergency contacts, pediatrician, etc.). Please review, adjust anything needed, and submit.
+                            </div>
+                          )}
                           {(structuredFields.length > 0
                             ? structuredFields
                             : stringFields.map((label, idx): FormFieldDefinition => ({
@@ -864,11 +922,18 @@ export default function FormsClient({
                                 {field.required && (
                                   <span className="text-red-500">*</span>
                                 )}
+                                {selectedLearner &&
+                                  getPrefilled(form.id)[field.label] &&
+                                  !activeAnswers[form.id]?.[field.label] && (
+                                    <span className="ml-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
+                                      pre-filled
+                                    </span>
+                                  )}
                               </label>
 
                               {field.type === 'textarea' ? (
                                 <Textarea
-                                  value={activeAnswers[form.id]?.[field.label] || ''}
+                                  value={getPrefilled(form.id)[field.label] || ''}
                                   onChange={(e) =>
                                     updateAnswer(form.id, field.label, e.target.value)
                                   }
@@ -877,7 +942,7 @@ export default function FormsClient({
                               ) : field.type === 'date' ? (
                                 <Input
                                   type="date"
-                                  value={activeAnswers[form.id]?.[field.label] || ''}
+                                  value={getPrefilled(form.id)[field.label] || ''}
                                   onChange={(e) =>
                                     updateAnswer(form.id, field.label, e.target.value)
                                   }
@@ -896,15 +961,15 @@ export default function FormsClient({
                                     }}
                                     className="cursor-pointer file:mr-4 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-[var(--emerald-tint)] file:text-[var(--emerald-dark)] hover:file:bg-[var(--emerald-tint)]/80"
                                   />
-                                  {activeAnswers[form.id]?.[field.label] && (
+                                  {getPrefilled(form.id)[field.label] && (
                                     <p className="text-xs font-medium text-[var(--emerald-dark)]">
-                                      ✓ {activeAnswers[form.id]?.[field.label]}
+                                      ✓ {getPrefilled(form.id)[field.label]}
                                     </p>
                                   )}
                                 </div>
                               ) : field.type === 'select' && field.options && field.options.length > 0 ? (
                                 <Select
-                                  value={activeAnswers[form.id]?.[field.label] || ''}
+                                  value={getPrefilled(form.id)[field.label] || ''}
                                   onValueChange={(val) =>
                                     updateAnswer(form.id, field.label, val)
                                   }
@@ -925,8 +990,8 @@ export default function FormsClient({
                                   <input
                                     type="checkbox"
                                     checked={
-                                      activeAnswers[form.id]?.[field.label] === 'Yes' ||
-                                      activeAnswers[form.id]?.[field.label] === 'I agree'
+                                      getPrefilled(form.id)[field.label] === 'Yes' ||
+                                      getPrefilled(form.id)[field.label] === 'I agree'
                                     }
                                     onChange={(e) =>
                                       updateAnswer(
@@ -944,7 +1009,7 @@ export default function FormsClient({
                               ) : field.type === 'signature' ? (
                                 <div className="space-y-1">
                                   <Input
-                                    value={activeAnswers[form.id]?.[field.label] || ''}
+                                    value={getPrefilled(form.id)[field.label] || ''}
                                     onChange={(e) =>
                                       updateAnswer(form.id, field.label, e.target.value)
                                     }
@@ -957,7 +1022,7 @@ export default function FormsClient({
                                 </div>
                               ) : (
                                 <Input
-                                  value={activeAnswers[form.id]?.[field.label] || ''}
+                                  value={getPrefilled(form.id)[field.label] || ''}
                                   onChange={(e) =>
                                     updateAnswer(form.id, field.label, e.target.value)
                                   }
