@@ -19,11 +19,6 @@ export async function GET(req: NextRequest) {
       }
       const role = getUserRole(data.user)
 
-      // Platform admins go straight to /admin
-      if (role === 'super_admin' || role === 'admin') {
-        return NextResponse.redirect(new URL('/admin', req.url))
-      }
-
       // Operators: check if they already have a school before sending to /getting-started
       if (role === 'operator') {
         const { data: school } = await db

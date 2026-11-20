@@ -61,8 +61,7 @@ export function getRoleHomePath(role: UserRole) {
 }
 
 export function canAccessPath(role: UserRole, pathname: string) {
-  if (role === 'operator') return true
-  if (role === 'super_admin' || role === 'admin') return pathname.startsWith('/admin')
+  if (role === 'operator' || role === 'super_admin' || role === 'admin') return true
 
   const allowedPrefixes: Record<UserRole, string[]> = {
     operator: ['/dashboard', '/staff', '/courses', '/settings'],

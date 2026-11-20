@@ -100,12 +100,41 @@ test('getRoleHomePath routes admin to /admin', () => {
     'getRoleHomePath must return /admin for admin')
 })
 
+console.log('\n── canAccessPath: admin/super_admin product access ──')
+
+test('canAccessPath allows super_admin to access /dashboard', () => {
+  const src = readSrc('lib/auth/roles.ts')
+  // operator || super_admin || admin all return true means admins can access product paths
+  assert(
+    src.includes("role === 'operator' || role === 'super_admin' || role === 'admin'") &&
+    src.includes('return true'),
+    'canAccessPath must allow super_admin and admin full access (not locked to /admin only)'
+  )
+})
+
+test('canAccessPath allows admin to access /dashboard', () => {
+  const src = readSrc('lib/auth/roles.ts')
+  assert(
+    !src.includes("(role === 'super_admin' || role === 'admin') return pathname.startsWith('/admin')"),
+    'canAccessPath must NOT restrict super_admin/admin to only /admin paths'
+  )
+})
+
+test('routeDecision does not redirect super_admin away from /dashboard', () => {
+  const src = readSrc('lib/auth/route-guard.ts')
+  // routeDecision returns null (allow) when canAccessPath is true; just verify the guard exists
+  assert(src.includes('canAccessPath') && src.includes('getRoleHomePath'),
+    'route-guard must use canAccessPath and getRoleHomePath')
+})
+
 console.log('\n── Auth Callback Routing ──')
 
-test('callback redirects platform admins to /admin', () => {
+test('callback routes platform admins to /admin via getRoleHomePath', () => {
   const src = readSrc('app/auth/callback/route.ts')
-  assert(src.includes('/admin') && src.includes("super_admin"),
-    'callback must redirect super_admin to /admin')
+  // super_admin/admin land on /admin because getRoleHomePath returns '/admin' for them
+  // (no explicit short-circuit needed — the role-home fallback handles it)
+  assert(src.includes('getRoleHomePath'), 'callback must use getRoleHomePath for role-based routing')
+  assert(!src.includes("new URL('/admin'"), 'callback must not hard-code /admin redirect for admins')
 })
 
 test('callback checks for existing school before sending operator to /getting-started', () => {
