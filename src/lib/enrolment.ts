@@ -3,12 +3,14 @@ import type { ResolvedCoreFields } from '@/lib/enrolment-form-builder'
 import { EMAIL_PATTERN } from '@/lib/families'
 
 export const MAX_CHILDREN_PER_APPLICATION = 6
-export const PAYMENT_METHODS = ['debit', 'credit', 'wire'] as const
+export const PAYMENT_METHODS = ['debit', 'credit', 'wire', 'cash', 'cheque'] as const
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number]
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   debit: 'Debit card',
   credit: 'Credit card',
   wire: 'Wire transfer',
+  cash: 'Cash',
+  cheque: 'Cheque',
 }
 
 /** What the school can edit on its form. Anything left empty falls back to the defaults below. */
@@ -298,9 +300,10 @@ export function parseApplication(
   if (second.guardian && second.guardian.email === email)
     return { error: 'The second parent needs a different email from yours, or leave them out.' }
 
-  const method = body.payment_method
+  let method = body.payment_method
+  if (method === 'check') method = 'cheque'
   if (!PAYMENT_METHODS.includes(method as PaymentMethod))
-    return { error: 'Choose a preferred payment method.' }
+    return { error: 'Please choose a valid payment method.' }
   const split = body.payment_split === true
   const splitNotes = split ? optional(answer('payment_split_notes'), 500) : null
   if (split && !second.guardian)
