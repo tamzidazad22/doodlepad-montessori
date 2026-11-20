@@ -82,6 +82,7 @@ test('getArchetypeVocabulary returns correct vocabulary per archetype', () => {
 
 test('getArchetypePillLabel returns concise archetype pills', () => {
   assert.equal(tax.getArchetypePillLabel('microschool'), '🎒 Microschool')
+  assert.equal(tax.getArchetypePillLabel('hybrid_microschool'), '🌐 Hybrid')
   assert.equal(tax.getArchetypePillLabel('childcare'), '🧸 Childcare')
   assert.equal(tax.getArchetypePillLabel('elementary'), '🏫 Elementary')
   assert.equal(tax.getArchetypePillLabel('custom'), '🧩 Custom')

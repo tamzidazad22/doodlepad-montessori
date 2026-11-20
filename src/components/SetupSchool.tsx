@@ -51,7 +51,7 @@ export default function SetupSchool({ name, timeZone, moduleVisibility }: { name
       <label className="block space-y-1 text-sm font-medium" htmlFor="setup-school-model">
         <span>School type</span>
         <select id="setup-school-model" value={model} onChange={(event) => setModel(event.target.value as typeof model)} className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2">
-          <option value="microschool">Microschool</option><option value="childcare">Childcare</option><option value="elementary">Elementary</option><option value="custom">Custom</option>
+          <option value="microschool">Microschool</option><option value="hybrid_microschool">Hybrid Microschool</option><option value="childcare">Childcare</option><option value="elementary">Elementary</option><option value="custom">Custom</option>
         </select>
       </label>
       <label className="block space-y-1 text-sm font-medium" htmlFor="setup-school-timezone">

@@ -8,7 +8,7 @@ import { ResourceEditor, ResourceLinks } from '@/components/LearningResources'
 import StudentCanvas from '@/components/student/StudentCanvas'
 import VoiceRecorder from '@/components/student/VoiceRecorder'
 import { label, type LearningResource, type LearningWork } from '@/lib/learning-workflow'
-import { isOverdue } from '@/lib/student-work'
+import { classifyWork, dueBadge } from '@/lib/assignment-tracking'
 import {
   groupStudentWorkWithRevisions,
   getSectionLabels,
@@ -286,9 +286,9 @@ export default function StudentSessions({
                 timeStyle: 'short',
               }).format(new Date(s.starts_at))}{' '}
               · {s.timezone} · {label(s.status)}
-              {g.key === 'todo' && isOverdue(s, now) && (
+              {dueBadge(classifyWork(s, work, now)) && (
                 <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">
-                  Past due
+                  {dueBadge(classifyWork(s, work, now))}
                 </span>
               )}
             </p>

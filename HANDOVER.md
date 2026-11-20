@@ -1,5 +1,5 @@
 # Doodlepad Microschool OS — Engineering & Architecture Handover
-*Last Updated: 2026-11-19 (Post-Course Series Planner, Student 4-Digit PIN, and Class Workspace Polish)*
+*Last Updated: 2026-11-21 (Post-Hybrid Microschool type and Gradebook GB-1 to GB-5; gradebook migration NOT yet applied, see 2.20)*
 
 Welcome to **Doodlepad**. This document is the master engineering, architectural, and operational handover for Codex, incoming engineers, and autonomous dev agents.
 
@@ -27,14 +27,14 @@ Doodlepad is the **Composable Lego-Brick Operating System for Modern Alternative
   - **Backend / Auth**: Supabase Auth & PostgreSQL with Row Level Security (RLS).
   - **Payments & Billing**: Stripe Connect (direct school payouts & offline ledger tracking).
   - **Transactional Email**: Resend API.
-  - **Test Runner**: Native Node.js Test Runner (`node --test tests/*.test.mjs`, **1,139 passing tests, 0 failures**).
+  - **Test Runner**: Native Node.js Test Runner (`node --test tests/*.test.mjs`, **1,278 passing tests, 0 failures**, Windows-safe since `ccac43b`).
 
 ---
 
 ## 2. Major Systems & Core Architecture
 
 ### 2.1 The Lego Modular Engine (`src/lib/modules.ts`)
-Doodlepad avoids bloated, one-size-fits-all education software by decomposing functionality into **11 composable Lego modules**:
+Doodlepad avoids bloated, one-size-fits-all education software by decomposing functionality into **12 composable Lego modules** (`ALL_MODULE_KEYS`):
 
 | Module Key | Module Name | Category | Primary Purpose |
 | :--- | :--- | :--- | :--- |
@@ -48,16 +48,24 @@ Doodlepad avoids bloated, one-size-fits-all education software by decomposing fu
 | `billing` | Tuition & Billing | Finances | Invoicing, autopay, family balances, ledger exports |
 | `vouchers_esa` | ESA & Vouchers | Finances | State Education Savings Accounts (ESA) & voucher tracking |
 | `feed` | Photo Stream & Feed | Community | Real-time classroom moments, photo albums, announcements |
+| `communication` | Messages & Announcements | Community | Direct family messaging, school-wide announcements, emergency notices |
 | `forms` | Forms & Waivers | Community | Digital enrollment packets, medical releases, waivers |
 
 #### Archetype Presets & Normalization
-Schools are configured via four archetypes (`SchoolArchetype = 'microschool' | 'childcare' | 'elementary' | 'custom'`).
-- **`ARCHETYPE_PRESETS`**: Defines out-of-the-box active modules for each model:
-  - `microschool`: Portfolios, curriculum, health & safety, attendance, scheduling, billing, ESA vouchers, feed, forms. (Gradebook and daily care disabled).
-  - `childcare`: Daily care logs, health & safety, attendance/kiosk, billing, feed, forms. (Portfolios, curriculum, gradebook, scheduling disabled).
-  - `elementary`: Curriculum, gradebook, health & safety, attendance, scheduling, billing, feed, forms. (Portfolios, daily care, vouchers disabled).
-- **Normalization**: `normalizeModuleVisibility(raw)` validates and guarantees all 11 boolean keys exist without undefined leaks.
+Schools are configured via five preset archetypes plus custom (`SchoolArchetype = 'microschool' | 'hybrid_microschool' | 'childcare' | 'elementary' | 'custom'`).
+- **`ARCHETYPE_PRESETS`**: Defines out-of-the-box active modules for each model. Checked against `src/lib/modules.ts` on 2026-11-21: **every preset (`microschool`, `childcare`, `elementary`) turns all 12 modules on, including `gradebook`**. The only exception is `hybrid_microschool`, which is identical except `daily_care` is off. (Earlier versions of this document said gradebook and daily care were disabled for microschool and listed per-model subsets; that was stale.) `DEFAULT_MODULE_VISIBILITY` is a copy of the `microschool` preset.
+- **`MODULE_SETTINGS[].archetypes`** is informational (which models a module is recommended for, e.g. `gradebook` lists `hybrid_microschool` and `elementary`); it does not change the presets above. Operators and Super Admins can still toggle any module per school.
+- **Normalization**: `normalizeModuleVisibility(raw)` validates and guarantees all 12 boolean keys exist without undefined leaks.
 - **Archetype Detection**: `detectArchetype(visibility)` matches a tenant's module set against preset signatures, returning `'custom'` if tailored.
+
+#### Hybrid Microschool (`hybrid_microschool`)
+A fifth `SchoolArchetype` for hybrid microschools (Tue-Thu synchronous online multi-age classes, Friday community projects, skill-level tutoring groups, mastery reporting plus gradebook). This ticket only created the category; feature work lands in later tickets.
+- **Preset**: gradebook, portfolios, curriculum, health & safety, attendance, scheduling, billing, ESA vouchers, feed, communication, forms on; `daily_care` off. (Verified against `src/lib/modules.ts`: the plain `microschool` preset has all 12 modules on, so the two differ only by `daily_care`. Gradebook is therefore on by default for plain microschools too; only the sidebar link is hybrid-only, see 2.17.)
+- **Vocabulary**: Student/Students, Teacher/Teachers, Class/Classes, Weekly Schedule, Mastery & Gradebook (pill "Hybrid").
+- **Navigation**: reuses the microschool operator layout; Progress link is labelled "Mastery & Gradebook" and stays reachable via `portfolios` or `gradebook`; Schedule is "Weekly Schedule", Staff is "Teachers".
+- **Storage**: `school_model` lives only inside the `module_visibility` JSON (no DB enum/CHECK), so no migration is needed.
+- **Selectable in**: Admin Schools create/edit presets, Settings > School model, SetupSchool picker, onboarding school API (via `isSchoolArchetype`).
+- Tests: `tests/hybrid-microschool.test.mjs`. `tests/helpers/load-typescript.mjs` now uses `fileURLToPath` so it works on Windows.
 
 ---
 
@@ -203,7 +211,124 @@ Doodlepad follows an uncompromising **Tactile Editorial** design philosophy docu
   - `src/app/(dashboard)/roles/page.tsx` is now an async server component following the `staff/page.tsx` auth + Promise-based `searchParams` pattern. It gates on `getUserRole(user) === 'operator'`, loads the operator's school, and fetches staff, students (`select('*')`, mapped defensively), families (`id,name,email,phone,user_id,status` — the table has no guardian/emergency columns), and invitations in parallel, all wrapped in try/catch so a load failure degrades to the operator-only roster. `?tab=permissions` selects the reference tab.
   - `src/app/(dashboard)/roles/SchoolUsersClient.tsx` renders a tabbed "Users & Roles" workspace: Tab 1 is a live roster table (User / Email · Login / Role / Status / Actions) with search, role pills + counts, and a status filter; Tab 2 is the restyled role-capability cards. Invited staff and parents reuse `InviteActions`; standalone invitation rows get a copy-link button via `inviteLinkFor`. The invite modal creates a teacher via `POST /api/staff`, or a parent via `POST /api/families` then `POST /api/invitations` (`{ kind: 'parent', familyId, send: true }`), with an honest fallback toast when the family id is not returned. Styling follows Tactile Editorial (navy/emerald/slate/line tokens, `rounded-[13px]` cards) with role accents emerald/amber/blue/purple.
   - `src/app/(dashboard)/roles/loading.tsx` now skeletons the header + tabbed table layout.
-- **Verification**: `tests/roles-user-management.test.mjs` covers operator access gating (non-operator redirect), consolidation (kinds/statuses/subMeta + invitation-email dedupe), search/role/status filters, `roleCounts`, and safe `inviteLinkFor` link generation. Full suite (`node --test tests/*.test.mjs`, 1153 tests) and `npx tsc --noEmit` pass, including `tests/no-sparkles.test.mjs`.
+- **Verification**: `tests/roles-user-management.test.mjs` covers operator access gating (non-operator redirect), consolidation (kinds/statuses/subMeta + invitation-email dedupe), search/role/status filters, `roleCounts`, and safe `inviteLinkFor` link generation. Full suite (`node --test tests/*.test.mjs`, 1314 tests) and `npx tsc --noEmit` pass, including `tests/no-sparkles.test.mjs`.
+
+### 2.15 Gradebook Skills & Scores Data Model (GB-1)
+- **Why**: `learning_records` holds one row per (session, student) with a single `understanding` enum, so it cannot store per-skill 0-4 scores or attempt history for the Hybrid Microschool gradebook. The new model sits beside it; `mastery-progress.ts` and `parent-mastery-server.ts` are unchanged for now. The July assignment/grade tables stay unused.
+- **Tables** (migration `supabase/migrations/20261203_gradebook_skills.sql`, private to the backend: RLS on, no policies, no anon/authenticated grants, service_role only):
+  - `gradebook_skills`: school_id, class_id (NULL = school-wide), subject, name, description, `source` (`goal`|`custom`), source_activity_id, source_goal, archived, sort_order, created_by, version. Unique per (school, class-or-school-wide, lower(btrim(name))) among non-archived rows.
+  - `gradebook_scores`: school_id, student_id, skill_id, class_id, `level` 0..4, `attempt` >= 1, assessed_on, session_id, `note` (<= 2000, parent-facing), `evidence` jsonb array of `{file_id|url,title}`, created_by, version. Unique (student_id, skill_id, attempt).
+- **Attempt rules** (`save_gradebook_score(p_actor,p_school,p_student,p_skill,p_data,p_version)`, SECURITY DEFINER, `search_path=''`, service_role only): omit `attempt` for a new row at max+1 with `p_version` 0; sending an existing attempt edits it and needs its current version (stale version fails with 40001, edit bumps `version`); an attempt beyond max+1 or below 1 is rejected, so there are no gaps. History is kept: each re-assessment is a new row. The function also checks the skill is active and in the school, the student is in the school and enrolled in the class, the actor can facilitate the class (`can_facilitate_learning`), the optional session belongs to that class and student, level is a whole number 0..4, note <= 2000, and evidence is an array of objects with a file or link. School-wide skills need `class_id` in the data.
+- **Code**: pure logic in `src/lib/gradebook.ts` (`validateScoreInput`, `nextAttempt`, `latestScore`, `bestScore`, `growth`, `skillSummary`, `needsRevisit` (latest level below 3 and at least 14 days old, both inclusive/configurable), `skillsFromActivityGoals`, `milestoneForLevel`, `gradebookEnabled`). Tenant-scoped data helpers in `src/lib/gradebook-server.ts` (every query filters by school_id). Routes and UI landed in GB-2 to GB-5, see 2.16 to 2.19.
+- **NOT APPLIED**: the migration has not been run against any database. It was verified statically (`tests/gradebook-migration.test.mjs`) only. Apply it deliberately before any GB route goes live.
+
+### 2.16 Assignment Tracking: Submitted vs On Time (GB-3)
+- **Problem**: Teachers and families could not see whether a learner submitted work and whether it was on time. The old UI only showed a "Past due" chip on to-do items.
+- **Architecture**: No migration. Everything is derived from `learning_sessions` and `learning_work`. Pure logic lives in `src/lib/assignment-tracking.ts` (no database, no `server-only`); `src/lib/assignment-tracking-server.ts` loads rows (admin client, every query filtered by `school_id`).
+- **Classification rules** (`classifyWork`):
+  - **Due time** is the session's `ends_at` (there is no separate due date).
+  - **On time**: the learner's FIRST submission was at or before `ends_at`. First submission is the earliest readable timestamp among `revision_history[].submitted_at` and `submitted_at`, so sending again after a revision request does not change the result (the original time is now kept in the history on a plain resubmission via `preserveFirstSubmission`, fixed going forward; rows edited before the fix cannot be recovered, see Known limitations).
+  - **Late**: the first submission was after `ends_at` (strictly later).
+  - **Missing**: the session has ended (`ends_at` strictly before now), is not cancelled, and there is no work row.
+  - **Open**: the session has not ended and there is no work row.
+  - **Excluded**: cancelled sessions and sessions whose `ends_at` is unreadable. They are also filtered out in the query (`neq status cancelled`) and never counted as assigned.
+  - A work row with no readable timestamp counts as on time. If duplicate work rows exist for a session, the one with the earliest submission wins. A session only counts for a learner if the learner's id is in `student_ids`.
+- **Stats**: `assigned` (excludes cancelled), `submitted` (on time + late), `onTime`, `late`, `missing`, `open`, and `onTimeRate` (on time / submitted, null when nothing submitted). Optional `from`/`to` filter on `ends_at`. Loader caps: 1,000 sessions, work fetched in chunks of 100 sessions (5,000 rows per chunk).
+- **API** `GET /api/assignment-stats?studentId=` or `?classId=` (exactly one, else 400; both must be UUIDs, else 400; bad `from`/`to` dates, 400). School always comes from the signed-in account via `workflowAccess()`. No gradebook module check.
+
+  | Caller | `classId` | `studentId` |
+  | :--- | :--- | :--- |
+  | Not signed in / email unverified | 401 / 403 | 401 / 403 |
+  | `operator` | Any class in their school (else 403; 404 if the class row is gone) | Any learner in their school (404 if not found) |
+  | `teacher_guide` | Only classes they guide (else 403) | Only learners in their classes (else 403) |
+  | `parent` | 403 | Only linked, admitted children (else 403) |
+  | `student` | 403 | Only themself (else 403) |
+
+- **Where it shows**: `AssignmentStatsCard` ("My assignments") on `/student-work`, the same card on the teacher learner profile (`/teacher-learners/[id]`), and `StudentSessions` now shows "Late" or "Missing" badges (`dueBadge`) instead of "Past due". Figures always carry a text label, not colour alone. The parent gradebook also embeds a summary (2.19).
+- **Verification**: `tests/assignment-tracking.test.mjs` (classification boundaries, resubmission, cancelled/unreadable exclusion, duplicate rows, ranges, and the access matrix via `authorizeStatsRequest`). Full suite passes; no browser or live-DB check yet.
+
+### 2.17 Teacher Grading Screen (GB-2)
+- **Problem**: After GB-1 there was a data model but nowhere to record scores. Hybrid Microschool teachers need a fast grid for "student x skill" levels 0 to 4 with attempt history.
+- **Architecture**: Pure helpers with no Next or Supabase imports: `src/lib/gradebook-access.ts` (role/module gate, class access, request parsing, skill permissions), `src/lib/gradebook-grid.ts` (grid view-model, level labels), and `src/lib/gradebook-route.ts` (`gradebookContext()`, server-only plumbing shared by routes). The school always comes from the signed-in user; a `school_id` in a request body is ignored.
+- **Routes**:
+  - Page: `/gradebook` (`?class=<id>` preselects a class; defaults to the first non-archived class). Non-operator/teacher roles are redirected to their home; a gate failure renders a notice instead.
+  - `GET /api/gradebook?classId=`: roster (active students only), active skills (class skills plus school-wide), and all scores for the class.
+  - `POST /api/gradebook/scores`: omit `attempt` for a new attempt (201); send `attempt` + `version` to correct an existing one (200; missing/invalid version is 409).
+  - `POST /api/gradebook/skills` (create a custom skill for a class), `PATCH /api/gradebook/skills` (archive by default, or restore with `archived:false`), `POST /api/gradebook/skills/sync` (create skills from class plan goals, never duplicates).
+  - `GET /api/gradebook/evidence-options` is covered in 2.18.
+- **Auth and gating** (`authorizeGradebookAccess`, `authorizeGradebookClass`, `canManageSkill`): only `operator` and `teacher_guide` (403 otherwise; students and parents never reach a school lookup); the school's `module_visibility.gradebook` must be true (403 "not turned on for your school"); a teacher can only use classes they guide (403), an operator gets 404 for a class outside their school; the student must be on the class roster; the skill must be available for that class (422). Teachers can only archive skills of their own classes; school-wide skills (class_id NULL) are operator-only. `/gradebook` was added to the teacher allowed prefixes in `src/lib/auth/roles.ts`; operators can reach every path.
+- **Navigation**: a "Gradebook" link (`/gradebook`, module `gradebook`) appears ONLY when the archetype is `hybrid_microschool`: in the operator "Progress" group right after "Mastery & Gradebook", and in the teacher group after "Student Progress". `navigationSection` maps `/gradebook` to the `gradebook` section for both roles. Other archetypes get no sidebar link (see Known limitations).
+- **UI** (`GradebookClient.tsx`): students as rows and skills as columns; each cell shows the latest level with a text label (Not yet, Introduced, Practising, Confident, Mastered, or Not assessed), attempt count, and a "Revisit" marker (latest level below 3 and at least 14 days old). Header actions: class picker, "Sync skills from class goals", "Add skill"; each skill column has an archive button with a confirm dialog (past scores are kept). A side drawer holds level choice, a parent-facing note (max 2,000), evidence (2.18), "Save attempt" vs "Save correction" (edits the latest attempt), and the attempt history newest first.
+- **Keyboard behaviour**: the grid uses a roving tabindex (one tab stop). Arrow keys move between cells; pressing 0 to 4 on a cell opens the drawer with that level preset. In the drawer, 0 to 4 sets the level (ignored while typing in the note or an input), Enter on a focused level radio saves, Escape closes, Tab is trapped inside the panel, and focus returns to the originating cell on close. The grid has `role="grid"`, labelled cells, and an `aria-live` status line.
+- **Verification**: `tests/gradebook-screen.test.mjs` (gate matrix, class access, request parsing, skill permissions, grid view-model, navigation entries, route-guard prefix). Full suite passes; the screen has not been exercised in a browser.
+
+### 2.18 Evidence on Scores (GB-4)
+- **Problem**: A score alone does not show families how the child approached the work. Teachers need to attach photos, voice clips and documents to a score.
+- **Architecture**: Evidence is the existing `gradebook_scores.evidence` jsonb array of `{file_id | url, title}` (no new table). Pure helpers in `src/lib/gradebook.ts` (`validateScoreInput`, `normalizeEvidence`, `evidenceKind`, `buildEvidenceOptions`, `MAX_EVIDENCE_ITEMS = 6`, `MAX_EVIDENCE_TITLE_LENGTH = 120`) and `canAccessEvidenceFile` in `gradebook-access.ts`. Files are served only through the existing authorised route `/api/learning-files/[id]`; storage URLs are never exposed (signed URL, 60 seconds).
+- **Picker** (`EvidencePicker.tsx`, inside the score drawer): "Pick from student's work" lists files from that student's own submitted work for sessions of the class (`GET /api/gradebook/evidence-options?classId=&studentId=`, newest session first, up to 300 sessions, de-duplicated, only files known in `learning_files` for the school), and "Upload a photo or file" posts to `POST /api/learning-files`. Image files get a thumbnail via `?preview=1`. There is no UI to add a link, although the API accepts http(s) links.
+- **Upload limits** (enforced by `/api/learning-files`, with a client pre-check): 1 byte to 10 MB (413 if `content-length` exceeds 11,000,000); PDF, JPEG, PNG, WebP, plain text, Word/PowerPoint/Excel (`.docx/.pptx/.xlsx`), and audio (webm, ogg, mp4, mpeg, wav, x-m4a, aac). Parents cannot upload (403). The picker uses the shared `src/lib/learning-file-types.ts` list (no `image/*`, so GIF is not offered) and checks the type client-side before upload.
+- **Cap and validation**:
+  - At most **6** items per score; the UI disables attaching at 6 and the server rejects more.
+  - Server (`validateScoreInput` plus the scores route): each item needs a `file_id` or an `http://`/`https://` URL; titles trimmed and capped at 120 characters; the same `file_id` attached twice is kept once (first title wins).
+  - The scores route calls `findMissingEvidenceFiles`: every `file_id` must exist in `learning_files` for the caller's school, else 422. It does NOT check that the file belongs to this student or class (the picker only offers the student's own files, but the API does not enforce it).
+  - The database function additionally checks evidence is an array of objects with a file or link (2.15).
+- **File access matrix** (`GET /api/learning-files/[id]`; file must be in the caller's school(s) first). The pre-existing rules still apply for operators/teachers/students; evidence adds a grant only when the file is attached to a score:
+
+  | Caller | Opens the file when |
+  | :--- | :--- |
+  | `operator` | Any file in their school (existing rule) |
+  | `teacher_guide` | Existing rules (uploaded by them, school-level file, session resource, work in their sessions), or the file is evidence on a score for a class they guide |
+  | `student` | Existing rules (uploaded by them, resource of their sessions), or the file is evidence on their own score |
+  | linked `parent` | ONLY when the file is evidence on a score of their own linked, admitted child (previously always 403). Otherwise 403 "not shared with families" |
+  | Anyone else, or another school | 403 / 404 |
+
+  If the gradebook tables are unavailable, `listScoresWithEvidenceFile` returns an empty list, so nothing extra is granted. The evidence check does not look at the gradebook module flag (see Known limitations).
+- **Verification**: `tests/gradebook-evidence.test.mjs` (validation, cap, dedupe, `normalizeEvidence`, `buildEvidenceOptions`, file access matrix) and an updated `tests/workflow.test.mjs`. No browser check of the picker or real uploads yet.
+
+### 2.19 Parent Gradebook View (GB-5)
+- **Problem**: The parent Progress page only showed mastery derived from session `understanding`. Parents need to see the teacher's real 0 to 4 skill scores, notes and work samples.
+- **Architecture**: Pure view-model `src/lib/parent-gradebook.ts` (`buildParentGradebook`, `shouldUseRealGradebook`, `parentEvidence`); loader `src/lib/parent-gradebook-server.ts` (`loadGradebookForChildren`); UI `src/components/mastery/ParentGradebookView.tsx`, wired into `/parents/mastery` (`page.tsx` loads it in parallel with derived mastery; `ParentMasteryClient.tsx` chooses the view).
+- **Fallback rules** (a child falls back to the derived mastery/portfolio view when any of these hold): the school's `gradebook` module is off; the child has zero saved scores; the scores or skills query errors or returns nothing (including when the migration has not been applied). The choice is per child, so siblings can see different views. Optional pieces degrade silently: the assignment summary is omitted if it fails to load.
+- **What parents see**: skills grouped by subject (subjects sorted alphabetically with "General" last; skills with a blank subject go under "General"), each with the latest level and label, a trend (Improving, Dipped since last time, Holding steady, First check), "Best so far" when higher than the latest, a "Being revisited" marker, and the full attempt history (date, level, teacher note, evidence links that open in a new tab). A summary line "Submitted X of Y, On time, Late, Missing" appears when the child has assigned work (no "Open" count). Evidence links use `/api/learning-files/<id>` (access per 2.18) or http(s) links.
+- **Privacy**: children come from `ParentBase` (linked and admitted only); every query filters by `school_id` and the child ids; only parent-facing columns are selected (`student_id, skill_id, level, attempt, assessed_on, note, evidence`); other students' rows are ignored again in `buildParentGradebook`; evidence entries are parsed with the shared `normalizeEvidence` (links must be http(s)). The `note` field is the parent-facing note, so teachers should treat it as visible to families as soon as it is saved. Archived skills are hidden from families (since `0c2995f`): the loader selects `archived`, `visibleParentSkills`/`visibleParentScores` drop archived skills and their scores, a child whose only scores are on archived skills falls back to derived mastery, and restoring a skill brings its scores back.
+- **Verification**: `tests/parent-gradebook.test.mjs` (grouping, ordering, fallback rules, other-student isolation, evidence parsing).
+- **Evidence handling** (`parentEvidence` in `parent-gradebook.ts`, since `e2619fe`): reuses `normalizeEvidence` and `evidenceFileUrl` from `gradebook.ts` instead of its own parser. A `file_id` must be a UUID; at most 6 evidence items per score (`MAX_EVIDENCE_ITEMS`); duplicate file ids are shown once; an untitled file is titled "Student work" and an untitled link is titled with its URL; only http/https links are kept; image detection uses the shared kind plus an image extension (png, jpg/jpeg, webp, gif, svg), also when followed by a query string, on a link URL or a file title. No browser or live-DB check yet.
+
+### 2.19a Gradebook Revisit Queue (GB-6)
+- **What**: a "To revisit" tab next to the grid on `/gradebook` (no new route, API call or query; it is computed from the class data the page already loads). The tab header shows a count badge. Rows are grouped by skill or by student (toggle) and show the level as text (for example "2 Practising"), the trend, attempts, last assessed date and "N days ago". "Add another attempt" opens the existing score drawer in new-attempt mode for that student and skill (same `openCell` handler as the grid; focus returns to the button on close).
+- **Rules** (`buildRevisitQueue` in `src/lib/gradebook-grid.ts`, reusing `needsRevisit` and `skillSummary`): latest attempt below the "Level below" value and assessed at least "Not assessed in" days ago (inclusive). Never-assessed pairs and archived skills are excluded; invalid dates are never revisit; a future date is not revisit and `daysSince` is clamped to 0. Sorted most overdue first, then lowest level, then student name, skill name and ids. Helpers: `groupRevisitBySkill`, `groupRevisitByStudent`.
+- **Thresholds**: "Not assessed in" 7, 14 (default), 21 or 30 days; "Level below" 2, 3 (default) or 4. Kept in component state only (reset on reload). The same two values are passed to `buildGradebookGrid`, so the grid cell "Revisit" tag and the queue cannot disagree.
+- **UI semantics**: real tabs (`tablist`/`tab`/`tabpanel`, arrow keys, Home/End); action buttons are labelled with student and skill.
+- **Verification**: `tests/gradebook-revisit.test.mjs` (boundaries, ordering, grouping, thresholds, grid/queue agreement, source wiring). Full suite (1314 tests) and `npx tsc --noEmit` pass. Not exercised in a browser.
+
+### 2.20 Gradebook Rollout Status
+- **The migration `supabase/migrations/20261203_gradebook_skills.sql` is NOT applied to any database** (not staging, not production). It was verified statically only (`tests/gradebook-migration.test.mjs`).
+- **Without the migration**: the teacher screen and `/api/gradebook/*` fail with an error because the `gradebook_*` tables and `save_gradebook_score` do not exist; the parent view silently falls back to derived mastery; evidence file access grants nothing extra. Assignment tracking (2.16) needs no migration and works today.
+- **No browser or live-database verification has been done** for any gradebook screen. Everything is covered by unit and static tests plus `tsc`.
+- **Recommended steps** (nothing here has been done; per the deployment preference, deploy and migrate only when explicitly asked):
+  1. Apply `20261203_gradebook_skills.sql` to a staging database first (see section 6 for the `psql` command).
+  2. Use a staging school with the `hybrid_microschool` archetype and `gradebook` on; verify the sidebar link for operator and teacher.
+  3. Verify teacher grading: sync skills from goals, add a skill, score a cell by keyboard and mouse, save a correction, check attempt history and the Revisit marker, and confirm a teacher cannot open another teacher's class.
+  4. Verify evidence: pick from student work, upload a photo and a PDF, hit the 6-item cap, and confirm a file over 10 MB is refused.
+  5. Verify the parent view as a linked, admitted parent: real scores, notes, evidence links, assignment summary, and fallback for a child with no scores.
+  6. Verify file access: teacher of the class, the student, the linked parent can open evidence files; an unlinked parent, a teacher of another class, and a user from another school cannot.
+  7. Only then apply to production, on explicit instruction.
+
+### 2.21 Known Limitations (Hybrid Microschool and Gradebook)
+- Editing a saved score only bumps its `version` in place; there is no edit-history table, so earlier values of a corrected attempt are not kept (re-assessments are new attempts and are kept).
+- Goal-sourced skills have a blank `subject` (`syncSkillsFromGoals` selects only `id,goals`), so they appear under "General" for parents until a subject is set; the "Add skill" form can set a subject, but there is no UI to edit a skill's subject after creation.
+- A resubmission used to move `submitted_at` later (`/api/student/work`). This is FIXED going forward (`eeee6f5`): on a plain edit of already-submitted work, `preserveFirstSubmission` (`src/lib/first-submission.ts`) seeds the original submission into `revision_history[0]` before the RPC overwrites `submitted_at`, so assignment tracking's earliest-timestamp rule keeps the on-time status. No migration is needed (`revision_history` is an existing jsonb column). Remaining caveats:
+  - Rows that were edited before the fix cannot be recovered; they can still read as late.
+  - After a student's first plain edit, the history gains one entry for the original submission, which is visible in the teacher revision history.
+  - The route reads the existing row before calling the RPC without a lock, so concurrent submissions can race (the RPC version check raises 40001).
+- FIXED: archived skills are hidden from parents (loader selects `archived`; the view-model ignores archived skills and a child with only archived-skill scores falls back to derived mastery; restoring a skill brings its scores back).
+- FIXED: allowed upload types now live in `src/lib/learning-file-types.ts`, used by `/api/learning-files` and the evidence picker (no `image/*`, with a friendly client-side type check).
+- Evidence file access (`/api/learning-files/[id]`) does not check the gradebook module flag: a score's evidence stays openable by its teacher, student and linked parent even if the school later turns the module off.
+- Evidence attach validation checks that a file exists in the school, not that it belongs to that student or class (the picker only offers the student's own files).
+- `/gradebook` and `/api/gradebook/*` work by URL for any school with the gradebook module on, not only hybrid schools. Because all presets have the module on, this includes plain microschools; only the sidebar link is hybrid-only.
+- Parents see every saved score, note and attachment immediately; there is no draft or publish step.
+- An assignment's due time is the session end (`ends_at`); there is no separate due date.
+- The evidence picker has no way to add a plain link (the API supports it), and the UI can archive skills but not restore them (the API can).
 
 ---
 
@@ -230,7 +355,9 @@ Doodlepad follows an uncompromising **Tactile Editorial** design philosophy docu
 We maintain an exceptionally strict test harness with zero skipped or failing tests:
 
 ```bash
-# 1. Run full test suite (1,139 tests, ~14s)
+# 1. Run full test suite (1,291 tests, 0 failures, ~65s on the Windows dev box as of 2026-11-21)
+#    Windows-safe: test path handling was fixed in ccac43b (fileURLToPath in tests/helpers/load-typescript.mjs
+#    plus path fixes in six test files) and time-dependent tests were stabilised.
 node --test tests/*.test.mjs
 
 # Fast targeted tests during iteration (<1s)
@@ -239,7 +366,7 @@ node --test tests/enrolment*.test.mjs tests/forms.test.mjs tests/no-sparkles.tes
 # 2. Run TypeScript static typecheck (0 errors)
 npx tsc --noEmit
 
-# 3. Compile optimized production build (Turbopack, 112 routes, ~3.1s)
+# 3. Compile optimized production build (Turbopack; the "112 routes, ~3.1s" figure predates the gradebook routes and was not re-measured)
 npm run build
 ```
 

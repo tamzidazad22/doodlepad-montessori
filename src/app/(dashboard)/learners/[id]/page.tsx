@@ -7,6 +7,8 @@ import { APPROACHES, type Approach } from '@/lib/classes'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { LearnerArtifactsGallery } from '@/components/LearnerArtifactsGallery'
 import { ResourceLinks } from '@/components/LearningResources'
+import { AssignmentStatsCard } from '@/components/AssignmentStatsCard'
+import { loadStudentAssignmentStats } from '@/lib/assignment-tracking-server'
 
 /** Complete learner profile route for operators, admins, and teachers. */
 export default async function LearnerProfilePage({ params }: { params: Promise<{ id: string }> }) {
@@ -30,6 +32,14 @@ export default async function LearnerProfilePage({ params }: { params: Promise<{
     )
   }
   if (!profile) notFound()
+
+  // Access to this learner was verified by loadLearnerProfile; the loader also filters by school.
+  let assignmentStats = null
+  try {
+    assignmentStats = await loadStudentAssignmentStats(profile.schoolId, profile.id)
+  } catch {
+    assignmentStats = null
+  }
 
   const isOperator = isOperatorRole(role)
   const a = profile.attendance
@@ -126,6 +136,8 @@ export default async function LearnerProfilePage({ params }: { params: Promise<{
           </>
         )}
       </section>
+
+      {assignmentStats && <AssignmentStatsCard stats={assignmentStats} />}
 
       <section className="rounded-[13px] border border-[var(--line)] bg-white p-5">
         <h2 className="font-semibold text-[var(--navy)]">Learning plan</h2>

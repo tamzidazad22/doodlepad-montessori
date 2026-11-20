@@ -1,5 +1,6 @@
 import { getParentBase } from '@/lib/parent-portal-server'
 import { loadMasteryForChildren, loadPortfolioForChildren } from '@/lib/parent-mastery-server'
+import { loadGradebookForChildren } from '@/lib/parent-gradebook-server'
 import ParentMasteryClient from './ParentMasteryClient'
 
 /** The family's transparent view of each child's 0–4 skill mastery and showcase growth portfolio. */
@@ -12,9 +13,10 @@ export default async function ParentMasteryPage({
   const base = await getParentBase()
   const selectedChild = base.children.find((child) => child.id === params.child)
   const initialView = base.moduleVisibility.portfolios && params.view === 'portfolio' ? 'portfolio' : 'mastery'
-  const [masteryByChild, portfolioByChild] = await Promise.all([
+  const [masteryByChild, portfolioByChild, gradebookByChild] = await Promise.all([
     loadMasteryForChildren(base),
     base.moduleVisibility.portfolios ? loadPortfolioForChildren(base) : {},
+    loadGradebookForChildren(base),
   ])
 
   return (
@@ -29,6 +31,7 @@ export default async function ParentMasteryPage({
         teachers: c.teachers,
       }))}
       masteryByChild={masteryByChild}
+      gradebookByChild={gradebookByChild}
       portfolioByChild={portfolioByChild}
       key={`${selectedChild?.id || ''}:${initialView}`}
       initialChildId={selectedChild?.id}

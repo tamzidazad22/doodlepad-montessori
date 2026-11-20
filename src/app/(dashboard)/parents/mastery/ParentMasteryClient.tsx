@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { ArrowLeft, Printer } from 'lucide-react'
 import { PortalPage, EmptyNote } from '@/components/portal/PortalPage'
 import MasteryRubricView, { type MasterySkill } from '@/components/mastery/MasteryRubricView'
+import ParentGradebookView from '@/components/mastery/ParentGradebookView'
+import type { ParentGradebook } from '@/lib/parent-gradebook'
 import StudentPortfolioShowcase from '@/components/students/StudentPortfolioShowcase'
 import type { PortfolioItem } from '@/lib/student-portfolio'
 
@@ -33,6 +35,7 @@ export default function ParentMasteryClient({
   school,
   children,
   masteryByChild,
+  gradebookByChild = {},
   portfolioByChild = {},
   initialView = 'mastery',
   initialChildId,
@@ -41,6 +44,7 @@ export default function ParentMasteryClient({
   school: { name: string; logoUrl: string | null }
   children: Child[]
   masteryByChild: Record<string, MasterySkill[]>
+  gradebookByChild?: Record<string, ParentGradebook>
   portfolioByChild?: Record<string, PortfolioItem[]>
   initialView?: 'mastery' | 'portfolio'
   initialChildId?: string
@@ -50,6 +54,7 @@ export default function ParentMasteryClient({
   const [activeView, setActiveView] = useState<'mastery' | 'portfolio'>(initialView)
   const active = children.find((c) => c.id === activeId) ?? children[0]
   const skills = active ? masteryByChild[active.id] : undefined
+  const gradebook = active ? gradebookByChild[active.id] : undefined
   const portfolioItems = active ? portfolioByChild[active.id] || [] : []
   const printedOn = new Date().toLocaleDateString('en-US', {
     weekday: 'long',
@@ -164,7 +169,9 @@ export default function ParentMasteryClient({
             )}
 
             {activeView === 'mastery' ? (
-              active && skills && skills.length > 0 ? (
+              active && gradebook ? (
+                <ParentGradebookView data={gradebook} studentName={active.first_name} />
+              ) : active && skills && skills.length > 0 ? (
                 <MasteryRubricView
                   skills={skills}
                   studentName={`${active.first_name} ${active.last_name}`}

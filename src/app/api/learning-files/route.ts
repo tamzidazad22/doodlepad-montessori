@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { workflowAccess } from '@/lib/workflow-access'
 import { isUuid } from '@/lib/curriculum'
+import { isAllowedLearningFileType, LEARNING_FILE_TYPE_ERROR } from '@/lib/learning-file-types'
 export async function POST(req: NextRequest) {
   try {
     const a = await workflowAccess()
@@ -18,24 +19,8 @@ export async function POST(req: NextRequest) {
         { error: 'Choose a file between 1 byte and 10 MB.' },
         { status: 400 },
       )
-    const allowed = [
-      'application/pdf',
-      'image/jpeg',
-      'image/png',
-      'image/webp',
-      'text/plain',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    ]
-    // Voice reflections: students can record a spoken answer instead of typing. Match only the
-    // base type, since browsers append codec parameters (e.g. "audio/webm;codecs=opus").
-    const isAudio = /^audio\/(webm|ogg|mp4|mpeg|wav|x-m4a|aac)(;|$)/.test(file.type)
-    if (!allowed.includes(file.type) && !isAudio)
-      return NextResponse.json(
-        { error: 'Upload a PDF, image, audio clip, text file, Word document, spreadsheet or slide deck.' },
-        { status: 400 },
-      )
+    if (!isAllowedLearningFileType(file.type))
+      return NextResponse.json({ error: LEARNING_FILE_TYPE_ERROR }, { status: 400 })
     if (a.role === 'student') {
       if (!isUuid(sessionId))
         return NextResponse.json({ error: 'Choose your learning session first.' }, { status: 400 })

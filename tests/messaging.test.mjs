@@ -131,8 +131,9 @@ test('filterConversationsForUser returns empty for unknown user', () => {
 // ---------------------------------------------------------------------------
 
 test('formatMessageTimestamp shows a time for today', () => {
-  const now = new Date('2026-11-21T18:00:00Z')
-  const out = m.formatMessageTimestamp('2026-11-21T09:30:00Z', now)
+  // Build both instants from local components so the same-calendar-day check is timezone independent.
+  const now = new Date(2026, 10, 21, 18, 0)
+  const out = m.formatMessageTimestamp(new Date(2026, 10, 21, 9, 30).toISOString(), now)
   assert.match(out, /\d{2}:\d{2}/)
 })
 

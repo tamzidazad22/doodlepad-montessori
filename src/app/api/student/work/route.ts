@@ -16,6 +16,7 @@ import {
   type WorkRevisionStatus,
 } from '@/lib/student-work-revisions'
 import { isMissingColumn } from '@/lib/admission-access'
+import { preserveFirstSubmission } from '@/lib/first-submission'
 
 export async function GET(req: NextRequest) {
   try {
@@ -122,6 +123,8 @@ export async function POST(req: NextRequest) {
         )
       } else {
         nextStatus = 'submitted'
+        // The RPC rewrites submitted_at, so keep the original first submission time in history.
+        updatedHistory = preserveFirstSubmission(existingWork, existingHistory) as typeof existingHistory
       }
     }
 

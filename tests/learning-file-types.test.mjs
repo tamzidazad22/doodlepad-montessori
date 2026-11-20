@@ -1,0 +1,53 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { loadTypescript } from './helpers/load-typescript.mjs'
+
+const file = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
+const read = (p) => fs.readFileSync(file(p), 'utf8').replace(/\r\n/g, '\n')
+const t = loadTypescript(file('src/lib/learning-file-types.ts'))
+
+test('every allowed type is accepted', () => {
+  for (const m of t.ALLOWED_LEARNING_FILE_TYPES) assert.equal(t.isAllowedLearningFileType(m), true, m)
+})
+
+test('unsupported types are rejected', () => {
+  for (const m of ['image/gif', 'image/heic', 'image/svg+xml', 'application/x-msdownload', 'video/mp4', 'audio/flac', '', undefined, null])
+    assert.equal(t.isAllowedLearningFileType(m), false, String(m))
+})
+
+test('audio base types are accepted, with codec parameters', () => {
+  for (const b of ['webm', 'ogg', 'mp4', 'mpeg', 'wav', 'x-m4a', 'aac']) {
+    assert.equal(t.isAllowedLearningFileType(`audio/${b}`), true)
+    assert.equal(t.isAllowedLearningFileType(`audio/${b};codecs=opus`), true)
+  }
+  assert.equal(t.isAllowedLearningFileType('audio/webmx'), false)
+})
+
+test('accept attribute lists every allowed type and no wildcard', () => {
+  const parts = t.acceptAttribute.split(',')
+  for (const m of t.ALLOWED_LEARNING_FILE_TYPES) assert.ok(parts.includes(m), m)
+  for (const m of t.AUDIO_ACCEPT_TYPES) {
+    assert.ok(parts.includes(m), m)
+    assert.equal(t.isAllowedLearningFileType(m), true)
+  }
+  assert.ok(!t.acceptAttribute.includes('*'))
+  assert.ok(!t.acceptAttribute.includes('image/*'))
+})
+
+test('error message is unchanged from the original route text', () => {
+  assert.equal(t.LEARNING_FILE_TYPE_ERROR, 'Upload a PDF, image, audio clip, text file, Word document, spreadsheet or slide deck.')
+})
+
+test('route and evidence picker use the shared module with no hard-coded image/*', () => {
+  const route = read('src/app/api/learning-files/route.ts')
+  const picker = read('src/app/(dashboard)/gradebook/EvidencePicker.tsx')
+  assert.match(route, /@\/lib\/learning-file-types/)
+  assert.match(picker, /@\/lib\/learning-file-types/)
+  assert.match(picker, /accept=\{acceptAttribute\}/)
+  assert.match(picker, /isAllowedLearningFileType\(file\.type\)/)
+  for (const src of [route, picker]) assert.ok(!src.includes('image/*'))
+  assert.ok(!route.includes("'application/pdf'"))
+  assert.match(route, /10485760/)
+})

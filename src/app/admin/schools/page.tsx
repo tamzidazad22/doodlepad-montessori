@@ -135,6 +135,11 @@ function archetypeBadge(visibility: Record<string, unknown> | null | undefined):
         label: '🎒 Microschool',
         className: 'border-emerald-300 bg-emerald-50 text-emerald-800',
       }
+    case 'hybrid_microschool':
+      return {
+        label: '🌐 Hybrid Microschool',
+        className: 'border-sky-300 bg-sky-50 text-sky-800',
+      }
     case 'childcare':
       return {
         label: '🧸 Childcare',
@@ -1061,6 +1066,7 @@ function SchoolsContent() {
                       className="mt-1 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
                     >
                       <option value="microschool">🎒 Microschool &amp; Studio (Default)</option>
+                      <option value="hybrid_microschool">🌐 Hybrid Microschool</option>
                       <option value="childcare">🧸 Early Childhood &amp; Daycare</option>
                       <option value="elementary">🏫 Elementary Academy</option>
                     </select>
@@ -1331,7 +1337,7 @@ function SchoolsContent() {
                   <div className="text-[11px] font-semibold text-[#0F172A] mb-1.5">
                     Apply Archetype Preset:
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <button
                       type="button"
                       onClick={() => setEditModuleVisibility({ ...ARCHETYPE_PRESETS.microschool, school_model: 'microschool' })}
@@ -1343,6 +1349,18 @@ function SchoolsContent() {
                     >
                       <span className="text-sm">🎒</span>
                       <span className="text-xs font-bold">Microschool</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditModuleVisibility({ ...ARCHETYPE_PRESETS.hybrid_microschool, school_model: 'hybrid_microschool' })}
+                      className={`flex flex-col items-center justify-center rounded-lg border p-2 text-center transition ${
+                        detectArchetype(editModuleVisibility) === 'hybrid_microschool'
+                          ? 'border-sky-500 bg-sky-50/80 text-sky-950 font-semibold ring-1 ring-sky-500'
+                          : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-slate-50'
+                      }`}
+                    >
+                      <span className="text-sm">🌐</span>
+                      <span className="text-xs font-bold">Hybrid</span>
                     </button>
                     <button
                       type="button"

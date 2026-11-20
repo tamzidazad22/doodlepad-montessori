@@ -51,6 +51,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     if (matchesPath(path, '/classes') || matchesPath(path, '/learners')) return 'classes'
     if (matchesPath(path, '/sessions') || matchesPath(path, '/scheduling')) return 'schedule'
     if (matchesPath(path, '/learning-progress')) return 'progress'
+    if (matchesPath(path, '/gradebook')) return 'gradebook'
     if (
       matchesPath(path, '/curriculum') ||
       matchesPath(path, '/activities') ||
@@ -76,6 +77,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
       matchesPath(path, '/learners')
     ) return 'classes'
     if (matchesPath(path, '/teacher-progress')) return 'progress'
+    if (matchesPath(path, '/gradebook')) return 'gradebook'
     if (matchesPath(path, '/teacher-messages')) return 'messages'
     if (matchesPath(path, '/teacher-account')) return 'account'
     if (matchesPath(path, '/sessions') || matchesPath(path, '/scheduling')) return 'schedule'
@@ -192,7 +194,11 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
       ]
     }
 
-    // Microschool, default & custom fallback
+    // Microschool, hybrid microschool, default & custom fallback
+    const isHybrid = archetype === 'hybrid_microschool'
+    const gradebookLink: NavLink[] = isHybrid
+      ? [{ href: '/gradebook', label: 'Gradebook', section: 'gradebook', icon: 'progress', module: 'gradebook' }]
+      : []
     return [
       {
         links: [
@@ -213,17 +219,18 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         groupTitle: 'Learning & Studios',
         links: [
           { href: '/classes', label: 'Classes', section: 'classes', icon: 'classes', module: 'scheduling' },
-          { href: '/sessions', label: 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+          { href: '/sessions', label: isHybrid ? 'Weekly Schedule' : 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
           { href: '/curriculum', label: 'Curriculum', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
           { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care' },
-          { href: '/learning-progress', label: 'Progress Reports', section: 'progress', icon: 'portfolio', module: 'portfolios' },
+          { href: '/learning-progress', label: isHybrid ? 'Mastery & Gradebook' : 'Progress Reports', section: 'progress', icon: 'portfolio', module: 'portfolios', ...(isHybrid ? { alternateModule: 'gradebook' as const } : {}) },
+          ...gradebookLink,
         ],
       },
       {
         groupTitle: 'Finance & Staff',
         links: [
           { href: '/billing', label: 'Invoicing & Billing', section: 'billing', icon: 'billing', module: 'billing' },
-          { href: '/staff', label: 'Staff', section: 'staff', icon: 'staff' },
+          { href: '/staff', label: isHybrid ? 'Teachers' : 'Staff', section: 'staff', icon: 'staff' },
           { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll' },
         ],
       },
@@ -269,6 +276,9 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         links: [
           { href: '/teacher-classes', label: 'My Classes', section: 'classes', icon: 'classes', module: 'scheduling' },
           { href: '/teacher-progress', label: 'Student Progress', section: 'progress', icon: 'progress', module: 'portfolios', alternateModule: 'gradebook' },
+          ...(archetype === 'hybrid_microschool'
+            ? [{ href: '/gradebook', label: 'Gradebook', section: 'gradebook', icon: 'progress', module: 'gradebook' as const }]
+            : []),
         ],
       },
       {

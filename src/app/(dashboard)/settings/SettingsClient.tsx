@@ -56,6 +56,7 @@ const hintClass = 'mt-1 text-xs text-[var(--slate)]'
 
 const SCHOOL_MODEL_LABELS: Record<SchoolArchetype, string> = {
   microschool: 'Microschool',
+  hybrid_microschool: 'Hybrid Microschool',
   childcare: 'Childcare',
   elementary: 'Elementary',
   custom: 'Custom',

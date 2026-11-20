@@ -1,9 +1,10 @@
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { loadTypescript } from './helpers/load-typescript.mjs'
 
 const fromSource = (path, dependencies) => loadTypescript(
-  new URL(`../src/${path}`, import.meta.url).pathname,
+  fileURLToPath(new URL(`../src/${path}`, import.meta.url)),
   dependencies,
 )
 const admissionAccess = fromSource('lib/admission-access.ts')

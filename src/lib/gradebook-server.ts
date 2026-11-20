@@ -1,0 +1,235 @@
+import 'server-only'
+import { createAdminClient } from '@/lib/supabase/admin'
+import {
+  MAX_SKILL_NAME_LENGTH,
+  skillsFromActivityGoals,
+  validateScoreInput,
+  type GradebookScore,
+  type GradebookSkill,
+  type ScoreInput,
+} from '@/lib/gradebook'
+
+// Tenant-scoped gradebook data access (GB-1). Callers must already have authorized the actor for
+// the school (see workflow-access.ts). The admin client bypasses RLS, so every query here filters
+// by school_id explicitly.
+
+type Admin = ReturnType<typeof createAdminClient>
+const admin = (): Admin => createAdminClient()
+
+export type SaveScoreResult =
+  | { ok: true; score: GradebookScore }
+  | { ok: false; error: string; status: number }
+
+/** Maps database errors to messages a teacher can act on. */
+export function friendlyGradebookError(error: { message?: string; code?: string } | null | undefined): {
+  error: string
+  status: number
+} {
+  const code = error?.code
+  const message = error?.message || ''
+  if (code === '42501') return { error: 'You do not have access to score this class.', status: 403 }
+  if (code === '40001') return { error: 'This score changed. Refresh before saving.', status: 409 }
+  if (code === '23505')
+    return message.includes('gradebook_skills_name_unique')
+      ? { error: 'A skill with that name already exists.', status: 409 }
+      : { error: 'This attempt was already recorded. Refresh before saving.', status: 409 }
+  if (code === '23514' && message && !/violates check constraint/i.test(message)) return { error: message, status: 422 }
+  if (code === '23514') return { error: 'Check the score details and try again.', status: 422 }
+  return { error: 'The score could not be saved. Try again.', status: 500 }
+}
+
+export async function listSkills(
+  schoolId: string,
+  options: { classId?: string | null; includeArchived?: boolean } = {},
+): Promise<GradebookSkill[]> {
+  let query = admin().from('gradebook_skills').select('*').eq('school_id', schoolId)
+  if (!options.includeArchived) query = query.eq('archived', false)
+  // A class sees its own skills plus school-wide ones.
+  if (options.classId) query = query.or(`class_id.eq.${options.classId},class_id.is.null`)
+  const { data, error } = await query.order('sort_order').order('name').limit(1000)
+  if (error) throw new Error('Skills could not be loaded.')
+  return (data ?? []) as GradebookSkill[]
+}
+
+export async function createCustomSkill(
+  schoolId: string,
+  actorId: string,
+  input: { name: string; classId?: string | null; subject?: string; description?: string },
+): Promise<{ ok: true; skill: GradebookSkill } | { ok: false; error: string; status: number }> {
+  const name = input.name.replace(/\s+/g, ' ').trim()
+  if (!name || name.length > MAX_SKILL_NAME_LENGTH)
+    return { ok: false, error: `Skill names need 1 to ${MAX_SKILL_NAME_LENGTH} characters.`, status: 422 }
+  const { data, error } = await admin()
+    .from('gradebook_skills')
+    .insert({
+      school_id: schoolId,
+      class_id: input.classId ?? null,
+      subject: (input.subject ?? '').trim(),
+      name,
+      description: (input.description ?? '').trim(),
+      source: 'custom',
+      created_by: actorId,
+    })
+    .select('*')
+    .single()
+  if (error) return { ok: false, ...friendlyGradebookError(error) }
+  return { ok: true, skill: data as GradebookSkill }
+}
+
+/**
+ * Inserts a goal-sourced skill for every distinct goal of the activities in the class's assigned
+ * plans that does not already exist (active or archived, case-insensitive). Never deletes, and
+ * never duplicates, so it is safe to call repeatedly.
+ */
+export async function syncSkillsFromGoals(
+  schoolId: string,
+  classId: string,
+  actorId: string,
+): Promise<{ created: number }> {
+  const db = admin()
+  const { data: klass, error: classError } = await db
+    .from('school_classes')
+    .select('id,assignments')
+    .eq('school_id', schoolId)
+    .eq('id', classId)
+    .maybeSingle()
+  if (classError) throw new Error('Class could not be loaded.')
+  if (!klass) return { created: 0 }
+  const planIds = ((klass.assignments as { plan_id?: string }[] | null) ?? [])
+    .map((a) => a.plan_id)
+    .filter((id): id is string => typeof id === 'string')
+  if (!planIds.length) return { created: 0 }
+
+  const { data: activities, error: activityError } = await db
+    .from('learning_activities')
+    .select('id,goals')
+    .eq('school_id', schoolId)
+    .in('plan_id', planIds)
+    .eq('archived', false)
+    .order('plan_id')
+    .order('unit_index')
+    .limit(2000)
+  if (activityError) throw new Error('Activities could not be loaded.')
+
+  const existing = await listSkills(schoolId, { classId, includeArchived: true })
+  const known = new Set(
+    existing
+      .filter((s) => s.class_id === classId || s.class_id === null)
+      .map((s) => s.name.replace(/\s+/g, ' ').trim().toLowerCase()),
+  )
+  const fresh = skillsFromActivityGoals(activities ?? []).filter((c) => !known.has(c.name.toLowerCase()))
+  if (!fresh.length) return { created: 0 }
+
+  // Row by row: the unique name index is an expression index PostgREST cannot target with
+  // upsert, so a concurrent sync that wins the race surfaces as 23505, which we skip.
+  let created = 0
+  for (const [i, c] of fresh.entries()) {
+    const { error } = await db.from('gradebook_skills').insert({
+      school_id: schoolId,
+      class_id: classId,
+      subject: c.subject,
+      name: c.name,
+      source: 'goal',
+      source_activity_id: c.source_activity_id,
+      source_goal: c.source_goal,
+      sort_order: existing.length + i,
+      created_by: actorId,
+    })
+    if (!error) created += 1
+    else if (error.code !== '23505') throw new Error('Skills could not be created from goals.')
+  }
+  return { created }
+}
+
+export async function archiveSkill(schoolId: string, skillId: string, archived = true): Promise<boolean> {
+  const { data, error } = await admin()
+    .from('gradebook_skills')
+    .update({ archived, updated_at: new Date().toISOString() })
+    .eq('school_id', schoolId)
+    .eq('id', skillId)
+    .select('id')
+  if (error) throw new Error('The skill could not be updated.')
+  return (data?.length ?? 0) > 0
+}
+
+export async function listScoresForClass(schoolId: string, classId: string): Promise<GradebookScore[]> {
+  const { data, error } = await admin()
+    .from('gradebook_scores')
+    .select('*')
+    .eq('school_id', schoolId)
+    .eq('class_id', classId)
+    .order('skill_id')
+    .order('attempt')
+    .limit(10000)
+  if (error) throw new Error('Scores could not be loaded.')
+  return (data ?? []) as GradebookScore[]
+}
+
+export async function listScoresForStudent(
+  schoolId: string,
+  studentId: string,
+  options: { classId?: string | null } = {},
+): Promise<GradebookScore[]> {
+  let query = admin().from('gradebook_scores').select('*').eq('school_id', schoolId).eq('student_id', studentId)
+  if (options.classId) query = query.eq('class_id', options.classId)
+  const { data, error } = await query.order('skill_id').order('attempt').limit(5000)
+  if (error) throw new Error('Scores could not be loaded.')
+  return (data ?? []) as GradebookScore[]
+}
+
+/**
+ * Saves a new attempt (version 0, attempt omitted) or edits an existing attempt (send its attempt
+ * and current version). Validation runs here and again inside the database function.
+ */
+export async function saveScore(params: {
+  schoolId: string
+  actorId: string
+  studentId: string
+  skillId: string
+  input: ScoreInput & { assessedOn?: string; sessionId?: string | null; classId?: string | null }
+  version?: number
+}): Promise<SaveScoreResult> {
+  const checked = validateScoreInput(params.input)
+  if (!checked.ok) return { ok: false, error: checked.errors[0], status: 422 }
+  const { level, note, evidence, attempt } = checked.value
+  const data: Record<string, unknown> = { level, note, evidence }
+  if (attempt !== undefined) data.attempt = attempt
+  if (params.input.assessedOn) data.assessed_on = params.input.assessedOn
+  if (params.input.sessionId) data.session_id = params.input.sessionId
+  if (params.input.classId) data.class_id = params.input.classId
+  const { data: row, error } = await admin().rpc('save_gradebook_score', {
+    p_actor: params.actorId,
+    p_school: params.schoolId,
+    p_student: params.studentId,
+    p_skill: params.skillId,
+    p_data: data,
+    p_version: params.version ?? 0,
+  })
+  if (error) return { ok: false, ...friendlyGradebookError(error) }
+  return { ok: true, score: row as GradebookScore }
+}
+
+/** Ids from `fileIds` that do not exist in learning_files for this school (GB-4). */
+export async function findMissingEvidenceFiles(schoolId: string, fileIds: string[]): Promise<string[]> {
+  const ids = [...new Set(fileIds)]
+  if (!ids.length) return []
+  const { data, error } = await admin().from('learning_files').select('id').eq('school_id', schoolId).in('id', ids)
+  if (error) throw new Error('Evidence files could not be checked.')
+  const found = new Set((data ?? []).map((f) => f.id as string))
+  return ids.filter((id) => !found.has(id))
+}
+
+/** Score rows in this school that carry the file as evidence, for file access decisions (GB-4). */
+export async function listScoresWithEvidenceFile(
+  schoolId: string,
+  fileId: string,
+): Promise<{ school_id: string; student_id: string; class_id: string; evidence: unknown }[]> {
+  const { data, error } = await admin()
+    .from('gradebook_scores')
+    .select('school_id,student_id,class_id,evidence')
+    .eq('school_id', schoolId)
+    .contains('evidence', [{ file_id: fileId }])
+    .limit(500)
+  if (error) return [] // gradebook not installed or unavailable: grant nothing extra
+  return (data ?? []) as { school_id: string; student_id: string; class_id: string; evidence: unknown }[]
+}

@@ -168,7 +168,7 @@ export default function AttendanceTimeclockClient({
   const { toast } = useToast()
   const archetype = moduleVisibility ? detectArchetype(moduleVisibility) : 'microschool'
   const isCareModel = archetype === 'childcare'
-  const isAcademicModel = archetype === 'microschool' || archetype === 'elementary' || archetype === 'custom'
+  const isAcademicModel = archetype === 'microschool' || archetype === 'hybrid_microschool' || archetype === 'elementary' || archetype === 'custom'
   const vocabulary = getArchetypeVocabulary(archetype)
   const [rosterFilter, setRosterFilter] = useState<AttendanceRosterFilter>('all')
   const [rollCallFilter, setRollCallFilter] = useState('all')
