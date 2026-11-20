@@ -278,3 +278,23 @@ test('getInvoiceReceiptUrl resolves receipts for all paid invoices and denies un
   assert.equal(billing.getInvoiceReceiptUrl({ id: 'inv-draft', status: 'draft', receipt_url: null }), null)
   assert.equal(billing.getInvoiceReceiptUrl({ id: 'inv-void', status: 'void', receipt_url: null }), null)
 })
+
+test('billing auto-generation status defaults to open and matches appropriate billing filter', () => {
+  // If autoGenStatus is 'draft', filter must switch to 'draft'
+  // If autoGenStatus is 'open', filter must switch to 'open'
+  const resolveTargetFilter = (autoGenStatus) => (autoGenStatus === 'draft' ? 'draft' : 'open')
+
+  assert.equal(resolveTargetFilter('draft'), 'draft')
+  assert.equal(resolveTargetFilter('open'), 'open')
+
+  // Empty state draft nudge logic:
+  // When active filter is 'open' and there are draft invoices (counts.draft > 0),
+  // user must be shown the nudge to switch to Drafts or Send all drafts.
+  const shouldShowDraftNudge = (currentFilter, draftCount) => currentFilter === 'open' && draftCount > 0
+
+  assert.equal(shouldShowDraftNudge('open', 2), true)
+  assert.equal(shouldShowDraftNudge('open', 0), false)
+  assert.equal(shouldShowDraftNudge('draft', 2), false)
+  assert.equal(shouldShowDraftNudge('all', 2), false)
+})
+

@@ -82,6 +82,13 @@ export async function POST(req: NextRequest) {
     ? requestedDate
     : todayDate
 
+  if (targetDate > todayDate) {
+    return NextResponse.json(
+      { error: 'Attendance cannot be recorded for future dates. Only notes may be added in advance.' },
+      { status: 400 },
+    )
+  }
+
   // Teachers may only record check in / out for today
   if (role === 'teacher_guide' && targetDate !== todayDate) {
     return NextResponse.json(

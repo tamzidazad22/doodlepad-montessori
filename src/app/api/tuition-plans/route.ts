@@ -23,6 +23,8 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
  */
 export async function GET(req: NextRequest) {
   let schoolId: string | null = null
+  let schoolDefaultFee: number | null = null
+  let schoolCurrency = 'USD'
 
   try {
     const supabase = await createClient()
@@ -36,10 +38,14 @@ export async function GET(req: NextRequest) {
         const admin = createAdminClient()
         const { data: school } = await admin
           .from('schools')
-          .select('id')
+          .select('id,currency,monthly_fee')
           .eq('operator_id', user.id)
           .maybeSingle()
-        if (school) schoolId = school.id as string
+        if (school) {
+          schoolId = school.id as string
+          schoolDefaultFee = school.monthly_fee != null ? Number(school.monthly_fee) : null
+          schoolCurrency = school.currency || 'USD'
+        }
       }
     }
   } catch {
@@ -50,6 +56,20 @@ export async function GET(req: NextRequest) {
   const querySchoolId = req.nextUrl.searchParams.get('school_id')
   if (querySchoolId) {
     schoolId = querySchoolId
+    try {
+      const admin = createAdminClient()
+      const { data: school } = await admin
+        .from('schools')
+        .select('id,currency,monthly_fee')
+        .eq('id', querySchoolId)
+        .maybeSingle()
+      if (school) {
+        schoolDefaultFee = school.monthly_fee != null ? Number(school.monthly_fee) : null
+        schoolCurrency = school.currency || 'USD'
+      }
+    } catch {
+      // Fallback
+    }
   }
 
   // Load plans from Supabase if possible, otherwise use fallback store
@@ -186,6 +206,8 @@ export async function GET(req: NextRequest) {
     plans,
     students: studentProfiles,
     reconciliation_rows: reconciliationRows,
+    school_default_fee: schoolDefaultFee,
+    currency: schoolCurrency,
     summary: {
       total_students: studentProfiles.length,
       total_gross: batch.totalGross,
@@ -198,7 +220,7 @@ export async function GET(req: NextRequest) {
 
 /**
  * POST /api/tuition-plans
- * Create or update a tuition plan.
+ * Create or update a tuition plan, or set the school default tuition fee.
  */
 export async function POST(req: NextRequest) {
   let schoolId: string | null = null
@@ -226,6 +248,24 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json().catch(() => ({}))
+
+  if (body.action === 'set_default_fee') {
+    const rawFee = body.monthly_fee
+    const fee = rawFee === null || rawFee === '' || rawFee === undefined ? null : Number(rawFee)
+    if (fee !== null && (Number.isNaN(fee) || fee < 0)) {
+      return fail('Valid monthly fee is required.', 400)
+    }
+    if (schoolId) {
+      try {
+        const admin = createAdminClient()
+        await admin.from('schools').update({ monthly_fee: fee }).eq('id', schoolId)
+      } catch {
+        // Fallback
+      }
+    }
+    return NextResponse.json({ success: true, school_default_fee: fee })
+  }
+
   const name = typeof body.name === 'string' ? body.name.trim() : ''
   if (!name) return fail('Plan name is required.', 400)
 
@@ -237,13 +277,18 @@ export async function POST(req: NextRequest) {
     return fail('Schedule days must be between 1 and 7.', 400)
   }
 
+  const allowedFrequencies = ['monthly', 'quarterly', 'annual', 'term', 'weekly']
+  const billingFrequency = typeof body.billing_frequency === 'string' && allowedFrequencies.includes(body.billing_frequency.toLowerCase())
+    ? body.billing_frequency.toLowerCase()
+    : 'monthly'
+
   const planPayload = {
     school_id: schoolId || body.school_id || undefined,
     name,
     description: typeof body.description === 'string' ? body.description.trim() : null,
     amount,
     currency: typeof body.currency === 'string' && body.currency.trim() ? body.currency.trim().toUpperCase() : 'USD',
-    billing_frequency: body.billing_frequency || 'monthly',
+    billing_frequency: billingFrequency,
     schedule_days: scheduleDays,
     is_active: body.is_active !== undefined ? Boolean(body.is_active) : true,
   }

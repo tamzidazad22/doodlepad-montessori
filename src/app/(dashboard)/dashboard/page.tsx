@@ -190,7 +190,7 @@ export default async function DashboardPage({
     {
       count: todayWeekday < 5 && activeStudents > 0 && !attendanceTaken ? 1 : 0,
       label: 'Attendance not taken today',
-      href: isChildcare ? '/attendance' : '/students',
+      href: '/attendance',
       visible: v.attendance,
       failed: false,
     },

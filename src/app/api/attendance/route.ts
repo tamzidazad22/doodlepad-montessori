@@ -171,6 +171,10 @@ export async function POST(req: NextRequest) {
     school = teacherSchool
   }
   if (!school) return NextResponse.json({ error: 'No school found' }, { status: 404 })
+  const timeZone = school.time_zone || 'America/New_York'
+  const now = new Date()
+  const today = schoolToday(timeZone, now)
+
   if (rollCall) {
     const visibility = normalizeModuleVisibility(school.module_visibility)
     if (!visibility.attendance || detectArchetype(visibility) === 'childcare') {
@@ -181,25 +185,35 @@ export async function POST(req: NextRequest) {
   const records = typeof body?.student_id === 'string' ? [body] : body?.records
   const allowedStatuses: readonly string[] = rollCall ? ROLL_CALL_STATUSES : ['present', 'absent', 'late', 'excused']
 
-  if (
-    !Array.isArray(records) ||
-    !records.length ||
-    records.length > 500 ||
-    records.some(
-      (r) =>
-        !r ||
-        typeof r.student_id !== 'string' ||
-        !isDateString(r.date) ||
-        !allowedStatuses.includes(r.status) ||
-        (onlyUnrecorded && r.status !== 'present'),
-    )
-  )
+  if (!Array.isArray(records) || !records.length || records.length > 500) {
     return NextResponse.json({ error: 'Valid attendance records are required.' }, { status: 400 })
+  }
+
+  for (const r of records) {
+    if (!r || typeof r.student_id !== 'string' || !isDateString(r.date)) {
+      return NextResponse.json({ error: 'Valid attendance records are required.' }, { status: 400 })
+    }
+    if (r.date > today) {
+      if (r.status && ['present', 'absent', 'late', 'tardy', 'excused'].includes(r.status)) {
+        return NextResponse.json(
+          { error: 'Attendance cannot be recorded for future dates. Only notes may be added in advance.' },
+          { status: 400 },
+        )
+      }
+      if (typeof r.notes !== 'string' || !r.notes.trim()) {
+        return NextResponse.json(
+          { error: 'Attendance cannot be recorded for future dates. Only notes may be added in advance.' },
+          { status: 400 },
+        )
+      }
+    } else {
+      if (!allowedStatuses.includes(r.status) || (onlyUnrecorded && r.status !== 'present')) {
+        return NextResponse.json({ error: 'Valid attendance records are required.' }, { status: 400 })
+      }
+    }
+  }
 
   const ids = [...new Set(records.map((r) => r.student_id))]
-  const timeZone = school.time_zone || 'America/New_York'
-  const now = new Date()
-  const today = schoolToday(timeZone, now)
   if (workspace) {
     const assigned = new Set(workspace.studentIds)
     if (ids.some((id) => !assigned.has(id)) || records.some((r) => r.date !== today)) {
@@ -251,16 +265,22 @@ export async function POST(req: NextRequest) {
   }
 
   const toUpsert = records.map(
-    (r: { student_id: string; date: string; status: string; notes?: string }) => {
+    (r: { student_id: string; date: string; status?: string | null; notes?: string }) => {
+      const isFuture = r.date > today
+      const resolvedStatus = isFuture
+        ? null
+        : r.status === 'tardy'
+          ? 'late'
+          : r.status || null
       const baseRecord = {
         student_id: r.student_id,
         date: r.date,
         // The attendance schema and reporting use 'late' for tardy learners.
-        status: r.status === 'tardy' ? 'late' : r.status,
+        status: resolvedStatus,
         notes: typeof r.notes === 'string' ? r.notes.slice(0, 5000) : null,
         school_id: school.id,
       }
-      if (!rollCall) return baseRecord
+      if (!rollCall || isFuture) return baseRecord
 
       const existing = previous.get(`${r.date}/${r.student_id}`)
       const present = r.status === 'present' || r.status === 'tardy'

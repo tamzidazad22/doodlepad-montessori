@@ -235,7 +235,7 @@ export default function OperatorBilling({
   const [showAutoGenerateModal, setShowAutoGenerateModal] = useState(false)
   const [autoGenMonth, setAutoGenMonth] = useState(() => new Date().toISOString().slice(0, 7))
   const [autoGenDueDate, setAutoGenDueDate] = useState(() => `${new Date().toISOString().slice(0, 7)}-15`)
-  const [autoGenStatus, setAutoGenStatus] = useState<'draft' | 'open'>('draft')
+  const [autoGenStatus, setAutoGenStatus] = useState<'draft' | 'open'>('open')
   const [autoGenPreview, setAutoGenPreview] = useState<{
     cycle: { monthYear: string; cycleMonth: string; defaultDueDate: string; period_start: string; period_end: string }
     currency: string
@@ -305,6 +305,7 @@ export default function OperatorBilling({
       if (Array.isArray(data.invoices) && data.invoices.length > 0) {
         setInvoices((prev) => [...data.invoices, ...prev])
       }
+      setFilter(autoGenStatus === 'draft' ? 'draft' : 'open')
       setShowAutoGenerateModal(false)
       setNotice(
         `Generated ${data.count} tuition invoice${data.count === 1 ? '' : 's'} for ${data.cycle?.monthYear || autoGenMonth}.`,
@@ -341,6 +342,10 @@ export default function OperatorBilling({
   }, [families, plans])
 
   const [studentProfiles, setStudentProfiles] = useState<ChildTuitionProfile[]>(initialStudentProfiles)
+  const [schoolDefaultFee, setSchoolDefaultFee] = useState<number | null>(null)
+  const [defaultFeeInput, setDefaultFeeInput] = useState<string>('')
+  const [savingDefaultFee, setSavingDefaultFee] = useState(false)
+  const [defaultFeeNotice, setDefaultFeeNotice] = useState('')
 
   // Synchronize tuition plans and student profiles from backend API
   useEffect(() => {
@@ -354,6 +359,10 @@ export default function OperatorBilling({
         }
         if (Array.isArray(data.students) && data.students.length > 0) {
           setStudentProfiles(data.students)
+        }
+        if (data.school_default_fee !== undefined) {
+          setSchoolDefaultFee(data.school_default_fee)
+          setDefaultFeeInput(data.school_default_fee != null ? String(data.school_default_fee) : '')
         }
       })
       .catch(() => {})
@@ -393,6 +402,214 @@ export default function OperatorBilling({
   const [ledgerSearch, setLedgerSearch] = useState('')
   const [ledgerVoucherFilter, setLedgerVoucherFilter] = useState('all')
   const [ledgerScheduleFilter, setLedgerScheduleFilter] = useState('all')
+
+  const handleSaveDefaultFee = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault()
+    setSavingDefaultFee(true)
+    setDefaultFeeNotice('')
+    try {
+      const parsedFee = defaultFeeInput.trim() === '' ? null : parseFloat(defaultFeeInput)
+      if (parsedFee !== null && (Number.isNaN(parsedFee) || parsedFee < 0)) {
+        throw new Error('Please enter a valid monthly fee amount.')
+      }
+      const res = await fetch('/api/tuition-plans', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'set_default_fee',
+          monthly_fee: parsedFee,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to update default fee')
+      }
+      setSchoolDefaultFee(data.school_default_fee)
+      setDefaultFeeNotice('Default tuition fee saved.')
+      setTimeout(() => setDefaultFeeNotice(''), 4000)
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to save default fee')
+    } finally {
+      setSavingDefaultFee(false)
+    }
+  }
+
+  const handleOpenCreatePlan = () => {
+    setEditingPlan(null)
+    setPlanForm({
+      name: '',
+      description: '',
+      amount: '',
+      currency: defaultCurrency,
+      billing_frequency: 'monthly',
+      schedule_days: 5,
+    })
+    setPlanError('')
+    setShowPlanDialog(true)
+  }
+
+  const handleOpenEditPlan = (plan: TuitionPlan) => {
+    setEditingPlan(plan)
+    setPlanForm({
+      name: plan.name,
+      description: plan.description || '',
+      amount: String(plan.amount),
+      currency: plan.currency || defaultCurrency,
+      billing_frequency: plan.billing_frequency || 'monthly',
+      schedule_days: plan.schedule_days ?? 5,
+    })
+    setPlanError('')
+    setShowPlanDialog(true)
+  }
+
+  const handleSavePlan = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setPlanSaving(true)
+    setPlanError('')
+    try {
+      const amountVal = parseFloat(planForm.amount)
+      if (Number.isNaN(amountVal) || amountVal < 0) {
+        throw new Error('Please enter a valid tuition amount.')
+      }
+      const payload: Record<string, unknown> = {
+        name: planForm.name.trim(),
+        description: planForm.description.trim() || null,
+        amount: amountVal,
+        currency: planForm.currency,
+        billing_frequency: planForm.billing_frequency,
+        schedule_days: Number(planForm.schedule_days),
+      }
+      if (editingPlan) {
+        payload.id = editingPlan.id
+      }
+      const res = await fetch('/api/tuition-plans', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to save tuition plan')
+      }
+      if (data.plan) {
+        setPlans((prev) => {
+          const idx = prev.findIndex((p) => p.id === data.plan.id)
+          if (idx >= 0) {
+            const next = [...prev]
+            next[idx] = data.plan
+            return next
+          }
+          return [...prev, data.plan]
+        })
+      }
+      setShowPlanDialog(false)
+      setNotice(editingPlan ? 'Tuition plan updated.' : 'Tuition plan created.')
+    } catch (err) {
+      setPlanError(err instanceof Error ? err.message : 'Failed to save plan')
+    } finally {
+      setPlanSaving(false)
+    }
+  }
+
+  const handleOpenEditStudent = (profile: ChildTuitionProfile) => {
+    setEditingStudent(profile)
+    setStudentForm({
+      tuition_plan_id: profile.tuition_plan_id || '',
+      state_voucher_program: profile.state_voucher_program || 'none',
+      state_voucher_id: profile.state_voucher_id || '',
+      state_voucher_amount: profile.state_voucher_amount ? String(profile.state_voucher_amount) : '',
+      sibling_discount_pct: profile.sibling_discount_pct ? String(profile.sibling_discount_pct) : '',
+    })
+    setStudentError('')
+    setShowStudentDialog(true)
+  }
+
+  const handleSaveStudent = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingStudent) return
+    setStudentSaving(true)
+    setStudentError('')
+    try {
+      const payload = {
+        student_id: editingStudent.student_id,
+        tuition_plan_id: studentForm.tuition_plan_id || null,
+        state_voucher_program: studentForm.state_voucher_program,
+        state_voucher_id: studentForm.state_voucher_id.trim() || null,
+        state_voucher_amount: parseFloat(studentForm.state_voucher_amount) || 0,
+        sibling_discount_pct: parseFloat(studentForm.sibling_discount_pct) || 0,
+      }
+      const res = await fetch('/api/tuition-plans', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to assign tuition plan')
+      }
+      const assignedPlan = plans.find((p) => p.id === payload.tuition_plan_id) || null
+      setStudentProfiles((prev) =>
+        prev.map((s) =>
+          s.student_id === editingStudent.student_id
+            ? {
+                ...s,
+                ...payload,
+                plan: assignedPlan,
+              }
+            : s,
+        ),
+      )
+      setShowStudentDialog(false)
+      setNotice(`Updated tuition & voucher settings for ${editingStudent.student_name}.`)
+    } catch (err) {
+      setStudentError(err instanceof Error ? err.message : 'Failed to update student')
+    } finally {
+      setStudentSaving(false)
+    }
+  }
+
+  const filteredStudents = useMemo(() => {
+    return studentProfiles.filter((s) => {
+      if (ledgerSearch) {
+        const query = ledgerSearch.toLowerCase()
+        const matchesName = (s.student_name || '').toLowerCase().includes(query)
+        const matchesFam = (s.family_name || '').toLowerCase().includes(query)
+        const matchesPlan = (s.plan?.name || '').toLowerCase().includes(query)
+        if (!matchesName && !matchesFam && !matchesPlan) return false
+      }
+      if (ledgerScheduleFilter !== 'all') {
+        if (ledgerScheduleFilter === 'unassigned') {
+          if (s.tuition_plan_id) return false
+        } else if (s.tuition_plan_id !== ledgerScheduleFilter) {
+          return false
+        }
+      }
+      if (ledgerVoucherFilter !== 'all') {
+        if (ledgerVoucherFilter === 'has_voucher') {
+          if (!s.state_voucher_program || s.state_voucher_program === 'none') return false
+        } else if (s.state_voucher_program !== ledgerVoucherFilter) {
+          return false
+        }
+      }
+      return true
+    })
+  }, [studentProfiles, ledgerSearch, ledgerScheduleFilter, ledgerVoucherFilter])
+
+  const previewGross = useMemo(() => {
+    if (!studentForm.tuition_plan_id) {
+      return schoolDefaultFee ?? 0
+    }
+    const found = plans.find((p) => p.id === studentForm.tuition_plan_id)
+    return found ? found.amount : (schoolDefaultFee ?? 0)
+  }, [studentForm.tuition_plan_id, plans, schoolDefaultFee])
+
+  const studentBreakdownPreview = useMemo(() => {
+    return calculatePlanTuitionBreakdown({
+      grossAmount: previewGross,
+      siblingDiscountPct: parseFloat(studentForm.sibling_discount_pct) || 0,
+      stateVoucherAmount: parseFloat(studentForm.state_voucher_amount) || 0,
+    })
+  }, [previewGross, studentForm.sibling_discount_pct, studentForm.state_voucher_amount])
 
   const [search, setSearch] = useState('')
   const [sortBy, setSortBy] = useState<InvoiceSortField>('due_date')
@@ -901,6 +1118,21 @@ export default function OperatorBilling({
             {paidInvoices.length}
           </Badge>
         </button>
+        <button
+          type="button"
+          onClick={() => setBillingTab('tuition_plans')}
+          className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
+            billingTab === 'tuition_plans'
+              ? 'border-[var(--navy)] text-[var(--navy)]'
+              : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
+          }`}
+        >
+          <Layers className="h-4 w-4" />
+          Tuition Plans & Fees
+          <Badge variant="outline" className="ml-1 text-xs">
+            {plans.length}
+          </Badge>
+        </button>
       </div>
 
       {billingTab === 'invoices' && (
@@ -988,6 +1220,31 @@ export default function OperatorBilling({
           <p className="font-medium text-gray-500">
             {search ? `No invoices matching "${search}" found in ${FILTER_LABELS[filter]}.` : emptyText[filter]}
           </p>
+          {!search && filter === 'open' && counts.draft > 0 && (
+            <div className="mt-4 flex flex-col items-center justify-center gap-3">
+              <p className="text-sm text-[var(--slate)]">
+                You have <span className="font-semibold text-[var(--navy)]">{counts.draft}</span> draft invoice{counts.draft === 1 ? '' : 's'}. Switch to Drafts or Send all drafts.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setFilter('draft')}
+                >
+                  Switch to Drafts
+                </Button>
+                {sendable > 0 && (
+                  <Button
+                    size="sm"
+                    disabled={busyId === 'all'}
+                    onClick={sendAllDrafts}
+                  >
+                    {busyId === 'all' ? 'Sending…' : `Send all ${sendable} ready ${sendable === 1 ? 'draft' : 'drafts'}`}
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       ) : (
         <div className="flex flex-col gap-2">
@@ -1338,6 +1595,296 @@ export default function OperatorBilling({
         </div>
       )}
 
+      {billingTab === 'tuition_plans' && (
+        <div className="space-y-6">
+          {/* School Default Tuition Fee Card */}
+          <Card>
+            <CardContent className="p-5 md:p-6">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Building className="h-5 w-5 text-[var(--navy)]" />
+                    <h2 className="text-base font-bold text-[var(--navy)]">School Default Tuition Fee</h2>
+                  </div>
+                  <p className="mt-1 text-xs text-[var(--slate)]">
+                    Default monthly tuition rate charged to enrolled students who are not assigned to a specific pod plan.
+                  </p>
+                </div>
+                <form
+                  onSubmit={handleSaveDefaultFee}
+                  className="flex items-center gap-2"
+                >
+                  <div className="relative">
+                    <span className="absolute left-3 top-2.5 text-xs font-semibold text-[var(--slate)]">
+                      {defaultCurrency}
+                    </span>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="e.g. 850.00"
+                      value={defaultFeeInput}
+                      onChange={(e) => setDefaultFeeInput(e.target.value)}
+                      className="h-9 w-36 pl-12 text-sm"
+                    />
+                  </div>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={savingDefaultFee}
+                  >
+                    {savingDefaultFee ? 'Saving…' : 'Save Default Fee'}
+                  </Button>
+                </form>
+              </div>
+              {defaultFeeNotice && (
+                <p className="mt-3 text-xs font-semibold text-emerald-700">
+                  ✓ {defaultFeeNotice}
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Tuition Plans Header & Grid */}
+          <div>
+            <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-[var(--navy)]">Tuition Plans & Schedules</h2>
+                <p className="text-xs text-[var(--slate)]">
+                  Configure attendance frequencies (Monthly, Quarterly, Annual, Term) and pod tier pricing.
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleOpenCreatePlan}
+              >
+                <Plus className="mr-1.5 h-4 w-4" />
+                Add Tuition Plan
+              </Button>
+            </div>
+
+            {plans.length === 0 ? (
+              <div className="rounded-[13px] border border-dashed border-[var(--line)] bg-white p-8 text-center text-sm text-[var(--slate)]">
+                No tuition plans created yet. Click &quot;Add Tuition Plan&quot; to define your first pod pricing tier.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                {plans.map((p) => {
+                  const assignedCount = studentProfiles.filter((s) => s.tuition_plan_id === p.id).length
+                  const freqLabel = p.billing_frequency
+                    ? p.billing_frequency.charAt(0).toUpperCase() + p.billing_frequency.slice(1)
+                    : 'Monthly'
+                  return (
+                    <Card key={p.id} className="flex flex-col justify-between">
+                      <CardContent className="p-5">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="font-bold text-[var(--navy)]">{p.name}</h3>
+                          <Badge variant={p.is_active ? 'secondary' : 'outline'} className="text-xs">
+                            {p.schedule_days}d / wk
+                          </Badge>
+                        </div>
+                        <p className="mt-2 text-2xl font-black text-[var(--navy)]">
+                          {money(p.amount, p.currency || defaultCurrency)}
+                          <span className="text-xs font-normal text-[var(--slate)]"> / {freqLabel.toLowerCase()}</span>
+                        </p>
+                        {p.description && (
+                          <p className="mt-2 line-clamp-2 text-xs text-[var(--slate)]">
+                            {p.description}
+                          </p>
+                        )}
+                        <div className="mt-4 flex items-center justify-between border-t border-[var(--line)] pt-3 text-xs text-[var(--slate)]">
+                          <span className="flex items-center gap-1 font-medium text-[var(--navy)]">
+                            <Users className="h-3.5 w-3.5" />
+                            {assignedCount} student{assignedCount === 1 ? '' : 's'} enrolled
+                          </span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-xs"
+                            onClick={() => handleOpenEditPlan(p)}
+                          >
+                            <Edit2 className="mr-1 h-3 w-3" />
+                            Edit
+                          </Button>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Student Assignments & Voucher Ledger */}
+          <div className="space-y-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-[var(--navy)]">Student Plan & Voucher Assignments</h2>
+                <p className="text-xs text-[var(--slate)]">
+                  Track student pod enrollment, state vouchers (Step Up PEP, ESA, EEC), and sibling discounts.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={downloadVouchersCsv}
+                  disabled={studentProfiles.length === 0}
+                >
+                  <Download className="mr-1.5 h-3.5 w-3.5" />
+                  Export Voucher Claims CSV
+                </Button>
+              </div>
+            </div>
+
+            {/* Filter bar */}
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-3">
+              <div className="relative min-w-0 flex-1 max-w-sm">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-[var(--slate)]" />
+                <Input
+                  type="search"
+                  placeholder="Search students or families..."
+                  value={ledgerSearch}
+                  onChange={(e) => setLedgerSearch(e.target.value)}
+                  className="h-9 pl-9 text-xs"
+                />
+              </div>
+              <div>
+                <select
+                  value={ledgerScheduleFilter}
+                  onChange={(e) => setLedgerScheduleFilter(e.target.value)}
+                  className="h-9 rounded-lg border border-[var(--line)] bg-white px-3 text-xs text-[var(--navy)]"
+                >
+                  <option value="all">All Tuition Plans</option>
+                  <option value="unassigned">School Default (Unassigned)</option>
+                  {plans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.schedule_days}d)
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <select
+                  value={ledgerVoucherFilter}
+                  onChange={(e) => setLedgerVoucherFilter(e.target.value)}
+                  className="h-9 rounded-lg border border-[var(--line)] bg-white px-3 text-xs text-[var(--navy)]"
+                >
+                  <option value="all">All Voucher Statuses</option>
+                  <option value="has_voucher">Any State Voucher</option>
+                  {STATE_VOUCHER_PROGRAMS.map((vp) => (
+                    <option key={vp.value} value={vp.value}>
+                      {vp.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Student Table */}
+            {filteredStudents.length === 0 ? (
+              <div className="rounded-[13px] border border-dashed border-[var(--line)] bg-white p-8 text-center text-sm text-[var(--slate)]">
+                {studentProfiles.length === 0
+                  ? 'No enrolled students found in your active families.'
+                  : 'No students matching the current filter criteria.'}
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-[var(--line)] bg-white">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[var(--line)] bg-[var(--bg-soft)] text-[var(--slate)] uppercase font-semibold">
+                    <tr>
+                      <th className="px-4 py-3">Student & Family</th>
+                      <th className="px-4 py-3">Assigned Plan</th>
+                      <th className="px-4 py-3">Billing Frequency</th>
+                      <th className="px-4 py-3">State Voucher / Aid</th>
+                      <th className="px-4 py-3">Sibling Disc.</th>
+                      <th className="px-4 py-3 text-right">Est. Parent Co-Pay</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--line)]">
+                    {filteredStudents.map((st) => {
+                      const plan = plans.find((p) => p.id === st.tuition_plan_id) || st.plan || null
+                      const grossAmount = plan ? plan.amount : (schoolDefaultFee ?? 0)
+                      const breakdown = calculatePlanTuitionBreakdown({
+                        grossAmount,
+                        siblingDiscountPct: st.sibling_discount_pct || 0,
+                        stateVoucherAmount: st.state_voucher_amount || 0,
+                      })
+                      const voucherProgram = STATE_VOUCHER_PROGRAMS.find((vp) => vp.value === st.state_voucher_program)
+                      const freq = plan?.billing_frequency
+                        ? plan.billing_frequency.charAt(0).toUpperCase() + plan.billing_frequency.slice(1)
+                        : 'Monthly'
+
+                      return (
+                        <tr key={st.student_id} className="hover:bg-gray-50/50 transition-colors">
+                          <td className="px-4 py-3 font-medium text-[var(--navy)]">
+                            <div>{st.student_name}</div>
+                            {st.family_name && (
+                              <div className="text-[11px] font-normal text-[var(--slate)]">{st.family_name}</div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3">
+                            {plan ? (
+                              <Badge variant="secondary" className="font-semibold">
+                                {plan.name} ({plan.schedule_days}d)
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-gray-600">
+                                Default {schoolDefaultFee != null ? `(${money(schoolDefaultFee, defaultCurrency)}/mo)` : ''}
+                              </Badge>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-[var(--slate)]">
+                            {freq}
+                          </td>
+                          <td className="px-4 py-3">
+                            {st.state_voucher_program && st.state_voucher_program !== 'none' ? (
+                              <div>
+                                <span className="font-semibold text-emerald-800">
+                                  {voucherProgram ? voucherProgram.state : 'Voucher'}: -{money(st.state_voucher_amount || 0, defaultCurrency)}
+                                </span>
+                                {st.state_voucher_id && (
+                                  <div className="text-[11px] text-[var(--slate)] font-mono">
+                                    ID: {st.state_voucher_id}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-[var(--slate)]">Private Pay (None)</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-[var(--slate)]">
+                            {st.sibling_discount_pct ? `${st.sibling_discount_pct}%` : '—'}
+                          </td>
+                          <td className="px-4 py-3 text-right font-bold text-[var(--navy)]">
+                            {money(breakdown.parent_copay, defaultCurrency)}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 text-xs"
+                              onClick={() => handleOpenEditStudent(st)}
+                            >
+                              Assign / Edit
+                            </Button>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Auto-generate Tuition Invoices Modal */}
       <Dialog open={showAutoGenerateModal} onOpenChange={setShowAutoGenerateModal}>
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
@@ -1386,9 +1933,14 @@ export default function OperatorBilling({
                   value={autoGenStatus}
                   onChange={(e) => setAutoGenStatus(e.target.value as 'draft' | 'open')}
                 >
-                  <option value="draft">Draft (Review first)</option>
-                  <option value="open">Open (Send to families)</option>
+                  <option value="open">Open (Ready to send & visible to parents)</option>
+                  <option value="draft">Draft (Internal review copy, hidden from parents)</option>
                 </select>
+                <span className="block text-xs text-[var(--slate)]">
+                  {autoGenStatus === 'open'
+                    ? 'Open invoices are visible to parents and ready for payment immediately.'
+                    : 'Draft invoices are internal review copies hidden from parents until you review and send them.'}
+                </span>
               </label>
             </div>
 
@@ -2143,6 +2695,229 @@ export default function OperatorBilling({
               </Button>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Tuition Plan Create/Edit Dialog */}
+      <Dialog open={showPlanDialog} onOpenChange={setShowPlanDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-[var(--navy)]">
+              {editingPlan ? 'Edit Tuition Plan' : 'Create Tuition Plan'}
+            </DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleSavePlan} className="space-y-4 pt-2">
+            <div>
+              <label className={labelClass}>Plan Name *</label>
+              <Input
+                required
+                placeholder="e.g. 5-Day Full-Time Pod"
+                value={planForm.name}
+                onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Description</label>
+              <Input
+                placeholder="e.g. Full attendance Monday through Friday"
+                value={planForm.description}
+                onChange={(e) => setPlanForm({ ...planForm, description: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className={labelClass}>Tuition Rate ($) *</label>
+                <Input
+                  type="number"
+                  required
+                  min="0"
+                  step="0.01"
+                  placeholder="850.00"
+                  value={planForm.amount}
+                  onChange={(e) => setPlanForm({ ...planForm, amount: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Billing Frequency</label>
+                <select
+                  className={fieldClass}
+                  value={planForm.billing_frequency}
+                  onChange={(e) =>
+                    setPlanForm({
+                      ...planForm,
+                      billing_frequency: e.target.value as any,
+                    })
+                  }
+                >
+                  <option value="monthly">Monthly</option>
+                  <option value="quarterly">Quarterly</option>
+                  <option value="annual">Annual</option>
+                  <option value="term">Term / Semester</option>
+                  <option value="weekly">Weekly</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className={labelClass}>Attendance Days per Week</label>
+              <select
+                className={fieldClass}
+                value={planForm.schedule_days}
+                onChange={(e) =>
+                  setPlanForm({
+                    ...planForm,
+                    schedule_days: Number(e.target.value),
+                  })
+                }
+              >
+                <option value={5}>5 Days (Full-time: Mon–Fri)</option>
+                <option value={4}>4 Days (Mon–Thu or Tue–Fri)</option>
+                <option value={3}>3 Days (Part-time: Mon/Wed/Fri)</option>
+                <option value={2}>2 Days (Part-time: Tue/Thu)</option>
+                <option value={1}>1 Day (Enrichment / Drop-in)</option>
+              </select>
+            </div>
+            {planError && (
+              <p role="alert" className="text-xs font-semibold text-red-600">
+                {planError}
+              </p>
+            )}
+            <div className="flex gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="flex-1"
+                onClick={() => setShowPlanDialog(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" className="flex-1" disabled={planSaving}>
+                {planSaving ? 'Saving…' : editingPlan ? 'Save Changes' : 'Create Plan'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Student Plan & Voucher Assignment Dialog */}
+      <Dialog open={showStudentDialog} onOpenChange={setShowStudentDialog}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-[var(--navy)]">
+              {editingStudent
+                ? `Assign Plan & Voucher: ${editingStudent.student_name}`
+                : 'Assign Plan & Voucher'}
+            </DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleSaveStudent} className="space-y-4 pt-2">
+            <div>
+              <label className={labelClass}>Tuition Plan</label>
+              <select
+                className={fieldClass}
+                value={studentForm.tuition_plan_id}
+                onChange={(e) =>
+                  setStudentForm({ ...studentForm, tuition_plan_id: e.target.value })
+                }
+              >
+                <option value="">
+                  School Default {schoolDefaultFee ? `(${money(schoolDefaultFee, defaultCurrency)}/mo)` : '(Not Set)'}
+                </option>
+                {plans.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} — {money(p.amount, p.currency || defaultCurrency)} / {p.billing_frequency} ({p.schedule_days}d/wk)
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-xs text-[var(--slate)]">
+                Selecting School Default will use the default tuition fee set above when auto-generating invoices.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className={labelClass}>Sibling Discount (%)</label>
+                <Input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.5"
+                  placeholder="e.g. 10"
+                  value={studentForm.sibling_discount_pct}
+                  onChange={(e) =>
+                    setStudentForm({ ...studentForm, sibling_discount_pct: e.target.value })
+                  }
+                />
+              </div>
+              <div>
+                <label className={labelClass}>State Voucher / Scholarship</label>
+                <select
+                  className={fieldClass}
+                  value={studentForm.state_voucher_program}
+                  onChange={(e) =>
+                    setStudentForm({ ...studentForm, state_voucher_program: e.target.value })
+                  }
+                >
+                  <option value="none">None</option>
+                  <option value="fl_step_up_pep">FL Step Up / PEP</option>
+                  <option value="fl_fes_ua">FL FES-UA Unique Abilities</option>
+                  <option value="ma_eec">MA EEC Childcare Voucher</option>
+                  <option value="private_scholarship">Private Scholarship</option>
+                  <option value="custom">Other Voucher / ESA</option>
+                </select>
+              </div>
+            </div>
+
+            {studentForm.state_voucher_program !== 'none' && (
+              <div className="grid grid-cols-2 gap-3 rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-gray-700">
+                    Voucher ID / Certificate #
+                  </label>
+                  <Input
+                    placeholder="e.g. PEP-2026-FL"
+                    value={studentForm.state_voucher_id}
+                    onChange={(e) =>
+                      setStudentForm({ ...studentForm, state_voucher_id: e.target.value })
+                    }
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-gray-700">
+                    Voucher Co-Pay Deduction ($)
+                  </label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="e.g. 500.00"
+                    value={studentForm.state_voucher_amount}
+                    onChange={(e) =>
+                      setStudentForm({ ...studentForm, state_voucher_amount: e.target.value })
+                    }
+                  />
+                </div>
+              </div>
+            )}
+
+            {studentError && (
+              <p role="alert" className="text-xs font-semibold text-red-600">
+                {studentError}
+              </p>
+            )}
+
+            <div className="flex gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="flex-1"
+                onClick={() => setShowStudentDialog(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" className="flex-1" disabled={studentSaving}>
+                {studentSaving ? 'Saving…' : 'Save Assignment'}
+              </Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

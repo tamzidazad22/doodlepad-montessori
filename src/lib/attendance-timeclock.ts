@@ -10,8 +10,8 @@ export type AttendanceStatus = 'present' | 'absent' | 'late' | 'excused'
 export const ROLL_CALL_STATUSES = ['present', 'tardy', 'absent', 'excused'] as const
 export type RollCallStatus = (typeof ROLL_CALL_STATUSES)[number]
 
-export function getRollCallStatus(row?: { status: AttendanceStatus }): RollCallStatus | 'unrecorded' {
-  if (!row) return 'unrecorded'
+export function getRollCallStatus(row?: { status?: AttendanceStatus | null }): RollCallStatus | 'unrecorded' {
+  if (!row || !row.status) return 'unrecorded'
   return row.status === 'late' ? 'tardy' : row.status
 }
 
@@ -20,7 +20,7 @@ export type StudentAttendanceRow = {
   student_id: string
   school_id: string
   date: string
-  status: AttendanceStatus
+  status: AttendanceStatus | null
   notes?: string | null
   check_in_at?: string | null
   check_out_at?: string | null

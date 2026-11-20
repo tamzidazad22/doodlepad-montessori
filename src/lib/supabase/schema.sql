@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS attendance (
   student_id UUID REFERENCES students(id) ON DELETE CASCADE,
   school_id UUID REFERENCES schools(id) ON DELETE CASCADE,
   date DATE NOT NULL DEFAULT CURRENT_DATE,
-  status TEXT NOT NULL CHECK (status IN ('present', 'absent', 'late', 'excused')),
+  status TEXT CHECK (status IS NULL OR status IN ('present', 'absent', 'late', 'excused')),
   notes TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   UNIQUE(student_id, date)

@@ -29,6 +29,7 @@ import {
   computeShiftDurationMinutes,
   formatShiftDuration,
   getRollCallStatus,
+  schoolToday,
   ROLL_CALL_STATUSES,
   type RollCallStatus,
   type StudentAttendanceRow,
@@ -171,9 +172,15 @@ export default function AttendanceTimeclockClient({
   const vocabulary = getArchetypeVocabulary(archetype)
   const [rosterFilter, setRosterFilter] = useState<AttendanceRosterFilter>('all')
   const [rollCallFilter, setRollCallFilter] = useState('all')
+  const effectiveToday = today || schoolToday(timeZone)
+  const isFutureDate = currentDate > effectiveToday
   const [rollCallNote, setRollCallNote] = useState<{
     student: Student
     status: RollCallStatus
+    notes: string
+  } | null>(null)
+  const [futureNote, setFutureNote] = useState<{
+    student: Student
     notes: string
   } | null>(null)
 
@@ -397,6 +404,13 @@ export default function AttendanceTimeclockClient({
 
   function saveRollCall(marks: RollCallMark[], onlyUnrecorded = false) {
     if (!marks.length || isPending || rollCallSaveInProgress.current) return
+    if (isFutureDate) {
+      setActionMessage({
+        type: 'error',
+        text: 'Attendance cannot be recorded for future dates. Only notes may be added in advance.',
+      })
+      return
+    }
     rollCallSaveInProgress.current = true
     setActionMessage(null)
     startTransition(async () => {
@@ -439,9 +453,56 @@ export default function AttendanceTimeclockClient({
     })
   }
 
+  function saveNoteForDate(studentId: string, notes: string) {
+    if (isPending || rollCallSaveInProgress.current) return
+    rollCallSaveInProgress.current = true
+    setActionMessage(null)
+    startTransition(async () => {
+      try {
+        const response = await fetch('/api/attendance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            records: [
+              {
+                student_id: studentId,
+                date: currentDate,
+                notes: notes.trim(),
+              },
+            ],
+            roll_call: true,
+          }),
+        })
+        const data = await response.json()
+        if (!response.ok) throw new Error(data.error || 'Could not save note.')
+        const saved: StudentAttendanceRow[] = data.attendance
+        if (!Array.isArray(saved)) throw new Error('Could not confirm note was saved.')
+        const updatedIds = new Set(saved.map((row) => row.student_id))
+        setAttendance((previous) => [...previous.filter((row) => !updatedIds.has(row.student_id)), ...saved])
+        setActionMessage({
+          type: 'success',
+          text: 'Saved note.',
+        })
+        setFutureNote(null)
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : 'Could not save note.'
+        setActionMessage({ type: 'error', text: reason })
+      } finally {
+        rollCallSaveInProgress.current = false
+      }
+    })
+  }
+
   // Student 1-Tap Check-In / Check-Out
   const handleStudentCheck = async (studentId: string, direction: 'in' | 'out') => {
     setActionMessage(null)
+    if (isFutureDate) {
+      setActionMessage({
+        type: 'error',
+        text: 'Attendance cannot be recorded for future dates. Only notes may be added in advance.',
+      })
+      return
+    }
     const targetStudent = students.find((s) => s.id === studentId)
     const studentName = targetStudent
       ? `${targetStudent.first_name} ${targetStudent.last_name}`
@@ -781,12 +842,12 @@ export default function AttendanceTimeclockClient({
               )}
             </button>
           </div>}
-          {activeTab === 'students' && isCareModel && (
+          {activeTab === 'students' && isCareModel && !isFutureDate && (
             <Button type="button" onClick={() => setShowFastCheckInModal(true)}>
               Check in
             </Button>
           )}
-          {activeTab === 'students' && isAcademicModel && (
+          {activeTab === 'students' && isAcademicModel && !isFutureDate && (
             <Button
               type="button"
               variant="emerald"
@@ -923,6 +984,15 @@ export default function AttendanceTimeclockClient({
       {/* TAB 1: Student Check-In / Out */}
       {activeTab === 'students' && (
         <div className="space-y-4">
+          {isFutureDate && (
+            <div
+              role="status"
+              className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm font-medium text-amber-900"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+              <span>Attendance cannot be recorded for future dates. Only notes may be added in advance.</span>
+            </div>
+          )}
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)_minmax(0,0.7fr)]">
             <div className="min-w-0">
               <label htmlFor="attendance-search" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
@@ -1125,44 +1195,62 @@ export default function AttendanceTimeclockClient({
 
                       {isAcademicModel ? (
                         <div className="flex flex-wrap items-center gap-2">
-                          <div
-                            role="group"
-                            aria-label={`Attendance for ${student.first_name} ${student.last_name}`}
-                            className="inline-grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden rounded-[7px] border border-[var(--line)]"
-                          >
-                            {ROLL_CALL_STATUSES.map((option) => (
-                              <button
-                                key={option}
-                                type="button"
-                                aria-pressed={status === option}
-                                disabled={isPending}
-                                onClick={() => {
-                                  if (status !== option) saveRollCall([{ student_id: student.id, status: option }])
-                                }}
-                                className={`min-h-10 px-2.5 text-xs font-semibold transition focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--emerald)] disabled:opacity-50 ${status === option ? 'bg-[var(--navy)] text-white' : 'bg-white text-[var(--navy)] hover:bg-[var(--bg-soft)]'}`}
+                          {!isFutureDate ? (
+                            <>
+                              <div
+                                role="group"
+                                aria-label={`Attendance for ${student.first_name} ${student.last_name}`}
+                                className="inline-grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden rounded-[7px] border border-[var(--line)]"
                               >
-                                {rollCallLabels[option]}
-                              </button>
-                            ))}
-                          </div>
-                          {status !== 'present' && status !== 'unrecorded' && (
+                                {ROLL_CALL_STATUSES.map((option) => (
+                                  <button
+                                    key={option}
+                                    type="button"
+                                    aria-pressed={status === option}
+                                    disabled={isPending}
+                                    onClick={() => {
+                                      if (status !== option) saveRollCall([{ student_id: student.id, status: option }])
+                                    }}
+                                    className={`min-h-10 px-2.5 text-xs font-semibold transition focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--emerald)] disabled:opacity-50 ${status === option ? 'bg-[var(--navy)] text-white' : 'bg-white text-[var(--navy)] hover:bg-[var(--bg-soft)]'}`}
+                                  >
+                                    {rollCallLabels[option]}
+                                  </button>
+                                ))}
+                              </div>
+                              {status !== 'present' && status !== 'unrecorded' && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={isPending}
+                                  onClick={() => {
+                                    setActionMessage(null)
+                                    setRollCallNote({ student, status, notes: att?.notes ?? '' })
+                                  }}
+                                >
+                                  {att?.notes ? 'Edit note' : 'Add note'}
+                                </Button>
+                              )}
+                            </>
+                          ) : (
                             <Button
                               type="button"
-                              variant="ghost"
+                              variant={att?.notes ? 'secondary' : 'outline'}
                               size="sm"
                               disabled={isPending}
                               onClick={() => {
                                 setActionMessage(null)
-                                setRollCallNote({ student, status, notes: att?.notes ?? '' })
+                                setFutureNote({ student, notes: att?.notes ?? '' })
                               }}
                             >
+                              <Edit3 className="mr-1.5 h-3.5 w-3.5" />
                               {att?.notes ? 'Edit note' : 'Add note'}
                             </Button>
                           )}
                         </div>
                       ) : (
                       <div className="flex shrink-0 items-center gap-2">
-                        {!att?.check_in_at && (
+                        {!isFutureDate && !att?.check_in_at && (
                           <Button
                             type="button"
                             variant="emerald"
@@ -1174,7 +1262,7 @@ export default function AttendanceTimeclockClient({
                             Check in
                           </Button>
                         )}
-                        {isCheckedIn && (
+                        {!isFutureDate && isCheckedIn && (
                           <Button
                             type="button"
                             variant="secondary"
@@ -1184,6 +1272,21 @@ export default function AttendanceTimeclockClient({
                           >
                             <LogOut aria-hidden="true" className="mr-2 h-4 w-4" />
                             Check out
+                          </Button>
+                        )}
+                        {isFutureDate && (
+                          <Button
+                            type="button"
+                            variant={att?.notes ? 'secondary' : 'outline'}
+                            size="sm"
+                            disabled={isPending}
+                            onClick={() => {
+                              setActionMessage(null)
+                              setFutureNote({ student, notes: att?.notes ?? '' })
+                            }}
+                          >
+                            <Edit3 className="mr-1.5 h-3.5 w-3.5" />
+                            {att?.notes ? 'Edit note' : 'Add note'}
                           </Button>
                         )}
                         {att?.check_in_at && (
@@ -1673,6 +1776,46 @@ export default function AttendanceTimeclockClient({
               {actionMessage?.type === 'error' && <p role="alert" className="text-sm text-rose-700">{actionMessage.text}</p>}
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="secondary" disabled={isPending} onClick={() => setRollCallNote(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isPending}>Save note</Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {futureNote && (
+        <Dialog open onOpenChange={(open) => {
+          if (!open && !isPending) setFutureNote(null)
+        }}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Advance note</DialogTitle>
+              <DialogDescription>
+                {futureNote.student.first_name} {futureNote.student.last_name} · {currentDate}
+              </DialogDescription>
+            </DialogHeader>
+            <form className="space-y-3" onSubmit={(event) => {
+              event.preventDefault()
+              saveNoteForDate(futureNote.student.id, futureNote.notes)
+            }}>
+              <label htmlFor="future-note" className="block text-sm font-semibold text-[var(--navy)]">
+                Upcoming absence, appointment, or field trip note
+              </label>
+              <textarea
+                id="future-note"
+                rows={3}
+                maxLength={5000}
+                placeholder="e.g. Doctor appointment at 10am, planned leave..."
+                value={futureNote.notes}
+                onChange={(event) => setFutureNote({ ...futureNote, notes: event.target.value })}
+                disabled={isPending}
+                className="w-full rounded-lg border border-[var(--line)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+              />
+              {actionMessage?.type === 'error' && <p role="alert" className="text-sm text-rose-700">{actionMessage.text}</p>}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="secondary" disabled={isPending} onClick={() => setFutureNote(null)}>
                   Cancel
                 </Button>
                 <Button type="submit" disabled={isPending}>Save note</Button>

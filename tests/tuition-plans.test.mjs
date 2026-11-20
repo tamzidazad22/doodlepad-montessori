@@ -270,3 +270,17 @@ test('in-memory fallback stores allow creating and updating plans and student tu
   assert.equal(studentProfile.state_voucher_id, 'AZ-ESA-2026')
   assert.equal(studentProfile.state_voucher_amount, 350)
 })
+
+test('TuitionPlan supports all billing frequencies including quarterly, annual, term, weekly, monthly', () => {
+  const frequencies = ['monthly', 'quarterly', 'annual', 'term', 'weekly']
+  for (const freq of frequencies) {
+    const plan = tp.saveInMemoryTuitionPlan({
+      name: `Test Plan ${freq}`,
+      amount: 1000,
+      billing_frequency: freq,
+      schedule_days: 5,
+    })
+    assert.equal(plan.billing_frequency, freq)
+  }
+})
+

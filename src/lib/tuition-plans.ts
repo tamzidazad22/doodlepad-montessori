@@ -13,7 +13,7 @@ export interface TuitionPlan {
   description?: string | null
   amount: number
   currency: string
-  billing_frequency: 'monthly' | 'weekly' | 'annual' | 'term'
+  billing_frequency: 'monthly' | 'weekly' | 'quarterly' | 'annual' | 'term'
   schedule_days: number
   is_active: boolean
   created_at?: string
