@@ -10,6 +10,7 @@ import {
   text,
   resources,
   generateClassScheduleDrafts,
+  generateSubjectSeriesDrafts,
   mondayOf,
   addDays,
   zonedInput,
@@ -510,6 +511,7 @@ export async function POST(req: NextRequest) {
           status: d.status,
           private_notes: d.private_notes || '',
           version: 1,
+          updated_by: user.id,
         }
         if (sid) row.id = sid
         return row
@@ -529,7 +531,7 @@ export async function POST(req: NextRequest) {
         sessions: inserted || [],
       })
     }
-    if (b.action === 'batch_sessions') {
+    if (b.action === 'batch_sessions' || b.action === 'generate_sessions') {
       const classId = b.class_id
       if (!isUuid(classId)) throw new Error('Choose a class.')
       if (role === 'teacher_guide' && !a.classes.some((c) => c.id === classId))
@@ -539,7 +541,7 @@ export async function POST(req: NextRequest) {
       if (!clsData) {
         const { data: fetched } = await db
           .from('school_classes')
-          .select('id, school_id')
+          .select('id, name, school_id, student_ids, guide_ids')
           .eq('id', classId)
           .maybeSingle()
         if (fetched) clsData = fetched
@@ -548,7 +550,53 @@ export async function POST(req: NextRequest) {
       if (clsData.school_id && clsData.school_id !== schoolId)
         return NextResponse.json({ error: 'Class access denied.' }, { status: 403 })
 
-      const rawSessions = Array.isArray(b.sessions) ? b.sessions : []
+      let rawSessions = Array.isArray(b.sessions) ? b.sessions : []
+      if (!rawSessions.length && (b.series || b.title || b.daysOfWeek || b.days_of_week)) {
+        const seriesOpts = (b.series && typeof b.series === 'object' ? b.series : b) as Record<string, unknown>
+        const studentIds = clsData.student_ids || []
+        const guideIds = clsData.guide_ids || []
+        const timeZone =
+          (typeof seriesOpts.timeZone === 'string' && seriesOpts.timeZone) ||
+          (typeof seriesOpts.timezone === 'string' && seriesOpts.timezone) ||
+          (await getSchoolTimeZone(db, schoolId))
+        const drafts = generateSubjectSeriesDrafts({
+          cls: { id: classId, name: clsData.name || 'Class', student_ids: studentIds, guide_ids: guideIds },
+          title: String(seriesOpts.title || 'Course Series'),
+          startDate: String(
+            seriesOpts.startDate ||
+              seriesOpts.start_date ||
+              zonedInput(new Date().toISOString(), timeZone).slice(0, 10),
+          ),
+          daysOfWeek: (seriesOpts.daysOfWeek || seriesOpts.days_of_week || ['monday']) as any,
+          time: String(seriesOpts.time || '09:00'),
+          durationMinutes: Number(seriesOpts.durationMinutes || seriesOpts.duration_minutes || 60),
+          totalSessions:
+            seriesOpts.totalSessions || seriesOpts.total_sessions
+              ? Number(seriesOpts.totalSessions || seriesOpts.total_sessions)
+              : undefined,
+          endDate: seriesOpts.endDate || seriesOpts.end_date ? String(seriesOpts.endDate || seriesOpts.end_date) : undefined,
+          timeZone,
+        })
+        const customNotes =
+          seriesOpts.privateNotes || seriesOpts.private_notes
+            ? String(seriesOpts.privateNotes || seriesOpts.private_notes)
+            : ''
+        rawSessions = drafts.map((d) => ({
+          class_id: d.class_id,
+          activity_id: null,
+          title: d.title,
+          topic: d.topic,
+          custom_topic: d.custom_topic,
+          student_ids: d.student_ids,
+          guide_ids: d.guide_ids,
+          starts_at: d.starts_at,
+          ends_at: d.ends_at,
+          timezone: d.timezone,
+          status: 'planned' as const,
+          private_notes: customNotes || d.private_notes || '',
+          adaptations: {},
+        }))
+      }
       if (!rawSessions.length) throw new Error('Add at least one session to schedule.')
       if (rawSessions.length > 200) throw new Error('Schedule at most 200 sessions at once.')
 
@@ -563,7 +611,7 @@ export async function POST(req: NextRequest) {
         const row: Record<string, unknown> = {
           school_id: schoolId,
           class_id: classId,
-          activity_id: null,
+          activity_id: payload.activity_id || null,
           activity_snapshot: {
             id: globalThis.crypto?.randomUUID
               ? globalThis.crypto.randomUUID()
@@ -589,6 +637,7 @@ export async function POST(req: NextRequest) {
           status: payload.status,
           private_notes: payload.private_notes || '',
           version: 1,
+          updated_by: user.id,
         }
         if (sid) row.id = sid
         return row
@@ -608,18 +657,28 @@ export async function POST(req: NextRequest) {
         sessions: inserted || [],
       })
     }
-    if (b.action === 'session') {
+    if (b.action === 'session' || b.action === 'create_session') {
       const payload = validateSession(b)
       if (!a.classes.some((c) => c.id === payload.class_id))
         return NextResponse.json({ error: 'Class access denied.' }, { status: 403 })
       if (b.id && !isUuid(b.id)) throw new Error('Choose a session.')
-      const { data, error } = await db.rpc('save_learning_session', {
-        p_actor: user.id,
-        p_school: schoolId,
-        p_id: b.id || null,
-        p_version: version(b.version),
-        p_data: payload,
-      })
+      let rpcResult: { data: any; error: any } = { data: null, error: null }
+      try {
+        if (typeof db.rpc === 'function') {
+          rpcResult = await db.rpc('save_learning_session', {
+            p_actor: user.id,
+            p_school: schoolId,
+            p_id: b.id || null,
+            p_version: version(b.version),
+            p_data: payload,
+          })
+        } else {
+          rpcResult = { data: null, error: new Error('RPC not available') }
+        }
+      } catch (rpcErr) {
+        rpcResult = { data: null, error: rpcErr }
+      }
+      const { data, error } = rpcResult
       if (error) {
         if (!payload.activity_id) {
           const snapshot = {
@@ -651,6 +710,7 @@ export async function POST(req: NextRequest) {
                 adaptations: payload.adaptations || {},
                 activity_snapshot: snapshot,
                 updated_at: new Date().toISOString(),
+                updated_by: user.id,
               })
               .eq('id', b.id)
               .eq('school_id', schoolId)
@@ -660,8 +720,11 @@ export async function POST(req: NextRequest) {
               return NextResponse.json({ session: updated })
             }
           } else {
-            const sid = globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : undefined
+            const sid =
+              (globalThis.crypto?.randomUUID && globalThis.crypto.randomUUID()) ||
+              `session-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
             const insertPayload: Record<string, unknown> = {
+              id: sid,
               school_id: schoolId,
               class_id: payload.class_id,
               activity_id: null,
@@ -675,12 +738,13 @@ export async function POST(req: NextRequest) {
               status: payload.status,
               private_notes: payload.private_notes || '',
               version: 1,
+              updated_by: user.id,
             }
-            if (sid) insertPayload.id = sid
             const { data: inserted, error: insertErr } = await db
               .from('learning_sessions')
               .insert(insertPayload)
               .select('*')
+              .eq('id', sid)
               .maybeSingle()
             if (!insertErr && inserted) {
               return NextResponse.json({ session: inserted })
@@ -724,6 +788,7 @@ export async function POST(req: NextRequest) {
                   adaptations: payload.adaptations || {},
                   activity_snapshot: snapshot,
                   updated_at: new Date().toISOString(),
+                  updated_by: user.id,
                 })
                 .eq('id', b.id)
                 .eq('school_id', schoolId)
@@ -733,8 +798,11 @@ export async function POST(req: NextRequest) {
                 return NextResponse.json({ session: updated })
               }
             } else {
-              const sid = globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : undefined
+              const sid =
+                (globalThis.crypto?.randomUUID && globalThis.crypto.randomUUID()) ||
+                `session-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
               const insertPayload: Record<string, unknown> = {
+                id: sid,
                 school_id: schoolId,
                 class_id: payload.class_id,
                 activity_id: act.id,
@@ -748,12 +816,13 @@ export async function POST(req: NextRequest) {
                 status: payload.status,
                 private_notes: payload.private_notes || '',
                 version: 1,
+                updated_by: user.id,
               }
-              if (sid) insertPayload.id = sid
               const { data: inserted, error: insertErr } = await db
                 .from('learning_sessions')
                 .insert(insertPayload)
                 .select('*')
+                .eq('id', sid)
                 .maybeSingle()
               if (!insertErr && inserted) {
                 return NextResponse.json({ session: inserted })

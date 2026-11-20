@@ -226,8 +226,33 @@ export default function AttendanceTimeclockClient({
 
   // Export date range state
   const [exportRange, setExportRange] = useState({ from: currentDate, to: currentDate })
+  const [exportClassId, setExportClassId] = useState<string>('all')
+  const [exportStudentId, setExportStudentId] = useState<string>('all')
   const [showExportModal, setShowExportModal] = useState(false)
   const actionsButtonRef = useRef<HTMLButtonElement>(null)
+
+  const availableExportStudents = useMemo(() => {
+    if (exportClassId === 'all') {
+      return [...students].sort((a, b) => a.last_name.localeCompare(b.last_name))
+    }
+    const targetClass = classes.find((c) => c.id === exportClassId)
+    if (!targetClass) return []
+    return students
+      .filter((s) => targetClass.student_ids?.includes(s.id))
+      .sort((a, b) => a.last_name.localeCompare(b.last_name))
+  }, [students, classes, exportClassId])
+
+  const exportUrl = useMemo(() => {
+    const params = new URLSearchParams()
+    params.set('kind', activeTab === 'students' ? 'students' : 'staff')
+    params.set('from', exportRange.from)
+    params.set('to', exportRange.to)
+    if (activeTab === 'students') {
+      params.set('classId', exportClassId)
+      params.set('studentId', exportStudentId)
+    }
+    return `/api/attendance/export?${params.toString()}`
+  }, [activeTab, exportRange, exportClassId, exportStudentId])
 
   // Map student_id -> attendance row
   const attendanceMap = useMemo(() => {
@@ -872,12 +897,14 @@ export default function AttendanceTimeclockClient({
                 <DropdownMenu.Item
                   onSelect={() => {
                     setExportRange({ from: currentDate, to: currentDate })
+                    setExportClassId(selectedClassId)
+                    setExportStudentId('all')
                     setShowExportModal(true)
                   }}
                   className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)]"
                 >
                   <Download aria-hidden="true" className="h-4 w-4" />
-                  Export CSV
+                  {activeTab === 'students' ? 'Download Attendance Report' : 'Export CSV'}
                 </DropdownMenu.Item>
                 {activeTab === 'students' && archetype === 'elementary' && (
                   <DropdownMenu.Item
@@ -1482,35 +1509,117 @@ export default function AttendanceTimeclockClient({
         >
           <DialogHeader>
             <DialogTitle>
-              Export {activeTab === 'students' ? 'student attendance' : 'staff hours'} CSV
+              {activeTab === 'students' ? 'Download Attendance Report' : 'Export Staff Hours CSV'}
             </DialogTitle>
-            <DialogDescription>Times are shown in {formatTimeZoneLabel(timeZone)}.</DialogDescription>
+            <DialogDescription>
+              {activeTab === 'students'
+                ? `Export student attendance records as CSV. Times shown in ${formatTimeZoneLabel(timeZone)}.`
+                : `Export staff time clock records as CSV. Times shown in ${formatTimeZoneLabel(timeZone)}.`}
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div>
-              <label htmlFor="attendance-export-from" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
-                From date
-              </label>
-              <input
-                id="attendance-export-from"
-                type="date"
-                value={exportRange.from}
-                onChange={(e) => setExportRange((prev) => ({ ...prev, from: e.target.value }))}
-                className="w-full rounded-lg border border-[var(--line)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
-              />
+              <div className="mb-1 flex items-center justify-between">
+                <span className="text-xs font-semibold text-[var(--navy)]">Date Range</span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setExportRange({ from: today, to: today })}
+                    className="rounded-full border border-[var(--line)] bg-[var(--bg-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--navy)] hover:bg-[var(--line)] transition-colors"
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const [y, m] = today.split('-')
+                      setExportRange({ from: `${y}-${m}-01`, to: today })
+                    }}
+                    className="rounded-full border border-[var(--line)] bg-[var(--bg-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--navy)] hover:bg-[var(--line)] transition-colors"
+                  >
+                    This Month
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="attendance-export-from" className="mb-1 block text-[11px] font-medium text-slate-500">
+                    From date
+                  </label>
+                  <input
+                    id="attendance-export-from"
+                    type="date"
+                    value={exportRange.from}
+                    onChange={(e) => setExportRange((prev) => ({ ...prev, from: e.target.value }))}
+                    className="w-full rounded-lg border border-[var(--line)] px-3 py-2 text-sm text-[var(--navy)] focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="attendance-export-to" className="mb-1 block text-[11px] font-medium text-slate-500">
+                    To date
+                  </label>
+                  <input
+                    id="attendance-export-to"
+                    type="date"
+                    value={exportRange.to}
+                    onChange={(e) => setExportRange((prev) => ({ ...prev, to: e.target.value }))}
+                    className="w-full rounded-lg border border-[var(--line)] px-3 py-2 text-sm text-[var(--navy)] focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+                  />
+                </div>
+              </div>
             </div>
-            <div>
-              <label htmlFor="attendance-export-to" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
-                To date
-              </label>
-              <input
-                id="attendance-export-to"
-                type="date"
-                value={exportRange.to}
-                onChange={(e) => setExportRange((prev) => ({ ...prev, to: e.target.value }))}
-                className="w-full rounded-lg border border-[var(--line)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
-              />
-            </div>
+
+            {activeTab === 'students' && (
+              <>
+                <div>
+                  <label htmlFor="attendance-export-class" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
+                    Class
+                  </label>
+                  <select
+                    id="attendance-export-class"
+                    value={exportClassId}
+                    onChange={(e) => {
+                      const nextClassId = e.target.value
+                      setExportClassId(nextClassId)
+                      if (nextClassId !== 'all' && exportStudentId !== 'all') {
+                        const targetClass = classes.find((c) => c.id === nextClassId)
+                        if (targetClass && !targetClass.student_ids?.includes(exportStudentId)) {
+                          setExportStudentId('all')
+                        }
+                      }
+                    }}
+                    className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+                  >
+                    <option value="all">All classes</option>
+                    {classes.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.student_ids?.length || 0} students)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="attendance-export-student" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
+                    Student / Child
+                  </label>
+                  <select
+                    id="attendance-export-student"
+                    value={exportStudentId}
+                    onChange={(e) => setExportStudentId(e.target.value)}
+                    className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+                  >
+                    <option value="all">All children</option>
+                    {availableExportStudents.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.last_name}, {s.first_name}
+                        {s.grade_level ? ` (${formatGradeLabel(s.grade_level)})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
           </div>
           <div className="mt-6 flex justify-end gap-3 border-t border-[var(--line)] pt-4">
             <Button type="button" variant="secondary" onClick={() => setShowExportModal(false)}>
@@ -1518,7 +1627,7 @@ export default function AttendanceTimeclockClient({
             </Button>
             <Button asChild>
               <a
-                href={`/api/attendance/export?kind=${activeTab === 'students' ? 'students' : 'staff'}&from=${exportRange.from}&to=${exportRange.to}`}
+                href={exportUrl}
                 onClick={() => setShowExportModal(false)}
                 download
               >

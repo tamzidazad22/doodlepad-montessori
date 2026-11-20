@@ -16,6 +16,11 @@ import {
   Plus,
   Search,
   Users,
+  Sparkles,
+  Receipt,
+  FileText,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -32,6 +37,7 @@ import {
   dayString,
   exportInvoicesCsv,
   exportVoucherClaimsCsv,
+  getInvoiceReceiptUrl,
   isOverdue,
   matchesFilter,
   searchInvoices,
@@ -221,9 +227,94 @@ export default function OperatorBilling({
   const [edit, setEdit] = useState({ title: '', description: '', amount: '', due_date: '', period_start: '', period_end: '' })
   const [editError, setEditError] = useState('')
 
-  // View switch: Invoices or Tuition Plans & Voucher Ledger
-  const [billingTab, setBillingTab] = useState<'invoices' | 'tuition_plans'>('invoices')
+  // View switch: Invoices, Receipts & Payment History, or Tuition Plans & Voucher Ledger
+  const [billingTab, setBillingTab] = useState<'invoices' | 'receipts' | 'tuition_plans'>('invoices')
   const [plans, setPlans] = useState<TuitionPlan[]>(initialPlans)
+
+  // Auto-invoice generation state
+  const [showAutoGenerateModal, setShowAutoGenerateModal] = useState(false)
+  const [autoGenMonth, setAutoGenMonth] = useState(() => new Date().toISOString().slice(0, 7))
+  const [autoGenDueDate, setAutoGenDueDate] = useState(() => `${new Date().toISOString().slice(0, 7)}-15`)
+  const [autoGenStatus, setAutoGenStatus] = useState<'draft' | 'open'>('draft')
+  const [autoGenPreview, setAutoGenPreview] = useState<{
+    cycle: { monthYear: string; cycleMonth: string; defaultDueDate: string; period_start: string; period_end: string }
+    currency: string
+    eligibleCount: number
+    alreadyInvoicedCount: number
+    totalAmount: number
+    students: {
+      student_id: string
+      student_name: string
+      grade_level: string | null
+      family_id: string
+      parent_email: string
+      parent_name: string
+      amount: number
+      currency: string
+      plan_name: string | null
+      description: string
+      already_invoiced: boolean
+      existing_invoice_id: string | null
+    }[]
+  } | null>(null)
+  const [autoGenLoading, setAutoGenLoading] = useState(false)
+  const [autoGenSubmitting, setAutoGenSubmitting] = useState(false)
+  const [autoGenError, setAutoGenError] = useState('')
+
+  // Receipts search state
+  const [receiptSearch, setReceiptSearch] = useState('')
+
+  const fetchAutoInvoicePreview = async (month: string) => {
+    setAutoGenLoading(true)
+    setAutoGenError('')
+    try {
+      const res = await fetch(`/api/invoices/auto-generate?cycleMonth=${encodeURIComponent(month)}`)
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        throw new Error(err.error || 'Failed to fetch invoice preview')
+      }
+      const data = await res.json()
+      setAutoGenPreview(data)
+      if (data.cycle?.defaultDueDate && !autoGenDueDate) {
+        setAutoGenDueDate(data.cycle.defaultDueDate)
+      }
+    } catch (err) {
+      setAutoGenError(err instanceof Error ? err.message : 'Failed to preview invoices')
+    } finally {
+      setAutoGenLoading(false)
+    }
+  }
+
+  const handleGenerateAutoInvoices = async () => {
+    setAutoGenSubmitting(true)
+    setAutoGenError('')
+    try {
+      const res = await fetch('/api/invoices/auto-generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cycleMonth: autoGenMonth,
+          dueDate: autoGenDueDate,
+          status: autoGenStatus,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to auto-generate invoices')
+      }
+      if (Array.isArray(data.invoices) && data.invoices.length > 0) {
+        setInvoices((prev) => [...data.invoices, ...prev])
+      }
+      setShowAutoGenerateModal(false)
+      setNotice(
+        `Generated ${data.count} tuition invoice${data.count === 1 ? '' : 's'} for ${data.cycle?.monthYear || autoGenMonth}.`,
+      )
+    } catch (err) {
+      setAutoGenError(err instanceof Error ? err.message : 'Failed to auto-generate invoices')
+    } finally {
+      setAutoGenSubmitting(false)
+    }
+  }
 
   // Initialize student profiles from families
   const initialStudentProfiles = useMemo<ChildTuitionProfile[]>(() => {
@@ -420,6 +511,32 @@ export default function OperatorBilling({
     () => new Map(families.map((family) => [family.email.toLowerCase(), family.name])),
     [families],
   )
+  const paidInvoices = useMemo(() => {
+    return invoices.filter((i) => i.status === 'paid')
+  }, [invoices])
+
+  const filteredReceipts = useMemo(() => {
+    const q = receiptSearch.toLowerCase().trim()
+    if (!q) return paidInvoices
+    return paidInvoices.filter((inv) => {
+      const familyName = (familyByEmail.get(inv.parent_email.toLowerCase()) || '').toLowerCase()
+      const parentEmail = (inv.parent_email || '').toLowerCase()
+      const studentName = inv.students
+        ? `${inv.students.first_name || ''} ${inv.students.last_name || ''}`.toLowerCase()
+        : ''
+      const title = (inv.title || '').toLowerCase()
+      const ref = (inv.payment_reference || '').toLowerCase()
+      const id = (inv.id || '').toLowerCase()
+      return (
+        familyName.includes(q) ||
+        parentEmail.includes(q) ||
+        studentName.includes(q) ||
+        title.includes(q) ||
+        ref.includes(q) ||
+        id.includes(q)
+      )
+    })
+  }, [paidInvoices, receiptSearch, familyByEmail])
   const shown = useMemo(() => {
     const list = invoices.filter((invoice) => matchesFilter(invoice, filter, today))
     const searched = search ? searchInvoices(list, search, familyByEmail) : list
@@ -667,24 +784,38 @@ export default function OperatorBilling({
           <h1 className="text-2xl font-bold text-gray-900">Billing</h1>
           <p className="mt-1 text-gray-500">Invoice families and keep track of what is paid.</p>
         </div>
-        <Button
-          disabled={families.length === 0}
-          onClick={() => {
-            const familyId = families.length === 1 ? families[0].id : ''
-            setForm({
-              ...emptyForm,
-              ...familyInvoiceDefaults(familyId, defaultCurrency),
-              currency: defaultCurrency,
-              family_id: familyId,
-            })
-            applyFamilyProfile(familyId)
-            setFormError('')
-            setShowForm(true)
-          }}
-        >
-          <Plus className="mr-2 h-4 w-4" />
-          New invoice
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={families.length === 0}
+            onClick={() => {
+              setShowAutoGenerateModal(true)
+              fetchAutoInvoicePreview(autoGenMonth)
+            }}
+          >
+            <Sparkles className="mr-2 h-4 w-4 text-[var(--navy)]" />
+            Auto-create invoices
+          </Button>
+          <Button
+            disabled={families.length === 0}
+            onClick={() => {
+              const familyId = families.length === 1 ? families[0].id : ''
+              setForm({
+                ...emptyForm,
+                ...familyInvoiceDefaults(familyId, defaultCurrency),
+                currency: defaultCurrency,
+                family_id: familyId,
+              })
+              applyFamilyProfile(familyId)
+              setFormError('')
+              setShowForm(true)
+            }}
+          >
+            <Plus className="mr-2 h-4 w-4" />
+            New invoice
+          </Button>
+        </div>
       </div>
 
       {families.length === 0 && (
@@ -739,7 +870,42 @@ export default function OperatorBilling({
         </p>
       )}
 
-      <div className="mb-4 flex flex-wrap items-end gap-3">
+      <div className="mb-6 flex border-b border-[var(--line)]">
+        <button
+          type="button"
+          onClick={() => setBillingTab('invoices')}
+          className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
+            billingTab === 'invoices'
+              ? 'border-[var(--navy)] text-[var(--navy)]'
+              : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
+          }`}
+        >
+          <FileText className="h-4 w-4" />
+          Invoices
+          <Badge variant="outline" className="ml-1 text-xs">
+            {invoices.length}
+          </Badge>
+        </button>
+        <button
+          type="button"
+          onClick={() => setBillingTab('receipts')}
+          className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
+            billingTab === 'receipts'
+              ? 'border-[var(--navy)] text-[var(--navy)]'
+              : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
+          }`}
+        >
+          <Receipt className="h-4 w-4" />
+          Receipts & Payment History
+          <Badge variant="outline" className="ml-1 text-xs">
+            {paidInvoices.length}
+          </Badge>
+        </button>
+      </div>
+
+      {billingTab === 'invoices' && (
+        <>
+          <div className="mb-4 flex flex-wrap items-end gap-3">
         <div className="min-w-0 grow basis-64">
           <label htmlFor="billing-search" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
             Search invoices
@@ -783,6 +949,16 @@ export default function OperatorBilling({
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
             <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-52 rounded-[12px] border border-[var(--line)] bg-white p-1 shadow-[var(--shadow-hover)]">
+              <DropdownMenu.Item
+                className={billingMenuItem}
+                disabled={families.length === 0}
+                onSelect={() => {
+                  setShowAutoGenerateModal(true)
+                  fetchAutoInvoicePreview(autoGenMonth)
+                }}
+              >
+                <Sparkles aria-hidden="true" className="h-4 w-4" /> Auto-generate tuition invoices
+              </DropdownMenu.Item>
               <DropdownMenu.Item className={billingMenuItem} disabled={!shown.length} onSelect={downloadCsv}>
                 <Download aria-hidden="true" className="h-4 w-4" /> Export filtered invoices CSV
               </DropdownMenu.Item>
@@ -889,19 +1065,23 @@ export default function OperatorBilling({
                           : ''}
                       {invoice.payment_reference ? ` · ${invoice.payment_reference}` : ''}
                       {invoice.payment_note ? ` · ${invoice.payment_note}` : ''}
-                      {invoice.receipt_url && (
-                        <>
-                          {' · '}
-                          <a
-                            href={invoice.receipt_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="font-semibold underline"
-                          >
-                            Receipt
-                          </a>
-                        </>
-                      )}
+                      {(() => {
+                        const receiptUrl = getInvoiceReceiptUrl(invoice)
+                        if (!receiptUrl) return null
+                        return (
+                          <>
+                            {' · '}
+                            <a
+                              href={receiptUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-semibold underline text-[var(--navy)]"
+                            >
+                              Receipt
+                            </a>
+                          </>
+                        )
+                      })()}
                     </p>
                   )}
 
@@ -923,8 +1103,20 @@ export default function OperatorBilling({
                     </a>
                   ))}
 
-                  {(invoice.status === 'draft' || invoice.status === 'sent') && (
+                  {(invoice.status === 'draft' || invoice.status === 'sent' || invoice.status === 'paid') && (
                     <div className="mt-4 flex flex-wrap gap-2">
+                      {invoice.status === 'paid' && (() => {
+                        const receiptUrl = getInvoiceReceiptUrl(invoice)
+                        if (!receiptUrl) return null
+                        return (
+                          <Button size="sm" variant="outline" asChild>
+                            <a href={receiptUrl} target="_blank" rel="noopener noreferrer">
+                              <Receipt className="mr-1.5 h-3.5 w-3.5" />
+                              View receipt
+                            </a>
+                          </Button>
+                        )
+                      })()}
                       {invoice.status === 'draft' && (
                         <Button
                           size="sm"
@@ -1012,6 +1204,307 @@ export default function OperatorBilling({
           })}
         </div>
       )}
+      </>
+      )}
+
+      {billingTab === 'receipts' && (
+        <div className="space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative flex-1 max-w-md">
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-[var(--slate)]" />
+              <Input
+                type="search"
+                placeholder="Search receipts by family, student, or reference..."
+                value={receiptSearch}
+                onChange={(e) => setReceiptSearch(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+            <p className="text-sm text-[var(--slate)]">
+              Showing <span className="font-semibold text-[var(--navy)]">{filteredReceipts.length}</span> of{' '}
+              <span className="font-semibold text-[var(--navy)]">{paidInvoices.length}</span> paid receipt
+              {paidInvoices.length === 1 ? '' : 's'}
+            </p>
+          </div>
+
+          {filteredReceipts.length === 0 ? (
+            <div className="rounded-[13px] border border-dashed border-[var(--line)] bg-white p-8 text-center text-sm text-[var(--slate)]">
+              {receiptSearch
+                ? `No receipts matching "${receiptSearch}".`
+                : 'No receipts recorded yet. When invoices are paid online via Stripe or offline payments are recorded, receipts will appear here.'}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredReceipts.map((invoice) => {
+                const receiptUrl = getInvoiceReceiptUrl(invoice)
+                const familyName = familyByEmail.get(invoice.parent_email.toLowerCase()) || invoice.parent_email
+                const studentDisplayName = invoice.students
+                  ? `${invoice.students.first_name || ''} ${invoice.students.last_name || ''}`.trim()
+                  : null
+                const paidDateStr = invoice.paid_at
+                  ? new Date(invoice.paid_at).toLocaleDateString(undefined, {
+                      year: 'numeric',
+                      month: 'short',
+                      day: 'numeric',
+                    })
+                  : 'Paid'
+                const checks = offlinePaymentsByInvoice.get(invoice.id)?.filter((p) => p.has_check_photo)
+
+                return (
+                  <Card key={invoice.id} className="overflow-hidden">
+                    <CardContent className="p-4 md:p-5">
+                      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-[var(--navy)]">{invoice.title}</span>
+                            <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-800">
+                              Paid {paidDateStr}
+                            </Badge>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-2 text-xs text-[var(--slate)]">
+                            <span className="font-medium text-gray-900">{familyName}</span>
+                            {invoice.parent_email && <span>({invoice.parent_email})</span>}
+                            {studentDisplayName && (
+                              <>
+                                <span>·</span>
+                                <span>Student: {studentDisplayName}</span>
+                              </>
+                            )}
+                            {invoice.payment_method && (
+                              <>
+                                <span>·</span>
+                                <span>
+                                  {invoice.payment_method.startsWith('offline_')
+                                    ? paymentMethodLabel(invoice.payment_method)
+                                    : invoice.payment_method === 'stripe'
+                                      ? 'Stripe'
+                                      : invoice.payment_method}
+                                </span>
+                              </>
+                            )}
+                            {invoice.payment_reference && (
+                              <>
+                                <span>·</span>
+                                <span>Ref: {invoice.payment_reference}</span>
+                              </>
+                            )}
+                          </div>
+                          {invoice.description && (
+                            <p className="line-clamp-2 text-xs text-gray-500 whitespace-pre-line">
+                              {invoice.description}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-3 self-end sm:self-center">
+                          <div className="text-right">
+                            <p className="text-base font-bold text-[var(--navy)]">
+                              {money(invoice.amount, invoice.currency || defaultCurrency)}
+                            </p>
+                            <p className="text-xs text-[var(--slate)]">Paid in full</p>
+                          </div>
+                          {receiptUrl && (
+                            <Button asChild size="sm" variant="outline">
+                              <a href={receiptUrl} target="_blank" rel="noopener noreferrer">
+                                <Receipt className="mr-1.5 h-4 w-4" />
+                                View Receipt
+                              </a>
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+
+                      {checks && checks.length > 0 && (
+                        <div className="mt-3 border-t border-[var(--line)] pt-2">
+                          {checks.map((p) => (
+                            <a
+                              key={p.id}
+                              href={`/api/invoices/${invoice.id}/offline-payment?photo=${p.id}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mr-3 inline-block text-xs font-semibold text-[var(--navy)] underline"
+                            >
+                              View check {p.check_number ? `#${p.check_number}` : ''} photo
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Auto-generate Tuition Invoices Modal */}
+      <Dialog open={showAutoGenerateModal} onOpenChange={setShowAutoGenerateModal}>
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-lg">
+              <Sparkles className="h-5 w-5 text-[var(--navy)]" />
+              Auto-generate Tuition Invoices
+            </DialogTitle>
+            <p className="text-sm text-[var(--slate)]">
+              Automatically calculate and generate tuition invoices for all enrolled students based on their tuition plan,
+              grade fee, or school default tuition rate.
+            </p>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <label className="block space-y-1 text-sm">
+                <span className="font-medium text-gray-700">Billing month</span>
+                <Input
+                  type="month"
+                  value={autoGenMonth}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setAutoGenMonth(val)
+                    if (val) {
+                      setAutoGenDueDate(`${val}-15`)
+                      fetchAutoInvoicePreview(val)
+                    }
+                  }}
+                />
+              </label>
+
+              <label className="block space-y-1 text-sm">
+                <span className="font-medium text-gray-700">Due date</span>
+                <Input
+                  type="date"
+                  value={autoGenDueDate}
+                  onChange={(e) => setAutoGenDueDate(e.target.value)}
+                />
+              </label>
+
+              <label className="block space-y-1 text-sm">
+                <span className="font-medium text-gray-700">Initial status</span>
+                <select
+                  className={fieldClass}
+                  value={autoGenStatus}
+                  onChange={(e) => setAutoGenStatus(e.target.value as 'draft' | 'open')}
+                >
+                  <option value="draft">Draft (Review first)</option>
+                  <option value="open">Open (Send to families)</option>
+                </select>
+              </label>
+            </div>
+
+            {autoGenError && (
+              <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{autoGenError}</span>
+              </div>
+            )}
+
+            <div className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-soft)] p-3">
+              <div className="flex items-center justify-between pb-2 border-b border-[var(--line)]">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
+                  Student Tuition Preview
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => fetchAutoInvoicePreview(autoGenMonth)}
+                  disabled={autoGenLoading}
+                >
+                  <RefreshCw className={`mr-1 h-3 w-3 ${autoGenLoading ? 'animate-spin' : ''}`} />
+                  Refresh
+                </Button>
+              </div>
+
+              {autoGenLoading ? (
+                <div className="py-8 text-center text-sm text-[var(--slate)]">
+                  Calculating tuition for active enrolled students...
+                </div>
+              ) : autoGenPreview ? (
+                <div className="space-y-3 pt-2">
+                  <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                    <div className="rounded-lg bg-white p-2 border border-[var(--line)]">
+                      <p className="text-[var(--slate)]">Ready to Invoice</p>
+                      <p className="text-base font-bold text-emerald-700">{autoGenPreview.eligibleCount}</p>
+                    </div>
+                    <div className="rounded-lg bg-white p-2 border border-[var(--line)]">
+                      <p className="text-[var(--slate)]">Already Invoiced</p>
+                      <p className="text-base font-bold text-amber-700">{autoGenPreview.alreadyInvoicedCount}</p>
+                    </div>
+                    <div className="rounded-lg bg-white p-2 border border-[var(--line)]">
+                      <p className="text-[var(--slate)]">Total Projected</p>
+                      <p className="text-base font-bold text-[var(--navy)]">
+                        {money(autoGenPreview.totalAmount, autoGenPreview.currency)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="max-h-60 overflow-y-auto space-y-1.5 pr-1">
+                    {autoGenPreview.students.length === 0 ? (
+                      <p className="py-4 text-center text-xs text-[var(--slate)]">
+                        No active enrolled students found with active families.
+                      </p>
+                    ) : (
+                      autoGenPreview.students.map((st) => (
+                        <div
+                          key={st.student_id}
+                          className="flex items-center justify-between rounded-lg bg-white p-2.5 text-xs border border-[var(--line)]"
+                        >
+                          <div>
+                            <p className="font-semibold text-gray-900">
+                              {st.student_name}{' '}
+                              {st.grade_level && <span className="text-[var(--slate)] font-normal">({st.grade_level})</span>}
+                            </p>
+                            <p className="text-[var(--slate)]">
+                              Family: {st.parent_name} · {st.parent_email}
+                            </p>
+                            {st.plan_name && (
+                              <p className="text-gray-500 text-[11px]">Plan: {st.plan_name}</p>
+                            )}
+                          </div>
+                          <div className="text-right">
+                            <p className="font-bold text-[var(--navy)]">
+                              {money(st.amount, st.currency)}
+                            </p>
+                            {st.already_invoiced ? (
+                              <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 text-[10px]">
+                                Already invoiced
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-800 text-[10px]">
+                                Ready
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--line)]">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowAutoGenerateModal(false)}
+              disabled={autoGenSubmitting}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleGenerateAutoInvoices}
+              disabled={autoGenSubmitting || autoGenLoading || !autoGenPreview || autoGenPreview.eligibleCount === 0}
+            >
+              {autoGenSubmitting ? 'Generating...' : `Generate Invoices (${autoGenPreview?.eligibleCount ?? 0})`}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={showForm} onOpenChange={setShowForm}>
         <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto">

@@ -200,7 +200,13 @@ function setupAttendancePost({ role = 'teacher_guide', existing = [] } = {}) {
       auth: { getUser: async () => ({ data: { user: { id: staffId } } }) },
     }) },
     '@/lib/supabase/admin': { createAdminClient: () => admin },
-    '@/lib/auth/roles': { getUserRole: () => role },
+    '@/lib/auth/roles': {
+      getUserRole: () => role,
+      isOperatorRole: (r) => r === 'operator' || r === 'super_admin' || r === 'admin',
+    },
+    '@/lib/school-context': {
+      getPrimarySchoolIdForUser: async () => schoolId,
+    },
     '@/lib/portal-server': {
       getTeacherWorkspace: async () => ({ schoolId, studentIds: ['student-1'] }),
     },
@@ -310,7 +316,11 @@ function loadAttendancePage(role, View = AttendanceView) {
 
   return loadComponent('app/(dashboard)/attendance/page.tsx', {
     'next/navigation': { redirect: (path) => { throw new Error(`Redirect to ${path}`) } },
-    '@/lib/auth/roles': { getRoleHomePath: () => '/teacher-home', getUserRole: () => role },
+    '@/lib/auth/roles': {
+      getRoleHomePath: () => '/teacher-home',
+      getUserRole: () => role,
+      isOperatorRole: (r) => r === 'operator' || r === 'super_admin' || r === 'admin',
+    },
     '@/lib/auth/request-user': { getRequestUser: async () => ({ id: 'signed-in-user' }) },
     '@/lib/supabase/admin': { createAdminClient: () => admin },
     '@/lib/school-context': {

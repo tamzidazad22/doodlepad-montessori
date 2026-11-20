@@ -182,7 +182,7 @@ test('exportStudentAttendanceCsv exports well-formed RFC-4180 CSV with escaped v
     'America/New_York',
   )
 
-  assert.match(csv, /Date,Student Name,Grade Level,Status,Check In,Check Out,Notes/)
+  assert.match(csv, /Date,Student Name,(?:Grade Level|Grade\/Class),Status,Check In,Check Out,Notes/)
   assert.match(csv, /"Alexander, Rachel ""Rae"""/)
   assert.match(csv, /8:30\s*AM/)
   assert.match(csv, /3:15\s*PM/)

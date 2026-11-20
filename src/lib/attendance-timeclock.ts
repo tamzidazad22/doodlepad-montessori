@@ -275,6 +275,7 @@ export type StudentCsvExportRow = {
   date: string
   student_name: string
   grade_level?: string | null
+  grade_or_class?: string | null
   status: string
   check_in_at?: string | null
   check_out_at?: string | null
@@ -285,14 +286,14 @@ export type StudentCsvExportRow = {
  * Export student attendance as RFC-4180 CSV
  */
 export function exportStudentAttendanceCsv(rows: StudentCsvExportRow[], timeZone = 'America/New_York'): string {
-  const headers = ['Date', 'Student Name', 'Grade Level', 'Status', 'Check In', 'Check Out', 'Notes']
+  const headers = ['Date', 'Student Name', 'Grade/Class', 'Status', 'Check In', 'Check Out', 'Notes']
   const lines = [
     headers.map(escapeCsv).join(','),
     ...rows.map((row) =>
       [
         escapeCsv(row.date),
         escapeCsv(row.student_name),
-        escapeCsv(row.grade_level || ''),
+        escapeCsv(row.grade_or_class || row.grade_level || ''),
         escapeCsv(row.status),
         escapeCsv(formatTimeInSchoolZone(row.check_in_at, timeZone)),
         escapeCsv(formatTimeInSchoolZone(row.check_out_at, timeZone)),
