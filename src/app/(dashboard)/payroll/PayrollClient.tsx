@@ -4,32 +4,26 @@ import React, { useState, useMemo } from 'react'
 import Link from 'next/link'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
-  Calendar,
-  DollarSign,
-  Clock,
   ShieldCheck,
   AlertCircle,
   Download,
   Send,
   CheckCircle2,
-  Edit2,
   RefreshCw,
-  ExternalLink,
   ChevronRight,
   ChevronDown,
   UserCheck,
-  Building2,
   X,
-  FileSpreadsheet,
   FileText,
   CreditCard,
   Check,
+  Edit2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type {
   PayrollCycle,
   PayrollItem,
@@ -38,14 +32,17 @@ import type {
   PayCycleType,
   AdpSyncResult,
   PaymentMethod,
+  CompensationType,
 } from '@/lib/payroll'
 import {
   generatePayPeriod,
   listPayPeriods,
   formatPeriodRangeLabel,
-  calculateGrossPay,
   formatPaymentBadgeLabel,
   PAYMENT_METHODS,
+  getCompensationTypeLabel,
+  getEffectiveCompensationType,
+  formatCompensationSummary,
 } from '@/lib/payroll'
 import {
   buildAdpPayDataPayload,
@@ -93,6 +90,14 @@ function triggerJsonDownload(filename: string, data: unknown) {
   URL.revokeObjectURL(url)
 }
 
+const COMP_TYPE_OPTIONS: { value: CompensationType; label: string }[] = [
+  { value: 'salary', label: 'Flat Salary' },
+  { value: 'salary_overtime', label: 'Salary + OT' },
+  { value: 'hourly', label: 'Hourly' },
+  { value: 'project', label: 'Project / Studio' },
+  { value: 'per_session', label: 'Per Session' },
+]
+
 export default function PayrollClient({
   initialCycle,
   initialStaff,
@@ -114,17 +119,31 @@ export default function PayrollClient({
   // Edit Compensation Modal state
   const [editingStaffId, setEditingStaffId] = useState<string | null>(null)
   const [editForm, setEditForm] = useState<{
+    compensation_type: CompensationType
+    salary_amount: string
+    salary_frequency: 'biweekly' | 'monthly' | 'annual'
     hourly_rate: string
     prep_rate: string
     meeting_rate: string
+    overtime_rate: string
+    project_fee: string
+    project_description: string
+    per_session_rate: string
     adp_associate_oid: string
     employee_id: string
     pay_type: 'hourly' | 'salary' | 'stipend'
     stipend_amount: string
   }>({
+    compensation_type: 'hourly',
+    salary_amount: '',
+    salary_frequency: 'monthly',
     hourly_rate: '40',
     prep_rate: '40',
     meeting_rate: '40',
+    overtime_rate: '',
+    project_fee: '',
+    project_description: '',
+    per_session_rate: '',
     adp_associate_oid: '',
     employee_id: '',
     pay_type: 'hourly',
@@ -143,7 +162,7 @@ export default function PayrollClient({
 
   // Payment Recording Modal state
   const [showPaymentModal, setShowPaymentModal] = useState(false)
-  const [paymentTarget, setPaymentTarget] = useState<'all' | string>('all') // 'all' or specific staff_id
+  const [paymentTarget, setPaymentTarget] = useState<'all' | string>('all')
   const [isRecordingPayment, setIsRecordingPayment] = useState(false)
   const [paymentForm, setPaymentForm] = useState<{
     payment_date: string
@@ -155,27 +174,19 @@ export default function PayrollClient({
     payment_reference: '',
   })
 
-  // Generate pay periods list for current cycleType
   const payPeriods = useMemo(() => {
     return listPayPeriods(cycleType, 6)
   }, [cycleType])
 
-  // Recalculate or fetch cycle data when cycleType or dates change
   const loadCycleData = async (type: PayCycleType, start: string, end: string) => {
     setIsLoading(true)
     setFeedbackMessage(null)
     try {
       const res = await fetch(`/api/payroll?cycle_type=${type}&start_date=${start}&end_date=${end}`)
-      if (!res.ok) {
-        throw new Error('Failed to load payroll cycle')
-      }
+      if (!res.ok) throw new Error('Failed to load payroll cycle')
       const data = await res.json()
-      if (data.cycle) {
-        setCycle(data.cycle)
-      }
-      if (data.compensation_profiles) {
-        setCompensationProfiles(data.compensation_profiles)
-      }
+      if (data.cycle) setCycle(data.cycle)
+      if (data.compensation_profiles) setCompensationProfiles(data.compensation_profiles)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error loading cycle'
       setFeedbackMessage({ text: msg, type: 'error' })
@@ -187,9 +198,7 @@ export default function PayrollClient({
   const handlePeriodChange = (val: string) => {
     setSelectedPeriodKey(val)
     const [start, end] = val.split('_')
-    if (start && end) {
-      void loadCycleData(cycleType, start, end)
-    }
+    if (start && end) void loadCycleData(cycleType, start, end)
   }
 
   const handleCycleTypeChange = (type: PayCycleType) => {
@@ -199,14 +208,21 @@ export default function PayrollClient({
     void loadCycleData(type, defaultPeriod.startDate, defaultPeriod.endDate)
   }
 
-  // Open Edit Compensation modal
   const handleOpenEditComp = (item: PayrollItem) => {
     setEditingStaffId(item.staff_id)
     const profile = compensationProfiles[item.staff_id] || {}
+    const effType = getEffectiveCompensationType(profile)
     setEditForm({
+      compensation_type: effType,
+      salary_amount: String(profile.salary_amount ?? ''),
+      salary_frequency: profile.salary_frequency ?? 'monthly',
       hourly_rate: String(profile.hourly_rate ?? item.hourly_rate ?? 40),
       prep_rate: String(profile.prep_rate ?? item.prep_rate ?? item.hourly_rate ?? 40),
       meeting_rate: String(profile.meeting_rate ?? item.meeting_rate ?? item.hourly_rate ?? 40),
+      overtime_rate: String(profile.overtime_rate ?? ''),
+      project_fee: String(profile.project_fee ?? ''),
+      project_description: profile.project_description ?? '',
+      per_session_rate: String(profile.per_session_rate ?? ''),
       adp_associate_oid: profile.adp_associate_oid || item.adp_associate_oid || '',
       employee_id: profile.employee_id || item.employee_id || '',
       pay_type: (profile.pay_type as 'hourly' | 'salary' | 'stipend') || 'hourly',
@@ -214,21 +230,33 @@ export default function PayrollClient({
     })
   }
 
-  // Save compensation changes
   const handleSaveCompensation = async () => {
     if (!editingStaffId) return
     setIsSavingComp(true)
     setFeedbackMessage(null)
 
+    // Derive backward-compat pay_type
+    let legacyPayType: 'hourly' | 'salary' | 'stipend' = 'hourly'
+    if (editForm.compensation_type === 'salary' || editForm.compensation_type === 'salary_overtime' || editForm.compensation_type === 'project' || editForm.compensation_type === 'per_session') {
+      legacyPayType = 'salary'
+    }
+
     try {
       const payload = {
         staff_id: editingStaffId,
+        compensation_type: editForm.compensation_type,
         hourly_rate: parseFloat(editForm.hourly_rate) || 0,
         prep_rate: parseFloat(editForm.prep_rate) || 0,
         meeting_rate: parseFloat(editForm.meeting_rate) || 0,
+        overtime_rate: editForm.overtime_rate ? parseFloat(editForm.overtime_rate) : null,
+        salary_amount: editForm.salary_amount ? parseFloat(editForm.salary_amount) : null,
+        salary_frequency: editForm.salary_frequency,
+        project_fee: editForm.project_fee ? parseFloat(editForm.project_fee) : null,
+        project_description: editForm.project_description.trim() || null,
+        per_session_rate: editForm.per_session_rate ? parseFloat(editForm.per_session_rate) : null,
         adp_associate_oid: editForm.adp_associate_oid.trim() || null,
         employee_id: editForm.employee_id.trim() || null,
-        pay_type: editForm.pay_type,
+        pay_type: legacyPayType,
         stipend_amount: parseFloat(editForm.stipend_amount) || 0,
       }
 
@@ -243,16 +271,21 @@ export default function PayrollClient({
         throw new Error(errData.error || 'Failed to update compensation profile')
       }
 
-      // Update local profiles state
       setCompensationProfiles((prev) => ({
         ...prev,
         [editingStaffId]: {
           ...prev[editingStaffId],
           ...payload,
-        },
+          overtime_rate: payload.overtime_rate ?? undefined,
+          salary_amount: payload.salary_amount ?? undefined,
+          project_fee: payload.project_fee ?? undefined,
+          project_description: payload.project_description ?? undefined,
+          per_session_rate: payload.per_session_rate ?? undefined,
+          adp_associate_oid: payload.adp_associate_oid,
+          employee_id: payload.employee_id,
+        } as Partial<StaffCompensationProfile>,
       }))
 
-      // Close modal and refresh cycle calculations
       setEditingStaffId(null)
       const [start, end] = selectedPeriodKey.split('_')
       await loadCycleData(cycleType, start, end)
@@ -265,20 +298,12 @@ export default function PayrollClient({
     }
   }
 
-  // Pre-flight checks for ADP sync
-  const adpPayload = useMemo(() => {
-    return buildAdpPayDataPayload(cycle)
-  }, [cycle])
+  const adpPayload = useMemo(() => buildAdpPayDataPayload(cycle), [cycle])
+  const adpValidation = useMemo(() => validateAdpPayDataPayload(adpPayload), [adpPayload])
 
-  const adpValidation = useMemo(() => {
-    return validateAdpPayDataPayload(adpPayload)
-  }, [adpPayload])
-
-  // Transmit to ADP
   const handleConfirmAdpSync = async () => {
     setIsSyncingAdp(true)
     setFeedbackMessage(null)
-
     try {
       const res = await fetch('/api/payroll/sync-adp', {
         method: 'POST',
@@ -290,22 +315,14 @@ export default function PayrollClient({
           pay_group_code: adpPayload.payDataInput.payGroupCode,
         }),
       })
-
       const data = await res.json().catch(() => ({}))
-
       if (!res.ok) {
         const errMsg = data.error || (data.errors ? data.errors.join('; ') : 'ADP Sync failed')
         throw new Error(errMsg)
       }
-
       setAdpSyncResult(data.sync_result)
-      if (data.cycle) {
-        setCycle(data.cycle)
-      }
-      setFeedbackMessage({
-        text: `Payroll successfully transmitted to ADP (Batch ID: ${data.batch_id}).`,
-        type: 'success',
-      })
+      if (data.cycle) setCycle(data.cycle)
+      setFeedbackMessage({ text: `Payroll successfully transmitted to ADP (Batch ID: ${data.batch_id}).`, type: 'success' })
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to transmit to ADP'
       setFeedbackMessage({ text: msg, type: 'error' })
@@ -325,7 +342,6 @@ export default function PayrollClient({
     setShowPayStubModal(true)
   }
 
-  // Export handlers
   const handleExportGusto = () => {
     const timesheets: StaffTimesheet[] = cycle.items.map((it) => ({
       staffId: it.staff_id,
@@ -342,7 +358,6 @@ export default function PayrollClient({
       hourlyRate: it.hourly_rate,
       overtimeRate: it.overtime_rate,
     }))
-
     const csv = exportGustoPayrollCsv(timesheets)
     triggerCsvDownload(`gusto-payroll-${cycle.start_date}-${cycle.end_date}.csv`, csv)
   }
@@ -363,12 +378,10 @@ export default function PayrollClient({
       hourlyRate: it.hourly_rate,
       overtimeRate: it.overtime_rate,
     }))
-
     const csv = exportWavePayrollCsv(timesheets)
     triggerCsvDownload(`wave-payroll-${cycle.start_date}-${cycle.end_date}.csv`, csv)
   }
 
-  // Open Payment modal (single or bulk)
   const handleOpenPaymentModal = (target: 'all' | string) => {
     setPaymentTarget(target)
     if (target !== 'all') {
@@ -388,17 +401,11 @@ export default function PayrollClient({
     setShowPaymentModal(true)
   }
 
-  // Submit payment record
   const handleRecordPayment = async () => {
     setIsRecordingPayment(true)
     setFeedbackMessage(null)
-
     try {
-      const staffIds =
-        paymentTarget === 'all'
-          ? cycle.items.map((it) => it.staff_id)
-          : [paymentTarget]
-
+      const staffIds = paymentTarget === 'all' ? cycle.items.map((it) => it.staff_id) : [paymentTarget]
       const payload = {
         action: 'mark_paid',
         cycle_type: cycle.cycle_type,
@@ -409,30 +416,23 @@ export default function PayrollClient({
         payment_method: paymentForm.payment_method,
         payment_reference: paymentForm.payment_reference.trim() || null,
       }
-
       const res = await fetch('/api/payroll', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
-
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}))
         throw new Error(errData.error || 'Failed to record payroll payment')
       }
-
       const data = await res.json()
-      if (data.cycle) {
-        setCycle(data.cycle)
-      }
-
+      if (data.cycle) setCycle(data.cycle)
       setShowPaymentModal(false)
       const count = staffIds.length
       setFeedbackMessage({
-        text:
-          paymentTarget === 'all'
-            ? `Successfully marked payroll as paid for all ${count} staff members.`
-            : `Payment recorded successfully for staff member.`,
+        text: paymentTarget === 'all'
+          ? `Successfully marked payroll as paid for all ${count} staff members.`
+          : `Payment recorded successfully for staff member.`,
         type: 'success',
       })
     } catch (err: unknown) {
@@ -443,11 +443,9 @@ export default function PayrollClient({
     }
   }
 
-  // Unmark payment if operator needs to revert
   const handleUnmarkPayment = async (staffId: string) => {
     setIsRecordingPayment(true)
     setFeedbackMessage(null)
-
     try {
       const payload = {
         action: 'unmark_paid',
@@ -456,28 +454,19 @@ export default function PayrollClient({
         end_date: cycle.end_date,
         staff_ids: [staffId],
       }
-
       const res = await fetch('/api/payroll', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
-
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}))
         throw new Error(errData.error || 'Failed to update payment status')
       }
-
       const data = await res.json()
-      if (data.cycle) {
-        setCycle(data.cycle)
-      }
-
+      if (data.cycle) setCycle(data.cycle)
       setShowPaymentModal(false)
-      setFeedbackMessage({
-        text: 'Payment status reverted to unpaid.',
-        type: 'success',
-      })
+      setFeedbackMessage({ text: 'Payment status reverted to unpaid.', type: 'success' })
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error updating payment status'
       setFeedbackMessage({ text: msg, type: 'error' })
@@ -491,24 +480,23 @@ export default function PayrollClient({
     return cycle.items.find((it) => it.staff_id === paymentTarget) || null
   }, [cycle.items, paymentTarget])
 
-  const paidCount = useMemo(() => {
-    return cycle.items.filter((it) => it.is_paid).length
-  }, [cycle.items])
+  const paidCount = useMemo(() => cycle.items.filter((it) => it.is_paid).length, [cycle.items])
 
-  // Operational alerts: exclude ADP configuration alerts from the main accounting view
-  const operationalAlerts = useMemo(() => {
-    return cycle.audit_alerts.filter((a) => a.code !== 'MISSING_ADP_OID')
-  }, [cycle.audit_alerts])
+  const operationalAlerts = useMemo(
+    () => cycle.audit_alerts.filter((a) => a.code !== 'MISSING_ADP_OID'),
+    [cycle.audit_alerts]
+  )
 
-  const editingStaffMember = useMemo(() => {
-    return initialStaff.find((s) => s.id === editingStaffId) || null
-  }, [initialStaff, editingStaffId])
+  const editingStaffMember = useMemo(
+    () => initialStaff.find((s) => s.id === editingStaffId) || null,
+    [initialStaff, editingStaffId]
+  )
 
   const missingAoidCount = cycle.items.filter((it) => !it.adp_associate_oid).length
 
   return (
-    <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto">
-      {/* 1. Header with Period Selector & Quick Actions */}
+    <div className="p-4 md:p-8 space-y-6 max-w-7xl mx-auto">
+      {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-200 pb-6">
         <div>
           <div className="flex items-center gap-3">
@@ -546,7 +534,7 @@ export default function PayrollClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {/* Cycle Type Dropdown */}
+          {/* Cycle Type */}
           <div className="flex items-center gap-2">
             <label htmlFor="cycle-type-select" className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
               Cycle:
@@ -564,7 +552,7 @@ export default function PayrollClient({
             </select>
           </div>
 
-          {/* Pay Period Dropdown */}
+          {/* Pay Period */}
           <div className="flex items-center gap-2">
             <label htmlFor="pay-period-select" className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
               Period:
@@ -583,7 +571,21 @@ export default function PayrollClient({
             </select>
           </div>
 
-          {/* Consolidated Actions Dropdown Menu */}
+          {/* Staff Compensation Plans */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              const unconfigured = cycle.items.find((it) => it.is_configured === false)
+              if (unconfigured) handleOpenEditComp(unconfigured)
+            }}
+            className="gap-1.5 text-xs text-slate-700 border-slate-300 hover:bg-slate-50 font-medium"
+          >
+            <UserCheck className="h-3.5 w-3.5 text-slate-500" />
+            Staff Compensation Plans
+          </Button>
+
+          {/* Actions dropdown */}
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
               <Button
@@ -628,10 +630,7 @@ export default function PayrollClient({
                   </DropdownMenu.Label>
                   <DropdownMenu.Item
                     className="flex items-center gap-2 cursor-pointer rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)]"
-                    onSelect={() => {
-                      setAdpSyncResult(null)
-                      setShowAdpModal(true)
-                    }}
+                    onSelect={() => { setAdpSyncResult(null); setShowAdpModal(true) }}
                   >
                     <Send className="h-3.5 w-3.5 text-blue-600" />
                     Sync to ADP
@@ -641,12 +640,12 @@ export default function PayrollClient({
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
 
-          {/* Primary Action: Mark All as Paid */}
+          {/* Mark All as Paid */}
           <Button
             size="sm"
             onClick={() => handleOpenPaymentModal('all')}
             disabled={cycle.items.length === 0}
-            className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm font-medium"
+            className="gap-2 bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)] shadow-sm font-medium"
           >
             <CheckCircle2 className="h-4 w-4" />
             Mark All as Paid
@@ -654,7 +653,7 @@ export default function PayrollClient({
         </div>
       </div>
 
-      {/* Global Toast / Feedback banner */}
+      {/* Feedback banner */}
       {feedbackMessage && (
         <div
           role="status"
@@ -672,120 +671,51 @@ export default function PayrollClient({
             )}
             <span>{feedbackMessage.text}</span>
           </div>
-          <button
-            onClick={() => setFeedbackMessage(null)}
-            className="text-slate-400 hover:text-slate-700"
-            aria-label="Dismiss message"
-          >
+          <button onClick={() => setFeedbackMessage(null)} className="text-slate-400 hover:text-slate-700" aria-label="Dismiss message">
             <X className="h-4 w-4" />
           </button>
         </div>
       )}
 
-      {/* 2. Top 4 Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1: Active Pay Period */}
-        <Card className="border-slate-200 shadow-xs">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Active Pay Period</span>
-            <div className="h-8 w-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-600">
-              <Calendar className="h-4 w-4" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="text-lg font-bold text-slate-900">
-              {formatPeriodRangeLabel(cycle.start_date, cycle.end_date)}
-            </div>
-            <p className="text-xs text-slate-500 mt-1 capitalize">
-              {cycle.cycle_type} cycle • {cycle.items.length} staff enrolled
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Card 2: Total Gross Payroll */}
-        <Card className="border-slate-200 shadow-xs">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Gross Payroll</span>
-            <div className="h-8 w-8 rounded-lg bg-emerald-50 flex items-center justify-center text-emerald-600">
-              <DollarSign className="h-4 w-4" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-slate-900">
-              ${cycle.total_gross_pay.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-            <p className="text-xs text-slate-500 mt-1">
-              Estimated before deductions & taxes
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Card 3: Total Staff Hours */}
-        <Card className="border-slate-200 shadow-xs">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Staff Hours</span>
-            <div className="h-8 w-8 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600">
-              <Clock className="h-4 w-4" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-slate-900">{cycle.total_hours.toFixed(1)} hrs</div>
-            <p className="text-xs text-slate-500 mt-1">
-              {cycle.total_regular_hours.toFixed(1)} REG • {cycle.total_overtime_hours.toFixed(1)} OVT • {cycle.total_prep_hours.toFixed(1)} PREP
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Card 4: Pre-Payroll Audit Status */}
-        <Card className="border-slate-200 shadow-xs">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Timesheet & Shift Audit</span>
-            <div
-              className={`h-8 w-8 rounded-lg flex items-center justify-center ${
-                operationalAlerts.length === 0
-                  ? 'bg-emerald-50 text-emerald-600'
-                  : 'bg-amber-50 text-amber-600'
-              }`}
-            >
-              {operationalAlerts.length === 0 ? (
-                <ShieldCheck className="h-4 w-4" />
-              ) : (
-                <AlertCircle className="h-4 w-4" />
-              )}
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center gap-2">
-              <span className="text-lg font-bold text-slate-900">
-                {operationalAlerts.length === 0 ? 'Audit Clear' : 'Review Required'}
-              </span>
-              <span
-                className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${
-                  operationalAlerts.length === 0
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : 'bg-amber-100 text-amber-800'
-                }`}
-              >
-                {operationalAlerts.length === 0 ? '0 Anomaly' : `${operationalAlerts.length} Flags`}
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 mt-1">
-              {operationalAlerts.length === 0
-                ? 'All timesheets & shifts validated'
-                : `${operationalAlerts.length} shift anomaly requiring attention`}
-            </p>
-          </CardContent>
-        </Card>
+      {/* Slim summary strip */}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-1 py-2 text-sm text-slate-600">
+        <span className="font-medium text-slate-900">{formatPeriodRangeLabel(cycle.start_date, cycle.end_date)}</span>
+        <span className="text-slate-300">·</span>
+        <span className="capitalize text-slate-500">
+          {cycleType === 'semimonthly' ? 'Semi-Monthly' : cycleType.charAt(0).toUpperCase() + cycleType.slice(1)} cycle
+        </span>
+        <span className="text-slate-300">·</span>
+        <span className="font-semibold text-slate-900">
+          ${cycle.total_gross_pay.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        </span>
+        <span className="text-slate-400 text-xs">total gross</span>
+        <span className="text-slate-300">·</span>
+        <span className="text-slate-600">{cycle.items.length} staff</span>
+        {paidCount > 0 && (
+          <>
+            <span className="text-slate-300">·</span>
+            <span className="text-emerald-600 font-medium">{paidCount}/{cycle.items.length} paid</span>
+          </>
+        )}
+        {operationalAlerts.length === 0 && (
+          <>
+            <span className="text-slate-300">·</span>
+            <span className="text-emerald-600 text-xs font-medium flex items-center gap-1">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {'All timesheets & shifts validated'}
+            </span>
+          </>
+        )}
       </div>
 
-      {/* 3. Pre-flight Audit Banner (only for operational shift anomalies, not missing ADP) */}
+      {/* Timesheet & Shift Audit banner (operational alerts only) */}
       {operationalAlerts.length > 0 && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-5 shadow-xs">
           <div className="flex items-start gap-3">
             <AlertCircle className="h-5 w-5 text-amber-600 mt-0.5 shrink-0" />
             <div className="flex-1">
               <h2 className="text-sm font-semibold text-amber-900">
-                Timesheet & Shift Audit Alerts ({operationalAlerts.length})
+                Timesheet & Shift Audit ({operationalAlerts.length})
               </h2>
               <p className="text-xs text-amber-700 mt-0.5">
                 Review the following shift anomalies for accurate internal accounting:
@@ -819,7 +749,7 @@ export default function PayrollClient({
         </div>
       )}
 
-      {/* 4. Staff Payroll Table */}
+      {/* Staff Payroll Table */}
       <Card className="border-slate-200 shadow-xs overflow-hidden">
         <CardHeader className="bg-slate-50/70 border-b border-slate-200 px-6 py-4 flex flex-row items-center justify-between">
           <div>
@@ -837,11 +767,8 @@ export default function PayrollClient({
             <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
               <tr>
                 <th scope="col" className="px-6 py-3.5">Staff Member</th>
-                <th scope="col" className="px-6 py-3.5">ADP Associate OID</th>
-                <th scope="col" className="px-6 py-3.5 text-center">Regular (REG)</th>
-                <th scope="col" className="px-6 py-3.5 text-center">Overtime (OVT)</th>
-                <th scope="col" className="px-6 py-3.5 text-center">Prep (PREP)</th>
-                <th scope="col" className="px-6 py-3.5 text-right">Total Hours</th>
+                <th scope="col" className="px-6 py-3.5">Compensation Structure</th>
+                <th scope="col" className="px-6 py-3.5">Hours / Activity</th>
                 <th scope="col" className="px-6 py-3.5 text-right">Calculated Gross</th>
                 <th scope="col" className="px-6 py-3.5 text-center">Status</th>
                 <th scope="col" className="px-6 py-3.5 text-right">Actions</th>
@@ -850,68 +777,84 @@ export default function PayrollClient({
             <tbody className="divide-y divide-slate-100">
               {cycle.items.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-6 py-12 text-center text-slate-400">
+                  <td colSpan={6} className="px-6 py-12 text-center text-slate-400">
                     No active staff members found for this school.
                   </td>
                 </tr>
               ) : (
                 cycle.items.map((item) => {
-                  const hasAoid = Boolean(item.adp_associate_oid && item.adp_associate_oid.trim())
+                  const profile = compensationProfiles[item.staff_id] || {}
+                  const effType = getEffectiveCompensationType(profile)
+                  const compSummary = formatCompensationSummary(profile)
+                  const isConfigured = item.is_configured !== false
+
                   return (
                     <tr key={item.staff_id} className="hover:bg-slate-50/60 transition-colors">
-                      {/* Name & Role */}
+                      {/* Staff Member */}
                       <td className="px-6 py-4">
                         <div className="font-semibold text-slate-900">{item.staff_name}</div>
                         <div className="text-xs text-slate-400 capitalize">{item.role || 'Teacher Guide'}</div>
+                        {item.email && <div className="text-[11px] text-slate-400">{item.email}</div>}
                       </td>
 
-                      {/* ADP Associate OID */}
+                      {/* Compensation Structure */}
                       <td className="px-6 py-4">
-                        {hasAoid ? (
-                          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-100 text-slate-800 font-mono text-xs font-medium">
-                            <span className="text-[10px] text-slate-400">AOID:</span>
-                            {item.adp_associate_oid}
-                          </div>
+                        {!isConfigured ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-semibold">
+                            <AlertCircle className="h-3 w-3" />
+                            Needs Setup
+                          </span>
                         ) : (
-                          <span className="text-slate-400 text-xs">—</span>
+                          <div>
+                            <div className="text-xs font-medium text-slate-700">
+                              {getCompensationTypeLabel(effType)}
+                            </div>
+                            {compSummary && (
+                              <div className="text-[11px] text-slate-400 mt-0.5">{compSummary}</div>
+                            )}
+                          </div>
                         )}
                       </td>
 
-                      {/* Regular Hours (REG) */}
-                      <td className="px-6 py-4 text-center">
-                        <div className="font-semibold text-slate-800">{item.regular_hours.toFixed(1)} hrs</div>
-                        <div className="text-[11px] text-slate-400">${item.hourly_rate.toFixed(2)}/hr</div>
-                      </td>
-
-                      {/* Overtime Hours (OVT) */}
-                      <td className="px-6 py-4 text-center">
-                        {item.overtime_hours > 0 ? (
+                      {/* Hours / Activity */}
+                      <td className="px-6 py-4">
+                        {effType === 'salary' && (
+                          <span className="text-xs text-slate-500 italic">Fixed / Period</span>
+                        )}
+                        {effType === 'salary_overtime' && (
+                          <span className="text-xs text-slate-700">
+                            {item.overtime_hours > 0
+                              ? `Base + ${item.overtime_hours.toFixed(1)} hrs OT`
+                              : 'Base'}
+                          </span>
+                        )}
+                        {effType === 'hourly' && (
                           <div>
-                            <div className="font-semibold text-amber-700">{item.overtime_hours.toFixed(1)} hrs</div>
-                            <div className="text-[11px] text-amber-600 font-medium">
-                              1.5x (${item.overtime_rate.toFixed(2)}/hr)
+                            <div className="text-xs text-slate-700 font-medium">
+                              {item.total_hours.toFixed(1)} hrs logged
+                            </div>
+                            <div className="text-[11px] text-slate-400">
+                              {item.regular_hours.toFixed(1)} reg
+                              {item.prep_hours > 0 && ` · ${item.prep_hours.toFixed(1)} prep`}
+                              {item.overtime_hours > 0 && (
+                                <span className="text-amber-600"> · {item.overtime_hours.toFixed(1)} OT</span>
+                              )}
                             </div>
                           </div>
-                        ) : (
-                          <span className="text-xs text-slate-300">0.0 hrs</span>
                         )}
-                      </td>
-
-                      {/* Prep Hours (PREP) */}
-                      <td className="px-6 py-4 text-center">
-                        {item.prep_hours > 0 ? (
-                          <div>
-                            <div className="font-semibold text-slate-800">{item.prep_hours.toFixed(1)} hrs</div>
-                            <div className="text-[11px] text-slate-400">${item.prep_rate.toFixed(2)}/hr</div>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-slate-300">0.0 hrs</span>
+                        {effType === 'project' && (
+                          <span className="text-xs text-slate-500 italic">
+                            {profile.project_description || 'Project Contract'}
+                          </span>
                         )}
-                      </td>
-
-                      {/* Total Hours */}
-                      <td className="px-6 py-4 text-right font-semibold text-slate-900">
-                        {item.total_hours.toFixed(1)} hrs
+                        {effType === 'per_session' && (
+                          <span className="text-xs text-slate-700">
+                            {item.total_hours > 0 ? `${item.total_hours} session(s)` : '1 session'}
+                          </span>
+                        )}
+                        {!isConfigured && (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
                       </td>
 
                       {/* Calculated Gross */}
@@ -929,12 +872,13 @@ export default function PayrollClient({
                       {/* Status */}
                       <td className="px-6 py-4 text-center">
                         {item.is_paid ? (
-                          <Badge
-                            variant="outline"
-                            className="border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-medium gap-1 py-1"
-                          >
+                          <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-medium gap-1 py-1">
                             <CheckCircle2 className="h-3 w-3 text-emerald-600 shrink-0" />
                             {formatPaymentBadgeLabel(item.payment_date, item.payment_method)}
+                          </Badge>
+                        ) : !isConfigured ? (
+                          <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-800 text-xs">
+                            Needs Setup
                           </Badge>
                         ) : cycle.status === 'synced' ? (
                           <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700 text-xs">
@@ -947,7 +891,7 @@ export default function PayrollClient({
                         )}
                       </td>
 
-                      {/* Action */}
+                      {/* Actions */}
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-2">
                           {item.is_paid ? (
@@ -990,7 +934,7 @@ export default function PayrollClient({
                             className="gap-1.5 text-xs text-slate-700 border-slate-300 hover:bg-slate-100"
                           >
                             <Edit2 className="h-3.5 w-3.5 text-slate-500" />
-                            Edit Rates
+                            {isConfigured ? 'Edit Compensation' : 'Set Up'}
                           </Button>
                         </div>
                       </td>
@@ -1003,163 +947,275 @@ export default function PayrollClient({
         </div>
       </Card>
 
-      {/* 5. Modal: Edit Compensation Profile */}
+      {/* Modal: Set Up / Edit Compensation Profile */}
       <Dialog open={Boolean(editingStaffId)} onOpenChange={(open) => !open && setEditingStaffId(null)}>
         <DialogContent className="max-w-lg bg-white rounded-xl shadow-xl p-6">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-slate-900">
-              Edit Staff Compensation Profile
+              {editForm.compensation_type && compensationProfiles[editingStaffId ?? '']?.compensation_type
+                ? 'Edit Compensation Profile'
+                : 'Set Up Compensation'}
             </DialogTitle>
             <p className="text-xs text-slate-500 mt-1">
-              Configure base instructional rates, prep rates, and ADP Associate OID for {editingStaffMember?.name || 'Guide'}.
+              Configure the pay structure for {editingStaffMember?.name || 'this guide'}.
             </p>
           </DialogHeader>
 
-          <div className="space-y-4 py-4 text-sm">
-            {/* ADP Associate OID */}
+          <div className="space-y-5 py-4 text-sm">
+            {/* Compensation Type Selector */}
             <div>
-              <label htmlFor="adp-aoid-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                ADP Associate OID (AOID) <span className="text-rose-500">*</span>
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
+                Pay Structure
               </label>
-              <Input
-                id="adp-aoid-input"
-                placeholder="e.g. G3XYZ012345"
-                value={editForm.adp_associate_oid}
-                onChange={(e) => setEditForm((prev) => ({ ...prev, adp_associate_oid: e.target.value }))}
-                className="font-mono text-sm"
-              />
-              <p className="text-[11px] text-slate-400 mt-1">
-                Found in ADP Run / Workforce Now under Worker Profile. Required for automated API sync.
-              </p>
+              <div className="flex flex-wrap gap-2">
+                {COMP_TYPE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setEditForm((prev) => ({ ...prev, compensation_type: opt.value }))}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                      editForm.compensation_type === opt.value
+                        ? 'bg-[var(--navy)] text-white border-[var(--navy)]'
+                        : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* Employee ID (Optional) */}
-            <div>
-              <label htmlFor="employee-id-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                Internal Employee ID / File #
-              </label>
-              <Input
-                id="employee-id-input"
-                placeholder="e.g. EMP-104"
-                value={editForm.employee_id}
-                onChange={(e) => setEditForm((prev) => ({ ...prev, employee_id: e.target.value }))}
-                className="text-sm"
-              />
-            </div>
+            {/* Contextual fields */}
+            {(editForm.compensation_type === 'salary' || editForm.compensation_type === 'salary_overtime') && (
+              <div className="space-y-3">
+                <div>
+                  <label htmlFor="salary-amount-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                    {editForm.compensation_type === 'salary_overtime' ? 'Base Salary ($/period)' : 'Salary Amount ($/period)'}
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-2.5 text-slate-400">$</span>
+                    <Input
+                      id="salary-amount-input"
+                      type="number"
+                      step="100"
+                      min="0"
+                      placeholder="e.g. 4000"
+                      value={editForm.salary_amount}
+                      onChange={(e) => setEditForm((prev) => ({ ...prev, salary_amount: e.target.value }))}
+                      className="pl-7 text-sm"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="salary-freq-select" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                    Frequency
+                  </label>
+                  <select
+                    id="salary-freq-select"
+                    value={editForm.salary_frequency}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, salary_frequency: e.target.value as 'biweekly' | 'monthly' | 'annual' }))}
+                    className="w-full h-10 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-800 shadow-sm focus:border-slate-500 focus:outline-none"
+                  >
+                    <option value="biweekly">Bi-Weekly</option>
+                    <option value="monthly">Monthly</option>
+                    <option value="annual">Annual</option>
+                  </select>
+                </div>
+                {editForm.compensation_type === 'salary_overtime' && (
+                  <div>
+                    <label htmlFor="ot-rate-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                      Overtime Rate ($/hr)
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-2.5 text-slate-400">$</span>
+                      <Input
+                        id="ot-rate-input"
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        placeholder="e.g. 30.00"
+                        value={editForm.overtime_rate}
+                        onChange={(e) => setEditForm((prev) => ({ ...prev, overtime_rate: e.target.value }))}
+                        className="pl-7 text-sm"
+                      />
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-1">Default: 1.5× regular rate if set</p>
+                  </div>
+                )}
+              </div>
+            )}
 
-            {/* Rates Grid */}
-            <div className="grid grid-cols-2 gap-3 pt-2">
+            {editForm.compensation_type === 'hourly' && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="hourly-rate-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                      Regular Rate ($/hr)
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-2.5 text-slate-400">$</span>
+                      <Input
+                        id="hourly-rate-input"
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        placeholder="40.00"
+                        value={editForm.hourly_rate}
+                        onChange={(e) => setEditForm((prev) => ({ ...prev, hourly_rate: e.target.value }))}
+                        className="pl-7 text-sm"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label htmlFor="prep-rate-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                      Prep Rate ($/hr)
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-2.5 text-slate-400">$</span>
+                      <Input
+                        id="prep-rate-input"
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        placeholder="40.00"
+                        value={editForm.prep_rate}
+                        onChange={(e) => setEditForm((prev) => ({ ...prev, prep_rate: e.target.value }))}
+                        className="pl-7 text-sm"
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="meeting-rate-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                    Meeting Rate ($/hr)
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-2.5 text-slate-400">$</span>
+                    <Input
+                      id="meeting-rate-input"
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      placeholder="40.00"
+                      value={editForm.meeting_rate}
+                      onChange={(e) => setEditForm((prev) => ({ ...prev, meeting_rate: e.target.value }))}
+                      className="pl-7 text-sm"
+                    />
+                  </div>
+                </div>
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center justify-between">
+                  <span>Overtime at 1.5×:</span>
+                  <span className="font-semibold text-slate-800">
+                    ${((parseFloat(editForm.hourly_rate) || 40) * 1.5).toFixed(2)}/hr
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {editForm.compensation_type === 'project' && (
+              <div className="space-y-3">
+                <div>
+                  <label htmlFor="project-fee-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                    Project Fee ($)
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-2.5 text-slate-400">$</span>
+                    <Input
+                      id="project-fee-input"
+                      type="number"
+                      step="50"
+                      min="0"
+                      placeholder="e.g. 1200"
+                      value={editForm.project_fee}
+                      onChange={(e) => setEditForm((prev) => ({ ...prev, project_fee: e.target.value }))}
+                      className="pl-7 text-sm"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="project-desc-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                    Project Description (optional)
+                  </label>
+                  <Input
+                    id="project-desc-input"
+                    placeholder="e.g. Art Residency Fall 2026"
+                    value={editForm.project_description}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, project_description: e.target.value }))}
+                    className="text-sm"
+                  />
+                </div>
+              </div>
+            )}
+
+            {editForm.compensation_type === 'per_session' && (
               <div>
-                <label htmlFor="hourly-rate-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                  Regular Rate (REG $/hr)
+                <label htmlFor="per-session-rate-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                  Per Session Rate ($/session)
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-2.5 text-slate-400">$</span>
                   <Input
-                    id="hourly-rate-input"
+                    id="per-session-rate-input"
                     type="number"
-                    step="0.5"
+                    step="5"
                     min="0"
-                    placeholder="40.00"
-                    value={editForm.hourly_rate}
-                    onChange={(e) => setEditForm((prev) => ({ ...prev, hourly_rate: e.target.value }))}
+                    placeholder="e.g. 175"
+                    value={editForm.per_session_rate}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, per_session_rate: e.target.value }))}
                     className="pl-7 text-sm"
                   />
                 </div>
               </div>
+            )}
 
-              <div>
-                <label htmlFor="prep-rate-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                  Prep Rate (PREP $/hr)
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-2.5 text-slate-400">$</span>
+            {/* Advanced: Employee ID + ADP OID */}
+            <details className="group">
+              <summary className="text-xs font-semibold text-slate-500 cursor-pointer select-none hover:text-slate-700 list-none flex items-center gap-1">
+                <ChevronRight className="h-3 w-3 group-open:rotate-90 transition-transform" />
+                Advanced (Employee ID, ADP OID)
+              </summary>
+              <div className="mt-3 space-y-3">
+                <div>
+                  <label htmlFor="employee-id-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                    Internal Employee ID
+                  </label>
                   <Input
-                    id="prep-rate-input"
-                    type="number"
-                    step="0.5"
-                    min="0"
-                    placeholder="40.00"
-                    value={editForm.prep_rate}
-                    onChange={(e) => setEditForm((prev) => ({ ...prev, prep_rate: e.target.value }))}
-                    className="pl-7 text-sm"
+                    id="employee-id-input"
+                    placeholder="e.g. EMP-104"
+                    value={editForm.employee_id}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, employee_id: e.target.value }))}
+                    className="text-sm"
                   />
                 </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="meeting-rate-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                  Meeting Rate (MEET $/hr)
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-2.5 text-slate-400">$</span>
+                <div>
+                  <label htmlFor="adp-aoid-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                    ADP Associate OID (optional)
+                  </label>
                   <Input
-                    id="meeting-rate-input"
-                    type="number"
-                    step="0.5"
-                    min="0"
-                    placeholder="40.00"
-                    value={editForm.meeting_rate}
-                    onChange={(e) => setEditForm((prev) => ({ ...prev, meeting_rate: e.target.value }))}
-                    className="pl-7 text-sm"
+                    id="adp-aoid-input"
+                    placeholder="e.g. G3XYZ012345"
+                    value={editForm.adp_associate_oid}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, adp_associate_oid: e.target.value }))}
+                    className="font-mono text-sm"
                   />
+                  <p className="text-[11px] text-slate-400 mt-1">Required only for ADP API sync.</p>
                 </div>
               </div>
-
-              <div>
-                <label htmlFor="stipend-amount-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                  Flat Stipend ($ / period)
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-2.5 text-slate-400">$</span>
-                  <Input
-                    id="stipend-amount-input"
-                    type="number"
-                    step="10"
-                    min="0"
-                    placeholder="0.00"
-                    value={editForm.stipend_amount}
-                    onChange={(e) => setEditForm((prev) => ({ ...prev, stipend_amount: e.target.value }))}
-                    className="pl-7 text-sm"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Overtime Notice */}
-            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center justify-between">
-              <span>Overtime Multiplier (OVT):</span>
-              <span className="font-semibold text-slate-800">
-                1.5x regular rate (${((parseFloat(editForm.hourly_rate) || 40) * 1.5).toFixed(2)}/hr)
-              </span>
-            </div>
+            </details>
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setEditingStaffId(null)}
-              disabled={isSavingComp}
-              className="text-slate-600"
-            >
+            <Button variant="outline" size="sm" onClick={() => setEditingStaffId(null)} disabled={isSavingComp} className="text-slate-600">
               Cancel
             </Button>
-            <Button
-              size="sm"
-              onClick={handleSaveCompensation}
-              disabled={isSavingComp}
-              className="bg-slate-900 text-white hover:bg-slate-800"
-            >
+            <Button size="sm" onClick={handleSaveCompensation} disabled={isSavingComp} className="bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]">
               {isSavingComp ? 'Saving...' : 'Save Compensation Profile'}
             </Button>
           </div>
         </DialogContent>
       </Dialog>
 
-      {/* 6. Modal: ADP Direct Sync */}
+      {/* Modal: ADP Direct Sync */}
       <Dialog open={showAdpModal} onOpenChange={(open) => !open && setShowAdpModal(false)}>
         <DialogContent className="max-w-xl bg-white rounded-xl shadow-2xl p-6">
           <DialogHeader>
@@ -1177,7 +1233,6 @@ export default function PayrollClient({
           </DialogHeader>
 
           {adpSyncResult ? (
-            /* Sync Success Screen */
             <div className="py-6 space-y-6 text-center">
               <div className="mx-auto h-12 w-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center">
                 <CheckCircle2 className="h-7 w-7" />
@@ -1188,7 +1243,6 @@ export default function PayrollClient({
                   The pay data input payload was ingested by ADP and assigned a processing batch ID.
                 </p>
               </div>
-
               <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 text-left text-xs space-y-2">
                 <div className="flex justify-between">
                   <span className="text-slate-500">ADP Batch ID:</span>
@@ -1211,30 +1265,18 @@ export default function PayrollClient({
                   <span className="font-medium text-slate-700">{new Date(adpSyncResult.synced_at).toLocaleString()}</span>
                 </div>
               </div>
-
               <div className="flex items-center justify-center gap-3 pt-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => triggerJsonDownload(`adp-payload-${cycle.start_date}.json`, adpPayload)}
-                  className="gap-1.5 text-xs text-slate-700 border-slate-300"
-                >
+                <Button variant="outline" size="sm" onClick={() => triggerJsonDownload(`adp-payload-${cycle.start_date}.json`, adpPayload)} className="gap-1.5 text-xs text-slate-700 border-slate-300">
                   <Download className="h-3.5 w-3.5" />
                   Download Payload JSON
                 </Button>
-                <Button
-                  size="sm"
-                  onClick={() => setShowAdpModal(false)}
-                  className="bg-slate-900 text-white hover:bg-slate-800"
-                >
+                <Button size="sm" onClick={() => setShowAdpModal(false)} className="bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]">
                   Done
                 </Button>
               </div>
             </div>
           ) : (
-            /* Pre-flight Step-by-Step Card */
             <div className="space-y-5 py-4 text-sm">
-              {/* Pay Group & Schedule Reference */}
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-2 text-xs">
                 <div className="flex justify-between">
                   <span className="text-slate-500">ADP Pay Group Code:</span>
@@ -1251,21 +1293,13 @@ export default function PayrollClient({
                   <span className="text-slate-500">Staff In Scope:</span>
                   <span className="font-medium text-slate-800">{cycle.items.length} workers</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Regular / Overtime / Prep:</span>
-                  <span className="font-medium text-slate-800">
-                    {cycle.total_regular_hours.toFixed(1)} REG • {cycle.total_overtime_hours.toFixed(1)} OVT • {cycle.total_prep_hours.toFixed(1)} PREP
-                  </span>
-                </div>
               </div>
 
-              {/* Pre-flight Validation Checklist */}
               <div>
                 <h4 className="text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-                  Pre-Flight Verification Checklist
+                  Pre-Flight Verification
                 </h4>
                 <div className="space-y-2">
-                  {/* Item 1: AOID verification */}
                   <div className="flex items-center justify-between p-2.5 rounded-lg border border-slate-200 bg-white text-xs">
                     <span className="flex items-center gap-2 text-slate-700">
                       {missingAoidCount === 0 ? (
@@ -1281,8 +1315,6 @@ export default function PayrollClient({
                       <span className="text-rose-700 font-semibold text-[11px]">{missingAoidCount} Missing</span>
                     )}
                   </div>
-
-                  {/* Item 2: Open shift verification */}
                   <div className="flex items-center justify-between p-2.5 rounded-lg border border-slate-200 bg-white text-xs">
                     <span className="flex items-center gap-2 text-slate-700">
                       <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
@@ -1290,19 +1322,9 @@ export default function PayrollClient({
                     </span>
                     <span className="text-emerald-700 font-semibold text-[11px]">Clear</span>
                   </div>
-
-                  {/* Item 3: Earning codes verification */}
-                  <div className="flex items-center justify-between p-2.5 rounded-lg border border-slate-200 bg-white text-xs">
-                    <span className="flex items-center gap-2 text-slate-700">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                      Standard ADP earning codes (REG, OVT, PREP, MEET)
-                    </span>
-                    <span className="text-emerald-700 font-semibold text-[11px]">Standardized</span>
-                  </div>
                 </div>
               </div>
 
-              {/* Validation errors warning */}
               {!adpValidation.valid && (
                 <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-1">
                   <div className="font-semibold flex items-center gap-1.5">
@@ -1318,29 +1340,14 @@ export default function PayrollClient({
               )}
 
               <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => triggerJsonDownload(`adp-payload-preview.json`, adpPayload)}
-                  className="text-xs text-slate-600"
-                >
+                <Button variant="outline" size="sm" onClick={() => triggerJsonDownload(`adp-payload-preview.json`, adpPayload)} className="text-xs text-slate-600">
                   Inspect Payload JSON
                 </Button>
                 <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowAdpModal(false)}
-                    disabled={isSyncingAdp}
-                  >
+                  <Button variant="outline" size="sm" onClick={() => setShowAdpModal(false)} disabled={isSyncingAdp}>
                     Cancel
                   </Button>
-                  <Button
-                    size="sm"
-                    onClick={handleConfirmAdpSync}
-                    disabled={!adpValidation.valid || isSyncingAdp}
-                    className="bg-slate-900 text-white hover:bg-slate-800"
-                  >
+                  <Button size="sm" onClick={handleConfirmAdpSync} disabled={!adpValidation.valid || isSyncingAdp} className="bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]">
                     {isSyncingAdp ? 'Transmitting to ADP...' : 'Confirm & Transmit to ADP'}
                   </Button>
                 </div>
@@ -1350,14 +1357,10 @@ export default function PayrollClient({
         </DialogContent>
       </Dialog>
 
-      {/* 7. Modal: Staff Itemized Pay Stub */}
-      <PayStubModal
-        open={showPayStubModal}
-        onOpenChange={setShowPayStubModal}
-        payStub={selectedPayStub}
-      />
+      {/* Modal: Pay Stub */}
+      <PayStubModal open={showPayStubModal} onOpenChange={setShowPayStubModal} payStub={selectedPayStub} />
 
-      {/* 8. Modal: Record Payroll Payment */}
+      {/* Modal: Record Payment */}
       <Dialog open={showPaymentModal} onOpenChange={(open) => !open && setShowPaymentModal(false)}>
         <DialogContent className="max-w-md bg-white rounded-xl shadow-2xl p-6">
           <DialogHeader>
@@ -1379,13 +1382,10 @@ export default function PayrollClient({
           </DialogHeader>
 
           <div className="space-y-4 py-4 text-sm">
-            {/* Payment Summary Box */}
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1.5">
               <div className="flex justify-between">
                 <span className="text-slate-500">Pay Period:</span>
-                <span className="font-semibold text-slate-800">
-                  {cycle.start_date} to {cycle.end_date}
-                </span>
+                <span className="font-semibold text-slate-800">{cycle.start_date} to {cycle.end_date}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Total Amount:</span>
@@ -1404,7 +1404,6 @@ export default function PayrollClient({
               )}
             </div>
 
-            {/* Payment Date */}
             <div>
               <label htmlFor="payment-date-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
                 Payment Date <span className="text-rose-500">*</span>
@@ -1418,7 +1417,6 @@ export default function PayrollClient({
               />
             </div>
 
-            {/* Payment Method */}
             <div>
               <label htmlFor="payment-method-select" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
                 Payment Method <span className="text-rose-500">*</span>
@@ -1430,14 +1428,11 @@ export default function PayrollClient({
                 className="w-full h-10 rounded-md border border-slate-300 bg-white px-3 py-1 text-sm font-medium text-slate-800 shadow-sm focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
               >
                 {PAYMENT_METHODS.map((method) => (
-                  <option key={method} value={method}>
-                    {method}
-                  </option>
+                  <option key={method} value={method}>{method}</option>
                 ))}
               </select>
             </div>
 
-            {/* Payment Reference / Note */}
             <div>
               <label htmlFor="payment-reference-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
                 Reference / Note (Optional)
@@ -1467,12 +1462,7 @@ export default function PayrollClient({
               <div />
             )}
             <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowPaymentModal(false)}
-                disabled={isRecordingPayment}
-              >
+              <Button variant="outline" size="sm" onClick={() => setShowPaymentModal(false)} disabled={isRecordingPayment}>
                 Cancel
               </Button>
               <Button

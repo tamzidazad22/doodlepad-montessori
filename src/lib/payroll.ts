@@ -13,6 +13,8 @@ export type PayrollCycleStatus = 'draft' | 'review' | 'approved' | 'synced' | 'p
 
 export type PayrollItemStatus = 'ready' | 'missing_adp_id' | 'approved' | 'synced' | 'paid'
 
+export type CompensationType = 'salary' | 'salary_overtime' | 'hourly' | 'project' | 'per_session'
+
 export const PAYMENT_METHODS = [
   'Direct Deposit / EFT',
   'Paper Check',
@@ -44,9 +46,16 @@ export interface StaffCompensationProfile {
   overtime_rate?: number // Overtime rate (OVT), defaults to 1.5x hourly_rate
   adp_associate_oid?: string | null // ADP Associate OID (AOID)
   employee_id?: string | null
-  pay_type?: 'hourly' | 'salary' | 'stipend'
+  pay_type?: 'hourly' | 'salary' | 'stipend' // legacy; prefer compensation_type
   stipend_amount?: number
   is_exempt?: boolean
+  // New multi-structure compensation fields
+  compensation_type?: CompensationType
+  salary_amount?: number
+  salary_frequency?: 'biweekly' | 'monthly' | 'annual'
+  project_fee?: number
+  project_description?: string
+  per_session_rate?: number
 }
 
 export interface PayrollEarningBreakdown {
@@ -88,6 +97,8 @@ export interface PayrollItem {
   payment_date?: string | null
   payment_method?: string | null
   payment_reference?: string | null
+  is_configured?: boolean
+  compensation_type?: CompensationType
 }
 
 export interface PayrollAuditAlert {
@@ -368,17 +379,28 @@ export function calculateWeeklyOvertime(
 }
 
 /**
- * Calculates gross pay with granular rate breakdowns and support for flat stipends.
+ * Calculates gross pay for all compensation structures.
+ * compensationType defaults to 'hourly' for backward compatibility.
  */
 export function calculateGrossPay(params: {
-  regularHours: number
-  overtimeHours: number
-  prepHours: number
+  compensationType?: CompensationType
+  // Hourly / salary_overtime
+  regularHours?: number
+  overtimeHours?: number
+  prepHours?: number
   meetingHours?: number
-  hourlyRate: number
+  hourlyRate?: number
   prepRate?: number
   meetingRate?: number
   overtimeRate?: number
+  // Flat salary
+  salaryAmount?: number
+  // Project
+  projectFee?: number
+  // Per session
+  perSessionRate?: number
+  sessionsCount?: number
+  // Legacy
   stipendAmount?: number
 }): {
   regularPay: number
@@ -388,35 +410,51 @@ export function calculateGrossPay(params: {
   stipendPay: number
   grossPay: number
 } {
-  const {
-    regularHours,
-    overtimeHours,
-    prepHours,
-    meetingHours = 0,
-    hourlyRate,
-    prepRate = hourlyRate,
-    meetingRate = hourlyRate,
-    stipendAmount = 0,
-  } = params
+  const effectiveType = params.compensationType ?? 'hourly'
 
+  if (effectiveType === 'salary') {
+    const regularPay = Math.round((params.salaryAmount ?? 0) * 100) / 100
+    return { regularPay, overtimePay: 0, prepPay: 0, meetingPay: 0, stipendPay: 0, grossPay: regularPay }
+  }
+
+  if (effectiveType === 'salary_overtime') {
+    const regularPay = Math.round((params.salaryAmount ?? 0) * 100) / 100
+    const overtimeHours = params.overtimeHours ?? 0
+    const overtimeRate = params.overtimeRate ?? 0
+    const overtimePay = Math.round(overtimeHours * overtimeRate * 100) / 100
+    const grossPay = Math.round((regularPay + overtimePay) * 100) / 100
+    return { regularPay, overtimePay, prepPay: 0, meetingPay: 0, stipendPay: 0, grossPay }
+  }
+
+  if (effectiveType === 'project') {
+    const regularPay = Math.round((params.projectFee ?? 0) * 100) / 100
+    return { regularPay, overtimePay: 0, prepPay: 0, meetingPay: 0, stipendPay: 0, grossPay: regularPay }
+  }
+
+  if (effectiveType === 'per_session') {
+    const regularPay = Math.round((params.perSessionRate ?? 0) * (params.sessionsCount ?? 1) * 100) / 100
+    return { regularPay, overtimePay: 0, prepPay: 0, meetingPay: 0, stipendPay: 0, grossPay: regularPay }
+  }
+
+  // Default: hourly
+  const regularHours = params.regularHours ?? 0
+  const overtimeHours = params.overtimeHours ?? 0
+  const prepHours = params.prepHours ?? 0
+  const meetingHours = params.meetingHours ?? 0
+  const hourlyRate = params.hourlyRate ?? 0
+  const prepRate = params.prepRate ?? hourlyRate
+  const meetingRate = params.meetingRate ?? hourlyRate
   const overtimeRate = params.overtimeRate !== undefined ? params.overtimeRate : Math.round(hourlyRate * 1.5 * 100) / 100
+  const stipendAmount = params.stipendAmount ?? 0
 
   const regularPay = Math.round(regularHours * hourlyRate * 100) / 100
   const overtimePay = Math.round(overtimeHours * overtimeRate * 100) / 100
   const prepPay = Math.round(prepHours * prepRate * 100) / 100
   const meetingPay = Math.round(meetingHours * meetingRate * 100) / 100
   const stipendPay = Math.round(stipendAmount * 100) / 100
-
   const grossPay = Math.round((regularPay + overtimePay + prepPay + meetingPay + stipendPay) * 100) / 100
 
-  return {
-    regularPay,
-    overtimePay,
-    prepPay,
-    meetingPay,
-    stipendPay,
-    grossPay,
-  }
+  return { regularPay, overtimePay, prepPay, meetingPay, stipendPay, grossPay }
 }
 
 /**
@@ -460,6 +498,7 @@ export function aggregatePayrollItems(params: {
 
   for (const member of staff) {
     const profile = compensationProfiles[member.id] || {}
+    const effectiveType = getEffectiveCompensationType(profile)
     const hourlyRate = profile.hourly_rate ?? 40
     const prepRate = profile.prep_rate ?? hourlyRate
     const meetingRate = profile.meeting_rate ?? hourlyRate
@@ -467,6 +506,15 @@ export function aggregatePayrollItems(params: {
     const stipendAmount = profile.stipend_amount ?? 0
     const adpAssociateOid = profile.adp_associate_oid || null
     const employeeId = profile.employee_id || null
+
+    // Determine if profile is meaningfully configured
+    const isConfigured = !!(
+      profile.compensation_type ||
+      profile.pay_type ||
+      (profile.salary_amount && profile.salary_amount > 0) ||
+      (profile.project_fee && profile.project_fee > 0) ||
+      (profile.per_session_rate && profile.per_session_rate > 0)
+    )
 
     const instructionalEntries: Array<{ date: string; hours: number }> = []
     let prepHours = 0
@@ -540,9 +588,15 @@ export function aggregatePayrollItems(params: {
 
     prepHours = Math.round(prepHours * 100) / 100
     meetingHours = Math.round(meetingHours * 100) / 100
-    const totalHours = Math.round((regularHours + overtimeHours + prepHours + meetingHours) * 100) / 100
+
+    // For non-hourly types, hours are not logged
+    const usesHours = effectiveType === 'hourly' || effectiveType === 'salary_overtime'
+    const totalHours = usesHours
+      ? Math.round((regularHours + overtimeHours + prepHours + meetingHours) * 100) / 100
+      : 0
 
     const payCalculations = calculateGrossPay({
+      compensationType: effectiveType,
       regularHours,
       overtimeHours,
       prepHours,
@@ -552,23 +606,22 @@ export function aggregatePayrollItems(params: {
       meetingRate,
       overtimeRate,
       stipendAmount,
+      salaryAmount: profile.salary_amount,
+      projectFee: profile.project_fee,
+      perSessionRate: profile.per_session_rate,
     })
 
     const auditFlags: string[] = []
     const payment = payments[member.id]
     const isPaid = Boolean(payment && payment.paid)
-    let status: PayrollItemStatus = isPaid ? 'paid' : 'ready'
+    const status: PayrollItemStatus = isPaid ? 'paid' : 'ready'
 
-    if (!adpAssociateOid || adpAssociateOid.trim().length === 0) {
-      auditFlags.push('MISSING_ADP_OID')
-    }
-
-    if (overtimeHours > 0) {
+    if (overtimeHours > 0 && usesHours) {
       auditFlags.push('OVERTIME_DETECTED')
     }
 
     const earnings: PayrollEarningBreakdown[] = []
-    if (regularHours > 0) {
+    if (regularHours > 0 && usesHours) {
       earnings.push({
         earning_code: 'REG',
         hours: regularHours,
@@ -576,7 +629,7 @@ export function aggregatePayrollItems(params: {
         amount: payCalculations.regularPay,
       })
     }
-    if (overtimeHours > 0) {
+    if (overtimeHours > 0 && usesHours) {
       earnings.push({
         earning_code: 'OVT',
         hours: overtimeHours,
@@ -584,7 +637,7 @@ export function aggregatePayrollItems(params: {
         amount: payCalculations.overtimePay,
       })
     }
-    if (prepHours > 0) {
+    if (prepHours > 0 && usesHours) {
       earnings.push({
         earning_code: 'PREP',
         hours: prepHours,
@@ -592,7 +645,7 @@ export function aggregatePayrollItems(params: {
         amount: payCalculations.prepPay,
       })
     }
-    if (meetingHours > 0) {
+    if (meetingHours > 0 && usesHours) {
       earnings.push({
         earning_code: 'MEET',
         hours: meetingHours,
@@ -608,10 +661,10 @@ export function aggregatePayrollItems(params: {
       role: member.role || 'Teacher Guide',
       adp_associate_oid: adpAssociateOid,
       employee_id: employeeId,
-      regular_hours: regularHours,
-      overtime_hours: overtimeHours,
-      prep_hours: prepHours,
-      meeting_hours: meetingHours,
+      regular_hours: usesHours ? regularHours : 0,
+      overtime_hours: usesHours ? overtimeHours : 0,
+      prep_hours: usesHours ? prepHours : 0,
+      meeting_hours: usesHours ? meetingHours : 0,
       total_hours: totalHours,
       hourly_rate: hourlyRate,
       prep_rate: prepRate,
@@ -631,6 +684,8 @@ export function aggregatePayrollItems(params: {
       payment_date: isPaid ? (payment?.payment_date || null) : null,
       payment_method: isPaid ? (payment?.payment_method || null) : null,
       payment_reference: isPaid ? (payment?.payment_reference || null) : null,
+      is_configured: isConfigured,
+      compensation_type: effectiveType,
     })
   }
 
@@ -742,5 +797,49 @@ export function auditPayrollItems(
     negativeHoursCount,
     totalGrossPay,
     totalHours,
+  }
+}
+
+export function getCompensationTypeLabel(type?: CompensationType | string): string {
+  switch (type) {
+    case 'salary': return 'Flat Salary'
+    case 'salary_overtime': return 'Flat Salary + Overtime'
+    case 'hourly': return 'Hourly'
+    case 'project': return 'Project / Studio'
+    case 'per_session': return 'Per Session / Daily'
+    default: return 'Hourly'
+  }
+}
+
+export function getEffectiveCompensationType(profile: Partial<StaffCompensationProfile>): CompensationType {
+  if (profile.compensation_type) return profile.compensation_type
+  if (profile.pay_type === 'salary' || profile.pay_type === 'stipend') return 'salary'
+  return 'hourly'
+}
+
+export function formatCompensationSummary(profile: Partial<StaffCompensationProfile>): string {
+  const type = getEffectiveCompensationType(profile)
+  const fmt = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
+
+  switch (type) {
+    case 'salary': {
+      const freq = profile.salary_frequency === 'biweekly' ? 'bi-weekly' : profile.salary_frequency === 'annual' ? '/yr' : '/mo'
+      return profile.salary_amount ? `Flat Salary ($${fmt(profile.salary_amount)}${freq})` : ''
+    }
+    case 'salary_overtime': {
+      return profile.salary_amount ? `Salary + OT ($${fmt(profile.salary_amount)} base)` : ''
+    }
+    case 'hourly': {
+      return profile.hourly_rate ? `Hourly ($${profile.hourly_rate}/hr)` : ''
+    }
+    case 'project': {
+      if (!profile.project_fee) return ''
+      if (profile.project_description) return `Studio: ${profile.project_description} ($${fmt(profile.project_fee)})`
+      return `Project / Studio ($${fmt(profile.project_fee)})`
+    }
+    case 'per_session': {
+      return profile.per_session_rate ? `Per Session ($${profile.per_session_rate}/session)` : ''
+    }
+    default: return ''
   }
 }

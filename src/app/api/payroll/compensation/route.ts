@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/auth/roles'
 import { getRequestUser } from '@/lib/auth/request-user'
-import type { StaffCompensationProfile } from '@/lib/payroll'
+import type { StaffCompensationProfile, CompensationType } from '@/lib/payroll'
 
 async function handleCompensationUpdate(req: NextRequest) {
   const user = await getRequestUser()
@@ -99,6 +99,39 @@ async function handleCompensationUpdate(req: NextRequest) {
     ? (rawPayType as 'hourly' | 'salary' | 'stipend')
     : 'hourly'
 
+  const rawCompType = typeof body.compensation_type === 'string' ? body.compensation_type : null
+  const compensationType: CompensationType | null = ['salary', 'salary_overtime', 'hourly', 'project', 'per_session'].includes(rawCompType ?? '')
+    ? (rawCompType as CompensationType)
+    : null
+
+  const salaryAmount = body.salary_amount !== undefined && body.salary_amount !== null && body.salary_amount !== ''
+    ? Number(body.salary_amount)
+    : null
+  if (salaryAmount !== null && (isNaN(salaryAmount) || salaryAmount < 0)) {
+    return NextResponse.json({ error: 'salary_amount must be a non-negative number' }, { status: 400 })
+  }
+
+  const rawSalaryFreq = typeof body.salary_frequency === 'string' ? body.salary_frequency : null
+  const salaryFrequency = ['biweekly', 'monthly', 'annual'].includes(rawSalaryFreq ?? '')
+    ? (rawSalaryFreq as 'biweekly' | 'monthly' | 'annual')
+    : null
+
+  const projectFee = body.project_fee !== undefined && body.project_fee !== null && body.project_fee !== ''
+    ? Number(body.project_fee)
+    : null
+  if (projectFee !== null && (isNaN(projectFee) || projectFee < 0)) {
+    return NextResponse.json({ error: 'project_fee must be a non-negative number' }, { status: 400 })
+  }
+
+  const projectDescription = typeof body.project_description === 'string' ? body.project_description.trim() : null
+
+  const perSessionRate = body.per_session_rate !== undefined && body.per_session_rate !== null && body.per_session_rate !== ''
+    ? Number(body.per_session_rate)
+    : null
+  if (perSessionRate !== null && (isNaN(perSessionRate) || perSessionRate < 0)) {
+    return NextResponse.json({ error: 'per_session_rate must be a non-negative number' }, { status: 400 })
+  }
+
   const profilePayload = {
     school_id: school.id,
     staff_id: staffId,
@@ -110,6 +143,12 @@ async function handleCompensationUpdate(req: NextRequest) {
     employee_id: employeeId,
     pay_type: payType,
     stipend_amount: stipendAmount,
+    compensation_type: compensationType,
+    salary_amount: salaryAmount,
+    salary_frequency: salaryFrequency,
+    project_fee: projectFee,
+    project_description: projectDescription,
+    per_session_rate: perSessionRate,
     updated_at: new Date().toISOString(),
   }
 
@@ -137,6 +176,12 @@ async function handleCompensationUpdate(req: NextRequest) {
       employee_id: employeeId,
       pay_type: payType,
       stipend_amount: stipendAmount,
+      compensation_type: compensationType ?? undefined,
+      salary_amount: salaryAmount ?? undefined,
+      salary_frequency: salaryFrequency ?? undefined,
+      project_fee: projectFee ?? undefined,
+      project_description: projectDescription ?? undefined,
+      per_session_rate: perSessionRate ?? undefined,
     }
 
     return NextResponse.json({
@@ -157,6 +202,12 @@ async function handleCompensationUpdate(req: NextRequest) {
         employee_id: employeeId,
         pay_type: payType,
         stipend_amount: stipendAmount,
+        compensation_type: compensationType ?? undefined,
+        salary_amount: salaryAmount ?? undefined,
+        salary_frequency: salaryFrequency ?? undefined,
+        project_fee: projectFee ?? undefined,
+        project_description: projectDescription ?? undefined,
+        per_session_rate: perSessionRate ?? undefined,
       },
       warning: message,
     })
