@@ -7,10 +7,11 @@ export type BillingInvoice = {
   paid_at: string | null
 }
 
-export const BILLING_FILTERS = ['open', 'overdue', 'draft', 'paid', 'void'] as const
+export const BILLING_FILTERS = ['all', 'open', 'overdue', 'draft', 'paid', 'void'] as const
 export type BillingFilter = (typeof BILLING_FILTERS)[number]
 
 export const FILTER_LABELS: Record<BillingFilter, string> = {
+  all: 'All',
   open: 'Open',
   overdue: 'Overdue',
   draft: 'Drafts',
@@ -28,6 +29,7 @@ export const isOverdue = (invoice: BillingInvoice, today = dayString()) =>
 
 /** "Open" holds every unpaid sent invoice, late ones included; "Overdue" narrows to the late ones. */
 export function matchesFilter(invoice: BillingInvoice, filter: BillingFilter, today = dayString()) {
+  if (filter === 'all') return true
   if (filter === 'open') return invoice.status === 'sent'
   if (filter === 'overdue') return isOverdue(invoice, today)
   return invoice.status === filter

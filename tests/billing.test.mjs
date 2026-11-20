@@ -24,7 +24,25 @@ test('filters sort every invoice into the right list and Open includes late ones
     inv({ status: 'paid' }),
     inv({ status: 'void' }),
   ]
-  assert.deepEqual(b.countByFilter(list, today), { open: 2, overdue: 1, draft: 1, paid: 1, void: 1 })
+  assert.deepEqual(b.countByFilter(list, today), { all: 5, open: 2, overdue: 1, draft: 1, paid: 1, void: 1 })
+})
+
+test('matchesFilter with all matches every status', () => {
+  const statuses = ['sent', 'draft', 'paid', 'void']
+  for (const status of statuses) {
+    assert.equal(b.matchesFilter(inv({ status }), 'all', today), true, `all should match ${status}`)
+  }
+})
+
+test('countByFilter includes all equal to total invoice count', () => {
+  const list = [
+    inv({}),
+    inv({ status: 'draft' }),
+    inv({ status: 'paid' }),
+    inv({ status: 'void' }),
+  ]
+  const counts = b.countByFilter(list, today)
+  assert.equal(counts.all, list.length)
 })
 
 test('totals are kept per currency and never mixed', () => {

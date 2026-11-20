@@ -201,7 +201,7 @@ export default function OperatorBilling({
 }) {
   const [invoices, setInvoices] = useState(initialInvoices)
   const [offlinePayments, setOfflinePayments] = useState(initialOfflinePayments)
-  const [filter, setFilter] = useState<BillingFilter>('open')
+  const [filter, setFilter] = useState<BillingFilter>('all')
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -832,7 +832,7 @@ export default function OperatorBilling({
       setNotice(
         status === 'sent'
           ? `Invoice sent to the family${data.emailing ? ' and emailed to them' : ''}.`
-          : 'Invoice voided.',
+          : `Invoice "${invoice.title}" voided. Moved to Void filter.`,
       )
     } catch {
       setError('That did not save. Check your connection and try again.')
@@ -986,6 +986,7 @@ export default function OperatorBilling({
   }
 
   const emptyText: Record<BillingFilter, string> = {
+    all: 'No invoices have been created yet.',
     open: 'No open invoices. Create one when tuition or fees are due.',
     overdue: 'Nothing is overdue.',
     draft:
@@ -1137,7 +1138,33 @@ export default function OperatorBilling({
 
       {billingTab === 'invoices' && (
         <>
-          <div className="mb-4 flex flex-wrap items-end gap-3">
+          <div className="mb-4 space-y-3">
+        {/* Filter pills */}
+        <div className="flex flex-wrap gap-2">
+          {BILLING_FILTERS.map((f) => {
+            const active = filter === f
+            return (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setFilter(f)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'bg-[var(--navy)] text-white shadow-sm'
+                    : 'border border-[var(--line)] bg-white text-[var(--slate)] hover:border-[var(--slate-light)] hover:text-[var(--navy)]'
+                }`}
+              >
+                {FILTER_LABELS[f]}
+                <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${active ? 'bg-white/20 text-white' : 'bg-[var(--bg-soft)] text-[var(--navy)]'}`}>
+                  {counts[f]}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Search + sort row */}
+        <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-0 grow basis-64">
           <label htmlFor="billing-search" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
             Search invoices
@@ -1147,15 +1174,6 @@ export default function OperatorBilling({
             <Input id="billing-search" type="search" placeholder="Family, student, title or reference" value={search}
               onChange={(e) => setSearch(e.target.value)} className="h-9 pl-9" />
           </div>
-        </div>
-        <div>
-          <label htmlFor="billing-status-filter" className="mb-1 block text-xs font-semibold text-[var(--navy)]">Status</label>
-          <select id="billing-status-filter" value={filter} onChange={(e) => setFilter(e.target.value as BillingFilter)}
-            className="h-9 rounded-lg border border-[var(--line)] bg-white px-3 text-sm text-[var(--navy)]">
-            {BILLING_FILTERS.map((option) => (
-              <option key={option} value={option}>{FILTER_LABELS[option]} ({counts[option]})</option>
-            ))}
-          </select>
         </div>
         <div>
           <label htmlFor="billing-sort" className="mb-1 block text-xs font-semibold text-[var(--navy)]">Sort by</label>
@@ -1200,6 +1218,7 @@ export default function OperatorBilling({
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
+        </div>
       </div>
 
       {filter === 'draft' && counts.draft > 0 && (
@@ -1218,27 +1237,58 @@ export default function OperatorBilling({
         <div className="rounded-xl border border-dashed border-gray-200 bg-white py-14 text-center">
           <CreditCard className="mx-auto mb-3 h-10 w-10 text-gray-300" />
           <p className="font-medium text-gray-500">
-            {search ? `No invoices matching "${search}" found in ${FILTER_LABELS[filter]}.` : emptyText[filter]}
+            {search
+              ? `No invoices matching "${search}" found in ${FILTER_LABELS[filter]}.`
+              : emptyText[filter]}
           </p>
-          {!search && filter === 'open' && counts.draft > 0 && (
+          {search && (
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <Button size="sm" variant="outline" onClick={() => setSearch('')}>
+                Clear search
+              </Button>
+              {filter !== 'all' && (
+                <Button size="sm" variant="outline" onClick={() => { setFilter('all'); setSearch('') }}>
+                  Search across all invoices
+                </Button>
+              )}
+            </div>
+          )}
+          {!search && filter === 'open' && counts.void > 0 && (
+            <div className="mt-4 flex flex-col items-center justify-center gap-3">
+              <p className="text-sm text-[var(--slate)]">
+                You have <span className="font-semibold text-[var(--navy)]">{counts.void}</span> voided invoice{counts.void === 1 ? '' : 's'}.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button size="sm" variant="outline" onClick={() => setFilter('void')}>
+                  View Voided Invoices ({counts.void})
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setFilter('all')}>
+                  View All Invoices ({counts.all})
+                </Button>
+              </div>
+            </div>
+          )}
+          {!search && filter === 'open' && counts.void === 0 && counts.paid > 0 && (
+            <div className="mt-4 flex flex-col items-center justify-center gap-3">
+              <p className="text-sm text-[var(--slate)]">
+                All <span className="font-semibold text-[var(--navy)]">{counts.paid}</span> invoice{counts.paid === 1 ? ' is' : 's are'} marked paid.
+              </p>
+              <Button size="sm" variant="outline" onClick={() => setFilter('paid')}>
+                View Paid Invoices ({counts.paid})
+              </Button>
+            </div>
+          )}
+          {!search && filter === 'open' && counts.void === 0 && counts.paid === 0 && counts.draft > 0 && (
             <div className="mt-4 flex flex-col items-center justify-center gap-3">
               <p className="text-sm text-[var(--slate)]">
                 You have <span className="font-semibold text-[var(--navy)]">{counts.draft}</span> draft invoice{counts.draft === 1 ? '' : 's'}. Switch to Drafts or Send all drafts.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setFilter('draft')}
-                >
+                <Button size="sm" variant="outline" onClick={() => setFilter('draft')}>
                   Switch to Drafts
                 </Button>
                 {sendable > 0 && (
-                  <Button
-                    size="sm"
-                    disabled={busyId === 'all'}
-                    onClick={sendAllDrafts}
-                  >
+                  <Button size="sm" disabled={busyId === 'all'} onClick={sendAllDrafts}>
                     {busyId === 'all' ? 'Sending…' : `Send all ${sendable} ready ${sendable === 1 ? 'draft' : 'drafts'}`}
                   </Button>
                 )}
