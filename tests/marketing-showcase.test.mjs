@@ -2,165 +2,132 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   SHOWCASE_FEATURES,
+  SHOWCASE_SEGMENT_SECONDS,
   getShowcaseFeature,
+  getAdjacentShowcaseFeature,
+  formatShowcaseTimecode,
 } from '../src/lib/marketing-showcase.ts'
 
-test('SHOWCASE_FEATURES defines all 4 repositioned pillars with valid data structures', () => {
+const REQUIRED_FIELDS = [
+  'id',
+  'number',
+  'tabLabel',
+  'shortLabel',
+  'route',
+  'pageTitle',
+  'pageDescription',
+  'valueRibbon',
+  'sidebarLabel',
+  'accent',
+]
+
+test('SHOWCASE_FEATURES has exactly 4 modules', () => {
   assert.equal(SHOWCASE_FEATURES.length, 4)
+})
 
+test('SHOWCASE_FEATURES contains the 4 expected module ids in order', () => {
   const ids = SHOWCASE_FEATURES.map((f) => f.id)
-  assert.deepEqual(ids, [
-    'portfolios',
-    'tuition',
-    'families',
-    'copilot',
-  ])
+  assert.deepEqual(ids, ['attendance', 'billing', 'schedule', 'copilot'])
+})
 
+test('all modules have required fields with non-empty values', () => {
   for (const feature of SHOWCASE_FEATURES) {
-    assert.ok(feature.id, 'feature must have an id')
-    assert.ok(feature.eyebrow, 'feature must have an eyebrow')
-    assert.ok(feature.title, 'feature must have a title')
-    assert.ok(feature.subtitle, 'feature must have a subtitle')
-    assert.ok(feature.description, 'feature must have a description')
-    assert.ok(feature.tabLabel, 'feature must have a tabLabel')
-    assert.ok(feature.tabIcon, 'feature must have a tabIcon')
-    assert.ok(feature.badge, 'feature must have a badge')
-    assert.ok(feature.metric.label, 'metric must have a label')
-    assert.ok(feature.metric.value, 'metric must have a value')
-    assert.ok(feature.metric.subtext, 'metric must have subtext')
-    assert.ok(Array.isArray(feature.bullets) && feature.bullets.length >= 3, 'must have at least 3 bullets')
-    assert.ok(Array.isArray(feature.featureBullets) && feature.featureBullets.length >= 3, 'must have at least 3 featureBullets')
-    assert.ok(Array.isArray(feature.highlights) && feature.highlights.length >= 4, 'must have at least 4 highlights')
-    assert.ok(feature.actionPill.label, 'actionPill must have a label')
-    assert.ok(feature.actionPill.href.startsWith('/'), 'actionPill must have a valid relative href')
+    for (const field of REQUIRED_FIELDS) {
+      assert.ok(
+        feature[field] !== undefined && feature[field] !== '',
+        `feature "${feature.id}" must have a non-empty "${field}"`,
+      )
+    }
   }
 })
 
-test('getShowcaseFeature retrieves features by id and handles invalid ids cleanly', () => {
-  const portfolios = getShowcaseFeature('portfolios')
-  assert.ok(portfolios)
-  assert.equal(portfolios.id, 'portfolios')
-  assert.equal(portfolios.tabIcon, 'BookOpen')
-
-  const tuition = getShowcaseFeature('tuition')
-  assert.ok(tuition)
-  assert.equal(tuition.id, 'tuition')
-  assert.equal(tuition.tabIcon, 'Receipt')
-
-  const families = getShowcaseFeature('families')
-  assert.ok(families)
-  assert.equal(families.id, 'families')
-  assert.equal(families.tabIcon, 'Users')
-
-  const copilot = getShowcaseFeature('copilot')
-  assert.ok(copilot)
-  assert.equal(copilot.id, 'copilot')
-  assert.equal(copilot.tabIcon, 'Bot')
-
-  const unknown = getShowcaseFeature('non_existent_feature')
-  assert.equal(unknown, undefined)
-})
-
-test('Pillar 1: portfolios elevates Living Portfolios & Multi-Age Mastery', () => {
-  const feature = getShowcaseFeature('portfolios')
-  assert.ok(feature)
-
-  assert.equal(feature.eyebrow, 'STUDENT AGENCY & GROWTH')
-  assert.equal(feature.title, 'Living Portfolios & Multi-Age Mastery')
-  assert.match(feature.description, /Replace standardized test anxiety with dynamic student portfolios/i)
-  assert.match(feature.description, /multi-age inquiry studio tracking/i)
-
-  assert.ok(feature.portfolioMilestone)
-  assert.equal(feature.portfolioMilestone.studentName, 'Maya Lin')
-  assert.equal(feature.portfolioMilestone.studioName, 'Grade 4–6 Mixed Studio')
-  assert.equal(feature.portfolioMilestone.projectTitle, 'Solar Decathlon Architectural Model')
-  assert.match(feature.portfolioMilestone.guideNote, /Maya demonstrated exceptional spatial mastery/i)
-  assert.equal(feature.portfolioMilestone.statusBadge, 'Mastery Verified')
-  assert.ok(feature.portfolioMilestone.competencies.includes('Thermodynamics'))
-
-  assert.ok(feature.highlights.includes('Project Milestones & Artifacts'))
-  assert.ok(feature.highlights.includes('Multi-Age Studio Tracking'))
-  assert.ok(feature.highlights.includes('Narrative Guide Feedback'))
-  assert.ok(feature.highlights.includes('State Mastery Portfolios'))
-})
-
-test('Pillar 2: tuition elevates Sliding-Scale Tuition & State Voucher Remittance', () => {
-  const feature = getShowcaseFeature('tuition')
-  assert.ok(feature)
-
-  assert.equal(feature.eyebrow, 'FINANCIAL SUSTAINABILITY')
-  assert.equal(feature.title, 'Sliding-Scale Tuition & State Voucher Remittance')
-  assert.match(feature.description, /sliding scale tiers/i)
-  assert.match(feature.description, /Florida Step Up \/ PEP/i)
-  assert.match(feature.description, /Arizona ESA/i)
-  assert.match(feature.description, /automatic split-household invoicing/i)
-
-  assert.ok(feature.tuitionBreakdown)
-  assert.equal(feature.tuitionBreakdown.baseTuition, '$1,000.00')
-  assert.equal(feature.tuitionBreakdown.slidingScaleAdjustment, '-$200.00')
-  assert.equal(feature.tuitionBreakdown.voucherCredit, '-$750.00')
-  assert.equal(feature.tuitionBreakdown.familyBalanceDue, '$50.00')
-  assert.equal(feature.tuitionBreakdown.statusBadge, 'Dispatched to Portal')
-
-  assert.ok(feature.highlights.includes('Automatic State Voucher Deductions'))
-  assert.ok(feature.highlights.includes('Sliding-Scale Income Indexing'))
-  assert.ok(feature.highlights.includes('Split-Household Payments'))
-  assert.ok(feature.highlights.includes('1-Click Direct Remittance Run'))
-})
-
-test('Pillar 3: families elevates One Calm Portal Replacing 5 Fragmented Apps', () => {
-  const feature = getShowcaseFeature('families')
-  assert.ok(feature)
-
-  assert.equal(feature.eyebrow, 'CONNECTED COMMUNITY')
-  assert.equal(feature.title, 'One Calm Portal Replacing 5 Fragmented Apps')
-  assert.match(feature.description, /Brightwheel, Seesaw, Google Classroom, and WhatsApp/i)
-  assert.match(feature.description, /daily learning stories, announcements, and direct guide chat/i)
-
-  assert.ok(feature.learningStory)
-  assert.equal(feature.learningStory.momentTitle, 'Morning Robotics & Physics Lab')
-  assert.match(feature.learningStory.caption, /Learners experimented with gear ratios today/i)
-  assert.ok(feature.learningStory.reactions.hearts >= 18)
-  assert.ok(feature.learningStory.directMessage.parentMessage.includes('gear torque'))
-  assert.ok(feature.learningStory.directMessage.guideReply.includes('gearbox'))
-
-  assert.ok(feature.highlights.includes('Daily Learning Photo Stories'))
-  assert.ok(feature.highlights.includes('Direct Two-Way Guide Chat'))
-  assert.ok(feature.highlights.includes('Instant Emergency Broadcasts'))
-  assert.ok(feature.highlights.includes('Zero Parent App Fatigue'))
-})
-
-test('Pillar 4: copilot elevates Autonomous AI School Copilot', () => {
-  const feature = getShowcaseFeature('copilot')
-  assert.ok(feature)
-
-  assert.equal(feature.eyebrow, 'OPERATIONAL INTELLIGENCE')
-  assert.equal(feature.title, 'Your AI Co-Director & Operator Colleague')
-  assert.match(feature.description, /Run an entire microschool with a lean 1–2 person team/i)
-  assert.match(feature.description, /plans inquiry studios, calculates voucher tuition, drafts parent updates/i)
-
-  assert.ok(feature.copilotConversation)
-  assert.match(feature.copilotConversation.operatorPrompt, /plan a physics workshop next Tuesday/i)
-  assert.match(feature.copilotConversation.copilotResponse, /Elementary Studio during their morning inquiry block/i)
-  assert.match(feature.copilotConversation.copilotResponse, /Newton's Laws/i)
-  assert.equal(feature.copilotConversation.actionPillLabel, 'Plan & Share Studio')
-
-  assert.ok(feature.highlights.includes('Natural Conversational Planning'))
-  assert.ok(feature.highlights.includes('Live School Context Awareness'))
-  assert.ok(feature.highlights.includes('1-Click Administrative Execution'))
-  assert.ok(feature.highlights.includes('Voice Dictation & Mobile Ready'))
-})
-
-test('Attendance is framed as foundational trusted background utility, not the hero headline', () => {
-  // Verify none of the 4 pillar hero titles are about door attendance
+test('all module routes are relative paths matching /id', () => {
   for (const feature of SHOWCASE_FEATURES) {
-    assert.doesNotMatch(feature.title, /^Door Attendance/i)
-    assert.doesNotMatch(feature.title, /Roll Call/i)
+    assert.match(feature.route, /^\/[a-z]+$/, `route for "${feature.id}" must be a relative path`)
+    assert.equal(feature.route, `/${feature.id}`)
   }
+})
 
-  // Verify foundational notes exist to reassure operators about safety and attendance
-  const featuresWithFoundationalNotes = SHOWCASE_FEATURES.filter((f) => f.foundationalNote)
-  assert.equal(featuresWithFoundationalNotes.length, 4)
-  assert.ok(featuresWithFoundationalNotes.some((f) => f.foundationalNote?.toLowerCase().includes('attendance')))
-  assert.ok(featuresWithFoundationalNotes.some((f) => f.foundationalNote?.toLowerCase().includes('licensing')))
+test('all module accent values are valid', () => {
+  const valid = new Set(['emerald', 'blue', 'violet'])
+  for (const feature of SHOWCASE_FEATURES) {
+    assert.ok(valid.has(feature.accent), `feature "${feature.id}" accent must be emerald|blue|violet`)
+  }
+})
+
+test('getShowcaseFeature returns the correct feature by id', () => {
+  for (const feature of SHOWCASE_FEATURES) {
+    const found = getShowcaseFeature(feature.id)
+    assert.ok(found, `getShowcaseFeature("${feature.id}") must return a feature`)
+    assert.equal(found.id, feature.id)
+  }
+})
+
+test('getShowcaseFeature returns undefined for an invalid id', () => {
+  assert.equal(getShowcaseFeature('nonexistent'), undefined)
+  assert.equal(getShowcaseFeature(''), undefined)
+  assert.equal(getShowcaseFeature('dashboard'), undefined)
+})
+
+test('getAdjacentShowcaseFeature navigates forward through all modules', () => {
+  assert.equal(getAdjacentShowcaseFeature('attendance', 1), 'billing')
+  assert.equal(getAdjacentShowcaseFeature('billing', 1), 'schedule')
+  assert.equal(getAdjacentShowcaseFeature('schedule', 1), 'copilot')
+})
+
+test('getAdjacentShowcaseFeature wraps forward from last to first', () => {
+  assert.equal(getAdjacentShowcaseFeature('copilot', 1), 'attendance')
+})
+
+test('getAdjacentShowcaseFeature navigates backward through all modules', () => {
+  assert.equal(getAdjacentShowcaseFeature('copilot', -1), 'schedule')
+  assert.equal(getAdjacentShowcaseFeature('schedule', -1), 'billing')
+  assert.equal(getAdjacentShowcaseFeature('billing', -1), 'attendance')
+})
+
+test('getAdjacentShowcaseFeature wraps backward from first to last', () => {
+  assert.equal(getAdjacentShowcaseFeature('attendance', -1), 'copilot')
+})
+
+test('SHOWCASE_SEGMENT_SECONDS is 7', () => {
+  assert.equal(SHOWCASE_SEGMENT_SECONDS, 7)
+})
+
+test('formatShowcaseTimecode formats timecode for first segment at 0s', () => {
+  const result = formatShowcaseTimecode(0, 0)
+  assert.equal(result, '0:00 / 0:28')
+})
+
+test('formatShowcaseTimecode formats timecode mid-first segment', () => {
+  const result = formatShowcaseTimecode(0, 4)
+  assert.equal(result, '0:04 / 0:28')
+})
+
+test('formatShowcaseTimecode formats timecode at start of second segment', () => {
+  const result = formatShowcaseTimecode(1, 0)
+  assert.equal(result, '0:07 / 0:28')
+})
+
+test('formatShowcaseTimecode formats timecode mid-second segment', () => {
+  const result = formatShowcaseTimecode(1, 3)
+  assert.equal(result, '0:10 / 0:28')
+})
+
+test('formatShowcaseTimecode formats timecode at start of last segment', () => {
+  const result = formatShowcaseTimecode(3, 0)
+  assert.equal(result, '0:21 / 0:28')
+})
+
+test('formatShowcaseTimecode clamps elapsed to total duration', () => {
+  const result = formatShowcaseTimecode(3, 100)
+  assert.equal(result, '0:28 / 0:28')
+})
+
+test('formatShowcaseTimecode clamps negative elapsed to 0', () => {
+  const result = formatShowcaseTimecode(0, -5)
+  assert.equal(result, '0:00 / 0:28')
+})
+
+test('total tour duration equals 4 segments × 7 seconds = 28 seconds', () => {
+  assert.equal(SHOWCASE_FEATURES.length * SHOWCASE_SEGMENT_SECONDS, 28)
 })
