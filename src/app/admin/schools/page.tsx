@@ -27,7 +27,6 @@ import {
   Trash2,
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
-import { createClient } from '@/lib/supabase/client'
 import { BrandLoader } from '@/components/brand/BrandLoader'
 import {
   MODULE_SETTINGS,
@@ -268,8 +267,7 @@ function SchoolsContent() {
       status: number,
       data: { schools?: School[]; users?: CandidateUser[]; isSuperAdmin?: boolean },
     ) => {
-      if (status === 401) setAccess('signin')
-      else if (status === 403) setAccess('denied')
+      if (status === 401 || status === 403) setAccess('signin')
       else {
         setSchools(data.schools || [])
         setAvailableUsers(data.users || [])
@@ -351,10 +349,14 @@ function SchoolsContent() {
     e.preventDefault()
     setSigningIn(true)
     setSignInError('')
-    const supabase = createClient()
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
-    if (error) {
-      setSignInError("That email or password didn't work.")
+    const res = await fetch('/api/admin/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email.trim(), password }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      setSignInError(data.error || "That email or password didn't work.")
       setSigningIn(false)
       return
     }
@@ -364,8 +366,7 @@ function SchoolsContent() {
   }
 
   const handleSignOut = async () => {
-    const supabase = createClient()
-    await supabase.auth.signOut()
+    await fetch('/api/admin/auth/logout', { method: 'POST' })
     setSchools([])
     setEmail('')
     setPassword('')
@@ -607,29 +608,10 @@ function SchoolsContent() {
                 >
                   {signingIn ? 'Signing in…' : 'Sign in'}
                 </button>
-              </form>
-            )}
-            {access === 'denied' && (
-              <div className="space-y-4 text-center">
-                <p role="alert" className="text-sm text-[#64748B]">
-                  This account doesn&rsquo;t have admin access.
+                <p className="mt-3 text-center text-xs text-[#94A3B8]">
+                  Separate from your product session — signing in here will not affect your operator or teacher login.
                 </p>
-                <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-                  <button
-                    type="button"
-                    onClick={handleSignOut}
-                    className="inline-flex items-center justify-center rounded-lg bg-[#0F172A] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#1B2A4A]"
-                  >
-                    Sign out &amp; switch account
-                  </button>
-                  <Link
-                    href="/dashboard"
-                    className="inline-flex items-center justify-center rounded-lg border border-[#E2E8F0] px-4 py-2.5 text-xs font-bold text-[#64748B] transition hover:bg-[#F8FAFC]"
-                  >
-                    Back to the app
-                  </Link>
-                </div>
-              </div>
+              </form>
             )}
           </div>
         </div>

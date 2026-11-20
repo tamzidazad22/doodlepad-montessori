@@ -61,9 +61,17 @@ test('requirePlatformAdmin reads dp_admin_token first', () => {
   assert(src.includes('getUserFromAdminToken'), 'must validate token without touching session')
 })
 
-test('requirePlatformAdmin has backward-compat fallback to standard session', () => {
+test('requirePlatformAdmin returns 401 when dp_admin_token is absent (no product session fallback)', () => {
   const src = readSrc('lib/admin-access.ts')
-  assert(src.includes('createClient'), 'must have fallback to standard session for compat')
+  assert(!src.includes("from '@/lib/supabase/server'"), 'must not import supabase/server (product session) client')
+  assert(!src.includes('supabase.auth.getUser()') || src.includes('getUserFromAdminToken'), 'must not check product session via supabase.auth.getUser()')
+  assert(src.includes("'Admin sign in required.'"), 'must return 401 Admin sign in required when no token')
+})
+
+test('requirePlatformAdmin returns 403 only when token present but user is not platform admin', () => {
+  const src = readSrc('lib/admin-access.ts')
+  assert(src.includes("status: 403"), 'must return 403 for token-present but non-admin user')
+  assert(src.includes('isPlatformAdmin'), 'must check isPlatformAdmin before returning 403')
 })
 
 console.log('\n── Platform Admin Role Routing ──')
@@ -137,6 +145,64 @@ test('admin page handleSignOut posts to /api/admin/auth/logout', () => {
     'admin page must POST to /api/admin/auth/logout')
 })
 
-console.log(`\n${'─'.repeat(50)}`)
+console.log('\n── Admin sub-pages auth separation ──')
+
+test('schools page handleSignIn uses /api/admin/auth/login (not supabase.auth)', () => {
+  const src = readSrc('app/admin/schools/page.tsx')
+  assert(src.includes('/api/admin/auth/login'),
+    'schools page must POST to /api/admin/auth/login')
+  assert(!src.includes('supabase.auth.signInWithPassword'),
+    'schools handleSignIn must not use supabase.auth.signInWithPassword')
+})
+
+test('schools page handleSignOut uses /api/admin/auth/logout (not supabase.auth.signOut)', () => {
+  const src = readSrc('app/admin/schools/page.tsx')
+  assert(src.includes('/api/admin/auth/logout'),
+    'schools page must POST to /api/admin/auth/logout')
+  assert(!src.includes('supabase.auth.signOut'),
+    'schools handleSignOut must not call supabase.auth.signOut()')
+})
+
+test('schools page treats 403 as signin state (not denied)', () => {
+  const src = readSrc('app/admin/schools/page.tsx')
+  assert(!src.includes("setAccess('denied')"),
+    'schools page must never set access to denied')
+  assert(src.includes("status === 403") && src.includes("setAccess('signin')"),
+    'schools page must treat 403 as signin state')
+})
+
+test('pilot-requests page handleSignIn uses /api/admin/auth/login', () => {
+  const src = readSrc('app/admin/pilot-requests/page.tsx')
+  assert(src.includes('/api/admin/auth/login'),
+    'pilot-requests page must POST to /api/admin/auth/login')
+  assert(!src.includes('supabase.auth.signInWithPassword'),
+    'pilot-requests handleSignIn must not use supabase.auth.signInWithPassword')
+})
+
+test('pilot-requests page handleSignOut uses /api/admin/auth/logout', () => {
+  const src = readSrc('app/admin/pilot-requests/page.tsx')
+  assert(src.includes('/api/admin/auth/logout'),
+    'pilot-requests page must POST to /api/admin/auth/logout')
+  assert(!src.includes('supabase.auth.signOut'),
+    'pilot-requests handleSignOut must not call supabase.auth.signOut()')
+})
+
+test('pilot-requests page treats 403 as signin state (not denied)', () => {
+  const src = readSrc('app/admin/pilot-requests/page.tsx')
+  assert(!src.includes("setAccess('denied')"),
+    'pilot-requests page must never set access to denied')
+  assert(src.includes("status === 403") && src.includes("setAccess('signin')"),
+    'pilot-requests page must treat 403 as signin state')
+})
+
+test('admin sub-pages do not import supabase client for auth', () => {
+  const schools = readSrc('app/admin/schools/page.tsx')
+  const pilot = readSrc('app/admin/pilot-requests/page.tsx')
+  assert(!schools.includes("from '@/lib/supabase/client'"),
+    'schools page must not import supabase client (auth is via admin token only)')
+  assert(!pilot.includes("from '@/lib/supabase/client'"),
+    'pilot-requests page must not import supabase client')
+})
+
 console.log(`Total: ${passed + failed} | Passed: ${passed} | Failed: ${failed}`)
 if (failed > 0) process.exit(1)

@@ -1,7 +1,6 @@
 import 'server-only'
 import { cookies } from 'next/headers'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
-import { createClient } from '@/lib/supabase/server'
 import { ADMIN_EMAILS } from '@/lib/supabase/admin'
 
 export const PRIMARY_SUPER_ADMIN_EMAIL = 'tamzidazad1@gmail.com'
@@ -54,31 +53,20 @@ async function getUserFromAdminToken(token: string) {
 }
 
 export async function requirePlatformAdmin() {
-  // Try isolated admin cookie first
   const cookieStore = await cookies()
   const adminToken = cookieStore.get('dp_admin_token')?.value
 
-  if (adminToken) {
-    const user = await getUserFromAdminToken(adminToken)
-    if (user && user.email && user.email_confirmed_at && isPlatformAdmin(user)) {
-      const isSuper = isSuperAdmin(user)
-      return {
-        user,
-        isSuperAdmin: isSuper,
-        role: isSuper ? ('super_admin' as const) : ('admin' as const),
-      } as const
-    }
-    // Invalid or expired token — fall through to standard session check
+  if (!adminToken) {
+    return { error: 'Admin sign in required.', status: 401 } as const
   }
 
-  // Fallback: check standard session (supports backward compat during transition)
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return { error: 'Sign in to continue.', status: 401 } as const
-  if (!user.email || !user.email_confirmed_at || !isPlatformAdmin(user))
+  const user = await getUserFromAdminToken(adminToken)
+  if (!user || !user.email || !user.email_confirmed_at) {
+    return { error: 'Admin sign in required.', status: 401 } as const
+  }
+  if (!isPlatformAdmin(user)) {
     return { error: 'Forbidden', status: 403 } as const
+  }
 
   const isSuper = isSuperAdmin(user)
   return {
