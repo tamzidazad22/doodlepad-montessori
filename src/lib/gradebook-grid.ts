@@ -1,7 +1,9 @@
 import {
   latestScore,
   needsRevisit,
+  skillSummary,
   type GradebookScore,
+  type SkillTrend,
   type GradebookSkill,
   type MasteryLevel,
 } from '@/lib/gradebook'
@@ -45,6 +47,9 @@ export function buildGradebookGrid(input: {
   skills: readonly GradebookSkill[]
   scores: readonly GradebookScore[]
   now: Date | number | string
+  /** Revisit thresholds; the same values must be passed to buildRevisitQueue. */
+  afterDays?: number
+  belowLevel?: number
 }): GradebookGrid {
   const skills = orderSkills(input.skills)
   const students = [...input.students].sort((a, b) => collator.compare(a.name, b.name))
@@ -68,9 +73,111 @@ export function buildGradebookGrid(input: {
         level: latest ? latest.level : null,
         label: latest ? LEVEL_LABELS[latest.level] : 'Not assessed',
         attempts: scores.length,
-        revisit: needsRevisit(scores, { now: input.now }),
+        revisit: needsRevisit(scores, { now: input.now, afterDays: input.afterDays, belowLevel: input.belowLevel }),
       }
     }),
   }))
   return { skills, rows }
+}
+
+// ---- Revisit queue (GB-6) ------------------------------------------------------------------
+
+export const REVISIT_AFTER_DAYS_OPTIONS = [7, 14, 21, 30] as const
+export const REVISIT_BELOW_LEVEL_OPTIONS = [2, 3, 4] as const
+export const DEFAULT_REVISIT_AFTER_DAYS = 14
+export const DEFAULT_REVISIT_BELOW_LEVEL = 3
+
+export type RevisitOptions = {
+  now: Date | number | string
+  afterDays?: number
+  belowLevel?: number
+}
+
+export type RevisitRow = {
+  studentId: string
+  studentName: string
+  skillId: string
+  skillName: string
+  subject: string
+  latestLevel: MasteryLevel
+  attempts: number
+  lastAssessedOn: string
+  daysSince: number
+  trend: SkillTrend
+}
+
+const DAY_MS = 86_400_000
+
+function daysBetween(assessedOn: string, now: RevisitOptions['now']): number {
+  const assessed = Date.parse(`${assessedOn}T00:00:00Z`)
+  const current = now instanceof Date ? now.getTime() : new Date(now).getTime()
+  if (Number.isNaN(assessed) || Number.isNaN(current)) return 0
+  return Math.max(0, Math.floor((current - assessed) / DAY_MS))
+}
+
+/**
+ * Student + skill pairs that need another attempt, most overdue first, then lowest level, then
+ * student name, then skill name, then ids. Uses needsRevisit for the rule, so it always agrees with
+ * the grid tag when given the same thresholds. Archived skills and unassessed pairs are excluded
+ * (the grid already drops archived skills).
+ */
+export function buildRevisitQueue(grid: GradebookGrid, options: RevisitOptions): RevisitRow[] {
+  const skills = new Map(grid.skills.map((skill) => [skill.id, skill]))
+  const rows: RevisitRow[] = []
+  for (const row of grid.rows) {
+    for (const cell of row.cells) {
+      const skill = skills.get(cell.skillId)
+      if (!skill || skill.archived || !cell.latest) continue
+      if (!needsRevisit(cell.scores, options)) continue
+      const summary = skillSummary(cell.scores)
+      rows.push({
+        studentId: row.student.id,
+        studentName: row.student.name,
+        skillId: skill.id,
+        skillName: skill.name,
+        subject: skill.subject,
+        latestLevel: cell.latest.level,
+        attempts: cell.attempts,
+        lastAssessedOn: cell.latest.assessed_on,
+        daysSince: daysBetween(cell.latest.assessed_on, options.now),
+        trend: summary.trend,
+      })
+    }
+  }
+  return rows.sort(
+    (a, b) =>
+      b.daysSince - a.daysSince ||
+      a.latestLevel - b.latestLevel ||
+      collator.compare(a.studentName, b.studentName) ||
+      collator.compare(a.skillName, b.skillName) ||
+      (a.studentId < b.studentId ? -1 : a.studentId > b.studentId ? 1 : 0) ||
+      (a.skillId < b.skillId ? -1 : a.skillId > b.skillId ? 1 : 0),
+  )
+}
+
+export type RevisitGroup = { key: string; title: string; subtitle: string; rows: RevisitRow[] }
+
+/** Groups keep the queue order inside each group; groups are ordered by their most overdue row. */
+function groupRows(rows: readonly RevisitRow[], keyOf: (r: RevisitRow) => string, titleOf: (r: RevisitRow) => string, subtitleOf: (r: RevisitRow) => string): RevisitGroup[] {
+  const groups = new Map<string, RevisitGroup>()
+  for (const row of rows) {
+    const key = keyOf(row)
+    const group = groups.get(key)
+    if (group) group.rows.push(row)
+    else groups.set(key, { key, title: titleOf(row), subtitle: subtitleOf(row), rows: [row] })
+  }
+  return [...groups.values()]
+}
+
+export function groupRevisitBySkill(rows: readonly RevisitRow[]): RevisitGroup[] {
+  return groupRows(rows, (r) => r.skillId, (r) => r.skillName, (r) => r.subject)
+}
+
+export function groupRevisitByStudent(rows: readonly RevisitRow[]): RevisitGroup[] {
+  return groupRows(rows, (r) => r.studentId, (r) => r.studentName, () => '')
+}
+
+/** "14 days" style text for the empty state and controls. */
+export function revisitRuleText(afterDays: number, belowLevel: number): string {
+  return `Every skill was assessed in the last ${afterDays} days or is at level ${belowLevel} and above.`
 }

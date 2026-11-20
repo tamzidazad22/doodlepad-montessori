@@ -4,7 +4,16 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Keyboard
 import { Archive, Plus, RefreshCw, RotateCcw, X } from 'lucide-react'
 import { MAX_NOTE_LENGTH, type GradebookScore, type GradebookSkill, type MasteryLevel } from '@/lib/gradebook'
 import { EvidencePicker, type DraftEvidence } from './EvidencePicker'
-import { LEVEL_LABELS, buildGradebookGrid, type GridCell, type GridStudent } from '@/lib/gradebook-grid'
+import {
+  DEFAULT_REVISIT_AFTER_DAYS,
+  DEFAULT_REVISIT_BELOW_LEVEL,
+  LEVEL_LABELS,
+  buildGradebookGrid,
+  buildRevisitQueue,
+  type GridCell,
+  type GridStudent,
+} from '@/lib/gradebook-grid'
+import { RevisitQueue } from './RevisitQueue'
 
 type ClassOption = { id: string; name: string; studentCount: number }
 type ClassData = {
@@ -437,6 +446,12 @@ export default function GradebookClient({
   const [open, setOpen] = useState<{ studentId: string; skillId: string; preset: MasteryLevel | null } | null>(null)
   const [adding, setAdding] = useState(false)
   const [pos, setPos] = useState({ r: 0, c: 0 })
+  const [tab, setTab] = useState<'grid' | 'revisit'>('grid')
+  // One pair of thresholds drives both the grid "Revisit" tag and the "To revisit" queue.
+  const [afterDays, setAfterDays] = useState(DEFAULT_REVISIT_AFTER_DAYS)
+  const [belowLevel, setBelowLevel] = useState(DEFAULT_REVISIT_BELOW_LEVEL)
+  const queueRefs = useRef(new Map<string, HTMLButtonElement>())
+  const tabRefs = useRef(new Map<string, HTMLButtonElement>())
   const cellRefs = useRef(new Map<string, HTMLButtonElement>())
   const returnFocus = useRef<string | null>(null)
   const loadSeq = useRef(0)
@@ -478,26 +493,52 @@ export default function GradebookClient({
   }, [initialClassId])
 
   const grid = useMemo(
-    () => (data ? buildGradebookGrid({ students: data.students, skills: data.skills, scores: data.scores, now }) : null),
-    [data, now],
+    () => (data ? buildGradebookGrid({ students: data.students, skills: data.skills, scores: data.scores, now, afterDays, belowLevel }) : null),
+    [data, now, afterDays, belowLevel],
   )
+  const queue = useMemo(() => (grid ? buildRevisitQueue(grid, { now, afterDays, belowLevel }) : []), [grid, now, afterDays, belowLevel])
 
   // After the panel closes, return focus to the cell that opened it.
   useEffect(() => {
     if (!open && returnFocus.current) {
-      cellRefs.current.get(returnFocus.current)?.focus()
+      const key = returnFocus.current
+      if (key.startsWith('q:')) queueRefs.current.get(key.slice(2))?.focus()
+      else cellRefs.current.get(key)?.focus()
       returnFocus.current = null
     }
   }, [open])
 
-  function openCell(r: number, c: number, preset: MasteryLevel | null) {
+  function openCell(r: number, c: number, preset: MasteryLevel | null, focusKey?: string) {
     if (!grid) return
     const student = grid.rows[r]?.student
     const skill = grid.skills[c]
     if (!student || !skill) return
-    returnFocus.current = `${r}:${c}`
+    returnFocus.current = focusKey ?? `${r}:${c}`
     setPos({ r, c })
     setOpen({ studentId: student.id, skillId: skill.id, preset })
+  }
+
+  /** From the revisit queue: open the same drawer, in new-attempt mode, for a student and skill. */
+  function addAttemptFor(studentId: string, skillId: string) {
+    if (!grid) return
+    const r = grid.rows.findIndex((row) => row.student.id === studentId)
+    const c = grid.skills.findIndex((s) => s.id === skillId)
+    if (r < 0 || c < 0) return
+    openCell(r, c, null, `q:${studentId}:${skillId}`)
+  }
+
+  function onTabKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
+    const order: ('grid' | 'revisit')[] = ['grid', 'revisit']
+    const i = order.indexOf(tab)
+    let next = i
+    if (e.key === 'ArrowRight') next = (i + 1) % order.length
+    else if (e.key === 'ArrowLeft') next = (i + order.length - 1) % order.length
+    else if (e.key === 'Home') next = 0
+    else if (e.key === 'End') next = order.length - 1
+    else return
+    e.preventDefault()
+    setTab(order[next])
+    tabRefs.current.get(order[next])?.focus()
   }
 
   function onCellKeyDown(e: KeyboardEvent<HTMLButtonElement>, r: number, c: number) {
@@ -651,7 +692,43 @@ export default function GradebookClient({
               <p className="mt-1 text-sm text-[var(--slate)]">Add students to this class and they will appear here.</p>
             </div>
           ) : grid ? (
-            <div className="overflow-x-auto rounded-[12px] border border-[var(--line)] bg-white">
+            <div className="rounded-[12px] border border-[var(--line)] bg-white">
+              <div role="tablist" aria-label="Gradebook views" className="flex gap-1 border-b border-[var(--line)] px-3 pt-2">
+                {([
+                  ['grid', 'Grid'],
+                  ['revisit', 'To revisit'],
+                ] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    id={`gradebook-tab-${id}`}
+                    aria-selected={tab === id}
+                    aria-controls={`gradebook-panel-${id}`}
+                    tabIndex={tab === id ? 0 : -1}
+                    ref={(el) => {
+                      if (el) tabRefs.current.set(id, el)
+                      else tabRefs.current.delete(id)
+                    }}
+                    onClick={() => setTab(id)}
+                    onKeyDown={onTabKeyDown}
+                    className={`inline-flex items-center gap-2 rounded-t-lg border-b-2 px-3 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] ${
+                      tab === id ? 'border-[var(--emerald)] text-[var(--navy)]' : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
+                    }`}
+                  >
+                    {label}
+                    {id === 'revisit' && (
+                      <span className="rounded-full border border-slate-300 bg-[var(--bg-soft)] px-2 py-0.5 text-xs font-bold text-slate-700">
+                        {queue.length}
+                        <span className="sr-only"> to revisit</span>
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+              <div role="tabpanel" id="gradebook-panel-grid" aria-labelledby="gradebook-tab-grid" hidden={tab !== 'grid'}>
+                {tab === 'grid' && (
+            <div className="overflow-x-auto">
               <table role="grid" aria-label={`Skill levels for ${data?.class.name ?? 'the class'}`} className="min-w-full border-collapse text-sm">
                 <thead>
                   <tr>
@@ -725,8 +802,27 @@ export default function GradebookClient({
                 </tbody>
               </table>
               <p className="border-t border-[var(--line)] px-3 py-2 text-xs text-[var(--slate)]">
-                Use the arrow keys to move between cells, press 0 to 4 to start a score, then Enter to save. Revisit marks a skill scored below 3 at least two weeks ago.
+                Use the arrow keys to move between cells, press 0 to 4 to start a score, then Enter to save. Revisit marks a skill scored below level {belowLevel} at least {afterDays} days ago.
               </p>
+            </div>
+                )}
+              </div>
+              <div role="tabpanel" id="gradebook-panel-revisit" aria-labelledby="gradebook-tab-revisit" hidden={tab !== 'revisit'}>
+                {tab === 'revisit' && (
+                  <RevisitQueue
+                    rows={queue}
+                    afterDays={afterDays}
+                    belowLevel={belowLevel}
+                    onChangeAfterDays={setAfterDays}
+                    onChangeBelowLevel={setBelowLevel}
+                    onAddAttempt={addAttemptFor}
+                    registerButton={(key, el) => {
+                      if (el) queueRefs.current.set(key, el)
+                      else queueRefs.current.delete(key)
+                    }}
+                  />
+                )}
+              </div>
             </div>
           ) : null}
         </>
