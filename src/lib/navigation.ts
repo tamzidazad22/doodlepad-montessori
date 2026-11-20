@@ -48,7 +48,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     if (matchesPath(path, '/families')) return 'families'
     if (matchesPath(path, '/students')) return 'students'
     if (matchesPath(path, '/forms')) return 'forms'
-    if (matchesPath(path, '/classes')) return 'classes'
+    if (matchesPath(path, '/classes') || matchesPath(path, '/learners')) return 'classes'
     if (matchesPath(path, '/sessions') || matchesPath(path, '/scheduling')) return 'schedule'
     if (matchesPath(path, '/learning-progress')) return 'progress'
     if (
@@ -70,7 +70,11 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
   }
 
   if (role === 'teacher_guide') {
-    if (matchesPath(path, '/teacher-classes') || matchesPath(path, '/teacher-learners')) return 'classes'
+    if (
+      matchesPath(path, '/teacher-classes') ||
+      matchesPath(path, '/teacher-learners') ||
+      matchesPath(path, '/learners')
+    ) return 'classes'
     if (matchesPath(path, '/teacher-progress')) return 'progress'
     if (matchesPath(path, '/teacher-messages')) return 'messages'
     if (matchesPath(path, '/teacher-account')) return 'account'

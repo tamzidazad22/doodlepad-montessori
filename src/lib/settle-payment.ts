@@ -3,6 +3,9 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getStripe } from '@/lib/stripe'
 import { paymentMatches } from '@/lib/payments'
 import { admitForPaidInvoice } from '@/lib/admission-server'
+import { emailConfigured, sendEmail } from '@/lib/email'
+import { paymentReceiptEmail } from '@/lib/email-templates'
+import { getSchoolProfile } from '@/lib/school-profile'
 export async function settlePayment(session: Stripe.Checkout.Session, accountId: string) {
   if (process.env.VERCEL_ENV === 'production' && !session.livemode) throw new Error('Test payments cannot settle production invoices')
   if (session.payment_status !== 'paid') return false
@@ -82,5 +85,26 @@ export async function settlePayment(session: Stripe.Checkout.Session, accountId:
       throw new Error('Invoice changed during settlement')
   }
   await admitForPaidInvoice(admin, invoice)
+  if (emailConfigured() && invoice.parent_email) {
+    try {
+      const profile = await getSchoolProfile(admin, invoice.school_id)
+      const currency = String(invoice.currency || 'USD').toUpperCase()
+      const amount = Number(invoice.amount || 0)
+      await sendEmail({
+        to: invoice.parent_email,
+        idempotencyKey: `invoice-receipt/${invoice.id}/${session.id}`,
+        replyTo: profile.contactEmail,
+        ...paymentReceiptEmail({
+          schoolName: profile.name,
+          title: invoice.title,
+          amount,
+          currency,
+          url: receiptUrl || `${process.env.NEXT_PUBLIC_SITE_URL || ''}/parents/billing`,
+        }),
+      })
+    } catch (err) {
+      console.error('Failed to send payment settlement receipt email:', err)
+    }
+  }
   return true
 }

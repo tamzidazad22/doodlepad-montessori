@@ -2,10 +2,12 @@ import 'server-only'
 import type { User } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getTeacherWorkspace } from '@/lib/portal-server'
+import { getUserRole, isOperatorRole } from '@/lib/auth/roles'
+import { getPrimarySchoolIdForUser } from '@/lib/school-context'
 import { getSchoolTimeZone } from '@/lib/school-week'
 import { ageFromBirthDate, attendanceSummary, isImageArtifact } from '@/lib/learner-profile'
 import { todayIn } from '@/lib/week-calendar'
-import type { LearnerOverride } from '@/lib/classes'
+import type { LearnerOverride, SchoolClass } from '@/lib/classes'
 
 export type LearnerArtifact = {
   id: string
@@ -66,15 +68,39 @@ export type LearnerProfile = {
 const SESSION_LIMIT = 15
 
 /**
- * What a teacher sees about one learner: only learners in a class they teach, and only a family
- * name and email. Phone numbers and the school's general notes are never read. Returns null when
- * the learner is not one of this teacher's.
+ * What an operator or teacher sees about one learner. Teachers are limited to learners in a class
+ * they teach. Only a family name and email are read; phone numbers and the school's general notes
+ * are never read.
  */
 export async function loadLearnerProfile(user: User | null, studentId: string): Promise<LearnerProfile | null> {
-  const workspace = await getTeacherWorkspace(user)
-  if (!workspace.schoolId || !workspace.studentIds.includes(studentId)) return null
-  const schoolId = workspace.schoolId
+  if (!user) return null
+
+  const role = getUserRole(user)
   const admin = createAdminClient()
+  let schoolId: string
+  let classes: SchoolClass[]
+
+  if (isOperatorRole(role)) {
+    const operatorSchoolId = await getPrimarySchoolIdForUser(user, role)
+    if (!operatorSchoolId) return null
+    schoolId = operatorSchoolId
+
+    const { data } = await admin
+      .from('school_classes')
+      .select('id,name,grouping,grade_notes,archived,student_ids,guide_ids,assignments,version,updated_at')
+      .eq('school_id', schoolId)
+      .eq('archived', false)
+      .contains('student_ids', [studentId])
+      .order('name')
+    classes = (data || []) as SchoolClass[]
+  } else if (role === 'teacher_guide') {
+    const workspace = await getTeacherWorkspace(user)
+    if (!workspace.schoolId || !workspace.studentIds.includes(studentId)) return null
+    schoolId = workspace.schoolId
+    classes = workspace.classes.filter((c) => c.student_ids.includes(studentId))
+  } else {
+    return null
+  }
 
   const { data: student } = await admin
     .from('students')
@@ -85,7 +111,6 @@ export async function loadLearnerProfile(user: User | null, studentId: string): 
     .maybeSingle()
   if (!student) return null
 
-  const classes = workspace.classes.filter((c) => c.student_ids.includes(studentId))
   const classIds = classes.map((c) => c.id)
   const [timeZone, familyRes, sessionsRes] = await Promise.all([
     getSchoolTimeZone(admin, schoolId),

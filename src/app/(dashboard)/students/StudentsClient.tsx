@@ -25,6 +25,7 @@ import StateLicensingPacket from '@/components/students/StateLicensingPacket'
 import type { FieldTripStudent } from '@/lib/field-trip-server'
 import type { EmergencySheetData } from '@/lib/emergency-sheet'
 import { buildCentralRecord } from '@/lib/central-student-record'
+import { addDays } from '@/lib/week-calendar'
 import {
   Users,
   Plus,
@@ -35,6 +36,12 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
+  Calendar,
+  Download,
+  Printer,
+  SlidersHorizontal,
 } from 'lucide-react'
 
 const ATTENDANCE_STATUSES = [
@@ -97,6 +104,299 @@ function normalizeStudent(student: Student): Student {
 const fullName = (s: Pick<Student, 'first_name' | 'last_name'>) => `${s.first_name} ${s.last_name}`.trim()
 const label = 'mb-1 block text-sm font-medium text-[var(--navy)]'
 
+type ColumnCategory =
+  | 'Demographics'
+  | 'Family & Contacts'
+  | 'Medical & Health'
+  | 'Emergency & Consent'
+  | 'Administrative'
+
+interface ReportColumn {
+  id: string
+  label: string
+  category: ColumnCategory
+  getValue: (
+    s: Student,
+    sheet: EmergencySheetData | undefined,
+    extra: { classes: string[]; familyName: string },
+  ) => string
+}
+
+const REPORT_COLUMNS: ReportColumn[] = [
+  // Demographics
+  { id: 'id', label: 'ID', category: 'Demographics', getValue: (s) => s.id },
+  {
+    id: 'fullName',
+    label: 'Full Name',
+    category: 'Demographics',
+    getValue: (s) => `${s.first_name} ${s.last_name}`.trim(),
+  },
+  { id: 'firstName', label: 'First Name', category: 'Demographics', getValue: (s) => s.first_name },
+  { id: 'lastName', label: 'Last Name', category: 'Demographics', getValue: (s) => s.last_name },
+  {
+    id: 'preferredName',
+    label: 'Preferred Name',
+    category: 'Demographics',
+    getValue: (_s, sheet) => sheet?.preferredName || '',
+  },
+  {
+    id: 'dateOfBirth',
+    label: 'Date of Birth',
+    category: 'Demographics',
+    getValue: (s, sheet) => s.date_of_birth || sheet?.birthDate || '',
+  },
+  {
+    id: 'age',
+    label: 'Age',
+    category: 'Demographics',
+    getValue: (_s, sheet) => (sheet?.age != null ? String(sheet.age) : ''),
+  },
+  {
+    id: 'gradeLevel',
+    label: 'Grade Level',
+    category: 'Demographics',
+    getValue: (s, sheet) => s.grade_level || sheet?.grade || '',
+  },
+  {
+    id: 'classes',
+    label: 'Classes',
+    category: 'Demographics',
+    getValue: (_s, _sheet, extra) => extra.classes.join(', '),
+  },
+  { id: 'status', label: 'Status', category: 'Demographics', getValue: (s) => s.status },
+  {
+    id: 'enrollmentDate',
+    label: 'Enrollment Date',
+    category: 'Demographics',
+    getValue: (s) => s.enrollment_date || '',
+  },
+
+  // Family & Guardians
+  {
+    id: 'familyName',
+    label: 'Family Name',
+    category: 'Family & Contacts',
+    getValue: (_s, _sheet, extra) => extra.familyName,
+  },
+  {
+    id: 'primaryGuardianName',
+    label: 'Primary Guardian Name',
+    category: 'Family & Contacts',
+    getValue: (_s, sheet) => sheet?.primaryGuardian?.name || '',
+  },
+  {
+    id: 'primaryGuardianRelationship',
+    label: 'Primary Guardian Relationship',
+    category: 'Family & Contacts',
+    getValue: (_s, sheet) => sheet?.primaryGuardian?.relationship || '',
+  },
+  {
+    id: 'primaryGuardianPhone',
+    label: 'Primary Guardian Phone',
+    category: 'Family & Contacts',
+    getValue: (_s, sheet) => sheet?.primaryGuardian?.phone || '',
+  },
+  {
+    id: 'primaryGuardianEmail',
+    label: 'Primary Guardian Email',
+    category: 'Family & Contacts',
+    getValue: (_s, sheet) => sheet?.primaryGuardian?.email || '',
+  },
+  {
+    id: 'primaryGuardianAddress',
+    label: 'Primary Guardian Address',
+    category: 'Family & Contacts',
+    getValue: (_s, sheet) => sheet?.primaryGuardian?.address || '',
+  },
+  {
+    id: 'secondaryGuardianName',
+    label: 'Secondary Guardian Name',
+    category: 'Family & Contacts',
+    getValue: (_s, sheet) => sheet?.secondaryGuardian?.name || '',
+  },
+  {
+    id: 'secondaryGuardianPhone',
+    label: 'Secondary Guardian Phone',
+    category: 'Family & Contacts',
+    getValue: (_s, sheet) => sheet?.secondaryGuardian?.phone || '',
+  },
+  {
+    id: 'secondaryGuardianEmail',
+    label: 'Secondary Guardian Email',
+    category: 'Family & Contacts',
+    getValue: (_s, sheet) => sheet?.secondaryGuardian?.email || '',
+  },
+  {
+    id: 'emergencyContacts',
+    label: 'Emergency Contacts',
+    category: 'Family & Contacts',
+    getValue: (_s, sheet) =>
+      sheet?.emergencyContacts
+        ?.map((c) => `${c.name} (${c.relationship}): ${c.phone}`)
+        .join('; ') || '',
+  },
+  {
+    id: 'authorizedPickups',
+    label: 'Authorized Pickups',
+    category: 'Family & Contacts',
+    getValue: (_s, sheet) =>
+      sheet?.pickupPeople
+        ?.map((p) => `${p.name} (${p.relationship}): ${p.phone}`)
+        .join('; ') || '',
+  },
+
+  // Medical & Health
+  {
+    id: 'allergies',
+    label: 'Allergies',
+    category: 'Medical & Health',
+    getValue: (_s, sheet) => sheet?.medical?.allergies || 'None reported',
+  },
+  {
+    id: 'carriesEpipen',
+    label: 'Carries EpiPen',
+    category: 'Medical & Health',
+    getValue: (_s, sheet) => (sheet?.medical?.carriesEpipen ? 'Yes' : 'No'),
+  },
+  {
+    id: 'epipenLocation',
+    label: 'EpiPen Location',
+    category: 'Medical & Health',
+    getValue: (_s, sheet) => sheet?.medical?.epipenLocation || '',
+  },
+  {
+    id: 'dietaryRestrictions',
+    label: 'Dietary Restrictions',
+    category: 'Medical & Health',
+    getValue: (_s, sheet) => sheet?.medical?.dietaryRestrictions || 'None reported',
+  },
+  {
+    id: 'medicalConditions',
+    label: 'Medical Conditions',
+    category: 'Medical & Health',
+    getValue: (_s, sheet) => sheet?.medical?.medicalConditions || 'None reported',
+  },
+  {
+    id: 'dailyMedications',
+    label: 'Daily Medications',
+    category: 'Medical & Health',
+    getValue: (_s, sheet) => sheet?.medical?.dailyMedications || 'None reported',
+  },
+  {
+    id: 'pediatrician',
+    label: 'Pediatrician',
+    category: 'Medical & Health',
+    getValue: (_s, sheet) =>
+      sheet?.medical?.pediatricianName
+        ? `${sheet.medical.pediatricianName} (${sheet.medical.pediatricianPhone || ''})`
+        : '',
+  },
+  {
+    id: 'preferredHospital',
+    label: 'Preferred Hospital',
+    category: 'Medical & Health',
+    getValue: (_s, sheet) => sheet?.medical?.hospitalPreference || '',
+  },
+
+  // Emergency & Consent
+  {
+    id: 'emergencyCareAuthorized',
+    label: 'Emergency Medical Care Authorized',
+    category: 'Emergency & Consent',
+    getValue: (_s, sheet) => (sheet?.consent?.emergencyCareAuthorized ? 'Yes' : 'No'),
+  },
+  {
+    id: 'consentSignedBy',
+    label: 'Consent Signed By',
+    category: 'Emergency & Consent',
+    getValue: (_s, sheet) => sheet?.consent?.signedBy || '',
+  },
+  {
+    id: 'consentSignedDate',
+    label: 'Consent Signed Date',
+    category: 'Emergency & Consent',
+    getValue: (_s, sheet) =>
+      sheet?.consent?.signedAt ? new Date(sheet.consent.signedAt).toLocaleDateString() : '',
+  },
+
+  // Administrative
+  {
+    id: 'admissionStatus',
+    label: 'Admission Status',
+    category: 'Administrative',
+    getValue: (s) => s.admission_status || '',
+  },
+  { id: 'notes', label: 'Notes', category: 'Administrative', getValue: (s) => s.notes || '' },
+]
+
+const REPORT_CATEGORIES: ColumnCategory[] = [
+  'Demographics',
+  'Family & Contacts',
+  'Medical & Health',
+  'Emergency & Consent',
+  'Administrative',
+]
+
+const DEFAULT_REPORT_COLUMNS = [
+  'fullName',
+  'gradeLevel',
+  'classes',
+  'status',
+  'primaryGuardianName',
+  'primaryGuardianPhone',
+  'allergies',
+  'carriesEpipen',
+  'emergencyContacts',
+]
+
+const PRESET_ALL = REPORT_COLUMNS.map((c) => c.id)
+
+const PRESET_ESSENTIALS = [
+  'fullName',
+  'gradeLevel',
+  'classes',
+  'status',
+  'primaryGuardianName',
+  'primaryGuardianPhone',
+]
+
+const PRESET_MEDICAL = [
+  'fullName',
+  'gradeLevel',
+  'classes',
+  'allergies',
+  'carriesEpipen',
+  'epipenLocation',
+  'dietaryRestrictions',
+  'medicalConditions',
+  'dailyMedications',
+  'preferredHospital',
+]
+
+const PRESET_EMERGENCY = [
+  'fullName',
+  'familyName',
+  'primaryGuardianName',
+  'primaryGuardianPhone',
+  'primaryGuardianEmail',
+  'secondaryGuardianName',
+  'secondaryGuardianPhone',
+  'emergencyContacts',
+  'authorizedPickups',
+]
+
+const PRESET_DEMOGRAPHICS = [
+  'fullName',
+  'preferredName',
+  'dateOfBirth',
+  'age',
+  'gradeLevel',
+  'classes',
+  'status',
+  'enrollmentDate',
+  'admissionStatus',
+]
+
 interface Props {
   initialStudents: Student[]
   initialAttendance: Record<string, string>
@@ -157,7 +457,10 @@ export default function StudentsClient({
   const [attendanceSaved, setAttendanceSaved] = useState(false)
   const [attendanceError, setAttendanceError] = useState('')
   const [expandedStudent, setExpandedStudent] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<'roster' | 'attendance'>('roster')
+  const [activeTab, setActiveTab] = useState<'roster' | 'attendance' | 'reports'>('roster')
+  const [attendanceDate, setAttendanceDate] = useState<string>(today)
+  const [fetchingAttendance, setFetchingAttendance] = useState(false)
+  const [selectedColumns, setSelectedColumns] = useState<string[]>(DEFAULT_REPORT_COLUMNS)
   const isMicroschool = schoolModel === 'microschool'
 
   const refreshStudents = useCallback(async () => {
@@ -283,15 +586,59 @@ export default function StudentsClient({
     }
   }
 
+  const handleDateChange = async (newDate: string) => {
+    if (!newDate) return
+    setAttendanceDate(newDate)
+    setFetchingAttendance(true)
+    setAttendanceError('')
+    try {
+      const res = await fetch(`/api/attendance?date=${encodeURIComponent(newDate)}`)
+      if (!res.ok) {
+        throw new Error('Failed to load attendance for the selected date.')
+      }
+      const resJson = await res.json()
+      const attMap: Record<string, string> = {}
+      if (Array.isArray(resJson.attendance)) {
+        resJson.attendance.forEach((r: { student_id: string; status: string }) => {
+          attMap[r.student_id] = r.status
+        })
+      }
+      setAttendance(attMap)
+      setAttendanceSaved(false)
+    } catch (err) {
+      setAttendanceError(err instanceof Error ? err.message : 'Failed to load attendance.')
+    } finally {
+      setFetchingAttendance(false)
+    }
+  }
+
   const handleAttendanceChange = (studentId: string, status: string) => {
     setAttendance((prev) => ({ ...prev, [studentId]: status }))
     setAttendanceSaved(false)
   }
 
+  const eligibleAttendanceStudents = activeStudents.filter(
+    (s) => s.admission_status !== 'pending_payment',
+  )
+  const markedCount = eligibleAttendanceStudents.filter((s) => Boolean(attendance[s.id])).length
+  const attPresentCount = eligibleAttendanceStudents.filter(
+    (s) => attendance[s.id] === 'present',
+  ).length
+  const attAbsentCount = eligibleAttendanceStudents.filter(
+    (s) => attendance[s.id] === 'absent',
+  ).length
+  const attLateCount = eligibleAttendanceStudents.filter((s) => attendance[s.id] === 'late').length
+  const attExcusedCount = eligibleAttendanceStudents.filter(
+    (s) => attendance[s.id] === 'excused',
+  ).length
+  const attUnmarkedCount = eligibleAttendanceStudents.length - markedCount
+
   const markAllPresent = () => {
     setAttendance((prev) => ({
       ...prev,
-      ...Object.fromEntries(activeStudents.filter((s) => !prev[s.id]).map((s) => [s.id, 'present'])),
+      ...Object.fromEntries(
+        eligibleAttendanceStudents.filter((s) => !prev[s.id]).map((s) => [s.id, 'present']),
+      ),
     }))
     setAttendanceSaved(false)
   }
@@ -302,7 +649,7 @@ export default function StudentsClient({
     try {
       const records = Object.entries(attendance).map(([student_id, status]) => ({
         student_id,
-        date: today,
+        date: attendanceDate,
         status,
       }))
       const res = await fetch('/api/attendance', {
@@ -325,12 +672,50 @@ export default function StudentsClient({
     }
   }
 
+  const toggleColumn = (id: string) => {
+    setSelectedColumns((prev) =>
+      prev.includes(id) ? prev.filter((colId) => colId !== id) : [...prev, id],
+    )
+  }
+
+  const exportCsv = () => {
+    const activeCols = REPORT_COLUMNS.filter((col) => selectedColumns.includes(col.id))
+    if (activeCols.length === 0) return
+
+    const escapeCsv = (val: string) => `"${String(val ?? '').replace(/"/g, '""')}"`
+    const headers = activeCols.map((c) => escapeCsv(c.label)).join(',')
+    const rows = filteredStudents.map((s) => {
+      const sheet = sheetsById.get(s.id)
+      const inClasses = classNames(s.id)
+      const family = familyName(s.family_id)
+      const extra = { classes: inClasses, familyName: family }
+      return activeCols.map((c) => escapeCsv(c.getValue(s, sheet, extra))).join(',')
+    })
+    const csvContent = [headers, ...rows].join('\r\n')
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.setAttribute('href', url)
+    link.setAttribute(
+      'download',
+      `students_database_report_${new Date().toISOString().slice(0, 10)}.csv`,
+    )
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
   const rosterShown = activeTab === 'roster'
-  const todayLabel = new Date(`${today}T12:00:00`).toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-  })
+  const formattedAttendanceDate = new Date(`${attendanceDate}T12:00:00`).toLocaleDateString(
+    'en-US',
+    {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+    },
+  )
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
@@ -345,7 +730,7 @@ export default function StudentsClient({
                 {inactiveCount > 0 && ` · ${inactiveCount} inactive`}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 print:hidden">
               <FieldTripEmergencySheet roster={emergencyRoster} schoolName={schoolName} />
               <EmergencySheet sheets={activeSheets} school={emergencySchool} binder />
               <KioskBadgeSheet
@@ -364,15 +749,19 @@ export default function StudentsClient({
             </div>
           </div>
 
-          <div className="flex border-b border-[var(--line)]">
-            {(['roster', 'attendance'] as const).map((tab) => (
+          <div className="flex border-b border-[var(--line)] print:hidden">
+            {(['roster', 'attendance', 'reports'] as const).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
                 aria-pressed={activeTab === tab}
                 className={`-mb-px border-b-2 px-5 py-2.5 text-sm font-medium transition-colors ${activeTab === tab ? 'border-[var(--emerald)] text-[var(--emerald-dark)]' : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'}`}
               >
-                {tab === 'roster' ? 'Roster' : 'Attendance'}
+                {tab === 'roster'
+                  ? 'Roster'
+                  : tab === 'attendance'
+                  ? 'Attendance'
+                  : 'Database & Reports'}
               </button>
             ))}
           </div>
@@ -645,10 +1034,114 @@ export default function StudentsClient({
 
       {activeTab === 'attendance' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-[var(--slate)]">
-              Attendance for <span className="font-medium text-[var(--navy)]">{todayLabel}</span>
-            </p>
+          {/* Date Navigation Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-3.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleDateChange(addDays(attendanceDate, -1))}
+                disabled={fetchingAttendance}
+                className="h-8 px-2.5 text-xs"
+              >
+                <ChevronLeft className="mr-1 h-3.5 w-3.5" />
+                {'< Prev Day'}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleDateChange(today)}
+                disabled={fetchingAttendance || attendanceDate === today}
+                className="h-8 px-2.5 text-xs font-semibold"
+              >
+                Today
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleDateChange(addDays(attendanceDate, 1))}
+                disabled={fetchingAttendance}
+                className="h-8 px-2.5 text-xs"
+              >
+                {'Next Day >'}
+                <ChevronRight className="ml-1 h-3.5 w-3.5" />
+              </Button>
+              <div className="ml-1 flex items-center gap-1.5">
+                <Calendar className="h-4 w-4 text-[var(--slate)]" aria-hidden />
+                <input
+                  type="date"
+                  value={attendanceDate}
+                  onChange={(e) => handleDateChange(e.target.value)}
+                  className="h-8 rounded-md border border-[var(--line)] bg-white px-2.5 py-1 text-xs font-medium text-[var(--navy)] focus:outline-none focus:ring-1 focus:ring-[var(--emerald)]"
+                />
+              </div>
+            </div>
+            <div className="text-sm font-semibold text-[var(--navy)]">
+              Attendance for <span className="text-[var(--emerald-dark)]">{formattedAttendanceDate}</span>
+              {fetchingAttendance && (
+                <span className="ml-2 text-xs font-normal text-[var(--slate)]">(Updating…)</span>
+              )}
+            </div>
+          </div>
+
+          {/* Attendance Summary */}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
+            <div className="rounded-lg border border-[var(--line)] bg-white p-3 text-center">
+              <p className="text-xs font-medium text-[var(--slate)]">Active Students</p>
+              <p className="text-lg font-bold text-[var(--navy)]">{eligibleAttendanceStudents.length}</p>
+            </div>
+            <div className="rounded-lg border border-[var(--line)] bg-white p-3 text-center">
+              <p className="text-xs font-medium text-[var(--slate)]">Marked</p>
+              <p className="text-lg font-bold text-[var(--navy)]">
+                {markedCount}{' '}
+                <span className="text-xs font-normal text-[var(--slate)]">
+                  / {eligibleAttendanceStudents.length}
+                </span>
+              </p>
+            </div>
+            <div className="rounded-lg border border-green-200 bg-green-50/50 p-3 text-center">
+              <div className="flex items-center justify-center gap-1 text-green-700">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span className="text-xs font-semibold">Present</span>
+              </div>
+              <p className="text-lg font-bold text-green-800">{attPresentCount}</p>
+            </div>
+            <div className="rounded-lg border border-red-200 bg-red-50/50 p-3 text-center">
+              <div className="flex items-center justify-center gap-1 text-red-600">
+                <XCircle className="h-3.5 w-3.5" />
+                <span className="text-xs font-semibold">Absent</span>
+              </div>
+              <p className="text-lg font-bold text-red-800">{attAbsentCount}</p>
+            </div>
+            <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-3 text-center">
+              <div className="flex items-center justify-center gap-1 text-amber-700">
+                <Clock className="h-3.5 w-3.5" />
+                <span className="text-xs font-semibold">Late</span>
+              </div>
+              <p className="text-lg font-bold text-amber-800">{attLateCount}</p>
+            </div>
+            <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-3 text-center">
+              <div className="flex items-center justify-center gap-1 text-blue-600">
+                <AlertCircle className="h-3.5 w-3.5" />
+                <span className="text-xs font-semibold">Excused</span>
+              </div>
+              <p className="text-lg font-bold text-blue-800">{attExcusedCount}</p>
+            </div>
+          </div>
+
+          {/* Action Row */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="text-xs text-[var(--slate)]">
+              {attUnmarkedCount > 0 ? (
+                <span className="font-medium text-amber-700">
+                  {attUnmarkedCount} student{attUnmarkedCount > 1 ? 's' : ''} unmarked for this date
+                </span>
+              ) : (
+                <span className="font-medium text-green-700">
+                  All active students recorded for this date
+                </span>
+              )}
+            </div>
             <div className="flex items-center gap-3">
               {attendanceSaved && (
                 <span role="status" className="text-sm font-medium text-green-700">
@@ -659,27 +1152,35 @@ export default function StudentsClient({
                 variant="outline"
                 size="sm"
                 onClick={markAllPresent}
-                disabled={!activeStudents.some((s) => !attendance[s.id])}
+                disabled={
+                  fetchingAttendance || !eligibleAttendanceStudents.some((s) => !attendance[s.id])
+                }
               >
                 Mark all present
               </Button>
-              <Button onClick={saveAttendance} disabled={savingAttendance} size="sm">
+              <Button
+                onClick={saveAttendance}
+                disabled={savingAttendance || fetchingAttendance}
+                size="sm"
+              >
                 {savingAttendance ? 'Saving…' : 'Save attendance'}
               </Button>
             </div>
           </div>
+
           {attendanceError && (
             <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
               {attendanceError}
             </p>
           )}
+
           {activeStudents.length === 0 ? (
             <div className="rounded-[13px] border border-dashed border-[var(--line)] bg-white py-12 text-center">
               <p className="text-[var(--slate)]">No active students to mark attendance for.</p>
             </div>
           ) : (
             <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-[13px] border border-[var(--line)] bg-white">
-              {activeStudents.filter((s) => s.admission_status !== 'pending_payment').map((student) => {
+              {eligibleAttendanceStudents.map((student) => {
                 const currentStatus = attendance[student.id] || ''
                 return (
                   <li key={student.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
@@ -707,6 +1208,299 @@ export default function StudentsClient({
           )}
         </div>
       )}
+
+      {activeTab === 'reports' && (
+        <div className="space-y-5">
+          {/* Print only header */}
+          <div className="hidden print:block mb-4">
+            <h1 className="text-xl font-bold text-black">{schoolName || 'Microschool'} — Student Database & Reports</h1>
+            <p className="text-xs text-gray-600">
+              Generated: {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })} · {filteredStudents.length} students displayed ({selectedColumns.length} columns selected)
+            </p>
+          </div>
+
+          {/* Column Picker / Presets card */}
+          <div className="rounded-[13px] border border-[var(--line)] bg-white p-4 space-y-4 print:hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="h-4 w-4 text-[var(--emerald-dark)]" />
+                <h3 className="text-sm font-bold text-[var(--navy)]">Customize Columns</h3>
+                <span className="rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--navy)]">
+                  {selectedColumns.length} of {REPORT_COLUMNS.length} active
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-semibold text-[var(--slate)] mr-1">Quick Presets:</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => setSelectedColumns(PRESET_ALL)}
+                >
+                  All Data Points
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => setSelectedColumns(PRESET_ESSENTIALS)}
+                >
+                  Essentials
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => setSelectedColumns(PRESET_MEDICAL)}
+                >
+                  {'Medical & Allergies'}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => setSelectedColumns(PRESET_EMERGENCY)}
+                >
+                  {'Emergency & Contacts'}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => setSelectedColumns(PRESET_DEMOGRAPHICS)}
+                >
+                  {'Demographics & Enrollment'}
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5 text-xs">
+              {REPORT_CATEGORIES.map((cat) => {
+                const cols = REPORT_COLUMNS.filter((c) => c.category === cat)
+                const allSelected = cols.every((c) => selectedColumns.includes(c.id))
+                return (
+                  <div key={cat} className="space-y-2 rounded-lg bg-[var(--bg)] p-3">
+                    <div className="flex items-center justify-between border-b border-[var(--line)] pb-1.5">
+                      <span className="font-bold text-[var(--navy)]">{cat}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (allSelected) {
+                            setSelectedColumns((prev) =>
+                              prev.filter((id) => !cols.some((c) => c.id === id)),
+                            )
+                          } else {
+                            setSelectedColumns((prev) =>
+                              Array.from(new Set([...prev, ...cols.map((c) => c.id)])),
+                            )
+                          }
+                        }}
+                        className="text-[11px] font-medium text-[var(--emerald-dark)] hover:underline"
+                      >
+                        {allSelected ? 'Clear' : 'Select all'}
+                      </button>
+                    </div>
+                    <div className="space-y-1.5">
+                      {cols.map((col) => {
+                        const checked = selectedColumns.includes(col.id)
+                        return (
+                          <label
+                            key={col.id}
+                            className="flex items-center gap-2 cursor-pointer text-[var(--navy)] select-none hover:text-[var(--emerald-dark)]"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleColumn(col.id)}
+                              className="h-3.5 w-3.5 rounded border-gray-300 text-[var(--emerald)] focus:ring-[var(--emerald)]"
+                            />
+                            <span className="truncate">{col.label}</span>
+                          </label>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Filter & Export Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+            <div className="grid flex-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+              <label className="space-y-1">
+                <span className="block text-xs font-semibold text-[var(--navy)]">Search</span>
+                <div className="relative">
+                  <Search
+                    className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--slate-light)]"
+                    aria-hidden
+                  />
+                  <Input
+                    type="search"
+                    placeholder={`Search ${people}`}
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    className="pl-9 h-9 text-xs"
+                  />
+                </div>
+              </label>
+              {classes.length > 0 && (
+                <label className="space-y-1">
+                  <span className="block text-xs font-semibold text-[var(--navy)]">
+                    {vocabulary.classGroupSingular}
+                  </span>
+                  <select
+                    value={classFilter}
+                    onChange={(e) => setClassFilter(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-xs"
+                  >
+                    <option value="">All {vocabulary.classGroupPlural.toLowerCase()}</option>
+                    {classes.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label className="space-y-1">
+                <span className="block text-xs font-semibold text-[var(--navy)]">Status</span>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+                  className="h-9 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-xs"
+                >
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive ({inactiveCount})</option>
+                  <option value="all">All statuses</option>
+                </select>
+              </label>
+            </div>
+
+            <div className="flex items-center gap-2 self-end">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={exportCsv}
+                disabled={selectedColumns.length === 0 || filteredStudents.length === 0}
+                className="h-9 text-xs font-medium"
+              >
+                <Download className="mr-1.5 h-3.5 w-3.5" />
+                Download CSV
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => window.print()}
+                disabled={selectedColumns.length === 0 || filteredStudents.length === 0}
+                className="h-9 text-xs font-medium"
+              >
+                <Printer className="mr-1.5 h-3.5 w-3.5" />
+                Print / Export Report
+              </Button>
+            </div>
+          </div>
+
+          {/* Row count summary */}
+          <div className="flex items-center justify-between text-xs text-[var(--slate)] font-medium print:hidden">
+            <span>
+              {filteredStudents.length} students displayed ({selectedColumns.length} columns selected)
+            </span>
+          </div>
+
+          {/* Responsive Table */}
+          <div className="overflow-x-auto rounded-[13px] border border-[var(--line)] bg-white shadow-sm">
+            {selectedColumns.length === 0 ? (
+              <div className="py-12 text-center text-sm text-[var(--slate)]">
+                Please select at least one column above to display student data.
+              </div>
+            ) : filteredStudents.length === 0 ? (
+              <div className="py-12 text-center text-sm text-[var(--slate)]">
+                No matching students found for the current search and filters.
+              </div>
+            ) : (
+              <table className="min-w-full divide-y divide-[var(--line)] text-left text-xs">
+                <thead className="sticky top-0 z-10 bg-[var(--bg-soft)]">
+                  <tr>
+                    {REPORT_COLUMNS.filter((col) => selectedColumns.includes(col.id)).map((col) => (
+                      <th
+                        key={col.id}
+                        scope="col"
+                        className="px-4 py-3 font-semibold text-[var(--navy)] whitespace-nowrap"
+                      >
+                        {col.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--line)] bg-white">
+                  {filteredStudents.map((student) => {
+                    const sheet = sheetsById.get(student.id)
+                    const inClasses = classNames(student.id)
+                    const family = familyName(student.family_id)
+                    const extra = { classes: inClasses, familyName: family }
+                    const activeCols = REPORT_COLUMNS.filter((col) =>
+                      selectedColumns.includes(col.id),
+                    )
+                    return (
+                      <tr
+                        key={student.id}
+                        className="odd:bg-white even:bg-[var(--bg)]/50 hover:bg-slate-50 transition-colors"
+                      >
+                        {activeCols.map((col) => {
+                          const val = col.getValue(student, sheet, extra)
+                          return (
+                            <td
+                              key={col.id}
+                              className="px-4 py-2.5 text-[var(--navy)] whitespace-nowrap max-w-xs truncate"
+                              title={val}
+                            >
+                              {val || '—'}
+                            </td>
+                          )
+                        })}
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      )}
+
+      <style jsx global>{`
+        @media print {
+          body {
+            background: #fff !important;
+            color: #000 !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+          }
+          header, nav, aside, [role="navigation"], .print\\:hidden {
+            display: none !important;
+          }
+          .print\\:block {
+            display: block !important;
+          }
+          table {
+            width: 100% !important;
+            border-collapse: collapse !important;
+            font-size: 8pt !important;
+          }
+          th, td {
+            border: 1px solid #d1d5db !important;
+            padding: 4px 6px !important;
+            white-space: normal !important;
+            word-break: break-word !important;
+          }
+          th {
+            background-color: #f3f4f6 !important;
+            color: #111827 !important;
+            font-weight: bold !important;
+          }
+        }
+      `}</style>
 
       <Dialog open={showAddModal} onOpenChange={setShowAddModal}>
         <DialogContent className="max-w-lg">
