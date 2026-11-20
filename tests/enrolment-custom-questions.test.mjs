@@ -218,7 +218,7 @@ test('post-admission plan filters starter form templates based on auto_packet_te
     applicantName: 'Leo Vance',
     parentEmail: 'vance@example.com',
   })
-  assert.equal(allTemplatesPlan.missingForms.length, 4)
+  assert.equal(allTemplatesPlan.missingForms.length, 5)
 
   const customTemplatesPlan = postAdmission.planPostAdmissionOnboarding({
     applicantName: 'Leo Vance',

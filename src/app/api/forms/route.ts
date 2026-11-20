@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/auth/roles'
 import { loadSchoolForms } from '@/lib/forms-server'
 import { getPrimarySchoolIdForUser, getSchoolIdsForUser } from '@/lib/school-context'
+import { applyMissingInfoSubmission } from '@/lib/missing-information-server'
 
 function cleanFields(value: unknown) {
   if (!Array.isArray(value)) return []
@@ -174,6 +175,20 @@ export async function POST(req: NextRequest) {
       .single()
 
     if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+
+    if (body.studentId && body.answers && typeof body.answers === 'object') {
+      try {
+        await applyMissingInfoSubmission(
+          admin,
+          form.school_id,
+          body.studentId,
+          body.answers as Record<string, unknown>,
+        )
+      } catch (applyErr) {
+        console.error('Failed to auto-populate missing information:', applyErr)
+      }
+    }
+
     return NextResponse.json({ response: data })
   }
 

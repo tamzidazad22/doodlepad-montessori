@@ -74,7 +74,7 @@ test('validatePostAdmissionParams flags missing required fields', () => {
   )
 })
 
-test('planPostAdmissionOnboarding identifies all 4 starter forms when school has none', () => {
+test('planPostAdmissionOnboarding identifies all 5 starter forms when school has none', () => {
   const plan = planPostAdmissionOnboarding(
     {
       schoolId: 'sch-sage',
@@ -85,10 +85,16 @@ test('planPostAdmissionOnboarding identifies all 4 starter forms when school has
     [],
   )
 
-  assert.equal(plan.missingForms.length, 4)
+  assert.equal(plan.missingForms.length, 5)
   assert.deepEqual(
     plan.missingForms.map((f) => f.id),
-    ['medical-emergency', 'field-trip-waiver', 'media-release', 'state-voucher-consent'],
+    [
+      'medical-emergency',
+      'field-trip-waiver',
+      'media-release',
+      'state-voucher-consent',
+      'missing-information',
+    ],
   )
   assert.ok(plan.welcomeAnnouncement.title.includes('Leo Stanford'))
   assert.ok(plan.welcomeAnnouncement.body.includes('/parents'))
@@ -108,10 +114,11 @@ test('planPostAdmissionOnboarding excludes starter forms that already exist', ()
     existing,
   )
 
-  assert.equal(plan.missingForms.length, 2)
+  assert.equal(plan.missingForms.length, 3)
   const missingIds = plan.missingForms.map((f) => f.id)
   assert.ok(missingIds.includes('field-trip-waiver'))
   assert.ok(missingIds.includes('state-voucher-consent'))
+  assert.ok(missingIds.includes('missing-information'))
   assert.ok(!missingIds.includes('medical-emergency'))
   assert.ok(!missingIds.includes('media-release'))
 })
@@ -127,10 +134,10 @@ test('executePostAdmissionOnboarding inserts missing forms and announcement in m
     gradeLabel: 'Elementary Studio',
   })
 
-  assert.equal(summary.formsProvisioned, 4)
-  assert.equal(summary.totalStarterForms, 4)
+  assert.equal(summary.formsProvisioned, 5)
+  assert.equal(summary.totalStarterForms, 5)
   assert.equal(summary.welcomePosted, true)
-  assert.equal(mock.tables.forms.length, 4)
+  assert.equal(mock.tables.forms.length, 5)
   assert.equal(mock.tables.announcements.length, 1)
 
   const welcome = mock.tables.announcements[0]
@@ -142,7 +149,7 @@ test('executePostAdmissionOnboarding inserts missing forms and announcement in m
 test('executePostAdmissionOnboarding is strictly idempotent on repeated executions', async () => {
   const mock = createMockSupabase()
 
-  // First run: provisions 4 forms and 1 welcome announcement
+  // First run: provisions 5 forms and 1 welcome announcement
   const summary1 = await executePostAdmissionOnboarding(mock, {
     schoolId: 'sch-everroot',
     applicantName: 'Soren Stone',
@@ -150,8 +157,8 @@ test('executePostAdmissionOnboarding is strictly idempotent on repeated executio
     parentEmail: 'katelynn@everroot.com',
   })
 
-  assert.equal(summary1.formsProvisioned, 4)
-  assert.equal(mock.tables.forms.length, 4)
+  assert.equal(summary1.formsProvisioned, 5)
+  assert.equal(mock.tables.forms.length, 5)
   assert.equal(mock.tables.announcements.length, 1)
 
   // Second run: no new forms or duplicate announcements should be added
@@ -164,7 +171,7 @@ test('executePostAdmissionOnboarding is strictly idempotent on repeated executio
 
   assert.equal(summary2.formsProvisioned, 0)
   assert.equal(summary2.welcomePosted, true)
-  assert.equal(mock.tables.forms.length, 4, 'Forms table length must not increase')
+  assert.equal(mock.tables.forms.length, 5, 'Forms table length must not increase')
   assert.equal(mock.tables.announcements.length, 1, 'Announcements table length must not increase')
   assert.ok(summary2.stepsCompleted.some((s) => s.includes('already present')))
 })

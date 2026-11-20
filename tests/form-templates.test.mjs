@@ -13,15 +13,24 @@ const {
   buildPostAdmissionOnboardingPlan,
 } = templates
 
-test('STARTER_FORM_TEMPLATES covers the four microschool essentials with fields', () => {
+test('STARTER_FORM_TEMPLATES covers the microschool essentials with fields', () => {
   const ids = STARTER_FORM_TEMPLATES.map((t) => t.id)
-  assert.deepEqual(ids, ['medical-emergency', 'field-trip-waiver', 'media-release', 'state-voucher-consent'])
+  assert.deepEqual(ids, [
+    'medical-emergency',
+    'field-trip-waiver',
+    'media-release',
+    'state-voucher-consent',
+    'missing-information',
+  ])
   for (const template of STARTER_FORM_TEMPLATES) {
     assert.ok(template.title.length > 0, `${template.id} has a title`)
     assert.ok(template.fields.length >= 5, `${template.id} has enough fields`)
   }
   const voucher = getStarterTemplateById('state-voucher-consent')
   assert.ok(voucher.fields.some((f) => /MA EEC|Step Up/.test(f)), 'voucher form references programs')
+  const missingInformation = getStarterTemplateById('missing-information')
+  assert.equal(missingInformation.category, 'health')
+  assert.ok(missingInformation.fields.some((f) => /home address/i.test(f)))
 })
 
 test('getStarterTemplateById returns the template or undefined', () => {
@@ -74,7 +83,7 @@ test('buildPostAdmissionOnboardingPlan returns the three onboarding steps', () =
     plan.items.map((i) => i.target),
     ['forms', 'families', 'billing'],
   )
-  assert.match(plan.items[0].title, /4 starter/i)
+  assert.match(plan.items[0].title, /5 starter/i)
   // First-of-month start → plain monthly invoice, not prorated.
   assert.match(plan.items[2].title, /monthly tuition invoice/i)
   assert.ok(!/prorated/i.test(plan.items[2].title))

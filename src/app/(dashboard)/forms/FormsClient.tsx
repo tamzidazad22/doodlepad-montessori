@@ -49,9 +49,15 @@ import {
 } from '@/lib/forms'
 import {
   ALL_FORM_TEMPLATES,
+  MISSING_INFO_TEMPLATE,
   STARTER_FORM_TEMPLATES,
   type StarterFormTemplate,
 } from '@/lib/form-templates'
+import {
+  detectMissingStudentFamilyFields,
+  buildMissingInfoFormFields,
+  type MissingFieldItem,
+} from '@/lib/missing-information'
 import { EOI_CORE_FIELDS } from '@/lib/enrolment'
 import type { CentralStudentRecord } from '@/lib/central-student-record'
 import { autoFillFields } from '@/lib/central-student-record'
@@ -150,11 +156,29 @@ type LearnerOption = {
   record: CentralStudentRecord
 }
 
+export type OperatorStudentOption = {
+  id: string
+  first_name: string
+  last_name: string
+  allergies?: string | null
+  date_of_birth?: string | null
+  grade_level?: string | null
+  family_id?: string | null
+  parent_name?: string | null
+  parent_email?: string | null
+  parent_phone?: string | null
+  notes?: string | null
+  family?: Record<string, unknown> | null
+  application?: Record<string, unknown> | null
+  [key: string]: unknown
+}
+
 type FormsClientProps = {
   viewerRole: UserRole
   initialForms: SchoolForm[]
   eoiToken?: string | null
   learners?: LearnerOption[]
+  students?: OperatorStudentOption[]
 }
 
 export default function FormsClient({
@@ -162,6 +186,7 @@ export default function FormsClient({
   initialForms,
   eoiToken,
   learners = [],
+  students = [],
 }: FormsClientProps) {
   const [forms, setForms] = useState(initialForms)
   const [activeTab, setActiveTab] = useState<'active' | 'templates' | 'builder'>('active')
@@ -170,6 +195,11 @@ export default function FormsClient({
   const [builderDescription, setBuilderDescription] = useState('')
   const [builderStatus, setBuilderStatus] = useState<'draft' | 'published'>('published')
   const [builderFields, setBuilderFields] = useState<FormFieldDefinition[]>(DEFAULT_NEW_FIELDS)
+  const [selectedMissingInfoStudentId, setSelectedMissingInfoStudentId] = useState<string>('')
+  const [isMissingInfoTemplate, setIsMissingInfoTemplate] = useState<boolean>(false)
+  const [detectedMissingFields, setDetectedMissingFields] = useState<MissingFieldItem[]>([])
+  const selectedMissingInfoStudent =
+    students.find((s) => s.id === selectedMissingInfoStudentId) ?? null
   const [activeAnswers, setActiveAnswers] = useState<Record<string, Record<string, string>>>({})
   const [viewing, setViewing] = useState<SchoolForm | null>(null)
   const [saving, setSaving] = useState(false)
@@ -311,6 +341,18 @@ export default function FormsClient({
     setActiveTab('builder')
   }
 
+  const convertMissingFieldsToFormFields = (
+    missing: MissingFieldItem[],
+  ): FormFieldDefinition[] => {
+    const projected = buildMissingInfoFormFields(missing)
+    return projected.map((item, idx) => ({
+      id: `f_missing_${idx}_${Date.now()}`,
+      label: item.label,
+      type: (item.type as FormFieldType) || 'text',
+      required: item.required !== false,
+    }))
+  }
+
   const applyTemplateToBuilder = (template: StarterFormTemplate) => {
     setEditingFormId(null)
     setBuilderTitle(template.title)
@@ -321,7 +363,49 @@ export default function FormsClient({
       .filter((f): f is FormFieldDefinition => f !== null)
     setBuilderFields(fields)
     setError('')
+
+    if (template.id === 'missing-information') {
+      setIsMissingInfoTemplate(true)
+      setSelectedMissingInfoStudentId('')
+      setDetectedMissingFields([])
+    } else {
+      setIsMissingInfoTemplate(false)
+      setSelectedMissingInfoStudentId('')
+      setDetectedMissingFields([])
+    }
+
     setActiveTab('builder')
+  }
+
+  const handleSelectMissingInfoStudent = (studentId: string) => {
+    setSelectedMissingInfoStudentId(studentId)
+    if (!studentId) {
+      setDetectedMissingFields([])
+      setBuilderTitle(MISSING_INFO_TEMPLATE.title)
+      setBuilderDescription(MISSING_INFO_TEMPLATE.description)
+      const defaultFields = MISSING_INFO_TEMPLATE.fields
+        .map((raw, idx) => parseFormField(raw, idx))
+        .filter((f): f is FormFieldDefinition => f !== null)
+      setBuilderFields(defaultFields)
+      return
+    }
+
+    const student = students.find((s) => s.id === studentId)
+    if (!student) return
+
+    const missing = detectMissingStudentFamilyFields(
+      student,
+      student.family ?? null,
+      student.application ?? null,
+    )
+    setDetectedMissingFields(missing)
+
+    const formFields = convertMissingFieldsToFormFields(missing)
+    setBuilderFields(formFields.length > 0 ? formFields : DEFAULT_NEW_FIELDS)
+    setBuilderTitle(`Missing Information Request — ${student.first_name} ${student.last_name}`)
+    setBuilderDescription(
+      `Please complete these missing details for ${student.first_name} ${student.last_name}. Your responses will automatically update their official school profile and student records.`,
+    )
   }
 
   const cancelBuilder = () => {
@@ -330,6 +414,9 @@ export default function FormsClient({
     setBuilderDescription('')
     setBuilderStatus('published')
     setBuilderFields(DEFAULT_NEW_FIELDS)
+    setIsMissingInfoTemplate(false)
+    setSelectedMissingInfoStudentId('')
+    setDetectedMissingFields([])
     setError('')
     setActiveTab('active')
   }
@@ -1191,13 +1278,71 @@ export default function FormsClient({
                         className="text-xs h-7 px-2.5 bg-white"
                         onClick={() => applyTemplateToBuilder(tpl)}
                       >
-                        {tpl.title.split('Form')[0].trim()}
+                        {tpl.id === 'missing-information'
+                          ? 'Missing Info Request'
+                          : tpl.title.split('Form')[0].trim()}
                       </Button>
                     ))}
                   </div>
                 </div>
               </div>
             )}
+
+            {/* Target Learner / Family Selector for Missing Information Request */}
+            {!editingFormId &&
+              (isMissingInfoTemplate || builderTitle.toLowerCase().includes('missing')) && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-amber-900">
+                        Target Learner / Family
+                      </label>
+                      <p className="text-xs text-amber-700">
+                        Select a learner to dynamically audit their records and adapt this form with only their missing fields.
+                      </p>
+                    </div>
+                    <select
+                      value={selectedMissingInfoStudentId}
+                      onChange={(e) => handleSelectMissingInfoStudent(e.target.value)}
+                      className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-sm font-medium text-[var(--navy)] shadow-sm focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                    >
+                      <option value="">All Students / Generic (Audit All Paperwork Fields)</option>
+                      {students.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.first_name} {s.last_name} {s.grade_level ? `(${s.grade_level})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {selectedMissingInfoStudent && (
+                    <div className="border-t border-amber-200/80 pt-3">
+                      <p className="text-xs font-semibold text-amber-900 mb-2">
+                        🎯 Missing Information Detected for {selectedMissingInfoStudent.first_name}{' '}
+                        {selectedMissingInfoStudent.last_name} ({detectedMissingFields.length}{' '}
+                        {detectedMissingFields.length === 1 ? 'field' : 'fields'}):
+                      </p>
+                      {detectedMissingFields.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {detectedMissingFields.map((f) => (
+                            <span
+                              key={f.key}
+                              className="inline-flex items-center gap-1 rounded-full bg-amber-100 border border-amber-300 px-2.5 py-0.5 text-xs font-medium text-amber-800"
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                              {f.label}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-emerald-700 font-medium">
+                          ✅ All audited records are already on file for this student! You can still request verification if needed.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
             {/* Form Title & Description & Status */}
             <div className="grid gap-5 sm:grid-cols-3">

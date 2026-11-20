@@ -40,8 +40,31 @@ export const EXPRESSION_OF_INTEREST_TEMPLATE: StarterFormTemplate = {
 }
 
 /**
- * The four paperwork essentials every microschool (e.g. ABC Montessori, Sage
- * Montessori) needs on file before a child starts. Operators can 1-click
+ * Dynamic audit template for collecting only the student and family details
+ * that are missing from the school's records.
+ */
+export const MISSING_INFO_TEMPLATE: StarterFormTemplate = {
+  id: 'missing-information',
+  title: 'Missing Student / Family Information Request',
+  description:
+    'Dynamic audit form that detects missing profile, medical, contact, or guardian records for a student/family and adapts to ask only for what is missing. Submissions directly update student and family records.',
+  category: 'health',
+  fields: [
+    'Student date of birth',
+    'Known allergies (food, environmental, medication)',
+    'Dietary restrictions or considerations',
+    'Pediatrician name & phone number',
+    'Emergency contact 1 — name, relationship & phone',
+    'Emergency contact 2 — name, relationship & phone',
+    'Home address',
+    'Secondary parent / guardian name & phone',
+    'I consent to emergency medical treatment if a parent cannot be reached (type "I consent")',
+  ],
+}
+
+/**
+ * The starter paperwork essentials every microschool (e.g. ABC Montessori,
+ * Sage Montessori) needs on file before a child starts. Operators can 1-click
  * pre-fill the create-form modal from any of these.
  */
 export const STARTER_FORM_TEMPLATES: StarterFormTemplate[] = [
@@ -113,6 +136,7 @@ export const STARTER_FORM_TEMPLATES: StarterFormTemplate[] = [
       'Parent / guardian signature & date',
     ],
   },
+  MISSING_INFO_TEMPLATE,
 ]
 
 /**
@@ -233,7 +257,7 @@ export type PostAdmissionOnboardingPlan = {
 
 /**
  * Builds the 1-click post-admission checklist shown when an operator admits an
- * applicant: assign the four starter forms, create the student & family
+ * applicant: assign the starter forms, create the student & family
  * profile, and draft the first (prorated or monthly) tuition invoice.
  */
 export function buildPostAdmissionOnboardingPlan(params: {

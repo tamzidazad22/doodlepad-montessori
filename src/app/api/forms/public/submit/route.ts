@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { applyMissingInfoSubmission } from '@/lib/missing-information-server'
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
 
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null)
   if (!body || typeof body !== 'object') return fail('Invalid request.', 400)
 
-  const { formId, name, email, answers, website } = body as Record<string, unknown>
+  const { formId, name, email, answers, website, studentId } = body as Record<string, unknown>
 
   // Honeypot: bots fill this in; real people never see it.
   if (typeof website === 'string' && website.trim()) {
@@ -78,11 +79,14 @@ export async function POST(req: NextRequest) {
       ? (answers as Record<string, unknown>)
       : {}
 
+  const targetStudentId =
+    typeof studentId === 'string' && studentId.trim() ? studentId.trim() : null
+
   const { error } = await admin.from('form_responses').insert({
     id: randomUUID(),
     form_id: form.id,
     school_id: form.school_id,
-    student_id: null,
+    student_id: targetStudentId,
     parent_email: normalizedEmail,
     answers: {
       ...Object.fromEntries(
@@ -94,5 +98,14 @@ export async function POST(req: NextRequest) {
   })
 
   if (error) return fail('Your submission could not be saved. Please try again.', 500)
+
+  if (targetStudentId && safeAnswers) {
+    try {
+      await applyMissingInfoSubmission(admin, form.school_id, targetStudentId, safeAnswers)
+    } catch (applyErr) {
+      console.error('Failed to auto-populate missing information (public):', applyErr)
+    }
+  }
+
   return NextResponse.json({ ok: true })
 }
