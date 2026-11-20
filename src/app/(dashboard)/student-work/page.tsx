@@ -7,6 +7,8 @@ import { getStudentProfile } from '@/lib/student-portal'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { determineInterfaceMode } from '@/lib/student-work-revisions'
+import { AssignmentStatsCard } from '@/components/AssignmentStatsCard'
+import { loadStudentAssignmentStats } from '@/lib/assignment-tracking-server'
 export default async function StudentWorkPage() {
   const user = await getRequestUser()
   if (!user) redirect('/login')
@@ -17,11 +19,17 @@ export default async function StudentWorkPage() {
   ])
   let sessions = null
   let loadFailed = false
+  let assignmentStats = null
   if (student) {
     try {
       sessions = await loadStudentWorkspace(createAdminClient(), student)
     } catch {
       loadFailed = true
+    }
+    try {
+      assignmentStats = await loadStudentAssignmentStats(student.school_id, student.id)
+    } catch {
+      assignmentStats = null
     }
   }
   return (
@@ -37,6 +45,7 @@ export default async function StudentWorkPage() {
           Your sessions could not be loaded. Refresh to try again.
         </p>
       )}
+      {sessions && assignmentStats && <AssignmentStatsCard stats={assignmentStats} title="My assignments" />}
       {sessions && (
         <StudentWorkClient
           initial={sessions}

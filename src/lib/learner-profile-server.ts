@@ -28,6 +28,7 @@ export type LearnerArtifact = {
 
 export type LearnerProfile = {
   id: string
+  schoolId: string
   name: string
   firstName: string
   gradeLevel: string | null
@@ -302,6 +303,7 @@ export async function loadLearnerProfile(user: User | null, studentId: string): 
 
   return {
     id: student.id as string,
+    schoolId,
     name: `${student.first_name} ${student.last_name}`.trim(),
     firstName: String(student.first_name),
     gradeLevel: (student.grade_level as string | null) ?? null,
