@@ -314,8 +314,8 @@ Doodlepad follows an uncompromising **Tactile Editorial** design philosophy docu
   - Rows that were edited before the fix cannot be recovered; they can still read as late.
   - After a student's first plain edit, the history gains one entry for the original submission, which is visible in the teacher revision history.
   - The route reads the existing row before calling the RPC without a lock, so concurrent submissions can race (the RPC version check raises 40001).
-- The parent gradebook loader (`parent-gradebook-server.ts`) does not filter archived skills, so a child's scores on an archived skill still show to parents.
-- The evidence picker's file `accept` includes `image/*`, but `/api/learning-files` allows only JPEG, PNG and WebP images, so a GIF (or other image type) is rejected by the server.
+- FIXED: archived skills are hidden from parents (loader selects `archived`; the view-model ignores archived skills and a child with only archived-skill scores falls back to derived mastery; restoring a skill brings its scores back).
+- FIXED: allowed upload types now live in `src/lib/learning-file-types.ts`, used by `/api/learning-files` and the evidence picker (no `image/*`, with a friendly client-side type check).
 - Evidence file access (`/api/learning-files/[id]`) does not check the gradebook module flag: a score's evidence stays openable by its teacher, student and linked parent even if the school later turns the module off.
 - Evidence attach validation checks that a file exists in the school, not that it belongs to that student or class (the picker only offers the student's own files).
 - `/gradebook` and `/api/gradebook/*` work by URL for any school with the gradebook module on, not only hybrid schools. Because all presets have the module on, this includes plain microschools; only the sidebar link is hybrid-only.

@@ -9,6 +9,7 @@ import {
   type ParentGradebook,
   type ParentScoreRow,
   type ParentSkillRow,
+  visibleParentScores,
 } from '@/lib/parent-gradebook'
 
 const SCORE_LIMIT = 3000
@@ -40,7 +41,7 @@ export async function loadGradebookForChildren(base: ParentBase): Promise<Record
     const skillIds = [...new Set(scores.map((s) => s.skill_id))]
     const { data: skillData, error: skillError } = await base.admin
       .from('gradebook_skills')
-      .select('id,name,subject,sort_order')
+      .select('id,name,subject,sort_order,archived')
       .eq('school_id', schoolId)
       .in('id', skillIds)
       .limit(1000)
@@ -49,7 +50,8 @@ export async function loadGradebookForChildren(base: ParentBase): Promise<Record
 
     const now = Date.now()
     for (const studentId of studentIds) {
-      const mine = scores.filter((s) => s.student_id === studentId)
+      // Only scores on non-archived skills count: a child with only archived-skill scores falls back.
+      const mine = visibleParentScores(skills, scores.filter((s) => s.student_id === studentId))
       if (!shouldUseRealGradebook(base.moduleVisibility, mine.length)) continue
       let assignments: ParentAssignmentSummary | null = null
       try {

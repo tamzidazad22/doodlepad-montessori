@@ -144,3 +144,48 @@ test('view uses shared level labels and opens evidence in a new tab', () => {
   assert.match(v, /Being revisited/)
   assert.match(v, /See how your child approached it/)
 })
+
+// ---- archived skills hidden from parents ----
+const archivedSkill = (id, name, subject = '', sort_order = 0) => ({ ...skill(id, name, subject, sort_order), archived: true })
+
+test('archived skill and its scores are hidden from the parent view', () => {
+  const r = build([skill('a', 'Fractions', 'Maths'), archivedSkill('b', 'Old skill', 'Maths')], [score('a', 1, 2), score('b', 1, 4)])
+  assert.deepEqual(r.subjects.flatMap((x) => x.skills.map((k) => k.id)), ['a'])
+})
+
+test('a subject with only archived skills disappears', () => {
+  const r = build([archivedSkill('b', 'Old', 'Art')], [score('b', 1, 3)])
+  assert.deepEqual(r.subjects, [])
+})
+
+test('restored skill shows its scores again', () => {
+  const scores = [score('b', 1, 3), score('b', 2, 4)]
+  assert.equal(build([archivedSkill('b', 'Old', 'Art')], scores).subjects.length, 0)
+  const r = build([{ ...archivedSkill('b', 'Old', 'Art'), archived: false }], scores)
+  assert.equal(r.subjects[0].skills[0].attempts.length, 2)
+})
+
+test('visibleParentScores keeps only scores on non-archived known skills', () => {
+  const skills = [skill('a', 'A'), archivedSkill('b', 'B')]
+  const scores = [score('a', 1, 1), score('b', 1, 2), score('zzz', 1, 3)]
+  assert.deepEqual(pg.visibleParentScores(skills, scores).map((s) => s.skill_id), ['a'])
+})
+
+test('fallback: only archived scores means no real view; mixed keeps real view', () => {
+  const skills = [skill('a', 'A'), archivedSkill('b', 'B')]
+  const onlyArchived = pg.visibleParentScores(skills, [score('b', 1, 2)])
+  assert.equal(pg.shouldUseRealGradebook({ gradebook: true }, onlyArchived.length), false)
+  const mixed = pg.visibleParentScores(skills, [score('a', 1, 2), score('b', 1, 2)])
+  assert.equal(pg.shouldUseRealGradebook({ gradebook: true }, mixed.length), true)
+})
+
+test('assignment summary is unchanged by archived filtering', () => {
+  const a = { assigned: 3, submitted: 2, onTime: 1, late: 1, missing: 1 }
+  assert.deepEqual(build([skill('a', 'A'), archivedSkill('b', 'B')], [score('a', 1, 2), score('b', 1, 2)], a).assignments, a)
+})
+
+test('loader selects archived and filters scores through the visible helper', () => {
+  const src = read('src/lib/parent-gradebook-server.ts')
+  assert.match(src, /select\('id,name,subject,sort_order,archived'\)/)
+  assert.match(src, /visibleParentScores\(skills,/)
+})

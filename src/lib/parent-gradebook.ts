@@ -68,7 +68,20 @@ export type ParentScoreRow = Pick<GradebookScore, 'student_id' | 'skill_id' | 'l
   note?: string | null
   evidence?: unknown
 }
-export type ParentSkillRow = Pick<GradebookSkill, 'id' | 'name' | 'subject' | 'sort_order'>
+export type ParentSkillRow = Pick<GradebookSkill, 'id' | 'name' | 'subject' | 'sort_order'> & { archived?: boolean }
+
+/** Skills families may see: archived skills are hidden (restoring one brings its scores back). */
+export const visibleParentSkills = (skills: readonly ParentSkillRow[]): ParentSkillRow[] =>
+  skills.filter((s) => !s.archived)
+
+/** Scores on visible (non-archived, known) skills only. */
+export function visibleParentScores<T extends { skill_id: string }>(
+  skills: readonly ParentSkillRow[],
+  scores: readonly T[],
+): T[] {
+  const ids = new Set(visibleParentSkills(skills).map((s) => s.id))
+  return scores.filter((s) => ids.has(s.skill_id))
+}
 
 const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true })
 
@@ -83,7 +96,7 @@ export function buildParentGradebook(input: {
   assignments?: ParentAssignmentSummary | null
   now: Date | number
 }): ParentGradebook {
-  const byId = new Map(input.skills.map((s) => [s.id, s]))
+  const byId = new Map(visibleParentSkills(input.skills).map((s) => [s.id, s]))
   const grouped = new Map<string, ParentScoreRow[]>()
   for (const row of input.scores) {
     if (row.student_id !== input.studentId || !byId.has(row.skill_id)) continue

@@ -1,6 +1,7 @@
 'use client'
 
 import { useId, useRef, useState } from 'react'
+import { acceptAttribute, isAllowedLearningFileType } from '@/lib/learning-file-types'
 import { FileAudio, FileText, Image as ImageIcon, Link as LinkIcon, Paperclip, Upload, X } from 'lucide-react'
 import {
   MAX_EVIDENCE_ITEMS,
@@ -105,6 +106,11 @@ export function EvidencePicker({
       setMessage('Use a file under 10 MB.')
       return
     }
+    if (!isAllowedLearningFileType(file.type)) {
+      setMessage("That file type isn't supported. Use a JPG, PNG or WebP image, PDF, text file, Word, PowerPoint or Excel file, or an audio clip.")
+      if (fileInput.current) fileInput.current.value = ''
+      return
+    }
     setUploading(true)
     try {
       const form = new FormData()
@@ -169,7 +175,7 @@ export function EvidencePicker({
           className="sr-only"
           tabIndex={-1}
           aria-label="Upload a photo or file as evidence"
-          accept="image/*,audio/*,.pdf,.txt,.docx,.pptx,.xlsx"
+          accept={acceptAttribute}
           onChange={(e) => void upload(e.target.files?.[0])}
         />
       </div>
