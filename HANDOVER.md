@@ -59,6 +59,15 @@ Schools are configured via four archetypes (`SchoolArchetype = 'microschool' | '
 - **Normalization**: `normalizeModuleVisibility(raw)` validates and guarantees all 11 boolean keys exist without undefined leaks.
 - **Archetype Detection**: `detectArchetype(visibility)` matches a tenant's module set against preset signatures, returning `'custom'` if tailored.
 
+#### Hybrid Microschool (`hybrid_microschool`)
+A fifth `SchoolArchetype` for hybrid microschools (Tue-Thu synchronous online multi-age classes, Friday community projects, skill-level tutoring groups, mastery reporting plus gradebook). This ticket only created the category; feature work lands in later tickets.
+- **Preset**: gradebook, portfolios, curriculum, health & safety, attendance, scheduling, billing, ESA vouchers, feed, communication, forms on; `daily_care` off. (Note: the plain `microschool` preset currently has all 12 modules on, so the two differ by `daily_care`.)
+- **Vocabulary**: Student/Students, Teacher/Teachers, Class/Classes, Weekly Schedule, Mastery & Gradebook (pill "Hybrid").
+- **Navigation**: reuses the microschool operator layout; Progress link is labelled "Mastery & Gradebook" and stays reachable via `portfolios` or `gradebook`; Schedule is "Weekly Schedule", Staff is "Teachers".
+- **Storage**: `school_model` lives only inside the `module_visibility` JSON (no DB enum/CHECK), so no migration is needed.
+- **Selectable in**: Admin Schools create/edit presets, Settings > School model, SetupSchool picker, onboarding school API (via `isSchoolArchetype`).
+- Tests: `tests/hybrid-microschool.test.mjs`. `tests/helpers/load-typescript.mjs` now uses `fileURLToPath` so it works on Windows.
+
 ---
 
 ### 2.2 Archetype Taxonomy & Dynamic Vocabulary (`src/lib/archetype-taxonomy.ts`)

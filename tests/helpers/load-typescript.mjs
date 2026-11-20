@@ -2,19 +2,20 @@ import { readFileSync } from 'node:fs'
 import Module from 'node:module'
 import { isDeepStrictEqual } from 'node:util'
 import ts from 'typescript'
+import { fileURLToPath } from 'node:url'
 export function loadTypescript(path, dependencies = {}) {
   const mod = new Module(path)
   mod.filename = path
   mod.require = (name) => {
     if (Object.hasOwn(dependencies, name)) return dependencies[name]
     if (name === '@/lib/student-work-revisions' || name === './student-work-revisions') {
-      return loadTypescript(new URL('../../src/lib/student-work-revisions.ts', import.meta.url).pathname, dependencies)
+      return loadTypescript(fileURLToPath(new URL('../../src/lib/student-work-revisions.ts', import.meta.url)), dependencies)
     }
     if (name === '@/lib/modules' || name === './modules') {
-      return loadTypescript(new URL('../../src/lib/modules.ts', import.meta.url).pathname, dependencies)
+      return loadTypescript(fileURLToPath(new URL('../../src/lib/modules.ts', import.meta.url)), dependencies)
     }
     if (name === '@/lib/auth/safe-redirect' || name === './safe-redirect') {
-      return loadTypescript(new URL('../../src/lib/auth/safe-redirect.ts', import.meta.url).pathname, dependencies)
+      return loadTypescript(fileURLToPath(new URL('../../src/lib/auth/safe-redirect.ts', import.meta.url)), dependencies)
     }
     throw new Error(`Unexpected import ${name}`)
   }

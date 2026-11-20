@@ -12,12 +12,12 @@ export type ModuleKey =
   | 'communication'  // Messages & Announcements
   | 'forms'          // Digital Forms, Enrollment Packets & Waivers
 
-export type SchoolArchetype = 'microschool' | 'childcare' | 'elementary' | 'custom'
+export type SchoolArchetype = 'microschool' | 'hybrid_microschool' | 'childcare' | 'elementary' | 'custom'
 
 export type ModuleVisibility = Record<ModuleKey, boolean> & { school_model?: SchoolArchetype; onboarding_completed_at?: string }
 
 export function isSchoolArchetype(value: unknown): value is SchoolArchetype {
-  return value === 'microschool' || value === 'childcare' || value === 'elementary' || value === 'custom'
+  return value === 'microschool' || value === 'hybrid_microschool' || value === 'childcare' || value === 'elementary' || value === 'custom'
 }
 
 export const ALL_MODULE_KEYS: ModuleKey[] = [
@@ -50,6 +50,21 @@ export const ARCHETYPE_PRESETS: Record<Exclude<SchoolArchetype, 'custom'>, Modul
     communication: true,
     forms: true,
     school_model: 'microschool',
+  },
+  hybrid_microschool: {
+    portfolios: true,
+    curriculum: true,
+    gradebook: true,
+    daily_care: false,
+    health_safety: true,
+    attendance: true,
+    scheduling: true,
+    billing: true,
+    vouchers_esa: true,
+    feed: true,
+    communication: true,
+    forms: true,
+    school_model: 'hybrid_microschool',
   },
   childcare: {
     portfolios: true,
@@ -143,21 +158,21 @@ export const MODULE_SETTINGS: ModuleSetting[] = [
     label: 'Student Portfolios',
     description: 'Progress reports showcasing student mastery, project artifacts, and learning reflections.',
     category: 'academics',
-    archetypes: ['microschool'],
+    archetypes: ['microschool', 'hybrid_microschool'],
   },
   {
     key: 'curriculum',
     label: 'Curriculum & Units',
     description: 'Studio planning, inquiry units, and mastery competencies.',
     category: 'academics',
-    archetypes: ['microschool', 'elementary'],
+    archetypes: ['microschool', 'hybrid_microschool', 'elementary'],
   },
   {
     key: 'gradebook',
     label: 'Gradebook & Report Cards',
     description: 'Traditional letter/percentage grades, weighted assignments, and formal report cards.',
     category: 'academics',
-    archetypes: ['elementary'],
+    archetypes: ['hybrid_microschool', 'elementary'],
   },
   {
     key: 'daily_care',
@@ -171,56 +186,56 @@ export const MODULE_SETTINGS: ModuleSetting[] = [
     label: 'Health & Safety',
     description: 'Medical alerts, severe allergies, immunization records, and emergency pickup contacts.',
     category: 'care',
-    archetypes: ['microschool', 'childcare', 'elementary'],
+    archetypes: ['microschool', 'hybrid_microschool', 'childcare', 'elementary'],
   },
   {
     key: 'attendance',
     label: 'Attendance & Kiosk',
     description: 'Timestamped student check-in, pin-based kiosk mode, and staff timeclock.',
     category: 'operations',
-    archetypes: ['microschool', 'childcare', 'elementary'],
+    archetypes: ['microschool', 'hybrid_microschool', 'childcare', 'elementary'],
   },
   {
     key: 'scheduling',
     label: 'Classes & Timetables',
     description: 'Studio schedule, class calendar, learner routines, and recurring rooms.',
     category: 'operations',
-    archetypes: ['microschool', 'elementary'],
+    archetypes: ['microschool', 'hybrid_microschool', 'elementary'],
   },
   {
     key: 'billing',
     label: 'Tuition & Billing',
     description: 'Automated invoices, payment processing, family balances, and receipts.',
     category: 'finances',
-    archetypes: ['microschool', 'childcare', 'elementary'],
+    archetypes: ['microschool', 'hybrid_microschool', 'childcare', 'elementary'],
   },
   {
     key: 'vouchers_esa',
     label: 'ESA & Voucher Tracking',
     description: 'State Education Savings Account (ESA) direct invoicing, scholarship funds, and micro-grants.',
     category: 'finances',
-    archetypes: ['microschool'],
+    archetypes: ['microschool', 'hybrid_microschool'],
   },
   {
     key: 'feed',
     label: 'Photo Stream & Feed',
     description: 'Real-time classroom moments, photo albums, and daily highlights for parents.',
     category: 'community',
-    archetypes: ['microschool', 'childcare', 'elementary'],
+    archetypes: ['microschool', 'hybrid_microschool', 'childcare', 'elementary'],
   },
   {
     key: 'communication',
     label: 'Messages & Announcements',
     description: 'Direct family messaging, school-wide announcements, and emergency notices.',
     category: 'community',
-    archetypes: ['microschool', 'childcare', 'elementary'],
+    archetypes: ['microschool', 'hybrid_microschool', 'childcare', 'elementary'],
   },
   {
     key: 'forms',
     label: 'Forms & Waivers',
     description: 'Digital enrollment packets, medical releases, field trip permission slips, and waivers.',
     category: 'community',
-    archetypes: ['microschool', 'childcare', 'elementary'],
+    archetypes: ['microschool', 'hybrid_microschool', 'childcare', 'elementary'],
   },
 ]
 
@@ -229,6 +244,11 @@ export const ARCHETYPE_LABELS: Record<SchoolArchetype, { name: string; tag: stri
     name: 'Microschool',
     tag: 'Hero Model',
     description: 'Inquiry-led learning, mastery portfolios, flexible schedules, and state ESA vouchers.',
+  },
+  hybrid_microschool: {
+    name: 'Hybrid Microschool',
+    tag: 'Hybrid Model',
+    description: 'Online multi-age classes, Friday community projects, skill-level tutoring, mastery reporting and a gradebook.',
   },
   childcare: {
     name: 'Early Childhood & Daycare',
@@ -251,7 +271,7 @@ export function detectArchetype(visibility: ModuleVisibility): SchoolArchetype {
   if (!visibility || typeof visibility !== 'object') return 'custom'
   if (isSchoolArchetype(visibility.school_model)) return visibility.school_model
 
-  const archetypes: Array<Exclude<SchoolArchetype, 'custom'>> = ['microschool', 'childcare', 'elementary']
+  const archetypes: Array<Exclude<SchoolArchetype, 'custom'>> = ['microschool', 'hybrid_microschool', 'childcare', 'elementary']
 
   for (const arch of archetypes) {
     const preset = ARCHETYPE_PRESETS[arch]
