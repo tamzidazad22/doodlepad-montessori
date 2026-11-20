@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { PublicFooter, PublicHeader } from '@/components/marketing/PublicChrome'
 import { HeroPreview } from '@/components/marketing/HeroPreview'
 import { OperationsShowcase } from '@/components/marketing/OperationsShowcase'
+import { ToolConsolidationCalculator } from '@/components/marketing/ToolConsolidationCalculator'
 import styles from '@/components/marketing/marketing.module.css'
 
 const essentials = [
@@ -47,6 +48,8 @@ export default async function LandingPage() {
         </div>
         <div className={styles.rolesNote}><span className={styles.roleDots}><i /><i /><i /><i /></span><p>One platform. A clear view for every operator, guide, student and parent.</p></div>
       </section>
+
+      <ToolConsolidationCalculator />
 
       <OperationsShowcase />
 
