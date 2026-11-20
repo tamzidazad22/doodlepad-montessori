@@ -27,7 +27,7 @@ Doodlepad is the **Composable Lego-Brick Operating System for Modern Alternative
   - **Backend / Auth**: Supabase Auth & PostgreSQL with Row Level Security (RLS).
   - **Payments & Billing**: Stripe Connect (direct school payouts & offline ledger tracking).
   - **Transactional Email**: Resend API.
-  - **Test Runner**: Native Node.js Test Runner (`node --test tests/*.test.mjs`, **1,269 passing tests, 0 failures**, Windows-safe since `ccac43b`).
+  - **Test Runner**: Native Node.js Test Runner (`node --test tests/*.test.mjs`, **1,278 passing tests, 0 failures**, Windows-safe since `ccac43b`).
 
 ---
 
@@ -227,7 +227,7 @@ Doodlepad follows an uncompromising **Tactile Editorial** design philosophy docu
 - **Architecture**: No migration. Everything is derived from `learning_sessions` and `learning_work`. Pure logic lives in `src/lib/assignment-tracking.ts` (no database, no `server-only`); `src/lib/assignment-tracking-server.ts` loads rows (admin client, every query filtered by `school_id`).
 - **Classification rules** (`classifyWork`):
   - **Due time** is the session's `ends_at` (there is no separate due date).
-  - **On time**: the learner's FIRST submission was at or before `ends_at`. First submission is the earliest readable timestamp among `revision_history[].submitted_at` and `submitted_at`, so sending again after a revision request does not change the result (as long as the history holds the original time; see Known limitations).
+  - **On time**: the learner's FIRST submission was at or before `ends_at`. First submission is the earliest readable timestamp among `revision_history[].submitted_at` and `submitted_at`, so sending again after a revision request does not change the result (the original time is now kept in the history on a plain resubmission via `preserveFirstSubmission`, fixed going forward; rows edited before the fix cannot be recovered, see Known limitations).
   - **Late**: the first submission was after `ends_at` (strictly later).
   - **Missing**: the session has ended (`ends_at` strictly before now), is not cancelled, and there is no work row.
   - **Open**: the session has not ended and there is no work row.
@@ -290,8 +290,9 @@ Doodlepad follows an uncompromising **Tactile Editorial** design philosophy docu
 - **Architecture**: Pure view-model `src/lib/parent-gradebook.ts` (`buildParentGradebook`, `shouldUseRealGradebook`, `parentEvidence`); loader `src/lib/parent-gradebook-server.ts` (`loadGradebookForChildren`); UI `src/components/mastery/ParentGradebookView.tsx`, wired into `/parents/mastery` (`page.tsx` loads it in parallel with derived mastery; `ParentMasteryClient.tsx` chooses the view).
 - **Fallback rules** (a child falls back to the derived mastery/portfolio view when any of these hold): the school's `gradebook` module is off; the child has zero saved scores; the scores or skills query errors or returns nothing (including when the migration has not been applied). The choice is per child, so siblings can see different views. Optional pieces degrade silently: the assignment summary is omitted if it fails to load.
 - **What parents see**: skills grouped by subject (subjects sorted alphabetically with "General" last; skills with a blank subject go under "General"), each with the latest level and label, a trend (Improving, Dipped since last time, Holding steady, First check), "Best so far" when higher than the latest, a "Being revisited" marker, and the full attempt history (date, level, teacher note, evidence links that open in a new tab). A summary line "Submitted X of Y, On time, Late, Missing" appears when the child has assigned work (no "Open" count). Evidence links use `/api/learning-files/<id>` (access per 2.18) or http(s) links.
-- **Privacy**: children come from `ParentBase` (linked and admitted only); every query filters by `school_id` and the child ids; only parent-facing columns are selected (`student_id, skill_id, level, attempt, assessed_on, note, evidence`); other students' rows are ignored again in `buildParentGradebook`; evidence entries are parsed defensively (links must be http(s)). The `note` field is the parent-facing note, so teachers should treat it as visible to families as soon as it is saved. Archived skills are not filtered out, so a child's earlier scores on an archived skill still show.
-- **Verification**: `tests/parent-gradebook.test.mjs` (grouping, ordering, fallback rules, other-student isolation, evidence parsing). The code carries a TODO to reuse `normalizeEvidence` from `gradebook.ts` instead of its own parser. No browser or live-DB check yet.
+- **Privacy**: children come from `ParentBase` (linked and admitted only); every query filters by `school_id` and the child ids; only parent-facing columns are selected (`student_id, skill_id, level, attempt, assessed_on, note, evidence`); other students' rows are ignored again in `buildParentGradebook`; evidence entries are parsed with the shared `normalizeEvidence` (links must be http(s)). The `note` field is the parent-facing note, so teachers should treat it as visible to families as soon as it is saved. Archived skills are not filtered out, so a child's earlier scores on an archived skill still show.
+- **Verification**: `tests/parent-gradebook.test.mjs` (grouping, ordering, fallback rules, other-student isolation, evidence parsing).
+- **Evidence handling** (`parentEvidence` in `parent-gradebook.ts`, since `e2619fe`): reuses `normalizeEvidence` and `evidenceFileUrl` from `gradebook.ts` instead of its own parser. A `file_id` must be a UUID; at most 6 evidence items per score (`MAX_EVIDENCE_ITEMS`); duplicate file ids are shown once; an untitled file is titled "Student work" and an untitled link is titled with its URL; only http/https links are kept; image detection uses the shared kind plus an image extension (png, jpg/jpeg, webp, gif, svg), also when followed by a query string, on a link URL or a file title. No browser or live-DB check yet.
 
 ### 2.20 Gradebook Rollout Status
 - **The migration `supabase/migrations/20261203_gradebook_skills.sql` is NOT applied to any database** (not staging, not production). It was verified statically only (`tests/gradebook-migration.test.mjs`).
@@ -309,7 +310,12 @@ Doodlepad follows an uncompromising **Tactile Editorial** design philosophy docu
 ### 2.21 Known Limitations (Hybrid Microschool and Gradebook)
 - Editing a saved score only bumps its `version` in place; there is no edit-history table, so earlier values of a corrected attempt are not kept (re-assessments are new attempts and are kept).
 - Goal-sourced skills have a blank `subject` (`syncSkillsFromGoals` selects only `id,goals`), so they appear under "General" for parents until a subject is set; the "Add skill" form can set a subject, but there is no UI to edit a skill's subject after creation.
-- A resubmission can currently move `submitted_at` later (`/api/student/work`). This is being fixed on another branch. Assignment tracking mitigates it by taking the earliest of `revision_history[].submitted_at` and `submitted_at`, but rows without the original time in history can still read as late.
+- A resubmission used to move `submitted_at` later (`/api/student/work`). This is FIXED going forward (`eeee6f5`): on a plain edit of already-submitted work, `preserveFirstSubmission` (`src/lib/first-submission.ts`) seeds the original submission into `revision_history[0]` before the RPC overwrites `submitted_at`, so assignment tracking's earliest-timestamp rule keeps the on-time status. No migration is needed (`revision_history` is an existing jsonb column). Remaining caveats:
+  - Rows that were edited before the fix cannot be recovered; they can still read as late.
+  - After a student's first plain edit, the history gains one entry for the original submission, which is visible in the teacher revision history.
+  - The route reads the existing row before calling the RPC without a lock, so concurrent submissions can race (the RPC version check raises 40001).
+- The parent gradebook loader (`parent-gradebook-server.ts`) does not filter archived skills, so a child's scores on an archived skill still show to parents.
+- The evidence picker's file `accept` includes `image/*`, but `/api/learning-files` allows only JPEG, PNG and WebP images, so a GIF (or other image type) is rejected by the server.
 - Evidence file access (`/api/learning-files/[id]`) does not check the gradebook module flag: a score's evidence stays openable by its teacher, student and linked parent even if the school later turns the module off.
 - Evidence attach validation checks that a file exists in the school, not that it belongs to that student or class (the picker only offers the student's own files).
 - `/gradebook` and `/api/gradebook/*` work by URL for any school with the gradebook module on, not only hybrid schools. Because all presets have the module on, this includes plain microschools; only the sidebar link is hybrid-only.
@@ -342,7 +348,7 @@ Doodlepad follows an uncompromising **Tactile Editorial** design philosophy docu
 We maintain an exceptionally strict test harness with zero skipped or failing tests:
 
 ```bash
-# 1. Run full test suite (1,269 tests, 0 failures, ~65s on the Windows dev box as of 2026-11-21)
+# 1. Run full test suite (1,278 tests, 0 failures, ~65s on the Windows dev box as of 2026-11-21)
 #    Windows-safe: test path handling was fixed in ccac43b (fileURLToPath in tests/helpers/load-typescript.mjs
 #    plus path fixes in six test files) and time-dependent tests were stabilised.
 node --test tests/*.test.mjs
