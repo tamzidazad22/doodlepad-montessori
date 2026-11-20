@@ -56,24 +56,36 @@ test('latest, best, trend and revisit flag', () => {
   assert.equal(by.Fresh.trend, 'new')
 })
 
-test('evidence adapter: file id, http url, unsafe and malformed dropped', () => {
+const U1 = '11111111-1111-4111-8111-111111111111'
+const U2 = '22222222-2222-4222-8222-222222222222'
+
+test('evidence: file id, http url, unsafe and malformed dropped', () => {
   const ev = pg.parentEvidence([
-    { file_id: 'abc 1', title: 'photo.png' },
+    { file_id: U1, title: 'photo.png' },
     { url: 'https://example.com/x.jpg' },
     { url: 'http://example.com/doc', title: 'Doc' },
     { url: 'javascript:alert(1)', title: 'bad' },
     { url: 'data:text/html,hi' },
+    { file_id: 'abc 1', title: 'not-a-uuid.png' },
     { title: 'nothing' },
     null, 'str', 5, [],
   ])
   assert.equal(ev.length, 3)
-  assert.equal(ev[0].href, '/api/learning-files/abc%201')
+  assert.equal(ev[0].href, `/api/learning-files/${U1}`)
   assert.equal(ev[0].isImage, true)
   assert.equal(ev[1].isImage, true)
-  assert.equal(ev[1].title, 'Work sample')
+  assert.equal(ev[1].title, 'https://example.com/x.jpg')
   assert.equal(ev[2].isImage, false)
   assert.deepEqual(pg.parentEvidence('nope'), [])
   assert.deepEqual(pg.parentEvidence(null), [])
+})
+
+test('evidence: parent sees at most 6 items and a duplicate file id once', () => {
+  const eight = Array.from({ length: 8 }, (_, i) => ({ url: `https://example.com/${i}`, title: `Link ${i}` }))
+  const r = build([skill('a', 'A', 'M')], [score('a', 1, 2, undefined, { evidence: eight })])
+  assert.equal(r.subjects[0].skills[0].attempts[0].evidence.length, 6)
+  const dup = pg.parentEvidence([{ file_id: U1, title: 'a.png' }, { file_id: U1, title: 'again.png' }, { file_id: U2, title: 'b.pdf' }])
+  assert.deepEqual(dup.map((e) => e.href), [`/api/learning-files/${U1}`, `/api/learning-files/${U2}`])
 })
 
 test('fallback decision needs module on and at least one score', () => {

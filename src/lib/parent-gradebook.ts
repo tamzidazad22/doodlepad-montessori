@@ -1,5 +1,7 @@
 import {
+  evidenceFileUrl,
   gradebookEnabled,
+  normalizeEvidence,
   needsRevisit,
   skillSummary,
   type GradebookScore,
@@ -50,31 +52,16 @@ export const GENERAL_SUBJECT = 'General'
 const IMAGE_RE = /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i
 
 /**
- * Reads one stored evidence entry defensively and returns something safe to render, or null.
- * File ids point at the learning-files route; links must be http or https.
- * TODO: after GB-4 merges, swap this for normalizeEvidence / evidenceFileUrl from gradebook.ts.
+ * Parent-facing evidence: normalizeEvidence does the validation (http(s) links only, uuid file ids,
+ * one entry per file id, capped), this only maps to the shape the view renders. Images are found
+ * by the shared kind, plus the image extension on a link or title (svg included).
  */
-export function parentEvidenceItem(raw: unknown): ParentEvidence | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
-  const item = raw as Record<string, unknown>
-  const fileId = typeof item.file_id === 'string' ? item.file_id.trim() : ''
-  const url = typeof item.url === 'string' ? item.url.trim() : ''
-  const title = typeof item.title === 'string' ? item.title.trim() : ''
-  let href = ''
-  if (fileId) href = `/api/learning-files/${encodeURIComponent(fileId)}`
-  else if (/^https?:\/\/\S+$/i.test(url)) href = url
-  if (!href) return null
-  return { title: title || 'Work sample', href, isImage: IMAGE_RE.test(title) || (!fileId && IMAGE_RE.test(url)) }
-}
-
 export function parentEvidence(raw: unknown): ParentEvidence[] {
-  if (!Array.isArray(raw)) return []
-  const out: ParentEvidence[] = []
-  for (const entry of raw) {
-    const item = parentEvidenceItem(entry)
-    if (item) out.push(item)
-  }
-  return out
+  return normalizeEvidence(raw).map((ev) => ({
+    title: ev.title,
+    href: ev.fileId ? evidenceFileUrl(ev.fileId) : (ev.url as string),
+    isImage: ev.kind === 'image' || (ev.fileId ? IMAGE_RE.test(ev.title) : IMAGE_RE.test(ev.url ?? '')),
+  }))
 }
 
 export type ParentScoreRow = Pick<GradebookScore, 'student_id' | 'skill_id' | 'level' | 'attempt' | 'assessed_on'> & {
