@@ -17,6 +17,37 @@ export type FamilyRecord = {
   status: 'active' | 'inactive'
 }
 
+async function findActiveOperatorSchoolId(userId: string) {
+  const admin = createAdminClient()
+  const { data: ownedSchool, error: ownedError } = await admin
+    .from('schools')
+    .select('id')
+    .eq('operator_id', userId)
+    .limit(1)
+    .maybeSingle()
+  if (ownedError) return { schoolId: null, error: ownedError }
+  if (ownedSchool) return { schoolId: ownedSchool.id as string, error: null }
+
+  const { data: membership, error: membershipError } = await admin
+    .from('school_operators')
+    .select('school_id')
+    .eq('user_id', userId)
+    .eq('status', 'active')
+    .order('created_at', { ascending: true })
+    .limit(1)
+    .maybeSingle()
+  if (membershipError || !membership) {
+    return { schoolId: null, error: membershipError }
+  }
+
+  const { data: memberSchool, error: schoolError } = await admin
+    .from('schools')
+    .select('id')
+    .eq('id', membership.school_id)
+    .maybeSingle()
+  return { schoolId: (memberSchool?.id as string | undefined) ?? null, error: schoolError }
+}
+
 /** The signed-in operator and their school, for routes only operators may call. */
 export async function requireOperatorSchool(): Promise<
   { user: User; schoolId: string } | Failure
@@ -27,14 +58,10 @@ export async function requireOperatorSchool(): Promise<
   } = await db.auth.getUser()
   if (!user) return { error: 'Sign in to continue.', status: 401 }
   if (!isOperatorRole(getUserRole(user))) return { error: 'Only school operators can do this.', status: 403 }
-  const { data: school, error } = await createAdminClient()
-    .from('schools')
-    .select('id')
-    .eq('operator_id', user.id)
-    .maybeSingle()
+  const { schoolId, error } = await findActiveOperatorSchoolId(user.id)
   if (error) return { error: 'Your school could not be loaded.', status: 503 }
-  if (!school) return { error: 'Set up your school first.', status: 403 }
-  return { user, schoolId: school.id as string }
+  if (!schoolId) return { error: 'Set up your school first.', status: 403 }
+  return { user, schoolId }
 }
 
 /**
@@ -59,13 +86,23 @@ export async function requireFamilyManager(familyId: string): Promise<
   if (!family) return { error: 'Family not found.', status: 404 }
   const role = getUserRole(user)
   if (isOperatorRole(role)) {
-    const { data: school } = await admin
-      .from('schools')
-      .select('id')
-      .eq('id', family.school_id)
-      .eq('operator_id', user.id)
-      .maybeSingle()
-    if (school) return { user, actor: 'operator', family: family as FamilyRecord }
+    const [{ data: ownedSchool }, { data: membership }] = await Promise.all([
+      admin
+        .from('schools')
+        .select('id')
+        .eq('id', family.school_id)
+        .eq('operator_id', user.id)
+        .maybeSingle(),
+      admin
+        .from('school_operators')
+        .select('id')
+        .eq('school_id', family.school_id)
+        .eq('user_id', user.id)
+        .eq('status', 'active')
+        .limit(1)
+        .maybeSingle(),
+    ])
+    if (ownedSchool || membership) return { user, actor: 'operator', family: family as FamilyRecord }
   } else if (role === 'parent' && family.user_id === user.id && family.status === 'active') {
     return { user, actor: 'parent', family: family as FamilyRecord }
   }

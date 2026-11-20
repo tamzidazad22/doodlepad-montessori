@@ -19,6 +19,11 @@ const ROLE_COPY = {
     detail:
       'You will see your children’s learning updates, school announcements and bills, and can set up each child’s login.',
   },
+  operator: {
+    label: 'a school operator',
+    detail:
+      'You will have full operator access to help manage staff, families, learning, billing and school operations.',
+  },
 } as const
 
 /** The school's logo above an email, when it has one. */
@@ -66,7 +71,7 @@ ${logoBlock(input.logoUrl, school)}<p style="margin:0 0 4px;font-size:13px;color
 
 export function invitationEmail(input: {
   schoolName: string
-  role: 'teacher_guide' | 'parent'
+  role: 'teacher_guide' | 'parent' | 'operator'
   url: string
   email: string
   days: number

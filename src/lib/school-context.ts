@@ -20,8 +20,19 @@ const schoolIdsForUserId = cache(async (userId: string, role: UserRole) => {
     if (impersonation?.schoolId) {
       return [impersonation.schoolId]
     }
-    const schoolId = await getSchoolIdForTeachingUser({ id: userId } as User, role)
-    return schoolId ? [schoolId] : []
+    const [ownedSchools, memberships] = await Promise.all([
+      admin.from('schools').select('id').eq('operator_id', userId),
+      admin
+        .from('school_operators')
+        .select('school_id')
+        .eq('user_id', userId)
+        .eq('status', 'active')
+        .order('created_at', { ascending: true }),
+    ])
+    return Array.from(new Set([
+      ...(ownedSchools.data ?? []).map((school) => school.id),
+      ...(memberships.data ?? []).map((membership) => membership.school_id),
+    ].filter(Boolean)))
   }
 
   if (role === 'teacher_guide') {
@@ -94,7 +105,18 @@ const primaryContextForUserId = cache(async (userId: string, role: UserRole) => 
       if (school) return toSchoolContext(school.id, school)
     }
 
-    const school = await findSchool('operator_id', userId)
+    const ownedSchool = await findSchool('operator_id', userId)
+    if (ownedSchool) return toSchoolContext(ownedSchool.id, ownedSchool)
+
+    const { data: membership } = await admin
+      .from('school_operators')
+      .select('school_id')
+      .eq('user_id', userId)
+      .eq('status', 'active')
+      .order('created_at', { ascending: true })
+      .limit(1)
+      .maybeSingle()
+    const school = membership ? await findSchool('id', membership.school_id) : null
     return toSchoolContext(school?.id || null, school)
   }
 

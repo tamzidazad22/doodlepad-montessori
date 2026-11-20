@@ -11,7 +11,7 @@ import { getRoleHomePath } from '@/lib/auth/roles'
 type Props = {
   token: string
   email: string
-  role: 'teacher_guide' | 'parent'
+  role: 'teacher_guide' | 'parent' | 'operator'
   schoolName: string
   signedInEmail: string | null
   hasAccount?: boolean
@@ -22,7 +22,11 @@ export default function JoinForm({ token, email, role, schoolName, signedInEmail
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const roleLabel = role === 'teacher_guide' ? 'a teacher' : 'a parent'
+  const roleLabel = role === 'teacher_guide'
+    ? 'a teacher'
+    : role === 'parent'
+      ? 'a parent'
+      : 'a school operator'
   const signedInAsInvitee = signedInEmail?.toLowerCase() === email.toLowerCase()
   const signedInAsSomeoneElse = Boolean(signedInEmail) && !signedInAsInvitee
   const isExistingAccount = Boolean(hasAccount) && !signedInAsInvitee
@@ -149,7 +153,7 @@ export default function JoinForm({ token, email, role, schoolName, signedInEmail
             </div>
           )}
           <Button className="w-full" type="submit" disabled={busy}>
-            {busy ? 'Joining…' : 'Join School'}
+            {busy ? 'Joining…' : 'Join school'}
           </Button>
         </form>
       )}

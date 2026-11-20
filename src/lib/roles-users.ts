@@ -35,6 +35,9 @@ export interface OperatorInput {
   id: string
   email?: string | null
   name?: string | null
+  role?: string | null
+  status?: string | null
+  user_id?: string | null
 }
 
 export interface StaffInput {
@@ -77,6 +80,7 @@ export interface InvitationInput {
 
 export interface ConsolidateInput {
   operator?: OperatorInput | null
+  operators?: OperatorInput[] | null
   staff?: StaffInput[]
   students?: StudentInput[]
   families?: FamilyInput[]
@@ -139,6 +143,33 @@ export function consolidateSchoolUsers(input: ConsolidateInput): RoleUser[] {
       hasPin: false,
       subMeta: 'School owner',
       status: 'active',
+      inviteToken: null,
+      staffId: null,
+      familyId: null,
+      studentId: null,
+    })
+  }
+
+  for (const op of input.operators ?? []) {
+    if (op.id === input.operator?.id || (input.operator?.id && op.user_id === input.operator.id)) {
+      continue
+    }
+    const email = normEmail(op.email)
+    if (email && knownEmails.has(email)) {
+      continue
+    }
+    if (email) knownEmails.add(email)
+    users.push({
+      id: op.id,
+      userId: op.user_id ?? null,
+      kind: 'operator',
+      roleKey: 'operator',
+      displayName: text(op.name) || email || 'Operator',
+      email,
+      login: null,
+      hasPin: false,
+      subMeta: 'School operator',
+      status: (op.status === 'inactive' ? 'inactive' : op.user_id ? 'active' : 'invited') as 'active' | 'inactive' | 'invited',
       inviteToken: null,
       staffId: null,
       familyId: null,

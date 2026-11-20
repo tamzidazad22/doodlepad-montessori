@@ -44,7 +44,7 @@ import {
 type Tab = 'users' | 'permissions'
 type RoleFilter = 'all' | RoleKey
 type StatusFilter = 'all' | 'active' | 'invited'
-type InviteRole = 'teacher' | 'parent'
+type InviteRole = 'teacher' | 'parent' | 'operator'
 type ChangeRole = 'teacher_guide' | 'parent' | 'operator'
 
 const roleBadge: Record<RoleKey, { label: string; className: string }> = {
@@ -161,12 +161,16 @@ function CopyInviteButton({ token }: { token: string }) {
   )
 }
 
-type ManageKind = 'staff' | 'parent' | 'student'
+type ManageKind = 'operator' | 'staff' | 'parent' | 'student'
 
 const isManageable = (user: RoleUser): user is RoleUser & { kind: ManageKind } =>
-  user.kind === 'staff' || user.kind === 'parent' || user.kind === 'student'
+  user.kind === 'staff' ||
+  user.kind === 'parent' ||
+  user.kind === 'student' ||
+  (user.kind === 'operator' && user.subMeta !== 'School owner')
 
 const fullRecord: Record<ManageKind, { href: string; label: string }> = {
+  operator: { href: '/roles', label: 'Roles' },
   staff: { href: '/staff', label: 'Staff' },
   parent: { href: '/families', label: 'Families' },
   student: { href: '/students', label: 'Students' },
@@ -629,7 +633,7 @@ function ManageUserModal({
           </form>
         </section>
 
-        {schoolModel === 'microschool' && currentRole && (
+        {schoolModel === 'microschool' && currentRole && kind !== 'operator' && (
           <section aria-labelledby="manage-role" className="space-y-3">
             <SectionTitle id="manage-role">Change user type / role</SectionTitle>
             <div>
@@ -729,15 +733,17 @@ function ManageUserModal({
         </section>
       </div>
 
-      <div className="border-t border-[var(--line)] bg-[var(--bg-soft)] px-6 py-4">
-        <Link
-          href={record.href}
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--navy)] hover:underline"
-        >
-          Open full record in {record.label}
-          <ArrowRight className="h-4 w-4" aria-hidden />
-        </Link>
-      </div>
+      {record.href !== '/roles' && (
+        <div className="border-t border-[var(--line)] bg-[var(--bg-soft)] px-6 py-4">
+          <Link
+            href={record.href}
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--navy)] hover:underline"
+          >
+            Open full record in {record.label}
+            <ArrowRight className="h-4 w-4" aria-hidden />
+          </Link>
+        </div>
+      )}
     </DialogContent>
   )
 }
@@ -776,7 +782,7 @@ export default function SchoolUsersClient({
   const filtered = filterRoleUsers(users, { search, role: roleFilter, status: statusFilter })
 
   const resetForm = () => {
-    setInviteRole('teacher')
+    setInviteRole('operator')
     setName('')
     setEmail('')
     setFormError('')
@@ -796,7 +802,19 @@ export default function SchoolUsersClient({
     const trimmedEmail = email.trim()
 
     try {
-      if (inviteRole === 'teacher') {
+      if (inviteRole === 'operator') {
+        const res = await fetch('/api/invitations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role: 'operator', name: trimmedName, email: trimmedEmail, send: true }),
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+          setFormError(data.error || 'Could not invite this operator.')
+          return
+        }
+        toast({ title: 'Invitation sent', description: `We emailed an operator invite to ${trimmedEmail}.`, type: 'success' })
+      } else if (inviteRole === 'teacher') {
         const res = await fetch('/api/staff', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1103,6 +1121,7 @@ export default function SchoolUsersClient({
                 onChange={(e) => setInviteRole(e.target.value as InviteRole)}
                 className="h-10 w-full rounded-[9px] border border-[var(--line)] bg-white px-3 text-sm text-[var(--navy)]"
               >
+                <option value="operator">Operator / School Leader</option>
                 <option value="teacher">Teacher / Guide</option>
                 <option value="parent">Parent</option>
               </select>
@@ -1127,9 +1146,11 @@ export default function SchoolUsersClient({
               </div>
             )}
             <div className="rounded-[10px] border border-[var(--line)] bg-[var(--bg-soft)] p-4 text-sm leading-6 text-[var(--slate)]">
-              {inviteRole === 'teacher'
-                ? 'An invitation email with a 14-day join link is sent automatically. You can resend or copy the link anytime.'
-                : 'This creates the family record and emails the parent a join link. You can manage their children from the Families page.'}
+              {inviteRole === 'operator'
+                ? 'This invites a co-operator with full administrative and management access to this school. An invitation email with a 14-day join link is sent automatically.'
+                : inviteRole === 'teacher'
+                  ? 'An invitation email with a 14-day join link is sent automatically. You can resend or copy the link anytime.'
+                  : 'This creates the family record and emails the parent a join link. You can manage their children from the Families page.'}
             </div>
             <div className="flex gap-3 pt-2">
               <Button type="button" variant="outline" className="flex-1" onClick={closeInvite}>

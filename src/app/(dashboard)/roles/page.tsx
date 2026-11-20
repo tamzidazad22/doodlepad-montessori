@@ -7,6 +7,7 @@ import {
   consolidateSchoolUsers,
   type FamilyInput,
   type InvitationInput,
+  type OperatorInput,
   type RoleUser,
   type StaffInput,
   type StudentInput,
@@ -29,18 +30,40 @@ export default async function RolesPage(props: {
   if (user) {
     try {
       const admin = createAdminClient()
-      const { data: school } = await admin
+      let school: { id: string; operator_id?: string | null; module_visibility: unknown } | null = null
+      const { data: ownedSchool } = await admin
         .from('schools')
-        .select('id,module_visibility')
+        .select('id,operator_id,module_visibility')
         .eq('operator_id', user.id)
         .maybeSingle()
+
+      if (ownedSchool) {
+        school = ownedSchool
+      } else {
+        const { data: membership } = await admin
+          .from('school_operators')
+          .select('school_id')
+          .eq('user_id', user.id)
+          .eq('status', 'active')
+          .order('created_at', { ascending: true })
+          .limit(1)
+          .maybeSingle()
+        if (membership?.school_id) {
+          const { data: memberSchool } = await admin
+            .from('schools')
+            .select('id,operator_id,module_visibility')
+            .eq('id', membership.school_id)
+            .maybeSingle()
+          school = memberSchool
+        }
+      }
 
       if (school) {
         const rawVisibility = school.module_visibility
         schoolModel = rawVisibility && typeof rawVisibility === 'object' && !Array.isArray(rawVisibility)
           ? normalizeModuleVisibility(rawVisibility).school_model ?? null
           : null
-        const [staffRes, studentsRes, familiesRes, invitationsRes] = await Promise.all([
+        const [staffRes, studentsRes, familiesRes, invitationsRes, operatorsRes] = await Promise.all([
           admin
             .from('staff_members')
             .select('id,name,email,role,status,user_id,created_at')
@@ -56,10 +79,25 @@ export default async function RolesPage(props: {
             .from('invitations')
             .select('id,email,role,token,created_at,emailed_at,accepted_at,revoked_at')
             .eq('school_id', school.id),
+          admin
+            .from('school_operators')
+            .select('id,name,email,role,status,user_id,created_at')
+            .eq('school_id', school.id)
+            .order('created_at', { ascending: true }),
         ])
 
+        let ownerEmail: string | null | undefined = user.email
+        const ownerId = school.operator_id || user.id
+        if (school.operator_id && school.operator_id !== user.id) {
+          const { data: ownerUser } = await admin.auth.admin
+            .getUserById(school.operator_id)
+            .catch(() => ({ data: { user: null } }))
+          ownerEmail = ownerUser?.user?.email ?? null
+        }
+
         users = consolidateSchoolUsers({
-          operator: { id: user.id, email: user.email, name: null },
+          operator: { id: ownerId, email: ownerEmail, name: null },
+          operators: (operatorsRes.data ?? []) as OperatorInput[],
           staff: (staffRes.data ?? []) as StaffInput[],
           students: (studentsRes.data ?? []) as StudentInput[],
           families: (familiesRes.data ?? []) as FamilyInput[],

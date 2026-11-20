@@ -8,6 +8,7 @@ import { siteOrigin } from '@/lib/site-origin'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 const tables = {
+  operator: 'school_operators',
   staff: 'staff_members',
   parent: 'families',
   student: 'students',
@@ -60,7 +61,7 @@ async function changeRole(
   if (!targetAuthUserId) return failure('This roster entry has no linked account.', 400)
 
   const { data: school, error: schoolError } = await admin.from('schools')
-    .select('id,module_visibility').eq('id', schoolId).eq('operator_id', operatorId).maybeSingle()
+    .select('id,module_visibility').eq('id', schoolId).maybeSingle()
   if (schoolError) return failure('The school could not be loaded.', 500)
   const visibility = school?.module_visibility
   if (
@@ -139,6 +140,30 @@ async function changeRole(
         .eq('id', member.id).eq('school_id', schoolId)
       if (error) return failure('The staff roster could not be updated.', 500)
     }
+  } else if (newRole === 'operator') {
+    const { data: operators, error } = await admin
+      .from('school_operators')
+      .select('id,user_id,email')
+      .eq('school_id', schoolId)
+    if (error) return failure('The operator roster could not be loaded.', 500)
+    const existing = operators?.find((operator) =>
+      operator.user_id === targetAuthUserId || normalizedEmail(operator.email) === email)
+    const operatorWrite = existing
+      ? admin
+        .from('school_operators')
+        .update({ user_id: targetAuthUserId, name, email, role: 'operator', status: 'active' })
+        .eq('id', existing.id)
+        .eq('school_id', schoolId)
+      : admin.from('school_operators').insert({
+        school_id: schoolId,
+        user_id: targetAuthUserId,
+        name,
+        email,
+        role: 'operator',
+        status: 'active',
+      })
+    const { error: operatorError } = await operatorWrite
+    if (operatorError) return failure('The operator roster could not be updated.', 500)
   }
 
   const { error: updateError } = await admin.auth.admin.updateUserById(targetAuthUserId, {
@@ -146,12 +171,6 @@ async function changeRole(
     user_metadata: { ...(authUser.user_metadata || {}), role: newRole },
   })
   if (updateError) return failure('The account role could not be updated.', 500)
-
-  if (newRole === 'operator') {
-    const { error } = await admin.from('schools').update({ operator_id: targetAuthUserId })
-      .eq('id', schoolId).eq('operator_id', operatorId)
-    if (error) return failure('The school operator could not be updated.', 500)
-  }
 
   return NextResponse.json({ success: true, newRole })
 }
@@ -162,20 +181,38 @@ async function resendInvite(
   schoolId: string,
   operatorId: string,
   kind: Kind,
-  target: { id: string; role?: string; staff_member_id?: string | null; family_id?: string | null },
+  target: {
+    id: string
+    role?: string
+    staff_member_id?: string | null
+    family_id?: string | null
+    school_operator_id?: string | null
+  },
   send: boolean,
 ) {
-  const role = kind === 'staff' ? 'teacher_guide' : kind === 'parent' ? 'parent' : target.role
-  if (role !== 'teacher_guide' && role !== 'parent') {
-    return failure('Invitations are available for teachers and parents.', 400)
+  const role = kind === 'operator'
+    ? 'operator'
+    : kind === 'staff'
+      ? 'teacher_guide'
+      : kind === 'parent'
+        ? 'parent'
+        : target.role
+  if (role !== 'teacher_guide' && role !== 'parent' && role !== 'operator') {
+    return failure('Invitations are available for teachers, parents, and operators.', 400)
   }
 
   const staffMemberId = kind === 'staff' ? target.id : target.staff_member_id ?? undefined
   const familyId = kind === 'parent' ? target.id : target.family_id ?? undefined
-  const rosterId = role === 'teacher_guide' ? staffMemberId : familyId
+  const schoolOperatorId = kind === 'operator' ? target.id : target.school_operator_id ?? undefined
+  const rosterId = role === 'teacher_guide'
+    ? staffMemberId
+    : role === 'parent'
+      ? familyId
+      : schoolOperatorId
   if (!rosterId) return failure('This invitation has no linked roster entry.', 400)
 
-  const { data: roster, error } = await findTarget(admin, schoolId, role === 'parent' ? 'parent' : 'staff', rosterId)
+  const rosterKind: Kind = role === 'operator' ? 'operator' : role === 'parent' ? 'parent' : 'staff'
+  const { data: roster, error } = await findTarget(admin, schoolId, rosterKind, rosterId)
   if (error) return failure('The invitation recipient could not be loaded.', 500)
   if (!roster) return failure('Invitation recipient not found.', 404)
   if (roster.status === 'inactive') {
@@ -185,7 +222,11 @@ async function resendInvite(
   if (!email) return failure('Add an email address before creating an invitation.', 400)
 
   if (roster.user_id) {
-    const destination = role === 'parent' ? '/parents' : '/teacher-account'
+    const destination = role === 'operator'
+      ? '/dashboard'
+      : role === 'parent'
+        ? '/parents'
+        : '/teacher-account'
     const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
       type: 'magiclink',
       email,
@@ -222,6 +263,7 @@ async function resendInvite(
       email,
       staffMemberId: role === 'teacher_guide' ? rosterId : undefined,
       familyId: role === 'parent' ? rosterId : undefined,
+      schoolOperatorId: role === 'operator' ? rosterId : undefined,
       createdBy: operatorId,
     })
     const inviteUrl = `${siteOrigin(new URL(req.url).origin)}/join?token=${invite.token}`
@@ -263,7 +305,7 @@ export async function PATCH(req: NextRequest) {
   if (!body || typeof body !== 'object') return failure('Invalid request body.', 400)
   const { action, targetId, kind, value, name, email, status, newRole, sendEmail: shouldSend } = body
   const { schoolId, user } = access
-  if (kind === 'operator' || targetId === user.id) return failure('You cannot manage your operator account here.', 403)
+  if (targetId === user.id) return failure('You cannot manage your operator account here.', 403)
   if (!isKind(kind) || typeof targetId !== 'string' || !targetId.trim()) {
     return failure('Specify a roster entry and its type.', 400)
   }
@@ -275,17 +317,18 @@ export async function PATCH(req: NextRequest) {
 
   if (action === 'change_role') {
     if (!isNewRole(newRole)) return failure('Specify a valid new role.', 400)
+    if (kind === 'operator') return failure('An operator role cannot be changed here.', 403)
     return changeRole(admin, schoolId, user.id, kind, targetId, target, newRole)
   }
 
   if (action === 'resend_invite') {
-    if (kind === 'student') return failure('Invitations are available for teachers and parents.', 400)
+    if (kind === 'student') return failure('Invitations are available for teachers, parents, and operators.', 400)
     return resendInvite(req, admin, schoolId, user.id, kind, target, shouldSend === true)
   }
 
   if (action === 'toggle_status') {
-    if ((kind !== 'staff' && kind !== 'parent') || (status !== 'active' && status !== 'inactive')) {
-      return failure('Specify active or inactive for a staff or parent record.', 400)
+    if ((kind !== 'operator' && kind !== 'staff' && kind !== 'parent') || (status !== 'active' && status !== 'inactive')) {
+      return failure('Specify active or inactive for an operator, staff, or parent record.', 400)
     }
     if (target.user_id === user.id) return failure('You cannot manage your operator account here.', 403)
     const { error } = await admin.from(tables[kind]).update({ status })
@@ -364,7 +407,7 @@ export async function DELETE(req: NextRequest) {
   const id = searchParams.get('id')
   const kind = searchParams.get('kind')
   const { schoolId, user } = access
-  if (kind === 'operator' || id === user.id) return failure('You cannot remove your operator account here.', 403)
+  if (id === user.id) return failure('You cannot remove your operator account here.', 403)
   if (!isKind(kind) || !id?.trim()) return failure('Specify a roster entry and its type.', 400)
 
   const admin = createAdminClient()

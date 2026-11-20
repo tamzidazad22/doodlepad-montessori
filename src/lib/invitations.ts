@@ -42,10 +42,11 @@ function likeLiteral(value: string) {
 export type InviteRow = {
   id: string
   school_id: string
-  role: 'teacher_guide' | 'parent'
+  role: 'teacher_guide' | 'parent' | 'operator'
   email: string
   staff_member_id: string | null
   family_id: string | null
+  school_operator_id: string | null
   expires_at: string
   accepted_at: string | null
   revoked_at: string | null
@@ -64,7 +65,7 @@ export function inviteState(invite: InviteRow | null, now = new Date()): InviteS
 export async function findInviteByToken(admin: SupabaseClient, token: string) {
   const { data } = await admin
     .from('invitations')
-    .select('id,school_id,role,email,staff_member_id,family_id,expires_at,accepted_at,revoked_at')
+    .select('id,school_id,role,email,staff_member_id,family_id,school_operator_id,expires_at,accepted_at,revoked_at')
     .eq('token_hash', hashInviteToken(token))
     .maybeSingle()
   return (data as InviteRow | null) ?? null
@@ -72,10 +73,11 @@ export async function findInviteByToken(admin: SupabaseClient, token: string) {
 
 type InviteTarget = {
   schoolId: string
-  role: 'teacher_guide' | 'parent'
+  role: 'teacher_guide' | 'parent' | 'operator'
   email: string
   staffMemberId?: string
   familyId?: string
+  schoolOperatorId?: string
   createdBy: string
 }
 
@@ -89,15 +91,23 @@ export async function getOrCreateInvite(
   input: InviteTarget,
   options: { fresh?: boolean } = {},
 ) {
-  const key = input.familyId
-    ? { column: 'family_id', value: input.familyId }
-    : { column: 'staff_member_id', value: input.staffMemberId ?? '' }
-  const { data: open } = await admin
+  const email = cleanEmail(input.email)
+  const key = input.role === 'operator'
+    ? input.schoolOperatorId
+      ? { column: 'school_operator_id', value: input.schoolOperatorId }
+      : { column: 'email', value: email }
+    : input.familyId
+      ? { column: 'family_id', value: input.familyId }
+      : { column: 'staff_member_id', value: input.staffMemberId ?? '' }
+  let openQuery = admin
     .from('invitations')
     .select('id,token_hash')
     .eq('school_id', input.schoolId)
     .eq('role', input.role)
-    .eq(key.column, key.value)
+  openQuery = key.column === 'email'
+    ? openQuery.ilike('email', likeLiteral(key.value))
+    : openQuery.eq(key.column, key.value)
+  const { data: open } = await openQuery
     .is('accepted_at', null)
     .is('revoked_at', null)
     .gt('expires_at', new Date().toISOString())
@@ -110,12 +120,15 @@ export async function getOrCreateInvite(
     if (hashInviteToken(token) === existing.token_hash)
       return { token, reused: true, id: existing.id as string }
   }
-  await admin
+  let revokeQuery = admin
     .from('invitations')
     .update({ revoked_at: new Date().toISOString() })
     .eq('school_id', input.schoolId)
     .eq('role', input.role)
-    .ilike('email', likeLiteral(input.email))
+  revokeQuery = input.role === 'operator' && input.schoolOperatorId
+    ? revokeQuery.eq('school_operator_id', input.schoolOperatorId)
+    : revokeQuery.ilike('email', likeLiteral(email))
+  await revokeQuery
     .is('accepted_at', null)
     .is('revoked_at', null)
   const id = randomUUID()
@@ -124,9 +137,10 @@ export async function getOrCreateInvite(
     id,
     school_id: input.schoolId,
     role: input.role,
-    email: input.email,
+    email,
     staff_member_id: input.staffMemberId ?? null,
     family_id: input.familyId ?? null,
+    school_operator_id: input.schoolOperatorId ?? null,
     token_hash: hashInviteToken(token),
     expires_at: new Date(Date.now() + INVITE_DAYS * 86_400_000).toISOString(),
     created_by: input.createdBy,
@@ -136,7 +150,7 @@ export async function getOrCreateInvite(
 }
 
 export type AcceptResult =
-  | { ok: true; role: 'teacher_guide' | 'parent' }
+  | { ok: true; role: 'teacher_guide' | 'parent' | 'operator' }
   | { ok: false; error: string; status: number }
 
 /** Connects a confirmed account to the invitation. The account email must match the invitation. */
@@ -149,19 +163,26 @@ export async function acceptInvite(
     return { ok: false, error: `This invitation is for ${invite.email}.`, status: 403 }
 
   // Same-school constraint: never convert an operator or student of this same school.
-  const [owned, studentAccount] = await Promise.all([
+  const [owned, activeOperator, studentAccount] = await Promise.all([
     admin.from('schools').select('id').eq('id', invite.school_id).eq('operator_id', user.id).limit(1),
+    admin.from('school_operators').select('id')
+      .eq('school_id', invite.school_id).eq('user_id', user.id).eq('status', 'active').limit(1),
     admin.from('student_accounts').select('student_id').eq('school_id', invite.school_id).eq('user_id', user.id).limit(1),
   ])
-  if (owned.error || studentAccount.error)
+  if (owned.error || activeOperator.error || studentAccount.error)
     return { ok: false, error: 'Your account could not be checked.', status: 503 }
-  if (owned.data?.length || studentAccount.data?.length)
+  if (
+    owned.data?.length ||
+    studentAccount.data?.length ||
+    (invite.role !== 'operator' && activeOperator.data?.length)
+  )
     return {
       ok: false,
       error: 'This email belongs to a different kind of account. Use another email address.',
       status: 409,
     }
 
+  let operatorName: string | null = null
   if (invite.role === 'teacher_guide') {
     // Cannot also be a parent in the same school
     const { data: existingFamily, error: famError } = await admin
@@ -218,7 +239,7 @@ export async function acceptInvite(
       .eq('id', invite.staff_member_id)
       .eq('school_id', invite.school_id)
     if (error) return { ok: false, error: 'The invitation could not be accepted.', status: 500 }
-  } else {
+  } else if (invite.role === 'parent') {
     // Cannot also be a staff member (teacher) in the same school
     const { data: existingStaff, error: staffError } = await admin
       .from('staff_members')
@@ -277,11 +298,65 @@ export async function acceptInvite(
       .update({ user_id: user.id, updated_at: new Date().toISOString() })
       .eq('id', family.id)
     if (error) return { ok: false, error: 'The invitation could not be accepted.', status: 500 }
+  } else {
+    let operatorQuery = admin
+      .from('school_operators')
+      .select('id,email,name,user_id,status')
+      .eq('school_id', invite.school_id)
+    operatorQuery = invite.school_operator_id
+      ? operatorQuery.eq('id', invite.school_operator_id)
+      : operatorQuery.ilike('email', likeLiteral(invite.email))
+    const { data: schoolOperator, error: operatorError } = await operatorQuery.maybeSingle()
+    if (operatorError)
+      return { ok: false, error: 'The invitation could not be accepted.', status: 500 }
+    if (!schoolOperator || schoolOperator.status === 'inactive')
+      return {
+        ok: false,
+        error: 'This invitation is no longer valid. Ask your school for a new one.',
+        status: 410,
+      }
+    if (schoolOperator.email.toLowerCase() !== invite.email.toLowerCase())
+      return {
+        ok: false,
+        error: 'This invitation is out of date. Ask your school for a new one.',
+        status: 410,
+      }
+    if (schoolOperator.user_id && schoolOperator.user_id !== user.id)
+      return { ok: false, error: 'Someone has already joined this operator account.', status: 409 }
+
+    const { data: otherOperators, error: otherOperatorsError } = await admin
+      .from('school_operators')
+      .select('id')
+      .eq('school_id', invite.school_id)
+      .eq('user_id', user.id)
+      .limit(2)
+    if (otherOperatorsError)
+      return { ok: false, error: 'Your account could not be checked.', status: 503 }
+    if (otherOperators?.some((operator) => operator.id !== schoolOperator.id))
+      return {
+        ok: false,
+        error: 'This email is already associated with another operator account at this school.',
+        status: 409,
+      }
+
+    const { error } = await admin
+      .from('school_operators')
+      .update({ user_id: user.id, status: 'active' })
+      .eq('id', schoolOperator.id)
+      .eq('school_id', invite.school_id)
+    if (error) return { ok: false, error: 'The invitation could not be accepted.', status: 500 }
+    operatorName = typeof schoolOperator.name === 'string' ? schoolOperator.name.trim() : null
   }
 
   const { error: roleError } = await admin.auth.admin.updateUserById(user.id, {
     app_metadata: { ...user.app_metadata, role: invite.role, school_id: invite.school_id },
-    user_metadata: { ...user.user_metadata, role: invite.role },
+    user_metadata: {
+      ...user.user_metadata,
+      ...(invite.role === 'operator' && operatorName && !user.user_metadata?.full_name
+        ? { full_name: operatorName }
+        : {}),
+      role: invite.role,
+    },
   })
   if (roleError) return { ok: false, error: 'The invitation could not be accepted.', status: 500 }
 

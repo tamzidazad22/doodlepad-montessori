@@ -17,9 +17,13 @@ async function checkIsActiveMember(
   admin: SupabaseClient,
   schoolId: string,
   userId: string,
-  role: 'teacher_guide' | 'parent',
+  role: 'teacher_guide' | 'parent' | 'operator',
 ) {
-  const table = role === 'teacher_guide' ? 'staff_members' : 'families'
+  const table = role === 'teacher_guide'
+    ? 'staff_members'
+    : role === 'parent'
+      ? 'families'
+      : 'school_operators'
   const { data } = await admin
     .from(table)
     .select('id, status, user_id')

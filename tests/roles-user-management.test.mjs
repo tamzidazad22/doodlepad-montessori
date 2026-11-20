@@ -56,6 +56,7 @@ test('operator access gating: a non-operator is redirected to their role home', 
     '@/lib/auth/roles': {
       getUserRole: () => 'parent',
       getRoleHomePath: (role) => (role === 'parent' ? '/parents' : '/dashboard'),
+      isOperatorRole: (role) => role === 'operator' || role === 'co_operator' || role === 'admin',
     },
     '@/lib/supabase/admin': {
       createAdminClient: () => {
