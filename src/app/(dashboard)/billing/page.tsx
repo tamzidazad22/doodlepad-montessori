@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { loadFamilyViews } from '@/lib/families-server'
 import { DEFAULT_CURRENCY, DEFAULT_TIME_ZONE, isSupportedCurrency, isValidTimeZone } from '@/lib/school-settings'
@@ -14,7 +14,7 @@ export default async function BillingPage() {
   const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
-  if (role !== 'operator') redirect(getRoleHomePath(role))
+  if (!isOperatorRole(role)) redirect(getRoleHomePath(role))
 
   const { schoolId, moduleVisibility } = await getPrimarySchoolContextForUser(user, role)
   if (!moduleVisibility.billing) redirect('/dashboard')

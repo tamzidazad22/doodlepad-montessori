@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import StaffTimesheetsClient from './StaffTimesheetsClient'
 import type { StaffMember } from '@/lib/staff'
 import { getRequestUser } from '@/lib/auth/request-user'
@@ -15,7 +15,7 @@ export default async function StaffPage(props: {
   const user = await getRequestUser()
   const role = getUserRole(user)
 
-  if (role !== 'operator') {
+  if (!isOperatorRole(role)) {
     redirect(getRoleHomePath(role))
   }
 

@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { getOrCreateForm } from '@/lib/enrolment-server'
 import { listApplications } from '@/lib/enrolment-review-server'
@@ -13,7 +13,7 @@ export default async function EnrolmentPage() {
   const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
-  if (role !== 'operator') redirect(getRoleHomePath(role))
+  if (!isOperatorRole(role)) redirect(getRoleHomePath(role))
 
   const admin = createAdminClient()
   const { data: school } = await admin.from('schools').select('id,currency').eq('operator_id', user.id).maybeSingle()

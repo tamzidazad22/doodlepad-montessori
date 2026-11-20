@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getRequestUser } from '@/lib/auth/request-user'
 import PayrollClient from './PayrollClient'
 import {
@@ -31,7 +31,7 @@ export default async function PayrollPage(props: {
   }
 
   const role = getUserRole(user)
-  if (role !== 'operator') {
+  if (!isOperatorRole(role)) {
     redirect(getRoleHomePath(role))
   }
 

@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { getCurriculumContext } from '@/lib/curriculum-server'
-import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import type { Subject, CurriculumPlan } from '@/lib/curriculum'
 import type { SchoolClass } from '@/lib/classes'
 import CurriculumClient from './CurriculumClient'
@@ -12,7 +12,7 @@ export async function CurriculumContent({ compact = false }: { compact?: boolean
     if (context.status === 401) redirect('/login')
     const user = await getRequestUser()
     const role = getUserRole(user)
-    if (role !== 'operator') redirect(getRoleHomePath(role))
+    if (!isOperatorRole(role)) redirect(getRoleHomePath(role))
     return (
       <CurriculumClient
         compact={compact}

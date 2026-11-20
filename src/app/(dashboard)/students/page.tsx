@@ -7,7 +7,7 @@ import { buildEmergencyBinder, type EmergencySheetData } from '@/lib/emergency-s
 import { getSchoolProfile } from '@/lib/school-profile'
 import type { EmergencySheetSchool } from '@/components/students/EmergencySheet'
 import type { GradeChoice } from '@/lib/grades'
-import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getSchoolTimeZone } from '@/lib/school-week'
 import { todayIn } from '@/lib/week-calendar'
 import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
@@ -24,7 +24,7 @@ export default async function StudentsPage({
   const user = await getRequestUser()
   const role = getUserRole(user)
 
-  if (role !== 'operator') {
+  if (!isOperatorRole(role)) {
     redirect(getRoleHomePath(role))
   }
 

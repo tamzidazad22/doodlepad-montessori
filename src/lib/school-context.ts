@@ -2,6 +2,7 @@ import { cache } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { UserRole } from '@/lib/auth/roles'
+import { isOperatorRole } from '@/lib/auth/roles'
 import { getSchoolIdForTeachingUser } from '@/lib/staff'
 import { normalizeModuleVisibility } from '@/lib/modules'
 import { isMissingColumn } from '@/lib/admission-access'
@@ -14,7 +15,7 @@ import { getSupportImpersonation } from '@/lib/support-impersonation'
 const schoolIdsForUserId = cache(async (userId: string, role: UserRole) => {
   const admin = createAdminClient()
 
-  if (role === 'operator') {
+  if (isOperatorRole(role)) {
     const impersonation = await getSupportImpersonation().catch(() => null)
     if (impersonation?.schoolId) {
       return [impersonation.schoolId]
@@ -86,7 +87,7 @@ const primaryContextForUserId = cache(async (userId: string, role: UserRole) => 
     return legacySchool && { ...legacySchool, logo_path: null }
   }
 
-  if (role === 'operator') {
+  if (isOperatorRole(role)) {
     const impersonation = await getSupportImpersonation().catch(() => null)
     if (impersonation?.schoolId) {
       const school = await findSchool('id', impersonation.schoolId)

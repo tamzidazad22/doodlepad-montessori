@@ -88,16 +88,20 @@ test('getUserRole returns admin for admin app_metadata role', () => {
     'getUserRole must return admin for admin role')
 })
 
-test('getRoleHomePath routes super_admin to /admin', () => {
+test('getRoleHomePath routes super_admin to /dashboard (product portal)', () => {
   const src = readSrc('lib/auth/roles.ts')
-  assert(src.includes("'super_admin'") && src.includes("return '/admin'"),
-    'getRoleHomePath must return /admin for super_admin')
+  assert(src.includes('isOperatorRole'),
+    'roles.ts must export isOperatorRole')
+  assert(!src.match(/case 'super_admin':\s*\n\s*case 'admin':\s*\n\s*return '\/admin'/),
+    'getRoleHomePath must NOT return /admin for super_admin')
 })
 
-test('getRoleHomePath routes admin to /admin', () => {
+test('getRoleHomePath routes admin to /dashboard (product portal)', () => {
   const src = readSrc('lib/auth/roles.ts')
-  assert(src.includes("'admin'") && src.includes("return '/admin'"),
-    'getRoleHomePath must return /admin for admin')
+  assert(src.includes('isOperatorRole'),
+    'roles.ts must export isOperatorRole')
+  assert(src.includes("return '/dashboard'"),
+    'getRoleHomePath must return /dashboard as the default (operator/admin/super_admin home)')
 })
 
 console.log('\n── canAccessPath: admin/super_admin product access ──')
@@ -125,6 +129,26 @@ test('routeDecision does not redirect super_admin away from /dashboard', () => {
   // routeDecision returns null (allow) when canAccessPath is true; just verify the guard exists
   assert(src.includes('canAccessPath') && src.includes('getRoleHomePath'),
     'route-guard must use canAccessPath and getRoleHomePath')
+})
+
+console.log('\n── isOperatorRole helper ──')
+
+test('isOperatorRole returns true for operator', () => {
+  const src = readSrc('lib/auth/roles.ts')
+  assert(src.includes('isOperatorRole') && src.includes("role === 'operator'"),
+    'isOperatorRole must include operator')
+})
+
+test('isOperatorRole returns true for super_admin', () => {
+  const src = readSrc('lib/auth/roles.ts')
+  assert(src.includes('isOperatorRole') && src.includes("role === 'super_admin'"),
+    'isOperatorRole must include super_admin')
+})
+
+test('isOperatorRole returns true for admin', () => {
+  const src = readSrc('lib/auth/roles.ts')
+  assert(src.includes('isOperatorRole') && src.includes("role === 'admin'"),
+    'isOperatorRole must include admin')
 })
 
 console.log('\n── Auth Callback Routing ──')

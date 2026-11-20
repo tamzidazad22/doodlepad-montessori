@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ArrowRight } from 'lucide-react'
 import Link from 'next/link'
-import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { redirect } from 'next/navigation'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { loadSetup } from '@/lib/onboarding-server'
@@ -25,7 +25,7 @@ export default async function DashboardPage({
   const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
-  if (role !== 'operator') redirect(getRoleHomePath(role))
+  if (!isOperatorRole(role)) redirect(getRoleHomePath(role))
   const { schoolId, moduleVisibility: v } = await getPrimarySchoolContextForUser(user, role)
   if (!schoolId)
     return (

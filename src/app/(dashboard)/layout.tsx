@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { PoweredByDoodlepad, SchoolBrand } from '@/components/brand/SchoolBrand'
 import SchoolCopilot from '@/components/copilot/SchoolCopilot'
-import { getUserRole } from '@/lib/auth/roles'
+import { getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { ToastProvider } from '@/components/ui/ToastProvider'
@@ -45,7 +45,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
             </footer>
           )}
         </main>
-        {(role === 'operator' || role === 'teacher_guide') && <SchoolCopilot role={role} moduleVisibility={moduleVisibility} />}
+        {(isOperatorRole(role) || role === 'teacher_guide') && <SchoolCopilot role={role} moduleVisibility={moduleVisibility} />}
         <GlobalCommandPalette moduleVisibility={moduleVisibility} />
         <KeyboardShortcutsModal />
       </div>

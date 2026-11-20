@@ -1,4 +1,5 @@
 import type { UserRole } from './auth/roles'
+import { isOperatorRole } from './auth/roles'
 import { detectArchetype, type ModuleVisibility, type ModuleKey, type SchoolArchetype } from './modules'
 
 export type NavLink = {
@@ -37,10 +38,10 @@ export const matchesPath = (path: string, prefix: string) =>
   path === prefix || path.startsWith(prefix + '/')
 
 export function navigationSection(role: UserRole, path: string, tab = ''): string {
-  if ((role === 'operator' || role === 'teacher_guide') && matchesPath(path, '/classes/room-log')) {
+  if ((isOperatorRole(role) || role === 'teacher_guide') && matchesPath(path, '/classes/room-log')) {
     return 'room-log'
   }
-  if (role === 'operator') {
+  if (isOperatorRole(role)) {
     if (matchesPath(path, '/dashboard')) return 'home'
     if (matchesPath(path, '/attendance') || matchesPath(path, '/daily-log')) return 'attendance'
     if (matchesPath(path, '/enrolment')) return 'enrolment'
@@ -96,7 +97,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
 }
 
 export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): NavGroup[] {
-  if (role === 'operator') {
+  if (isOperatorRole(role)) {
     if (archetype === 'childcare') {
       return [
         {
@@ -341,7 +342,7 @@ export function workspaceNavigation(
   let links: NavLink[] = []
   const secondary: NavLink[] = []
 
-  if (role === 'operator') {
+  if (isOperatorRole(role)) {
     if (['classes', 'curriculum', 'schedule', 'progress'].includes(section) || teachingPaths.some((p) => matchesPath(path, p))) {
       links = [
         { href: '/classes', label: 'Classes', section: 'classes' },

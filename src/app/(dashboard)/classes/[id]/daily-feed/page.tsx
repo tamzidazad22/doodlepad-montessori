@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation'
 import { getRequestUser } from '@/lib/auth/request-user'
-import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { normalizeModuleVisibility } from '@/lib/modules'
@@ -16,7 +16,7 @@ export default async function ClassDailyFeedPage({
   if (!user) redirect('/login')
 
   const role = getUserRole(user)
-  if (role !== 'operator' && role !== 'teacher_guide') {
+  if (!isOperatorRole(role) && role !== 'teacher_guide') {
     redirect(getRoleHomePath(role))
   }
 
@@ -35,7 +35,7 @@ export default async function ClassDailyFeedPage({
   }
 
   // Authorization check
-  if (role === 'operator') {
+  if (isOperatorRole(role)) {
     const { data: school } = await admin
       .from('schools')
       .select('id')
@@ -100,7 +100,7 @@ export default async function ClassDailyFeedPage({
       timeZone={timeZone}
       backLink={backLink}
       isRoomLog={isRoomLog}
-      userRole={role}
+      userRole={role === 'teacher_guide' ? 'teacher_guide' : 'operator'}
     />
   )
 }

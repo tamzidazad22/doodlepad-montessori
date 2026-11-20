@@ -44,11 +44,12 @@ export function getUserRole(user: UserLike): UserRole {
   return 'operator'
 }
 
+export function isOperatorRole(role: UserRole): boolean {
+  return role === 'operator' || role === 'super_admin' || role === 'admin'
+}
+
 export function getRoleHomePath(role: UserRole) {
   switch (role) {
-    case 'super_admin':
-    case 'admin':
-      return '/admin'
     case 'parent':
       return '/parents'
     case 'student':

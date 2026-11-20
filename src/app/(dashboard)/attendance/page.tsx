@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { getTeacherWorkspace } from '@/lib/portal-server'
@@ -16,7 +16,7 @@ export default async function AttendancePage(props: {
   if (!user) redirect('/login')
   const role = getUserRole(user)
 
-  if (role !== 'operator' && role !== 'teacher_guide') {
+  if (!isOperatorRole(role) && role !== 'teacher_guide') {
     redirect(getRoleHomePath(role))
   }
 

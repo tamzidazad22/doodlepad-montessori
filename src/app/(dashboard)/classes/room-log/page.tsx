@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getRequestUser } from '@/lib/auth/request-user'
-import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { normalizeModuleVisibility } from '@/lib/modules'
@@ -10,7 +10,7 @@ export default async function RoomLogPage() {
   const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
-  if (role !== 'operator' && role !== 'teacher_guide') redirect(getRoleHomePath(role))
+  if (!isOperatorRole(role) && role !== 'teacher_guide') redirect(getRoleHomePath(role))
 
   const admin = createAdminClient()
   const workspace = role === 'teacher_guide' ? await getTeacherWorkspace(user) : null
@@ -59,8 +59,8 @@ export default async function RoomLogPage() {
         </ul>
       ) : (
         <p className="rounded-[13px] border border-[var(--line)] bg-white p-5 text-sm text-[var(--slate)]">
-          {role === 'operator' ? 'No rooms have been set up.' : 'No rooms are assigned to you yet. Ask your school operator to assign you to a room.'}
-          {role === 'operator' && (
+          {isOperatorRole(role) ? 'No rooms have been set up.' : 'No rooms are assigned to you yet. Ask your school operator to assign you to a room.'}
+          {isOperatorRole(role) && (
             <Link href="/classes" className="ml-2 font-semibold text-[var(--navy)] underline">Set up rooms</Link>
           )}
         </p>

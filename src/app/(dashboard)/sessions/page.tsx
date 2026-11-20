@@ -3,7 +3,7 @@ import WeekCalendar from '@/components/WeekCalendar'
 import WallSchedule from '@/components/schedule/WallSchedule'
 import type { WallSession } from '@/lib/wall-schedule'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getUserRole, getRoleHomePath } from '@/lib/auth/roles'
+import { getUserRole, getRoleHomePath, isOperatorRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { detectArchetype } from '@/lib/modules'
 import { loadSchoolWeek } from '@/lib/school-week'
@@ -21,7 +21,7 @@ export default async function SessionsPage({
   const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
-  if (role !== 'operator' && role !== 'teacher_guide') redirect(getRoleHomePath(role))
+  if (!isOperatorRole(role) && role !== 'teacher_guide') redirect(getRoleHomePath(role))
 
   const { schoolId, moduleVisibility } = await getPrimarySchoolContextForUser(user, role)
   const isElementary = detectArchetype(moduleVisibility) === 'elementary'
@@ -43,10 +43,10 @@ export default async function SessionsPage({
     const admin = createAdminClient()
     const teacherWorkspace = role === 'teacher_guide' ? await getTeacherWorkspace(user).catch(() => null) : null
     const assignedClasses = teacherWorkspace && teacherWorkspace.schoolId === schoolId ? teacherWorkspace.classes : []
-    const schoolClasses = role === 'operator'
+    const schoolClasses = isOperatorRole(role)
       ? await admin.from('school_classes').select('id, name').eq('school_id', schoolId).eq('archived', false).order('name')
       : null
-    const classrooms = role === 'operator' ? schoolClasses?.data ?? [] : assignedClasses
+    const classrooms = isOperatorRole(role) ? schoolClasses?.data ?? [] : assignedClasses
     classroomId = classrooms.find((classroom) => classroom.id === params.class)?.id ?? ''
 
     const { week, today, failed } = await loadSchoolWeek(

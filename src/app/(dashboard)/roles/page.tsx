@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { getRequestUser } from '@/lib/auth/request-user'
-import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { normalizeModuleVisibility } from '@/lib/modules'
 import { createAdminClient } from '@/lib/supabase/admin'
 import {
@@ -19,7 +19,7 @@ export default async function RolesPage(props: {
   const user = await getRequestUser()
   const role = getUserRole(user)
 
-  if (role !== 'operator') {
+  if (!isOperatorRole(role)) {
     redirect(getRoleHomePath(role))
   }
 

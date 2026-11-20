@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getPrimarySchoolIdForUser, getSchoolIdsForUser } from '@/lib/school-context'
 import FormsClient from './FormsClient'
 import type { SchoolForm } from '@/lib/forms'
@@ -12,7 +12,7 @@ export default async function FormsPage() {
   const user = await getRequestUser()
   const role = getUserRole(user)
 
-  if (role !== 'operator' && role !== 'parent') {
+  if (!isOperatorRole(role) && role !== 'parent') {
     redirect(getRoleHomePath(role))
   }
 
@@ -20,7 +20,7 @@ export default async function FormsPage() {
   let forms: SchoolForm[] = []
   let eoiToken: string | null = null
 
-  if (user && role === 'operator') {
+  if (user && isOperatorRole(role)) {
     const schoolId = await getPrimarySchoolIdForUser(user, role)
 
     if (schoolId) {
