@@ -5,6 +5,7 @@ import { loadTypescript, fakeDatabase } from './helpers/load-typescript.mjs'
 const loadStaff = (tables) =>
   loadTypescript(new URL('../src/lib/staff.ts', import.meta.url).pathname, {
     '@/lib/supabase/admin': { createAdminClient: () => fakeDatabase(tables) },
+    '@/lib/auth/roles': { isOperatorRole: (r) => r === 'operator' || r === 'co_operator' || r === 'admin' },
   })
 
 test('invited staff matched by email is reconciled and returns school_id', async () => {

@@ -77,6 +77,11 @@ function load(tables, workspace) {
     '@/lib/school-week': { getSchoolTimeZone: async () => 'America/Toronto' },
     '@/lib/learner-profile': pure,
     '@/lib/week-calendar': { todayIn: () => '2026-11-04' },
+    '@/lib/auth/roles': {
+      isOperatorRole: (r) => r === 'operator' || r === 'co_operator' || r === 'admin',
+      getUserRole: (u) => u?.app_metadata?.role ?? 'teacher_guide',
+    },
+    '@/lib/school-context': { getPrimarySchoolIdForUser: async () => 's' },
   })
   return { mod, asked }
 }
