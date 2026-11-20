@@ -3,6 +3,7 @@ import { ArrowRight, CalendarDays, CreditCard, LineChart, MessageSquare } from '
 import { createClient } from '@/lib/supabase/server'
 import { PublicFooter, PublicHeader } from '@/components/marketing/PublicChrome'
 import { HeroPreview } from '@/components/marketing/HeroPreview'
+import { HeroActions } from '@/components/marketing/HeroActions'
 import { OperationsShowcase } from '@/components/marketing/OperationsShowcase'
 import { ToolConsolidationCalculator } from '@/components/marketing/ToolConsolidationCalculator'
 import styles from '@/components/marketing/marketing.module.css'
@@ -27,10 +28,7 @@ export default async function LandingPage() {
             <p className={styles.eyebrow}><span /> BUILT FOR SMALL SCHOOLS</p>
             <h1 id="hero-title">Run your whole microschool<br /><span>from one simple place.</span></h1>
             <p className={styles.heroDescription}>Billing, family messages, progress, and scheduling — together, so a small team can run a real school without juggling separate tools.</p>
-            <div className={styles.actions}>
-              <Link href={user ? '/dashboard' : '/pilot'} className={styles.primaryButton}>{user ? 'Open dashboard' : 'Start your pilot'}<ArrowRight size={16} aria-hidden="true" /></Link>
-              <Link href="/pricing" className={styles.textButton}>Explore pricing<ArrowRight size={15} aria-hidden="true" /></Link>
-            </div>
+            <HeroActions signedIn={!!user} />
           </div>
           <HeroPreview />
         </div>

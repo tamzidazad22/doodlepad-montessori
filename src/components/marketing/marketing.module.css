@@ -28,76 +28,37 @@
 .heroNote { display: flex; align-items: center; gap: 7px; font-size: 10px; color: #64748b; margin-top: 19px; }
 .heroNote svg { color: #0e9e72; flex-shrink: 0; }
 .previewFigure { position: relative; min-width: 0; width: calc(100% + 35px); margin-left: -2px; }
-.previewScene { position: relative; aspect-ratio: 640 / 560; isolation: isolate; }
-.sceneContent { position: absolute; inset: 0; }
-.visualField { position: absolute; inset: -5% -10% -2% -8%; background: radial-gradient(ellipse at 55% 45%, rgba(15,23,42,.12), transparent 63%), radial-gradient(ellipse at 80% 47%, rgba(16,185,129,.2), transparent 57%); mask-image: radial-gradient(ellipse, #000 30%, transparent 70%); }
-.visualGlow { position: absolute; inset: 8% -1% 12% 4%; border-radius: 50%; background: radial-gradient(ellipse at 66% 65%, rgba(16,185,129,.13), rgba(15,23,42,.06) 42%, transparent 68%); }
-.orbits { position: absolute; inset: 0; width: 100%; height: 100%; stroke: #94a3b8; stroke-width: .7; opacity: .23; mask-image: linear-gradient(110deg, transparent, #000 30%, #000 60%, transparent); }
-.dashboard { position: absolute; left: 8%; top: 12%; width: 85%; height: 84%; border-radius: 12px; background: #fff; border: 1px solid rgba(255,255,255,.9); box-shadow: 0 28px 70px -24px rgba(15,23,42,.28), 0 2px 10px rgba(15,23,42,.04); transform: rotate(-2deg); overflow: hidden; mask-image: linear-gradient(#000 82%, rgba(0,0,0,.9) 93%, transparent); }
-.dashboardBar { height: 39px; background: #0f172a; color: #e2e8f0; display: flex; gap: 16px; align-items: center; padding: 0 14px; font-size: 8px; }
-.windowDots { display: flex; gap: 4px; }
-.windowDots i { height: 4px; width: 4px; border-radius: 50%; background: #64748b; }
-.demoBadge { margin-left: auto; font-size: 7px; letter-spacing: .02em; color: #cbd5e1; border: 1px solid #475569; padding: 3px 5px; border-radius: 4px; }
-.dashboardBody { display: flex; }
-.previewSidebar { padding: 20px 13px 15px; width: 54px; border-right: 1px solid #e2e8f0; display: flex; align-items: center; flex-direction: column; gap: 22px; color: #94a3b8; background: #fcfdfe; }
-.previewSidebar > span:first-child { margin-bottom: -1px; }
-.activeNav { background: rgba(16,185,129,.12); color: #0e9e72; width: 32px; height: 29px; display: grid; place-items: center; border-radius: 5px; margin-bottom: -7px; }
-.sidebarBottom { margin-top: auto; }
-.previewMain { flex: 1; min-width: 0; padding: 18px 16px; background: #f8fafc; font-size: 10px; line-height: 1.35; }
-.previewGreeting { display: flex; justify-content: space-between; align-items: center; color: #64748b; }
-.smallCaps { font-size: 6px; letter-spacing: .15em; font-weight: 700; }
-.previewGreeting h3 { font-size: 19px; letter-spacing: -.045em; color: #0f172a; font-weight: 800; margin-top: 5px; }
-.metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
-.metrics > div { padding: 12px; border: 1px solid #e2e8f0; background: #fff; border-radius: 7px; }
-.metrics > div > span { display: block; color: #64748b; font-size: 8px; }
-.metrics strong { display: block; font-size: 24px; font-weight: 800; letter-spacing: -.04em; margin-top: 4px; }
-.metrics strong small { color: #94a3b8; font-size: 9px; font-weight: 500; letter-spacing: 0; }
-.metrics em { display: flex; align-items: center; gap: 4px; font-size: 7px; color: #0e9e72; font-style: normal; margin-top: 4px; }
-.previewSchedule { margin-top: 14px; border: 1px solid #e2e8f0; border-radius: 7px; background: #fff; overflow: hidden; }
-.scheduleHeading { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid #f1f5f9; }
-.scheduleHeading strong { font-size: 9px; }
-.scheduleHeading > span { color: #64748b; display: flex; align-items: center; gap: 6px; font-size: 7px; }
-.timelineRow { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #f1f5f9; font-size: 8px; }
-.timelineRow time { color: #94a3b8; font-size: 7px; }
-.timelineRow > div { position: relative; flex: 1; padding-left: 9px; }
-.timelineRow strong, .timelineRow small { display: block; }
-.timelineRow strong { font-weight: 700; }
-.timelineRow small { color: #64748b; font-size: 7px; margin-top: 3px; }
-.sessionLine { position: absolute; height: 100%; width: 2px; background: #10b981; border-radius: 2px; left: 0; }
-.timelineRow:nth-child(3) .sessionLine { background: #cbd5e1; }
-.liveBadge { font-size: 6px; color: #0e9e72; background: rgba(16,185,129,.1); padding: 4px 5px; border-radius: 4px; }
-.schoolUpdate { margin-top: 14px; padding: 10px; display: flex; align-items: center; gap: 8px; background: white; border: 1px solid #e2e8f0; border-radius: 7px; }
-.updateIcon { display: grid; place-items: center; background: #f1f5f9; border-radius: 5px; height: 27px; width: 27px; color: #64748b; }
-.schoolUpdate > div { flex: 1; }
-.schoolUpdate strong, .schoolUpdate > div > span { display: block; font-size: 8px; }
-.schoolUpdate > div > span { font-size: 6px; margin-top: 3px; color: #64748b; }
-.schoolUpdate > svg { color: #0e9e72; }
-.floatingCard { position: absolute; border: 1px solid rgba(226,232,240,.9); background: #fff; padding: 16px; border-radius: 12px; box-shadow: 0 18px 40px -15px rgba(15,23,42,.25), 0 1px 4px rgba(15,23,42,.03); }
-.floatHeading { display: flex; align-items: center; gap: 7px; font-size: 8px; color: #64748b; font-weight: 600; }
-.floatHeading > svg:last-child { margin-left: auto; }
-.floatIcon { height: 25px; width: 25px; display: grid; place-items: center; border-radius: 6px; background: #f1f5f9; color: #64748b; }
-.progressCard { width: 247px; top: 3%; right: -1%; transform: rotate(2deg); }
-.progressCard > strong { display: block; margin-top: 12px; font-size: 11px; }
-.progressCard > p { font-size: 7px; color: #64748b; margin-top: 4px; }
-.progressTrack { background: #e2e8f0; height: 4px; border-radius: 5px; margin-top: 14px; overflow: hidden; }
-.progressTrack > span { display: block; width: 72%; height: 100%; background: #10b981; border-radius: 5px; }
-.progressLabels { display: flex; justify-content: space-between; font-size: 6px; color: #64748b; margin-top: 7px; }
-.progressLabels b { color: #0e9e72; font-weight: 600; }
-.invoiceCard { width: 222px; left: 0; bottom: 4%; transform: rotate(-3deg); }
-.invoiceAmount { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
-.invoiceAmount > strong { font-size: 27px; font-weight: 800; letter-spacing: -.04em; }
-.invoiceAmount strong > span { font-size: 19px; color: #94a3b8; font-weight: 500; }
-.paidBadge { display: inline-flex; gap: 3px; align-items: center; border-radius: 20px; background: rgba(16,185,129,.1); color: #0e9e72; padding: 4px 7px; font-size: 8px; font-weight: 700; }
-.invoiceCard > p { font-size: 8px; color: #64748b; margin-top: 3px; }
-.invoiceFoot { border-top: 1px solid #f1f5f9; margin-top: 12px; padding-top: 10px; font-size: 7px; color: #64748b; display: flex; justify-content: space-between; align-items: center; }
-.invoiceFoot > svg { color: #0e9e72; }
-.sessionCard { right: 0; bottom: 0; display: flex; gap: 12px; align-items: center; padding: 16px 20px; transform: rotate(2deg); }
-.sessionIcon { width: 36px; height: 40px; background: #f1f5f9; color: #64748b; display: grid; place-items: center; border-radius: 8px; }
-.sessionCard > div > span { font-size: 6px; color: #64748b; font-weight: 700; letter-spacing: .08em; display: block; }
-.sessionCard strong { display: block; font-size: 11px; margin-top: 5px; }
-.sessionCard p { font-size: 7px; color: #64748b; margin-top: 3px; }
-.previewCaption { font-size: 9px; display: flex; gap: 6px; align-items: center; justify-content: center; color: #64748b; margin-top: 25px; }
-.previewCaption > span { width: 4px; height: 4px; border-radius: 50%; background: #10b981; }
+.previewScene { position: relative; aspect-ratio: 640 / 560; isolation: isolate; border-radius: 28px; background: radial-gradient(circle at 50% 49%, rgba(16,185,129,.09), transparent 23%), linear-gradient(rgba(255,255,255,.42), rgba(250,248,245,.18)); }
+.coreDiagram { display: block; width: 100%; height: 100%; overflow: visible; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+.architectureLines { stroke: #1f2937; stroke-width: .75; opacity: .13; }
+.architectureLines circle:first-child { stroke: #107548; opacity: .7; }
+.flowPath { fill: none; stroke: #107548; stroke-width: 1.35; stroke-linecap: round; opacity: .34; transition: opacity .25s ease, stroke-width .25s ease; }
+.flowPathActive { opacity: .92; stroke-width: 2.2; }
+.flowPathDim { opacity: .1; }
+.energyBead { fill: #10b981; transition: opacity .25s ease; }
+.energyBeadDim { opacity: .16; }
+.coreNode, .streamNode { cursor: pointer; outline: none; }
+.coreNode:focus-visible .corePlate, .streamNode:focus-visible .streamCard { stroke: #10b981; stroke-width: 2.5; }
+.corePulse { fill: none; stroke: #10b981; stroke-width: 1.1; opacity: .24; transform-box: fill-box; transform-origin: center; }
+.coreOrbit { fill: none; stroke: #107548; stroke-width: 1; opacity: .48; transform-box: fill-box; transform-origin: center; }
+.corePlate { fill: #fff; stroke: #e2e8f0; stroke-width: 1.2; transition: stroke .25s ease, transform .25s ease; transform-box: fill-box; transform-origin: center; }
+.coreFace { fill: #107548; stroke: #059669; stroke-width: 1; }
+.coreMark { fill: none; stroke: #fff; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.65; transform-origin: 320px 280px; }
+.coreName { fill: #fff; font-size: 10px; font-weight: 800; letter-spacing: -.02em; }
+.coreLabel { fill: rgba(255,255,255,.72); font-size: 4.4px; font-weight: 700; letter-spacing: .16em; }
+.coreNodeActive .corePlate { stroke: #10b981; transform: scale(1.04); }
+.streamNode { transition: opacity .25s ease; }
+.streamNodeDim { opacity: .45; }
+.streamCard { fill: #fff; stroke: #e2e8f0; stroke-width: 1.1; transition: fill .25s ease, stroke .25s ease; }
+.iconPlate { fill: #f3f4f6; stroke: rgba(16,117,72,.14); stroke-width: .8; transition: fill .25s ease; }
+.streamIcon { fill: none; stroke: #107548; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; }
+.streamTitle { fill: #171e1b; font-size: 10.5px; font-weight: 750; letter-spacing: -.015em; }
+.streamDetail { fill: #64748b; font-size: 6.8px; font-weight: 500; letter-spacing: .01em; }
+.nodeSignal { fill: #10b981; opacity: .58; }
+.streamNodeActive .streamCard { fill: #fafcfb; stroke: #10b981; stroke-width: 1.8; }
+.streamNodeActive .iconPlate { fill: rgba(16,185,129,.12); }
+.previewCaption { font-size: 9px; display: flex; gap: 7px; align-items: center; justify-content: center; color: #64748b; margin-top: 14px; letter-spacing: .02em; }
+.previewCaption > span { width: 4px; height: 4px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 4px rgba(16,185,129,.09); }
 .essentials { max-width: 1200px; padding: 76px 28px 0; margin: auto; scroll-margin-top: 35px; }
 .sectionIntro { text-align: center; }
 .sectionIntro .eyebrow { justify-content: center; }
@@ -186,12 +147,13 @@
 .faqList details > p { color: #64748b; font-size: 12px; line-height: 1.95; padding: 0 27px 21px 0; }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 @media (prefers-reduced-motion: no-preference) {
-  .progressCard { animation: progress-float 10s ease-in-out infinite; }
-  .invoiceCard { animation: invoice-float 12s ease-in-out infinite; }
-  .visualGlow { animation: glow-drift 11s ease-in-out infinite; }
-  @keyframes progress-float { 0%, 100% { transform: translateY(0) rotate(2deg); } 50% { transform: translateY(-6px) rotate(2deg); } }
-  @keyframes invoice-float { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(5px) rotate(-3deg); } }
-  @keyframes glow-drift { 0%, 100% { transform: translate(0, 0); opacity: .65; } 50% { transform: translate(5px, -5px); opacity: 1; } }
+  .corePulse { animation: core-breathe 4s ease-in-out infinite; }
+  .coreOrbit { animation: core-orbit 28s linear infinite; }
+  @keyframes core-breathe { 0%, 100% { transform: scale(.94); opacity: .16; } 50% { transform: scale(1.12); opacity: .42; } }
+  @keyframes core-orbit { to { transform: rotate(360deg); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .energyBead { display: none; }
 }
 @media (max-width: 1100px) and (min-width: 801px) {
   .heroInner { gap: 12px; }
@@ -200,15 +162,7 @@
   .heroDescription { max-width: 420px; font-size: 14px; line-height: 1.6; }
   .actions { gap: 15px; }
   .primaryButton { padding-left: 18px; padding-right: 18px; }
-  .progressCard { width: 210px; right: 0; top: -1%; }
-  .invoiceCard { width: 195px; bottom: -5%; }
-  .sessionCard { right: -1%; bottom: -2%; padding: 13px; }
-  .previewCaption { margin-top: 45px; }
-  .previewMain { padding: 15px 12px; }
-  .metrics strong { font-size: 21px; }
-  .previewGreeting h3 { font-size: 16px; }
-  .previewSidebar { gap: 18px; }
-  .dashboardBar { gap: 9px; }
+  .previewCaption { margin-top: 10px; }
   .essential { padding: 25px 20px; }
 }
 @media (max-width: 800px) {
@@ -222,7 +176,7 @@
   .actions { justify-content: center; margin-top: 24px; }
   .heroNote { justify-content: center; }
   .previewFigure { width: 100%; max-width: 600px; margin: 0 auto; }
-  .previewCaption { margin-top: 22px; }
+  .previewCaption { margin-top: 12px; }
   .essentials { padding: 50px 24px 0; }
   .essentialsGrid { grid-template-columns: 1fr 1fr; margin-top: 30px; }
   .essential:nth-child(3) { border-left: 0; border-top: 1px solid #e2e8f0; }
@@ -260,46 +214,9 @@
   .primaryButton, .secondaryButton { font-size: 12px; padding: 12px 19px; min-height: 46px; }
   .textButton { font-size: 11px; gap: 6px; }
   .heroNote { font-size: 9px; margin-top: 14px; }
-  .previewScene { aspect-ratio: 360 / 345; }
-  .dashboard { top: 11%; left: 1%; width: 98%; }
-  .dashboardBar { height: 30px; font-size: 6px; padding: 0 10px; gap: 10px; }
-  .demoBadge { font-size: 5px; }
-  .previewSidebar { width: 38px; padding: 12px 7px; gap: 17px; }
-  .previewSidebar > svg { width: 12px; height: 12px; }
-  .previewSidebar > span:first-child { transform: scale(.75); }
-  .activeNav { width: 25px; height: 24px; }
-  .previewMain { padding: 15px 12px; }
-  .smallCaps { font-size: 5px; }
-  .previewGreeting h3 { font-size: 16px; }
-  .metrics { margin-top: 13px; gap: 7px; }
-  .metrics > div { padding: 9px; }
-  .metrics > div > span { font-size: 7px; }
-  .metrics strong { font-size: 20px; }
-  .metrics em { font-size: 6px; }
-  .previewSchedule { margin-top: 11px; }
-  .scheduleHeading { padding: 9px; }
-  .scheduleHeading strong { font-size: 8px; }
-  .timelineRow { padding: 10px 8px; font-size: 7px; gap: 7px; }
-  .timelineRow small { font-size: 6px; }
-  .schoolUpdate { margin-top: 10px; padding: 8px; }
-  .schoolUpdate, .timelineRow:nth-child(3) { display: none; }
-  .schoolUpdate strong { font-size: 7px; }
-  .schoolUpdate > div > span { font-size: 5px; }
-  .progressCard { display: none; }
-  .invoiceCard { left: -1%; bottom: 0; width: 175px; padding: 12px; }
-  .floatHeading { font-size: 6px; gap: 5px; }
-  .floatIcon { width: 20px; height: 20px; }
-  .invoiceAmount { margin-top: 8px; }
-  .invoiceAmount > strong { font-size: 23px; }
-  .invoiceCard > p { font-size: 6px; }
-  .invoiceFoot { margin-top: 8px; padding-top: 8px; font-size: 5px; }
-  .sessionCard { right: -1%; bottom: -3%; padding: 12px; gap: 8px; }
-  .sessionIcon { height: 30px; width: 26px; }
-  .sessionIcon svg { width: 15px; }
-  .sessionCard > div > span { font-size: 5px; }
-  .sessionCard strong { font-size: 9px; }
-  .sessionCard p { font-size: 5px; }
-  .previewCaption { font-size: 7px; margin-top: 27px; }
+  .previewFigure { width: calc(100% + 18px); margin-left: -9px; }
+  .previewScene { aspect-ratio: 640 / 560; }
+  .previewCaption { font-size: 7px; margin-top: 8px; }
   .sectionIntro h2, .comparison h2, .faqSection h2 { font-size: 28px; }
   .sectionIntro > p:last-child { font-size: 12px; }
   .essentials { padding: 45px 20px 0; }
