@@ -197,7 +197,7 @@ test('UI wiring and labels', () => {
   const card = read('src/components/AssignmentStatsCard.tsx')
   for (const t of ['Submitted', 'On time', 'Late', 'Missing', 'Open']) assert.ok(card.includes(t), t)
   assert.ok(card.includes('rounded-[12px]'))
-  assert.match(read('src/app/(dashboard)/teacher-learners/[id]/page.tsx'), /AssignmentStatsCard/)
+  assert.match(read('src/app/(dashboard)/learners/[id]/page.tsx'), /AssignmentStatsCard/)
   assert.match(read('src/app/(dashboard)/student-work/page.tsx'), /AssignmentStatsCard/)
   assert.match(read('src/components/StudentSessions.tsx'), /dueBadge\(classifyWork/)
 })

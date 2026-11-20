@@ -7,7 +7,9 @@ import { loadTypescript } from './helpers/load-typescript.mjs'
 const load = (rel) => loadTypescript(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)))
 const m = load('lib/modules.ts')
 const tax = load('lib/archetype-taxonomy.ts')
-const nav = load('lib/navigation.ts')
+const nav = loadTypescript(fileURLToPath(new URL('../src/lib/navigation.ts', import.meta.url)), {
+  './auth/roles': load('lib/auth/roles.ts'),
+})
 
 test('hybrid_microschool is a valid archetype with the expected preset', () => {
   assert.equal(m.isSchoolArchetype('hybrid_microschool'), true)

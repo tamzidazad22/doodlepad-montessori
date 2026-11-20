@@ -11,7 +11,7 @@ const access = loadTypescript(file('src/lib/gradebook-access.ts'), { '@/lib/grad
 const grid = loadTypescript(file('src/lib/gradebook-grid.ts'), { '@/lib/gradebook': g })
 const roles = loadTypescript(file('src/lib/auth/roles.ts'))
 const guard = loadTypescript(file('src/lib/auth/route-guard.ts'), { './roles': roles })
-const nav = loadTypescript(file('src/lib/navigation.ts'))
+const nav = loadTypescript(file('src/lib/navigation.ts'), { './auth/roles': roles })
 const modules = loadTypescript(file('src/lib/modules.ts'))
 
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
