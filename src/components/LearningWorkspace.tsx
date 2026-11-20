@@ -505,7 +505,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     )
     return matched.length > 0 ? matched : unarchived
   }
-  function editSession(s?: LearningSession, prefilledActivityId?: string) {
+  function editSession(s?: LearningSession, prefilledActivityId?: string, openPicker?: boolean) {
     if (dirty && !window.confirm('Discard unsaved changes?')) return
     const c =
       data?.classes.find((c) => c.id === s?.class_id) || data?.classes.find((c) => !c.archived)
@@ -542,7 +542,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
           },
     )
     setSessionActivitySearch('')
-    setShowSwapActivityPicker(false)
+    setShowSwapActivityPicker(openPicker === true)
     setSeriesMode(false)
     const defaultStart = addDays(mondayOf(todayIn(data?.timeZone || DEFAULT_TIME_ZONE)), 7)
     setSeries({
@@ -1048,77 +1048,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
           </Link>
         </div>
       )}
-      {mode === 'sessions' && data.classes.some((c) => !c.archived) && data.activities.length === 0 && (
-        <section
-          role="region"
-          aria-label="Activities setup helper"
-          className="rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50/90 via-sky-50/60 to-indigo-50/40 p-5 text-blue-950 shadow-xs"
-        >
-          <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-            <div className="max-w-2xl space-y-2">
-              <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white/80 px-2.5 py-1 text-xs font-medium text-blue-800">
-                <Info className="h-3.5 w-3.5 shrink-0 text-blue-600" />
-                Microschool Core Model: What is an Activity?
-              </div>
-              <h2 className="text-base font-bold tracking-tight text-blue-950">
-                Activities define WHAT is taught — the curriculum experience for your sessions
-              </h2>
-              <p className="text-xs leading-relaxed text-blue-900/90 md:text-sm">
-                In Doodlepad, a <strong>Session</strong> is the calendar event that brings together a{' '}
-                <strong>Class</strong> (who is learning) + a <strong>Guide</strong> (who is facilitating) + an{' '}
-                <strong>Activity</strong> (the pedagogical objectives, instructions, and materials).
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 md:shrink-0">
-              <button
-                type="button"
-                disabled={startingStarterActivities}
-                onClick={() => void handleGenerateStarterActivities()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-800 disabled:pointer-events-none disabled:opacity-60"
-              >
-                {startingStarterActivities ? 'Adding starter pack…' : 'Add Starter Activity Pack (4)'}
-              </button>
-              <Link
-                href="/activities"
-                className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-medium text-blue-800 shadow-xs hover:bg-blue-50"
-              >
-                Custom Activities →
-              </Link>
-            </div>
-          </div>
-
-          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-            {STARTER_ACTIVITY_PRESETS.map((preset) => (
-              <div
-                key={preset.id}
-                className="group flex flex-col justify-between rounded-xl border border-blue-100 bg-white/90 p-3 shadow-2xs transition-all hover:border-blue-300 hover:shadow-xs"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-blue-700">
-                    <span className="truncate">{preset.subject}</span>
-                    <span className="text-[10px] text-slate-400">{preset.ageGroup.split(' ')[0]}</span>
-                  </div>
-                  <h3 className="mt-1 text-xs font-bold text-slate-900 group-hover:text-blue-950">
-                    {preset.title}
-                  </h3>
-                  <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-slate-600">
-                    {preset.learningFocus}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={startingStarterActivities}
-                  onClick={() => void handleGenerateStarterActivities(preset.id)}
-                  className="mt-2.5 inline-flex w-full items-center justify-center gap-1 rounded-md border border-blue-100 bg-blue-50/70 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
-                >
-                  <Plus className="h-3 w-3" /> Quick Add
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
       {error && (
         <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
           {error}
@@ -1176,7 +1105,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                 })
               ) {
                 setNotice(
-                  `${count} session${count === 1 ? '' : 's'} scheduled successfully for ${cls?.name || 'this class'}.`,
+                  `${count} session${count === 1 ? '' : 's'} scheduled successfully for ${cls?.name || 'this class'}. You can attach or customize activities for individual sessions anytime from the calendar.`,
                 )
                 setSession(null)
                 setSeriesMode(false)
@@ -1653,9 +1582,30 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
 
                     if (filtered.length === 0) {
                       return (
-                        <p className="p-3 text-center text-xs text-slate-500">
-                          {q ? 'No curriculum activities match your search.' : 'No curriculum activities available in library.'}
-                        </p>
+                        <div className="p-3 space-y-2 text-center">
+                          <p className="text-xs text-slate-500">
+                            {q ? 'No curriculum activities match your search.' : 'No curriculum activities in library yet.'}
+                          </p>
+                          {!q && (
+                            <div className="flex flex-wrap items-center justify-center gap-2">
+                              <button
+                                type="button"
+                                disabled={startingStarterActivities}
+                                onClick={() => void handleGenerateStarterActivities()}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-800 disabled:pointer-events-none disabled:opacity-60"
+                              >
+                                {startingStarterActivities ? 'Adding…' : 'Add Starter Activity Pack (4)'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => editActivity()}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+                              >
+                                <Plus className="h-3 w-3" /> Create new activity
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       )
                     }
 
@@ -2411,10 +2361,8 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                     'Check upcoming sessions or schedule a new one for your classes.'
                   ) : !data.classes.some((c) => !c.archived) ? (
                     'Sessions require an active class cohort. Set up your grades and sections first.'
-                  ) : data.activities.length === 0 ? (
-                    'Sessions connect students to curriculum activities. Create your learning activities before scheduling.'
                   ) : (
-                    'Schedule a unit activity to connect students, track attendance, and record observations.'
+                    'Schedule your first session. You can add or attach activities during or after scheduling.'
                   )}
                 </p>
                 <div className="mt-5 flex justify-center gap-3">
@@ -2425,21 +2373,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                     >
                       Set up a class first →
                     </Link>
-                  ) : data.activities.length === 0 ? (
-                    <div className="flex flex-wrap items-center justify-center gap-2">
-                      <Button
-                        disabled={startingStarterActivities}
-                        onClick={() => void handleGenerateStarterActivities()}
-                      >
-                        {startingStarterActivities ? 'Adding starter pack…' : 'Add Starter Activity Pack'}
-                      </Button>
-                      <Link
-                        href="/activities"
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-xs hover:bg-slate-50"
-                      >
-                        Create an activity first →
-                      </Link>
-                    </div>
                   ) : (
                     <Button onClick={() => editSession()}>
                       Schedule a session
@@ -2544,7 +2477,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => editSession(s)}
+                            onClick={() => editSession(s, undefined, true)}
                             className="text-xs shrink-0 bg-white"
                           >
                             <BookOpen className="h-3.5 w-3.5 text-slate-600 mr-1" />
