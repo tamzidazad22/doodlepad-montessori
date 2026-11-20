@@ -208,3 +208,28 @@ export async function saveScore(params: {
   if (error) return { ok: false, ...friendlyGradebookError(error) }
   return { ok: true, score: row as GradebookScore }
 }
+
+/** Ids from `fileIds` that do not exist in learning_files for this school (GB-4). */
+export async function findMissingEvidenceFiles(schoolId: string, fileIds: string[]): Promise<string[]> {
+  const ids = [...new Set(fileIds)]
+  if (!ids.length) return []
+  const { data, error } = await admin().from('learning_files').select('id').eq('school_id', schoolId).in('id', ids)
+  if (error) throw new Error('Evidence files could not be checked.')
+  const found = new Set((data ?? []).map((f) => f.id as string))
+  return ids.filter((id) => !found.has(id))
+}
+
+/** Score rows in this school that carry the file as evidence, for file access decisions (GB-4). */
+export async function listScoresWithEvidenceFile(
+  schoolId: string,
+  fileId: string,
+): Promise<{ school_id: string; student_id: string; class_id: string; evidence: unknown }[]> {
+  const { data, error } = await admin()
+    .from('gradebook_scores')
+    .select('school_id,student_id,class_id,evidence')
+    .eq('school_id', schoolId)
+    .contains('evidence', [{ file_id: fileId }])
+    .limit(500)
+  if (error) return [] // gradebook not installed or unavailable: grant nothing extra
+  return (data ?? []) as { school_id: string; student_id: string; class_id: string; evidence: unknown }[]
+}

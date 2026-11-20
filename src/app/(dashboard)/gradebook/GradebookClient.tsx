@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Archive, Plus, RefreshCw, RotateCcw, X } from 'lucide-react'
 import { MAX_NOTE_LENGTH, type GradebookScore, type GradebookSkill, type MasteryLevel } from '@/lib/gradebook'
+import { EvidencePicker, type DraftEvidence } from './EvidencePicker'
 import { LEVEL_LABELS, buildGradebookGrid, type GridCell, type GridStudent } from '@/lib/gradebook-grid'
 
 type ClassOption = { id: string; name: string; studentCount: number }
@@ -136,6 +137,14 @@ function Panel({
   )
 }
 
+const toDraft = (items: GradebookScore['evidence'] | undefined): DraftEvidence[] =>
+  (items ?? []).map((e) => ({ file_id: e.file_id, url: e.url, title: e.title ?? '' }))
+const toStored = (e: DraftEvidence) => ({
+  ...(e.file_id ? { file_id: e.file_id } : {}),
+  ...(e.url ? { url: e.url } : {}),
+  ...(e.title ? { title: e.title } : {}),
+})
+
 function ScoreForm({
   classId,
   student,
@@ -157,6 +166,7 @@ function ScoreForm({
   const [mode, setMode] = useState<'new' | 'edit'>('new')
   const [level, setLevel] = useState<MasteryLevel | null>(presetLevel)
   const [note, setNote] = useState('')
+  const [evidence, setEvidence] = useState<DraftEvidence[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const noteId = useId()
@@ -167,9 +177,11 @@ function ScoreForm({
     if (next === 'edit' && latest) {
       setLevel(latest.level)
       setNote(latest.note)
+      setEvidence(toDraft(latest.evidence))
     } else {
       setLevel(null)
       setNote('')
+      setEvidence([])
     }
   }
 
@@ -182,7 +194,7 @@ function ScoreForm({
     setSaving(true)
     setError('')
     try {
-      const body: Record<string, unknown> = { classId, studentId: student.id, skillId: skill.id, level, note }
+      const body: Record<string, unknown> = { classId, studentId: student.id, skillId: skill.id, level, note, evidence: evidence.map(toStored) }
       if (mode === 'edit' && latest) {
         body.attempt = latest.attempt
         body.version = latest.version
@@ -284,6 +296,8 @@ function ScoreForm({
             {note.length} of {MAX_NOTE_LENGTH} characters. Parents can read this note.
           </p>
         </div>
+
+        <EvidencePicker classId={classId} studentId={student.id} items={evidence} onChange={setEvidence} />
 
         {error && (
           <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">

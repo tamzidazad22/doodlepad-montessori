@@ -110,3 +110,54 @@ export function canManageSkill(
   const access = authorizeGradebookClass(ctx, skill.class_id)
   return access.ok ? { ok: true } : access
 }
+
+// ---- Evidence (GB-4) -------------------------------------------------------------------------
+
+/** GET /api/gradebook/evidence-options: gate, class, and the student must be on that class roster. */
+export function authorizeEvidenceOptions<K extends GradebookClass>(
+  ctx: GradebookContext<K>,
+  classId: unknown,
+  studentId: unknown,
+): { ok: true; klass: K; studentId: string } | Denied {
+  const access = authorizeGradebookClass(ctx, classId)
+  if (!access.ok) return access
+  if (!isId(studentId)) return bad('Choose a student.', 400)
+  if (!(access.klass.student_ids ?? []).includes(studentId)) return bad('That student is not in this class.')
+  return { ok: true, klass: access.klass, studentId }
+}
+
+export type EvidenceScoreRef = {
+  school_id: string
+  student_id: string
+  class_id: string
+  evidence: unknown
+}
+export type EvidenceViewer = {
+  role: string
+  /** Operator: every class in the school. Teacher: classes they guide. Others: unused. */
+  classIds: readonly string[]
+  /** Student: their own id. Parent: their linked, admitted children. Others: unused. */
+  studentIds: readonly string[]
+  schoolIds: readonly string[]
+}
+
+/**
+ * May this viewer open `file` because it is attached as evidence on one of `scores`? Only a score
+ * the file is attached to counts, in the file's own school: the operator or teacher of that score's
+ * class, the student the score belongs to, or a parent linked to that student. Grants nothing else.
+ */
+export function canAccessEvidenceFile(
+  viewer: EvidenceViewer,
+  file: { id: string; school_id: string },
+  scores: readonly EvidenceScoreRef[],
+): boolean {
+  if (!viewer.schoolIds.includes(file.school_id)) return false
+  return scores.some((s) => {
+    if (s.school_id !== file.school_id) return false
+    if (!Array.isArray(s.evidence) || !s.evidence.some((e) => e && (e as { file_id?: unknown }).file_id === file.id)) return false
+    if (viewer.role === 'operator') return true
+    if (viewer.role === 'teacher_guide') return viewer.classIds.includes(s.class_id)
+    if (viewer.role === 'student' || viewer.role === 'parent') return viewer.studentIds.includes(s.student_id)
+    return false
+  })
+}

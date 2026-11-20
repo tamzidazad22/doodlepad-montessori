@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { workflowAccess } from '@/lib/workflow-access'
+import { canAccessEvidenceFile } from '@/lib/gradebook-access'
+import { listScoresWithEvidenceFile } from '@/lib/gradebook-server'
 import type { LearningSession, LearningWork } from '@/lib/learning-workflow'
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const a = await workflowAccess()
     if ('error' in a) return NextResponse.json({ error: a.error }, { status: a.status })
-    if (a.role === 'parent')
-      return NextResponse.json({ error: 'This file is not shared with families.' }, { status: 403 })
     const { id } = await params
     const { data: file } = await a.db
       .from('learning_files')
@@ -15,11 +15,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       .in('school_id', a.schoolIds)
       .maybeSingle()
     if (!file) return NextResponse.json({ error: 'File not found.' }, { status: 404 })
+    // Families only ever open a file attached as evidence to their own child's score (GB-4).
     let allowed =
-      a.role === 'operator' ||
-      file.uploaded_by === a.user.id ||
-      (a.role === 'teacher_guide' && !file.session_id)
-    if (!allowed) {
+      a.role !== 'parent' &&
+      (a.role === 'operator' ||
+        file.uploaded_by === a.user.id ||
+        (a.role === 'teacher_guide' && !file.session_id))
+    if (!allowed && a.role !== 'parent') {
       let query = a.db.from('learning_sessions').select('*').in('school_id', a.schoolIds)
       if (a.role === 'student') query = query.contains('student_ids', [a.student!.id])
       else
@@ -47,7 +49,24 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         )
       }
     }
-    if (!allowed) return NextResponse.json({ error: 'File access denied.' }, { status: 403 })
+    if (!allowed) {
+      const scores = await listScoresWithEvidenceFile(file.school_id as string, id)
+      allowed = canAccessEvidenceFile(
+        {
+          role: a.role,
+          classIds: a.classes.map((c) => c.id),
+          studentIds: a.studentIds,
+          schoolIds: a.schoolIds,
+        },
+        { id, school_id: file.school_id as string },
+        scores,
+      )
+    }
+    if (!allowed)
+      return NextResponse.json(
+        { error: a.role === 'parent' ? 'This file is not shared with families.' : 'File access denied.' },
+        { status: 403 },
+      )
     const isPreview = _req?.url ? new URL(_req.url, 'http://localhost').searchParams.get('preview') === '1' : false
     const options = isPreview ? undefined : { download: file.name }
     const { data, error } = await a.db.storage

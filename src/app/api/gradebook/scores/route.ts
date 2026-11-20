@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { authorizeGradebookClass, parseScoreRequest } from '@/lib/gradebook-access'
-import { listSkills, saveScore } from '@/lib/gradebook-server'
+import { findMissingEvidenceFiles, listSkills, saveScore } from '@/lib/gradebook-server'
 import { BAD_BODY, errorResponse, gradebookContext, readBody, serverError } from '@/lib/gradebook-route'
 
 // POST /api/gradebook/scores { classId, studentId, skillId, level, note?, attempt?, version? }
@@ -19,6 +19,13 @@ export async function POST(req: NextRequest) {
     const skills = await listSkills(c.ctx.schoolId, { classId })
     if (!skills.some((s) => s.id === skillId))
       return errorResponse({ status: 422, error: 'That skill is not available for this class.' })
+    // Every attached file must exist in this school (GB-4); unknown or cross-school ids are refused.
+    const missing = await findMissingEvidenceFiles(
+      c.ctx.schoolId,
+      ((input.evidence as { file_id?: string }[] | undefined) ?? []).flatMap((e) => (e.file_id ? [e.file_id] : [])),
+    )
+    if (missing.length)
+      return errorResponse({ status: 422, error: 'One of the attached files could not be found. Remove it and try again.' })
     const result = await saveScore({
       schoolId: c.ctx.schoolId,
       actorId: c.ctx.actorId,

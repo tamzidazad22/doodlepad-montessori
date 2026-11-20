@@ -45,6 +45,8 @@ export type GradebookScore = {
 }
 
 export const MAX_NOTE_LENGTH = 2000
+export const MAX_EVIDENCE_ITEMS = 6
+export const MAX_EVIDENCE_TITLE_LENGTH = 120
 export const MAX_SKILL_NAME_LENGTH = 160
 const DAY_MS = 86_400_000
 
@@ -107,9 +109,14 @@ export function validateScoreInput(input: ScoreInput | null | undefined): ScoreV
         const out: EvidenceItem = {}
         if (fileId) out.file_id = fileId
         if (url) out.url = url
-        if (typeof item.title === 'string' && item.title.trim()) out.title = item.title.trim()
+        if (typeof item.title === 'string' && item.title.trim())
+          out.title = item.title.trim().slice(0, MAX_EVIDENCE_TITLE_LENGTH).trim()
+        // The same file attached twice is kept once (first title wins).
+        if (out.file_id && evidence.some((e) => e.file_id === out.file_id)) continue
         evidence.push(out)
       }
+      if (evidence.length > MAX_EVIDENCE_ITEMS)
+        errors.push(`Attach up to ${MAX_EVIDENCE_ITEMS} pieces of evidence per score.`)
     }
   }
 
@@ -231,4 +238,117 @@ export function skillsFromActivityGoals(
     }
   }
   return out
+}
+
+// ---- Evidence on scores (GB-4) ---------------------------------------------------------------
+
+export type EvidenceKind = 'image' | 'audio' | 'document' | 'link'
+/** What parents (GB-5) and the teacher drawer render for one piece of evidence. */
+export type ScoreEvidence = { fileId?: string; url?: string; title: string; kind: EvidenceKind }
+
+const EVIDENCE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Kind from a media type when known, otherwise from the file extension in the name. Links are 'link'. */
+export function evidenceKind(input: {
+  mediaType?: string | null
+  name?: string | null
+  url?: string | null
+  fileId?: string | null
+}): EvidenceKind {
+  const type = (input.mediaType ?? '').toLowerCase()
+  if (type.startsWith('image/')) return 'image'
+  if (type.startsWith('audio/')) return 'audio'
+  if (type) return 'document'
+  if (!input.fileId && input.url) return 'link'
+  const ext = /\.([a-z0-9]{1,5})$/i.exec((input.name ?? '').trim())?.[1]?.toLowerCase() ?? ''
+  if (['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext)) return 'image'
+  if (['webm', 'ogg', 'mp3', 'wav', 'm4a', 'aac', 'mpeg'].includes(ext)) return 'audio'
+  return 'document'
+}
+
+/** The existing authorised file path (never a storage URL). */
+export const evidenceFileUrl = (fileId: string) => `/api/learning-files/${fileId}`
+
+/**
+ * Turns the stored jsonb into the parent-facing shape. Unknown shapes are dropped, URLs must be
+ * http(s), titles are capped, a file id appears once and at most MAX_EVIDENCE_ITEMS are returned.
+ * mediaTypes optionally maps file id to its media type for exact kind detection.
+ */
+export function normalizeEvidence(raw: unknown, mediaTypes?: Record<string, string | null | undefined>): ScoreEvidence[] {
+  if (!Array.isArray(raw)) return []
+  const out: ScoreEvidence[] = []
+  const seen = new Set<string>()
+  for (const entry of raw) {
+    if (out.length >= MAX_EVIDENCE_ITEMS) break
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue
+    const item = entry as Record<string, unknown>
+    const fileId = typeof item.file_id === 'string' ? item.file_id.trim() : ''
+    const url = typeof item.url === 'string' ? item.url.trim() : ''
+    const title = (typeof item.title === 'string' ? item.title.trim() : '').slice(0, MAX_EVIDENCE_TITLE_LENGTH).trim()
+    if (fileId) {
+      if (!EVIDENCE_UUID.test(fileId) || seen.has(fileId)) continue
+      seen.add(fileId)
+      out.push({ fileId, title: title || 'Student work', kind: evidenceKind({ mediaType: mediaTypes?.[fileId], name: title, fileId }) })
+    } else if (url && /^https?:\/\//i.test(url)) {
+      out.push({ url, title: title || url.slice(0, MAX_EVIDENCE_TITLE_LENGTH), kind: 'link' })
+    }
+  }
+  return out
+}
+
+export type EvidenceOption = {
+  fileId: string
+  title: string
+  kind: EvidenceKind
+  mediaType: string
+  sessionId: string
+  sessionTitle: string
+  sessionDate: string
+}
+
+/**
+ * Files from one student's submitted work, newest session first. Only entries that carry a file id
+ * and whose file is known (in `files`, already school scoped) are offered. A file appears once.
+ */
+export function buildEvidenceOptions(
+  sessions: readonly { id: string; starts_at?: string | null; activity_snapshot?: { title?: string | null } | null }[],
+  work: readonly { session_id: string; student_id: string; resources?: unknown }[],
+  files: readonly { id: string; media_type?: string | null }[],
+  studentId: string,
+): EvidenceOption[] {
+  const sessionById = new Map(sessions.map((s) => [s.id, s]))
+  const mediaById = new Map(files.map((f) => [f.id, f.media_type ?? '']))
+  const out: EvidenceOption[] = []
+  const seen = new Set<string>()
+  const ordered = [...work].sort((a, b) =>
+    String(sessionById.get(b.session_id)?.starts_at ?? '').localeCompare(String(sessionById.get(a.session_id)?.starts_at ?? '')),
+  )
+  for (const w of ordered) {
+    if (w.student_id !== studentId) continue
+    const session = sessionById.get(w.session_id)
+    if (!session || !Array.isArray(w.resources)) continue
+    for (const r of w.resources as { title?: unknown; file_id?: unknown }[]) {
+      const fileId = r && typeof r.file_id === 'string' ? r.file_id : ''
+      if (!fileId || seen.has(fileId) || !mediaById.has(fileId)) continue
+      seen.add(fileId)
+      const title = (typeof r.title === 'string' && r.title.trim() ? r.title.trim() : 'Student work').slice(0, MAX_EVIDENCE_TITLE_LENGTH)
+      const mediaType = mediaById.get(fileId) ?? ''
+      out.push({
+        fileId,
+        title,
+        kind: evidenceKind({ mediaType, name: title, fileId }),
+        mediaType,
+        sessionId: session.id,
+        sessionTitle: session.activity_snapshot?.title?.trim() || 'Learning session',
+        sessionDate: (session.starts_at ?? '').slice(0, 10),
+      })
+    }
+  }
+  return out
+}
+
+/** File ids in evidence that are not in the set of ids found for the school. */
+export function unknownEvidenceFileIds(evidence: readonly EvidenceItem[], foundIds: Iterable<string>): string[] {
+  const found = new Set(foundIds)
+  return [...new Set(evidence.flatMap((e) => (e.file_id ? [e.file_id] : [])))].filter((id) => !found.has(id))
 }
