@@ -1,24 +1,76 @@
-import { readFileSync } from 'node:fs'
-import Module from 'node:module'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { createRequire } from 'node:module'
+import Module, { builtinModules } from 'node:module'
 import { isDeepStrictEqual } from 'node:util'
 import ts from 'typescript'
 import { fileURLToPath } from 'node:url'
-export function loadTypescript(path, dependencies = {}) {
+const srcRoot = fileURLToPath(new URL('../../src/', import.meta.url))
+const nodeRequire = createRequire(import.meta.url)
+
+// An inert stand-in: every property is a no-op function, so side-effect-free imports load.
+function inertModule(label) {
+  const noop = () => undefined
+  return new Proxy(
+    { __esModule: true, default: noop },
+    { get: (target, key) => (key in target ? target[key] : typeof key === 'symbol' ? undefined : noop) },
+  )
+}
+
+// Stand-in for modules that would reach the network or a real database: loading works,
+// calling anything throws unless the test supplied its own fake through the dependency map.
+function throwingModule(name) {
+  const fail = () => {
+    throw new Error(`${name} is not stubbed in this test`)
+  }
+  return new Proxy(
+    { __esModule: true },
+    { get: (target, key) => (key in target ? target[key] : typeof key === 'symbol' ? undefined : fail) },
+  )
+}
+
+const defaultStubs = {
+  // Never send mail or read RESEND_API_KEY from a test run.
+  '@/lib/email': () => ({
+    __esModule: true,
+    emailConfigured: () => false,
+    sendEmail: async () => ({ sent: false, reason: 'not_configured', message: 'stub' }),
+  }),
+}
+
+function resolveSourceFile(base) {
+  for (const candidate of [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`]) {
+    if (existsSync(candidate)) return candidate
+  }
+  return null
+}
+
+function resolveImport(name, importer, dependencies, cache) {
+  if (Object.hasOwn(dependencies, name)) return dependencies[name]
+  if (Object.hasOwn(defaultStubs, name)) return defaultStubs[name]()
+  if (name.startsWith('@/') || name.startsWith('./') || name.startsWith('../')) {
+    const base = name.startsWith('@/') ? join(srcRoot, name.slice(2)) : resolve(dirname(importer), name)
+    const file = resolveSourceFile(base)
+    if (!file) throw new Error(`Unexpected import ${name}: no source file found for it from ${importer}`)
+    if (/[\/]lib[\/]supabase[\/]/.test(file)) return throwingModule(name)
+    return loadModule(file, dependencies, cache)
+  }
+  if (name.startsWith('node:') || builtinModules.includes(name)) return nodeRequire(name)
+  if (name === 'server-only' || name === 'react' || name.startsWith('react/') || name === 'react-dom' || name.startsWith('next/') || name === 'next' || name === 'lucide-react') return inertModule(name)
+  if (name.startsWith('@supabase/')) return throwingModule(name)
+  try {
+    return nodeRequire(name)
+  } catch {
+    throw new Error(`Unexpected import ${name}: not in the dependency map and not an installed package`)
+  }
+}
+
+function loadModule(path, dependencies, cache) {
+  if (cache.has(path)) return cache.get(path).exports
   const mod = new Module(path)
   mod.filename = path
-  mod.require = (name) => {
-    if (Object.hasOwn(dependencies, name)) return dependencies[name]
-    if (name === '@/lib/student-work-revisions' || name === './student-work-revisions') {
-      return loadTypescript(fileURLToPath(new URL('../../src/lib/student-work-revisions.ts', import.meta.url)), dependencies)
-    }
-    if (name === '@/lib/modules' || name === './modules') {
-      return loadTypescript(fileURLToPath(new URL('../../src/lib/modules.ts', import.meta.url)), dependencies)
-    }
-    if (name === '@/lib/auth/safe-redirect' || name === './safe-redirect') {
-      return loadTypescript(fileURLToPath(new URL('../../src/lib/auth/safe-redirect.ts', import.meta.url)), dependencies)
-    }
-    throw new Error(`Unexpected import ${name}`)
-  }
+  cache.set(path, mod)
+  mod.require = (name) => resolveImport(name, path, dependencies, cache)
   mod._compile(
     ts.transpileModule(readFileSync(path, 'utf8'), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
@@ -26,6 +78,15 @@ export function loadTypescript(path, dependencies = {}) {
     path,
   )
   return mod.exports
+}
+
+// Tests build paths with `new URL(...).pathname`, which on Windows is `/E:/dir/file.ts`.
+function normalizePath(path) {
+  return /^\/[A-Za-z]:[\/]/.test(path) ? decodeURIComponent(path.slice(1)) : path
+}
+
+export function loadTypescript(path, dependencies = {}) {
+  return loadModule(normalizePath(path), dependencies, new Map())
 }
 export function fakeDatabase(tables) {
   return {
