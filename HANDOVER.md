@@ -27,7 +27,7 @@ Doodlepad is the **Composable Lego-Brick Operating System for Modern Alternative
   - **Backend / Auth**: Supabase Auth & PostgreSQL with Row Level Security (RLS).
   - **Payments & Billing**: Stripe Connect (direct school payouts & offline ledger tracking).
   - **Transactional Email**: Resend API.
-  - **Test Runner**: Native Node.js Test Runner (`node --test tests/*.test.mjs`, **1,278 passing tests, 0 failures**, Windows-safe since `ccac43b`).
+  - **Test Runner**: Native Node.js Test Runner (`node --test tests/*.test.mjs`, **1,468 tests, 1,410 passing; 58 pre-existing Windows failures on main: `@/lib/email` loader import, no-sparkles icons, onboarding mock**, Windows-safe since `ccac43b`).
 
 ---
 
@@ -330,6 +330,17 @@ Doodlepad follows an uncompromising **Tactile Editorial** design philosophy docu
 - Parents see every saved score, note and attachment immediately; there is no draft or publish step.
 - An assignment's due time is the session end (`ends_at`); there is no separate due date.
 - The evidence picker has no way to add a plain link (the API supports it), and the UI can archive skills but not restore them (the API can).
+
+### 2.22 Weekly Themes (WT-1)
+- **Why**: Katelynn's hybrid microschool runs one inquiry question per week across ELA, math, science and social studies (e.g. "How energy shapes power"). Units are per subject, so there was no cross-subject theme. WT-1 is the data model, server module and API only; the editor and banners (WT-2) and newsletter auto-fill (NL-1/NL-2) come later. No UI, no navigation change.
+- **Model** (`supabase/migrations/20261206_weekly_themes.sql`): table `weekly_themes` (id, school_id, class_id NULL = school-wide with composite FK to `school_classes(school_id,id)`, `week_start` date, `question` 1-200 after trim, `summary` <= 1500, `subject_focus` jsonb array of `{subject, focus}` max 8 items, created_by, created_at, updated_at, `version`). One theme per (school, class-or-school-wide, week_start) via a unique index on `coalesce(class_id, zero-uuid)`. RLS on, no policies, REVOKE from anon/authenticated, GRANT to service_role. Writes go through `save_weekly_theme(p_actor,p_school,p_data,p_version)` (SECURITY DEFINER, `search_path=''`, service_role only, advisory lock, new row needs version 0, update needs the current version, else SQLSTATE 40001). Deletes are a plain school-filtered delete in the server module.
+- **Week definition**: reuses the school week from `src/lib/week-calendar.ts` (`mondayOf`, Monday to Sunday). `week_start` is always a Monday (CHECK on `isodow = 1`; the app normalises any date to its Monday). Pure date arithmetic, so DST and year ends are safe. "Today" for loaders comes from the school time zone (`getSchoolTimeZone`, `todayIn`).
+- **Rules** (`src/lib/weekly-theme.ts`, mirrored by the SQL function): question trimmed to one line; summary <= 1500; at most 8 focus items, each a non-empty subject <= 60 and a focus <= 300; subjects unique case-insensitively. Helpers: `validateThemeInput`, `weekStartFor`, `nextWeekStart`, `themeForDate` (a class theme beats the school-wide one; duplicates resolve by updated_at, version, id), `themesForRange`, `subjectFocusFor`, `themeSummaryLine`, `weeklyThemesEnabled`.
+- **API** (`/api/weekly-themes`, school always from the session): `GET ?from=&to=&classId=` (both dates required, max 400 days) returns `{themes}`; `POST {classId?, weekStart, question, summary?, subjectFocus?, version?}` creates (omit version or 0, 201) or updates (current version, 200); `DELETE ?id=&version=` (version optional). Errors: 403 role/module/ownership, 404 unknown, 409 stale version or duplicate, 422 invalid, 503 migration not applied.
+- **Auth matrix** (pure helpers in `src/lib/weekly-theme-access.ts`: `authorizeThemeAccess`, `canManageTheme`, `authorizeThemeRead`, `parseThemeListQuery`, `parseThemeRequest`): operator reads and manages school-wide and any class theme in their school; teacher_guide reads school-wide plus their classes' themes and manages only class themes for classes they guide, never school-wide; students and parents get 403 (they will read through server loaders in WT-2). School-wide is operator-only in BOTH layers: the API (`canManageTheme`) and SQL (`schools.operator_id` or an active `school_operators` row). Class themes use `can_facilitate_learning` and reject archived classes.
+- **Module gate**: the `curriculum` module must be on (`weeklyThemesEnabled`, strictly true), since the theme is part of inquiry curriculum planning. Choice is easy to change in one helper.
+- **Loaders**: `src/lib/weekly-theme-server.ts` exports `listThemes`, `getTheme`, `saveTheme`, `deleteTheme` and `loadCurrentTheme(schoolId, {classIds?, now?, timeZone?})` (class-specific theme first, else school-wide). Every query filters by school_id and has a row limit. Until the migration is applied, readers return `[]`/null (logged once) and writes answer 503.
+- **NOT APPLIED**: `20261206_weekly_themes.sql` has not been run against any database; it is verified statically only (`tests/weekly-theme-migration.test.mjs`, logic and wiring in `tests/weekly-theme.test.mjs`). No live-database or browser check yet.
 
 ---
 
