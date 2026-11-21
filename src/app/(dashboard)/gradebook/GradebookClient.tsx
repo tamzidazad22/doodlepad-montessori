@@ -14,6 +14,7 @@ import {
   type GridStudent,
 } from '@/lib/gradebook-grid'
 import { RevisitQueue } from './RevisitQueue'
+import { gradebookEmptyState, syncResultMessage, type SyncCounts, type SyncMessage } from '@/lib/gradebook-empty-state'
 
 type ClassOption = { id: string; name: string; studentCount: number }
 type ClassData = {
@@ -21,6 +22,8 @@ type ClassData = {
   students: GridStudent[]
   skills: GradebookSkill[]
   scores: GradebookScore[]
+  hasPlans?: boolean
+  goalCount?: number | null
 }
 
 const LEVELS: MasteryLevel[] = [0, 1, 2, 3, 4]
@@ -427,6 +430,23 @@ function AddSkillForm({
   )
 }
 
+function EmptySkills({ message }: { message: ReturnType<typeof gradebookEmptyState> }) {
+  return (
+    <div className="rounded-[12px] border border-[var(--line)] bg-white p-6">
+      <h2 className="text-base font-bold text-[var(--navy)]">{message.title}</h2>
+      <p className="mt-1 text-sm text-[var(--slate)]">{message.body}</p>
+      {message.action && (
+        <a
+          href={message.action.href}
+          className="mt-3 inline-block text-sm font-semibold text-[var(--navy)] underline underline-offset-2 hover:text-[var(--emerald)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]"
+        >
+          {message.action.label}
+        </a>
+      )}
+    </div>
+  )
+}
+
 export default function GradebookClient({
   classes,
   initialClassId,
@@ -441,6 +461,7 @@ export default function GradebookClient({
   const [loading, setLoading] = useState(Boolean(initialClassId))
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
+  const [syncResult, setSyncResult] = useState<(SyncCounts & { message: SyncMessage }) | null>(null)
   const [busy, setBusy] = useState(false)
   const [now] = useState(() => Date.now())
   const [open, setOpen] = useState<{ studentId: string; skillId: string; preset: MasteryLevel | null } | null>(null)
@@ -580,12 +601,13 @@ export default function GradebookClient({
     setBusy(true)
     setError('')
     setStatus('')
+    setSyncResult(null)
     try {
-      const { created } = await request<{ created: number }>('/api/gradebook/skills/sync', {
+      const counts = await request<SyncCounts>('/api/gradebook/skills/sync', {
         method: 'POST',
         body: JSON.stringify({ classId }),
       })
-      setStatus(created ? `Added ${created} ${created === 1 ? 'skill' : 'skills'} from the class goals.` : 'Your skills already match the class goals.')
+      setSyncResult({ ...counts, message: syncResultMessage(counts) })
       await load(classId)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Skills could not be synced. Try again.')
@@ -647,6 +669,7 @@ export default function GradebookClient({
                   setClassId(e.target.value)
                   setPos({ r: 0, c: 0 })
                   setStatus('')
+                  setSyncResult(null)
                   setError('')
                   setLoading(true)
                   void load(e.target.value)
@@ -670,8 +693,9 @@ export default function GradebookClient({
             </button>
           </div>
 
-          <div aria-live="polite" className="min-h-[1.25rem] text-sm text-emerald-800">
-            {status}
+          <div role="status" aria-live="polite" className="min-h-[1.25rem] space-y-1 text-sm text-emerald-800">
+            {status && <p>{status}</p>}
+            {syncResult && <p className={syncResult.message.tone === 'info' ? 'text-slate-700' : undefined}>{syncResult.message.text}</p>}
           </div>
           {error && (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -682,10 +706,7 @@ export default function GradebookClient({
           {loading && !data ? (
             <div role="status" className="h-48 animate-pulse rounded-[12px] border border-[var(--line)] bg-white" aria-label="Loading scores" />
           ) : grid && grid.skills.length === 0 ? (
-            <div className="rounded-[12px] border border-[var(--line)] bg-white p-6">
-              <h2 className="text-base font-bold text-[var(--navy)]">No skills to score yet</h2>
-              <p className="mt-1 text-sm text-[var(--slate)]">Sync skills from this class&apos;s lesson goals, or add one yourself.</p>
-            </div>
+            <EmptySkills message={gradebookEmptyState({ hasPlans: data?.hasPlans, goalCount: data?.goalCount, skillCount: 0 })} />
           ) : grid && grid.rows.length === 0 ? (
             <div className="rounded-[12px] border border-[var(--line)] bg-white p-6">
               <h2 className="text-base font-bold text-[var(--navy)]">No students in this class</h2>

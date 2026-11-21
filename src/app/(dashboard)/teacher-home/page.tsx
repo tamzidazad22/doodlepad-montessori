@@ -1,4 +1,7 @@
 import Link from 'next/link'
+import WeeklyThemeBanner from '@/components/WeeklyThemeBanner'
+import { loadCurrentTheme } from '@/lib/weekly-theme-server'
+import { weeklyThemesEnabled, type WeeklyTheme } from '@/lib/weekly-theme'
 import { redirect } from 'next/navigation'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getTeacherWorkspace } from '@/lib/portal-server'
@@ -117,6 +120,17 @@ export default async function TeacherHomePage() {
     }
   }
 
+  // This week's theme: a theme for one of this teacher's own classes, else the school-wide one.
+  // Any failure (including the table not existing yet) just means no banner.
+  let weeklyTheme: WeeklyTheme | null = null
+  if (!isChildcare && weeklyThemesEnabled(moduleVisibility)) {
+    try {
+      weeklyTheme = await loadCurrentTheme(workspace.schoolId, { classIds: workspace.classes.map((c) => c.id), timeZone })
+    } catch {
+      weeklyTheme = null
+    }
+  }
+
   return (
     <div className="mx-auto max-w-4xl space-y-8 p-6 md:p-8">
       <header>
@@ -125,6 +139,8 @@ export default async function TeacherHomePage() {
           {isChildcare ? 'Your assigned rooms for today.' : 'Your classes and today’s sessions.'}
         </p>
       </header>
+
+      {weeklyTheme && <WeeklyThemeBanner theme={weeklyTheme} />}
 
       {showAttendance && (
         <TeacherDoorAttendanceCard

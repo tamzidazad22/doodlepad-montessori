@@ -52,6 +52,8 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     if (matchesPath(path, '/sessions') || matchesPath(path, '/scheduling')) return 'schedule'
     if (matchesPath(path, '/learning-progress')) return 'progress'
     if (matchesPath(path, '/gradebook')) return 'gradebook'
+    if (matchesPath(path, '/weekly-theme')) return 'weekly-theme'
+    if (matchesPath(path, '/newsletters')) return 'newsletters'
     if (
       matchesPath(path, '/curriculum') ||
       matchesPath(path, '/activities') ||
@@ -78,6 +80,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     ) return 'classes'
     if (matchesPath(path, '/teacher-progress')) return 'progress'
     if (matchesPath(path, '/gradebook')) return 'gradebook'
+    if (matchesPath(path, '/weekly-theme')) return 'weekly-theme'
     if (matchesPath(path, '/teacher-messages')) return 'messages'
     if (matchesPath(path, '/teacher-account')) return 'account'
     if (matchesPath(path, '/sessions') || matchesPath(path, '/scheduling')) return 'schedule'
@@ -97,6 +100,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
   if (matchesPath(path, '/parents/feed')) return 'feed'
   if (matchesPath(path, '/parents/schedule')) return 'schedule'
   if (matchesPath(path, '/parents/messages')) return 'messages'
+  if (matchesPath(path, '/parents/newsletters')) return 'newsletters'
   if (matchesPath(path, '/parents/billing')) return 'billing'
   if (matchesPath(path, '/parents/family')) return 'family'
   return 'home'
@@ -110,6 +114,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           links: [
             { href: '/dashboard', label: 'Dashboard', section: 'home', icon: 'home' },
             { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
+            { href: '/newsletters', label: 'Newsletters', section: 'newsletters', icon: 'announcements', module: 'communication' },
           ],
         },
         {
@@ -155,6 +160,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           links: [
             { href: '/dashboard', label: 'Dashboard', section: 'home', icon: 'home' },
             { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
+            { href: '/newsletters', label: 'Newsletters', section: 'newsletters', icon: 'announcements', module: 'communication' },
           ],
         },
         {
@@ -172,6 +178,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
             { href: '/classes', label: 'Classrooms', section: 'classes', icon: 'classes', module: 'scheduling' },
             { href: '/sessions', label: 'Bell Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
             { href: '/curriculum', label: 'Curriculum & Units', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
+            { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum' },
             { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care' },
             { href: '/learning-progress', label: 'Student Progress', section: 'progress', icon: 'portfolio', module: 'gradebook' },
           ],
@@ -204,6 +211,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         links: [
           { href: '/dashboard', label: 'Dashboard', section: 'home', icon: 'home' },
           { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
+          { href: '/newsletters', label: 'Newsletters', section: 'newsletters', icon: 'announcements', module: 'communication' },
         ],
       },
       {
@@ -221,6 +229,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           { href: '/classes', label: 'Classes', section: 'classes', icon: 'classes', module: 'scheduling' },
           { href: '/sessions', label: isHybrid ? 'Weekly Schedule' : 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
           { href: '/curriculum', label: 'Curriculum', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
+          { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum' },
           { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care' },
           { href: '/learning-progress', label: isHybrid ? 'Mastery & Gradebook' : 'Progress Reports', section: 'progress', icon: 'portfolio', module: 'portfolios', ...(isHybrid ? { alternateModule: 'gradebook' as const } : {}) },
           ...gradebookLink,
@@ -269,6 +278,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         links: [
           { href: '/teacher-home', label: "Today's Hub", section: 'today', icon: 'home' },
           { href: '/sessions', label: archetype === 'elementary' ? 'Bell Schedule' : 'Sessions Calendar', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+          { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum' },
         ],
       },
       {
@@ -316,6 +326,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
       groupTitle: 'Family & School',
       links: [
         { href: '/parents/messages', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },
+        { href: '/parents/newsletters', label: 'Newsletters', section: 'newsletters', icon: 'announcements', module: 'communication' },
         { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
         { href: '/parents/billing', label: 'Billing', section: 'billing', icon: 'billing', module: 'billing' },
         { href: '/parents/family', label: 'My Family', section: 'family', icon: 'family' },

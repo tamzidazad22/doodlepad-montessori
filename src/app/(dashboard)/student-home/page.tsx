@@ -1,4 +1,7 @@
 import StudentSessions from '@/components/StudentSessions'
+import WeeklyThemeBanner from '@/components/WeeklyThemeBanner'
+import { loadCurrentTheme } from '@/lib/weekly-theme-server'
+import { weeklyThemesEnabled, type WeeklyTheme } from '@/lib/weekly-theme'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -27,6 +30,23 @@ export default async function StudentHomePage() {
     }
   }
 
+  // This week's theme: the school-wide one, or one for a class this student is in. Never another class's.
+  // Any failure (including the table not existing yet) just means no banner.
+  let weeklyTheme: WeeklyTheme | null = null
+  if (student && weeklyThemesEnabled(moduleVisibility)) {
+    try {
+      const { data: ownClasses } = await createAdminClient()
+        .from('school_classes')
+        .select('id')
+        .eq('school_id', student.school_id)
+        .eq('archived', false)
+        .contains('student_ids', [student.id])
+      weeklyTheme = await loadCurrentTheme(student.school_id, { classIds: (ownClasses ?? []).map((c) => c.id as string) })
+    } catch {
+      weeklyTheme = null
+    }
+  }
+
   const nextUp = sessions ? determineNextUpActivity(sessions) : null
 
   return (
@@ -37,6 +57,8 @@ export default async function StudentHomePage() {
         </h1>
         <p className="mt-2 text-sm text-slate-500">Choose what to work on next.</p>
       </header>
+
+      {weeklyTheme && <WeeklyThemeBanner theme={weeklyTheme} />}
 
       {loadFailed && (
         <p role="alert" className="text-sm text-red-700">

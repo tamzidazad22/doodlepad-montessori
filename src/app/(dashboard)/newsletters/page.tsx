@@ -1,0 +1,47 @@
+import { redirect } from 'next/navigation'
+import { getRequestUser } from '@/lib/auth/request-user'
+import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { newsletterContext } from '@/lib/newsletter-route'
+import { getSchoolTimeZone } from '@/lib/school-week'
+import { todayIn } from '@/lib/week-calendar'
+import NewslettersClient from './NewslettersClient'
+
+function Notice({ title, body }: { title: string; body: string }) {
+  return (
+    <div className="mx-auto max-w-3xl p-4 sm:p-6 lg:p-8">
+      <div className="rounded-[12px] border border-[var(--line)] bg-white p-6">
+        <h1 className="text-xl font-bold text-[var(--navy)]">{title}</h1>
+        <p className="mt-2 text-sm text-[var(--slate)]">{body}</p>
+      </div>
+    </div>
+  )
+}
+
+export default async function NewslettersPage() {
+  const user = await getRequestUser()
+  if (!user) redirect('/login')
+  const role = getUserRole(user)
+  if (role !== 'operator') redirect(getRoleHomePath(role))
+
+  let result
+  try {
+    result = await newsletterContext()
+  } catch {
+    return (
+      <p role="alert" className="p-8 text-red-700">
+        Newsletters could not be loaded. Refresh to try again.
+      </p>
+    )
+  }
+  if (!result.ok) return <Notice title="Newsletters" body={result.error} />
+
+  let today = new Date().toISOString().slice(0, 10)
+  try {
+    today = todayIn(await getSchoolTimeZone(result.ctx.db, result.ctx.schoolId))
+  } catch {
+    // Fall back to the server date; the operator can still pick a custom range.
+  }
+  const classes = result.ctx.classes.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name }))
+
+  return <NewslettersClient classes={classes} today={today} schoolName={result.ctx.schoolName} />
+}

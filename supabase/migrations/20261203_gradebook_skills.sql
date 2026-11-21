@@ -98,11 +98,11 @@ BEGIN
  IF att<1 OR att>max_att+1 THEN RAISE EXCEPTION 'Attempts must be recorded in order' USING ERRCODE='23514'; END IF;
  IF att<=max_att THEN
   SELECT * INTO prior FROM public.gradebook_scores WHERE student_id=p_student AND skill_id=p_skill AND attempt=att AND school_id=p_school FOR UPDATE;
-  IF prior.version<>p_version THEN RAISE EXCEPTION 'Score changed. Refresh before saving.' USING ERRCODE='40001'; END IF;
+  IF prior.version<>p_version THEN RAISE EXCEPTION 'Score changed. Refresh before saving.' USING ERRCODE='PT409'; END IF;
   UPDATE public.gradebook_scores SET level=lvl::smallint,assessed_on=assessed,session_id=(p_data->>'session_id')::uuid,note=note_text,evidence=ev,
    version=version+1,updated_at=now() WHERE id=prior.id RETURNING * INTO saved;
  ELSE
-  IF p_version<>0 THEN RAISE EXCEPTION 'Score changed. Refresh before saving.' USING ERRCODE='40001'; END IF;
+  IF p_version<>0 THEN RAISE EXCEPTION 'Score changed. Refresh before saving.' USING ERRCODE='PT409'; END IF;
   INSERT INTO public.gradebook_scores(school_id,student_id,skill_id,class_id,level,attempt,assessed_on,session_id,note,evidence,created_by)
   VALUES(p_school,p_student,p_skill,cl.id,lvl::smallint,att,assessed,(p_data->>'session_id')::uuid,note_text,ev,p_actor) RETURNING * INTO saved;
  END IF;
