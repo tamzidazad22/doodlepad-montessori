@@ -36,12 +36,13 @@
 .flowPathActive { --flow-opacity: .7; stroke: #0e9e72; }
 .flowPathDim { --flow-opacity: .08; }
 .coreNode, .streamNode { cursor: pointer; outline: none; }
-.coreNode:focus-visible .coreCard, .streamNode:focus-visible .streamCard { stroke: #10b981; stroke-width: 2; }
-.coreGlow { fill: #10b981; opacity: 0; transform-box: fill-box; transform-origin: 320px 280px; }
-.coreCard { fill: #fff; stroke: #e2e8f0; stroke-width: 1.1; transition: stroke .25s ease, transform .25s ease; transform-box: fill-box; transform-origin: 320px 280px; }
+.streamNode:focus-visible .streamCard { stroke: #10b981; stroke-width: 2; }
+.coreGlow { fill: #10b981; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.coreCard { stroke: #e2e8f0; stroke-width: 1.2; fill: #fff; transition: stroke .25s ease, stroke-width .25s ease, filter .25s ease; }
 .logoMark { fill: none; stroke: #0f172a; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
 .logoBook { stroke: #10b981; }
-.coreNodeActive .coreCard { stroke: #10b981; transform: scale(1.025); }
+.coreNodeActive .coreCard, .coreNode:hover .coreCard, .coreNode:focus-visible .coreCard { stroke: #10b981; stroke-width: 2; filter: drop-shadow(0 4px 12px rgba(16, 185, 129, 0.2)); }
+.coreNodeActive .coreGlow { opacity: 0.3; }
 .streamMotion { transform-box: fill-box; transform-origin: center; }
 .streamNode { transition: opacity .25s ease, transform .25s ease; transform-box: fill-box; transform-origin: center; }
 .streamNodeDim { opacity: .45; }

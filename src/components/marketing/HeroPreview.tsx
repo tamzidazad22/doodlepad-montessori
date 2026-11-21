@@ -61,9 +61,7 @@ export function HeroPreview() {
   return (
     <figure className={styles.previewFigure}>
       <div className={styles.previewScene}>
-        <svg className={styles.coreDiagram} viewBox="0 0 640 560" fill="none" xmlns="http://www.w3.org/2000/svg" role="group" aria-labelledby="hero-preview-title hero-preview-description">
-          <title id="hero-preview-title">Doodlepad Microschools unified system</title>
-          <desc id="hero-preview-description">Six interactive module cards emerge clockwise one at a time from the Doodlepad logo, shift together to the next clockwise position, then return to the center one at a time.</desc>
+        <svg className={styles.coreDiagram} viewBox="0 0 640 560" fill="none" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Doodlepad Microschools unified system">
           <defs>
             <filter id="hero-card-shadow" x="-20%" y="-30%" width="140%" height="170%"><feDropShadow dx="0" dy="8" stdDeviation="10" floodColor="#0F172A" floodOpacity=".07" /></filter>
             <filter id="hero-core-shadow" x="-20%" y="-50%" width="140%" height="200%"><feDropShadow dx="0" dy="10" stdDeviation="14" floodColor="#0F172A" floodOpacity=".12" /></filter>
@@ -105,7 +103,7 @@ export function HeroPreview() {
           >
             <circle className={styles.coreGlow} cx="320" cy="280" r="42" filter="url(#hero-core-glow)" />
             <circle className={styles.coreCard} cx="320" cy="280" r="38" filter="url(#hero-core-shadow)" />
-            <g className={styles.logoMark} transform="translate(320 280) scale(0.26) translate(-85 -72)" aria-hidden="true">
+            <g className={styles.logoMark} transform="translate(320 280) scale(0.25) translate(-84.5 -68)" aria-hidden="true">
               <path d="M10 114V55Q10 44 20 37L69 4Q78-2 87 4L136 37Q146 44 146 55V88" />
               <path d="M10 114Q10 130 27 130H63" />
               <path className={styles.logoBook} d="M79 106Q99 96 119 106V144Q99 134 79 144V106ZM119 106Q139 96 159 106V144Q139 134 119 144V106Z" />
