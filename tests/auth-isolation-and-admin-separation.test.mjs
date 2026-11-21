@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 /**
  * Tests: Admin/Product auth isolation and super-admin role routing
  *
@@ -7,7 +8,7 @@
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
 
-const ROOT = new URL('..', import.meta.url).pathname
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
 function readSrc(rel) {
   return readFileSync(resolve(ROOT, 'src', rel), 'utf8')

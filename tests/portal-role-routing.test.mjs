@@ -10,7 +10,7 @@ import { resolve, join } from 'path'
 import { fileURLToPath } from 'node:url'
 import { loadTypescript } from './helpers/load-typescript.mjs'
 
-const ROOT = new URL('..', import.meta.url).pathname
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
 function readSrc(rel) {
   return readFileSync(resolve(ROOT, 'src', rel), 'utf8')

@@ -396,7 +396,10 @@ Operators can now email a saved draft to families and parents can read sent news
 We maintain an exceptionally strict test harness with zero skipped or failing tests:
 
 ```bash
-# 1. Run full test suite (1,291 tests, 0 failures, ~65s on the Windows dev box as of 2026-11-21)
+# 1. Run full test suite (1,674 tests, 8 known failures listed below, on the Windows dev box as of 2026-11-22)
+#    tests/helpers/load-typescript.mjs now resolves imports missing from a test's dependency map: explicit
+#    entries win; `@/` and relative imports load the real src file; server-only/next/react are inert stubs;
+#    @/lib/email and @/lib/supabase/* and @supabase/* are stubbed (email never sends, DB access throws unless faked).
 #    Windows-safe: test path handling was fixed in ccac43b (fileURLToPath in tests/helpers/load-typescript.mjs
 #    plus path fixes in six test files) and time-dependent tests were stabilised.
 node --test tests/*.test.mjs

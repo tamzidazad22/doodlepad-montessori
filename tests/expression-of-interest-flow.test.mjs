@@ -51,6 +51,8 @@ function jsxModule(file, dependencies = {}, globals = {}) {
     if (name.startsWith('@/components/')) {
       return new Proxy({}, { get: (_, component) => component })
     }
+    // Anything the test did not fake is a real library module; load it the way the shared loader does.
+    if (name.startsWith('@/lib/') && !name.startsWith('@/lib/supabase/')) return loadTypescript(path(`src/lib/${name.slice(6)}.ts`))
     return localRequire(name)
   }
   const { outputText } = ts.transpileModule(readFileSync(filename, 'utf8'), {
@@ -227,6 +229,7 @@ test('one-click clone shares a stripped-down public template and leaves the full
   const forms = renderWithState('src/app/(dashboard)/forms/FormsClient.tsx', 'default', {
     '@/lib/forms': load('src/lib/forms.ts'),
     '@/lib/form-templates': load('src/lib/form-templates.ts'),
+    '@/lib/missing-information': load('src/lib/missing-information.ts'),
     '@/lib/enrolment': enrolment,
   }, {
     window: { location: { origin } },
