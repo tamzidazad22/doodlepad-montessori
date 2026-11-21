@@ -1,5 +1,6 @@
 import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { isVersionConflictCode } from '@/lib/db-errors'
 import { getSchoolTimeZone } from '@/lib/school-week'
 import { addDays, localDateTime } from '@/lib/week-calendar'
 import { listThemes } from '@/lib/weekly-theme-server'
@@ -49,7 +50,7 @@ export function friendlyNewsletterError(error: DbError): { error: string; status
   const message = error?.message || ''
   if (isMissingSchema(error)) return { error: NOT_ON, status: 503 }
   if (code === '42501') return { error: 'You do not have access to change this newsletter.', status: 403 }
-  if (code === '40001') return { error: 'This newsletter changed. Refresh before saving.', status: 409 }
+  if (isVersionConflictCode(code)) return { error: 'This newsletter changed. Refresh before saving.', status: 409 }
   if (code === '23505') return { error: 'This newsletter changed. Refresh before saving.', status: 409 }
   if (code === '23514' && message && !/violates check constraint/i.test(message)) return { error: message, status: 422 }
   if (code === '23514') return { error: 'Check the newsletter details and try again.', status: 422 }
@@ -160,7 +161,7 @@ export async function markNewsletterSent(params: {
     p_recipient_count: params.recipientCount,
   })
   if (error) {
-    if (error.code === '40001') return { ok: false, error: 'This newsletter changed. Reopen it, check it and save before sending.', status: 409 }
+    if (isVersionConflictCode(error.code)) return { ok: false, error: 'This newsletter changed. Reopen it, check it and save before sending.', status: 409 }
     if (error.code === '23514') return { ok: false, error: 'This newsletter was already sent.', status: 422 }
     if (error.code === '42501') return { ok: false, error: 'You do not have access to send this newsletter.', status: 403 }
     if (isMissingSchema(error)) return { ok: false, error: NOT_ON, status: 503 }

@@ -62,3 +62,9 @@ test('migration is additive and leaves existing tables and legacy grades alone',
   assert.doesNotMatch(sql, /DROP\s+TABLE/i)
   assert.doesNotMatch(sql, /ALTER TABLE public\.(learning_records|assignments|grades)/i)
 })
+
+test('stale-version conflicts use PT409, not the gateway-hanging 40001', () => {
+  assert.match(fn, /prior\.version<>p_version THEN RAISE EXCEPTION[^;]*ERRCODE='PT409'/)
+  assert.match(fn, /p_version<>0 THEN RAISE EXCEPTION[^;]*ERRCODE='PT409'/)
+  assert.doesNotMatch(sql, /ERRCODE\s*=\s*'40001'/)
+})

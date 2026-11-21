@@ -57,10 +57,10 @@ test('school and class ownership are validated', () => {
   assert.match(fn, /WHERE id=nid AND school_id=p_school AND status='draft'/)
 })
 
-test('sent rows are immutable (23514) and versions are optimistic (40001)', () => {
+test('sent rows are immutable (23514) and versions are optimistic (PT409)', () => {
   assert.match(fn, /prior\.status<>'draft' THEN RAISE EXCEPTION 'Sent newsletters cannot be edited' USING ERRCODE='23514'/)
-  assert.match(fn, /prior\.version<>p_version THEN RAISE EXCEPTION[^;]*ERRCODE='40001'/)
-  assert.match(fn, /p_version<>0 THEN RAISE EXCEPTION[^;]*ERRCODE='40001'/)
+  assert.match(fn, /prior\.version<>p_version THEN RAISE EXCEPTION[^;]*ERRCODE='PT409'/)
+  assert.match(fn, /p_version<>0 THEN RAISE EXCEPTION[^;]*ERRCODE='PT409'/)
   assert.match(fn, /version=version\+1/)
   // The update can only ever target a draft and never touches the sending columns.
   const update = fn.slice(fn.indexOf('UPDATE public.newsletters'), fn.indexOf('WHERE id=nid'))
@@ -94,7 +94,7 @@ test('NL-2: mark_newsletter_sent is the atomic draft -> sent guard, operator onl
   assert.match(mark, /SECURITY DEFINER SET search_path=''/)
   assert.match(mark, /school_operators WHERE school_id=p_school AND user_id=p_actor AND status='active'/)
   assert.match(mark, /prior\.status<>'draft' THEN RAISE EXCEPTION[^;]*ERRCODE='23514'/)
-  assert.match(mark, /prior\.version<>p_version THEN RAISE EXCEPTION[^;]*ERRCODE='40001'/)
+  assert.match(mark, /prior\.version<>p_version THEN RAISE EXCEPTION[^;]*ERRCODE='PT409'/)
   assert.match(mark, /SET status='sent',sent_at=now\(\),recipient_count=p_recipient_count,version=version\+1/)
   assert.match(sql, /REVOKE ALL ON FUNCTION public\.mark_newsletter_sent\(uuid,uuid,uuid,integer,integer\) FROM PUBLIC,anon,authenticated/)
   assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.mark_newsletter_sent\(uuid,uuid,uuid,integer,integer\) TO service_role/)

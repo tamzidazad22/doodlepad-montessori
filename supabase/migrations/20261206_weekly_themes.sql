@@ -27,7 +27,7 @@ REVOKE ALL ON public.weekly_themes FROM anon, authenticated;
 GRANT ALL ON public.weekly_themes TO service_role;
 
 -- p_data: {class_id? (omit or null = school-wide), week_start (a Monday), question, summary?, subject_focus?}
--- New theme: p_version 0. Update: the current version. Anything else raises 40001.
+-- New theme: p_version 0. Update: the current version. Anything else raises PT409 (PostgREST maps it to HTTP 409; 40001 hangs the Supabase gateway).
 -- School-wide themes: school operator only (schools.operator_id or an active school_operators row).
 -- Class themes: can_facilitate_learning (operator or a guide of the class); class must not be archived.
 CREATE OR REPLACE FUNCTION public.save_weekly_theme(p_actor uuid,p_school uuid,p_data jsonb,p_version integer)
@@ -36,7 +36,7 @@ DECLARE cl public.school_classes; prior public.weekly_themes; saved public.weekl
  class_ref uuid; wk date; q text; summ text; focus jsonb; item jsonb; norm jsonb := '[]'::jsonb; subj text; foc text; seen text[] := ARRAY[]::text[];
 BEGIN
  IF p_data IS NULL OR jsonb_typeof(p_data)<>'object' THEN RAISE EXCEPTION 'Check the theme details' USING ERRCODE='23514'; END IF;
- IF p_version IS NULL OR p_version<0 THEN RAISE EXCEPTION 'Theme changed. Refresh before saving.' USING ERRCODE='40001'; END IF;
+ IF p_version IS NULL OR p_version<0 THEN RAISE EXCEPTION 'Theme changed. Refresh before saving.' USING ERRCODE='PT409'; END IF;
  IF NOT EXISTS(SELECT 1 FROM public.schools WHERE id=p_school) THEN RAISE EXCEPTION 'School not found' USING ERRCODE='42501'; END IF;
  BEGIN
   class_ref := nullif(p_data->>'class_id','')::uuid;
@@ -73,11 +73,11 @@ BEGIN
  SELECT * INTO prior FROM public.weekly_themes
   WHERE school_id=p_school AND week_start=wk AND class_id IS NOT DISTINCT FROM class_ref FOR UPDATE;
  IF prior.id IS NOT NULL THEN
-  IF prior.version<>p_version THEN RAISE EXCEPTION 'Theme changed. Refresh before saving.' USING ERRCODE='40001'; END IF;
+  IF prior.version<>p_version THEN RAISE EXCEPTION 'Theme changed. Refresh before saving.' USING ERRCODE='PT409'; END IF;
   UPDATE public.weekly_themes SET question=q,summary=summ,subject_focus=norm,version=version+1,updated_at=now()
    WHERE id=prior.id AND school_id=p_school RETURNING * INTO saved;
  ELSE
-  IF p_version<>0 THEN RAISE EXCEPTION 'Theme changed. Refresh before saving.' USING ERRCODE='40001'; END IF;
+  IF p_version<>0 THEN RAISE EXCEPTION 'Theme changed. Refresh before saving.' USING ERRCODE='PT409'; END IF;
   INSERT INTO public.weekly_themes(school_id,class_id,week_start,question,summary,subject_focus,created_by)
   VALUES(p_school,class_ref,wk,q,summ,norm,p_actor) RETURNING * INTO saved;
  END IF;

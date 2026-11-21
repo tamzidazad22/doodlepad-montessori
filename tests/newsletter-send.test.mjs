@@ -266,7 +266,7 @@ test('recipients are a plain duplicate of announcements and the announcements ro
 test('server: mark_newsletter_sent is called through the RPC with the actor and school', () => {
   assert.match(server, /rpc\('mark_newsletter_sent'/)
   assert.match(server, /p_recipient_count: params\.recipientCount/)
-  assert.match(server, /error\.code === '40001'[^\n]*status: 409/)
+  assert.match(server, /isVersionConflictCode\(error\.code\)[^\n]*status: 409/)
   assert.match(server, /error\.code === '23514'[^\n]*status: 422/)
 })
 
@@ -432,7 +432,7 @@ test('migration: mark_newsletter_sent is operator only, atomic, and a second cal
   assert.match(markFn, /Only school leaders can manage newsletters' USING ERRCODE='42501'/)
   assert.match(markFn, /id=p_id AND school_id=p_school FOR UPDATE/)
   assert.match(markFn, /prior\.status<>'draft' THEN RAISE EXCEPTION[^;]*ERRCODE='23514'/)
-  assert.match(markFn, /prior\.version<>p_version THEN RAISE EXCEPTION[^;]*ERRCODE='40001'/)
+  assert.match(markFn, /prior\.version<>p_version THEN RAISE EXCEPTION[^;]*ERRCODE='PT409'/)
   assert.match(markFn, /SET status='sent',sent_at=now\(\),recipient_count=p_recipient_count,version=version\+1/)
   assert.match(markFn, /WHERE id=p_id AND school_id=p_school AND status='draft' RETURNING \* INTO saved/)
   assert.match(sql, /\nBEGIN;\n/)

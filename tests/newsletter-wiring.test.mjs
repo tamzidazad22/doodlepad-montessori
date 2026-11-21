@@ -53,7 +53,7 @@ test('server module: only drafts are deleted, RPC used for saves, errors mapped'
   assert.match(server, /\.delete\(\)/)
   assert.match(server, /Sent newsletters cannot be deleted/)
   assert.match(server, /code === '42501'[\s\S]*status: 403/)
-  assert.match(server, /code === '40001'[\s\S]*status: 409/)
+  assert.match(server, /isVersionConflictCode\(code\)[\s\S]*status: 409/)
   assert.match(server, /code === '23505'[\s\S]*status: 409/)
   assert.match(server, /code === '23514'[\s\S]*status: 422/)
   assert.match(server, /isMissingSchema\(error\)\) return \{ error: NOT_ON, status: 503 \}/)

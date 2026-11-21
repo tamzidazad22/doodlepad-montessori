@@ -32,7 +32,7 @@ GRANT ALL ON public.newsletters TO service_role;
 
 -- p_data: {id? (omit to create), class_id? (omit or null = all families), title, date_from, date_to,
 --          sections: [{id, kind: theme|sessions|skills|text, heading (<=120), body (<=5000)}] (<=12)}
--- New draft: p_version 0. Update: the current version, else 40001. Sent newsletters are immutable (23514).
+-- New draft: p_version 0. Update: the current version, else PT409 (HTTP 409; 40001 hangs the gateway). Sent newsletters are immutable (23514).
 -- Operator only (schools.operator_id or an active school_operators row).
 CREATE OR REPLACE FUNCTION public.save_newsletter(p_actor uuid,p_school uuid,p_data jsonb,p_version integer)
 RETURNS public.newsletters LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
@@ -40,7 +40,7 @@ DECLARE prior public.newsletters; saved public.newsletters; nid uuid; class_ref 
  t text; secs jsonb; item jsonb; norm jsonb := '[]'::jsonb; h text; b text; k text; sid text;
 BEGIN
  IF p_data IS NULL OR jsonb_typeof(p_data)<>'object' THEN RAISE EXCEPTION 'Check the newsletter details' USING ERRCODE='23514'; END IF;
- IF p_version IS NULL OR p_version<0 THEN RAISE EXCEPTION 'Newsletter changed. Refresh before saving.' USING ERRCODE='40001'; END IF;
+ IF p_version IS NULL OR p_version<0 THEN RAISE EXCEPTION 'Newsletter changed. Refresh before saving.' USING ERRCODE='PT409'; END IF;
  IF NOT (EXISTS(SELECT 1 FROM public.schools WHERE id=p_school AND operator_id=p_actor)
   OR EXISTS(SELECT 1 FROM public.school_operators WHERE school_id=p_school AND user_id=p_actor AND status='active')) THEN
   RAISE EXCEPTION 'Only school leaders can manage newsletters' USING ERRCODE='42501'; END IF;
@@ -73,11 +73,11 @@ BEGIN
   SELECT * INTO prior FROM public.newsletters WHERE id=nid AND school_id=p_school FOR UPDATE;
   IF prior.id IS NULL THEN RAISE EXCEPTION 'Newsletter not found' USING ERRCODE='42501'; END IF;
   IF prior.status<>'draft' THEN RAISE EXCEPTION 'Sent newsletters cannot be edited' USING ERRCODE='23514'; END IF;
-  IF prior.version<>p_version THEN RAISE EXCEPTION 'Newsletter changed. Refresh before saving.' USING ERRCODE='40001'; END IF;
+  IF prior.version<>p_version THEN RAISE EXCEPTION 'Newsletter changed. Refresh before saving.' USING ERRCODE='PT409'; END IF;
   UPDATE public.newsletters SET class_id=class_ref,title=t,date_from=d1,date_to=d2,sections=norm,version=version+1,updated_at=now()
    WHERE id=nid AND school_id=p_school AND status='draft' RETURNING * INTO saved;
  ELSE
-  IF p_version<>0 THEN RAISE EXCEPTION 'Newsletter changed. Refresh before saving.' USING ERRCODE='40001'; END IF;
+  IF p_version<>0 THEN RAISE EXCEPTION 'Newsletter changed. Refresh before saving.' USING ERRCODE='PT409'; END IF;
   INSERT INTO public.newsletters(school_id,class_id,title,date_from,date_to,sections,created_by)
   VALUES(p_school,class_ref,t,d1,d2,norm,p_actor) RETURNING * INTO saved;
  END IF;
@@ -88,12 +88,12 @@ GRANT EXECUTE ON FUNCTION public.save_newsletter(uuid,uuid,jsonb,integer) TO ser
 
 -- NL-2: the atomic draft -> sent transition. This is the double-send guard: the app sends email only after
 -- this call succeeds. Operator only (same check as save_newsletter). The row must exist in the school, be a
--- draft (else 23514) and match p_version (else 40001). Sets status='sent', sent_at, recipient_count and bumps version.
+-- draft (else 23514) and match p_version (else PT409). Sets status='sent', sent_at, recipient_count and bumps version.
 CREATE OR REPLACE FUNCTION public.mark_newsletter_sent(p_actor uuid,p_school uuid,p_id uuid,p_version integer,p_recipient_count integer)
 RETURNS public.newsletters LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE prior public.newsletters; saved public.newsletters;
 BEGIN
- IF p_version IS NULL OR p_version<1 THEN RAISE EXCEPTION 'Newsletter changed. Refresh before sending.' USING ERRCODE='40001'; END IF;
+ IF p_version IS NULL OR p_version<1 THEN RAISE EXCEPTION 'Newsletter changed. Refresh before sending.' USING ERRCODE='PT409'; END IF;
  IF p_recipient_count IS NULL OR p_recipient_count<1 THEN RAISE EXCEPTION 'There are no families to send to' USING ERRCODE='23514'; END IF;
  IF NOT (EXISTS(SELECT 1 FROM public.schools WHERE id=p_school AND operator_id=p_actor)
   OR EXISTS(SELECT 1 FROM public.school_operators WHERE school_id=p_school AND user_id=p_actor AND status='active')) THEN
@@ -101,7 +101,7 @@ BEGIN
  SELECT * INTO prior FROM public.newsletters WHERE id=p_id AND school_id=p_school FOR UPDATE;
  IF prior.id IS NULL THEN RAISE EXCEPTION 'Newsletter not found' USING ERRCODE='42501'; END IF;
  IF prior.status<>'draft' THEN RAISE EXCEPTION 'This newsletter was already sent' USING ERRCODE='23514'; END IF;
- IF prior.version<>p_version THEN RAISE EXCEPTION 'Newsletter changed. Refresh before sending.' USING ERRCODE='40001'; END IF;
+ IF prior.version<>p_version THEN RAISE EXCEPTION 'Newsletter changed. Refresh before sending.' USING ERRCODE='PT409'; END IF;
  UPDATE public.newsletters SET status='sent',sent_at=now(),recipient_count=p_recipient_count,version=version+1,updated_at=now()
   WHERE id=p_id AND school_id=p_school AND status='draft' RETURNING * INTO saved;
  RETURN saved;

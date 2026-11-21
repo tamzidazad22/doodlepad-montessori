@@ -1,5 +1,6 @@
 import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { isVersionConflictCode } from '@/lib/db-errors'
 import { getSchoolTimeZone } from '@/lib/school-week'
 import { todayIn } from '@/lib/week-calendar'
 import { canManageTheme, isThemeId, type ThemeContext } from '@/lib/weekly-theme-access'
@@ -40,7 +41,7 @@ export function friendlyThemeError(error: DbError): { error: string; status: num
   const message = error?.message || ''
   if (isMissingThemeSchema(error)) return { error: 'Weekly themes are not available yet.', status: 503 }
   if (code === '42501') return { error: 'You do not have access to change this theme.', status: 403 }
-  if (code === '40001') return { error: 'This theme changed. Refresh before saving.', status: 409 }
+  if (isVersionConflictCode(code)) return { error: 'This theme changed. Refresh before saving.', status: 409 }
   if (code === '23505') return { error: 'This week already has a theme. Refresh before saving.', status: 409 }
   if (code === '23514' && message && !/violates check constraint/i.test(message)) return { error: message, status: 422 }
   if (code === '23514') return { error: 'Check the theme details and try again.', status: 422 }

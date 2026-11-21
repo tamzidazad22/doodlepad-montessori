@@ -385,7 +385,7 @@ test('server module: server-only, admin client, limits, graceful degrade', () =>
 test('server module maps error codes to statuses', () => {
   const s = src('src/lib/weekly-theme-server.ts')
   assert.match(s, /code === '42501'[^\n]*status: 403/)
-  assert.match(s, /code === '40001'[^\n]*status: 409/)
+  assert.match(s, /isVersionConflictCode\(code\)[^\n]*status: 409/)
   assert.match(s, /code === '23505'[^\n]*status: 409/)
   assert.match(s, /code === '23514'[^\n]*status: 422/)
 })

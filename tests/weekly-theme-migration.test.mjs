@@ -59,8 +59,8 @@ test('function checks ownership, archive state and who may write', () => {
 test('function does an advisory-locked upsert with the optimistic version check', () => {
   assert.match(fn, /pg_advisory_xact_lock/)
   assert.match(fn, /class_id IS NOT DISTINCT FROM class_ref FOR UPDATE/)
-  assert.match(fn, /prior\.version<>p_version[\s\S]*ERRCODE='40001'/)
-  assert.match(fn, /p_version<>0 THEN RAISE EXCEPTION[^;]*ERRCODE='40001'/)
+  assert.match(fn, /prior\.version<>p_version[\s\S]*ERRCODE='PT409'/)
+  assert.match(fn, /p_version<>0 THEN RAISE EXCEPTION[^;]*ERRCODE='PT409'/)
   assert.match(fn, /version=version\+1/)
 })
 

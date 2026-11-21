@@ -1,5 +1,6 @@
 import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { isVersionConflictCode } from '@/lib/db-errors'
 import {
   MAX_SKILL_NAME_LENGTH,
   skillsFromActivityGoals,
@@ -28,7 +29,7 @@ export function friendlyGradebookError(error: { message?: string; code?: string 
   const code = error?.code
   const message = error?.message || ''
   if (code === '42501') return { error: 'You do not have access to score this class.', status: 403 }
-  if (code === '40001') return { error: 'This score changed. Refresh before saving.', status: 409 }
+  if (isVersionConflictCode(code)) return { error: 'This score changed. Refresh before saving.', status: 409 }
   if (code === '23505')
     return message.includes('gradebook_skills_name_unique')
       ? { error: 'A skill with that name already exists.', status: 409 }
