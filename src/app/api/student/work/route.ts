@@ -221,7 +221,7 @@ export async function POST(req: NextRequest) {
       { error: e.message || 'Your work could not be submitted.' },
       {
         status:
-          e.code === '42501' ? 403 : ['40001', '23P01', '23505'].includes(e.code || '') ? 409 : 400,
+          e.code === '42501' ? 403 : ['PT409', '40001', '23P01', '23505'].includes(e.code || '') ? 409 : 400,
       },
     )
   }
