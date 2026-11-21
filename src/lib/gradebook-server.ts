@@ -76,31 +76,32 @@ export async function createCustomSkill(
   return { ok: true, skill: data as GradebookSkill }
 }
 
-/**
- * Inserts a goal-sourced skill for every distinct goal of the activities in the class's assigned
- * plans that does not already exist (active or archived, case-insensitive). Never deletes, and
- * never duplicates, so it is safe to call repeatedly.
- */
-export async function syncSkillsFromGoals(
-  schoolId: string,
-  classId: string,
-  actorId: string,
-): Promise<{ created: number }> {
-  const db = admin()
-  const { data: klass, error: classError } = await db
-    .from('school_classes')
-    .select('id,assignments')
-    .eq('school_id', schoolId)
-    .eq('id', classId)
-    .maybeSingle()
-  if (classError) throw new Error('Class could not be loaded.')
-  if (!klass) return { created: 0 }
-  const planIds = ((klass.assignments as { plan_id?: string }[] | null) ?? [])
-    .map((a) => a.plan_id)
-    .filter((id): id is string => typeof id === 'string')
-  if (!planIds.length) return { created: 0 }
+export type SyncSkillsResult = {
+  /** Skills created by this sync. */
+  created: number
+  /** Goals that already exist as active skills (including school-wide ones). */
+  alreadyPresent: number
+  /** Goals that match an archived skill; these are not recreated. */
+  archivedSkipped: number
+  /** Distinct goals found in the class's plans. */
+  goalsFound: number
+  /** Whether the class has any curriculum plan assigned. */
+  hasPlans: boolean
+}
 
-  const { data: activities, error: activityError } = await db
+const normalizeSkillName = (name: string) => name.replace(/\s+/g, ' ').trim().toLowerCase()
+
+/** Plan ids from a class's `assignments` column. */
+export function planIdsFromAssignments(assignments: unknown): string[] {
+  return ((assignments as { plan_id?: string }[] | null) ?? [])
+    .map((a) => a?.plan_id)
+    .filter((id): id is string => typeof id === 'string')
+}
+
+/** Distinct goal candidates from the non-archived activities of these plans (read only, school scoped). */
+export async function listGoalCandidates(schoolId: string, planIds: string[]) {
+  if (!planIds.length) return []
+  const { data: activities, error } = await admin()
     .from('learning_activities')
     .select('id,goals')
     .eq('school_id', schoolId)
@@ -109,16 +110,46 @@ export async function syncSkillsFromGoals(
     .order('plan_id')
     .order('unit_index')
     .limit(2000)
-  if (activityError) throw new Error('Activities could not be loaded.')
+  if (error) throw new Error('Activities could not be loaded.')
+  return skillsFromActivityGoals(activities ?? [])
+}
 
+/**
+ * Inserts a goal-sourced skill for every distinct goal of the activities in the class's assigned
+ * plans that does not already exist (active or archived, case-insensitive). Never deletes, and
+ * never duplicates, so it is safe to call repeatedly. The counts explain the outcome to the teacher.
+ */
+export async function syncSkillsFromGoals(
+  schoolId: string,
+  classId: string,
+  actorId: string,
+): Promise<SyncSkillsResult> {
+  const db = admin()
+  const empty: SyncSkillsResult = { created: 0, alreadyPresent: 0, archivedSkipped: 0, goalsFound: 0, hasPlans: false }
+  const { data: klass, error: classError } = await db
+    .from('school_classes')
+    .select('id,assignments')
+    .eq('school_id', schoolId)
+    .eq('id', classId)
+    .maybeSingle()
+  if (classError) throw new Error('Class could not be loaded.')
+  if (!klass) return empty
+  const planIds = planIdsFromAssignments(klass.assignments)
+  if (!planIds.length) return empty
+
+  const candidates = await listGoalCandidates(schoolId, planIds)
   const existing = await listSkills(schoolId, { classId, includeArchived: true })
-  const known = new Set(
-    existing
-      .filter((s) => s.class_id === classId || s.class_id === null)
-      .map((s) => s.name.replace(/\s+/g, ' ').trim().toLowerCase()),
-  )
-  const fresh = skillsFromActivityGoals(activities ?? []).filter((c) => !known.has(c.name.toLowerCase()))
-  if (!fresh.length) return { created: 0 }
+  const scoped = existing.filter((s) => s.class_id === classId || s.class_id === null)
+  const activeNames = new Set(scoped.filter((s) => !s.archived).map((s) => normalizeSkillName(s.name)))
+  const archivedNames = new Set(scoped.filter((s) => s.archived).map((s) => normalizeSkillName(s.name)))
+  const fresh = candidates.filter((c) => !activeNames.has(c.name.toLowerCase()) && !archivedNames.has(c.name.toLowerCase()))
+  const archivedSkipped = candidates.filter((c) => !activeNames.has(c.name.toLowerCase()) && archivedNames.has(c.name.toLowerCase())).length
+  const base = {
+    goalsFound: candidates.length,
+    archivedSkipped,
+    hasPlans: true,
+  }
+  if (!fresh.length) return { ...base, created: 0, alreadyPresent: candidates.length - archivedSkipped }
 
   // Row by row: the unique name index is an expression index PostgREST cannot target with
   // upsert, so a concurrent sync that wins the race surfaces as 23505, which we skip.
@@ -138,7 +169,7 @@ export async function syncSkillsFromGoals(
     if (!error) created += 1
     else if (error.code !== '23505') throw new Error('Skills could not be created from goals.')
   }
-  return { created }
+  return { ...base, created, alreadyPresent: candidates.length - archivedSkipped - created }
 }
 
 export async function archiveSkill(schoolId: string, skillId: string, archived = true): Promise<boolean> {

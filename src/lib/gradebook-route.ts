@@ -1,7 +1,7 @@
 import 'server-only'
 import { NextResponse } from 'next/server'
 import { workflowAccess, type WorkflowAccess } from '@/lib/workflow-access'
-import { listScoresForClass, listSkills } from '@/lib/gradebook-server'
+import { listGoalCandidates, listScoresForClass, listSkills, planIdsFromAssignments } from '@/lib/gradebook-server'
 import { normalizeModuleVisibility } from '@/lib/modules'
 import { authorizeGradebookAccess, type GradebookContext } from '@/lib/gradebook-access'
 import type { SchoolClass } from '@/lib/classes'
@@ -86,5 +86,16 @@ export async function loadClassGradebook(ctx: GradebookRequestContext, klass: Sc
   const students = (studentRes.data ?? [])
     .filter((s) => s.status === 'active')
     .map((s) => ({ id: s.id as string, name: `${s.first_name ?? ''} ${s.last_name ?? ''}`.trim() || 'Student' }))
-  return { class: { id: klass.id, name: klass.name }, students, skills, scores }
+  // Why a class may have no skills: no plan assigned, or plans without goals. The goal count is only
+  // looked up when the grid would be empty (one extra school-scoped read); otherwise it is null.
+  const planIds = planIdsFromAssignments(klass.assignments)
+  const goalCount = skills.length === 0 && planIds.length ? (await listGoalCandidates(ctx.schoolId, planIds)).length : null
+  return {
+    class: { id: klass.id, name: klass.name },
+    students,
+    skills,
+    scores,
+    hasPlans: planIds.length > 0,
+    goalCount,
+  }
 }
