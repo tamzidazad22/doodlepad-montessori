@@ -15,15 +15,17 @@ type Stream = {
   y: number
   path: string
   step: number
+  shiftX: number
+  shiftY: number
 }
 
 const streams: Stream[] = [
-  { id: 'tuition', label: 'Smart tuition and ESAs', lines: ['Smart tuition', '& ESAs'], detail: 'Billing · state funds', x: 4, y: 250, path: 'M 196 283 C 236 283, 248 280, 320 280', step: 0 },
-  { id: 'studio', label: 'Studio and mastery quests', lines: ['Studio & mastery', 'quests'], detail: 'Projects · evidence', x: 36, y: 38, path: 'M 210 104 C 224 164, 274 198, 320 280', step: 1 },
-  { id: 'family', label: 'One calm family home', lines: ['One calm', 'family home'], detail: 'Updates · connection', x: 412, y: 38, path: 'M 430 104 C 416 164, 366 198, 320 280', step: 2 },
-  { id: 'admissions', label: 'Admissions and enrollment', lines: ['Admissions &', 'enrollment'], detail: 'Inquiry · onboarding', x: 444, y: 250, path: 'M 444 283 C 404 283, 392 280, 320 280', step: 3 },
-  { id: 'portfolios', label: 'Living portfolios', lines: ['Living', 'portfolios'], detail: 'Growth · milestones', x: 412, y: 456, path: 'M 430 456 C 416 396, 366 362, 320 280', step: 4 },
-  { id: 'rhythms', label: 'Daily rhythms and schedules', lines: ['Daily rhythms', '& schedules'], detail: 'Studios · calendars', x: 36, y: 456, path: 'M 210 456 C 224 396, 274 362, 320 280', step: 5 },
+  { id: 'studio', label: 'Studio and mastery quests', lines: ['Studio & mastery', 'quests'], detail: 'Projects · evidence', x: 36, y: 38, path: 'M 210 104 C 224 164, 274 198, 320 280', step: 0, shiftX: 376, shiftY: 0 },
+  { id: 'family', label: 'One calm family home', lines: ['One calm', 'family home'], detail: 'Updates · connection', x: 412, y: 38, path: 'M 430 104 C 416 164, 366 198, 320 280', step: 1, shiftX: 32, shiftY: 212 },
+  { id: 'admissions', label: 'Admissions and enrollment', lines: ['Admissions &', 'enrollment'], detail: 'Inquiry · onboarding', x: 444, y: 250, path: 'M 444 283 C 404 283, 392 280, 320 280', step: 2, shiftX: -32, shiftY: 206 },
+  { id: 'portfolios', label: 'Living portfolios', lines: ['Living', 'portfolios'], detail: 'Growth · milestones', x: 412, y: 456, path: 'M 430 456 C 416 396, 366 362, 320 280', step: 3, shiftX: -376, shiftY: 0 },
+  { id: 'rhythms', label: 'Daily rhythms and schedules', lines: ['Daily rhythms', '& schedules'], detail: 'Studios · calendars', x: 36, y: 456, path: 'M 210 456 C 224 396, 274 362, 320 280', step: 4, shiftX: -32, shiftY: -206 },
+  { id: 'tuition', label: 'Smart tuition and ESAs', lines: ['Smart tuition', '& ESAs'], detail: 'Billing · state funds', x: 4, y: 250, path: 'M 196 283 C 236 283, 248 280, 320 280', step: 5, shiftX: 32, shiftY: -212 },
 ]
 
 function StreamIcon({ id, x, y }: Pick<Stream, 'id' | 'x' | 'y'>) {
@@ -39,11 +41,12 @@ function StreamIcon({ id, x, y }: Pick<Stream, 'id' | 'x' | 'y'>) {
   )
 }
 
-function bloomStyle(stream: Stream) {
+function motionStyle(stream: Stream) {
   return {
-    '--bloom-delay': `${stream.step * 0.45}s`,
     '--start-x': `${320 - (stream.x + 96)}px`,
     '--start-y': `${280 - (stream.y + 33)}px`,
+    '--shift-x': `${stream.shiftX}px`,
+    '--shift-y': `${stream.shiftY}px`,
   } as CSSProperties
 }
 
@@ -60,12 +63,11 @@ export function HeroPreview() {
       <div className={styles.previewScene}>
         <svg className={styles.coreDiagram} viewBox="0 0 640 560" fill="none" xmlns="http://www.w3.org/2000/svg" role="group" aria-labelledby="hero-preview-title hero-preview-description">
           <title id="hero-preview-title">Doodlepad Microschools unified system</title>
-          <desc id="hero-preview-description">Six interactive module cards emerge one at a time from the Doodlepad logo, remain connected, and return to the center.</desc>
+          <desc id="hero-preview-description">Six interactive module cards emerge clockwise one at a time from the Doodlepad logo, shift together to the next clockwise position, then return to the center one at a time.</desc>
           <defs>
             <filter id="hero-card-shadow" x="-20%" y="-30%" width="140%" height="170%"><feDropShadow dx="0" dy="8" stdDeviation="10" floodColor="#0F172A" floodOpacity=".07" /></filter>
             <filter id="hero-core-shadow" x="-20%" y="-50%" width="140%" height="200%"><feDropShadow dx="0" dy="10" stdDeviation="14" floodColor="#0F172A" floodOpacity=".12" /></filter>
             <filter id="hero-core-glow" x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="8" /></filter>
-            {streams.map((stream) => <path key={stream.id} id={`hero-flow-${stream.id}`} d={stream.path} pathLength="1" />)}
           </defs>
 
           <g className={styles.architectureLines} aria-hidden="true">
@@ -78,11 +80,12 @@ export function HeroPreview() {
               const isActive = allActive || active === stream.id
               const isDimmed = active !== null && !isActive
               return (
-                <use
+                <path
                   key={stream.id}
-                  href={`#hero-flow-${stream.id}`}
+                  d={stream.path}
+                  pathLength="1"
                   className={`${styles.flowPath} ${isActive ? styles.flowPathActive : ''} ${isDimmed ? styles.flowPathDim : ''}`}
-                  style={bloomStyle(stream)}
+                  style={motionStyle(stream)}
                 />
               )
             })}
@@ -116,7 +119,7 @@ export function HeroPreview() {
               const isActive = active === stream.id
               const isDimmed = active !== null && active !== 'core' && !isActive
               return (
-                <g key={stream.id} className={styles.streamMotion} style={bloomStyle(stream)}>
+                <g key={stream.id} className={styles.streamMotion} style={motionStyle(stream)}>
                   <g
                     className={`${styles.streamNode} ${isActive ? styles.streamNodeActive : ''} ${isDimmed ? styles.streamNodeDim : ''}`}
                     role="button"
@@ -142,7 +145,6 @@ export function HeroPreview() {
           </g>
         </svg>
       </div>
-      <figcaption className={styles.previewCaption}><span /> Six moving parts. One calm, connected core.</figcaption>
     </figure>
   )
 }

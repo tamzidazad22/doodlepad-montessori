@@ -32,9 +32,9 @@
 .coreDiagram { display: block; width: 100%; height: 100%; overflow: visible; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
 .architectureLines { fill: none; stroke: #64748b; stroke-width: .65; opacity: .1; }
 .architectureLines circle:first-child { stroke: #10b981; opacity: .45; }
-.flowPath { fill: none; stroke: #10b981; stroke-width: .8; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: .3; transition: opacity .25s ease, stroke .25s ease; }
-.flowPathActive { opacity: .7; stroke: #0e9e72; }
-.flowPathDim { opacity: .08; }
+.flowPath { --flow-opacity: .3; fill: none; stroke: #10b981; stroke-width: .8; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: var(--flow-opacity); transition: opacity .25s ease, stroke .25s ease; }
+.flowPathActive { --flow-opacity: .7; stroke: #0e9e72; }
+.flowPathDim { --flow-opacity: .08; }
 .coreNode, .streamNode { cursor: pointer; outline: none; }
 .coreNode:focus-visible .coreCard, .streamNode:focus-visible .streamCard { stroke: #10b981; stroke-width: 2; }
 .coreGlow { fill: #10b981; opacity: 0; transform-box: fill-box; transform-origin: center; }
@@ -55,10 +55,7 @@
 .nodeSignal { fill: #10b981; opacity: .58; }
 .streamNodeActive .streamCard { fill: #fafcfb; stroke: #10b981; stroke-width: 1.8; }
 .streamNodeActive .iconPlate { fill: rgba(16,185,129,.12); }
-.streamMotion:hover, .streamMotion:focus-within { animation-play-state: paused; }
 .streamMotion:hover .streamNode, .streamMotion:focus-within .streamNode { transform: translateY(-4px); }
-.previewCaption { font-size: 9px; display: flex; gap: 7px; align-items: center; justify-content: center; color: #64748b; margin-top: 14px; letter-spacing: .02em; }
-.previewCaption > span { width: 4px; height: 4px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 4px rgba(16,185,129,.09); }
 .essentials { max-width: 1200px; padding: 76px 28px 0; margin: auto; scroll-margin-top: 35px; }
 .sectionIntro { text-align: center; }
 .sectionIntro .eyebrow { justify-content: center; }
@@ -147,24 +144,73 @@
 .faqList details > p { color: #64748b; font-size: 12px; line-height: 1.95; padding: 0 27px 21px 0; }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 @media (prefers-reduced-motion: no-preference) {
-  .streamMotion { animation: module-bloom 12s cubic-bezier(.4, 0, .2, 1) var(--bloom-delay) infinite both; }
-  .flowPath { animation: connection-bloom 12s cubic-bezier(.4, 0, .2, 1) var(--bloom-delay) infinite both; }
-  .coreGlow { animation: core-return-pulse 12s ease-in-out infinite; }
-  @keyframes module-bloom {
-    0%, 4% { opacity: 0; transform: translate(var(--start-x), var(--start-y)) scale(.42); pointer-events: none; }
-    11%, 70% { opacity: 1; transform: translate(0, 0) scale(1); pointer-events: auto; }
-    77%, 100% { opacity: 0; transform: translate(var(--start-x), var(--start-y)) scale(.42); pointer-events: none; }
+  .streamMotion { animation-duration: 13s; animation-timing-function: cubic-bezier(.4, 0, .2, 1); animation-iteration-count: infinite; animation-fill-mode: both; }
+  .streamMotion:nth-child(1) { animation-name: module-0; }
+  .streamMotion:nth-child(2) { animation-name: module-1; }
+  .streamMotion:nth-child(3) { animation-name: module-2; }
+  .streamMotion:nth-child(4) { animation-name: module-3; }
+  .streamMotion:nth-child(5) { animation-name: module-4; }
+  .streamMotion:nth-child(6) { animation-name: module-5; }
+  .flowPath { animation-duration: 13s, 13s; animation-timing-function: cubic-bezier(.4, 0, .2, 1), cubic-bezier(.4, 0, .2, 1); animation-iteration-count: infinite, infinite; animation-fill-mode: both, both; }
+  .flowPath:nth-child(1) { animation-name: connection-0, connection-shape-0; }
+  .flowPath:nth-child(2) { animation-name: connection-1, connection-shape-1; }
+  .flowPath:nth-child(3) { animation-name: connection-2, connection-shape-2; }
+  .flowPath:nth-child(4) { animation-name: connection-3, connection-shape-3; }
+  .flowPath:nth-child(5) { animation-name: connection-4, connection-shape-4; }
+  .flowPath:nth-child(6) { animation-name: connection-5, connection-shape-5; }
+  .coreGlow { animation: core-return-pulse 13s ease-in-out infinite; }
+  @keyframes module-0 {
+    0% { opacity: 0; transform: translate(var(--start-x), var(--start-y)) scale(.42); pointer-events: none; }
+    5%, 42% { opacity: 1; transform: translate(0, 0) scale(1); pointer-events: auto; }
+    56%, 66% { opacity: 1; transform: translate(var(--shift-x), var(--shift-y)) scale(1); pointer-events: auto; }
+    70.3%, 100% { opacity: 0; transform: translate(var(--start-x), var(--start-y)) scale(.42); pointer-events: none; }
   }
-  @keyframes connection-bloom {
-    0%, 4% { stroke-dashoffset: 1; opacity: 0; }
-    11%, 70% { stroke-dashoffset: 0; opacity: .3; }
-    77%, 100% { stroke-dashoffset: 1; opacity: 0; }
+  @keyframes module-1 {
+    0%, 5% { opacity: 0; transform: translate(var(--start-x), var(--start-y)) scale(.42); pointer-events: none; }
+    10%, 42% { opacity: 1; transform: translate(0, 0) scale(1); pointer-events: auto; }
+    56%, 70.3% { opacity: 1; transform: translate(var(--shift-x), var(--shift-y)) scale(1); pointer-events: auto; }
+    74.6%, 100% { opacity: 0; transform: translate(var(--start-x), var(--start-y)) scale(.42); pointer-events: none; }
   }
+  @keyframes module-2 {
+    0%, 10% { opacity: 0; transform: translate(var(--start-x), var(--start-y)) scale(.42); pointer-events: none; }
+    15%, 42% { opacity: 1; transform: translate(0, 0) scale(1); pointer-events: auto; }
+    56%, 74.6% { opacity: 1; transform: translate(var(--shift-x), var(--shift-y)) scale(1); pointer-events: auto; }
+    78.9%, 100% { opacity: 0; transform: translate(var(--start-x), var(--start-y)) scale(.42); pointer-events: none; }
+  }
+  @keyframes module-3 {
+    0%, 15% { opacity: 0; transform: translate(var(--start-x), var(--start-y)) scale(.42); pointer-events: none; }
+    20%, 42% { opacity: 1; transform: translate(0, 0) scale(1); pointer-events: auto; }
+    56%, 78.9% { opacity: 1; transform: translate(var(--shift-x), var(--shift-y)) scale(1); pointer-events: auto; }
+    83.2%, 100% { opacity: 0; transform: translate(var(--start-x), var(--start-y)) scale(.42); pointer-events: none; }
+  }
+  @keyframes module-4 {
+    0%, 20% { opacity: 0; transform: translate(var(--start-x), var(--start-y)) scale(.42); pointer-events: none; }
+    25%, 42% { opacity: 1; transform: translate(0, 0) scale(1); pointer-events: auto; }
+    56%, 83.2% { opacity: 1; transform: translate(var(--shift-x), var(--shift-y)) scale(1); pointer-events: auto; }
+    87.5%, 100% { opacity: 0; transform: translate(var(--start-x), var(--start-y)) scale(.42); pointer-events: none; }
+  }
+  @keyframes module-5 {
+    0%, 25% { opacity: 0; transform: translate(var(--start-x), var(--start-y)) scale(.42); pointer-events: none; }
+    30%, 42% { opacity: 1; transform: translate(0, 0) scale(1); pointer-events: auto; }
+    56%, 87.5% { opacity: 1; transform: translate(var(--shift-x), var(--shift-y)) scale(1); pointer-events: auto; }
+    92%, 100% { opacity: 0; transform: translate(var(--start-x), var(--start-y)) scale(.42); pointer-events: none; }
+  }
+  @keyframes connection-0 { 0% { opacity: 0; stroke-dashoffset: 1; } 5%, 66% { opacity: var(--flow-opacity); stroke-dashoffset: 0; } 70.3%, 100% { opacity: 0; stroke-dashoffset: 1; } }
+  @keyframes connection-1 { 0%, 5% { opacity: 0; stroke-dashoffset: 1; } 10%, 70.3% { opacity: var(--flow-opacity); stroke-dashoffset: 0; } 74.6%, 100% { opacity: 0; stroke-dashoffset: 1; } }
+  @keyframes connection-2 { 0%, 10% { opacity: 0; stroke-dashoffset: 1; } 15%, 74.6% { opacity: var(--flow-opacity); stroke-dashoffset: 0; } 78.9%, 100% { opacity: 0; stroke-dashoffset: 1; } }
+  @keyframes connection-3 { 0%, 15% { opacity: 0; stroke-dashoffset: 1; } 20%, 78.9% { opacity: var(--flow-opacity); stroke-dashoffset: 0; } 83.2%, 100% { opacity: 0; stroke-dashoffset: 1; } }
+  @keyframes connection-4 { 0%, 20% { opacity: 0; stroke-dashoffset: 1; } 25%, 83.2% { opacity: var(--flow-opacity); stroke-dashoffset: 0; } 87.5%, 100% { opacity: 0; stroke-dashoffset: 1; } }
+  @keyframes connection-5 { 0%, 25% { opacity: 0; stroke-dashoffset: 1; } 30%, 87.5% { opacity: var(--flow-opacity); stroke-dashoffset: 0; } 92%, 100% { opacity: 0; stroke-dashoffset: 1; } }
+  @keyframes connection-shape-0 { 0%, 42% { d: path('M 210 104 C 224 164, 274 198, 320 280'); } 56%, 100% { d: path('M 430 104 C 416 164, 366 198, 320 280'); } }
+  @keyframes connection-shape-1 { 0%, 42% { d: path('M 430 104 C 416 164, 366 198, 320 280'); } 56%, 100% { d: path('M 444 283 C 404 283, 392 280, 320 280'); } }
+  @keyframes connection-shape-2 { 0%, 42% { d: path('M 444 283 C 404 283, 392 280, 320 280'); } 56%, 100% { d: path('M 430 456 C 416 396, 366 362, 320 280'); } }
+  @keyframes connection-shape-3 { 0%, 42% { d: path('M 430 456 C 416 396, 366 362, 320 280'); } 56%, 100% { d: path('M 210 456 C 224 396, 274 362, 320 280'); } }
+  @keyframes connection-shape-4 { 0%, 42% { d: path('M 210 456 C 224 396, 274 362, 320 280'); } 56%, 100% { d: path('M 196 283 C 236 283, 248 280, 320 280'); } }
+  @keyframes connection-shape-5 { 0%, 42% { d: path('M 196 283 C 236 283, 248 280, 320 280'); } 56%, 100% { d: path('M 210 104 C 224 164, 274 198, 320 280'); } }
   @keyframes core-return-pulse {
-    0% { opacity: .3; transform: scale(.97); }
-    5%, 91% { opacity: 0; transform: scale(1); }
+    0%, 94% { opacity: 0; transform: scale(.98); }
     96% { opacity: .34; transform: scale(1.04); }
-    100% { opacity: 0; transform: scale(1.08); }
+    98%, 100% { opacity: 0; transform: scale(1.08); }
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -179,7 +225,6 @@
   .heroDescription { max-width: 420px; font-size: 14px; line-height: 1.6; }
   .actions { gap: 15px; }
   .primaryButton { padding-left: 18px; padding-right: 18px; }
-  .previewCaption { margin-top: 10px; }
   .essential { padding: 25px 20px; }
 }
 @media (max-width: 800px) {
@@ -193,7 +238,6 @@
   .actions { justify-content: center; margin-top: 24px; }
   .heroNote { justify-content: center; }
   .previewFigure { width: 100%; max-width: 600px; margin: 0 auto; }
-  .previewCaption { margin-top: 12px; }
   .essentials { padding: 50px 24px 0; }
   .essentialsGrid { grid-template-columns: 1fr 1fr; margin-top: 30px; }
   .essential:nth-child(3) { border-left: 0; border-top: 1px solid #e2e8f0; }
@@ -233,7 +277,6 @@
   .heroNote { font-size: 9px; margin-top: 14px; }
   .previewFigure { width: calc(100% + 18px); margin-left: -9px; }
   .previewScene { aspect-ratio: 640 / 560; }
-  .previewCaption { font-size: 7px; margin-top: 8px; }
   .sectionIntro h2, .comparison h2, .faqSection h2 { font-size: 28px; }
   .sectionIntro > p:last-child { font-size: 12px; }
   .essentials { padding: 45px 20px 0; }
