@@ -5,8 +5,13 @@ import path from 'node:path'
 import { createClient } from '@supabase/supabase-js'
 import { loadTypescript } from './helpers/load-typescript.mjs'
 
-// Load .env.local if present
-if (fs.existsSync('.env.local')) {
+// Live-database gate: these tests write to the REAL Supabase project, so they run
+// only when RUN_LIVE_E2E=1 is set explicitly. Evaluated before any secrets load.
+const LIVE = process.env.RUN_LIVE_E2E === '1'
+const LIVE_SKIP = LIVE ? false : 'live database test: set RUN_LIVE_E2E=1 to run'
+
+// Load .env.local if present (live runs only)
+if (LIVE && fs.existsSync('.env.local')) {
   process.loadEnvFile('.env.local')
 }
 
@@ -372,7 +377,7 @@ test('AttendanceTimeclockClient: UI contains Range, Class, and Child filters in 
   assert.ok(content.includes('href={exportUrl}'), 'Binds exportUrl to download button')
 })
 
-test('Live Sage Montessori Test Data: Attendance export by range, class, and student', async (t) => {
+test('Live Sage Montessori Test Data: Attendance export by range, class, and student', { skip: LIVE_SKIP }, async (t) => {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY
   if (!url || !key) {

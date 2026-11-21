@@ -254,7 +254,9 @@ test('applyMissingInfoSubmission throws when student is not in school', async ()
 })
 
 // --- Live Supabase Integration Test against Sage Montessori ---
-if (fs.existsSync('.env.local')) {
+const LIVE = process.env.RUN_LIVE_E2E === '1'
+const LIVE_SKIP = LIVE ? false : 'live database test: set RUN_LIVE_E2E=1 to run'
+if (LIVE && fs.existsSync('.env.local')) {
   process.loadEnvFile('.env.local')
 }
 
@@ -265,7 +267,7 @@ const MICHAEL_JORDAN_ID = '432a8b71-ac20-40e1-a83d-9d0491385c0c'
 
 const hasLiveCredentials = Boolean(SUPABASE_URL && SUPABASE_KEY)
 
-test('Live Sage Montessori: detectMissingStudentFamilyFields & applyMissingInfoSubmission for Michael Jordan', async (t) => {
+test('Live Sage Montessori: detectMissingStudentFamilyFields & applyMissingInfoSubmission for Michael Jordan', { skip: LIVE_SKIP }, async (t) => {
   if (!hasLiveCredentials) {
     t.skip('Skipping live Supabase test: NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY not set')
     return

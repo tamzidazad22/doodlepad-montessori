@@ -416,6 +416,16 @@ npx tsc --noEmit
 npm run build
 ```
 
+### Live-database tests (opt-in only)
+The default suite (`node --test tests/*.test.mjs`) never touches live systems: it loads no `.env.local`, creates no Supabase or `pg` client, and sends no network or email traffic. Four files contain tests that talk to the REAL Supabase project (service-role key, real writes). They run only when `RUN_LIVE_E2E=1` is set, and otherwise report as skipped with the reason "live database test: set RUN_LIVE_E2E=1 to run":
+
+- `tests/e2e-sage-verification.test.mjs` (all 5 tests; inserts/deletes `school_operators` and `invitations` rows, temporarily edits `enrolment_applications.payment_method`)
+- `tests/attendance-export.test.mjs` (the "Live Sage Montessori" test; read-only)
+- `tests/missing-information-e2e.test.mjs` (the "Live Sage Montessori" test; read-only)
+- `tests/learning-session-scheduling.test.mjs` (two PostgreSQL tests via `SUPABASE_DB_URL`; the insert test runs inside a transaction)
+
+Run them deliberately, never in CI or as part of a routine check: they need a real `.env.local` and can modify real data. `tests/no-live-db-by-default.test.mjs` fails if any test file loads `.env.local` or imports `@supabase/supabase-js` / `pg` without the `RUN_LIVE_E2E` gate.
+
 ### Complete Verification Pipeline
 Before submitting any PR or completing a ticket, run:
 ```bash

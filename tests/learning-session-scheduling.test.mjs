@@ -26,7 +26,10 @@ function loadEnvLocal() {
     }
   }
 }
-loadEnvLocal()
+// Live-database gate: the two PostgreSQL tests below run only with RUN_LIVE_E2E=1.
+const LIVE = process.env.RUN_LIVE_E2E === '1'
+const LIVE_SKIP = LIVE ? false : 'live database test: set RUN_LIVE_E2E=1 to run'
+if (LIVE) loadEnvLocal()
 
 const curriculum = load('src/lib/curriculum.ts')
 const workflow = load('src/lib/learning-workflow.ts', { './curriculum': curriculum })
@@ -35,7 +38,7 @@ const id = (n) => `${String(n).padStart(8, '0')}-1111-4111-8111-111111111111`
 
 // ── 1. Live Database Constraint Check ───────────────────────────────────────
 
-test('PostgreSQL learning_sessions.activity_id column is nullable (DROP NOT NULL migration applied)', async () => {
+test('PostgreSQL learning_sessions.activity_id column is nullable (DROP NOT NULL migration applied)', { skip: LIVE_SKIP }, async () => {
   if (!process.env.SUPABASE_DB_URL) {
     console.log('Skipping live DB check (no SUPABASE_DB_URL)')
     return
@@ -62,7 +65,7 @@ test('PostgreSQL learning_sessions.activity_id column is nullable (DROP NOT NULL
 
 // ── 2. Live Database Insertion with NULL activity_id ────────────────────────
 
-test('PostgreSQL learning_sessions accepts direct INSERT and save_learning_session with NULL activity_id', async () => {
+test('PostgreSQL learning_sessions accepts direct INSERT and save_learning_session with NULL activity_id', { skip: LIVE_SKIP }, async () => {
   if (!process.env.SUPABASE_DB_URL) {
     console.log('Skipping live DB insert test (no SUPABASE_DB_URL)')
     return

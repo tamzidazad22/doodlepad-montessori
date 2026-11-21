@@ -6,8 +6,13 @@ import { createClient } from '@supabase/supabase-js'
 import pg from 'pg'
 import { loadTypescript } from './helpers/load-typescript.mjs'
 
-// Load environment variables from .env.local if present
-if (fs.existsSync('.env.local')) {
+// Live-database gate: these tests write to the REAL Supabase project, so they run
+// only when RUN_LIVE_E2E=1 is set explicitly. Evaluated before any secrets load.
+const LIVE = process.env.RUN_LIVE_E2E === '1'
+const LIVE_SKIP = LIVE ? false : 'live database test: set RUN_LIVE_E2E=1 to run'
+
+// Load environment variables from .env.local if present (live runs only)
+if (LIVE && fs.existsSync('.env.local')) {
   process.loadEnvFile('.env.local')
 }
 
@@ -16,14 +21,18 @@ const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
 const SUPABASE_DB_URL = process.env.SUPABASE_DB_URL
 const SAGE_SCHOOL_ID = 'dbe2b722-28d9-4591-b948-93badc967287'
 
-assert.ok(SUPABASE_URL, 'NEXT_PUBLIC_SUPABASE_URL must be defined')
-assert.ok(SUPABASE_KEY, 'SUPABASE_SERVICE_ROLE_KEY must be defined')
+if (LIVE) {
+  assert.ok(SUPABASE_URL, 'NEXT_PUBLIC_SUPABASE_URL must be defined')
+  assert.ok(SUPABASE_KEY, 'SUPABASE_SERVICE_ROLE_KEY must be defined')
+}
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { autoRefreshToken: false, persistSession: false },
-})
+const supabase = LIVE
+  ? createClient(SUPABASE_URL, SUPABASE_KEY, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    })
+  : null
 
-test('Test A: Live Supabase Operator Invite & Membership', async () => {
+test('Test A: Live Supabase Operator Invite & Membership', { skip: LIVE_SKIP }, async () => {
   const testEmail = 'verify-op@doodlepad.test'
 
   // Pre-cleanup in case of prior interrupted run
@@ -136,7 +145,7 @@ test('Test A: Live Supabase Operator Invite & Membership', async () => {
   }
 })
 
-test('Test B: Student Database & Reports Custom CSV Extraction', async () => {
+test('Test B: Student Database & Reports Custom CSV Extraction', { skip: LIVE_SKIP }, async () => {
   // 1. Query students for Sage Montessori
   const { data: students, error: studentErr } = await supabase
     .from('students')
@@ -225,7 +234,7 @@ test('Test B: Student Database & Reports Custom CSV Extraction', async () => {
   assert.ok(fullCsv.includes('"active"'))
 })
 
-test('Test C: Learner Profile Verification', async () => {
+test('Test C: Learner Profile Verification', { skip: LIVE_SKIP }, async () => {
   // 1. Fetch learner record for '432a8b71-ac20-40e1-a83d-9d0491385c0c' (Michael Jordan)
   const { data: jordan, error: jordanErr } = await supabase
     .from('students')
@@ -266,7 +275,7 @@ test('Test C: Learner Profile Verification', async () => {
   assert.equal(nonExistent, null, 'Non-existent UUID must return null')
 })
 
-test('Test D: Cash & Cheque Payment Constraints & Receipt Generation', async () => {
+test('Test D: Cash & Cheque Payment Constraints & Receipt Generation', { skip: LIVE_SKIP }, async () => {
   // 1. Verify that `enrolment_applications` payment_method check constraint allows 'cash' and 'cheque'
   if (SUPABASE_DB_URL) {
     const pgClient = new pg.Client({ connectionString: SUPABASE_DB_URL })
@@ -344,7 +353,7 @@ test('Test D: Cash & Cheque Payment Constraints & Receipt Generation', async () 
   assert.ok(receipt.html.includes('href="https://sage.doodlepad.test/invoices/inv-sage-01/receipt"'))
 })
 
-test('Test E: Paperwork Auto-Fill Engine', async () => {
+test('Test E: Paperwork Auto-Fill Engine', { skip: LIVE_SKIP }, async () => {
   // Load emergency-sheet and central-student-record modules
   const esMod = loadTypescript(new URL('../src/lib/emergency-sheet.ts', import.meta.url).pathname)
   const csrMod = loadTypescript(new URL('../src/lib/central-student-record.ts', import.meta.url).pathname, {
