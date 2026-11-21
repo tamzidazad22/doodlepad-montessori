@@ -37,12 +37,10 @@
 .flowPathDim { --flow-opacity: .08; }
 .coreNode, .streamNode { cursor: pointer; outline: none; }
 .coreNode:focus-visible .coreCard, .streamNode:focus-visible .streamCard { stroke: #10b981; stroke-width: 2; }
-.coreGlow { fill: #10b981; opacity: 0; transform-box: fill-box; transform-origin: center; }
-.coreCard { fill: #fff; stroke: #e2e8f0; stroke-width: 1.1; transition: stroke .25s ease, transform .25s ease; transform-box: fill-box; transform-origin: center; }
+.coreGlow { fill: #10b981; opacity: 0; transform-box: fill-box; transform-origin: 320px 280px; }
+.coreCard { fill: #fff; stroke: #e2e8f0; stroke-width: 1.1; transition: stroke .25s ease, transform .25s ease; transform-box: fill-box; transform-origin: 320px 280px; }
 .logoMark { fill: none; stroke: #0f172a; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
 .logoBook { stroke: #10b981; }
-.logoName { fill: #0f172a; font-size: 15px; font-weight: 800; letter-spacing: -.03em; }
-.logoLabel { fill: #64748b; font-size: 6px; font-weight: 700; letter-spacing: .28em; }
 .coreNodeActive .coreCard { stroke: #10b981; transform: scale(1.025); }
 .streamMotion { transform-box: fill-box; transform-origin: center; }
 .streamNode { transition: opacity .25s ease, transform .25s ease; transform-box: fill-box; transform-origin: center; }

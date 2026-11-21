@@ -103,15 +103,13 @@ export function HeroPreview() {
             onClick={() => toggleActive('core')}
             onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleActive('core') } }}
           >
-            <rect className={styles.coreGlow} x="213" y="241" width="214" height="78" rx="17" filter="url(#hero-core-glow)" />
-            <rect className={styles.coreCard} x="218" y="246" width="204" height="68" rx="13" filter="url(#hero-core-shadow)" />
-            <g className={styles.logoMark} transform="translate(244 263) scale(.2)" aria-hidden="true">
+            <circle className={styles.coreGlow} cx="320" cy="280" r="42" filter="url(#hero-core-glow)" />
+            <circle className={styles.coreCard} cx="320" cy="280" r="38" filter="url(#hero-core-shadow)" />
+            <g className={styles.logoMark} transform="translate(320 280) scale(0.26) translate(-85 -72)" aria-hidden="true">
               <path d="M10 114V55Q10 44 20 37L69 4Q78-2 87 4L136 37Q146 44 146 55V88" />
               <path d="M10 114Q10 130 27 130H63" />
               <path className={styles.logoBook} d="M79 106Q99 96 119 106V144Q99 134 79 144V106ZM119 106Q139 96 159 106V144Q139 134 119 144V106Z" />
             </g>
-            <text className={styles.logoName} x="290" y="278">Doodlepad</text>
-            <text className={styles.logoLabel} x="290" y="293">MICROSCHOOLS</text>
           </g>
 
           <g className={styles.streamNodes}>
