@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import styles from './marketing.module.css'
 
 type StreamId = 'tuition' | 'studio' | 'family' | 'admissions' | 'portfolios' | 'rhythms'
@@ -14,16 +14,16 @@ type Stream = {
   x: number
   y: number
   path: string
-  delay: string
+  step: number
 }
 
 const streams: Stream[] = [
-  { id: 'tuition', label: 'Smart tuition and ESAs', lines: ['Smart tuition', '& ESAs'], detail: 'Billing · state funds', x: 4, y: 250, path: 'M 196 283 C 236 283, 248 280, 320 280', delay: '0s' },
-  { id: 'studio', label: 'Studio and mastery quests', lines: ['Studio & mastery', 'quests'], detail: 'Projects · evidence', x: 36, y: 38, path: 'M 210 104 C 224 164, 274 198, 320 280', delay: '-1.1s' },
-  { id: 'family', label: 'One calm family home', lines: ['One calm', 'family home'], detail: 'Updates · connection', x: 412, y: 38, path: 'M 430 104 C 416 164, 366 198, 320 280', delay: '-2.2s' },
-  { id: 'admissions', label: 'Admissions and enrollment', lines: ['Admissions &', 'enrollment'], detail: 'Inquiry · onboarding', x: 444, y: 250, path: 'M 444 283 C 404 283, 392 280, 320 280', delay: '-.55s' },
-  { id: 'portfolios', label: 'Living portfolios', lines: ['Living', 'portfolios'], detail: 'Growth · milestones', x: 412, y: 456, path: 'M 430 456 C 416 396, 366 362, 320 280', delay: '-1.65s' },
-  { id: 'rhythms', label: 'Daily rhythms and schedules', lines: ['Daily rhythms', '& schedules'], detail: 'Studios · calendars', x: 36, y: 456, path: 'M 210 456 C 224 396, 274 362, 320 280', delay: '-2.75s' },
+  { id: 'tuition', label: 'Smart tuition and ESAs', lines: ['Smart tuition', '& ESAs'], detail: 'Billing · state funds', x: 4, y: 250, path: 'M 196 283 C 236 283, 248 280, 320 280', step: 0 },
+  { id: 'studio', label: 'Studio and mastery quests', lines: ['Studio & mastery', 'quests'], detail: 'Projects · evidence', x: 36, y: 38, path: 'M 210 104 C 224 164, 274 198, 320 280', step: 1 },
+  { id: 'family', label: 'One calm family home', lines: ['One calm', 'family home'], detail: 'Updates · connection', x: 412, y: 38, path: 'M 430 104 C 416 164, 366 198, 320 280', step: 2 },
+  { id: 'admissions', label: 'Admissions and enrollment', lines: ['Admissions &', 'enrollment'], detail: 'Inquiry · onboarding', x: 444, y: 250, path: 'M 444 283 C 404 283, 392 280, 320 280', step: 3 },
+  { id: 'portfolios', label: 'Living portfolios', lines: ['Living', 'portfolios'], detail: 'Growth · milestones', x: 412, y: 456, path: 'M 430 456 C 416 396, 366 362, 320 280', step: 4 },
+  { id: 'rhythms', label: 'Daily rhythms and schedules', lines: ['Daily rhythms', '& schedules'], detail: 'Studios · calendars', x: 36, y: 456, path: 'M 210 456 C 224 396, 274 362, 320 280', step: 5 },
 ]
 
 function StreamIcon({ id, x, y }: Pick<Stream, 'id' | 'x' | 'y'>) {
@@ -39,6 +39,14 @@ function StreamIcon({ id, x, y }: Pick<Stream, 'id' | 'x' | 'y'>) {
   )
 }
 
+function bloomStyle(stream: Stream) {
+  return {
+    '--bloom-delay': `${stream.step * 0.45}s`,
+    '--start-x': `${320 - (stream.x + 96)}px`,
+    '--start-y': `${280 - (stream.y + 33)}px`,
+  } as CSSProperties
+}
+
 export function HeroPreview() {
   const [active, setActive] = useState<ActiveNode>(null)
   const allActive = active === 'core'
@@ -49,46 +57,58 @@ export function HeroPreview() {
 
   return (
     <figure className={styles.previewFigure}>
-      <div className={styles.previewScene} role="img" aria-label="Six school operations flow inward from every direction to the unified Doodlepad Core.">
-        <svg className={styles.coreDiagram} viewBox="0 0 640 560" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <div className={styles.previewScene}>
+        <svg className={styles.coreDiagram} viewBox="0 0 640 560" fill="none" xmlns="http://www.w3.org/2000/svg" role="group" aria-labelledby="hero-preview-title hero-preview-description">
+          <title id="hero-preview-title">Doodlepad Microschools unified system</title>
+          <desc id="hero-preview-description">Six interactive module cards emerge one at a time from the Doodlepad logo, remain connected, and return to the center.</desc>
           <defs>
-            <filter id="hero-card-shadow" x="-20%" y="-30%" width="140%" height="170%"><feDropShadow dx="0" dy="8" stdDeviation="10" floodColor="#171E1B" floodOpacity=".07" /></filter>
-            <filter id="hero-core-shadow" x="-70%" y="-70%" width="240%" height="240%"><feDropShadow dx="0" dy="10" stdDeviation="14" floodColor="#171E1B" floodOpacity=".12" /></filter>
-            <filter id="hero-bead-glow" x="-300%" y="-300%" width="700%" height="700%"><feGaussianBlur stdDeviation="2.4" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
-            <marker id="hero-inward-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#107548" /></marker>
-            {streams.map((stream) => <path key={stream.id} id={`hero-flow-${stream.id}`} d={stream.path} />)}
+            <filter id="hero-card-shadow" x="-20%" y="-30%" width="140%" height="170%"><feDropShadow dx="0" dy="8" stdDeviation="10" floodColor="#0F172A" floodOpacity=".07" /></filter>
+            <filter id="hero-core-shadow" x="-20%" y="-50%" width="140%" height="200%"><feDropShadow dx="0" dy="10" stdDeviation="14" floodColor="#0F172A" floodOpacity=".12" /></filter>
+            <filter id="hero-core-glow" x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="8" /></filter>
+            {streams.map((stream) => <path key={stream.id} id={`hero-flow-${stream.id}`} d={stream.path} pathLength="1" />)}
           </defs>
 
           <g className={styles.architectureLines} aria-hidden="true">
             <circle cx="320" cy="280" r="112" />
             <circle cx="320" cy="280" r="88" strokeDasharray="1 8" />
-            <path d="M320 148v20M320 392v20M188 280h20M432 280h20" />
-            <path d="M239 199l14 14M401 199l-14 14M239 361l14-14M401 361l-14-14" />
           </g>
 
-          <g className={styles.flowLayer}>
+          <g className={styles.flowLayer} aria-hidden="true">
             {streams.map((stream) => {
               const isActive = allActive || active === stream.id
               const isDimmed = active !== null && !isActive
               return (
-                <g key={stream.id}>
-                  <use href={`#hero-flow-${stream.id}`} className={`${styles.flowPath} ${isActive ? styles.flowPathActive : ''} ${isDimmed ? styles.flowPathDim : ''}`} markerEnd="url(#hero-inward-arrow)" />
-                  <circle r="3.4" className={`${styles.energyBead} ${isDimmed ? styles.energyBeadDim : ''}`} filter="url(#hero-bead-glow)">
-                    <animateMotion dur="3.3s" begin={stream.delay} repeatCount="indefinite"><mpath href={`#hero-flow-${stream.id}`} /></animateMotion>
-                  </circle>
-                </g>
+                <use
+                  key={stream.id}
+                  href={`#hero-flow-${stream.id}`}
+                  className={`${styles.flowPath} ${isActive ? styles.flowPathActive : ''} ${isDimmed ? styles.flowPathDim : ''}`}
+                  style={bloomStyle(stream)}
+                />
               )
             })}
           </g>
 
-          <g className={`${styles.coreNode} ${active === 'core' ? styles.coreNodeActive : ''}`} role="button" tabIndex={0} aria-label="Highlight all six connections to Doodlepad Core" onMouseEnter={() => setActive('core')} onMouseLeave={() => setActive(null)} onFocus={() => setActive('core')} onBlur={() => setActive(null)} onClick={() => toggleActive('core')} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleActive('core') } }}>
-            <circle className={styles.corePulse} cx="320" cy="280" r="73" />
-            <circle className={styles.coreOrbit} cx="320" cy="280" r="66" strokeDasharray="3 7" />
-            <circle className={styles.corePlate} cx="320" cy="280" r="51" filter="url(#hero-core-shadow)" />
-            <circle className={styles.coreFace} cx="320" cy="280" r="39" />
-            <g className={styles.coreMark} transform="translate(308 247)"><path d="M3 9 12 2l9 7" /><path d="M12 11C8.5 8.8 4.5 9 1.5 10v12c3-1 7-1.2 10.5 1.2M12 11c3.5-2.2 7.5-2 10.5-1v12c-3-1-7-1.2-10.5 1.2M12 11v12.2" /></g>
-            <text className={styles.coreName} x="320" y="291" textAnchor="middle">Doodlepad</text>
-            <text className={styles.coreLabel} x="320" y="305" textAnchor="middle">UNIFIED SCHOOL ENGINE</text>
+          <g
+            className={`${styles.coreNode} ${active === 'core' ? styles.coreNodeActive : ''}`}
+            role="button"
+            tabIndex={0}
+            aria-label="Highlight all six Doodlepad connections"
+            onMouseEnter={() => setActive('core')}
+            onMouseLeave={() => setActive(null)}
+            onFocus={() => setActive('core')}
+            onBlur={() => setActive(null)}
+            onClick={() => toggleActive('core')}
+            onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleActive('core') } }}
+          >
+            <rect className={styles.coreGlow} x="213" y="241" width="214" height="78" rx="17" filter="url(#hero-core-glow)" />
+            <rect className={styles.coreCard} x="218" y="246" width="204" height="68" rx="13" filter="url(#hero-core-shadow)" />
+            <g className={styles.logoMark} transform="translate(244 263) scale(.2)" aria-hidden="true">
+              <path d="M10 114V55Q10 44 20 37L69 4Q78-2 87 4L136 37Q146 44 146 55V88" />
+              <path d="M10 114Q10 130 27 130H63" />
+              <path className={styles.logoBook} d="M79 106Q99 96 119 106V144Q99 134 79 144V106ZM119 106Q139 96 159 106V144Q139 134 119 144V106Z" />
+            </g>
+            <text className={styles.logoName} x="290" y="278">Doodlepad</text>
+            <text className={styles.logoLabel} x="290" y="293">MICROSCHOOLS</text>
           </g>
 
           <g className={styles.streamNodes}>
@@ -96,13 +116,26 @@ export function HeroPreview() {
               const isActive = active === stream.id
               const isDimmed = active !== null && active !== 'core' && !isActive
               return (
-                <g key={stream.id} className={`${styles.streamNode} ${isActive ? styles.streamNodeActive : ''} ${isDimmed ? styles.streamNodeDim : ''}`} role="button" tabIndex={0} aria-label={`Highlight ${stream.label} connection`} onMouseEnter={() => setActive(stream.id)} onMouseLeave={() => setActive(null)} onFocus={() => setActive(stream.id)} onBlur={() => setActive(null)} onClick={() => toggleActive(stream.id)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleActive(stream.id) } }}>
-                  <rect className={styles.streamCard} x={stream.x} y={stream.y} width="192" height="66" rx="13" filter="url(#hero-card-shadow)" />
-                  <rect className={styles.iconPlate} x={stream.x + 9} y={stream.y + 9} width="38" height="38" rx="9" />
-                  <StreamIcon id={stream.id} x={stream.x} y={stream.y} />
-                  <text className={styles.streamTitle} x={stream.x + 57} y={stream.y + 22}><tspan x={stream.x + 57}>{stream.lines[0]}</tspan><tspan x={stream.x + 57} dy="14">{stream.lines[1]}</tspan></text>
-                  <text className={styles.streamDetail} x={stream.x + 57} y={stream.y + 55}>{stream.detail}</text>
-                  <circle className={styles.nodeSignal} cx={stream.x + 177} cy={stream.y + 15} r="3" />
+                <g key={stream.id} className={styles.streamMotion} style={bloomStyle(stream)}>
+                  <g
+                    className={`${styles.streamNode} ${isActive ? styles.streamNodeActive : ''} ${isDimmed ? styles.streamNodeDim : ''}`}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Highlight ${stream.label} connection`}
+                    onMouseEnter={() => setActive(stream.id)}
+                    onMouseLeave={() => setActive(null)}
+                    onFocus={() => setActive(stream.id)}
+                    onBlur={() => setActive(null)}
+                    onClick={() => toggleActive(stream.id)}
+                    onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleActive(stream.id) } }}
+                  >
+                    <rect className={styles.streamCard} x={stream.x} y={stream.y} width="192" height="66" rx="13" filter="url(#hero-card-shadow)" />
+                    <rect className={styles.iconPlate} x={stream.x + 9} y={stream.y + 9} width="38" height="38" rx="9" />
+                    <StreamIcon id={stream.id} x={stream.x} y={stream.y} />
+                    <text className={styles.streamTitle} x={stream.x + 57} y={stream.y + 22}><tspan x={stream.x + 57}>{stream.lines[0]}</tspan><tspan x={stream.x + 57} dy="14">{stream.lines[1]}</tspan></text>
+                    <text className={styles.streamDetail} x={stream.x + 57} y={stream.y + 55}>{stream.detail}</text>
+                    <circle className={styles.nodeSignal} cx={stream.x + 177} cy={stream.y + 15} r="3" />
+                  </g>
                 </g>
               )
             })}
