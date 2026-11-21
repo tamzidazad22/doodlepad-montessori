@@ -3,16 +3,18 @@ import type { User } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { UserRole } from '@/lib/auth/roles'
 import { isOperatorRole } from '@/lib/auth/roles'
-import { getSchoolIdForTeachingUser } from '@/lib/staff'
 import { normalizeModuleVisibility } from '@/lib/modules'
 import { isMissingColumn } from '@/lib/admission-access'
 import { schoolLogoUrl } from '@/lib/school-settings'
 import { getSupportImpersonation } from '@/lib/support-impersonation'
 
-// Cached per request and keyed by user id + role, so the layout and the page don't each
-// re-run the same school lookups. Keying by id (not the user object) means the dedupe works
-// even when callers obtain the user separately. Behaviour is otherwise unchanged.
-const schoolIdsForUserId = cache(async (userId: string, role: UserRole) => {
+// Cached per request and keyed by stable identity/context values, so the layout and the page
+// don't each re-run the same school lookups even when callers obtain the user separately.
+const schoolIdsForUserId = cache(async (
+  userId: string,
+  role: UserRole,
+  email: string | null,
+) => {
   const admin = createAdminClient()
 
   if (isOperatorRole(role)) {
@@ -36,33 +38,76 @@ const schoolIdsForUserId = cache(async (userId: string, role: UserRole) => {
   }
 
   if (role === 'teacher_guide') {
-    const schoolId = await getSchoolIdForTeachingUser({ id: userId } as User, role)
-    return schoolId ? [schoolId] : []
+    const [byUser, byEmail] = await Promise.all([
+      admin
+        .from('staff_members')
+        .select('school_id')
+        .eq('user_id', userId)
+        .eq('role', 'teacher_guide')
+        .eq('status', 'active'),
+      email
+        ? admin
+            .from('staff_members')
+            .select('school_id')
+            .ilike('email', email.replace(/[\\%_]/g, '\\$&'))
+            .eq('role', 'teacher_guide')
+            .eq('status', 'active')
+        : Promise.resolve({ data: [] }),
+    ])
+    return Array.from(new Set([
+      ...(byUser.data ?? []).map((row) => row.school_id),
+      ...(byEmail.data ?? []).map((row) => row.school_id),
+    ].filter(Boolean)))
   }
 
   if (role === 'student') {
-    const { data } = await admin
-      .from('student_accounts')
-      .select('school_id')
-      .eq('user_id', userId)
-    return Array.from(new Set((data || []).map((row) => row.school_id).filter(Boolean)))
+    const [accounts, legacyStudents] = await Promise.all([
+      admin.from('student_accounts').select('school_id').eq('user_id', userId),
+      email
+        ? admin
+            .from('students')
+            .select('school_id')
+            .ilike('student_email', email.replace(/[\\%_]/g, '\\$&'))
+            .eq('status', 'active')
+        : Promise.resolve({ data: [] }),
+    ])
+    return Array.from(new Set([
+      ...(accounts.data ?? []).map((row) => row.school_id),
+      ...(legacyStudents.data ?? []).map((row) => row.school_id),
+    ].filter(Boolean)))
   }
 
-  const { data } = await admin
-    .from('families')
-    .select('school_id')
-    .eq('user_id', userId)
-    .eq('status', 'active')
-  return Array.from(new Set((data || []).map((row) => row.school_id).filter(Boolean)))
+  const [byUser, byEmail] = await Promise.all([
+    admin
+      .from('families')
+      .select('school_id')
+      .eq('user_id', userId)
+      .eq('status', 'active'),
+    email
+      ? admin
+          .from('families')
+          .select('school_id')
+          .ilike('email', email.replace(/[\\%_]/g, '\\$&'))
+          .eq('status', 'active')
+      : Promise.resolve({ data: [] }),
+  ])
+  return Array.from(new Set([
+    ...(byUser.data ?? []).map((row) => row.school_id),
+    ...(byEmail.data ?? []).map((row) => row.school_id),
+  ].filter(Boolean)))
 })
 
 export async function getSchoolIdsForUser(user: User | null, role: UserRole) {
   if (!user) return []
-  return schoolIdsForUserId(user.id, role)
+  return schoolIdsForUserId(user.id, role, user.email?.trim().toLowerCase() || null)
 }
 
 export async function getPrimarySchoolIdForUser(user: User | null, role: UserRole) {
   const schoolIds = await getSchoolIdsForUser(user, role)
+  const selectedSchoolId = user?.app_metadata?.school_id
+  if (typeof selectedSchoolId === 'string' && schoolIds.includes(selectedSchoolId)) {
+    return selectedSchoolId
+  }
   return schoolIds[0] || null
 }
 
@@ -78,7 +123,12 @@ function toSchoolContext(
   }
 }
 
-const primaryContextForUserId = cache(async (userId: string, role: UserRole) => {
+const primaryContextForUserId = cache(async (
+  userId: string,
+  role: UserRole,
+  email: string | null,
+  selectedSchoolId: string | null,
+) => {
   const admin = createAdminClient()
 
   async function findSchool(column: 'id' | 'operator_id', value: string) {
@@ -105,22 +155,18 @@ const primaryContextForUserId = cache(async (userId: string, role: UserRole) => 
       if (school) return toSchoolContext(school.id, school)
     }
 
-    const ownedSchool = await findSchool('operator_id', userId)
-    if (ownedSchool) return toSchoolContext(ownedSchool.id, ownedSchool)
+    const schoolIds = await schoolIdsForUserId(userId, role, email)
+    const effectiveSchoolId =
+      selectedSchoolId && schoolIds.includes(selectedSchoolId) ? selectedSchoolId : schoolIds[0] || null
+    if (!effectiveSchoolId) return toSchoolContext(null, null)
 
-    const { data: membership } = await admin
-      .from('school_operators')
-      .select('school_id')
-      .eq('user_id', userId)
-      .eq('status', 'active')
-      .order('created_at', { ascending: true })
-      .limit(1)
-      .maybeSingle()
-    const school = membership ? await findSchool('id', membership.school_id) : null
-    return toSchoolContext(school?.id || null, school)
+    const school = await findSchool('id', effectiveSchoolId)
+    return toSchoolContext(school?.id || effectiveSchoolId, school)
   }
 
-  const schoolId = (await schoolIdsForUserId(userId, role))[0] || null
+  const schoolIds = await schoolIdsForUserId(userId, role, email)
+  const schoolId =
+    selectedSchoolId && schoolIds.includes(selectedSchoolId) ? selectedSchoolId : schoolIds[0] || null
   if (!schoolId) return toSchoolContext(null, null)
 
   const school = await findSchool('id', schoolId)
@@ -129,5 +175,11 @@ const primaryContextForUserId = cache(async (userId: string, role: UserRole) => 
 
 export async function getPrimarySchoolContextForUser(user: User | null, role: UserRole) {
   if (!user) return toSchoolContext(null, null)
-  return primaryContextForUserId(user.id, role)
+  const selectedSchoolId = user.app_metadata?.school_id
+  return primaryContextForUserId(
+    user.id,
+    role,
+    user.email?.trim().toLowerCase() || null,
+    typeof selectedSchoolId === 'string' ? selectedSchoolId : null,
+  )
 }

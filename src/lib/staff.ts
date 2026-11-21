@@ -27,8 +27,10 @@ export async function getSchoolIdForTeachingUser(user: User | null, role: UserRo
 
   if (role === 'teacher_guide') {
     const staffSelect = 'id,school_id,user_id,email,status'
+    const selectedSchoolId =
+      typeof user.app_metadata?.school_id === 'string' ? user.app_metadata.school_id : null
 
-    const { data: staffByUser } = await admin
+    let staffByUserQuery = admin
       .from('staff_members')
       .select(staffSelect)
       .eq('user_id', user.id)
@@ -36,22 +38,52 @@ export async function getSchoolIdForTeachingUser(user: User | null, role: UserRo
       .neq('status', 'inactive')
       .order('updated_at', { ascending: false })
       .limit(1)
-      .maybeSingle()
+    if (selectedSchoolId) staffByUserQuery = staffByUserQuery.eq('school_id', selectedSchoolId)
+    const { data: staffByUser } = await staffByUserQuery.maybeSingle()
 
     let staff = staffByUser || null
 
     if (!staff && user.email) {
-      const { data: staffByEmail } = await admin
+      let staffByEmailQuery = admin
         .from('staff_members')
         .select(staffSelect)
-        .ilike('email', user.email)
+        .ilike('email', user.email.replace(/[\\%_]/g, '\\$&'))
+        .eq('role', 'teacher_guide')
+        .neq('status', 'inactive')
+        .order('updated_at', { ascending: false })
+        .limit(1)
+      if (selectedSchoolId) staffByEmailQuery = staffByEmailQuery.eq('school_id', selectedSchoolId)
+      const { data: staffByEmail } = await staffByEmailQuery.maybeSingle()
+
+      staff = staffByEmail || null
+    }
+
+    // A stale selection should not lock the user out. Fall back to their first
+    // valid staff membership, matching the legacy behavior before switching.
+    if (!staff && selectedSchoolId) {
+      const { data: fallbackByUser } = await admin
+        .from('staff_members')
+        .select(staffSelect)
+        .eq('user_id', user.id)
         .eq('role', 'teacher_guide')
         .neq('status', 'inactive')
         .order('updated_at', { ascending: false })
         .limit(1)
         .maybeSingle()
+      staff = fallbackByUser || null
 
-      staff = staffByEmail || null
+      if (!staff && user.email) {
+        const { data: fallbackByEmail } = await admin
+          .from('staff_members')
+          .select(staffSelect)
+          .ilike('email', user.email.replace(/[\\%_]/g, '\\$&'))
+          .eq('role', 'teacher_guide')
+          .neq('status', 'inactive')
+          .order('updated_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+        staff = fallbackByEmail || null
+      }
     }
 
     if (!staff) return null

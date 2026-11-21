@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, useCallback } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
-import { usePathname, useSearchParams, useRouter } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import {
   LayoutDashboard,
   BookOpen,
@@ -22,14 +22,26 @@ import {
   Camera,
   ShieldCheck,
   ChevronDown,
+  Check,
   Bot,
 } from 'lucide-react'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { createClient } from '@/lib/supabase/client'
-import type { UserRole } from '@/lib/auth/roles'
+import { getRoleHomePath, type UserRole } from '@/lib/auth/roles'
 import { DEFAULT_MODULE_VISIBILITY, detectArchetype, type ModuleVisibility } from '@/lib/modules'
 import { filterNavigationByModules, matchesPath, navigationSection, primaryNavigation, type NavGroup } from '@/lib/navigation'
 import { formatShortcut, useModifierKeyLabel } from '@/lib/use-modifier-key'
 import { areaForPath, badgeText, type Badges } from '@/lib/badges'
+
+type SchoolMembership = {
+  id: string
+  name: string
+  role: 'operator' | 'teacher_guide' | 'parent' | 'student'
+  roleLabel: string
+}
+
+const membershipKey = (membership: SchoolMembership) =>
+  `${membership.id}:${membership.role}`
 
 const icons = {
   home: LayoutDashboard,
@@ -71,11 +83,60 @@ export function Sidebar({
   schoolLogoUrl: string | null
   moduleVisibility?: ModuleVisibility
 }) {
-  const path = usePathname(),
-    tab = useSearchParams().get('tab') || '',
-    router = useRouter()
+  const path = usePathname()
+  const tab = useSearchParams().get('tab') || ''
   const [open, setOpen] = useState(false)
   const [badges, setBadges] = useState<Badges>({})
+  const [schoolMemberships, setSchoolMemberships] = useState<SchoolMembership[]>([])
+  const [activeMembership, setActiveMembership] = useState('')
+  const [switchingMembership, setSwitchingMembership] = useState('')
+  const [switchError, setSwitchError] = useState('')
+  const displaySchoolName = schoolName?.trim() || 'School portal'
+
+  useEffect(() => {
+    let current = true
+
+    const loadSchoolMemberships = async () => {
+      try {
+        const supabase = createClient()
+        const {
+          data: { user },
+        } = await supabase.auth.getUser()
+        if (!user?.email) return
+
+        const currentSchoolId =
+          typeof user.app_metadata?.school_id === 'string' ? user.app_metadata.school_id : ''
+        const metadataRole = user.app_metadata?.role ?? user.user_metadata?.role ?? role
+        const currentRole = metadataRole === 'teacher' ? 'teacher_guide' : metadataRole
+
+        const response = await fetch('/api/auth/schools', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: user.email }),
+        })
+        const result = await response.json().catch(() => ({}))
+        if (!current || !response.ok || !Array.isArray(result.schools)) return
+
+        const memberships = result.schools as SchoolMembership[]
+        setSchoolMemberships(memberships)
+        if (currentSchoolId && typeof currentRole === 'string') {
+          setActiveMembership(`${currentSchoolId}:${currentRole}`)
+        } else {
+          const matchingMembership = memberships.find(
+            (membership) => membership.name === displaySchoolName && membership.role === currentRole,
+          )
+          if (matchingMembership) setActiveMembership(membershipKey(matchingMembership))
+        }
+      } catch {
+        // The school switcher is optional; primary navigation remains available.
+      }
+    }
+
+    void loadSchoolMemberships()
+    return () => {
+      current = false
+    }
+  }, [displaySchoolName, role])
 
   // Unread counts follow the page: opening Messages or Billing clears that badge.
   useEffect(() => {
@@ -106,7 +167,6 @@ export function Sidebar({
   const modifier = useModifierKeyLabel()
   const archetype = detectArchetype(moduleVisibility)
   const groups = filterNavigationByModules(primaryNavigation(role, archetype), moduleVisibility, archetype)
-  const displaySchoolName = schoolName?.trim() || 'School portal'
   const homeHref = groups[0]?.links[0]?.href ?? '/dashboard'
 
   // Helper to determine if a group contains the current active route
@@ -123,8 +183,11 @@ export function Sidebar({
     return initial
   })
 
-  // When active route/section changes, ensure the active section expands
-  useEffect(() => {
+  // When navigation changes, expand its section while preserving the user's other toggles.
+  const navigationLocation = `${path}:${section}`
+  const [expandedForLocation, setExpandedForLocation] = useState(navigationLocation)
+  if (expandedForLocation !== navigationLocation) {
+    setExpandedForLocation(navigationLocation)
     const activeGroup = groups.find((g) => isGroupActive(g))
     if (activeGroup?.groupTitle) {
       setExpandedSections((prev) => {
@@ -134,7 +197,7 @@ export function Sidebar({
         return prev
       })
     }
-  }, [section, path])
+  }
 
   const toggleSection = (key: string) => {
     setExpandedSections((prev) => ({
@@ -206,6 +269,43 @@ export function Sidebar({
     window.location.href = '/login'
   }
 
+  const switchSchool = async (membership: SchoolMembership) => {
+    const key = membershipKey(membership)
+    if (key === activeMembership || switchingMembership) return
+
+    setSwitchError('')
+    setSwitchingMembership(key)
+
+    try {
+      const response = await fetch('/api/auth/select-context', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ schoolId: membership.id, role: membership.role }),
+      })
+      const result = await response.json().catch(() => ({}))
+
+      if (!response.ok) {
+        throw new Error(result.error || 'We could not switch schools. Please try again.')
+      }
+
+      const { error: refreshError } = await createClient().auth.refreshSession()
+      if (refreshError) throw refreshError
+
+      const redirect =
+        typeof result.redirect === 'string' && /^\/(?![/\\])/.test(result.redirect)
+          ? result.redirect
+          : getRoleHomePath(membership.role)
+      window.location.assign(redirect)
+    } catch (contextError) {
+      setSwitchError(
+        contextError instanceof Error
+          ? contextError.message
+          : 'We could not switch schools. Please try again.',
+      )
+      setSwitchingMembership('')
+    }
+  }
+
   return (
     <>
       <div className="fixed inset-x-0 top-0 z-40 flex h-14 items-center gap-3 border-b border-[var(--line)] bg-white px-4 md:hidden">
@@ -258,6 +358,60 @@ export function Sidebar({
                 {displaySchoolName}
               </span>
             </Link>
+            {schoolMemberships.length > 1 && (
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Switch school or role"
+                    title="Switch school or role"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-400"
+                  >
+                    <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content
+                    align="start"
+                    sideOffset={8}
+                    className="z-[70] min-w-64 max-w-80 rounded-[13px] border border-[var(--line)] bg-white p-1.5 shadow-lg"
+                  >
+                    <DropdownMenu.Label className="px-2.5 py-2 text-xs font-semibold text-[var(--slate)]">
+                      Switch school or role
+                    </DropdownMenu.Label>
+                    {schoolMemberships.map((membership) => {
+                      const key = membershipKey(membership)
+                      const isActive = key === activeMembership
+                      const isSwitching = key === switchingMembership
+
+                      return (
+                        <DropdownMenu.Item
+                          key={key}
+                          disabled={Boolean(switchingMembership)}
+                          onSelect={() => void switchSchool(membership)}
+                          className="flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2.5 outline-none transition-colors data-[disabled]:cursor-wait data-[disabled]:opacity-60 data-[highlighted]:bg-[var(--bg-soft)]"
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-semibold text-[var(--navy)]">
+                              {membership.name}
+                            </span>
+                            <span className="block text-xs text-[var(--slate)]">
+                              {isSwitching ? 'Switching…' : membership.roleLabel}
+                            </span>
+                          </span>
+                          {isActive && (
+                            <Check
+                              className="h-4 w-4 shrink-0 text-[var(--emerald)]"
+                              aria-label="Current school and role"
+                            />
+                          )}
+                        </DropdownMenu.Item>
+                      )
+                    })}
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            )}
             <button
               aria-label="Close navigation"
               className="shrink-0 p-1 text-white md:hidden"
@@ -266,6 +420,11 @@ export function Sidebar({
               <X className="h-5 w-5" />
             </button>
           </div>
+          {switchError && (
+            <p role="alert" className="mt-2 text-xs leading-relaxed text-red-300">
+              {switchError}
+            </p>
+          )}
         </header>
 
         <div className="relative flex min-h-0 flex-1 flex-col">
