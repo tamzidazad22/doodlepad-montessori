@@ -87,3 +87,15 @@ test('migration is wrapped in a transaction and is the only new migration filena
   assert.match(sql, /\nBEGIN;\n/)
   assert.match(sql, /\nCOMMIT;\n?$/)
 })
+
+test('NL-2: mark_newsletter_sent is the atomic draft -> sent guard, operator only, service_role only', () => {
+  const mark = sql.slice(sql.indexOf('CREATE OR REPLACE FUNCTION public.mark_newsletter_sent'))
+  assert.match(mark, /mark_newsletter_sent\(p_actor uuid,p_school uuid,p_id uuid,p_version integer,p_recipient_count integer\)/)
+  assert.match(mark, /SECURITY DEFINER SET search_path=''/)
+  assert.match(mark, /school_operators WHERE school_id=p_school AND user_id=p_actor AND status='active'/)
+  assert.match(mark, /prior\.status<>'draft' THEN RAISE EXCEPTION[^;]*ERRCODE='23514'/)
+  assert.match(mark, /prior\.version<>p_version THEN RAISE EXCEPTION[^;]*ERRCODE='40001'/)
+  assert.match(mark, /SET status='sent',sent_at=now\(\),recipient_count=p_recipient_count,version=version\+1/)
+  assert.match(sql, /REVOKE ALL ON FUNCTION public\.mark_newsletter_sent\(uuid,uuid,uuid,integer,integer\) FROM PUBLIC,anon,authenticated/)
+  assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.mark_newsletter_sent\(uuid,uuid,uuid,integer,integer\) TO service_role/)
+})

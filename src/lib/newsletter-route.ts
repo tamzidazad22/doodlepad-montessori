@@ -12,6 +12,8 @@ export type NewsletterRequestContext = NewsletterContext<SchoolClass> & {
   schoolId: string
   schoolName: string
   actorId: string
+  /** The signed-in operator's own address, used only for test sends to themselves. */
+  actorEmail: string | null
   db: WorkflowAccess['db']
 }
 
@@ -42,6 +44,7 @@ export async function newsletterContext(): Promise<NewsletterContextResult> {
       schoolId,
       schoolName: typeof data?.name === 'string' ? data.name : '',
       actorId: access.user.id,
+      actorEmail: typeof access.user.email === 'string' && access.user.email.includes('@') ? access.user.email : null,
       db: access.db,
     },
   }

@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useId, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowUp, Plus, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { ArrowDown, ArrowLeft, ArrowUp, Plus, Send, Trash2 } from 'lucide-react'
 import {
   MAX_BODY_LENGTH,
   MAX_HEADING_LENGTH,
@@ -28,7 +28,10 @@ type Editing = {
   classId: string
   sections: NewsletterSection[]
   notes: string[]
+  sentAt: string | null
+  recipientCount: number | null
 }
+type Audience = { id: string; count: number; capped: boolean; emailConfigured: boolean } | { id: string; failed: true }
 type Screen = { kind: 'list' } | { kind: 'setup' } | { kind: 'edit' }
 type Status = { tone: 'ok' | 'error'; text: string } | null
 
@@ -43,6 +46,11 @@ const btnIcon =
 const field =
   'w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]'
 const card = 'rounded-[12px] border border-[var(--line)] bg-white p-4 sm:p-5'
+
+const snapshot = (e: Editing) => JSON.stringify([e.title, e.dateFrom, e.dateTo, e.classId, e.sections])
+const families = (n: number) => `${n} ${n === 1 ? 'family' : 'families'}`
+const longDate = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' }) : ''
 
 type Reply<T> = { ok: true; data: T } | { ok: false; status: number; error: string }
 
@@ -61,7 +69,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<Reply<T>> {
   }
   if (!res.ok) {
     const message = (body as { error?: string } | null)?.error
-    return { ok: false, status: res.status, error: res.status === 503 ? NOT_ON : message || 'Something went wrong. Try again.' }
+    return { ok: false, status: res.status, error: message || (res.status === 503 ? NOT_ON : 'Something went wrong. Try again.') }
   }
   return { ok: true, data: body as T }
 }
@@ -76,7 +84,7 @@ function Counter({ value, max }: { value: number; max: number }) {
   )
 }
 
-export default function NewslettersClient({ classes, today }: { classes: ClassOption[]; today: string }) {
+export default function NewslettersClient({ classes, today, schoolName }: { classes: ClassOption[]; today: string; schoolName: string }) {
   const uid = useId()
   const [screen, setScreen] = useState<Screen>({ kind: 'list' })
   const [list, setList] = useState<NewsletterSummary[] | null>(null)
@@ -85,6 +93,11 @@ export default function NewslettersClient({ classes, today }: { classes: ClassOp
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<Editing | null>(null)
   const [tab, setTab] = useState<'edit' | 'preview'>('edit')
+  const [savedSnapshot, setSavedSnapshot] = useState('')
+  const [audienceInfo, setAudienceInfo] = useState<Audience | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
 
   // Setup form
   const [preset, setPreset] = useState<'this_week' | 'last_week' | 'this_month' | 'custom'>('this_week')
@@ -112,6 +125,29 @@ export default function NewslettersClient({ classes, today }: { classes: ClassOp
   useEffect(() => {
     void loadList()
   }, [loadList])
+
+  // How many families a saved draft would reach. Only a count comes back, never an address.
+  const draftId = screen.kind === 'edit' && editing?.status === 'draft' ? (editing.id ?? null) : null
+  useEffect(() => {
+    if (!draftId) return
+    let cancelled = false
+    void request<{ count: number; capped: boolean; emailConfigured: boolean }>(`/api/newsletters/recipients?id=${encodeURIComponent(draftId)}`).then((res) => {
+      if (cancelled) return
+      setAudienceInfo(res.ok ? { id: draftId, ...res.data } : { id: draftId, failed: true })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [draftId])
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    if (confirming && !dialog.open) {
+      dialog.showModal()
+      cancelRef.current?.focus()
+    } else if (!confirming && dialog.open) dialog.close()
+  }, [confirming])
 
   function choosePreset(next: typeof preset) {
     setPreset(next)
@@ -147,7 +183,10 @@ export default function NewslettersClient({ classes, today }: { classes: ClassOp
       classId: audience,
       sections: res.data.draft.sections,
       notes: res.data.draft.notes,
+      sentAt: null,
+      recipientCount: null,
     })
+    setSavedSnapshot('')
     setTab('edit')
     setScreen({ kind: 'edit' })
     setStatus({ tone: 'ok', text: 'Draft built from your school data. Edit it, then save. It has not been saved yet.' })
@@ -160,7 +199,7 @@ export default function NewslettersClient({ classes, today }: { classes: ClassOp
     setBusy(false)
     if (!res.ok) return setStatus({ tone: 'error', text: res.error })
     const n = res.data.newsletter
-    setEditing({
+    const opened: Editing = {
       id: n.id,
       version: n.version,
       status: n.status,
@@ -170,7 +209,11 @@ export default function NewslettersClient({ classes, today }: { classes: ClassOp
       classId: n.class_id ?? '',
       sections: n.sections,
       notes: [],
-    })
+      sentAt: n.sent_at,
+      recipientCount: n.recipient_count,
+    }
+    setEditing(opened)
+    setSavedSnapshot(snapshot(opened))
     setTab('edit')
     setScreen({ kind: 'edit' })
   }
@@ -199,7 +242,9 @@ export default function NewslettersClient({ classes, today }: { classes: ClassOp
       })
     }
     const n = res.data.newsletter
-    setEditing({ ...editing, id: n.id, version: n.version, title: n.title, sections: n.sections })
+    const next: Editing = { ...editing, id: n.id, version: n.version, title: n.title, sections: n.sections }
+    setEditing(next)
+    setSavedSnapshot(snapshot(next))
     setStatus({ tone: 'ok', text: 'Draft saved. It has not been sent.' })
     void loadList()
   }
@@ -217,8 +262,53 @@ export default function NewslettersClient({ classes, today }: { classes: ClassOp
     void loadList()
   }
 
+  async function sendTest() {
+    if (!editing?.id || editing.status !== 'draft') return
+    setBusy(true)
+    setStatus(null)
+    const res = await request<{ test: boolean }>('/api/newsletters/send', {
+      method: 'POST',
+      body: JSON.stringify({ id: editing.id, version: editing.version, mode: 'test' }),
+    })
+    setBusy(false)
+    if (!res.ok) return setStatus({ tone: 'error', text: res.error })
+    setStatus({ tone: 'ok', text: 'Test sent to your own email address. Families were not emailed and the draft is unchanged.' })
+  }
+
+  async function sendToFamilies() {
+    if (!editing?.id || editing.status !== 'draft') return
+    setBusy(true)
+    setStatus(null)
+    const res = await request<{ newsletter: Newsletter; recipients: number }>('/api/newsletters/send', {
+      method: 'POST',
+      body: JSON.stringify({ id: editing.id, version: editing.version, mode: 'all', confirm: true }),
+    })
+    setBusy(false)
+    setConfirming(false)
+    if (!res.ok) return setStatus({ tone: 'error', text: res.error })
+    const n = res.data.newsletter
+    setEditing({ ...editing, status: 'sent', version: n.version, sentAt: n.sent_at, recipientCount: n.recipient_count ?? res.data.recipients })
+    setStatus({ tone: 'ok', text: `Sending to ${families(res.data.recipients)} now. Delivery problems are logged.` })
+    void loadList()
+  }
+
   const patch = (changes: Partial<Editing>) => setEditing((e) => (e ? { ...e, ...changes } : e))
   const readOnly = editing?.status === 'sent'
+  const dirty = editing ? editing.id === null || snapshot(editing) !== savedSnapshot : false
+  const audienceNow = audienceInfo && editing?.id && audienceInfo.id === editing.id ? audienceInfo : null
+  const known = audienceNow && !('failed' in audienceNow) ? audienceNow : null
+  const sendBlocked = dirty
+    ? 'Save your changes first. Only a saved draft can be sent.'
+    : audienceNow === null
+      ? 'Checking who this would reach...'
+      : known === null
+        ? 'We could not check who this would reach. Reload and try again.'
+        : !known.emailConfigured
+          ? "Email isn't set up yet, so nothing can be sent."
+          : known.count === 0
+            ? 'There are no families to send this to yet.'
+            : ''
+  const audienceName = editing?.classId ? className(editing.classId) : 'All families'
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6 lg:p-8">
@@ -413,9 +503,28 @@ export default function NewslettersClient({ classes, today }: { classes: ClassOp
             </span>
           </div>
 
-          <p className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-soft)] px-4 py-3 text-sm text-[var(--navy)]">
-            Sending comes next: this draft is saved but not sent.
-          </p>
+          {readOnly ? (
+            <p className="rounded-[12px] border border-emerald-200 bg-[var(--emerald-tint)] px-4 py-3 text-sm font-semibold text-emerald-900">
+              Sent to {families(editing.recipientCount ?? 0)}
+              {editing.sentAt ? ` on ${longDate(editing.sentAt)}` : ''}. It can no longer be edited.
+            </p>
+          ) : (
+            <div className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-soft)] px-4 py-3 text-sm text-[var(--navy)]">
+              <p>This draft has not been sent to families.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" className={btnSecondary} onClick={() => void sendTest()} disabled={busy || dirty || !editing.id}>
+                  Send me a test
+                </button>
+                <button type="button" className={btnPrimary} onClick={() => setConfirming(true)} disabled={busy || sendBlocked !== ''}>
+                  <Send className="h-4 w-4" aria-hidden="true" /> Send to families
+                </button>
+              </div>
+              <p className="mt-2 text-xs text-[var(--slate)]">
+                {sendBlocked ||
+                  `This would reach ${families(known?.count ?? 0)}${known?.capped ? ' (the first 200; one newsletter reaches up to 200 families)' : ''}. A test goes only to your own email.`}
+              </p>
+            </div>
+          )}
 
           {editing.notes.length > 0 && (
             <ul className="list-disc space-y-1 rounded-[12px] border border-[var(--line)] bg-white py-3 pl-8 pr-4 text-sm text-[var(--slate)]">
@@ -565,6 +674,45 @@ export default function NewslettersClient({ classes, today }: { classes: ClassOp
           </div>
         </section>
       )}
+
+      <dialog
+        ref={dialogRef}
+        aria-labelledby={`${uid}-confirm`}
+        onClose={() => setConfirming(false)}
+        className="w-[calc(100%-2rem)] max-w-md rounded-[12px] border border-[var(--line)] bg-white p-5 text-[var(--navy)] shadow-xl backdrop:bg-slate-900/40"
+      >
+        {confirming && editing && known && (
+          <div>
+            <h2 id={`${uid}-confirm`} className="text-lg font-bold">
+              {editing.classId ? `Send to families of ${audienceName}` : `Send to ${families(known.count)}`}
+            </h2>
+            <dl className="mt-3 space-y-2 text-sm">
+              <div>
+                <dt className="font-semibold">Audience</dt>
+                <dd className="text-[var(--slate)]">
+                  {editing.classId ? `${families(known.count)} of ${audienceName}` : `All families (${known.count})`}
+                  {known.capped ? '. Only the first 200 families will receive it.' : ''}
+                </dd>
+              </div>
+              <div>
+                <dt className="font-semibold">Subject</dt>
+                <dd className="break-words text-[var(--slate)]">{`${schoolName.trim() || 'Your school'}: ${editing.title}`}</dd>
+              </div>
+            </dl>
+            <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              Sending cannot be undone. Families will be emailed and can read it in their portal straight away.
+            </p>
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <button ref={cancelRef} type="button" className={btnSecondary} onClick={() => setConfirming(false)} disabled={busy}>
+                Cancel
+              </button>
+              <button type="button" className={btnPrimary} onClick={() => void sendToFamilies()} disabled={busy}>
+                {busy ? 'Sending...' : `Yes, send to ${families(known.count)}`}
+              </button>
+            </div>
+          </div>
+        )}
+      </dialog>
     </div>
   )
 }

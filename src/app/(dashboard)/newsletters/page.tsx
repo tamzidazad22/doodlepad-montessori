@@ -43,5 +43,5 @@ export default async function NewslettersPage() {
   }
   const classes = result.ctx.classes.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name }))
 
-  return <NewslettersClient classes={classes} today={today} />
+  return <NewslettersClient classes={classes} today={today} schoolName={result.ctx.schoolName} />
 }

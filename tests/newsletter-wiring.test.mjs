@@ -101,7 +101,7 @@ test('page: operator only with the redirect and notice pattern', () => {
 
 test('client: 503 message, sending note, read-only sent, accessible status and counters', () => {
   assert.match(client, /Newsletters aren't switched on for this school yet\. Ask your Doodlepad administrator\./)
-  assert.match(client, /Sending comes next: this draft is saved but not sent\./)
+  assert.match(client, /This draft has not been sent to families\./) // NL-2 replaced the NL-1 "Sending comes next" note
   assert.match(client, /aria-live="polite"/)
   assert.match(client, /status === 'sent'/)
   assert.match(client, /readOnly=\{readOnly\}/)
@@ -129,7 +129,8 @@ test('brand: no sparkles or wands in the new files', () => {
     assert.doesNotMatch(src(p), /Sparkles|Sparkle|Wand2|Wand|✨|gradient/, p)
 })
 
-test('navigation and role files are untouched by NL-1', () => {
-  assert.doesNotMatch(src('src/lib/navigation.ts'), /newsletters/)
+test('NL-2 adds the nav entries; roles.ts needed no change', () => {
+  assert.match(src('src/lib/navigation.ts'), /href: '\/newsletters', label: 'Newsletters'/)
+  assert.match(src('src/lib/navigation.ts'), /href: '\/parents\/newsletters', label: 'Newsletters'/)
   assert.doesNotMatch(src('src/lib/auth/roles.ts'), /newsletters/)
 })

@@ -141,6 +141,103 @@ export async function deleteDraft(schoolId: string, id: string): Promise<{ ok: t
   return { ok: true }
 }
 
+/**
+ * Atomic draft -> sent transition (the double-send guard). The route sends email only after this
+ * succeeds. 409: the version is stale; 422: already sent; 403: not an operator of this school.
+ */
+export async function markNewsletterSent(params: {
+  schoolId: string
+  actorId: string
+  id: string
+  version: number
+  recipientCount: number
+}): Promise<{ ok: true; newsletter: Newsletter } | NewsletterFailure> {
+  const { data: row, error } = await admin().rpc('mark_newsletter_sent', {
+    p_actor: params.actorId,
+    p_school: params.schoolId,
+    p_id: params.id,
+    p_version: params.version,
+    p_recipient_count: params.recipientCount,
+  })
+  if (error) {
+    if (error.code === '40001') return { ok: false, error: 'This newsletter changed. Reopen it, check it and save before sending.', status: 409 }
+    if (error.code === '23514') return { ok: false, error: 'This newsletter was already sent.', status: 422 }
+    if (error.code === '42501') return { ok: false, error: 'You do not have access to send this newsletter.', status: 403 }
+    if (isMissingSchema(error)) return { ok: false, error: NOT_ON, status: 503 }
+    return { ok: false, error: 'The newsletter could not be sent. Nothing was sent. Try again.', status: 500 }
+  }
+  return { ok: true, newsletter: row as Newsletter }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Recipients (NL-2)
+
+/** Most families one newsletter is emailed to, the same cap as announcements. */
+export const MAX_RECIPIENTS = 200
+const FAMILY_ROWS = 1000
+// The class name and its roster of child ids. The ids stay on the server: they are only used to find
+// families, and only emails (never ids or names) are returned.
+const CLASS_ROSTER = 'name,student_ids'
+
+export type NewsletterRecipients = {
+  ok: true
+  /** De-duplicated, lowercase, at most MAX_RECIPIENTS. SERVER ONLY: the browser only ever gets a count. */
+  emails: string[]
+  /** Distinct families before the cap. */
+  total: number
+  className: string | null
+}
+
+/**
+ * The active families a newsletter goes to: every active family when classId is null, otherwise the
+ * families of the active children in that (not archived) class. Mirrors the announcements route (that
+ * route is deliberately left untouched, so this logic is duplicated here). Every query filters by school_id.
+ */
+export async function resolveNewsletterRecipients(
+  schoolId: string,
+  classId: string | null,
+): Promise<NewsletterRecipients | NewsletterFailure> {
+  const db = admin()
+  let className: string | null = null
+  const rows: { email: unknown }[] = []
+  let failed: DbError = null
+
+  if (!classId) {
+    const res = await db.from('families').select('email').eq('school_id', schoolId).eq('status', 'active').limit(FAMILY_ROWS)
+    failed = res.error
+    rows.push(...((res.data ?? []) as { email: unknown }[]))
+  } else {
+    const found = await db
+      .from('school_classes')
+      .select(CLASS_ROSTER)
+      .eq('school_id', schoolId)
+      .eq('id', classId)
+      .eq('archived', false)
+      .maybeSingle()
+    if (found.error) return { ok: false, error: 'The families could not be loaded.', status: 500 }
+    if (!found.data) return { ok: false, error: 'That class could not be found.', status: 404 }
+    className = typeof found.data.name === 'string' ? found.data.name : null
+    const studentIds = ((found.data.student_ids as string[] | null) ?? []).filter((x) => typeof x === 'string')
+    const familyIds = new Set<string>()
+    for (const ids of chunks(studentIds, CHUNK)) {
+      const kids = await db.from('students').select('family_id').eq('school_id', schoolId).eq('status', 'active').in('id', ids)
+      if (kids.error) failed = kids.error
+      for (const k of (kids.data ?? []) as { family_id: string | null }[]) if (k.family_id) familyIds.add(k.family_id)
+    }
+    for (const ids of chunks([...familyIds], CHUNK)) {
+      const res = await db.from('families').select('email').eq('school_id', schoolId).eq('status', 'active').in('id', ids)
+      if (res.error) failed = res.error
+      rows.push(...((res.data ?? []) as { email: unknown }[]))
+    }
+  }
+  if (failed) return { ok: false, error: 'The families could not be loaded.', status: 500 }
+
+  const unique = [
+    ...new Set(rows.map((r) => (typeof r.email === 'string' ? r.email.trim().toLowerCase() : '')).filter((e) => e.includes('@'))),
+  ]
+  return { ok: true, emails: unique.slice(0, MAX_RECIPIENTS), total: unique.length, className }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Auto-fill inputs
 

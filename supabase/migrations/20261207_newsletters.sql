@@ -1,7 +1,8 @@
 -- NL-1: Newsletter composer drafts (family newsletter built from a date range, school-wide or per class).
 -- Additive. Private to the backend: RLS on, no policies, no anon/authenticated grants; all writes
--- go through save_newsletter, callable by service_role only. Sending is NL-2 (status 'sent' rows are
--- immutable here). NOT applied by this commit.
+-- go through save_newsletter and mark_newsletter_sent, callable by service_role only. 'sent' rows are
+-- immutable. NOT applied by this commit. NL-2 amended this file in place (mark_newsletter_sent); it has
+-- never been applied anywhere, so no second migration file is needed.
 BEGIN;
 CREATE TABLE IF NOT EXISTS public.newsletters (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -84,4 +85,27 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.save_newsletter(uuid,uuid,jsonb,integer) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.save_newsletter(uuid,uuid,jsonb,integer) TO service_role;
+
+-- NL-2: the atomic draft -> sent transition. This is the double-send guard: the app sends email only after
+-- this call succeeds. Operator only (same check as save_newsletter). The row must exist in the school, be a
+-- draft (else 23514) and match p_version (else 40001). Sets status='sent', sent_at, recipient_count and bumps version.
+CREATE OR REPLACE FUNCTION public.mark_newsletter_sent(p_actor uuid,p_school uuid,p_id uuid,p_version integer,p_recipient_count integer)
+RETURNS public.newsletters LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE prior public.newsletters; saved public.newsletters;
+BEGIN
+ IF p_version IS NULL OR p_version<1 THEN RAISE EXCEPTION 'Newsletter changed. Refresh before sending.' USING ERRCODE='40001'; END IF;
+ IF p_recipient_count IS NULL OR p_recipient_count<1 THEN RAISE EXCEPTION 'There are no families to send to' USING ERRCODE='23514'; END IF;
+ IF NOT (EXISTS(SELECT 1 FROM public.schools WHERE id=p_school AND operator_id=p_actor)
+  OR EXISTS(SELECT 1 FROM public.school_operators WHERE school_id=p_school AND user_id=p_actor AND status='active')) THEN
+  RAISE EXCEPTION 'Only school leaders can manage newsletters' USING ERRCODE='42501'; END IF;
+ SELECT * INTO prior FROM public.newsletters WHERE id=p_id AND school_id=p_school FOR UPDATE;
+ IF prior.id IS NULL THEN RAISE EXCEPTION 'Newsletter not found' USING ERRCODE='42501'; END IF;
+ IF prior.status<>'draft' THEN RAISE EXCEPTION 'This newsletter was already sent' USING ERRCODE='23514'; END IF;
+ IF prior.version<>p_version THEN RAISE EXCEPTION 'Newsletter changed. Refresh before sending.' USING ERRCODE='40001'; END IF;
+ UPDATE public.newsletters SET status='sent',sent_at=now(),recipient_count=p_recipient_count,version=version+1,updated_at=now()
+  WHERE id=p_id AND school_id=p_school AND status='draft' RETURNING * INTO saved;
+ RETURN saved;
+END $$;
+REVOKE ALL ON FUNCTION public.mark_newsletter_sent(uuid,uuid,uuid,integer,integer) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.mark_newsletter_sent(uuid,uuid,uuid,integer,integer) TO service_role;
 COMMIT;

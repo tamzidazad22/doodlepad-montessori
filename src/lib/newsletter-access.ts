@@ -90,3 +90,59 @@ export function parseSaveRequest(body: unknown): ParsedSaveRequest {
   if (!checked.ok) return bad(checked.errors[0])
   return { ok: true, value: { id, version, input: checked.value } }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Sending (NL-2)
+
+export type SendMode = 'test' | 'all'
+export type ParsedSendRequest = { ok: true; value: { id: string; version: number; mode: SendMode; confirm: boolean } } | Denied
+
+/**
+ * POST /api/newsletters/send body: { id, version, mode: 'test' | 'all', confirm? }. Any other key (a school
+ * id, recipients, sections) is ignored on purpose: the school comes from the session, the content from
+ * the saved row and the recipients from the database.
+ */
+export function parseSendRequest(body: unknown): ParsedSendRequest {
+  const b = asObject(body)
+  if (!isNewsletterId(b.id)) return bad('Choose a newsletter.', 400)
+  if (typeof b.version !== 'number' || !Number.isInteger(b.version) || b.version < 1)
+    return bad('Save the newsletter before sending it.', 409)
+  if (b.mode !== 'test' && b.mode !== 'all') return bad('Choose how to send.', 400)
+  if (b.confirm !== undefined && typeof b.confirm !== 'boolean') return bad('Confirm before sending.', 400)
+  return { ok: true, value: { id: b.id, version: b.version, mode: b.mode, confirm: b.confirm === true } }
+}
+
+/** Operators only, with the communication module on. Teachers, students and parents get 403. */
+export function authorizeSend(ctx: Pick<NewsletterContext, 'role' | 'moduleVisibility'>): { ok: true } | Denied {
+  return authorizeNewsletterAccess(ctx)
+}
+
+export const EMAIL_NOT_SET_UP = "Email isn't set up yet, so nothing was sent."
+
+export type SendPlan = { ok: true; action: 'send_test' | 'send_all' } | Denied
+
+/**
+ * Decides what a send request may do. 'test' only ever sends one copy to the signed-in operator and
+ * never changes the newsletter. 'all' needs confirm === true, the current version, a draft, a working
+ * email setup and at least one recipient; only then does the route mark the newsletter sent (first)
+ * and send. Every refusal happens before anything is marked or sent.
+ */
+export function sendPlan(input: {
+  mode: SendMode
+  confirm: boolean
+  version: number
+  newsletter: { status: string; version: number }
+  emailConfigured: boolean
+  recipientCount: number
+}): SendPlan {
+  const { mode, newsletter } = input
+  if (mode === 'all' && newsletter.status !== 'draft') return bad('This newsletter was already sent.', 422)
+  if (input.version !== newsletter.version)
+    return bad('This newsletter changed. Reopen it, check it and save before sending.', 409)
+  if (mode === 'all' && input.confirm !== true) return bad('Confirm before sending to families.', 400)
+  if (!input.emailConfigured) return bad(EMAIL_NOT_SET_UP, 503)
+  if (mode === 'test') return { ok: true, action: 'send_test' }
+  if (!Number.isInteger(input.recipientCount) || input.recipientCount < 1)
+    return bad('There are no families to send this to yet.', 422)
+  return { ok: true, action: 'send_all' }
+}
