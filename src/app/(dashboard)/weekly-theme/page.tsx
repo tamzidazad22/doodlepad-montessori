@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { getRequestUser } from '@/lib/auth/request-user'
-import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getSchoolTimeZone } from '@/lib/school-week'
 import { todayIn } from '@/lib/week-calendar'
 import { themeContext } from '@/lib/weekly-theme-route'
@@ -21,7 +21,7 @@ export default async function WeeklyThemePage() {
   const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
-  if (role !== 'operator' && role !== 'teacher_guide') redirect(getRoleHomePath(role))
+  if (!isOperatorRole(role) && role !== 'teacher_guide') redirect(getRoleHomePath(role))
 
   let result
   try {
@@ -56,5 +56,5 @@ export default async function WeeklyThemePage() {
   }
   const classes = ctx.classes.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name }))
 
-  return <WeeklyThemeClient role={role} classes={classes} today={todayIn(timeZone)} timeZone={timeZone} />
+  return <WeeklyThemeClient role={isOperatorRole(role) ? 'operator' : 'teacher_guide'} classes={classes} today={todayIn(timeZone)} timeZone={timeZone} />
 }

@@ -226,7 +226,7 @@ test('editor posts to the API, announces results and handles 409 and 503 plainly
 
 test('editor page is limited to operators and teachers and checks the module gate', () => {
   const page = src('src/app/(dashboard)/weekly-theme/page.tsx')
-  assert.match(page, /role !== 'operator' && role !== 'teacher_guide'\) redirect\(getRoleHomePath\(role\)\)/)
+  assert.match(page, /!isOperatorRole\(role\) && role !== 'teacher_guide'\) redirect\(getRoleHomePath\(role\)\)/)
   assert.match(page, /themeContext\(\)/)
   assert.match(page, /not turned on/)
   assert.match(page, /try \{\s*result = await themeContext\(\)/)

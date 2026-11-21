@@ -294,7 +294,7 @@ test('the grading screen uses grid roles, labels and no colour-only meaning', ()
 
 test('the page sends students and parents home and shows a notice when the module is off', () => {
   const src = read('src/app/(dashboard)/gradebook/page.tsx')
-  assert.match(src, /role !== 'operator' && role !== 'teacher_guide'/)
+  assert.match(src, /!isOperatorRole\(role\) && role !== 'teacher_guide'/)
   assert.match(src, /getRoleHomePath/)
   assert.match(src, /gradebookContext\(\)/)
 })
