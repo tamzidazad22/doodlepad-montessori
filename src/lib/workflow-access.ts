@@ -1,7 +1,8 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getUserRole } from '@/lib/auth/roles'
+import { getUserRole, isOperatorRole } from '@/lib/auth/roles'
+import { getPrimarySchoolIdForUser } from '@/lib/school-context'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { getStudentProfile } from '@/lib/student-portal'
 import { getParentChildIds, getParentFamilyIds } from '@/lib/families-server'
@@ -16,25 +17,22 @@ export async function workflowAccess() {
     return { error: 'Verify your email to access learning records.', status: 403 } as const
   const role = getUserRole(user),
     db = createAdminClient()
-  if (role === 'operator') {
-    const { data: school, error } = await db
-      .from('schools')
-      .select('id')
-      .eq('operator_id', user.id)
-      .maybeSingle()
-    if (error) throw new Error('School could not be loaded.')
-    if (!school) return { error: 'Set up your school first.', status: 403 } as const
+  if (isOperatorRole(role)) {
+    // Owner (schools.operator_id) or an active school_operators member; admins act as operators.
+    const schoolId = await getPrimarySchoolIdForUser(user, role)
+    if (!schoolId) return { error: 'Set up your school first.', status: 403 } as const
     const { data, error: classError } = await db
       .from('school_classes')
       .select('*')
-      .eq('school_id', school.id)
+      .eq('school_id', schoolId)
       .order('name')
     if (classError) throw new Error('Classes could not be loaded.')
     return {
       db,
       user,
-      role,
-      schoolIds: [school.id as string],
+      // Downstream gates compare against 'operator', so every operator-class role reports it.
+      role: 'operator' as const,
+      schoolIds: [schoolId],
       classes: (data || []) as SchoolClass[],
       studentIds: [] as string[],
       student: null,

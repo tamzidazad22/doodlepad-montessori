@@ -348,10 +348,16 @@ test('confirmation callback exchanges the code and routes operators into setup, 
             exchangeCodeForSession: async (code) => {
               assert.equal(code, 'one-time-code')
               return {
-                data: { user: { app_metadata: { role } } },
+                data: { user: { id: 'new-operator', app_metadata: { role } } },
                 error: fail ? { message: 'Expired' } : null,
               }
             },
+          },
+          // Operators are sent to setup only when they own no school yet.
+          from: (table) => {
+            assert.equal(table, 'schools')
+            const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: null, error: null }) }
+            return query
           },
         }),
       },

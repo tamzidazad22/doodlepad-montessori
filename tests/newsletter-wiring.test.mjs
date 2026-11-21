@@ -92,7 +92,7 @@ test('routes: operator-only plumbing, session school, no school_id from the body
 })
 
 test('page: operator only with the redirect and notice pattern', () => {
-  assert.match(page, /role !== 'operator'\) redirect\(getRoleHomePath\(role\)\)/)
+  assert.match(page, /!isOperatorRole\(role\)\) redirect\(getRoleHomePath\(role\)\)/)
   assert.match(page, /if \(!user\) redirect\('\/login'\)/)
   assert.match(page, /newsletterContext\(\)/)
   assert.match(page, /<Notice title="Newsletters"/)

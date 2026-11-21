@@ -109,6 +109,7 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
     [
       { label: 'Dashboard', href: '/dashboard', module: undefined },
       { label: 'Messages & Announcements', href: '/parents', module: 'communication' },
+      { label: 'Newsletters', href: '/newsletters', module: 'communication' },
     ],
   )
 
@@ -179,6 +180,7 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
     [
       { label: 'Dashboard', href: '/dashboard', module: undefined },
       { label: 'Messages & Announcements', href: '/parents', module: 'communication' },
+      { label: 'Newsletters', href: '/newsletters', module: 'communication' },
     ],
   )
 
@@ -250,6 +252,7 @@ test('operator primaryNavigation adapts structure and labels for elementary arch
     [
       { label: 'Dashboard', href: '/dashboard', module: undefined },
       { label: 'Messages & Announcements', href: '/parents', module: 'communication' },
+      { label: 'Newsletters', href: '/newsletters', module: 'communication' },
     ],
   )
 

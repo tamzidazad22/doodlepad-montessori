@@ -26,6 +26,7 @@ test('operator has grouped navigation sections', () => {
     [
       'Dashboard',
       'Messages & Announcements',
+      'Newsletters',
       'Students',
       'Families',
       'Enrolment',

@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { getRequestUser } from '@/lib/auth/request-user'
-import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { newsletterContext } from '@/lib/newsletter-route'
 import { getSchoolTimeZone } from '@/lib/school-week'
 import { todayIn } from '@/lib/week-calendar'
@@ -21,7 +21,7 @@ export default async function NewslettersPage() {
   const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
-  if (role !== 'operator') redirect(getRoleHomePath(role))
+  if (!isOperatorRole(role)) redirect(getRoleHomePath(role))
 
   let result
   try {

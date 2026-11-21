@@ -868,7 +868,7 @@ export async function POST(req: NextRequest) {
       { error: e.message || 'Could not save. Try again.' },
       {
         status:
-          e.code === '42501' ? 403 : ['40001', '23P01', '23505'].includes(e.code || '') ? 409 : 400,
+          e.code === '42501' ? 403 : ['PT409', '40001', '23P01', '23505'].includes(e.code || '') ? 409 : 400,
       },
     )
   }

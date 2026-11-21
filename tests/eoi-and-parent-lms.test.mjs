@@ -102,6 +102,8 @@ function jsxModule(file, dependencies = {}, globals = {}) {
     if (name.startsWith('@/components/')) {
       return new Proxy({}, { get: (_, component) => component })
     }
+    // Anything the test did not fake is a real library module; load it the way the shared loader does.
+    if (name.startsWith('@/lib/') && !name.startsWith('@/lib/supabase/')) return loadTypescript(path(`src/lib/${name.slice(6)}.ts`))
     return localRequire(name)
   }
   const { outputText } = ts.transpileModule(readFileSync(filename, 'utf8'), {
@@ -505,6 +507,7 @@ test('FormsClient shows Copy form link button for inquiry forms', async () => {
     {
       '@/lib/forms': formsLib,
       '@/lib/form-templates': formTemplates,
+      '@/lib/missing-information': load('src/lib/missing-information.ts'),
       '@/lib/enrolment': enrolment,
     },
     {

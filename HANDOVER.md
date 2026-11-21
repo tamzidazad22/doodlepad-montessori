@@ -369,7 +369,9 @@ Operators can now email a saved draft to families and parents can read sent news
 - **Fix**: stale-version conflicts in `save_gradebook_score`, `save_weekly_theme`, `save_newsletter` and `mark_newsletter_sent` now raise `USING ERRCODE='PT409'` (same messages). PostgREST maps `PTnnn` SQLSTATEs to HTTP status nnn, so the response is HTTP 409 with `code: "PT409"`. The app maps conflicts through `isVersionConflictCode` in `src/lib/db-errors.ts`, which accepts both `PT409` and the legacy `40001`.
 - **Rollout**: the three migrations (`20261203_gradebook_skills.sql`, `20261206_weekly_themes.sql`, `20261207_newsletters.sql`) were already applied with 40001 and MUST be re-run after this change. They are idempotent (CREATE TABLE/INDEX IF NOT EXISTS, CREATE OR REPLACE FUNCTION, REVOKE/GRANT, ENABLE RLS), so re-running is safe.
 - **Verify read-only afterwards**: from a service-role context call `save_newsletter` with `p_data: {}` and `p_version: -1` (valid actor and school ids). It must return quickly with HTTP 409 and `code: "PT409"` instead of timing out.
-- **Known limitation**: older functions still raise 40001 and have the same latent hang: `20261008_learning_workflow.sql` (4 raises), `20261112_student_work_username_login.sql`, `20261125_decouple_sessions_curriculum.sql`, `20261128_class_materials.sql`, `20261204_learning_sessions_nullable_activity.sql`. The routes `api/learning-workspace` and `api/student/work` still map only 40001 (inline); add PT409 there (via `isVersionConflictCode`) in the same change that migrates those functions.
+- **Legacy functions** (`supabase/migrations/20261208_version_conflict_pt409_legacy.sql`, NOT yet applied): redefines, with `CREATE OR REPLACE` (function bodies only; no tables or data), the four older functions whose latest definition still raised 40001: `save_learning_session` (latest body from `20261204_learning_sessions_nullable_activity.sql`), `save_learning_record` and `publish_learning_update` (from `20261008_learning_workflow.sql`), `submit_learning_work` (from `20261112_student_work_username_login.sql`). One raise converted in each (the 8 raises in the older files collapse to these 4 once superseded definitions are ignored). The file was generated mechanically and `tests/pt409-legacy-migration.test.mjs` proves each body is identical to the latest older definition except `40001` -> `PT409`; REVOKE/GRANT lines are restated. Nothing was left at 40001.
+- **Order for the legacy migration**: (1) merge and deploy the app code FIRST (`api/learning-workspace` and `api/student/work` now map both `PT409` and `40001` to 409, inline lists); (2) only then run the migration in the Supabase SQL editor. Running it before the deploy would turn these conflicts into 400s until the code is live.
+- **Verify the legacy migration read-only afterwards**: `select prosrc like '%PT409%' from pg_proc where proname in ('save_learning_session','save_learning_record','publish_learning_update','submit_learning_work')` returns true for all four, and no function in `public` still has `ERRCODE='40001'` in `prosrc`. Then a stale-version teacher save or student work submit returns 409 quickly instead of a 504.
 
 ---
 
@@ -396,7 +398,10 @@ Operators can now email a saved draft to families and parents can read sent news
 We maintain an exceptionally strict test harness with zero skipped or failing tests:
 
 ```bash
-# 1. Run full test suite (1,291 tests, 0 failures, ~65s on the Windows dev box as of 2026-11-21)
+# 1. Run full test suite (1,674 tests, 8 known failures listed below, on the Windows dev box as of 2026-11-22)
+#    tests/helpers/load-typescript.mjs now resolves imports missing from a test's dependency map: explicit
+#    entries win; `@/` and relative imports load the real src file; server-only/next/react are inert stubs;
+#    @/lib/email and @/lib/supabase/* and @supabase/* are stubbed (email never sends, DB access throws unless faked).
 #    Windows-safe: test path handling was fixed in ccac43b (fileURLToPath in tests/helpers/load-typescript.mjs
 #    plus path fixes in six test files) and time-dependent tests were stabilised.
 node --test tests/*.test.mjs
@@ -410,6 +415,16 @@ npx tsc --noEmit
 # 3. Compile optimized production build (Turbopack; the "112 routes, ~3.1s" figure predates the gradebook routes and was not re-measured)
 npm run build
 ```
+
+### Live-database tests (opt-in only)
+The default suite (`node --test tests/*.test.mjs`) never touches live systems: it loads no `.env.local`, creates no Supabase or `pg` client, and sends no network or email traffic. Four files contain tests that talk to the REAL Supabase project (service-role key, real writes). They run only when `RUN_LIVE_E2E=1` is set, and otherwise report as skipped with the reason "live database test: set RUN_LIVE_E2E=1 to run":
+
+- `tests/e2e-sage-verification.test.mjs` (all 5 tests; inserts/deletes `school_operators` and `invitations` rows, temporarily edits `enrolment_applications.payment_method`)
+- `tests/attendance-export.test.mjs` (the "Live Sage Montessori" test; read-only)
+- `tests/missing-information-e2e.test.mjs` (the "Live Sage Montessori" test; read-only)
+- `tests/learning-session-scheduling.test.mjs` (two PostgreSQL tests via `SUPABASE_DB_URL`; the insert test runs inside a transaction)
+
+Run them deliberately, never in CI or as part of a routine check: they need a real `.env.local` and can modify real data. `tests/no-live-db-by-default.test.mjs` fails if any test file loads `.env.local` or imports `@supabase/supabase-js` / `pg` without the `RUN_LIVE_E2E` gate.
 
 ### Complete Verification Pipeline
 Before submitting any PR or completing a ticket, run:

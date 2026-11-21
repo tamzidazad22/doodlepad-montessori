@@ -1,8 +1,9 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { loadTypescript } from './helpers/load-typescript.mjs'
 
-const source = (relative) => new URL(`../${relative}`, import.meta.url).pathname
+const source = (relative) => fileURLToPath(new URL(`../${relative}`, import.meta.url))
 const roles = loadTypescript(source('src/lib/roles-users.ts'), {})
 
 const OPERATOR_ID = '00000000-0000-4000-8000-000000000001'
@@ -103,6 +104,7 @@ function routeHarness() {
     student_accounts: [],
     students: [],
     invitations: [],
+    school_operators: [],
   }
   const authUsers = new Map([
     [OWN_USER_ID, { id: OWN_USER_ID, email: 'own@example.test', app_metadata: { role: 'teacher_guide' }, user_metadata: { role: 'teacher_guide', full_name: 'Own Teacher' } }],
@@ -262,7 +264,12 @@ test('change_role promotes a teacher to school operator', async () => {
 
   assert.equal(result.status, 200)
   assert.deepEqual(result.body, { success: true, newRole: 'operator' })
-  assert.equal(tables.schools.find((school) => school.id === OWN_SCHOOL_ID).operator_id, OWN_USER_ID)
+  // Multi-operator: promotion adds an active school_operators row rather than replacing schools.operator_id.
+  assert.ok(tables.school_operators.some((operator) =>
+    operator.school_id === OWN_SCHOOL_ID &&
+    operator.user_id === OWN_USER_ID &&
+    operator.role === 'operator' &&
+    operator.status === 'active'))
   assert.equal(updates.at(-1).id, OWN_USER_ID)
   assert.equal(updates.at(-1).value.app_metadata.role, 'operator')
   assert.equal(updates.at(-1).value.user_metadata.role, 'operator')

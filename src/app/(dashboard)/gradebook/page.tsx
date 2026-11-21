@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { getRequestUser } from '@/lib/auth/request-user'
-import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { gradebookContext } from '@/lib/gradebook-route'
 import GradebookClient from './GradebookClient'
 
@@ -23,7 +23,7 @@ export default async function GradebookPage({
   const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
-  if (role !== 'operator' && role !== 'teacher_guide') redirect(getRoleHomePath(role))
+  if (!isOperatorRole(role) && role !== 'teacher_guide') redirect(getRoleHomePath(role))
 
   let result
   try {
@@ -43,5 +43,5 @@ export default async function GradebookPage({
   const requested = (await searchParams)?.class
   const initialClassId = classes.find((c) => c.id === requested)?.id ?? classes[0]?.id ?? ''
 
-  return <GradebookClient classes={classes} initialClassId={initialClassId} role={role} />
+  return <GradebookClient classes={classes} initialClassId={initialClassId} role={isOperatorRole(role) ? 'operator' : 'teacher_guide'} />
 }
