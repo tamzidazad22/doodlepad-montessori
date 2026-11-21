@@ -1,4 +1,7 @@
 import Link from 'next/link'
+import WeeklyThemeBanner from '@/components/WeeklyThemeBanner'
+import { loadCurrentTheme } from '@/lib/weekly-theme-server'
+import { weeklyThemesEnabled, type WeeklyTheme } from '@/lib/weekly-theme'
 import { PortalPage, ChildAvatar, EmptyNote } from '@/components/portal/PortalPage'
 import {
   countUnansweredForms,
@@ -50,8 +53,20 @@ function Fact({ name, children }: { name: string; children: React.ReactNode }) {
 export default async function ParentHome() {
   const base = await getParentBase()
   const now = new Date()
-  const [sessions, attendance, updates, unansweredForms, invoices, announcements, accounts] =
+  // This week's theme for the school and the classes of this family's admitted children only.
+  // Any failure (including the table not existing yet) just means no banner.
+  const themePromise = (async (): Promise<WeeklyTheme | null> => {
+    try {
+      const schoolId = base.children[0]?.school_id
+      if (!schoolId || !weeklyThemesEnabled(base.moduleVisibility)) return null
+      return await loadCurrentTheme(schoolId, { classIds: base.classes.map((c) => c.id), now })
+    } catch {
+      return null
+    }
+  })()
+  const [weeklyTheme, sessions, attendance, updates, unansweredForms, invoices, announcements, accounts] =
     await Promise.all([
+      themePromise,
       loadSessions(base, { from: now, to: new Date(now.getTime() + 21 * 86_400_000) }),
       loadAttendance(base),
       loadUpdates(base, 40),
@@ -77,6 +92,11 @@ export default async function ParentHome() {
       title={greeting(now.getHours())}
       subtitle={now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
     >
+      {weeklyTheme && (
+        <div className="mb-9">
+          <WeeklyThemeBanner theme={weeklyTheme} compact />
+        </div>
+      )}
       {base.awaiting.length > 0 && (
         <section aria-label="Complete admission" className="mb-9">
           <h2 className="mb-1 text-lg font-extrabold text-[var(--navy)]">Complete admission</h2>

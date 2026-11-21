@@ -52,6 +52,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     if (matchesPath(path, '/sessions') || matchesPath(path, '/scheduling')) return 'schedule'
     if (matchesPath(path, '/learning-progress')) return 'progress'
     if (matchesPath(path, '/gradebook')) return 'gradebook'
+    if (matchesPath(path, '/weekly-theme')) return 'weekly-theme'
     if (
       matchesPath(path, '/curriculum') ||
       matchesPath(path, '/activities') ||
@@ -78,6 +79,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     ) return 'classes'
     if (matchesPath(path, '/teacher-progress')) return 'progress'
     if (matchesPath(path, '/gradebook')) return 'gradebook'
+    if (matchesPath(path, '/weekly-theme')) return 'weekly-theme'
     if (matchesPath(path, '/teacher-messages')) return 'messages'
     if (matchesPath(path, '/teacher-account')) return 'account'
     if (matchesPath(path, '/sessions') || matchesPath(path, '/scheduling')) return 'schedule'
@@ -172,6 +174,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
             { href: '/classes', label: 'Classrooms', section: 'classes', icon: 'classes', module: 'scheduling' },
             { href: '/sessions', label: 'Bell Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
             { href: '/curriculum', label: 'Curriculum & Units', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
+            { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum' },
             { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care' },
             { href: '/learning-progress', label: 'Student Progress', section: 'progress', icon: 'portfolio', module: 'gradebook' },
           ],
@@ -221,6 +224,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           { href: '/classes', label: 'Classes', section: 'classes', icon: 'classes', module: 'scheduling' },
           { href: '/sessions', label: isHybrid ? 'Weekly Schedule' : 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
           { href: '/curriculum', label: 'Curriculum', section: 'curriculum', icon: 'curriculum', module: 'curriculum' },
+          { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum' },
           { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care' },
           { href: '/learning-progress', label: isHybrid ? 'Mastery & Gradebook' : 'Progress Reports', section: 'progress', icon: 'portfolio', module: 'portfolios', ...(isHybrid ? { alternateModule: 'gradebook' as const } : {}) },
           ...gradebookLink,
@@ -269,6 +273,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         links: [
           { href: '/teacher-home', label: "Today's Hub", section: 'today', icon: 'home' },
           { href: '/sessions', label: archetype === 'elementary' ? 'Bell Schedule' : 'Sessions Calendar', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+          { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum' },
         ],
       },
       {

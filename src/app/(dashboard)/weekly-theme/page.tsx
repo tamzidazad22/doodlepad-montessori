@@ -1,0 +1,60 @@
+import { redirect } from 'next/navigation'
+import { getRequestUser } from '@/lib/auth/request-user'
+import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
+import { getSchoolTimeZone } from '@/lib/school-week'
+import { todayIn } from '@/lib/week-calendar'
+import { themeContext } from '@/lib/weekly-theme-route'
+import WeeklyThemeClient from './WeeklyThemeClient'
+
+function Notice({ title, body }: { title: string; body: string }) {
+  return (
+    <div className="mx-auto max-w-3xl p-4 sm:p-6 lg:p-8">
+      <div className="rounded-[12px] border border-[var(--line)] bg-white p-6">
+        <h1 className="text-xl font-bold text-[var(--navy)]">{title}</h1>
+        <p className="mt-2 text-sm text-[var(--slate)]">{body}</p>
+      </div>
+    </div>
+  )
+}
+
+export default async function WeeklyThemePage() {
+  const user = await getRequestUser()
+  if (!user) redirect('/login')
+  const role = getUserRole(user)
+  if (role !== 'operator' && role !== 'teacher_guide') redirect(getRoleHomePath(role))
+
+  let result
+  try {
+    result = await themeContext()
+  } catch {
+    return (
+      <p role="alert" className="p-8 text-red-700">
+        Weekly themes could not be loaded. Refresh to try again.
+      </p>
+    )
+  }
+  if (!result.ok) {
+    const off = result.status === 403 && /not turned on/i.test(result.error)
+    return (
+      <Notice
+        title="Weekly theme"
+        body={
+          off
+            ? 'Weekly themes are not switched on for this school. Turn on Curriculum in Settings, or ask your school leader.'
+            : result.error
+        }
+      />
+    )
+  }
+
+  const { ctx } = result
+  let timeZone = 'UTC'
+  try {
+    timeZone = await getSchoolTimeZone(ctx.db, ctx.schoolId)
+  } catch {
+    // The school time zone only decides which week is "this week"; fall back to UTC.
+  }
+  const classes = ctx.classes.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name }))
+
+  return <WeeklyThemeClient role={role} classes={classes} today={todayIn(timeZone)} timeZone={timeZone} />
+}
