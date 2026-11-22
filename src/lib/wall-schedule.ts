@@ -80,11 +80,11 @@ export type WallSchedule = {
  * minute of the day lands in exactly one block.
  */
 export const DEFAULT_WALL_BLOCKS: WallBlockDefinition[] = [
-  { name: 'Arrival', startMin: 0, endMin: 8 * 60 + 30 },
+  { name: 'Arrival', startMin: 8 * 60, endMin: 8 * 60 + 30 },
   { name: 'Morning Work Cycle', startMin: 8 * 60 + 30, endMin: 11 * 60 },
   { name: 'Snack / Outdoor', startMin: 11 * 60, endMin: 12 * 60 },
   { name: 'Afternoon Work Cycle', startMin: 12 * 60, endMin: 14 * 60 + 30 },
-  { name: 'Dismissal', startMin: 14 * 60 + 30, endMin: 24 * 60 },
+  { name: 'Dismissal', startMin: 14 * 60 + 30, endMin: 15 * 60 + 30 },
 ]
 
 const UNASSIGNED = 'Unassigned'

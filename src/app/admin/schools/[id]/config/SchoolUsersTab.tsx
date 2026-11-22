@@ -348,45 +348,6 @@ export default function SchoolUsersTab({
 
   return (
     <div className="space-y-6">
-      {/* School Telemetry Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {[
-          {
-            label: 'Total School Users',
-            value: stats.total,
-            sub: `${stats.active} active accounts`,
-            color: 'text-[var(--navy)]',
-          },
-          {
-            label: 'School Admins & Operators',
-            value: stats.schoolAdmins,
-            sub: 'Operational leads',
-            color: 'text-emerald-700',
-          },
-          {
-            label: 'Teachers & Guides',
-            value: stats.teachers,
-            sub: 'Classroom & faculty',
-            color: 'text-teal-700',
-          },
-          {
-            label: 'Parents & Students',
-            value: stats.parentsAndStudents,
-            sub: `${stats.parents} parents · ${stats.students} students`,
-            color: 'text-indigo-700',
-          },
-        ].map((stat) => (
-          <div
-            key={stat.label}
-            className="bg-white rounded-[12px] border border-[var(--line)] p-4 shadow-xs transition-all hover:border-[var(--navy)]"
-          >
-            <p className="text-xs font-semibold text-[var(--slate)] mb-1">{stat.label}</p>
-            <p className={`text-2xl font-extrabold ${stat.color}`}>{stat.value}</p>
-            <p className="text-[11px] text-[var(--slate-light)] mt-1 font-medium">{stat.sub}</p>
-          </div>
-        ))}
-      </div>
-
       {/* Main User Management Card */}
       <div className="bg-white rounded-[12px] border border-[var(--line)] shadow-sm overflow-hidden">
         {/* Controls Bar */}

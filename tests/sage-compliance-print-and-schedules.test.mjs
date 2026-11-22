@@ -225,14 +225,14 @@ const session = (id, over = {}) => ({
   ...over,
 })
 
-test('wall schedule: the default block template is contiguous and covers the whole day', () => {
+test('wall schedule: the default block template is contiguous and spans the school day', () => {
   const blocks = w.DEFAULT_WALL_BLOCKS
   assert.deepEqual(
     blocks.map((b) => b.name),
     ['Arrival', 'Morning Work Cycle', 'Snack / Outdoor', 'Afternoon Work Cycle', 'Dismissal'],
   )
-  assert.equal(blocks[0].startMin, 0)
-  assert.equal(blocks[blocks.length - 1].endMin, 24 * 60)
+  assert.equal(blocks[0].startMin, 8 * 60)
+  assert.equal(blocks[blocks.length - 1].endMin, 15 * 60 + 30)
   for (let i = 1; i < blocks.length; i++) {
     assert.equal(blocks[i].startMin, blocks[i - 1].endMin, 'blocks must be contiguous')
   }
