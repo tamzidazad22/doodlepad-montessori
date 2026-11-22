@@ -1,7 +1,9 @@
+import { Suspense } from 'react'
 import { notFound, redirect } from 'next/navigation'
 import { requirePlatformAdmin } from '@/lib/admin-access'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { detectArchetype, normalizeModuleVisibility } from '@/lib/modules'
+import { BrandLoader } from '@/components/brand/BrandLoader'
 import SchoolConfigClient from './SchoolConfigClient'
 
 export const dynamic = 'force-dynamic'
@@ -26,16 +28,26 @@ export default async function SchoolConfigPage({ params }: { params: Promise<{ i
 
   const visibility = normalizeModuleVisibility(school.module_visibility)
   return (
-    <SchoolConfigClient
-      school={{
-        id: school.id,
-        name: school.name,
-        philosophy: school.philosophy ?? null,
-        archetype: detectArchetype(visibility),
-      }}
-      initialVisibility={visibility}
-      actorEmail={actorEmail}
-      actorRole={actorRole}
-    />
+    <Suspense
+      fallback={
+        <BrandLoader
+          fullPage
+          message="Loading school workspace…"
+          submessage="Preparing modules and user directory"
+        />
+      }
+    >
+      <SchoolConfigClient
+        school={{
+          id: school.id,
+          name: school.name,
+          philosophy: school.philosophy ?? null,
+          archetype: detectArchetype(visibility),
+        }}
+        initialVisibility={visibility}
+        actorEmail={actorEmail}
+        actorRole={actorRole}
+      />
+    </Suspense>
   )
 }

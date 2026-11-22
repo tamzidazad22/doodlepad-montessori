@@ -17,9 +17,7 @@ import {
   UserCog,
   Crown,
   School,
-  GraduationCap,
   Users,
-  BookOpen,
   Check,
   AlertCircle,
   Sliders,
@@ -32,7 +30,6 @@ import {
   PlatformRole,
   RoleConfig,
   ROLE_CONFIGS,
-  ALL_ROLES,
   PERMISSION_DEFINITIONS,
   ROLE_DEFAULT_PERMISSIONS,
   canActorAssignRole,
@@ -64,7 +61,7 @@ interface UserRecord {
   canDelete: boolean
 }
 
-type RoleFilterTab = 'all' | 'admins' | 'school_admins' | 'teachers' | 'parents' | 'students'
+type RoleFilterTab = 'all' | 'super_admin' | 'admin'
 
 const ROLE_DOTS: Record<PlatformRole, string> = {
   super_admin: 'bg-purple-500',
@@ -75,14 +72,7 @@ const ROLE_DOTS: Record<PlatformRole, string> = {
   student: 'bg-indigo-500',
 }
 
-const ROLE_TEXT: Record<PlatformRole, string> = {
-  super_admin: 'text-purple-700',
-  admin: 'text-blue-700',
-  school_admin: 'text-emerald-700',
-  teacher: 'text-teal-700',
-  parent: 'text-amber-700',
-  student: 'text-indigo-700',
-}
+
 
 function generateSecurePassword() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*'
@@ -284,14 +274,14 @@ function AdminContent() {
     setEditSaving(false)
   }
 
-  // Open Add User modal
+  // Open Add Platform Admin modal
   const openAddUserModal = () => {
-    const defaultRole: PlatformRole = actorRole === 'super_admin' ? 'school_admin' : 'teacher'
+    const defaultRole: PlatformRole = 'admin'
     setAddEmail('')
     setAddPassword(generateSecurePassword())
     setAddFullName('')
     setAddRole(defaultRole)
-    setAddSchoolId(schools[0]?.id || '')
+    setAddSchoolId('')
     setAddPermissions([...(ROLE_DEFAULT_PERMISSIONS[defaultRole] || [])])
     setAddConfirmEmail(true)
     setAddError('')
@@ -314,11 +304,11 @@ function AdminContent() {
     })
 
     if (res.success) {
-      showToast(`User ${addEmail} created ✓`)
+      showToast(`Platform Admin ${addEmail} created ✓`)
       setIsAddUserOpen(false)
       refresh()
     } else {
-      setAddError(res.error || 'Failed to create user.')
+      setAddError(res.error || 'Failed to create platform admin.')
     }
     setAddSaving(false)
   }
@@ -351,23 +341,19 @@ function AdminContent() {
     setAccess('signin')
   }
 
-  // Filtered users calculation
-  const filtered = useMemo(() => {
-    return users.filter((u) => {
-      // Role tab filter
-      if (selectedRoleTab === 'admins') {
-        if (u.role !== 'super_admin' && u.role !== 'admin') return false
-      } else if (selectedRoleTab === 'school_admins') {
-        if (u.role !== 'school_admin') return false
-      } else if (selectedRoleTab === 'teachers') {
-        if (u.role !== 'teacher') return false
-      } else if (selectedRoleTab === 'parents') {
-        if (u.role !== 'parent') return false
-      } else if (selectedRoleTab === 'students') {
-        if (u.role !== 'student') return false
-      }
+  // Strictly filter for platform administrators
+  const platformUsers = useMemo(() => {
+    return users.filter((u) => u.role === 'super_admin' || u.role === 'admin')
+  }, [users])
 
-      // School dropdown filter
+  // Filtered platform admins calculation
+  const filtered = useMemo(() => {
+    return platformUsers.filter((u) => {
+      // Role filter
+      if (selectedRoleTab === 'super_admin' && u.role !== 'super_admin') return false
+      if (selectedRoleTab === 'admin' && u.role !== 'admin') return false
+
+      // School dropdown filter (if active)
       if (selectedSchoolFilter !== 'all') {
         if (u.school?.id !== selectedSchoolFilter) return false
       }
@@ -384,21 +370,23 @@ function AdminContent() {
 
       return true
     })
-  }, [users, selectedRoleTab, selectedSchoolFilter, search])
+  }, [platformUsers, selectedRoleTab, selectedSchoolFilter, search])
 
-  // Stats calculation
+  // Telemetry stats calculation for platform admins
   const stats = useMemo(() => {
+    const total = platformUsers.length
+    const superAdmins = platformUsers.filter((u) => u.role === 'super_admin').length
+    const admins = platformUsers.filter((u) => u.role === 'admin').length
+    const activeConfirmed = platformUsers.filter(
+      (u) => !!u.email_confirmed_at && (!u.banned_until || new Date(u.banned_until) <= new Date()),
+    ).length
     return {
-      total: users.length,
-      platformAdmins: users.filter((u) => u.role === 'super_admin' || u.role === 'admin').length,
-      schoolAdmins: users.filter((u) => u.role === 'school_admin').length,
-      teachers: users.filter((u) => u.role === 'teacher').length,
-      parents: users.filter((u) => u.role === 'parent').length,
-      students: users.filter((u) => u.role === 'student').length,
-      confirmed: users.filter((u) => u.email_confirmed_at).length,
-      unconfirmed: users.filter((u) => !u.email_confirmed_at).length,
+      total,
+      superAdmins,
+      admins,
+      activeConfirmed,
     }
-  }, [users])
+  }, [platformUsers])
 
   // Group permission definitions by category
   const permissionCategories = useMemo(() => {
@@ -518,38 +506,60 @@ function AdminContent() {
             className="inline-flex items-center gap-1.5 bg-[var(--emerald)] text-white border-2 border-[var(--navy)] rounded-[7px] font-bold px-4 py-2 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] transition-all text-xs sm:text-sm cursor-pointer shadow-sm"
           >
             <UserPlus className="h-4 w-4" />
-            Add User
+            Add Platform Admin
           </button>
         }
       />
 
       <div className="p-6 sm:p-8 max-w-7xl mx-auto space-y-6">
-        {/* Stats Row */}
+        {/* Decentralized School Users Notice Banner */}
+        <div className="rounded-[12px] border border-blue-200 bg-blue-50/80 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
+          <div className="flex items-start gap-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-blue-100 text-blue-700 mt-0.5 border border-blue-200 shadow-2xs">
+              <School className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-[var(--navy)]">Looking for school users?</h3>
+              <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                Teachers, parents, students, and school operators are managed within each school&apos;s workspace under Schools &gt; [School Name] &gt; Users.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/admin/schools"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-[7px] border-2 border-[var(--navy)] bg-[var(--navy)] px-4 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-[var(--navy-light,#1B2A4A)] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)]"
+          >
+            <span>Go to Schools</span>
+            <span aria-hidden="true">&rarr;</span>
+          </Link>
+        </div>
+
+        {/* Telemetry Cards Row */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
             {
-              label: 'Total Users',
+              label: 'Total Platform Admins',
               value: stats.total,
-              sub: `${stats.confirmed} confirmed`,
+              sub: `${stats.activeConfirmed} active & confirmed`,
               color: 'text-[var(--navy)]',
             },
             {
-              label: 'Platform & School Admins',
-              value: stats.platformAdmins + stats.schoolAdmins,
-              sub: `${stats.platformAdmins} platform · ${stats.schoolAdmins} school`,
+              label: 'Super Admins',
+              value: stats.superAdmins,
+              sub: 'Level 1 platform authority',
               color: 'text-purple-700',
             },
             {
-              label: 'Teachers & Guides',
-              value: stats.teachers,
-              sub: 'Across all schools',
-              color: 'text-[var(--emerald-dark)]',
+              label: 'Admins',
+              value: stats.admins,
+              sub: 'Level 2 platform managers',
+              color: 'text-blue-700',
             },
             {
-              label: 'Families & Students',
-              value: stats.parents + stats.students,
-              sub: `${stats.parents} parents · ${stats.students} students`,
-              color: 'text-blue-700',
+              label: 'Active & Confirmed',
+              value: stats.activeConfirmed,
+              sub: `${stats.total - stats.activeConfirmed} pending confirmation`,
+              color: 'text-[var(--emerald-dark)]',
             },
           ].map((stat) => (
             <div
@@ -563,15 +573,15 @@ function AdminContent() {
           ))}
         </div>
 
-        {/* Main Users Card */}
+        {/* Main Platform Admins Card */}
         <div className="bg-white rounded-[12px] border border-[var(--line)] shadow-sm overflow-hidden">
           {/* Controls Bar */}
           <div className="p-4 sm:p-5 border-b border-[var(--line)]">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h2 className="font-bold text-base sm:text-lg text-[var(--navy)]">User Management</h2>
+                <h2 className="font-bold text-base sm:text-lg text-[var(--navy)]">Platform Admins</h2>
                 <p className="text-xs text-[var(--slate)] font-medium">
-                  Manage platform users, roles, school associations, and permission sets.
+                  Manage platform-wide administrators, access levels, and security credentials.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
@@ -583,12 +593,9 @@ function AdminContent() {
                     onChange={(e) => setSelectedRoleTab(e.target.value as RoleFilterTab)}
                     className="appearance-none bg-transparent text-xs font-bold text-[var(--navy)] outline-none cursor-pointer pr-5"
                   >
-                    <option value="all">All Roles ({users.length})</option>
-                    <option value="admins">Platform Admins ({stats.platformAdmins})</option>
-                    <option value="school_admins">School Admins ({stats.schoolAdmins})</option>
-                    <option value="teachers">Teachers ({stats.teachers})</option>
-                    <option value="parents">Parents ({stats.parents})</option>
-                    <option value="students">Students ({stats.students})</option>
+                    <option value="all">All Platform Roles ({platformUsers.length})</option>
+                    <option value="super_admin">Super Admin ({stats.superAdmins})</option>
+                    <option value="admin">Platform Admin ({stats.admins})</option>
                   </select>
                   <ChevronDown className="h-3.5 w-3.5 text-[var(--slate)] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
                 </div>
@@ -601,7 +608,7 @@ function AdminContent() {
                     onChange={(e) => setSelectedSchoolFilter(e.target.value)}
                     className="appearance-none bg-transparent text-xs font-bold text-[var(--navy)] outline-none cursor-pointer pr-5"
                   >
-                    <option value="all">All Schools ({schools.length})</option>
+                    <option value="all">All Affiliations</option>
                     {schools.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
@@ -945,16 +952,16 @@ function AdminContent() {
                     }}
                     className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#10B981] bg-white font-medium"
                   >
-                    {ALL_ROLES.filter((r) => actorRole && canActorAssignRole(actorRole, r)).map(
-                      (roleKey) => {
+                    {(['admin', 'super_admin'] as PlatformRole[])
+                      .filter((r) => actorRole && canActorAssignRole(actorRole, r))
+                      .map((roleKey) => {
                         const cfg = ROLE_CONFIGS[roleKey]
                         return (
                           <option key={roleKey} value={roleKey}>
                             {cfg.levelName} · {cfg.label}
                           </option>
                         )
-                      },
-                    )}
+                      })}
                   </select>
                   {editingUser.isPrimarySuperAdmin && (
                     <p className="text-[11px] text-purple-600 mt-1">
@@ -1113,9 +1120,9 @@ function AdminContent() {
                   <UserPlus className="h-4 w-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-gray-900 text-base">Provision New User</h3>
+                  <h3 className="font-bold text-gray-900 text-base">Add Platform Admin</h3>
                   <p className="text-xs text-gray-500">
-                    Create client profiles or staff accounts with direct role &amp; permission assignment.
+                    Provision a new platform administrator with verified administrative permissions.
                   </p>
                 </div>
               </div>
@@ -1148,7 +1155,7 @@ function AdminContent() {
                       required
                       value={addEmail}
                       onChange={(e) => setAddEmail(e.target.value)}
-                      placeholder="e.g. guide@microschool.org"
+                      placeholder="e.g. admin@doodlepad.org"
                       className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#10B981]"
                     />
                   </div>
@@ -1190,7 +1197,7 @@ function AdminContent() {
                     className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#10B981]"
                   />
                   <p className="text-[11px] text-gray-400 mt-1">
-                    Share this initial password with the user so they can sign in.
+                    Share this initial password with the administrator so they can sign in.
                   </p>
                 </div>
 
@@ -1198,7 +1205,7 @@ function AdminContent() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-semibold text-gray-700 mb-1">
-                      Role &amp; Level <span className="text-red-500">*</span>
+                      Platform Role <span className="text-red-500">*</span>
                     </label>
                     <select
                       value={addRole}
@@ -1209,29 +1216,29 @@ function AdminContent() {
                       }}
                       className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#10B981] bg-white font-medium"
                     >
-                      {ALL_ROLES.filter((r) => actorRole && canActorAssignRole(actorRole, r)).map(
-                        (roleKey) => {
+                      {(['admin', 'super_admin'] as PlatformRole[])
+                        .filter((r) => r === 'admin' || actorRole === 'super_admin')
+                        .map((roleKey) => {
                           const cfg = ROLE_CONFIGS[roleKey]
                           return (
                             <option key={roleKey} value={roleKey}>
                               {cfg.levelName} · {cfg.label}
                             </option>
                           )
-                        },
-                      )}
+                        })}
                     </select>
                   </div>
 
                   <div>
                     <label className="block text-xs font-semibold text-gray-700 mb-1">
-                      School Assignment
+                      School Affiliation
                     </label>
                     <select
                       value={addSchoolId}
                       onChange={(e) => setAddSchoolId(e.target.value)}
                       className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#10B981] bg-white"
                     >
-                      <option value="">None (Platform Admin)</option>
+                      <option value="">None (Platform-wide)</option>
                       {schools.map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.name} ({s.philosophy})

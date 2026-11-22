@@ -708,12 +708,20 @@ function SchoolsContent() {
 
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                     <Link
-                      href={`/admin/schools/${s.id}/config`}
+                      href={`/admin/schools/${s.id}/config?tab=modules`}
                       className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--navy)] bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white shadow-xs transition-all hover:shadow-md"
-                      title={`Edit ${s.name}`}
+                      title={`Configure modules for ${s.name}`}
                     >
                       <Pencil className="h-3.5 w-3.5 text-[var(--emerald)]" />
                       <span>Edit School</span>
+                    </Link>
+                    <Link
+                      href={`/admin/schools/${s.id}/config?tab=users`}
+                      className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] transition-all hover:border-[var(--navy)] shadow-xs"
+                      title={`Manage users for ${s.name}`}
+                    >
+                      <Users className="h-3.5 w-3.5 text-slate-500" />
+                      <span>Manage Users</span>
                     </Link>
                     <button
                       type="button"

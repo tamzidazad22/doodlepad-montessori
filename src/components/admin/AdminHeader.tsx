@@ -4,11 +4,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { LogOut, Shield, User } from 'lucide-react'
 
-type AdminTab = 'schools' | 'users' | 'pilot-requests'
+type AdminTab = 'schools' | 'users' | 'pilot-requests' | 'admins'
 
 const TABS: { id: AdminTab; label: string; href: string }[] = [
   { id: 'schools', label: 'Schools', href: '/admin/schools' },
-  { id: 'users', label: 'Users', href: '/admin' },
+  { id: 'users', label: 'Platform Admins', href: '/admin' },
   { id: 'pilot-requests', label: 'Pilot Requests', href: '/admin/pilot-requests' },
 ]
 
@@ -62,7 +62,7 @@ export function AdminHeader({
           </div>
           <nav className="flex items-center gap-1" aria-label="Admin sections">
             {TABS.map((tab) => {
-              const active = tab.id === currentTab
+              const active = tab.id === currentTab || (tab.id === 'users' && currentTab === 'admins')
               return (
                 <Link
                   key={tab.id}

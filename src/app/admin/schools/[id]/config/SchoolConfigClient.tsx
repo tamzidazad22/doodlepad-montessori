@@ -2,7 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Pencil, ArrowLeft, Check, ChevronRight, Info, Link2, Save, AlertCircle } from 'lucide-react'
+import { useSearchParams, useRouter, usePathname } from 'next/navigation'
+import {
+  Pencil,
+  ArrowLeft,
+  Check,
+  ChevronRight,
+  Info,
+  Link2,
+  Save,
+  AlertCircle,
+  Sliders,
+  Users,
+} from 'lucide-react'
 import {
   ARCHETYPE_LABELS,
   ARCHETYPE_PRESETS,
@@ -30,6 +42,8 @@ import {
   type ConfigChange,
 } from '@/lib/module-config'
 import { AdminHeader } from '@/components/admin/AdminHeader'
+import SchoolUsersTab from './SchoolUsersTab'
+import type { PlatformRole } from '@/lib/role-hierarchy'
 
 interface Props {
   school: { id: string; name: string; philosophy: string | null; archetype: SchoolArchetype }
@@ -74,6 +88,15 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (nex
 }
 
 export default function SchoolConfigClient({ school, initialVisibility, actorEmail, actorRole }: Props) {
+  const searchParams = useSearchParams()
+  const router = useRouter()
+  const pathname = usePathname()
+
+  const tabParam = searchParams.get('tab')
+  const activeTab: 'modules' | 'users' = tabParam === 'users' ? 'users' : 'modules'
+
+  const [usersCount, setUsersCount] = useState<number | null>(null)
+
   const [saved, setSaved] = useState<ModuleVisibility>(initialVisibility)
   const [savedDetails, setSavedDetails] = useState({ name: school.name, philosophy: school.philosophy ?? '' })
   const [name, setName] = useState(school.name)
@@ -84,6 +107,35 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // Fetch initial users count for school
+  useEffect(() => {
+    let mounted = true
+    fetch('/api/admin/users')
+      .then((res) => res.json())
+      .then((data) => {
+        if (!mounted) return
+        if (data?.users && Array.isArray(data.users)) {
+          const count = data.users.filter((u: any) => u.school?.id === school.id).length
+          setUsersCount(count)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      mounted = false
+    }
+  }, [school.id])
+
+  const handleTabChange = (nextTab: 'modules' | 'users') => {
+    const params = new URLSearchParams(searchParams.toString())
+    if (nextTab === 'users') {
+      params.set('tab', 'users')
+    } else {
+      params.set('tab', 'modules')
+    }
+    const qs = params.toString()
+    router.push(qs ? `${pathname}?${qs}` : pathname)
+  }
 
   const detailsDirty = name.trim() !== savedDetails.name || philosophy.trim().toLowerCase() !== savedDetails.philosophy.trim().toLowerCase()
   const dirty = useMemo(() => !sameCapabilities(saved, visibility), [saved, visibility]) || detailsDirty
@@ -232,7 +284,9 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
             <ChevronRight className="h-3 w-3" aria-hidden="true" />
             <span className="max-w-[16rem] truncate">{savedDetails.name}</span>
             <ChevronRight className="h-3 w-3" aria-hidden="true" />
-            <span className="font-semibold text-[var(--navy)]" aria-current="page">Configure Capabilities</span>
+            <span className="font-semibold text-[var(--navy)]" aria-current="page">
+              {activeTab === 'users' ? 'School Users' : 'Configure Capabilities'}
+            </span>
           </nav>
 
           <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -253,156 +307,217 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
                   </span>
                 </div>
                 <p className="mt-0.5 text-xs font-medium text-slate-500">
-                  {enabledCount} of {SUBMODULE_DEFINITIONS.length} features switched on
+                  {activeTab === 'modules'
+                    ? `${enabledCount} of ${SUBMODULE_DEFINITIONS.length} features switched on`
+                    : `${usersCount !== null ? usersCount : '...'} users affiliated with this school`}
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-col gap-1">
-              <label htmlFor="preset-select" className="text-xs font-bold text-slate-600">Apply a preset</label>
-              <select
-                id="preset-select"
-                value={currentPreset}
-                onChange={(e) => e.target.value && handlePreset(e.target.value as PresetArchetype)}
-                className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] focus:border-[var(--navy)] focus:outline-none"
-              >
-                <option value="">Choose a preset...</option>
-                {PRESET_OPTIONS.map((p) => (
-                  <option key={p.key} value={p.key}>{p.label}</option>
-                ))}
-              </select>
-            </div>
+            {activeTab === 'modules' && (
+              <div className="flex flex-col gap-1">
+                <label htmlFor="preset-select" className="text-xs font-bold text-slate-600">Apply a preset</label>
+                <select
+                  id="preset-select"
+                  value={currentPreset}
+                  onChange={(e) => e.target.value && handlePreset(e.target.value as PresetArchetype)}
+                  className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] focus:border-[var(--navy)] focus:outline-none"
+                >
+                  <option value="">Choose a preset...</option>
+                  {PRESET_OPTIONS.map((p) => (
+                    <option key={p.key} value={p.key}>{p.label}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          {/* Decentralized School Workspace Tabs: Modules & Users */}
+          <div className="mt-5 flex items-center gap-2 border-b border-[var(--line)]">
+            <button
+              type="button"
+              onClick={() => handleTabChange('modules')}
+              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-bold border-b-2 transition-all cursor-pointer ${
+                activeTab === 'modules'
+                  ? 'border-[var(--navy)] text-[var(--navy)]'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Sliders className="h-4 w-4" aria-hidden="true" />
+              <span>Modules</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleTabChange('users')}
+              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-bold border-b-2 transition-all cursor-pointer ${
+                activeTab === 'users'
+                  ? 'border-[var(--navy)] text-[var(--navy)]'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Users className="h-4 w-4" aria-hidden="true" />
+              <span>Users</span>
+              {usersCount !== null && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs font-bold transition-colors ${
+                    activeTab === 'users'
+                      ? 'bg-[var(--navy)] text-white'
+                      : 'bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  {usersCount}
+                </span>
+              )}
+            </button>
           </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
-        {notes.length > 0 && (
-          <div role="status" className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm font-medium text-sky-900">
-            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <div>
-              {notes.map((n) => (
-                <p key={n}>{n}</p>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <section aria-labelledby="school-details" className="rounded-2xl border border-[var(--line)] bg-white p-4 shadow-xs sm:p-5">
-          <div className="flex items-center justify-between gap-3">
-            <h2 id="school-details" className="text-base font-extrabold text-[var(--navy)]">School details</h2>
-            <button
-              type="button"
-              onClick={() => setEditingDetails((v) => !v)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[7px] border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] shadow-xs transition-all hover:border-[var(--navy)]"
-            >
-              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-              {editingDetails ? 'Done' : 'Edit Details'}
-            </button>
-          </div>
-          {editingDetails ? (
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <div className="flex flex-col gap-1">
-                <label htmlFor="school-name" className="text-xs font-bold text-slate-600">School name</label>
-                <input
-                  id="school-name"
-                  value={name}
-                  maxLength={120}
-                  onChange={(e) => setName(e.target.value)}
-                  className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] focus:border-[var(--navy)] focus:outline-none"
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <label htmlFor="school-philosophy" className="text-xs font-bold text-slate-600">Philosophy</label>
-                <input
-                  id="school-philosophy"
-                  value={philosophy}
-                  onChange={(e) => setPhilosophy(e.target.value)}
-                  className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] focus:border-[var(--navy)] focus:outline-none"
-                />
-              </div>
-            </div>
-          ) : (
-            <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
-              <div><dt className="text-xs font-bold text-slate-500">School name</dt><dd className="font-semibold text-[var(--navy)]">{name}</dd></div>
-              <div><dt className="text-xs font-bold text-slate-500">Philosophy</dt><dd className="font-semibold capitalize text-[var(--navy)]">{philosophy || 'Not set'}</dd></div>
-            </dl>
-          )}
-        </section>
-
-        {DOMAINS.map((domain) => {
-          const modules = MODULE_DEFINITIONS.filter((m) => m.domain === (domain.key as DomainKey))
-          return (
-            <section key={domain.key} aria-labelledby={`domain-${domain.key}`} className="rounded-2xl border border-[var(--line)] bg-white p-4 shadow-xs sm:p-5">
-              <div className="flex items-center justify-between gap-3">
+        {activeTab === 'users' ? (
+          <SchoolUsersTab
+            school={{
+              id: school.id,
+              name: savedDetails.name,
+              philosophy: savedDetails.philosophy,
+            }}
+            actorRole={actorRole as PlatformRole | null}
+            actorEmail={actorEmail}
+            onCountChange={setUsersCount}
+          />
+        ) : (
+          <>
+            {notes.length > 0 && (
+              <div role="status" className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm font-medium text-sky-900">
+                <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <div>
-                  <h2 id={`domain-${domain.key}`} className="text-base font-extrabold text-[var(--navy)]">{domain.name}</h2>
-                  <span className="text-xs font-semibold text-slate-400">{domainCounts(visibility, domain.key as DomainKey).on}/{domainCounts(visibility, domain.key as DomainKey).total} active</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => commit(toggleDomain(visibility, domain.key as DomainKey, true))}
-                    className="cursor-pointer rounded-[7px] border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] shadow-xs transition-all hover:border-[var(--navy)]"
-                  >
-                    Enable All
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => commit(toggleDomain(visibility, domain.key as DomainKey, false))}
-                    className="cursor-pointer rounded-[7px] border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-bold text-slate-600 shadow-xs transition-all hover:border-[var(--navy)]"
-                  >
-                    Disable All
-                  </button>
-                </div>
-              </div>
-              {domain.key === 'finance' ? (
-                <div className="mt-4 space-y-5">
-                  {FINANCE_GROUPS.map((group, i) => (
-                    <div key={group.label} className={i > 0 ? 'border-t-2 border-dashed border-[var(--line)] pt-5' : ''}>
-                      <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-600">{group.label}</h3>
-                      <p className="mb-3 text-xs text-slate-500">{group.hint}</p>
-                      <div className="grid gap-4 lg:grid-cols-2">{group.modules.map(renderModule)}</div>
-                    </div>
+                  {notes.map((n) => (
+                    <p key={n}>{n}</p>
                   ))}
                 </div>
+              </div>
+            )}
+
+            <section aria-labelledby="school-details" className="rounded-2xl border border-[var(--line)] bg-white p-4 shadow-xs sm:p-5">
+              <div className="flex items-center justify-between gap-3">
+                <h2 id="school-details" className="text-base font-extrabold text-[var(--navy)]">School details</h2>
+                <button
+                  type="button"
+                  onClick={() => setEditingDetails((v) => !v)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-[7px] border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] shadow-xs transition-all hover:border-[var(--navy)]"
+                >
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  {editingDetails ? 'Done' : 'Edit Details'}
+                </button>
+              </div>
+              {editingDetails ? (
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="school-name" className="text-xs font-bold text-slate-600">School name</label>
+                    <input
+                      id="school-name"
+                      value={name}
+                      maxLength={120}
+                      onChange={(e) => setName(e.target.value)}
+                      className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] focus:border-[var(--navy)] focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="school-philosophy" className="text-xs font-bold text-slate-600">Philosophy</label>
+                    <input
+                      id="school-philosophy"
+                      value={philosophy}
+                      onChange={(e) => setPhilosophy(e.target.value)}
+                      className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] focus:border-[var(--navy)] focus:outline-none"
+                    />
+                  </div>
+                </div>
               ) : (
-                <div className="mt-4 grid gap-4 lg:grid-cols-2">{modules.map((m) => renderModule(m.key))}</div>
+                <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                  <div><dt className="text-xs font-bold text-slate-500">School name</dt><dd className="font-semibold text-[var(--navy)]">{name}</dd></div>
+                  <div><dt className="text-xs font-bold text-slate-500">Philosophy</dt><dd className="font-semibold capitalize text-[var(--navy)]">{philosophy || 'Not set'}</dd></div>
+                </dl>
               )}
             </section>
-          )
-        })}
+
+            {DOMAINS.map((domain) => {
+              const modules = MODULE_DEFINITIONS.filter((m) => m.domain === (domain.key as DomainKey))
+              return (
+                <section key={domain.key} aria-labelledby={`domain-${domain.key}`} className="rounded-2xl border border-[var(--line)] bg-white p-4 shadow-xs sm:p-5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h2 id={`domain-${domain.key}`} className="text-base font-extrabold text-[var(--navy)]">{domain.name}</h2>
+                      <span className="text-xs font-semibold text-slate-400">{domainCounts(visibility, domain.key as DomainKey).on}/{domainCounts(visibility, domain.key as DomainKey).total} active</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => commit(toggleDomain(visibility, domain.key as DomainKey, true))}
+                        className="cursor-pointer rounded-[7px] border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] shadow-xs transition-all hover:border-[var(--navy)]"
+                      >
+                        Enable All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => commit(toggleDomain(visibility, domain.key as DomainKey, false))}
+                        className="cursor-pointer rounded-[7px] border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-bold text-slate-600 shadow-xs transition-all hover:border-[var(--navy)]"
+                      >
+                        Disable All
+                      </button>
+                    </div>
+                  </div>
+                  {domain.key === 'finance' ? (
+                    <div className="mt-4 space-y-5">
+                      {FINANCE_GROUPS.map((group, i) => (
+                        <div key={group.label} className={i > 0 ? 'border-t-2 border-dashed border-[var(--line)] pt-5' : ''}>
+                          <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-600">{group.label}</h3>
+                          <p className="mb-3 text-xs text-slate-500">{group.hint}</p>
+                          <div className="grid gap-4 lg:grid-cols-2">{group.modules.map(renderModule)}</div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="mt-4 grid gap-4 lg:grid-cols-2">{modules.map((m) => renderModule(m.key))}</div>
+                  )}
+                </section>
+              )
+            })}
+          </>
+        )}
       </main>
 
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--line)] bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <p className={`flex items-center gap-1.5 text-sm font-semibold ${dirty ? 'text-amber-700' : 'text-slate-500'}`}>
-            {dirty ? <AlertCircle className="h-4 w-4" aria-hidden="true" /> : <Check className="h-4 w-4 text-[var(--emerald)]" aria-hidden="true" />}
-            {dirty ? 'Unsaved changes' : 'All changes saved'}
-          </p>
-          <div className="flex items-center gap-2">
-            {dirty && (
+      {activeTab === 'modules' && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--line)] bg-white/95 backdrop-blur">
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+            <p className={`flex items-center gap-1.5 text-sm font-semibold ${dirty ? 'text-amber-700' : 'text-slate-500'}`}>
+              {dirty ? <AlertCircle className="h-4 w-4" aria-hidden="true" /> : <Check className="h-4 w-4 text-[var(--emerald)]" aria-hidden="true" />}
+              {dirty ? 'Unsaved changes' : 'All changes saved'}
+            </p>
+            <div className="flex items-center gap-2">
+              {dirty && (
+                <button
+                  type="button"
+                  onClick={handleDiscard}
+                  disabled={saving}
+                  className="cursor-pointer rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-bold text-[var(--navy)] transition-all hover:border-[var(--navy)] disabled:opacity-50"
+                >
+                  Discard
+                </button>
+              )}
               <button
                 type="button"
-                onClick={handleDiscard}
-                disabled={saving}
-                className="cursor-pointer rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-bold text-[var(--navy)] transition-all hover:border-[var(--navy)] disabled:opacity-50"
+                onClick={handleSave}
+                disabled={!dirty || saving}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[7px] border-2 border-[var(--navy)] bg-[var(--navy)] px-4 py-2 text-sm font-bold text-white transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-x-0 disabled:hover:translate-y-0 disabled:hover:shadow-none"
               >
-                Discard
+                <Save className="h-4 w-4" aria-hidden="true" />
+                {saving ? 'Saving...' : 'Save changes'}
               </button>
-            )}
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={!dirty || saving}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[7px] border-2 border-[var(--navy)] bg-[var(--navy)] px-4 py-2 text-sm font-bold text-white transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-x-0 disabled:hover:translate-y-0 disabled:hover:shadow-none"
-            >
-              <Save className="h-4 w-4" aria-hidden="true" />
-              {saving ? 'Saving...' : 'Save changes'}
-            </button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {toast && (
         <div
