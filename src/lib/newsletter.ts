@@ -12,6 +12,8 @@ export const MAX_HEADING_LENGTH = 120
 export const MAX_BODY_LENGTH = 5000
 export const MAX_SECTIONS = 12
 export const MAX_SECTION_ID_LENGTH = 64
+export const MAX_IMAGE_URL_LENGTH = 700_000
+export const MAX_IMAGE_CAPTION_LENGTH = 200
 export const MAX_RANGE_DAYS = 93
 export const MAX_SESSION_LINES = 20
 export const MAX_SKILL_LINES = 12
@@ -20,7 +22,15 @@ const MAX_YEAR = 2100
 
 export type NewsletterSectionKind = 'theme' | 'sessions' | 'skills' | 'text'
 export const SECTION_KINDS: readonly NewsletterSectionKind[] = ['theme', 'sessions', 'skills', 'text']
-export type NewsletterSection = { id: string; kind: NewsletterSectionKind; heading: string; body: string }
+export type NewsletterSection = {
+  id: string
+  kind: NewsletterSectionKind
+  heading: string
+  body: string
+  /** Optional photo: an https URL or a small base64 image data URL. */
+  imageUrl?: string
+  imageCaption?: string
+}
 export type NewsletterStatus = 'draft' | 'sent'
 
 export type Newsletter = {
@@ -52,6 +62,7 @@ export function newslettersEnabled(visibility: Partial<ModuleVisibility> | null 
 
 const oneLine = (value: string) => value.replace(/\s+/g, ' ').trim()
 const clamp = (value: string, max: number) => (value.length > max ? `${value.slice(0, max - 1).trimEnd()}…` : value)
+const IMAGE_URL = /^(https:\/\/\S+|data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+)$/i
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const inYears = (date: string) => {
   const y = Number(date.slice(0, 4))
@@ -94,7 +105,19 @@ export function validateSection(raw: unknown): { ok: true; value: NewsletterSect
   const body = r.body.trim()
   if (heading.length > MAX_HEADING_LENGTH) return { ok: false, error: `A heading can be up to ${MAX_HEADING_LENGTH} characters.` }
   if (body.length > MAX_BODY_LENGTH) return { ok: false, error: `A section can be up to ${MAX_BODY_LENGTH} characters.` }
-  return { ok: true, value: { id: r.id, kind: r.kind as NewsletterSectionKind, heading, body } }
+  const value: NewsletterSection = { id: r.id, kind: r.kind as NewsletterSectionKind, heading, body }
+  if (r.imageUrl !== undefined && r.imageUrl !== null && r.imageUrl !== '') {
+    if (typeof r.imageUrl !== 'string' || r.imageUrl.length > MAX_IMAGE_URL_LENGTH || !IMAGE_URL.test(r.imageUrl))
+      return { ok: false, error: 'A section photo must be an uploaded image or a secure image link.' }
+    value.imageUrl = r.imageUrl
+  }
+  if (r.imageCaption !== undefined && r.imageCaption !== null && r.imageCaption !== '') {
+    if (typeof r.imageCaption !== 'string') return { ok: false, error: 'A photo caption must be text.' }
+    const caption = oneLine(r.imageCaption)
+    if (caption.length > MAX_IMAGE_CAPTION_LENGTH) return { ok: false, error: `A photo caption can be up to ${MAX_IMAGE_CAPTION_LENGTH} characters.` }
+    if (caption) value.imageCaption = caption
+  }
+  return { ok: true, value }
 }
 
 /**
@@ -372,10 +395,20 @@ export const sectionOps = {
     next.push({ id: `text-${n}`, kind: 'text', heading, body: '' })
     return next
   },
+  /** Sets (or with undefined clears, along with the caption) a section photo. */
+  setSectionImage(sections: readonly NewsletterSection[], id: string, imageUrl: string | undefined): NewsletterSection[] {
+    return sections.map((s) => {
+      if (s.id !== id) return { ...s }
+      const { imageUrl: _old, imageCaption: _cap, ...rest } = s
+      void _old
+      void _cap
+      return imageUrl ? { ...rest, imageUrl, ...(s.imageCaption ? { imageCaption: s.imageCaption } : {}) } : rest
+    })
+  },
   updateSection(
     sections: readonly NewsletterSection[],
     id: string,
-    patch: Partial<Pick<NewsletterSection, 'heading' | 'body'>>,
+    patch: Partial<Pick<NewsletterSection, 'heading' | 'body' | 'imageUrl' | 'imageCaption'>>,
   ): NewsletterSection[] {
     return sections.map((s) =>
       s.id === id
@@ -383,9 +416,10 @@ export const sectionOps = {
             ...s,
             ...(typeof patch.heading === 'string' ? { heading: patch.heading } : {}),
             ...(typeof patch.body === 'string' ? { body: patch.body } : {}),
+            ...(typeof patch.imageCaption === 'string' ? { imageCaption: patch.imageCaption } : {}),
           }
         : { ...s },
     )
   },
 }
-export const { moveSection, removeSection, addTextSection, updateSection } = sectionOps
+export const { moveSection, removeSection, addTextSection, updateSection, setSectionImage } = sectionOps

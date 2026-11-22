@@ -38,15 +38,21 @@ export function newsletterEmail(input: {
     ? `<p style="margin:0 0 16px"><img src="${escapeHtml(input.logoUrl)}" alt="${escapeHtml(school)}" height="40" style="display:block;height:40px;width:auto;max-width:200px"></p>`
     : ''
   const blocks = input.sections
-    .filter((s) => s.heading.trim() || s.body.trim())
+    .filter((s) => s.heading.trim() || s.body.trim() || s.imageUrl)
     .map((s) => {
+      // Email clients block inline data images, so only hosted https photos are embedded here.
+      const photo = s.imageUrl?.startsWith('https://')
+        ? `<img src="${escapeHtml(s.imageUrl)}" alt="${escapeHtml(s.imageCaption ?? '')}" width="496" style="display:block;width:100%;height:auto;border-radius:12px;margin:0 0 8px">${
+            s.imageCaption ? `<p style="margin:0 0 12px;font-size:13px;color:#64748b">${escapeHtml(s.imageCaption)}</p>` : ''
+          }`
+        : ''
       const heading = s.heading.trim()
         ? `<h2 style="margin:0 0 8px;font-size:16px;line-height:24px;color:#0b1f3a">${escapeHtml(s.heading.trim())}</h2>`
         : ''
       const body = s.body.trim()
         ? `<p style="margin:0;font-size:15px;line-height:24px;color:#334155;white-space:pre-line">${escapeHtml(s.body.trim())}</p>`
         : ''
-      return `<div style="margin:0 0 24px">${heading}${body}</div>`
+      return `<div style="margin:0 0 24px">${heading}${photo}${body}</div>`
     })
     .join('\n')
   const html = `<!doctype html>

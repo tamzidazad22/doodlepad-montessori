@@ -1,9 +1,11 @@
 'use client'
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowUp, Plus, Send, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, ImagePlus, Loader2, Megaphone, Plus, Send, PenLine, Trash2, X } from 'lucide-react'
 import {
   MAX_BODY_LENGTH,
+  MAX_IMAGE_CAPTION_LENGTH,
+  MAX_IMAGE_URL_LENGTH,
   MAX_HEADING_LENGTH,
   MAX_SECTIONS,
   MAX_TITLE_LENGTH,
@@ -74,6 +76,79 @@ async function request<T>(url: string, init?: RequestInit): Promise<Reply<T>> {
   return { ok: true, data: body as T }
 }
 
+const MAX_PHOTOS = 8
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+
+/** Reads a photo and shrinks it to a web-sized JPEG data URL small enough to store with the draft. */
+function photoToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!IMAGE_TYPES.includes(file.type)) return reject(new Error('Choose a PNG, JPG, WebP or GIF photo.'))
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('That photo could not be read.'))
+    reader.onload = () => {
+      const original = String(reader.result)
+      const img = new window.Image()
+      img.onerror = () => reject(new Error('That photo could not be read.'))
+      img.onload = () => {
+        for (const [max, quality] of [[1000, 0.8], [800, 0.7], [600, 0.6]] as const) {
+          const scale = Math.min(1, max / Math.max(img.width, img.height))
+          const canvas = document.createElement('canvas')
+          canvas.width = Math.max(1, Math.round(img.width * scale))
+          canvas.height = Math.max(1, Math.round(img.height * scale))
+          canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height)
+          const url = canvas.toDataURL('image/jpeg', quality)
+          if (url.length <= MAX_IMAGE_URL_LENGTH) return resolve(url)
+        }
+        reject(new Error('That photo is too large. Try a smaller one.'))
+      }
+      img.src = original
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
+/** Text that is edited right where it is read: looks like page copy, shows an outline on hover and focus. */
+function InlineText({
+  value,
+  onChange,
+  readOnly,
+  label,
+  placeholder,
+  className,
+  max,
+}: {
+  value: string
+  onChange: (next: string) => void
+  readOnly: boolean
+  label: string
+  placeholder: string
+  className: string
+  max: number
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [value])
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      aria-label={label}
+      title={readOnly ? undefined : 'Click to edit'}
+      placeholder={placeholder}
+      value={value}
+      readOnly={readOnly}
+      onChange={(e) => onChange(e.target.value)}
+      className={`block w-full resize-none overflow-hidden rounded-lg border border-transparent bg-transparent px-2 py-1 placeholder:text-slate-400 ${
+        readOnly ? '' : 'cursor-text hover:border-[var(--line)] hover:bg-[var(--bg-soft)]/60 focus-visible:border-[var(--emerald)] focus-visible:bg-white'
+      } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] ${value.length > max ? 'border-red-300' : ''} ${className}`}
+    />
+  )
+}
+
 function Counter({ value, max }: { value: number; max: number }) {
   const over = value > max
   return (
@@ -92,7 +167,6 @@ export default function NewslettersClient({ classes, today, schoolName }: { clas
   const [status, setStatus] = useState<Status>(null)
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<Editing | null>(null)
-  const [tab, setTab] = useState<'edit' | 'preview'>('edit')
   const [savedSnapshot, setSavedSnapshot] = useState('')
   const [audienceInfo, setAudienceInfo] = useState<Audience | null>(null)
   const [confirming, setConfirming] = useState(false)
@@ -105,6 +179,9 @@ export default function NewslettersClient({ classes, today, schoolName }: { clas
   const [from, setFrom] = useState(initial.from)
   const [to, setTo] = useState(initial.to)
   const [audience, setAudience] = useState('')
+  const [aiPrompt, setAiPrompt] = useState('')
+  const [aiPhotos, setAiPhotos] = useState<{ name: string; url: string }[]>([])
+  const [aiBusy, setAiBusy] = useState(false)
 
   const className = useCallback((id: string | null) => (id ? (classes.find((c) => c.id === id)?.name ?? 'A class') : 'All families'), [classes])
 
@@ -160,6 +237,90 @@ export default function NewslettersClient({ classes, today, schoolName }: { clas
     }
   }
 
+  async function addAiPhotos(files: FileList | null) {
+    if (!files) return
+    const room = MAX_PHOTOS - aiPhotos.length
+    const picked = Array.from(files).slice(0, Math.max(0, room))
+    const added: { name: string; url: string }[] = []
+    for (const f of picked) {
+      try {
+        added.push({ name: f.name, url: await photoToDataUrl(f) })
+      } catch (e) {
+        setStatus({ tone: 'error', text: `${f.name}: ${e instanceof Error ? e.message : 'could not be added.'}` })
+      }
+    }
+    if (added.length) setAiPhotos((p) => [...p, ...added].slice(0, MAX_PHOTOS))
+  }
+
+  async function designWithAi() {
+    const problem = rangeError({ from, to })
+    if (problem) return setStatus({ tone: 'error', text: problem })
+    if (!aiPrompt.trim()) return setStatus({ tone: 'error', text: 'Describe what this issue should highlight.' })
+    setAiBusy(true)
+    setStatus(null)
+    const res = await request<{ title: string; sections: (NewsletterSection & { photoIndex?: number })[]; source: 'ai' | 'fallback' }>(
+      '/api/newsletters/ai-generate',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          prompt: aiPrompt,
+          fileDescriptions: aiPhotos.map((p) => p.name),
+          classId: audience || undefined,
+          dateFrom: from,
+          dateTo: to,
+          schoolName,
+        }),
+      },
+    )
+    setAiBusy(false)
+    if (!res.ok) {
+      if (res.status === 503) setUnavailable(true)
+      return setStatus({ tone: 'error', text: res.error })
+    }
+    const sections = res.data.sections.map(({ photoIndex, ...section }) => {
+      const photo = typeof photoIndex === 'number' ? aiPhotos[photoIndex] : undefined
+      return photo ? { ...section, imageUrl: photo.url } : section
+    })
+    // Photos the designer did not place still go in the issue, each as its own photo story.
+    const placed = new Set(res.data.sections.map((s) => s.photoIndex))
+    aiPhotos.forEach((p, i) => {
+      if (!placed.has(i) && sections.length < MAX_SECTIONS)
+        sections.push({ id: `photo-${i + 1}`, kind: 'text', heading: 'Photo story', body: '', imageUrl: p.url })
+    })
+    setEditing({
+      id: null,
+      version: 0,
+      status: 'draft',
+      title: res.data.title,
+      dateFrom: from,
+      dateTo: to,
+      classId: audience,
+      sections,
+      notes: res.data.source === 'fallback' ? ['The AI designer was not available, so a starter layout was built from your description. Click any text to edit it.'] : [],
+      sentAt: null,
+      recipientCount: null,
+    })
+    setSavedSnapshot('')
+    setScreen({ kind: 'edit' })
+    setStatus({ tone: 'ok', text: 'Issue designed. Click any title, heading or text to edit it, then save. It has not been saved yet.' })
+  }
+
+  async function replacePhoto(id: string, file: File | undefined) {
+    if (!file || !editing) return
+    try {
+      const url = await photoToDataUrl(file)
+      setEditing((e) => (e ? { ...e, sections: sectionOps.setSectionImage(e.sections, id, url) } : e))
+    } catch (e) {
+      setStatus({ tone: 'error', text: e instanceof Error ? e.message : 'That photo could not be added.' })
+    }
+  }
+
+  function addSection(kind: 'note' | 'photo' | 'announcement') {
+    if (!editing) return
+    const heading = kind === 'note' ? 'A note' : kind === 'photo' ? 'Photo story' : 'Announcement'
+    patch({ sections: sectionOps.addTextSection(editing.sections, heading) })
+  }
+
   async function buildDraft() {
     const problem = rangeError({ from, to })
     if (problem) return setStatus({ tone: 'error', text: problem })
@@ -187,7 +348,6 @@ export default function NewslettersClient({ classes, today, schoolName }: { clas
       recipientCount: null,
     })
     setSavedSnapshot('')
-    setTab('edit')
     setScreen({ kind: 'edit' })
     setStatus({ tone: 'ok', text: 'Draft built from your school data. Edit it, then save. It has not been saved yet.' })
   }
@@ -214,7 +374,6 @@ export default function NewslettersClient({ classes, today, schoolName }: { clas
     }
     setEditing(opened)
     setSavedSnapshot(snapshot(opened))
-    setTab('edit')
     setScreen({ kind: 'edit' })
   }
 
@@ -397,6 +556,81 @@ export default function NewslettersClient({ classes, today, schoolName }: { clas
       )}
 
       {screen.kind === 'setup' && (
+        <section className={`${card} space-y-4`} aria-labelledby={`${uid}-studio`}>
+          <div className="flex items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--emerald-tint)] text-emerald-900">
+              <PenLine className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <h2 id={`${uid}-studio`} className="text-base font-bold text-[var(--navy)]">
+              AI Newsletter Studio
+            </h2>
+          </div>
+          <label className="block text-sm font-medium text-[var(--navy)]">
+            What should this issue highlight? (e.g. Autumn festival, math work cycle, field trip)
+            <textarea
+              className={`${field} mt-1`}
+              rows={3}
+              maxLength={2000}
+              value={aiPrompt}
+              disabled={aiBusy}
+              onChange={(e) => setAiPrompt(e.target.value)}
+              placeholder="Autumn festival, our new math work cycle, and the river field trip"
+            />
+          </label>
+          <div>
+            <p className="text-sm font-medium text-[var(--navy)]">Photos (optional, up to {MAX_PHOTOS})</p>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              {aiPhotos.map((p, i) => (
+                <div key={`${p.name}-${i}`} className="relative">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={p.url} alt={p.name} className="h-16 w-16 rounded-lg border border-[var(--line)] object-cover" />
+                  <button
+                    type="button"
+                    aria-label={`Remove ${p.name}`}
+                    disabled={aiBusy}
+                    onClick={() => setAiPhotos((list) => list.filter((_, j) => j !== i))}
+                    className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full border border-[var(--line)] bg-white text-[var(--navy)] shadow-sm hover:bg-[var(--bg-soft)]"
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+              {aiPhotos.length < MAX_PHOTOS && (
+                <label className={`${btnSecondary} cursor-pointer`}>
+                  <ImagePlus className="h-4 w-4" aria-hidden="true" /> Add photos
+                  <input
+                    type="file"
+                    accept={IMAGE_TYPES.join(',')}
+                    multiple
+                    className="sr-only"
+                    disabled={aiBusy}
+                    onChange={(e) => {
+                      void addAiPhotos(e.target.files)
+                      e.target.value = ''
+                    }}
+                  />
+                </label>
+              )}
+            </div>
+            <p className="mt-2 text-xs text-[var(--slate)]">
+              Only your description and the photo file names are sent to the designer. Photos stay in your browser until you save the draft. Choose the dates and audience below.
+            </p>
+          </div>
+          <button type="button" className={btnPrimary} onClick={() => void designWithAi()} disabled={aiBusy || busy || !aiPrompt.trim()}>
+            {aiBusy ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Designing your issue...
+              </>
+            ) : (
+              <>
+                <PenLine className="h-4 w-4" aria-hidden="true" /> Design Issue with AI
+              </>
+            )}
+          </button>
+        </section>
+      )}
+
+      {screen.kind === 'setup' && (
         <section className={card} aria-labelledby={`${uid}-setup`}>
           <h2 id={`${uid}-setup`} className="text-base font-bold text-[var(--navy)]">
             Build a draft
@@ -531,144 +765,161 @@ export default function NewslettersClient({ classes, today, schoolName }: { clas
             </ul>
           )}
 
-          <div className="flex gap-2 lg:hidden" role="tablist" aria-label="Editor or preview">
-            {(['edit', 'preview'] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="tab"
-                aria-selected={tab === t}
-                onClick={() => setTab(t)}
-                className={`flex-1 rounded-lg border px-3 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] ${
-                  tab === t ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-emerald-900' : 'border-[var(--line)] bg-white text-[var(--navy)]'
-                }`}
-              >
-                {t === 'edit' ? 'Edit' : 'Preview'}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <div className={`${tab === 'edit' ? 'block' : 'hidden'} space-y-4 lg:block`}>
-              <div className={card}>
-                <div className="flex items-center justify-between">
-                  <label htmlFor={`${uid}-title`} className="text-sm font-semibold text-[var(--navy)]">
-                    Title
-                  </label>
-                  <Counter value={editing.title.length} max={MAX_TITLE_LENGTH} />
-                </div>
-                <input
-                  id={`${uid}-title`}
-                  className={`${field} mt-1`}
-                  value={editing.title}
-                  readOnly={readOnly}
-                  onChange={(e) => patch({ title: e.target.value })}
-                />
+          <article aria-label="Newsletter designer" className="mx-auto w-full max-w-2xl space-y-4 rounded-[16px] border border-[var(--line)] bg-[var(--bg-soft)] p-3 sm:p-5">
+            <header className="rounded-[12px] border border-[var(--line)] bg-white p-4 sm:p-5">
+              <p className="px-2 text-xs font-semibold uppercase tracking-wide text-[var(--slate)]">
+                {schoolName.trim() || 'Your school'} · {formatRange(editing.dateFrom, editing.dateTo)}
+              </p>
+              <InlineText
+                label="Newsletter title"
+                placeholder="Newsletter title"
+                className="mt-1 text-2xl font-bold leading-tight text-[var(--navy)]"
+                value={editing.title}
+                max={MAX_TITLE_LENGTH}
+                readOnly={readOnly}
+                onChange={(title) => patch({ title })}
+              />
+              <div className="px-2">
+                <Counter value={editing.title.length} max={MAX_TITLE_LENGTH} />
               </div>
+            </header>
 
-              {editing.sections.map((s, i) => (
-                <div key={s.id} className={card}>
-                  <div className="flex items-center justify-between gap-2">
-                    <label htmlFor={`${uid}-h-${s.id}`} className="text-sm font-semibold text-[var(--navy)]">
-                      Section {i + 1} heading
-                    </label>
-                    <Counter value={s.heading.length} max={MAX_HEADING_LENGTH} />
-                  </div>
-                  <input
-                    id={`${uid}-h-${s.id}`}
-                    className={`${field} mt-1`}
-                    value={s.heading}
-                    readOnly={readOnly}
-                    onChange={(e) => patch({ sections: sectionOps.updateSection(editing.sections, s.id, { heading: e.target.value }) })}
-                  />
-                  <div className="mt-3 flex items-center justify-between gap-2">
-                    <label htmlFor={`${uid}-b-${s.id}`} className="text-sm font-semibold text-[var(--navy)]">
-                      Section {i + 1} text
-                    </label>
+            {editing.sections.map((s, i) => (
+              <section key={s.id} aria-label={`Section ${i + 1}`} className="rounded-[12px] border border-[var(--line)] bg-white p-4 sm:p-5">
+                <InlineText
+                  label={`Section ${i + 1} heading`}
+                  placeholder="Section heading"
+                  className="text-lg font-bold text-[var(--navy)]"
+                  value={s.heading}
+                  max={MAX_HEADING_LENGTH}
+                  readOnly={readOnly}
+                  onChange={(heading) => patch({ sections: sectionOps.updateSection(editing.sections, s.id, { heading }) })}
+                />
+                {s.imageUrl ? (
+                  <figure className="mt-2 px-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={s.imageUrl} alt={s.imageCaption || s.heading || 'Newsletter photo'} className="max-h-80 w-full rounded-lg border border-[var(--line)] object-cover" />
+                    <InlineText
+                      label={`Section ${i + 1} photo caption`}
+                      placeholder="Add a caption"
+                      className="mt-1 text-xs italic text-[var(--slate)]"
+                      value={s.imageCaption ?? ''}
+                      max={MAX_IMAGE_CAPTION_LENGTH}
+                      readOnly={readOnly}
+                      onChange={(imageCaption) => patch({ sections: sectionOps.updateSection(editing.sections, s.id, { imageCaption }) })}
+                    />
+                  </figure>
+                ) : null}
+                <InlineText
+                  label={`Section ${i + 1} text`}
+                  placeholder="Click to write..."
+                  className="mt-1 text-sm leading-relaxed text-slate-700"
+                  value={s.body}
+                  max={MAX_BODY_LENGTH}
+                  readOnly={readOnly}
+                  onChange={(body) => patch({ sections: sectionOps.updateSection(editing.sections, s.id, { body }) })}
+                />
+                {s.body.length > MAX_BODY_LENGTH * 0.8 && (
+                  <div className="px-2">
                     <Counter value={s.body.length} max={MAX_BODY_LENGTH} />
                   </div>
-                  <textarea
-                    id={`${uid}-b-${s.id}`}
-                    rows={s.kind === 'text' ? 5 : 7}
-                    className={`${field} mt-1`}
-                    value={s.body}
-                    readOnly={readOnly}
-                    onChange={(e) => patch({ sections: sectionOps.updateSection(editing.sections, s.id, { body: e.target.value }) })}
-                  />
-                  {!readOnly && (
-                    <div className="mt-3 flex flex-wrap gap-2">
+                )}
+                {!readOnly && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--line)] px-2 pt-3">
+                    <label className={`${btnSecondary} cursor-pointer !px-3 !py-1.5`}>
+                      <ImagePlus className="h-4 w-4" aria-hidden="true" /> {s.imageUrl ? 'Replace photo' : 'Add photo'}
+                      <input
+                        type="file"
+                        accept={IMAGE_TYPES.join(',')}
+                        className="sr-only"
+                        aria-label={`${s.imageUrl ? 'Replace' : 'Add'} photo for section ${i + 1}`}
+                        onChange={(e) => {
+                          void replacePhoto(s.id, e.target.files?.[0])
+                          e.target.value = ''
+                        }}
+                      />
+                    </label>
+                    {s.imageUrl && (
                       <button
                         type="button"
-                        className={btnIcon}
-                        aria-label={`Move section ${i + 1} up`}
-                        disabled={i === 0}
-                        onClick={() => patch({ sections: sectionOps.moveSection(editing.sections, s.id, -1) })}
+                        className={`${btnSecondary} !px-3 !py-1.5`}
+                        onClick={() => patch({ sections: sectionOps.setSectionImage(editing.sections, s.id, undefined) })}
                       >
-                        <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                        <X className="h-4 w-4" aria-hidden="true" /> Remove photo
                       </button>
-                      <button
-                        type="button"
-                        className={btnIcon}
-                        aria-label={`Move section ${i + 1} down`}
-                        disabled={i === editing.sections.length - 1}
-                        onClick={() => patch({ sections: sectionOps.moveSection(editing.sections, s.id, 1) })}
-                      >
-                        <ArrowDown className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        className={btnSecondary}
-                        onClick={() => patch({ sections: sectionOps.removeSection(editing.sections, s.id) })}
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" /> Remove section
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))}
-
-              {!readOnly && (
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    className={btnSecondary}
-                    disabled={editing.sections.length >= MAX_SECTIONS}
-                    onClick={() => patch({ sections: sectionOps.addTextSection(editing.sections, 'A note') })}
-                  >
-                    <Plus className="h-4 w-4" aria-hidden="true" /> Add text section
-                  </button>
-                  <button type="button" className={btnPrimary} onClick={() => void save()} disabled={busy}>
-                    {busy ? 'Saving...' : 'Save draft'}
-                  </button>
-                  {editing.id && (
-                    <button type="button" className={btnSecondary} onClick={() => void remove()} disabled={busy}>
-                      <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete draft
+                    )}
+                    <span className="flex-1" />
+                    <button
+                      type="button"
+                      className={btnIcon}
+                      aria-label={`Move section ${i + 1} up`}
+                      disabled={i === 0}
+                      onClick={() => patch({ sections: sectionOps.moveSection(editing.sections, s.id, -1) })}
+                    >
+                      <ArrowUp className="h-4 w-4" aria-hidden="true" />
                     </button>
-                  )}
-                </div>
-              )}
-              {editing.sections.length >= MAX_SECTIONS && !readOnly && (
-                <p className="text-xs text-[var(--slate)]">A newsletter can have up to {MAX_SECTIONS} sections.</p>
-              )}
-            </div>
+                    <button
+                      type="button"
+                      className={btnIcon}
+                      aria-label={`Move section ${i + 1} down`}
+                      disabled={i === editing.sections.length - 1}
+                      onClick={() => patch({ sections: sectionOps.moveSection(editing.sections, s.id, 1) })}
+                    >
+                      <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className={btnIcon}
+                      aria-label={`Remove section ${i + 1}`}
+                      onClick={() => patch({ sections: sectionOps.removeSection(editing.sections, s.id) })}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+              </section>
+            ))}
 
-            <div className={`${tab === 'preview' ? 'block' : 'hidden'} lg:block`}>
-              <div className={`${card} lg:sticky lg:top-4`}>
-                <h2 className="text-sm font-semibold text-[var(--navy)]">Preview</h2>
-                <pre
-                  aria-label="Newsletter preview"
-                  className="mt-2 max-h-[70vh] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[var(--bg-soft)] p-4 font-sans text-sm leading-relaxed text-[var(--navy)]"
-                >
-                  {renderNewsletterText({
-                    title: editing.title,
-                    date_from: editing.dateFrom,
-                    date_to: editing.dateTo,
-                    sections: editing.sections,
-                  })}
-                </pre>
+            {!readOnly && (
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={btnSecondary} disabled={editing.sections.length >= MAX_SECTIONS} onClick={() => addSection('note')}>
+                  <Plus className="h-4 w-4" aria-hidden="true" /> Note
+                </button>
+                <button type="button" className={btnSecondary} disabled={editing.sections.length >= MAX_SECTIONS} onClick={() => addSection('photo')}>
+                  <ImagePlus className="h-4 w-4" aria-hidden="true" /> Photo Story
+                </button>
+                <button type="button" className={btnSecondary} disabled={editing.sections.length >= MAX_SECTIONS} onClick={() => addSection('announcement')}>
+                  <Megaphone className="h-4 w-4" aria-hidden="true" /> Announcement
+                </button>
               </div>
+            )}
+            {editing.sections.length >= MAX_SECTIONS && !readOnly && (
+              <p className="text-xs text-[var(--slate)]">A newsletter can have up to {MAX_SECTIONS} sections.</p>
+            )}
+          </article>
+
+          {!readOnly && (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={btnPrimary} onClick={() => void save()} disabled={busy}>
+                {busy ? 'Saving...' : 'Save draft'}
+              </button>
+              {editing.id && (
+                <button type="button" className={btnSecondary} onClick={() => void remove()} disabled={busy}>
+                  <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete draft
+                </button>
+              )}
             </div>
-          </div>
+          )}
+
+          <details className={card}>
+            <summary className="cursor-pointer text-sm font-semibold text-[var(--navy)]">Plain-text version</summary>
+            <pre
+              aria-label="Newsletter preview"
+              className="mt-2 max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[var(--bg-soft)] p-4 font-sans text-sm leading-relaxed text-[var(--navy)]"
+            >
+              {renderNewsletterText({ title: editing.title, date_from: editing.dateFrom, date_to: editing.dateTo, sections: editing.sections })}
+            </pre>
+          </details>
         </section>
       )}
 
