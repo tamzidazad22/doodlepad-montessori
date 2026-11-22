@@ -226,6 +226,18 @@ export default function FormsClient({
     if (typeof window !== 'undefined') setOrigin(window.location.origin)
   }, [])
 
+  useEffect(() => {
+    const reset = (e: Event) => {
+      const { section, href } = (e as CustomEvent<{ section?: string; href?: string }>).detail ?? {}
+      if (section !== 'forms' && href !== '/forms') return
+      setActiveTab('active')
+      setEditingFormId(null)
+      setViewing(null)
+    }
+    window.addEventListener('doodlepad:nav-reset', reset)
+    return () => window.removeEventListener('doodlepad:nav-reset', reset)
+  }, [])
+
   const eoiLink = origin && eoiToken ? buildPublicFormLink(origin, eoiToken) : ''
 
   const copyEoiLink = async () => {

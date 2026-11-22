@@ -169,6 +169,16 @@ export function Sidebar({
   const groups = filterNavigationByModules(primaryNavigation(role, archetype), moduleVisibility, archetype)
   const homeHref = groups[0]?.links[0]?.href ?? '/dashboard'
 
+  // Clicking the already-active item returns to that section's default view.
+  function resetToDefault(e: React.MouseEvent, section: string, href: string) {
+    e.preventDefault()
+    window.dispatchEvent(new CustomEvent('doodlepad:nav-reset', { detail: { section, href } }))
+    const [baseHref] = href.split('?')
+    if (window.location.search || window.location.hash || window.location.pathname !== baseHref) {
+      window.location.href = href
+    }
+  }
+
   // Helper to determine if a group contains the current active route
   const isGroupActive = (group: NavGroup) =>
     group.links.some((l) => section === l.section || path === l.href || matchesPath(path, l.href))
@@ -340,7 +350,10 @@ export function Sidebar({
           <div className="flex items-center justify-between gap-2">
             <Link
               href={homeHref}
-              onClick={() => setOpen(false)}
+              onClick={(e) => {
+                setOpen(false)
+                if (path === homeHref) resetToDefault(e, groups[0]?.links[0]?.section ?? '', homeHref)
+              }}
               className="flex min-w-0 flex-1 items-center gap-3"
               title={displaySchoolName}
             >
@@ -510,7 +523,10 @@ export function Sidebar({
                           key={l.href}
                           href={l.href}
                           tabIndex={isOpen ? 0 : -1}
-                          onClick={() => setOpen(false)}
+                          onClick={(e) => {
+                            setOpen(false)
+                            if (isActive) resetToDefault(e, l.section, l.href)
+                          }}
                           aria-current={isActive ? 'page' : undefined}
                           className={`flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors ${
                             isActive

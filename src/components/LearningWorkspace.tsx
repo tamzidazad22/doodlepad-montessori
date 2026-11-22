@@ -363,6 +363,20 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
       setScheduleHandled(true)
     }
   }, [data, urlScheduleActivity, scheduleHandled])
+  useEffect(() => {
+    const reset = (e: Event) => {
+      const { section, href } = (e as CustomEvent<{ section?: string; href?: string }>).detail ?? {}
+      if (section !== 'schedule' && href !== '/sessions') return
+      setActivity(null)
+      setSession(null)
+      setRecord(null)
+      setSeriesMode(false)
+      setDirty(false)
+      setError('')
+    }
+    window.addEventListener('doodlepad:nav-reset', reset)
+    return () => window.removeEventListener('doodlepad:nav-reset', reset)
+  }, [])
   async function save(payload: Record<string, unknown>) {
     setBusy(true)
     setError('')
