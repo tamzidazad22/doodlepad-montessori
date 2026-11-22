@@ -4,9 +4,6 @@ import { useState, useCallback, useEffect, useMemo, type FormEvent } from 'react
 import Link from 'next/link'
 import {
   Shield,
-  ArrowLeft,
-  RefreshCw,
-  LogOut,
   Building2,
   Mail,
   Phone,
@@ -19,6 +16,7 @@ import {
   CheckCircle2,
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
+import { AdminHeader } from '@/components/admin/AdminHeader'
 import { BrandLoader } from '@/components/brand/BrandLoader'
 
 interface PilotRequest {
@@ -89,6 +87,8 @@ function getInitials(name: string): string {
 export default function PilotRequestsPage() {
   const [access, setAccess] = useState<'checking' | 'allowed' | 'signin' | 'denied'>('checking')
   const [requests, setRequests] = useState<PilotRequest[]>([])
+  const [actorEmail, setActorEmail] = useState<string | null>(null)
+  const [actorRole, setActorRole] = useState<'super_admin' | 'admin' | null>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [signingIn, setSigningIn] = useState(false)
@@ -96,10 +96,16 @@ export default function PilotRequestsPage() {
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [searchQuery, setSearchQuery] = useState('')
 
-  const applyRequests = useCallback((status: number, data: { requests?: PilotRequest[] }) => {
+  const applyRequests = useCallback((status: number, data: {
+    requests?: PilotRequest[]
+    actorEmail?: string
+    actorRole?: 'super_admin' | 'admin'
+  }) => {
     if (status === 401 || status === 403) setAccess('signin')
     else {
       setRequests(data.requests || [])
+      setActorEmail(data.actorEmail || null)
+      setActorRole(data.actorRole || null)
       setAccess('allowed')
     }
   }, [])
@@ -228,53 +234,13 @@ export default function PilotRequestsPage() {
 
   return (
     <div className="min-h-screen bg-[var(--bg,#F8FAFC)] text-slate-800">
-      {/* Editorial Header */}
-      <header className="sticky top-0 z-40 bg-[var(--navy)]/95 backdrop-blur-md px-6 py-4 sm:px-8 border-b border-white/10 shadow-sm text-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[var(--emerald,#10B981)] font-bold text-white shadow-sm">
-              <Shield className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg font-bold tracking-tight text-white">Pilot inquiries</h1>
-                <span className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-xs font-semibold text-slate-200">
-                  {requests.length} inquiries
-                </span>
-              </div>
-              <p className="text-xs text-slate-400">Manage inbound campus pilot applications &amp; onboarding</p>
-            </div>
-          </div>
-
-          {/* Tactile Navigation Actions */}
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={fetchRequests}
-              className="flex items-center gap-1.5 rounded-[7px] border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10 hover:text-white"
-            >
-              <RefreshCw className="h-3.5 w-3.5" /> Refresh
-            </button>
-            <Link
-              href="/admin/schools"
-              className="flex items-center gap-1.5 rounded-[7px] border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10 hover:text-white"
-            >
-              <Building2 className="h-3.5 w-3.5" /> Schools
-            </Link>
-            <Link
-              href="/admin"
-              className="flex items-center gap-1.5 rounded-[7px] border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10 hover:text-white"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> Users
-            </Link>
-            <button
-              onClick={handleSignOut}
-              className="flex items-center gap-1.5 rounded-[7px] border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-red-500/20 hover:text-red-200"
-            >
-              <LogOut className="h-3.5 w-3.5" /> Sign out
-            </button>
-          </div>
-        </div>
-      </header>
+      <AdminHeader
+        currentTab="pilot-requests"
+        actorEmail={actorEmail}
+        actorRole={actorRole}
+        onRefresh={fetchRequests}
+        onSignOut={handleSignOut}
+      />
 
       <div className="mx-auto max-w-7xl px-6 py-8">
         {/* Metric summary strip */}

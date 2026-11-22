@@ -13,7 +13,6 @@ import {
   RefreshCw,
   Search,
   X,
-  LogOut,
   UserPlus,
   UserCog,
   Crown,
@@ -27,6 +26,7 @@ import {
   ChevronDown,
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
+import { AdminHeader } from '@/components/admin/AdminHeader'
 import { BrandLoader } from '@/components/brand/BrandLoader'
 import {
   PlatformRole,
@@ -507,80 +507,23 @@ function AdminContent() {
   // ── Admin dashboard ──
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
-      {/* Top Header */}
-      <header className="sticky top-0 z-40 bg-[var(--navy)]/95 backdrop-blur-md px-6 py-4 sm:px-8 border-b border-white/10 shadow-sm flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-[8px] bg-[var(--emerald)] flex items-center justify-center border-2 border-white/20 shadow-xs text-white">
-            <Shield className="h-4.5 w-4.5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-white font-bold text-lg tracking-tight">Doodlepad Admin</h1>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--emerald)]">
-                • Platform
-              </span>
-            </div>
-            <p className="text-white/50 text-xs font-medium">Hierarchy &amp; User Management</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2.5 sm:gap-3">
-          <Link
-            href="/admin/schools"
-            className="px-3 py-1.5 rounded-[7px] border border-white/10 bg-white/5 hover:border-white/25 hover:bg-white/10 transition-all text-xs font-semibold text-white/80 hover:text-white"
-          >
-            Schools
-          </Link>
-          <Link
-            href="/admin/pilot-requests"
-            className="px-3 py-1.5 rounded-[7px] border border-white/10 bg-white/5 hover:border-white/25 hover:bg-white/10 transition-all text-xs font-semibold text-white/80 hover:text-white"
-          >
-            Pilot Requests
-          </Link>
+      <AdminHeader
+        currentTab="users"
+        actorEmail={actorEmail}
+        actorRole={actorRole}
+        onSignOut={handleSignOut}
+        primaryAction={
           <button
-            onClick={handleSignOut}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] border border-white/10 bg-white/5 hover:border-white/25 hover:bg-white/10 transition-all text-xs font-semibold text-white/80 hover:text-white cursor-pointer"
+            onClick={openAddUserModal}
+            className="inline-flex items-center gap-1.5 bg-[var(--emerald)] text-white border-2 border-[var(--navy)] rounded-[7px] font-bold px-4 py-2 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] transition-all text-xs sm:text-sm cursor-pointer shadow-sm"
           >
-            <LogOut className="h-3.5 w-3.5" /> Sign out
+            <UserPlus className="h-4 w-4" />
+            Add User
           </button>
-        </div>
-      </header>
+        }
+      />
 
       <div className="p-6 sm:p-8 max-w-7xl mx-auto space-y-6">
-        {/* Signed In Hierarchy Status Banner */}
-        <div className="bg-gradient-to-r from-[var(--navy)] to-[#1E293B] text-white rounded-[12px] p-5 shadow-sm border border-slate-700/60 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-[8px] bg-purple-500/20 border border-purple-400/30 flex items-center justify-center text-purple-300 shrink-0">
-              <Crown className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs uppercase font-bold text-purple-300 tracking-wider">
-                  Active Operator
-                </span>
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-200">
-                  <span className="h-1.5 w-1.5 rounded-full bg-purple-400" />
-                  {actorRole === 'super_admin' ? 'Level 1 · Super Admin' : 'Level 2 · Platform Admin'}
-                </span>
-              </div>
-              <p className="text-sm font-bold text-white mt-0.5">
-                {actorEmail}{' '}
-                <span className="text-xs font-normal text-slate-300">
-                  — You have hierarchical authority to manage and edit all users at your level and below.
-                </span>
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={openAddUserModal}
-              className="inline-flex items-center gap-1.5 bg-[var(--emerald)] text-white border-2 border-[var(--navy)] rounded-[7px] font-bold px-4 py-2 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] transition-all text-xs sm:text-sm cursor-pointer shadow-sm"
-            >
-              <UserPlus className="h-4 w-4" />
-              Add User
-            </button>
-          </div>
-        </div>
-
         {/* Stats Row */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {[

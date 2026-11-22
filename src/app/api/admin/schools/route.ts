@@ -121,6 +121,8 @@ export async function GET() {
     schools: enriched,
     users: candidateUsers,
     isSuperAdmin: access.isSuperAdmin,
+    actorEmail: access.user.email,
+    actorRole: access.role,
   })
 }
 

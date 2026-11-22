@@ -5,10 +5,8 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import {
   Shield,
-  ArrowLeft,
   RefreshCw,
   Users,
-  LogOut,
   Plus,
   X,
   Copy,
@@ -23,6 +21,7 @@ import {
   AlertCircle,
   Trash2,
 } from 'lucide-react'
+import { AdminHeader } from '@/components/admin/AdminHeader'
 import { BrandLoader } from '@/components/brand/BrandLoader'
 import {
   MODULE_SETTINGS,
@@ -182,6 +181,8 @@ function SchoolsContent() {
   // Edit School Modal State
   const [availableUsers, setAvailableUsers] = useState<CandidateUser[]>([])
   const [isSuperAdmin, setIsSuperAdmin] = useState(false)
+  const [actorEmail, setActorEmail] = useState<string | null>(null)
+  const [actorRole, setActorRole] = useState<'super_admin' | 'admin' | null>(null)
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
   const [editingSchool, setEditingSchool] = useState<School | null>(null)
   const [editName, setEditName] = useState('')
@@ -266,13 +267,19 @@ function SchoolsContent() {
   const applySchools = useCallback(
     (
       status: number,
-      data: { schools?: School[]; users?: CandidateUser[]; isSuperAdmin?: boolean },
+      data: { schools?: School[]; users?: CandidateUser[]
+        isSuperAdmin?: boolean
+        actorEmail?: string
+        actorRole?: 'super_admin' | 'admin'
+      },
     ) => {
       if (status === 401 || status === 403) setAccess('signin')
       else {
         setSchools(data.schools || [])
         setAvailableUsers(data.users || [])
         setIsSuperAdmin(Boolean(data.isSuperAdmin))
+        setActorEmail(data.actorEmail || null)
+        setActorRole(data.actorRole || null)
         setAccess('allowed')
       }
     },
@@ -622,53 +629,21 @@ function SchoolsContent() {
 
   return (
     <div className="min-h-screen bg-[var(--bg)]">
-      <header className="sticky top-0 z-40 bg-[var(--navy)]/95 backdrop-blur-md px-6 py-4 sm:px-8 border-b border-white/10 shadow-sm">
-        <div className="mx-auto flex max-w-6xl items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[var(--emerald)] border-2 border-white/20 shadow-xs">
-              <Shield className="h-4.5 w-4.5 text-white" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold text-white tracking-tight">Schools</h1>
-              <p className="text-xs text-white/50 font-medium">
-                {schools.length} {schools.length === 1 ? 'school' : 'schools'} provisioned
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2.5 sm:gap-3">
-            <button
-              onClick={openCreateModal}
-              className="flex items-center gap-1.5 bg-[var(--emerald)] text-white border-2 border-[var(--navy)] rounded-[7px] font-bold px-4 py-2 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] transition-all text-xs sm:text-sm cursor-pointer shadow-sm"
-            >
-              <Plus className="h-4 w-4" /> Create School
-            </button>
-            <button
-              onClick={fetchSchools}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] border border-white/10 bg-white/5 hover:border-white/25 hover:bg-white/10 transition-all text-xs font-semibold text-white/80 hover:text-white cursor-pointer"
-            >
-              <RefreshCw className="h-3.5 w-3.5" /> Refresh
-            </button>
-            <Link
-              href="/admin/pilot-requests"
-              className="px-3 py-1.5 rounded-[7px] border border-white/10 bg-white/5 hover:border-white/25 hover:bg-white/10 transition-all text-xs font-semibold text-white/80 hover:text-white"
-            >
-              Pilot requests
-            </Link>
-            <Link
-              href="/admin"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] border border-white/10 bg-white/5 hover:border-white/25 hover:bg-white/10 transition-all text-xs font-semibold text-white/80 hover:text-white"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> Users
-            </Link>
-            <button
-              onClick={handleSignOut}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] border border-white/10 bg-white/5 hover:border-white/25 hover:bg-white/10 transition-all text-xs font-semibold text-white/80 hover:text-white cursor-pointer"
-            >
-              <LogOut className="h-3.5 w-3.5" /> Sign out
-            </button>
-          </div>
-        </div>
-      </header>
+      <AdminHeader
+        currentTab="schools"
+        actorEmail={actorEmail}
+        actorRole={actorRole}
+        onRefresh={fetchSchools}
+        onSignOut={handleSignOut}
+        primaryAction={
+          <button
+            onClick={openCreateModal}
+            className="flex items-center gap-1.5 bg-[var(--emerald)] text-white border-2 border-[var(--navy)] rounded-[7px] font-bold px-4 py-2 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] transition-all text-xs sm:text-sm cursor-pointer shadow-sm"
+          >
+            <Plus className="h-4 w-4" /> Create School
+          </button>
+        }
+      />
 
       <div className="mx-auto max-w-6xl px-6 py-8 sm:px-8">
         {activeImpersonation && (
@@ -722,24 +697,17 @@ function SchoolsContent() {
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-slate-200 bg-slate-100 text-xs font-extrabold text-slate-800 transition-colors group-hover:border-[var(--navy)]">
                       {initials}
                     </div>
-                    <div className="min-w-0">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <h2 className="truncate text-sm font-bold text-[var(--navy)]">{s.name}</h2>
-                        {(() => {
-                          const badge = archetypeBadge(s.module_visibility)
-                          return (
-                            <span
-                              className={`inline-flex shrink-0 items-center rounded-full border px-2 py-px text-[11px] font-semibold ${badge.className}`}
-                            >
-                              {badge.label}
-                            </span>
-                          )
-                        })()}
-                      </div>
-                      <p className="truncate text-xs font-medium text-slate-500">
-                        {s.operator_email ? `Operator: ${s.operator_email}` : 'Unassigned operator'}
-                      </p>
-                    </div>
+                    <h2 className="truncate text-sm font-bold text-[var(--navy)]">{s.name}</h2>
+                    {(() => {
+                      const badge = archetypeBadge(s.module_visibility)
+                      return (
+                        <span
+                          className={`inline-flex shrink-0 items-center rounded-full border px-2 py-px text-[11px] font-semibold ${badge.className}`}
+                        >
+                          {badge.label}
+                        </span>
+                      )
+                    })()}
                   </div>
 
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -765,7 +733,11 @@ function SchoolsContent() {
                       type="button"
                       onClick={() => openEditModal(s)}
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-[7px] border border-[var(--line)] bg-white px-2.5 py-1.5 text-xs font-bold text-[var(--navy)] transition-all hover:border-[var(--navy)]"
-                      title={`Reassign the operator for ${s.name}`}
+                      title={
+                        s.operator_email
+                          ? `Operator: ${s.operator_email} (click to reassign)`
+                          : `Assign operator for ${s.name}`
+                      }
                     >
                       <UserCheck className="h-3.5 w-3.5 text-slate-500" />
                       <span>Operator</span>

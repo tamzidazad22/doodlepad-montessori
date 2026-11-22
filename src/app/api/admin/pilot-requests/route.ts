@@ -15,7 +15,11 @@ export async function GET() {
     .select('*')
     .order('created_at', { ascending: false })
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ requests: data ?? [] })
+  return NextResponse.json({
+    requests: data ?? [],
+    actorEmail: access.user.email,
+    actorRole: access.role,
+  })
 }
 
 // PATCH — update a request's status. Platform admins only.
