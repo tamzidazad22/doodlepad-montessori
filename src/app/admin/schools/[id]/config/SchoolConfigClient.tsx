@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Check, ChevronRight, Info, Link2, Save, AlertCircle } from 'lucide-react'
+import { Pencil, ArrowLeft, Check, ChevronRight, Info, Link2, Save, AlertCircle } from 'lucide-react'
 import {
   ARCHETYPE_LABELS,
   ARCHETYPE_PRESETS,
@@ -19,6 +19,9 @@ import {
 } from '@/lib/modules'
 import {
   applyPreset,
+  buildSchoolConfigPayload,
+  domainCounts,
+  toggleDomain,
   isModuleOn,
   sameCapabilities,
   submodulesOfModule,
@@ -69,13 +72,18 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (nex
 
 export default function SchoolConfigClient({ school, initialVisibility }: Props) {
   const [saved, setSaved] = useState<ModuleVisibility>(initialVisibility)
+  const [savedDetails, setSavedDetails] = useState({ name: school.name, philosophy: school.philosophy ?? '' })
+  const [name, setName] = useState(school.name)
+  const [philosophy, setPhilosophy] = useState(school.philosophy ?? '')
+  const [editingDetails, setEditingDetails] = useState(false)
   const [visibility, setVisibility] = useState<ModuleVisibility>(initialVisibility)
   const [notes, setNotes] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const dirty = useMemo(() => !sameCapabilities(saved, visibility), [saved, visibility])
+  const detailsDirty = name.trim() !== savedDetails.name || philosophy.trim().toLowerCase() !== savedDetails.philosophy.trim().toLowerCase()
+  const dirty = useMemo(() => !sameCapabilities(saved, visibility), [saved, visibility]) || detailsDirty
 
   const showToast = useCallback((message: string, tone: 'success' | 'error') => {
     if (toastTimer.current) clearTimeout(toastTimer.current)
@@ -107,12 +115,16 @@ export default function SchoolConfigClient({ school, initialVisibility }: Props)
   }
 
   const handleSave = async () => {
+    if (!name.trim()) {
+      showToast('School name is required.', 'error')
+      return
+    }
     setSaving(true)
     try {
       const res = await fetch('/api/admin/schools', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ schoolId: school.id, module_visibility: visibility }),
+        body: JSON.stringify(buildSchoolConfigPayload({ schoolId: school.id, name, philosophy, visibility })),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || 'Could not save the configuration.')
@@ -120,7 +132,12 @@ export default function SchoolConfigClient({ school, initialVisibility }: Props)
       setSaved(next)
       setVisibility(next)
       setNotes([])
-      showToast('Capabilities saved.', 'success')
+      const nextDetails = { name: data.school?.name ?? name.trim(), philosophy: data.school?.philosophy ?? philosophy.trim() }
+      setSavedDetails(nextDetails)
+      setName(nextDetails.name)
+      setPhilosophy(nextDetails.philosophy)
+      setEditingDetails(false)
+      showToast('School changes saved.', 'success')
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not save the configuration.', 'error')
     } finally {
@@ -130,6 +147,9 @@ export default function SchoolConfigClient({ school, initialVisibility }: Props)
 
   const handleDiscard = () => {
     setVisibility(saved)
+    setName(savedDetails.name)
+    setPhilosophy(savedDetails.philosophy)
+    setEditingDetails(false)
     setNotes([])
   }
 
@@ -183,14 +203,14 @@ export default function SchoolConfigClient({ school, initialVisibility }: Props)
 
   return (
     <div className="min-h-screen bg-slate-50 pb-28">
-      <header className="border-b border-[var(--line)] bg-white">
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[var(--line)] shadow-xs">
         <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6">
           <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-xs font-medium text-slate-500">
             <Link href="/admin" className="hover:text-[var(--navy)]">Admin</Link>
             <ChevronRight className="h-3 w-3" aria-hidden="true" />
             <Link href="/admin/schools" className="hover:text-[var(--navy)]">Schools</Link>
             <ChevronRight className="h-3 w-3" aria-hidden="true" />
-            <span className="max-w-[16rem] truncate">{school.name}</span>
+            <span className="max-w-[16rem] truncate">{savedDetails.name}</span>
             <ChevronRight className="h-3 w-3" aria-hidden="true" />
             <span className="font-semibold text-[var(--navy)]" aria-current="page">Configure Capabilities</span>
           </nav>
@@ -206,7 +226,7 @@ export default function SchoolConfigClient({ school, initialVisibility }: Props)
               </Link>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-xl font-extrabold text-[var(--navy)]">{school.name}</h1>
+                  <h1 className="text-xl font-extrabold text-[var(--navy)]">{savedDetails.name}</h1>
                   <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-[var(--emerald-dark,#047857)]">
                     {ARCHETYPE_LABELS[archetype].name}
                     {archetype !== 'custom' && !matchesPreset ? ' (customized)' : ''}
@@ -248,11 +268,76 @@ export default function SchoolConfigClient({ school, initialVisibility }: Props)
           </div>
         )}
 
+        <section aria-labelledby="school-details" className="rounded-2xl border border-[var(--line)] bg-white p-4 shadow-xs sm:p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="school-details" className="text-base font-extrabold text-[var(--navy)]">School details</h2>
+            <button
+              type="button"
+              onClick={() => setEditingDetails((v) => !v)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[7px] border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] shadow-xs transition-all hover:border-[var(--navy)]"
+            >
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              {editingDetails ? 'Done' : 'Edit Details'}
+            </button>
+          </div>
+          {editingDetails ? (
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-1">
+                <label htmlFor="school-name" className="text-xs font-bold text-slate-600">School name</label>
+                <input
+                  id="school-name"
+                  value={name}
+                  maxLength={120}
+                  onChange={(e) => setName(e.target.value)}
+                  className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] focus:border-[var(--navy)] focus:outline-none"
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label htmlFor="school-philosophy" className="text-xs font-bold text-slate-600">Philosophy</label>
+                <input
+                  id="school-philosophy"
+                  value={philosophy}
+                  onChange={(e) => setPhilosophy(e.target.value)}
+                  className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] focus:border-[var(--navy)] focus:outline-none"
+                />
+              </div>
+            </div>
+          ) : (
+            <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+              <div><dt className="text-xs font-bold text-slate-500">School name</dt><dd className="font-semibold text-[var(--navy)]">{name}</dd></div>
+              <div><dt className="text-xs font-bold text-slate-500">Philosophy</dt><dd className="font-semibold capitalize text-[var(--navy)]">{philosophy || 'Not set'}</dd></div>
+            </dl>
+          )}
+        </section>
+
         {DOMAINS.map((domain) => {
           const modules = MODULE_DEFINITIONS.filter((m) => m.domain === (domain.key as DomainKey))
           return (
             <section key={domain.key} aria-labelledby={`domain-${domain.key}`} className="rounded-2xl border border-[var(--line)] bg-white p-4 shadow-xs sm:p-5">
-              <h2 id={`domain-${domain.key}`} className="text-base font-extrabold text-[var(--navy)]">{domain.name}</h2>
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 id={`domain-${domain.key}`} className="text-base font-extrabold text-[var(--navy)]">{domain.name}</h2>
+                  <p className="text-xs font-medium text-slate-500">
+                    {domainCounts(visibility, domain.key as DomainKey).on} of {domainCounts(visibility, domain.key as DomainKey).total} features on
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => commit(toggleDomain(visibility, domain.key as DomainKey, true))}
+                    className="cursor-pointer rounded-[7px] border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] shadow-xs transition-all hover:border-[var(--navy)]"
+                  >
+                    Enable All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => commit(toggleDomain(visibility, domain.key as DomainKey, false))}
+                    className="cursor-pointer rounded-[7px] border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-bold text-slate-600 shadow-xs transition-all hover:border-[var(--navy)]"
+                  >
+                    Disable All
+                  </button>
+                </div>
+              </div>
               {domain.key === 'finance' ? (
                 <div className="mt-4 space-y-5">
                   {FINANCE_GROUPS.map((group, i) => (

@@ -229,7 +229,7 @@ export default function PilotRequestsPage() {
   return (
     <div className="min-h-screen bg-[var(--bg,#F8FAFC)] text-slate-800">
       {/* Editorial Header */}
-      <header className="border-b border-slate-800 bg-[var(--navy,#0F172A)] px-6 py-4 text-white">
+      <header className="sticky top-0 z-40 bg-[var(--navy)]/95 backdrop-blur-md px-6 py-4 sm:px-8 border-b border-white/10 shadow-sm text-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[var(--emerald,#10B981)] font-bold text-white shadow-sm">

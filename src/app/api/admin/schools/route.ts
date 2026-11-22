@@ -483,23 +483,11 @@ export async function PATCH(req: NextRequest) {
   }
 
   if (Object.keys(updates).length > 0) {
-    const query = adminClient.from('schools').update(updates).eq('id', schoolId)
-    if (updates.module_visibility !== undefined) {
-      const guarded = existingSchool.module_visibility == null
-        ? query.is('module_visibility', null)
-        : query.filter('module_visibility', 'eq', JSON.stringify(existingSchool.module_visibility))
-      const { data, error } = await guarded.select('id').maybeSingle()
-      if (error) {
-        return NextResponse.json({ error: error.message || 'Failed to update school.' }, { status: 500 })
-      }
-      if (!data) {
-        return NextResponse.json({ error: 'School settings changed. Refresh and save again.' }, { status: 409 })
-      }
-    } else {
-      const { error } = await query
-      if (error) {
-        return NextResponse.json({ error: error.message || 'Failed to update school.' }, { status: 500 })
-      }
+    // Last-write-wins: platform admins are the only writers here, so no optimistic
+    // concurrency guard (the previous jsonb equality filter produced false 409s).
+    const { error } = await adminClient.from('schools').update(updates).eq('id', schoolId)
+    if (error) {
+      return NextResponse.json({ error: error.message || 'Failed to update school.' }, { status: 500 })
     }
   }
 

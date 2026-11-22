@@ -508,7 +508,7 @@ function AdminContent() {
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
       {/* Top Header */}
-      <header className="bg-[var(--navy)] px-6 py-4 sm:px-8 flex items-center justify-between border-b border-white/10">
+      <header className="sticky top-0 z-40 bg-[var(--navy)]/95 backdrop-blur-md px-6 py-4 sm:px-8 border-b border-white/10 shadow-sm flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="h-9 w-9 rounded-[8px] bg-[var(--emerald)] flex items-center justify-center border-2 border-white/20 shadow-xs text-white">
             <Shield className="h-4.5 w-4.5" />

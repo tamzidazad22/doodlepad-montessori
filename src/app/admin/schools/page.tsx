@@ -22,6 +22,7 @@ import {
   ExternalLink,
   Settings,
   Pencil,
+  UserCheck,
   DollarSign,
   AlertCircle,
   Trash2,
@@ -626,7 +627,7 @@ function SchoolsContent() {
 
   return (
     <div className="min-h-screen bg-[var(--bg)]">
-      <header className="bg-[var(--navy)] px-6 py-4 sm:px-8 border-b border-white/10">
+      <header className="sticky top-0 z-40 bg-[var(--navy)]/95 backdrop-blur-md px-6 py-4 sm:px-8 border-b border-white/10 shadow-sm">
         <div className="mx-auto flex max-w-6xl items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[var(--emerald)] border-2 border-white/20 shadow-xs">
@@ -790,19 +791,19 @@ function SchoolsContent() {
                       <Link
                         href={`/admin/schools/${s.id}/config`}
                         className="bg-[var(--navy)] text-white border-2 border-[var(--navy)] rounded-[7px] px-3 py-1.5 text-xs font-bold hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] transition-all inline-flex items-center gap-1.5 shadow-xs"
-                        title={`Configure capabilities for ${s.name}`}
+                        title={`Edit ${s.name}`}
                       >
-                        <Settings className="h-3.5 w-3.5 text-[var(--emerald)]" />
-                        <span>Configure Capabilities</span>
+                        <Pencil className="h-3.5 w-3.5 text-[var(--emerald)]" />
+                        <span>Edit School</span>
                       </Link>
-
                       <button
                         type="button"
                         onClick={() => openEditModal(s)}
-                        className="bg-white text-[var(--navy)] border border-[var(--line)] rounded-[7px] px-3 py-1.5 text-xs font-bold hover:border-[var(--navy)] transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                        className="bg-white text-[var(--navy)] border border-[var(--line)] rounded-[7px] px-3 py-1.5 text-xs font-bold hover:border-[var(--navy)] transition-all inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
+                        title={`Reassign the operator for ${s.name}`}
                       >
-                        <Pencil className="h-3.5 w-3.5 text-slate-500" />
-                        <span>Edit School</span>
+                        <UserCheck className="h-3.5 w-3.5 text-slate-500" />
+                        <span>Operator</span>
                       </button>
                       <Link
                         href={`/settings?school_id=${s.id}`}
@@ -1165,9 +1166,9 @@ function SchoolsContent() {
             <form onSubmit={handleEditSchool} className="space-y-4">
               <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
                 <div>
-                  <h2 className="text-lg font-bold text-[#0F172A]">Edit School: {editingSchool.name}</h2>
+                  <h2 className="text-lg font-bold text-[#0F172A]">Reassign Operator: {editingSchool.name}</h2>
                   <p className="text-xs text-[#64748B]">
-                    Update school details, operator assignment, and permissions.
+                    Change who operates this school. The new operator will manage the school workspace. To edit capabilities, use Edit School.
                   </p>
                 </div>
                 <button

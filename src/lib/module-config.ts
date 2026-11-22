@@ -1,9 +1,11 @@
 import {
   ALL_MODULE_KEYS,
   ARCHETYPE_PRESETS,
+  MODULE_DEFINITIONS,
   LEGACY_MODULE_SUBMODULES,
   SUBMODULE_DEFINITIONS,
   normalizeModuleVisibility,
+  type DomainKey,
   type ModuleDefinitionKey,
   type ModuleKey,
   type ModuleVisibility,
@@ -109,6 +111,37 @@ export function toggleSubmodule(current: ModuleVisibility, key: SubmoduleKey, on
 export function toggleModule(current: ModuleVisibility, moduleKey: ModuleDefinitionKey, on: boolean): ConfigChange {
   const keys = submodulesOfModule(moduleKey)
   return on ? applyChanges(current, keys, []) : applyChanges(current, [], keys)
+}
+
+/** Submodule keys belonging to every module of a domain. */
+export function submodulesOfDomain(domain: DomainKey): SubmoduleKey[] {
+  return MODULE_DEFINITIONS.filter((m) => m.domain === domain).flatMap((m) => submodulesOfModule(m.key))
+}
+
+export function domainCounts(visibility: ModuleVisibility, domain: DomainKey): { on: number; total: number } {
+  const keys = submodulesOfDomain(domain)
+  return { on: keys.filter((k) => visibility[k] === true).length, total: keys.length }
+}
+
+/** Bulk toggle: enables or disables every module and submodule in a domain (dependencies cascade). */
+export function toggleDomain(current: ModuleVisibility, domain: DomainKey, on: boolean): ConfigChange {
+  const keys = submodulesOfDomain(domain)
+  return on ? applyChanges(current, keys, []) : applyChanges(current, [], keys)
+}
+
+/** Body sent to PATCH /api/admin/schools by the school configuration screen. */
+export function buildSchoolConfigPayload(input: {
+  schoolId: string
+  name: string
+  philosophy: string
+  visibility: ModuleVisibility
+}) {
+  return {
+    schoolId: input.schoolId,
+    name: input.name.trim(),
+    philosophy: input.philosophy.trim(),
+    module_visibility: input.visibility,
+  }
 }
 
 export function applyPreset(archetype: PresetArchetype): ConfigChange {
