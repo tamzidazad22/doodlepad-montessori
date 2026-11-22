@@ -24,6 +24,8 @@ import {
   ChevronDown,
   Check,
   Bot,
+  Layers,
+  Globe,
 } from 'lucide-react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { createClient } from '@/lib/supabase/client'
@@ -70,6 +72,42 @@ const icons = {
   today: LayoutDashboard,
   admissions: FileText,
   staff: Users,
+}
+
+function getModuleIcon(title: string) {
+  const lower = title.toLowerCase()
+  if (
+    lower.includes('student') ||
+    lower.includes('children') ||
+    lower.includes('admission') ||
+    lower.includes('learner') ||
+    lower.includes('people') ||
+    lower.includes('family')
+  ) {
+    return Users
+  }
+  if (
+    lower.includes('learning') ||
+    lower.includes('studio') ||
+    lower.includes('care') ||
+    lower.includes('today') ||
+    lower.includes('curriculum') ||
+    lower.includes('program')
+  ) {
+    return BookOpen
+  }
+  if (
+    lower.includes('finance') ||
+    lower.includes('staff') ||
+    lower.includes('billing') ||
+    lower.includes('payroll')
+  ) {
+    return CreditCard
+  }
+  if (lower.includes('admin') || lower.includes('setting') || lower.includes('role')) {
+    return Settings
+  }
+  return Layers
 }
 
 export function Sidebar({
@@ -183,6 +221,77 @@ export function Sidebar({
   const isGroupActive = (group: NavGroup) =>
     group.links.some((l) => section === l.section || path === l.href || matchesPath(path, l.href))
 
+  const titledGroups = groups.filter((g) => Boolean(g.groupTitle))
+  const activeTitledGroup = titledGroups.find((g) => isGroupActive(g))?.groupTitle
+
+  const [selectedModule, setSelectedModule] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = localStorage.getItem('doodlepad:sidebar-module')
+        if (stored === 'all') return 'all'
+        if (stored && titledGroups.some((g) => g.groupTitle === stored)) {
+          if (activeTitledGroup && activeTitledGroup !== stored) {
+            return activeTitledGroup
+          }
+          return stored
+        }
+      } catch {
+        // Storage not available
+      }
+    }
+    return activeTitledGroup || 'all'
+  })
+
+  // Validate that selectedModule is 'all' or in titledGroups
+  const isSelectedModuleValid =
+    selectedModule === 'all' || titledGroups.some((g) => g.groupTitle === selectedModule)
+  const effectiveSelectedModule = isSelectedModuleValid ? selectedModule : 'all'
+
+  // Auto-sync selected module when route changes to another module
+  const lastLocationRef = useRef(`${path}:${section}`)
+  useEffect(() => {
+    const currentLocation = `${path}:${section}`
+    if (lastLocationRef.current !== currentLocation) {
+      lastLocationRef.current = currentLocation
+      const activeGroup = titledGroups.find((g) => isGroupActive(g))
+      if (
+        activeGroup?.groupTitle &&
+        effectiveSelectedModule !== 'all' &&
+        effectiveSelectedModule !== activeGroup.groupTitle
+      ) {
+        setSelectedModule(activeGroup.groupTitle)
+        try {
+          localStorage.setItem('doodlepad:sidebar-module', activeGroup.groupTitle)
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }, [path, section, titledGroups, effectiveSelectedModule])
+
+  const handleSelectModule = (mod: string) => {
+    setSelectedModule(mod)
+    try {
+      localStorage.setItem('doodlepad:sidebar-module', mod)
+    } catch {
+      // ignore
+    }
+    if (mod !== 'all') {
+      setExpandedSections((prev) => ({ ...prev, [mod]: true }))
+    }
+  }
+
+  const isFiltered = effectiveSelectedModule !== 'all'
+  const visibleGroups = isFiltered
+    ? [
+        ...groups.filter((g) => !g.groupTitle),
+        ...groups.filter((g) => g.groupTitle === effectiveSelectedModule),
+      ]
+    : groups
+
+  const activeModuleTitle = effectiveSelectedModule === 'all' ? 'All Modules' : effectiveSelectedModule
+  const ActiveModuleIcon = effectiveSelectedModule === 'all' ? Globe : getModuleIcon(effectiveSelectedModule)
+
   // Collapsed by default: only the section containing the currently active route is expanded
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {}
@@ -266,7 +375,7 @@ export function Sidebar({
       observer?.disconnect()
       clearTimeout(timer)
     }
-  }, [checkScroll, expandedSections, open])
+  }, [checkScroll, expandedSections, open, effectiveSelectedModule])
 
   const handleScrollDown = () => {
     const el = navRef.current
@@ -314,6 +423,44 @@ export function Sidebar({
       )
       setSwitchingMembership('')
     }
+  }
+
+  const renderNavLink = (l: (typeof groups)[0]['links'][0], isInteractive = true) => {
+    const Icon =
+      (l.icon && icons[l.icon as keyof typeof icons]) ||
+      icons[l.section as keyof typeof icons] ||
+      BookOpen
+    const isActive = section === l.section
+    const badgeCount = badges[l.section] ?? 0
+
+    return (
+      <Link
+        key={l.href}
+        href={l.href}
+        tabIndex={isInteractive ? 0 : -1}
+        onClick={(e) => {
+          setOpen(false)
+          if (isActive) resetToDefault(e, l.section, l.href)
+        }}
+        aria-current={isActive ? 'page' : undefined}
+        className={`flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors ${
+          isActive
+            ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]'
+            : 'text-slate-400 hover:bg-white/5 hover:text-white'
+        }`}
+      >
+        <Icon className="h-4 w-4 shrink-0" />
+        <span className="truncate">{l.label}</span>
+        {badgeCount > 0 && (
+          <span
+            className="ml-auto min-w-5 rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-center text-[11px] font-bold leading-none text-white"
+            aria-label={`${badgeCount} ${role === 'operator' ? 'to review' : 'new'}`}
+          >
+            {badgeText(badgeCount)}
+          </span>
+        )}
+      </Link>
+    )
   }
 
   return (
@@ -440,6 +587,74 @@ export function Sidebar({
           )}
         </header>
 
+        {titledGroups.length > 1 && (
+          <div className="border-b border-white/10 px-3 py-2.5">
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger asChild>
+                <button
+                  type="button"
+                  aria-label="Filter navigation by module"
+                  className="group flex w-full items-center justify-between gap-2 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-white/90 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-400"
+                >
+                  <div className="flex min-w-0 items-center gap-2 truncate">
+                    <ActiveModuleIcon className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
+                    <span className="truncate">{activeModuleTitle}</span>
+                  </div>
+                  <ChevronDown
+                    className="h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200 group-data-[state=open]:rotate-180"
+                    aria-hidden="true"
+                  />
+                </button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  align="start"
+                  sideOffset={6}
+                  className="z-[80] min-w-[210px] rounded-[11px] border border-[var(--line)] bg-white p-1.5 shadow-xl outline-none"
+                >
+                  <DropdownMenu.Label className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--slate)]">
+                    Workspace Module
+                  </DropdownMenu.Label>
+                  <DropdownMenu.Item
+                    onSelect={() => handleSelectModule('all')}
+                    className="flex cursor-pointer items-center justify-between gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--navy)] outline-none transition-colors data-[highlighted]:bg-[var(--bg-soft)]"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5 truncate">
+                      <Globe className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+                      <span className="truncate font-semibold">All Modules</span>
+                    </div>
+                    {effectiveSelectedModule === 'all' && (
+                      <Check className="h-3.5 w-3.5 shrink-0 text-[var(--emerald)]" aria-label="Current selection" />
+                    )}
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Separator className="my-1 h-px bg-[var(--line)]" />
+                  {titledGroups.map((group) => {
+                    const title = group.groupTitle!
+                    const Icon = getModuleIcon(title)
+                    const isSelected = effectiveSelectedModule === title
+
+                    return (
+                      <DropdownMenu.Item
+                        key={title}
+                        onSelect={() => handleSelectModule(title)}
+                        className="flex cursor-pointer items-center justify-between gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--navy)] outline-none transition-colors data-[highlighted]:bg-[var(--bg-soft)]"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5 truncate">
+                          <Icon className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+                          <span className="truncate">{title}</span>
+                        </div>
+                        {isSelected && (
+                          <Check className="h-3.5 w-3.5 shrink-0 text-[var(--emerald)]" aria-label="Current selection" />
+                        )}
+                      </DropdownMenu.Item>
+                    )
+                  })}
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+          </div>
+        )}
+
         <div className="relative flex min-h-0 flex-1 flex-col">
           <nav
             ref={navRef}
@@ -447,9 +662,25 @@ export function Sidebar({
             aria-label="Main sections"
             className="flex-1 space-y-1.5 overflow-y-auto px-3 py-3 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
           >
-          {groups.map((group, groupIdx) => {
+          {visibleGroups.map((group, groupIdx) => {
             const groupKey = group.groupTitle || `group-${groupIdx}`
             const hasTitle = Boolean(group.groupTitle)
+
+            if (isFiltered) {
+              return (
+                <div key={groupKey} className="space-y-1">
+                  {hasTitle && (
+                    <div className="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      {group.groupTitle}
+                    </div>
+                  )}
+                  <div className="space-y-1">
+                    {group.links.map((l) => renderNavLink(l, true))}
+                  </div>
+                </div>
+              )
+            }
+
             const isOpen = hasTitle ? Boolean(expandedSections[groupKey]) : true
             const sectionSlug = slugify(groupKey)
             const headerId = `nav-header-${sectionSlug}`
@@ -510,43 +741,7 @@ export function Sidebar({
                   }`}
                 >
                   <div className="overflow-hidden space-y-1">
-                    {group.links.map((l) => {
-                      const Icon =
-                        (l.icon && icons[l.icon as keyof typeof icons]) ||
-                        icons[l.section as keyof typeof icons] ||
-                        BookOpen
-                      const isActive = section === l.section
-                      const badgeCount = badges[l.section] ?? 0
-
-                      return (
-                        <Link
-                          key={l.href}
-                          href={l.href}
-                          tabIndex={isOpen ? 0 : -1}
-                          onClick={(e) => {
-                            setOpen(false)
-                            if (isActive) resetToDefault(e, l.section, l.href)
-                          }}
-                          aria-current={isActive ? 'page' : undefined}
-                          className={`flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors ${
-                            isActive
-                              ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]'
-                              : 'text-slate-400 hover:bg-white/5 hover:text-white'
-                          }`}
-                        >
-                          <Icon className="h-4 w-4 shrink-0" />
-                          <span className="truncate">{l.label}</span>
-                          {badgeCount > 0 && (
-                            <span
-                              className="ml-auto min-w-5 rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-center text-[11px] font-bold leading-none text-white"
-                              aria-label={`${badgeCount} ${role === 'operator' ? 'to review' : 'new'}`}
-                            >
-                              {badgeText(badgeCount)}
-                            </span>
-                          )}
-                        </Link>
-                      )
-                    })}
+                    {group.links.map((l) => renderNavLink(l, isOpen))}
                   </div>
                 </div>
               </div>
