@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { LogOut, RefreshCw, Shield, User } from 'lucide-react'
+import { LogOut, Shield, User } from 'lucide-react'
 
 type AdminTab = 'schools' | 'users' | 'pilot-requests'
 
@@ -27,8 +27,6 @@ export function AdminHeader({
   actorEmail,
   actorRole,
   primaryAction,
-  onRefresh,
-  refreshing = false,
   onSignOut,
 }: AdminHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -85,16 +83,6 @@ export function AdminHeader({
 
         <div className="flex items-center gap-2.5 sm:gap-3">
           {primaryAction}
-          {onRefresh && (
-            <button
-              onClick={onRefresh}
-              disabled={refreshing}
-              aria-label="Refresh"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] border border-white/10 bg-white/5 hover:border-white/25 hover:bg-white/10 transition-all text-xs font-semibold text-white/80 hover:text-white cursor-pointer disabled:opacity-60"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} /> Refresh
-            </button>
-          )}
           <div className="relative" ref={menuRef}>
             <button
               onClick={() => setMenuOpen((o) => !o)}

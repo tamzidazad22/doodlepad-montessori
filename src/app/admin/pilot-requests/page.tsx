@@ -238,7 +238,6 @@ export default function PilotRequestsPage() {
         currentTab="pilot-requests"
         actorEmail={actorEmail}
         actorRole={actorRole}
-        onRefresh={fetchRequests}
         onSignOut={handleSignOut}
       />
 

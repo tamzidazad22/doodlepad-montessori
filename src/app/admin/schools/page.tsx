@@ -633,7 +633,6 @@ function SchoolsContent() {
         currentTab="schools"
         actorEmail={actorEmail}
         actorRole={actorRole}
-        onRefresh={fetchSchools}
         onSignOut={handleSignOut}
         primaryAction={
           <button
