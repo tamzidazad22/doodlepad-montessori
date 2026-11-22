@@ -12,7 +12,6 @@ import {
   RefreshCw,
   ChevronRight,
   ChevronDown,
-  UserCheck,
   X,
   FileText,
   CreditCard,
@@ -573,20 +572,6 @@ export default function PayrollClient({
               ))}
             </select>
           </div>
-
-          {/* Staff Compensation Plans */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              const unconfigured = cycle.items.find((it) => it.is_configured === false)
-              if (unconfigured) handleOpenEditComp(unconfigured)
-            }}
-            className="gap-1.5 text-xs text-slate-700 border-slate-300 hover:bg-slate-50 font-medium"
-          >
-            <UserCheck className="h-3.5 w-3.5 text-slate-500" />
-            Staff Compensation Plans
-          </Button>
 
           {/* Actions dropdown */}
           <DropdownMenu.Root>
