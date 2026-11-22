@@ -215,6 +215,7 @@ export default function FormsClient({
   )
   const [copiedFormId, setCopiedFormId] = useState<string | null>(null)
   const [copiedFormSpecificId, setCopiedFormSpecificId] = useState<string | null>(null)
+  const [expandedPreviewIds, setExpandedPreviewIds] = useState<Record<string, boolean>>({})
 
   const selectedLearner = learners.find((l) => l.id === selectedLearnerId) ?? learners[0] ?? null
 
@@ -238,13 +239,13 @@ export default function FormsClient({
     }
   }
 
-  const copyPublicLink = async (form: SchoolForm) => {
-    if (!eoiLink) return
+  const copyFormLink = async (formId: string) => {
+    if (!origin) return
     try {
-      await navigator.clipboard.writeText(eoiLink)
-      setCopiedFormId(form.id)
+      await navigator.clipboard.writeText(`${origin}/eoi/${formId}`)
+      setCopiedFormId(formId)
       setTimeout(
-        () => setCopiedFormId((current) => (current === form.id ? null : current)),
+        () => setCopiedFormId((current) => (current === formId ? null : current)),
         2000,
       )
     } catch {
@@ -252,11 +253,10 @@ export default function FormsClient({
     }
   }
 
-  const copyFormSpecificLink = async (formId: string) => {
+  const copyPortalLink = async (formId: string) => {
     if (!origin) return
-    const link = `${origin}/eoi/${formId}`
     try {
-      await navigator.clipboard.writeText(link)
+      await navigator.clipboard.writeText(`${origin}/forms?formId=${formId}`)
       setCopiedFormSpecificId(formId)
       setTimeout(
         () => setCopiedFormSpecificId((current) => (current === formId ? null : current)),
@@ -266,6 +266,9 @@ export default function FormsClient({
       setCopiedFormSpecificId(null)
     }
   }
+
+  const togglePreview = (formId: string) =>
+    setExpandedPreviewIds((current) => ({ ...current, [formId]: !current[formId] }))
 
   const remindFamilies = async (form: SchoolForm) => {
     setRemindingId(form.id)
@@ -750,6 +753,11 @@ export default function FormsClient({
                 const completed = responses.length > 0
                 const inquiry = isInquiryForm(form)
                 const waiting = inquiry ? 0 : (form.pending_families?.length ?? 0)
+                const totalExpected = responses.length + waiting
+                const questionCount =
+                  structuredFields.length > 0 ? structuredFields.length : stringFields.length
+                const estimatedMinutes = Math.max(1, Math.ceil(questionCount / 4))
+                const previewExpanded = Boolean(expandedPreviewIds[form.id])
 
                 return (
                   <Card key={form.id}>
@@ -778,7 +786,9 @@ export default function FormsClient({
                               form.status === 'published' &&
                               waiting > 0 && (
                                 <span className="text-sm font-semibold text-[var(--navy)]">
-                                  {waiting} awaiting response
+                                  {responses.length === 0
+                                    ? `0 of ${totalExpected} families submitted · ${waiting} pending`
+                                    : `${responses.length} of ${totalExpected} families submitted`}
                                 </span>
                               )}
                             {!isOperator && completed && (
@@ -796,6 +806,14 @@ export default function FormsClient({
                               {responses.length === 1 ? '' : 's'}
                             </p>
                           )}
+                          {isOperator &&
+                            form.status === 'published' &&
+                            waiting > 0 &&
+                            form.pending_families && (
+                              <p className="mt-1 text-xs text-[var(--slate)]">
+                                Pending: {form.pending_families.join(', ')}
+                              </p>
+                            )}
                         </div>
                         {isOperator && (
                           <div className="flex items-center gap-2">
@@ -822,25 +840,69 @@ export default function FormsClient({
                       {/* Fields & Actions for Operator */}
                       {isOperator ? (
                         <div className="mt-4 space-y-3">
-                          <div className="flex flex-wrap gap-2">
-                            {structuredFields.length > 0
-                              ? structuredFields.map((field) => (
-                                  <Badge
-                                    key={field.id}
-                                    variant="outline"
-                                    className="gap-1.5 py-1"
-                                  >
-                                    <span>{field.label}</span>
-                                    <span className="text-[10px] text-[var(--slate)] font-normal uppercase">
-                                      ({FIELD_TYPE_LABELS[field.type] || field.type})
-                                    </span>
-                                  </Badge>
-                                ))
-                              : stringFields.map((field) => (
-                                  <Badge key={field} variant="outline">
-                                    {field}
-                                  </Badge>
-                                ))}
+                          <div>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                              <p className="text-sm text-[var(--slate)]">
+                                {questionCount} question{questionCount === 1 ? '' : 's'} · Approx.{' '}
+                                {estimatedMinutes} min to complete
+                              </p>
+                              {questionCount > 0 && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-7 gap-1 px-2 text-xs font-semibold text-[var(--navy)]"
+                                  aria-expanded={previewExpanded}
+                                  onClick={() => togglePreview(form.id)}
+                                >
+                                  {previewExpanded ? (
+                                    <>
+                                      Hide questions <ChevronUp className="h-3.5 w-3.5" />
+                                    </>
+                                  ) : (
+                                    <>
+                                      Preview questions ({questionCount}){' '}
+                                      <ChevronDown className="h-3.5 w-3.5" />
+                                    </>
+                                  )}
+                                </Button>
+                              )}
+                            </div>
+                            {previewExpanded && (
+                              <ol className="mt-3 space-y-2 rounded-[10px] bg-[var(--bg-soft)] p-4">
+                                {structuredFields.length > 0
+                                  ? structuredFields.map((field, index) => (
+                                      <li
+                                        key={field.id}
+                                        className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--navy)]"
+                                      >
+                                        <span className="w-5 shrink-0 text-xs font-semibold text-[var(--slate)]">
+                                          {index + 1}.
+                                        </span>
+                                        <span className="font-medium">{field.label}</span>
+                                        <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-[var(--slate)] ring-1 ring-[var(--line)]">
+                                          {FIELD_TYPE_LABELS[field.type] || field.type}
+                                        </span>
+                                        {field.required && (
+                                          <span className="text-xs font-semibold text-[var(--slate)]">
+                                            Required
+                                          </span>
+                                        )}
+                                      </li>
+                                    ))
+                                  : stringFields.map((field, index) => (
+                                      <li
+                                        key={field}
+                                        className="flex items-center gap-2 text-sm text-[var(--navy)]"
+                                      >
+                                        <span className="w-5 shrink-0 text-xs font-semibold text-[var(--slate)]">
+                                          {index + 1}.
+                                        </span>
+                                        <span className="font-medium">{field}</span>
+                                      </li>
+                                    ))}
+                              </ol>
+                            )}
                           </div>
                           {form.status === 'published' && (
                             <div className="flex flex-wrap items-center gap-2">
@@ -849,56 +911,53 @@ export default function FormsClient({
                                 size="sm"
                                 onClick={() => setViewing(form)}
                               >
-                                View responses
-                                {waiting > 0 && ` · ${waiting} waiting`}
+                                View responses ({responses.length})
                               </Button>
-                              {inquiry && (
-                                <>
-                                  <Button
-                                    size="sm"
-                                    className="gap-1.5"
-                                    disabled={!eoiLink}
-                                    onClick={() => copyPublicLink(form)}
-                                  >
-                                    {copiedFormId === form.id ? (
-                                      <>
-                                        <Check className="h-4 w-4" /> Copied!
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Copy className="h-4 w-4" /> Copy public link
-                                      </>
-                                    )}
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="gap-1.5"
-                                    disabled={!origin}
-                                    onClick={() => copyFormSpecificLink(form.id)}
-                                  >
-                                    {copiedFormSpecificId === form.id ? (
-                                      <>
-                                        <Check className="h-4 w-4" /> Copied!
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Copy className="h-4 w-4" /> Copy form link
-                                      </>
-                                    )}
-                                  </Button>
-                                  {eoiLink && (
-                                    <Button asChild variant="outline" size="sm" className="gap-1.5">
-                                      <a
-                                        href={eoiLink}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                      >
-                                        <ExternalLink className="h-4 w-4" /> Open form
-                                      </a>
-                                    </Button>
+                              <Button
+                                size="sm"
+                                className="gap-1.5"
+                                disabled={!origin}
+                                onClick={() => copyFormLink(form.id)}
+                              >
+                                {copiedFormId === form.id ? (
+                                  <>
+                                    <Check className="h-4 w-4" /> Copied!
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="h-4 w-4" /> Copy link
+                                  </>
+                                )}
+                              </Button>
+                              {!inquiry && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="gap-1.5"
+                                  disabled={!origin}
+                                  onClick={() => copyPortalLink(form.id)}
+                                >
+                                  {copiedFormSpecificId === form.id ? (
+                                    <>
+                                      <Check className="h-4 w-4" /> Copied!
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="h-4 w-4" /> Copy portal link
+                                    </>
                                   )}
-                                </>
+                                </Button>
+                              )}
+                              {origin && (
+                                <Button asChild variant="outline" size="sm" className="gap-1.5">
+                                  <a
+                                    href={`${origin}/eoi/${form.id}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                  >
+                                    <ExternalLink className="h-3.5 w-3.5" /> Open
+                                  </a>
+                                </Button>
                               )}
                               {!inquiry && (
                                 <Button
@@ -911,7 +970,7 @@ export default function FormsClient({
                                   <Bell className="h-4 w-4" />
                                   {remindingId === form.id
                                     ? 'Sending…'
-                                    : 'Remind families'}
+                                    : `Remind families (${waiting})`}
                                 </Button>
                               )}
                             </div>
@@ -919,12 +978,13 @@ export default function FormsClient({
                           {form.status === 'published' &&
                             (inquiry ? (
                               <p className="text-sm text-[var(--slate)]">
-                                Share this link on your school website or social media to intake
-                                prospective inquiries without requiring an account.
+                                Public inquiry link: Share on your website or social media to
+                                intake prospective inquiries.
                               </p>
                             ) : (
                               <p className="text-sm text-[var(--slate)]">
-                                Available to enrolled families at Parent Portal (/parents/forms).
+                                Shareable link: Send directly to families via email/message, or
+                                parents can complete it in their Parent Portal.
                               </p>
                             ))}
                           {reminders[form.id] && (
