@@ -250,7 +250,7 @@ export default function OperatorBilling({
   // A hidden tab (capability turned off) always falls back to the first visible one.
   const billingTab = resolveBillingTab(requestedTab, capabilities.tabs)
   const { onlinePayments, tuitionPlans: showPlans, vouchers: showVouchers } = capabilities
-  const plansTabLabel = showPlans ? 'Tuition Plans & Fees' : 'Vouchers & Aid'
+  const plansTabLabel = showPlans ? 'Tuition Settings' : 'Vouchers & Aid'
   const [plans, setPlans] = useState<TuitionPlan[]>(initialPlans)
 
   // Auto-invoice generation state
@@ -1724,7 +1724,7 @@ export default function OperatorBilling({
             </CardContent>
           </Card>
 
-          {/* Tuition Plans Header & Grid */}
+          {/* Tuition Plans Header & Table */}
           <div>
             <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -1748,50 +1748,78 @@ export default function OperatorBilling({
                 No tuition plans created yet. Click &quot;Add Tuition Plan&quot; to define your first pod pricing tier.
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                {plans.map((p) => {
-                  const assignedCount = studentProfiles.filter((s) => s.tuition_plan_id === p.id).length
-                  const freqLabel = p.billing_frequency
-                    ? p.billing_frequency.charAt(0).toUpperCase() + p.billing_frequency.slice(1)
-                    : 'Monthly'
-                  return (
-                    <Card key={p.id} className="flex flex-col justify-between">
-                      <CardContent className="p-5">
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className="font-bold text-[var(--navy)]">{p.name}</h3>
-                          <Badge variant={p.is_active ? 'secondary' : 'outline'} className="text-xs">
-                            {p.schedule_days}d / wk
-                          </Badge>
-                        </div>
-                        <p className="mt-2 text-2xl font-black text-[var(--navy)]">
-                          {money(p.amount, p.currency || defaultCurrency)}
-                          <span className="text-xs font-normal text-[var(--slate)]"> / {freqLabel.toLowerCase()}</span>
-                        </p>
-                        {p.description && (
-                          <p className="mt-2 line-clamp-2 text-xs text-[var(--slate)]">
-                            {p.description}
-                          </p>
-                        )}
-                        <div className="mt-4 flex items-center justify-between border-t border-[var(--line)] pt-3 text-xs text-[var(--slate)]">
-                          <span className="flex items-center gap-1 font-medium text-[var(--navy)]">
-                            <Users className="h-3.5 w-3.5" />
-                            {assignedCount} student{assignedCount === 1 ? '' : 's'} enrolled
-                          </span>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="h-7 text-xs"
-                            onClick={() => handleOpenEditPlan(p)}
-                          >
-                            <Edit2 className="mr-1 h-3 w-3" />
-                            Edit
-                          </Button>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  )
-                })}
+              <div className="overflow-x-auto rounded-xl border border-[var(--line)] bg-white shadow-sm">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[var(--line)] bg-[var(--bg-soft)] text-[var(--slate)] uppercase font-semibold">
+                    <tr>
+                      <th className="px-4 py-3">Plan Name</th>
+                      <th className="px-4 py-3">Frequency</th>
+                      <th className="px-4 py-3">Rate</th>
+                      <th className="px-4 py-3">Enrolled</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--line)]">
+                    {plans.map((p) => {
+                      const assignedCount = studentProfiles.filter((s) => s.tuition_plan_id === p.id).length
+                      const freqLabel = p.billing_frequency
+                        ? p.billing_frequency.charAt(0).toUpperCase() + p.billing_frequency.slice(1)
+                        : 'Monthly'
+                      const freqUnit = p.billing_frequency === 'annual'
+                        ? 'yr'
+                        : p.billing_frequency === 'quarterly'
+                        ? 'qtr'
+                        : p.billing_frequency === 'term'
+                        ? 'term'
+                        : 'mo'
+
+                      return (
+                        <tr key={p.id} className="hover:bg-gray-50/50 transition-colors">
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-[var(--navy)]">{p.name}</span>
+                              <Badge variant={p.is_active ? 'secondary' : 'outline'} className="text-[11px] font-semibold">
+                                {p.schedule_days}d / wk
+                              </Badge>
+                            </div>
+                            {p.description && (
+                              <p className="mt-0.5 max-w-md text-[11px] font-normal text-[var(--slate)] line-clamp-1">
+                                {p.description}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 font-medium text-[var(--slate)]">
+                            {freqLabel}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className="font-bold text-[var(--navy)]">
+                              {money(p.amount, p.currency || defaultCurrency)}
+                            </span>
+                            <span className="text-[11px] font-normal text-[var(--slate)]"> / {freqUnit}</span>
+                          </td>
+                          <td className="px-4 py-3 font-medium text-[var(--slate)]">
+                            <span className="inline-flex items-center gap-1.5 text-[var(--navy)]">
+                              <Users className="h-3.5 w-3.5 text-[var(--slate)]" />
+                              {assignedCount} enrolled
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 text-xs"
+                              onClick={() => handleOpenEditPlan(p)}
+                            >
+                              <Edit2 className="mr-1 h-3 w-3" />
+                              Edit
+                            </Button>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>
