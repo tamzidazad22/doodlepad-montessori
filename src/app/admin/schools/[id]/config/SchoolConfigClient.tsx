@@ -29,10 +29,13 @@ import {
   toggleSubmodule,
   type ConfigChange,
 } from '@/lib/module-config'
+import { AdminHeader } from '@/components/admin/AdminHeader'
 
 interface Props {
   school: { id: string; name: string; philosophy: string | null; archetype: SchoolArchetype }
   initialVisibility: ModuleVisibility
+  actorEmail?: string | null
+  actorRole?: string | null
 }
 
 const PRESET_OPTIONS: Array<{ key: PresetArchetype; label: string }> = [
@@ -70,7 +73,7 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (nex
   )
 }
 
-export default function SchoolConfigClient({ school, initialVisibility }: Props) {
+export default function SchoolConfigClient({ school, initialVisibility, actorEmail, actorRole }: Props) {
   const [saved, setSaved] = useState<ModuleVisibility>(initialVisibility)
   const [savedDetails, setSavedDetails] = useState({ name: school.name, philosophy: school.philosophy ?? '' })
   const [name, setName] = useState(school.name)
@@ -153,6 +156,11 @@ export default function SchoolConfigClient({ school, initialVisibility }: Props)
     setNotes([])
   }
 
+  const handleSignOut = async () => {
+    await fetch('/api/admin/auth/logout', { method: 'POST' })
+    window.location.href = '/login'
+  }
+
   const archetype = visibility.school_model ?? school.archetype
   const matchesPreset = archetype !== 'custom' && sameCapabilities(visibility, ARCHETYPE_PRESETS[archetype])
   const enabledCount = SUBMODULE_DEFINITIONS.filter((s) => visibility[s.key]).length
@@ -203,7 +211,13 @@ export default function SchoolConfigClient({ school, initialVisibility }: Props)
 
   return (
     <div className="min-h-screen bg-slate-50 pb-28">
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[var(--line)] shadow-xs">
+      <AdminHeader
+        currentTab="schools"
+        actorEmail={actorEmail}
+        actorRole={actorRole}
+        onSignOut={handleSignOut}
+      />
+      <header className="sticky top-[60px] z-30 bg-white/95 backdrop-blur-md border-b border-[var(--line)] shadow-xs">
         <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6">
           <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-xs font-medium text-slate-500">
             <Link href="/admin" className="hover:text-[var(--navy)]">Admin</Link>

@@ -21,6 +21,9 @@ export default async function SchoolConfigPage({ params }: { params: Promise<{ i
     .maybeSingle()
   if (!school) notFound()
 
+  const actorEmail = access.user.email ?? null
+  const actorRole = access.role
+
   const visibility = normalizeModuleVisibility(school.module_visibility)
   return (
     <SchoolConfigClient
@@ -31,6 +34,8 @@ export default async function SchoolConfigPage({ params }: { params: Promise<{ i
         archetype: detectArchetype(visibility),
       }}
       initialVisibility={visibility}
+      actorEmail={actorEmail}
+      actorRole={actorRole}
     />
   )
 }
