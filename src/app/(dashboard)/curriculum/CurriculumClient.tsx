@@ -197,9 +197,6 @@ export default function CurriculumClient({
       {!compact && (
         <header className="mb-6">
           <h1 className="text-2xl font-bold text-[var(--navy)]">Curriculum</h1>
-          <p className="mt-1 text-sm text-[var(--slate)]">
-            Subjects and learning blocks for each class.
-          </p>
         </header>
       )}
       {loadError ? (

@@ -216,7 +216,6 @@ export default function SchedulingClient({ initialSchedules }: Props) {
       <div className="mb-8 flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Scheduling</h1>
-          <p className="text-gray-500 mt-1">Weekly class schedule and course routine management.</p>
         </div>
         <Button onClick={() => openAdd()}><Plus className="h-4 w-4 mr-2" />Add Class</Button>
       </div>

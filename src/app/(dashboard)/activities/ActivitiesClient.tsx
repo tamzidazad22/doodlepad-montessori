@@ -305,9 +305,6 @@ export default function ActivitiesClient({ role }: { role: string }) {
               {totalActivitiesCount} {totalActivitiesCount === 1 ? 'activity' : 'activities'}
             </span>
           </div>
-          <p className="mt-1 text-sm text-slate-600">
-            Design and organize WHAT learners experience. Activities connect curriculum units to calendar sessions.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">

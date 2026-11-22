@@ -643,7 +643,6 @@ export default function GradebookClient({
           {role === 'operator' ? 'Operator' : 'Teacher'}
         </p>
         <h1 className="text-2xl font-bold text-[var(--navy)]">Gradebook</h1>
-        <p className="text-sm text-[var(--slate)]">Score each student from 0 to 4 on the skills you teach. Every new score is kept as another attempt, so growth stays visible.</p>
       </header>
 
       {classes.length === 0 ? (

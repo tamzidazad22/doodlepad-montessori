@@ -1022,12 +1022,6 @@ export default function OperatorBilling({
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Billing</h1>
-          <p className="mt-1 text-gray-500">Invoice families and keep track of what is paid.</p>
-          {!onlinePayments && (
-            <p className="mt-1 text-sm text-[var(--slate)]">
-              Families pay by cash, check or bank transfer. Record each payment on its invoice when you receive it.
-            </p>
-          )}
         </div>
         <div className="flex items-center gap-2">
           <Button

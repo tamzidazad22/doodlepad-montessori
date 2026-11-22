@@ -315,9 +315,6 @@ export default function NewslettersClient({ classes, today, schoolName }: { clas
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[var(--navy)]">Newsletters</h1>
-          <p className="mt-1 text-sm text-[var(--slate)]">
-            Build a family newsletter from your inquiry theme, lessons and skills, then edit it your way.
-          </p>
         </div>
         {screen.kind === 'list' && (
           <button

@@ -636,11 +636,6 @@ export default function FormsClient({
             {isOperator ? 'School paperwork' : 'Family paperwork'}
           </p>
           <h1 className="mt-2 text-3xl font-bold text-[var(--navy)]">Forms</h1>
-          <p className="mt-2 max-w-2xl text-[var(--slate)]">
-            {isOperator
-              ? 'Create lightweight parent forms for waivers, acknowledgements, enrollment updates, and school records.'
-              : 'Complete forms shared by your school. Submitted forms stay attached to your family account.'}
-          </p>
         </div>
         {isOperator && (
           <div className="flex flex-wrap items-center gap-2">

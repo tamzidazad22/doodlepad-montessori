@@ -218,9 +218,6 @@ export default function EnrolmentClient({
       <div>
         <p className="text-xs font-bold uppercase tracking-wide text-[var(--role-operator)]">People</p>
         <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-[var(--navy)]">Enrollment</h1>
-        <p className="mt-1 text-sm text-[var(--slate)]">
-          Share one link. Parents apply for their children; you approve, and they get an email to join.
-        </p>
       </div>
 
       {/* Top-Level Navigation Tabs (Google Forms Style) */}
