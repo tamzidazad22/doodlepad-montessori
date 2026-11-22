@@ -8,8 +8,6 @@ import {
   ArrowLeft,
   RefreshCw,
   Users,
-  GraduationCap,
-  UsersRound,
   LogOut,
   Plus,
   X,
@@ -20,14 +18,11 @@ import {
   User,
   KeyRound,
   ExternalLink,
-  Settings,
   Pencil,
   UserCheck,
-  DollarSign,
   AlertCircle,
   Trash2,
 } from 'lucide-react'
-import { formatDistanceToNow } from 'date-fns'
 import { BrandLoader } from '@/components/brand/BrandLoader'
 import {
   MODULE_SETTINGS,
@@ -721,160 +716,71 @@ function SchoolsContent() {
               return (
                 <article
                   key={s.id}
-                  className="rounded-[12px] border border-[var(--line)] bg-white p-4.5 transition-all hover:border-[var(--navy)] hover:shadow-md"
+                  className="group flex flex-col gap-3 rounded-[10px] border border-[var(--line)] bg-white px-4 py-2.5 transition-all duration-200 hover:-translate-y-px hover:border-[var(--navy)] hover:shadow-md sm:flex-row sm:items-center sm:justify-between"
                 >
-                  {/* Top Tier: School Info, Health Badge & Primary Actions */}
-                  <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-start gap-3.5 min-w-0">
-                      {/* Monogram School Tile */}
-                      <div className="w-10 h-10 rounded-[8px] border border-slate-200 bg-slate-100 text-slate-800 font-extrabold text-sm flex items-center justify-center shrink-0 shadow-xs">
-                        {initials}
-                      </div>
-
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="text-base font-bold text-[var(--navy)]">{s.name}</h2>
-                          {(() => {
-                            const badge = archetypeBadge(s.module_visibility)
-                            return (
-                              <span
-                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold ${badge.className}`}
-                              >
-                                {badge.label}
-                              </span>
-                            )
-                          })()}
-                          {s.philosophy && (
-                            <span className="border border-slate-200 bg-slate-50 text-slate-700 rounded-[6px] px-2 py-0.5 text-xs font-semibold capitalize">
-                              {s.philosophy}
-                            </span>
-                          )}
-                          {/* Operational Health Indicator */}
-                          {s.activeStudents > 0 ? (
-                            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                              {s.activeStudents} Active Students
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-bold text-slate-700">
-                              <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
-                              Onboarding
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-1 text-xs text-slate-500 font-medium">
-                          Operator:{' '}
-                          {s.operator_email ? (
-                            <a href={`mailto:${s.operator_email}`} className="font-semibold text-[var(--navy)] hover:text-[var(--emerald-dark)] underline transition-colors">
-                              {s.operator_email}
-                            </a>
-                          ) : (
-                            <span className="italic text-slate-400">unassigned</span>
-                          )}
-                        </p>
-                      </div>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-slate-200 bg-slate-100 text-xs font-extrabold text-slate-800 transition-colors group-hover:border-[var(--navy)]">
+                      {initials}
                     </div>
-
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
-                      {/* View as Operator button */}
-                      <button
-                        type="button"
-                        onClick={() => handleViewAsOperator(s)}
-                        disabled={impersonatingSchoolId === s.id}
-                        className="bg-[var(--navy)] text-white border-2 border-[var(--navy)] rounded-[7px] px-3 py-1.5 text-xs font-bold hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] transition-all inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer shadow-xs"
-                        title={`View workspace as operator for ${s.name}`}
-                      >
-                        <Building2 className="h-3.5 w-3.5 text-[var(--emerald)]" />
-                        <span>{impersonatingSchoolId === s.id ? 'Connecting...' : 'View as Operator'}</span>
-                      </button>
-
-                      <Link
-                        href={`/admin/schools/${s.id}/config`}
-                        className="bg-[var(--navy)] text-white border-2 border-[var(--navy)] rounded-[7px] px-3 py-1.5 text-xs font-bold hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] transition-all inline-flex items-center gap-1.5 shadow-xs"
-                        title={`Edit ${s.name}`}
-                      >
-                        <Pencil className="h-3.5 w-3.5 text-[var(--emerald)]" />
-                        <span>Edit School</span>
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(s)}
-                        className="bg-white text-[var(--navy)] border border-[var(--line)] rounded-[7px] px-3 py-1.5 text-xs font-bold hover:border-[var(--navy)] transition-all inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
-                        title={`Reassign the operator for ${s.name}`}
-                      >
-                        <UserCheck className="h-3.5 w-3.5 text-slate-500" />
-                        <span>Operator</span>
-                      </button>
-                      <Link
-                        href={`/settings?school_id=${s.id}`}
-                        className="bg-white text-[var(--navy)] border border-[var(--line)] rounded-[7px] px-3 py-1.5 text-xs font-bold hover:border-[var(--navy)] transition-all inline-flex items-center gap-1.5 shadow-xs"
-                        title="Open school settings"
-                      >
-                        <Settings className="h-3.5 w-3.5 text-slate-400" />
-                        <span>Settings</span>
-                      </Link>
-
-                      {isSuperAdmin && (
-                        <button
-                          type="button"
-                          onClick={() => openDeleteModal(s)}
-                          className="bg-white text-red-600 border border-red-200 rounded-[7px] px-3 py-1.5 text-xs font-bold hover:bg-red-50 hover:border-red-300 transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
-                          title={`Delete ${s.name}`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5 text-red-600" />
-                          <span>Delete</span>
-                        </button>
-                      )}
+                    <div className="min-w-0">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <h2 className="truncate text-sm font-bold text-[var(--navy)]">{s.name}</h2>
+                        {(() => {
+                          const badge = archetypeBadge(s.module_visibility)
+                          return (
+                            <span
+                              className={`inline-flex shrink-0 items-center rounded-full border px-2 py-px text-[11px] font-semibold ${badge.className}`}
+                            >
+                              {badge.label}
+                            </span>
+                          )
+                        })()}
+                      </div>
+                      <p className="truncate text-xs font-medium text-slate-500">
+                        {s.operator_email ? `Operator: ${s.operator_email}` : 'Unassigned operator'}
+                      </p>
                     </div>
                   </div>
 
-                  {/* Bottom Tier: Metrics & Timestamp */}
-                  <div className="mt-3.5 flex flex-col gap-2 border-t border-[var(--line)] pt-3 sm:flex-row sm:items-center sm:justify-between text-xs font-medium text-slate-600">
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
-                      <span className="inline-flex items-center gap-1.5" title="Active students">
-                        <GraduationCap className="h-3.5 w-3.5 text-slate-400" />
-                        <strong className="font-bold text-[var(--navy)]">{s.activeStudents}</strong>
-                        {s.students > s.activeStudents ? `/${s.students}` : ''} students
-                      </span>
-                      <span className="inline-flex items-center gap-1.5" title="Families">
-                        <UsersRound className="h-3.5 w-3.5 text-slate-400" />
-                        <strong className="font-bold text-[var(--navy)]">{s.families}</strong> families
-                      </span>
-
-                      {/* 30-day MRR */}
-                      <span className="inline-flex items-center gap-1.5" title="30-day MRR from paid tuition invoices">
-                        <DollarSign className="h-3.5 w-3.5 text-slate-400" />
-                        <span className="text-xs text-slate-500 font-medium">MRR:</span>
-                        <strong className="font-bold text-[var(--navy)]">{s.mrr || '$0'}</strong>
-                      </span>
-
-                      {/* Overdue invoices indicator */}
-                      {(s.overdueInvoices ?? 0) > 0 ? (
-                        <span
-                          className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800"
-                          title={`${s.overdueInvoices} overdue invoice${s.overdueInvoices === 1 ? '' : 's'}`}
-                        >
-                          <AlertCircle className="h-3.5 w-3.5 text-amber-600" />
-                          <span>{s.overdueInvoices} Overdue</span>
-                        </span>
-                      ) : (
-                        <span
-                          className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-500"
-                          title="No overdue invoices"
-                        >
-                          <span>0 Overdue</span>
-                        </span>
-                      )}
-                    </div>
-
-                    <span
-                      className="shrink-0 text-left sm:text-right text-xs text-slate-400 font-medium"
-                      title={s.lastActivityAt ? `Last active: ${new Date(s.lastActivityAt).toLocaleString()}` : undefined}
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    <Link
+                      href={`/admin/schools/${s.id}/config`}
+                      className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--navy)] bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white shadow-xs transition-all hover:shadow-md"
+                      title={`Edit ${s.name}`}
                     >
-                      {s.lastActivityAt
-                        ? `Active ${formatDistanceToNow(new Date(s.lastActivityAt), { addSuffix: true })}`
-                        : formatDistanceToNow(new Date(s.created_at), { addSuffix: true })}
-                    </span>
+                      <Pencil className="h-3.5 w-3.5 text-[var(--emerald)]" />
+                      <span>Edit School</span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => handleViewAsOperator(s)}
+                      disabled={impersonatingSchoolId === s.id}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-[7px] border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] transition-all hover:border-[var(--navy)] disabled:opacity-50"
+                      title={`View workspace as operator for ${s.name}`}
+                    >
+                      <Building2 className="h-3.5 w-3.5 text-slate-500" />
+                      <span>{impersonatingSchoolId === s.id ? 'Connecting...' : 'View as Operator'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(s)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-[7px] border border-[var(--line)] bg-white px-2.5 py-1.5 text-xs font-bold text-[var(--navy)] transition-all hover:border-[var(--navy)]"
+                      title={`Reassign the operator for ${s.name}`}
+                    >
+                      <UserCheck className="h-3.5 w-3.5 text-slate-500" />
+                      <span>Operator</span>
+                    </button>
+                    {isSuperAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => openDeleteModal(s)}
+                        className="inline-flex cursor-pointer items-center justify-center rounded-[7px] border border-red-200 bg-white p-1.5 text-red-600 transition-all hover:border-red-300 hover:bg-red-50"
+                        title={`Delete ${s.name}`}
+                        aria-label={`Delete ${s.name}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                 </article>
               )
