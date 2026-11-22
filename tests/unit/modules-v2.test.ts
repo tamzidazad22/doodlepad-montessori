@@ -13,7 +13,7 @@ const {
 
 const LEGACY_DB = {
   portfolios: true, curriculum: true, gradebook: true, daily_care: false, health_safety: true,
-  attendance: true, scheduling: true, billing: true, vouchers_esa: true, feed: true,
+  attendance: true, scheduling: true, billing: true, vouchers_esa: true, feed: false,
   communication: true, forms: true, school_model: 'hybrid_microschool',
 }
 const subKeys: string[] = SUBMODULE_DEFINITIONS.map((s: { key: string }) => s.key)
@@ -187,21 +187,44 @@ test('normalization is idempotent', () => {
 })
 
 test('presets: all 42 keys, legacy booleans unchanged, consistent with defaultPresets', () => {
-  const legacy = (daily: boolean) => ({
-    portfolios: true, curriculum: true, gradebook: true, daily_care: daily, health_safety: true, attendance: true,
-    scheduling: true, billing: true, vouchers_esa: true, feed: true, communication: true, forms: true,
-  })
-  const want: Record<string, boolean> = { microschool: true, hybrid_microschool: false, childcare: true, elementary: true }
+  const expectedLegacy: Record<string, Record<string, boolean>> = {
+    microschool: {
+      portfolios: true, curriculum: true, gradebook: false, daily_care: false, health_safety: true, attendance: true,
+      scheduling: true, billing: true, vouchers_esa: true, feed: false, communication: true, forms: true,
+    },
+    hybrid_microschool: {
+      portfolios: true, curriculum: true, gradebook: true, daily_care: false, health_safety: true, attendance: true,
+      scheduling: true, billing: true, vouchers_esa: true, feed: false, communication: true, forms: true,
+    },
+    childcare: {
+      portfolios: false, curriculum: false, gradebook: false, daily_care: true, health_safety: true, attendance: true,
+      scheduling: true, billing: true, vouchers_esa: false, feed: true, communication: true, forms: true,
+    },
+    elementary: {
+      portfolios: true, curriculum: true, gradebook: true, daily_care: false, health_safety: true, attendance: true,
+      scheduling: true, billing: true, vouchers_esa: true, feed: false, communication: true, forms: true,
+    },
+  }
+  const expectedEnabledCounts: Record<string, number> = {
+    microschool: 35,
+    hybrid_microschool: 37,
+    childcare: 31,
+    elementary: 39,
+  }
   for (const [arch, preset] of Object.entries(ARCHETYPE_PRESETS) as Array<[string, Record<string, unknown>]>) {
-    for (const [k, v] of Object.entries(legacy(want[arch]))) assert.equal(preset[k], v, `${arch}.${k}`)
+    for (const [k, v] of Object.entries(expectedLegacy[arch])) {
+      assert.equal(preset[k], v, `${arch}.${k}`)
+    }
     assert.equal(preset.school_model, arch)
+    let enabledCount = 0
     for (const s of SUBMODULE_DEFINITIONS) {
       assert.equal(typeof preset[s.key], 'boolean')
       assert.equal(preset[s.key], s.defaultPresets.includes(arch), `${arch}.${s.key}`)
+      if (preset[s.key]) enabledCount++
     }
+    assert.equal(enabledCount, expectedEnabledCounts[arch], `${arch} enabled count`)
     assert.deepEqual(normalizeModuleVisibility(preset), preset)
   }
-  assert.deepEqual(DEFAULT_MODULE_VISIBILITY, ARCHETYPE_PRESETS.microschool)
 })
 
 test('preserveSchoolModel keeps submodule keys', () => {

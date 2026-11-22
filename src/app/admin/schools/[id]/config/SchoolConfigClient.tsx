@@ -88,6 +88,15 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
   const detailsDirty = name.trim() !== savedDetails.name || philosophy.trim().toLowerCase() !== savedDetails.philosophy.trim().toLowerCase()
   const dirty = useMemo(() => !sameCapabilities(saved, visibility), [saved, visibility]) || detailsDirty
 
+  const currentPreset = useMemo(() => {
+    for (const p of PRESET_OPTIONS) {
+      if (sameCapabilities(ARCHETYPE_PRESETS[p.key], visibility)) {
+        return p.key
+      }
+    }
+    return ''
+  }, [visibility])
+
   const showToast = useCallback((message: string, tone: 'success' | 'error') => {
     if (toastTimer.current) clearTimeout(toastTimer.current)
     setToast({ message, tone })
@@ -256,7 +265,7 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
               <label htmlFor="preset-select" className="text-xs font-bold text-slate-600">Apply a preset</label>
               <select
                 id="preset-select"
-                value=""
+                value={currentPreset}
                 onChange={(e) => e.target.value && handlePreset(e.target.value as PresetArchetype)}
                 className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] focus:border-[var(--navy)] focus:outline-none"
               >

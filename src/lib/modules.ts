@@ -141,9 +141,11 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
   { key: 'copilot', name: 'AI School Copilot', domain: 'administration' },
 ]
 
-const ALL_PRESETS: PresetArchetype[] = ['microschool', 'hybrid_microschool', 'childcare', 'elementary']
-// Mirrors today's legacy presets: every module on except daily care for hybrid microschools.
-const NO_HYBRID_PRESETS: PresetArchetype[] = ['microschool', 'childcare', 'elementary']
+export const ALL_PRESETS: PresetArchetype[] = ['microschool', 'hybrid_microschool', 'childcare', 'elementary']
+export const NO_CHILDCARE_PRESETS: PresetArchetype[] = ['microschool', 'hybrid_microschool', 'elementary']
+export const STRUCTURED_ACADEMIC_PRESETS: PresetArchetype[] = ['hybrid_microschool', 'elementary']
+export const CHILDCARE_ONLY: PresetArchetype[] = ['childcare']
+export const ELEMENTARY_ONLY: PresetArchetype[] = ['elementary']
 
 const moduleDomain = (key: ModuleDefinitionKey): DomainKey =>
   MODULE_DEFINITIONS.find((m) => m.key === key)!.domain
@@ -169,16 +171,16 @@ export const SUBMODULE_DEFINITIONS: SubmoduleDefinition[] = [
   sub('forms.responses_reminders', 'forms_waivers', 'Submission Review & 1-Click Reminders', 'Review submissions and nudge families who have not responded with one click.'),
   sub('classes.rosters_cohorts', 'classes_cohorts', 'Classrooms & Cohort Rostering', 'Organise students into classrooms and cohorts, both same-age grade levels and multi-age studios.'),
   sub('scheduling.daily_sessions', 'schedule_timetables', 'Daily Studio Sessions', 'Plan and run the sessions that make up each school day.'),
-  sub('scheduling.recurring_series', 'schedule_timetables', 'Course & Timetable Series', 'Repeat classes and courses on a weekly timetable.'),
-  sub('curriculum.activity_library', 'curriculum_pedagogy', 'Curriculum & Activity Bank', 'A reusable library of units, activities and learning resources.'),
-  sub('curriculum.weekly_themes', 'curriculum_pedagogy', 'Weekly Themes', 'Set a theme for the week and connect activities and sessions to it.'),
-  sub('portfolios.living_portfolios', 'progress_portfolios', 'Student Mastery Portfolios', 'Collect work samples and mastery evidence in a living portfolio per student.'),
-  sub('portfolios.narrative_reports', 'progress_portfolios', 'Narrative Progress Reports', 'Write narrative progress reports to share with families.'),
-  sub('gradebook.academic_grading', 'gradebook_evaluation', 'Academic Gradebook', 'Record assignments and letter or percentage grades.'),
-  sub('gradebook.report_cards', 'gradebook_evaluation', 'Formal Report Cards', 'Produce formal report cards from gradebook results.'),
+  sub('scheduling.recurring_series', 'schedule_timetables', 'Course & Timetable Series', 'Repeat classes and courses on a weekly timetable.', [], NO_CHILDCARE_PRESETS),
+  sub('curriculum.activity_library', 'curriculum_pedagogy', 'Curriculum & Activity Bank', 'A reusable library of units, activities and learning resources.', [], NO_CHILDCARE_PRESETS),
+  sub('curriculum.weekly_themes', 'curriculum_pedagogy', 'Weekly Themes', 'Set a theme for the week and connect activities and sessions to it.', [], NO_CHILDCARE_PRESETS),
+  sub('portfolios.living_portfolios', 'progress_portfolios', 'Student Mastery Portfolios', 'Collect work samples and mastery evidence in a living portfolio per student.', [], NO_CHILDCARE_PRESETS),
+  sub('portfolios.narrative_reports', 'progress_portfolios', 'Narrative Progress Reports', 'Write narrative progress reports to share with families.', [], NO_CHILDCARE_PRESETS),
+  sub('gradebook.academic_grading', 'gradebook_evaluation', 'Academic Gradebook', 'Record assignments and letter or percentage grades.', [], STRUCTURED_ACADEMIC_PRESETS),
+  sub('gradebook.report_cards', 'gradebook_evaluation', 'Formal Report Cards', 'Produce formal report cards from gradebook results.', [], STRUCTURED_ACADEMIC_PRESETS),
   sub('attendance.student_roster', 'attendance_presence', 'Daily Student Roster', 'Mark daily check-in and check-out for every student.'),
-  sub('attendance.kiosk_mode', 'attendance_presence', 'Door Tablet Kiosk', 'PIN-based check-in from a tablet at the door.'),
-  sub('daily_care.infant_toddler_routines', 'daily_care_logs', 'Infant & Toddler Care Feed', 'Log naps, meals, diapers and milestones for early learners.', [], NO_HYBRID_PRESETS),
+  sub('attendance.kiosk_mode', 'attendance_presence', 'Door Tablet Kiosk', 'PIN-based check-in from a tablet at the door.', [], CHILDCARE_ONLY),
+  sub('daily_care.infant_toddler_routines', 'daily_care_logs', 'Infant & Toddler Care Feed', 'Log naps, meals, diapers and milestones for early learners.', [], CHILDCARE_ONLY),
   sub('health_safety.medical_allergies', 'health_safety', 'Medical & Allergy Alerts', 'Surface severe allergies and medical conditions where staff need them.'),
   sub('health_safety.emergency_pickups', 'health_safety', 'Authorized Pickups & Emergency Contacts', 'Keep authorized pickup people and emergency contacts for each child.'),
   sub('safety.evacuation_manifest', 'emergency_evacuation', 'Emergency Evacuation & Safety Manifest', 'Print a live manifest of who is on site for evacuations.'),
@@ -187,17 +189,17 @@ export const SUBMODULE_DEFINITIONS: SubmoduleDefinition[] = [
   sub('billing.online_payments', 'tuition_billing', 'Online Payments & Auto-Pay', 'Let families pay online and set up automatic payments.', ['billing.tuition_invoicing']),
   sub('billing.tuition_plans', 'tuition_billing', 'Tuition Payment Plans', 'Offer tuition plans and instalment schedules.', ['billing.tuition_invoicing']),
   sub('billing.receipts_ledger', 'tuition_billing', 'Receipts & Ledger', 'Issue receipts and keep a ledger of family balances.', ['billing.tuition_invoicing']),
-  sub('vouchers.esa_tracking', 'vouchers_esa', 'ESA & State Grant Tracking', 'Track ESA funds and state grants against tuition.', ['billing.tuition_invoicing']),
-  sub('vouchers.split_payments', 'vouchers_esa', 'Split-Pay Co-Payments', 'Split an invoice between a voucher and the family co-payment.', ['vouchers.esa_tracking']),
+  sub('vouchers.esa_tracking', 'vouchers_esa', 'ESA & State Grant Tracking', 'Track ESA funds and state grants against tuition.', ['billing.tuition_invoicing'], NO_CHILDCARE_PRESETS),
+  sub('vouchers.split_payments', 'vouchers_esa', 'Split-Pay Co-Payments', 'Split an invoice between a voucher and the family co-payment.', ['vouchers.esa_tracking'], NO_CHILDCARE_PRESETS),
   sub('staff.directory_roles', 'staff_teachers', 'Staff Directory & Room Assignments', 'Maintain the staff directory and assign staff to rooms.'),
   sub('staff.timeclock_timesheets', 'staff_teachers', 'Staff Timeclock & Timesheets', 'Staff clock in and out and review timesheets.'),
   sub('payroll.wages_compensation', 'payroll_compensation', 'Hourly Wages & Contract Stipends', 'Set hourly wages and contract stipends and calculate pay.', ['staff.timeclock_timesheets']),
   sub('payroll.external_export', 'payroll_compensation', 'Gusto / External Payroll Export', 'Export payroll data for Gusto or another payroll provider.', ['payroll.wages_compensation']),
   sub('communication.direct_messaging', 'communication_messages', 'Direct Family Messaging', 'Message families one to one or in small groups.'),
   sub('communication.broadcast_alerts', 'communication_messages', 'School-Wide Announcements', 'Send announcements and urgent notices to the whole school.'),
-  sub('newsletters.block_editor', 'newsletters', 'Newsletter Block Editor', 'Compose newsletters from text, image and highlight blocks.'),
-  sub('newsletters.distribution', 'newsletters', 'Newsletter Publishing', 'Publish newsletters to families by email and portal.'),
-  sub('feed.classroom_moments', 'feed', 'Classroom Moments Feed', 'Share photos and daily highlights with families.'),
+  sub('newsletters.block_editor', 'newsletters', 'Newsletter Block Editor', 'Compose newsletters from text, image and highlight blocks.', [], ELEMENTARY_ONLY),
+  sub('newsletters.distribution', 'newsletters', 'Newsletter Publishing', 'Publish newsletters to families by email and portal.', [], ELEMENTARY_ONLY),
+  sub('feed.classroom_moments', 'feed', 'Classroom Moments Feed', 'Share photos and daily highlights with families.', [], CHILDCARE_ONLY),
   sub('settings.branding_terminology', 'settings', 'School Profile & Custom Terminology', 'Set the school profile, branding and preferred terminology.'),
   sub('roles.access_control', 'roles', 'Role Access Control', 'Control what each staff role can see and do.'),
   sub('copilot.assistant', 'copilot', 'AI School Assistant', 'Conversational AI copilot drawer for lesson planning, parent message drafting, policy Q&A, and quick school queries.'),
