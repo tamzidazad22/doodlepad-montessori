@@ -14,6 +14,7 @@ import {
   type GridStudent,
 } from '@/lib/gradebook-grid'
 import { RevisitQueue } from './RevisitQueue'
+import { StudentReportCard } from './StudentReportCard'
 import { gradebookEmptyState, syncResultMessage, type SyncCounts, type SyncMessage } from '@/lib/gradebook-empty-state'
 
 type ClassOption = { id: string; name: string; studentCount: number }
@@ -451,10 +452,14 @@ export default function GradebookClient({
   classes,
   initialClassId,
   role,
+  initialTab = 'grid',
+  schoolName = '',
 }: {
   classes: ClassOption[]
   initialClassId: string
   role: 'operator' | 'teacher_guide'
+  initialTab?: 'grid' | 'revisit' | 'reports'
+  schoolName?: string
 }) {
   const [classId, setClassId] = useState(initialClassId)
   const [data, setData] = useState<ClassData | null>(null)
@@ -467,7 +472,8 @@ export default function GradebookClient({
   const [open, setOpen] = useState<{ studentId: string; skillId: string; preset: MasteryLevel | null } | null>(null)
   const [adding, setAdding] = useState(false)
   const [pos, setPos] = useState({ r: 0, c: 0 })
-  const [tab, setTab] = useState<'grid' | 'revisit'>('grid')
+  const [tab, setTab] = useState<'grid' | 'revisit' | 'reports'>(initialTab)
+  const [reportStudentId, setReportStudentId] = useState('')
   // One pair of thresholds drives both the grid "Revisit" tag and the "To revisit" queue.
   const [afterDays, setAfterDays] = useState(DEFAULT_REVISIT_AFTER_DAYS)
   const [belowLevel, setBelowLevel] = useState(DEFAULT_REVISIT_BELOW_LEVEL)
@@ -549,7 +555,7 @@ export default function GradebookClient({
   }
 
   function onTabKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
-    const order: ('grid' | 'revisit')[] = ['grid', 'revisit']
+    const order: ('grid' | 'revisit' | 'reports')[] = ['grid', 'revisit', 'reports']
     const i = order.indexOf(tab)
     let next = i
     if (e.key === 'ArrowRight') next = (i + 1) % order.length
@@ -717,6 +723,7 @@ export default function GradebookClient({
                 {([
                   ['grid', 'Grid'],
                   ['revisit', 'To revisit'],
+                  ['reports', 'Report Cards'],
                 ] as const).map(([id, label]) => (
                   <button
                     key={id}
@@ -840,6 +847,18 @@ export default function GradebookClient({
                       if (el) queueRefs.current.set(key, el)
                       else queueRefs.current.delete(key)
                     }}
+                  />
+                )}
+              </div>
+              <div role="tabpanel" id="gradebook-panel-reports" aria-labelledby="gradebook-tab-reports" hidden={tab !== 'reports'}>
+                {tab === 'reports' && (
+                  <StudentReportCard
+                    grid={grid}
+                    className={data?.class.name ?? ''}
+                    schoolName={schoolName}
+                    studentId={reportStudentId}
+                    onStudentChange={setReportStudentId}
+                    onAssess={addAttemptFor}
                   />
                 )}
               </div>

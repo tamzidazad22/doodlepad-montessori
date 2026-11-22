@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { gradebookContext } from '@/lib/gradebook-route'
+import { resolveGradebookTab } from '@/lib/gradebook-report-card'
 import GradebookClient from './GradebookClient'
 
 function Notice({ title, body }: { title: string; body: string }) {
@@ -18,7 +19,7 @@ function Notice({ title, body }: { title: string; body: string }) {
 export default async function GradebookPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ class?: string }>
+  searchParams?: Promise<{ class?: string; tab?: string; view?: string }>
 }) {
   const user = await getRequestUser()
   if (!user) redirect('/login')
@@ -40,8 +41,12 @@ export default async function GradebookPage({
   const classes = result.ctx.classes
     .filter((c) => !c.archived)
     .map((c) => ({ id: c.id, name: c.name, studentCount: (c.student_ids ?? []).length }))
-  const requested = (await searchParams)?.class
+  const params = await searchParams
+  const requested = params?.class
+  const initialTab = resolveGradebookTab({ tab: params?.tab, view: params?.view })
+  const { data: school } = await result.ctx.db.from('schools').select('name').eq('id', result.ctx.schoolId).maybeSingle()
+  const schoolName = typeof school?.name === 'string' ? school.name : ''
   const initialClassId = classes.find((c) => c.id === requested)?.id ?? classes[0]?.id ?? ''
 
-  return <GradebookClient classes={classes} initialClassId={initialClassId} role={isOperatorRole(role) ? 'operator' : 'teacher_guide'} />
+  return <GradebookClient classes={classes} initialClassId={initialClassId} role={isOperatorRole(role) ? 'operator' : 'teacher_guide'} initialTab={initialTab} schoolName={schoolName} />
 }

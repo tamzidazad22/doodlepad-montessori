@@ -402,6 +402,8 @@ function getModuleValue(visibility: ModuleVisibility, key?: ModuleKey | 'admissi
  * - Links with only `module` behave as before; links with neither are always visible.
  */
 function isLinkVisible(link: NavLink, visibility: ModuleVisibility): boolean {
+  // An explicitly disabled parent module always wins over preset submodule flags.
+  if (link.module && !link.alternateModule && getModuleValue(visibility, link.module) === false) return false
   if (link.submodule || link.alternateSubmodule) {
     const states = [link.submodule, link.alternateSubmodule]
       .filter((k): k is SubmoduleKey => Boolean(k))
