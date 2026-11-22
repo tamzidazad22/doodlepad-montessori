@@ -9,7 +9,6 @@ import {
   Download,
   Send,
   CheckCircle2,
-  RefreshCw,
   ChevronRight,
   ChevronDown,
   X,
@@ -17,6 +16,7 @@ import {
   CreditCard,
   Check,
   Edit2,
+  Plus,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -530,40 +530,33 @@ export default function PayrollClient({
               </Badge>
             )}
           </div>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="sr-only">
             Review instructional hours, audit compensation, and record salary payments for staff.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Cycle Type */}
-          <div className="flex items-center gap-2">
-            <label htmlFor="cycle-type-select" className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Cycle:
-            </label>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Cycle & Period Selector */}
+          <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 shadow-2xs">
             <select
               id="cycle-type-select"
+              aria-label="Pay cycle type"
               value={cycleType}
               onChange={(e) => handleCycleTypeChange(e.target.value as PayCycleType)}
-              className="h-10 rounded-md border border-slate-300 bg-white px-3 py-1 text-sm font-medium text-slate-800 shadow-sm focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
+              className="h-9 rounded-md border-0 bg-transparent px-2.5 py-1 text-xs font-semibold text-slate-700 hover:text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-300"
             >
               <option value="weekly">Weekly</option>
               <option value="biweekly">Bi-Weekly</option>
               <option value="semimonthly">Semi-Monthly</option>
               <option value="monthly">Monthly</option>
             </select>
-          </div>
-
-          {/* Pay Period */}
-          <div className="flex items-center gap-2">
-            <label htmlFor="pay-period-select" className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Period:
-            </label>
+            <div className="h-4 w-px bg-slate-300 mx-0.5" aria-hidden="true" />
             <select
               id="pay-period-select"
+              aria-label="Pay period"
               value={selectedPeriodKey}
               onChange={(e) => handlePeriodChange(e.target.value)}
-              className="h-10 rounded-md border border-slate-300 bg-white px-3 py-1 text-sm font-medium text-slate-800 shadow-sm focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
+              className="h-9 rounded-md border-0 bg-transparent px-2.5 py-1 text-xs font-semibold text-slate-700 hover:text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-300"
             >
               {payPeriods.map((p) => (
                 <option key={p.id} value={`${p.startDate}_${p.endDate}`}>
@@ -578,8 +571,7 @@ export default function PayrollClient({
             <DropdownMenu.Trigger asChild>
               <Button
                 variant="outline"
-                size="sm"
-                className="gap-1.5 text-xs text-slate-700 border-slate-300 hover:bg-slate-50 font-medium"
+                className="h-9 gap-1.5 text-xs text-slate-700 border-slate-300 hover:bg-slate-50 font-medium shadow-2xs"
               >
                 <Download className="h-3.5 w-3.5 text-slate-500" />
                 Actions
@@ -592,6 +584,22 @@ export default function PayrollClient({
                 sideOffset={4}
                 className="z-50 min-w-52 rounded-[12px] border border-[var(--line)] bg-white p-1 shadow-[var(--shadow-hover)]"
               >
+                <DropdownMenu.Group aria-label="Staff configuration">
+                  <DropdownMenu.Label className="px-3 py-1 text-xs font-semibold text-[var(--slate)]">
+                    Configuration
+                  </DropdownMenu.Label>
+                  <DropdownMenu.Item
+                    className="flex items-center gap-2 cursor-pointer rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)]"
+                    onSelect={() => {
+                      const unconfigured = cycle.items.find((it) => it.is_configured === false) || cycle.items[0]
+                      if (unconfigured) handleOpenEditComp(unconfigured)
+                    }}
+                  >
+                    <Edit2 className="h-3.5 w-3.5 text-slate-500" />
+                    Staff Compensation Plans
+                  </DropdownMenu.Item>
+                </DropdownMenu.Group>
+                <DropdownMenu.Separator className="h-px bg-slate-200 my-1" />
                 {externalExportEnabled && (
                   <>
                     <DropdownMenu.Group aria-label="Payroll exports">
@@ -634,12 +642,11 @@ export default function PayrollClient({
 
           {/* Mark All as Paid */}
           <Button
-            size="sm"
             onClick={() => handleOpenPaymentModal('all')}
             disabled={cycle.items.length === 0}
-            className="gap-2 bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)] shadow-sm font-medium"
+            className="h-9 gap-1.5 bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)] shadow-2xs text-xs font-semibold px-3.5"
           >
-            <CheckCircle2 className="h-4 w-4" />
+            <CheckCircle2 className="h-3.5 w-3.5" />
             Mark All as Paid
           </Button>
         </div>
@@ -746,12 +753,9 @@ export default function PayrollClient({
         <CardHeader className="bg-slate-50/70 border-b border-slate-200 px-6 py-4 flex flex-row items-center justify-between">
           <div>
             <CardTitle className="text-base font-semibold text-slate-900">Staff Compensation & Earning Breakdown</CardTitle>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Instructional sessions, lesson preparation, and calculated gross pay per team member
-            </p>
           </div>
           <div className="text-xs text-slate-500 font-medium">
-            Showing {cycle.items.length} staff members
+            Showing {cycle.items.length} staff member{cycle.items.length === 1 ? '' : 's'}
           </div>
         </CardHeader>
         <div className="overflow-x-auto">
@@ -886,48 +890,62 @@ export default function PayrollClient({
                       {/* Actions */}
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-2">
-                          {item.is_paid ? (
+                          {!isConfigured ? (
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => handleOpenPaymentModal(item.staff_id)}
-                              className="gap-1.5 text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50"
-                              title="View or update payment record"
+                              onClick={() => handleOpenEditComp(item)}
+                              className="gap-1.5 text-xs text-slate-800 border-slate-300 hover:bg-slate-100 font-semibold"
                             >
-                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                              Paid
+                              <Plus className="h-3.5 w-3.5 text-slate-500" /> Set Up Compensation
                             </Button>
                           ) : (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleOpenPaymentModal(item.staff_id)}
-                              className="gap-1.5 text-xs text-slate-800 border-slate-300 hover:bg-emerald-50 hover:text-emerald-800 hover:border-emerald-300 font-medium"
-                              title={`Record salary payment for ${item.staff_name}`}
-                            >
-                              <CreditCard className="h-3.5 w-3.5 text-slate-500" />
-                              Mark Paid
-                            </Button>
+                            <>
+                              {item.is_paid ? (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => handleOpenPaymentModal(item.staff_id)}
+                                  className="gap-1.5 text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50 font-medium"
+                                  title="View or update payment record"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                                  Paid
+                                </Button>
+                              ) : (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => handleOpenPaymentModal(item.staff_id)}
+                                  className="gap-1.5 text-xs text-slate-800 border-slate-300 hover:bg-emerald-50 hover:text-emerald-800 hover:border-emerald-300 font-medium"
+                                  title={`Record salary payment for ${item.staff_name}`}
+                                >
+                                  <CreditCard className="h-3.5 w-3.5 text-slate-500" />
+                                  Mark Paid
+                                </Button>
+                              )}
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleViewPayStub(item)}
+                                className="gap-1.5 text-xs text-slate-700 border-slate-300 hover:bg-slate-100 font-medium"
+                                title={`View pay stub for ${item.staff_name}`}
+                              >
+                                <FileText className="h-3.5 w-3.5 text-slate-500" />
+                                Pay Stub
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleOpenEditComp(item)}
+                                className="gap-1.5 text-xs text-slate-700 border-slate-300 hover:bg-slate-100 font-medium"
+                                title={`Edit compensation profile for ${item.staff_name}`}
+                              >
+                                <Edit2 className="h-3.5 w-3.5 text-slate-500" />
+                                Edit
+                              </Button>
+                            </>
                           )}
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleViewPayStub(item)}
-                            className="gap-1.5 text-xs text-slate-700 border-slate-300 hover:bg-slate-100"
-                            title={`View pay stub for ${item.staff_name}`}
-                          >
-                            <FileText className="h-3.5 w-3.5 text-slate-500" />
-                            Pay Stub
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleOpenEditComp(item)}
-                            className="gap-1.5 text-xs text-slate-700 border-slate-300 hover:bg-slate-100"
-                          >
-                            <Edit2 className="h-3.5 w-3.5 text-slate-500" />
-                            {isConfigured ? 'Edit Compensation' : 'Set Up'}
-                          </Button>
                         </div>
                       </td>
                     </tr>

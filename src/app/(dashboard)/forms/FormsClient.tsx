@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
   Bell,
   Check,
@@ -215,7 +216,6 @@ export default function FormsClient({
   )
   const [copiedFormId, setCopiedFormId] = useState<string | null>(null)
   const [copiedFormSpecificId, setCopiedFormSpecificId] = useState<string | null>(null)
-  const [expandedPreviewIds, setExpandedPreviewIds] = useState<Record<string, boolean>>({})
 
   const selectedLearner = learners.find((l) => l.id === selectedLearnerId) ?? learners[0] ?? null
 
@@ -234,8 +234,10 @@ export default function FormsClient({
       setEditingFormId(null)
       setViewing(null)
     }
-    window.addEventListener('doodlepad:nav-reset', reset)
-    return () => window.removeEventListener('doodlepad:nav-reset', reset)
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('doodlepad:nav-reset', reset)
+      return () => window.removeEventListener('doodlepad:nav-reset', reset)
+    }
   }, [])
 
   const eoiLink = origin && eoiToken ? buildPublicFormLink(origin, eoiToken) : ''
@@ -278,9 +280,6 @@ export default function FormsClient({
       setCopiedFormSpecificId(null)
     }
   }
-
-  const togglePreview = (formId: string) =>
-    setExpandedPreviewIds((current) => ({ ...current, [formId]: !current[formId] }))
 
   const remindFamilies = async (form: SchoolForm) => {
     setRemindingId(form.id)
@@ -761,16 +760,175 @@ export default function FormsClient({
                 const inquiry = isInquiryForm(form)
                 const waiting = inquiry ? 0 : (form.pending_families?.length ?? 0)
                 const totalExpected = responses.length + waiting
-                const questionCount =
-                  structuredFields.length > 0 ? structuredFields.length : stringFields.length
-                const estimatedMinutes = Math.max(1, Math.ceil(questionCount / 4))
-                const previewExpanded = Boolean(expandedPreviewIds[form.id])
-
                 return (
                   <Card key={form.id}>
-                    <CardContent className="p-5">
-                      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+                    <CardContent className="p-4 md:p-5">
+                      {isOperator ? (
                         <div>
+                          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                            {/* Header: Title, Status & Stats */}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h2 className="text-base font-semibold text-[var(--navy)]">
+                                  {form.title}
+                                </h2>
+                                <Badge
+                                  variant={
+                                    form.status === 'published' ? 'success' : 'secondary'
+                                  }
+                                >
+                                  {form.status}
+                                </Badge>
+                                {form.status === 'published' &&
+                                  (inquiry ? (
+                                    <Badge variant="outline" className="text-xs font-normal text-slate-600">
+                                      🌐 Public form
+                                    </Badge>
+                                  ) : (
+                                    <Badge variant="outline" className="text-xs font-normal text-slate-600">
+                                      👥 Parent portal
+                                    </Badge>
+                                  ))}
+                              </div>
+                              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--slate)]">
+                                {form.status === 'published' ? (
+                                  waiting > 0 ? (
+                                    <span>
+                                      {responses.length} of {totalExpected} submitted · {waiting} pending
+                                    </span>
+                                  ) : (
+                                    <span>
+                                      {responses.length} response{responses.length === 1 ? '' : 's'}
+                                    </span>
+                                  )
+                                ) : (
+                                  <span>Draft · Not published to families</span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Clean, single-row Action Buttons */}
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              {form.status === 'published' && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => setViewing(form)}
+                                  className="h-8 gap-1.5 text-xs text-slate-700"
+                                >
+                                  <Eye className="h-3.5 w-3.5 text-slate-500" />
+                                  View responses ({responses.length})
+                                </Button>
+                              )}
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => editForm(form)}
+                                className="h-8 gap-1.5 text-xs text-slate-700"
+                              >
+                                <Pencil className="h-3.5 w-3.5 text-slate-500" />
+                                Edit
+                              </Button>
+                              {form.status === 'published' && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={!origin}
+                                  onClick={() => copyFormLink(form.id)}
+                                  className="h-8 gap-1.5 text-xs text-slate-700"
+                                >
+                                  {copiedFormId === form.id ? (
+                                    <>
+                                      <Check className="h-3.5 w-3.5 text-emerald-600" /> Copied!
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="h-3.5 w-3.5 text-slate-500" />
+                                      {inquiry ? 'Copy form link' : 'Copy link'}
+                                    </>
+                                  )}
+                                </Button>
+                              )}
+
+                              <DropdownMenu.Root>
+                                <DropdownMenu.Trigger asChild>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-8 gap-1 px-2.5 text-xs text-slate-700"
+                                    aria-label="More actions"
+                                  >
+                                    Actions <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
+                                  </Button>
+                                </DropdownMenu.Trigger>
+                                <DropdownMenu.Portal>
+                                  <DropdownMenu.Content
+                                    align="end"
+                                    className="z-50 min-w-[160px] rounded-md border border-slate-200 bg-white p-1 text-xs shadow-md animate-in fade-in-80"
+                                  >
+                                    {origin && (
+                                      <DropdownMenu.Item
+                                        asChild
+                                        className="flex cursor-pointer select-none items-center gap-2 rounded px-2 py-1.5 outline-none hover:bg-slate-100 focus:bg-slate-100 text-slate-700"
+                                      >
+                                        <a
+                                          href={`${origin}/eoi/${form.id}`}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                        >
+                                          <ExternalLink className="h-3.5 w-3.5 text-slate-500" />
+                                          Open form
+                                        </a>
+                                      </DropdownMenu.Item>
+                                    )}
+                                    {form.status === 'published' && !inquiry && origin && (
+                                      <DropdownMenu.Item
+                                        onClick={() => copyPortalLink(form.id)}
+                                        className="flex cursor-pointer select-none items-center gap-2 rounded px-2 py-1.5 outline-none hover:bg-slate-100 focus:bg-slate-100 text-slate-700"
+                                      >
+                                        <Copy className="h-3.5 w-3.5 text-slate-500" />
+                                        {copiedFormSpecificId === form.id ? 'Copied portal link!' : 'Copy portal link'}
+                                      </DropdownMenu.Item>
+                                    )}
+                                    {form.status === 'published' && !inquiry && waiting > 0 && (
+                                      <DropdownMenu.Item
+                                        disabled={remindingId === form.id}
+                                        onClick={() => remindFamilies(form)}
+                                        className="flex cursor-pointer select-none items-center gap-2 rounded px-2 py-1.5 outline-none hover:bg-slate-100 focus:bg-slate-100 text-slate-700 disabled:opacity-50"
+                                      >
+                                        <Bell className="h-3.5 w-3.5 text-slate-500" />
+                                        {remindingId === form.id ? 'Sending…' : `Remind families (${waiting})`}
+                                      </DropdownMenu.Item>
+                                    )}
+                                    <DropdownMenu.Separator className="my-1 h-px bg-slate-200" />
+                                    <DropdownMenu.Item
+                                      onClick={() => deleteForm(form.id)}
+                                      className="flex cursor-pointer select-none items-center gap-2 rounded px-2 py-1.5 outline-none hover:bg-red-50 focus:bg-red-50 text-red-600"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                                      Delete
+                                    </DropdownMenu.Item>
+                                  </DropdownMenu.Content>
+                                </DropdownMenu.Portal>
+                              </DropdownMenu.Root>
+                            </div>
+                          </div>
+
+                          {reminders[form.id] && (
+                            <p
+                              role="status"
+                              className={`mt-2 text-xs font-medium ${
+                                reminders[form.id].tone === 'error'
+                                  ? 'text-red-600'
+                                  : 'text-[var(--emerald-dark)]'
+                              }`}
+                            >
+                              {reminders[form.id].text}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <>
                           <div className="flex flex-wrap items-center gap-2">
                             <h2 className="text-lg font-bold text-[var(--navy)]">
                               {form.title}
@@ -782,232 +940,15 @@ export default function FormsClient({
                             >
                               {form.status}
                             </Badge>
-                            {isOperator &&
-                              form.status === 'published' &&
-                              (inquiry ? (
-                                <Badge variant="success">🌐 Public shareable form</Badge>
-                              ) : (
-                                <Badge variant="secondary">👥 Parent portal form</Badge>
-                              ))}
-                            {isOperator &&
-                              form.status === 'published' &&
-                              waiting > 0 && (
-                                <span className="text-sm font-semibold text-[var(--navy)]">
-                                  {responses.length === 0
-                                    ? `0 of ${totalExpected} families submitted · ${waiting} pending`
-                                    : `${responses.length} of ${totalExpected} families submitted`}
-                                </span>
-                              )}
-                            {!isOperator && completed && (
-                              <Badge variant="success">Completed</Badge>
-                            )}
+                            {completed && <Badge variant="success">Completed</Badge>}
                           </div>
                           {form.description && (
                             <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--slate)]">
                               {form.description}
                             </p>
                           )}
-                          {isOperator && (
-                            <p className="mt-2 text-sm text-[var(--slate)]">
-                              {responses.length} response
-                              {responses.length === 1 ? '' : 's'}
-                            </p>
-                          )}
-                          {isOperator &&
-                            form.status === 'published' &&
-                            waiting > 0 &&
-                            form.pending_families && (
-                              <p className="mt-1 text-xs text-[var(--slate)]">
-                                Pending: {form.pending_families.join(', ')}
-                              </p>
-                            )}
-                        </div>
-                        {isOperator && (
-                          <div className="flex items-center gap-2">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => editForm(form)}
-                              className="gap-1.5"
-                            >
-                              <Pencil className="h-3.5 w-3.5" /> Edit
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => deleteForm(form.id)}
-                              className="gap-1.5 text-red-600 hover:bg-red-50 hover:text-red-700"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" /> Delete
-                            </Button>
-                          </div>
-                        )}
-                      </div>
 
-                      {/* Fields & Actions for Operator */}
-                      {isOperator ? (
-                        <div className="mt-4 space-y-3">
-                          <div>
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                              <p className="text-sm text-[var(--slate)]">
-                                {questionCount} question{questionCount === 1 ? '' : 's'} · Approx.{' '}
-                                {estimatedMinutes} min to complete
-                              </p>
-                              {questionCount > 0 && (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  className="h-7 gap-1 px-2 text-xs font-semibold text-[var(--navy)]"
-                                  aria-expanded={previewExpanded}
-                                  onClick={() => togglePreview(form.id)}
-                                >
-                                  {previewExpanded ? (
-                                    <>
-                                      Hide questions <ChevronUp className="h-3.5 w-3.5" />
-                                    </>
-                                  ) : (
-                                    <>
-                                      Preview questions ({questionCount}){' '}
-                                      <ChevronDown className="h-3.5 w-3.5" />
-                                    </>
-                                  )}
-                                </Button>
-                              )}
-                            </div>
-                            {previewExpanded && (
-                              <ol className="mt-3 space-y-2 rounded-[10px] bg-[var(--bg-soft)] p-4">
-                                {structuredFields.length > 0
-                                  ? structuredFields.map((field, index) => (
-                                      <li
-                                        key={field.id}
-                                        className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--navy)]"
-                                      >
-                                        <span className="w-5 shrink-0 text-xs font-semibold text-[var(--slate)]">
-                                          {index + 1}.
-                                        </span>
-                                        <span className="font-medium">{field.label}</span>
-                                        <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-[var(--slate)] ring-1 ring-[var(--line)]">
-                                          {FIELD_TYPE_LABELS[field.type] || field.type}
-                                        </span>
-                                        {field.required && (
-                                          <span className="text-xs font-semibold text-[var(--slate)]">
-                                            Required
-                                          </span>
-                                        )}
-                                      </li>
-                                    ))
-                                  : stringFields.map((field, index) => (
-                                      <li
-                                        key={field}
-                                        className="flex items-center gap-2 text-sm text-[var(--navy)]"
-                                      >
-                                        <span className="w-5 shrink-0 text-xs font-semibold text-[var(--slate)]">
-                                          {index + 1}.
-                                        </span>
-                                        <span className="font-medium">{field}</span>
-                                      </li>
-                                    ))}
-                              </ol>
-                            )}
-                          </div>
-                          {form.status === 'published' && (
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setViewing(form)}
-                              >
-                                View responses ({responses.length})
-                              </Button>
-                              <Button
-                                size="sm"
-                                className="gap-1.5"
-                                disabled={!origin}
-                                onClick={() => copyFormLink(form.id)}
-                              >
-                                {copiedFormId === form.id ? (
-                                  <>
-                                    <Check className="h-4 w-4" /> Copied!
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy className="h-4 w-4" /> Copy link
-                                  </>
-                                )}
-                              </Button>
-                              {!inquiry && (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="gap-1.5"
-                                  disabled={!origin}
-                                  onClick={() => copyPortalLink(form.id)}
-                                >
-                                  {copiedFormSpecificId === form.id ? (
-                                    <>
-                                      <Check className="h-4 w-4" /> Copied!
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Copy className="h-4 w-4" /> Copy portal link
-                                    </>
-                                  )}
-                                </Button>
-                              )}
-                              {origin && (
-                                <Button asChild variant="outline" size="sm" className="gap-1.5">
-                                  <a
-                                    href={`${origin}/eoi/${form.id}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                  >
-                                    <ExternalLink className="h-3.5 w-3.5" /> Open
-                                  </a>
-                                </Button>
-                              )}
-                              {!inquiry && (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  className="gap-1.5"
-                                  disabled={remindingId === form.id || waiting === 0}
-                                  onClick={() => remindFamilies(form)}
-                                >
-                                  <Bell className="h-4 w-4" />
-                                  {remindingId === form.id
-                                    ? 'Sending…'
-                                    : `Remind families (${waiting})`}
-                                </Button>
-                              )}
-                            </div>
-                          )}
-                          {form.status === 'published' &&
-                            (inquiry ? (
-                              <p className="text-sm text-[var(--slate)]">
-                                Public inquiry link: Share on your website or social media to
-                                intake prospective inquiries.
-                              </p>
-                            ) : (
-                              <p className="text-sm text-[var(--slate)]">
-                                Shareable link: Send directly to families via email/message, or
-                                parents can complete it in their Parent Portal.
-                              </p>
-                            ))}
-                          {reminders[form.id] && (
-                            <p
-                              role="status"
-                              className={`text-sm font-medium ${
-                                reminders[form.id].tone === 'error'
-                                  ? 'text-red-600'
-                                  : 'text-[var(--emerald-dark)]'
-                              }`}
-                            >
-                              {reminders[form.id].text}
-                            </p>
-                          )}
-                        </div>
-                      ) : completed ? (
+                          {completed ? (
                         /* Parent View - Submitted */
                         <div className="mt-5 rounded-[10px] bg-[var(--emerald-tint)] p-4 text-sm text-[var(--emerald-dark)]">
                           <p className="font-semibold">
@@ -1193,7 +1134,9 @@ export default function FormsClient({
                           </Button>
                         </div>
                       )}
-                    </CardContent>
+                    </>
+                  )}
+                </CardContent>
                   </Card>
                 )
               })
