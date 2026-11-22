@@ -19,7 +19,7 @@ import { getRequestUser } from '@/lib/auth/request-user'
 export default async function SessionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ week?: string; class?: string; view?: string; session?: string }>
+  searchParams: Promise<{ week?: string; class?: string; teacher?: string; view?: string; session?: string }>
 }) {
   const user = await getRequestUser()
   if (!user) redirect('/login')
@@ -42,23 +42,32 @@ export default async function SessionsPage({
   let weekOf: string | undefined
   let calendar = null
   let classroomId = ''
+  let teacherId = ''
   let weeklyTheme: WeeklyTheme | null = null
   if (schoolId) {
     const admin = createAdminClient()
     const teacherWorkspace = role === 'teacher_guide' ? await getTeacherWorkspace(user).catch(() => null) : null
     const assignedClasses = teacherWorkspace && teacherWorkspace.schoolId === schoolId ? teacherWorkspace.classes : []
     const schoolClasses = isOperatorRole(role)
-      ? await admin.from('school_classes').select('id, name').eq('school_id', schoolId).eq('archived', false).order('name')
+      ? await admin.from('school_classes').select('id, name, grade_level').eq('school_id', schoolId).eq('archived', false).order('name')
       : null
-    const classrooms = isOperatorRole(role) ? schoolClasses?.data ?? [] : assignedClasses
+    const classrooms: { id: string; name: string; grade_level?: string | null }[] = isOperatorRole(role) ? schoolClasses?.data ?? [] : assignedClasses
     classroomId = classrooms.find((classroom) => classroom.id === params.class)?.id ?? ''
+    const staffMembersResult = isOperatorRole(role)
+      ? await admin.from('staff_members').select('id, name, role').eq('school_id', schoolId).eq('status', 'active').order('name')
+      : null
+    const staffMembers = staffMembersResult?.data ?? []
+    teacherId = staffMembers.find((staff) => staff.id === params.teacher)?.id ?? ''
 
     const { week, today, failed } = await loadSchoolWeek(
       admin,
       schoolId,
       params.week,
       role === 'teacher_guide' ? assignedClasses.map((classroom) => classroom.id) : undefined,
-      { classId: classroomId || undefined },
+      {
+        classId: classroomId || undefined,
+        teacherId: teacherId || undefined,
+      },
     )
     weekOf = week.start
     // This week's theme: the school-wide one, or one for the selected class (teachers: their own classes only).
@@ -75,10 +84,14 @@ export default async function SessionsPage({
       const query = new URLSearchParams()
       if (weekStart) query.set('week', weekStart)
       if (classroomId) query.set('class', classroomId)
+      if (teacherId) query.set('teacher', teacherId)
       if (view === 'agenda') query.set('view', 'agenda')
       return query.size ? `/sessions?${query}` : '/sessions'
     }
-    const attendanceQuery = new URLSearchParams({ view: 'attendance' })
+    const clearQuery = new URLSearchParams({ week: week.start })
+    if (scheduleView === 'agenda') clearQuery.set('view', 'agenda')
+    const clearFiltersHref = `/sessions?${clearQuery}`
+    const attendanceQuery =new URLSearchParams({ view: 'attendance' })
     if (classroomId) attendanceQuery.set('class', classroomId)
     const wallSessions: WallSession[] = week.days.flatMap((day) =>
       day.events.map((event) => ({
@@ -115,23 +128,39 @@ export default async function SessionsPage({
           </nav>
           <WallSchedule sessions={wallSessions} days={wallDays} weekLabel={formatRange(week.start, week.end)} />
         </div>
-        {isElementary && (
-          <form action="/sessions" method="get" className="flex flex-wrap items-end gap-3">
-            <input type="hidden" name="week" value={week.start} />
-            {scheduleView === 'agenda' && <input type="hidden" name="view" value="agenda" />}
-            <label className="space-y-1 text-sm font-medium" htmlFor="bell-schedule-class">
-              <span className="block">Classroom</span>
-              <select id="bell-schedule-class" name="class" defaultValue={classroomId} className="rounded-lg border border-[var(--line)] bg-white px-3 py-2">
-                <option value="">All classrooms</option>
-                {classrooms.map((classroom) => <option key={classroom.id} value={classroom.id}>{classroom.name}</option>)}
+        <form action="/sessions" method="get" className="flex flex-wrap items-end gap-3 rounded-xl border border-[var(--line)] bg-white p-3">
+          <input type="hidden" name="week" value={week.start} />
+          {scheduleView === 'agenda' && <input type="hidden" name="view" value="agenda" />}
+          <label className="space-y-1 text-sm font-medium" htmlFor="schedule-filter-class">
+            <span className="block">Classroom / Grade</span>
+            <select id="schedule-filter-class" name="class" defaultValue={classroomId} className="min-w-48 rounded-lg border border-[var(--line)] bg-white px-3 py-2">
+              <option value="">All classrooms</option>
+              {classrooms.map((classroom) => (
+                <option key={classroom.id} value={classroom.id}>
+                  {classroom.name}{classroom.grade_level ? ` (${classroom.grade_level})` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          {isOperatorRole(role) && (
+            <label className="space-y-1 text-sm font-medium" htmlFor="schedule-filter-teacher">
+              <span className="block">Teacher / Guide</span>
+              <select id="schedule-filter-teacher" name="teacher" defaultValue={teacherId} className="min-w-48 rounded-lg border border-[var(--line)] bg-white px-3 py-2">
+                <option value="">All teachers &amp; guides</option>
+                {staffMembers.map((staff) => <option key={staff.id} value={staff.id}>{staff.name}</option>)}
               </select>
             </label>
-            <button type="submit" className="rounded-lg bg-[var(--navy)] px-3 py-2 text-sm font-semibold text-white">Apply</button>
-            {moduleVisibility.attendance && (
-              <Link className="self-end px-2 py-2 text-sm font-medium underline" href={`/sessions?${attendanceQuery}`}>Period attendance</Link>
-            )}
-          </form>
-        )}
+          )}
+          <button type="submit" className="rounded-lg bg-[var(--navy)] px-3 py-2 text-sm font-semibold text-white">Apply</button>
+          {(classroomId || teacherId) && (
+            <Link href={clearFiltersHref} className="self-end rounded-lg px-3 py-2 text-sm font-medium text-[var(--slate)] hover:bg-[var(--bg-soft)] hover:text-[var(--navy)]">
+              Clear filters
+            </Link>
+          )}
+          {isElementary && moduleVisibility.attendance && (
+            <Link className="self-end px-2 py-2 text-sm font-medium underline" href={`/sessions?${attendanceQuery}`}>Period attendance</Link>
+          )}
+        </form>
         <WeekCalendar
           week={week}
           today={today}
@@ -143,6 +172,7 @@ export default async function SessionsPage({
             week: week.start,
             view: 'agenda',
             ...(classroomId ? { class: classroomId } : {}),
+            ...(teacherId ? { teacher: teacherId } : {}),
           }).toString()}
         />
         {(failed || schoolClasses?.error) && (
