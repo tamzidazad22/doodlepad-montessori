@@ -1,3 +1,5 @@
+import { ADMIN_EMAILS } from '@/lib/supabase/admin'
+
 export type UserRole = 'operator' | 'parent' | 'student' | 'teacher_guide' | 'super_admin' | 'admin'
 
 type UserLike =
@@ -14,7 +16,7 @@ const SUPER_ADMIN_EMAILS = (process.env.SUPER_ADMIN_EMAILS ?? 'tamzidazad1@gmail
   .map((e) => e.trim().toLowerCase())
   .filter(Boolean)
 
-const PLATFORM_ADMIN_EMAILS = (process.env.ADMIN_EMAILS ?? '')
+const PLATFORM_ADMIN_EMAILS = (process.env.ADMIN_EMAILS || ADMIN_EMAILS.join(','))
   .split(',')
   .map((e) => e.trim().toLowerCase())
   .filter(Boolean)
@@ -50,6 +52,9 @@ export function isOperatorRole(role: UserRole): boolean {
 
 export function getRoleHomePath(role: UserRole) {
   switch (role) {
+    case 'super_admin':
+    case 'admin':
+      return '/admin/schools'
     case 'parent':
       return '/parents'
     case 'student':

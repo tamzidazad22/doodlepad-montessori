@@ -9,5 +9,13 @@ export async function POST() {
     path: '/',
     maxAge: 0,
   })
+  // Signing out of the admin panel also ends any support impersonation.
+  res.cookies.set('doodlepad_support_impersonation', '', {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 0,
+  })
   return res
 }

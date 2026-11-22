@@ -2,6 +2,7 @@ import 'server-only'
 import { cookies } from 'next/headers'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { ADMIN_EMAILS } from '@/lib/supabase/admin'
+import { createClient as createServerClient } from '@/lib/supabase/server'
 
 export const PRIMARY_SUPER_ADMIN_EMAIL = 'tamzidazad1@gmail.com'
 
@@ -52,15 +53,25 @@ async function getUserFromAdminToken(token: string) {
   return data.user
 }
 
+async function getUserFromSession() {
+  try {
+    const supabase = await createServerClient()
+    const { data, error } = await supabase.auth.getUser()
+    if (error || !data.user) return null
+    return data.user
+  } catch {
+    return null
+  }
+}
+
 export async function requirePlatformAdmin() {
   const cookieStore = await cookies()
   const adminToken = cookieStore.get('dp_admin_token')?.value
 
-  if (!adminToken) {
-    return { error: 'Admin sign in required.', status: 401 } as const
-  }
-
-  const user = await getUserFromAdminToken(adminToken)
+  // Admins who signed in through /login have a regular Supabase session but no dp_admin_token.
+  const user = adminToken
+    ? await getUserFromAdminToken(adminToken)
+    : await getUserFromSession()
   if (!user || !user.email || !user.email_confirmed_at) {
     return { error: 'Admin sign in required.', status: 401 } as const
   }

@@ -36,6 +36,10 @@ const defaultStubs = {
     emailConfigured: () => false,
     sendEmail: async () => ({ sent: false, reason: 'not_configured', message: 'stub' }),
   }),
+  '@/lib/supabase/admin': () => ({
+    __esModule: true,
+    ADMIN_EMAILS: ['tamzidazad1@gmail.com', 'tazad22@gmail.com'],
+  }),
 }
 
 function resolveSourceFile(base) {

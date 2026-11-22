@@ -62,11 +62,12 @@ test('requirePlatformAdmin reads dp_admin_token first', () => {
   assert(src.includes('getUserFromAdminToken'), 'must validate token without touching session')
 })
 
-test('requirePlatformAdmin returns 401 when dp_admin_token is absent (no product session fallback)', () => {
+test('requirePlatformAdmin falls back to the Supabase session when dp_admin_token is absent', () => {
   const src = readSrc('lib/admin-access.ts')
-  assert(!src.includes("from '@/lib/supabase/server'"), 'must not import supabase/server (product session) client')
-  assert(!src.includes('supabase.auth.getUser()') || src.includes('getUserFromAdminToken'), 'must not check product session via supabase.auth.getUser()')
-  assert(src.includes("'Admin sign in required.'"), 'must return 401 Admin sign in required when no token')
+  assert(src.includes("from '@/lib/supabase/server'"), 'must read the /login session as a fallback')
+  assert(src.includes('getUserFromSession'), 'must resolve the user from the session cookie')
+  assert(src.includes("'Admin sign in required.'"), 'must still return 401 when neither token nor session is valid')
+  assert(src.includes('isPlatformAdmin(user)'), 'session fallback must still be gated by isPlatformAdmin')
 })
 
 test('requirePlatformAdmin returns 403 only when token present but user is not platform admin', () => {
@@ -89,20 +90,20 @@ test('getUserRole returns admin for admin app_metadata role', () => {
     'getUserRole must return admin for admin role')
 })
 
-test('getRoleHomePath routes super_admin to /dashboard (product portal)', () => {
+test('getRoleHomePath routes super_admin to /admin/schools', () => {
   const src = readSrc('lib/auth/roles.ts')
   assert(src.includes('isOperatorRole'),
     'roles.ts must export isOperatorRole')
-  assert(!src.match(/case 'super_admin':\s*\n\s*case 'admin':\s*\n\s*return '\/admin'/),
-    'getRoleHomePath must NOT return /admin for super_admin')
+  assert(src.match(/case 'super_admin':\s*\n\s*case 'admin':\s*\n\s*return '\/admin\/schools'/),
+    'getRoleHomePath must return /admin/schools for platform admins')
 })
 
-test('getRoleHomePath routes admin to /dashboard (product portal)', () => {
+test('getRoleHomePath routes admin to /admin/schools', () => {
   const src = readSrc('lib/auth/roles.ts')
   assert(src.includes('isOperatorRole'),
     'roles.ts must export isOperatorRole')
   assert(src.includes("return '/dashboard'"),
-    'getRoleHomePath must return /dashboard as the default (operator/admin/super_admin home)')
+    'getRoleHomePath must return /dashboard as the operator default')
 })
 
 console.log('\n── canAccessPath: admin/super_admin product access ──')
@@ -156,7 +157,7 @@ console.log('\n── Auth Callback Routing ──')
 
 test('callback routes platform admins to /admin via getRoleHomePath', () => {
   const src = readSrc('app/auth/callback/route.ts')
-  // super_admin/admin land on /admin because getRoleHomePath returns '/admin' for them
+  // super_admin/admin land on /admin/schools because getRoleHomePath returns it for them
   // (no explicit short-circuit needed — the role-home fallback handles it)
   assert(src.includes('getRoleHomePath'), 'callback must use getRoleHomePath for role-based routing')
   assert(!src.includes("new URL('/admin'"), 'callback must not hard-code /admin redirect for admins')

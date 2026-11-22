@@ -75,14 +75,14 @@ test('getRoleHomePath returns /dashboard for operator', () => {
   assert(result === '/dashboard', `expected '/dashboard', got '${result}'`)
 })
 
-test('getRoleHomePath returns /dashboard for super_admin', () => {
+test('getRoleHomePath returns /admin/schools for super_admin', () => {
   const result = roles.getRoleHomePath('super_admin')
-  assert(result === '/dashboard', `expected '/dashboard', got '${result}'`)
+  assert(result === '/admin/schools', `expected '/admin/schools', got '${result}'`)
 })
 
-test('getRoleHomePath returns /dashboard for admin', () => {
+test('getRoleHomePath returns /admin/schools for admin', () => {
   const result = roles.getRoleHomePath('admin')
-  assert(result === '/dashboard', `expected '/dashboard', got '${result}'`)
+  assert(result === '/admin/schools', `expected '/admin/schools', got '${result}'`)
 })
 
 test('getRoleHomePath returns /parents for parent', () => {

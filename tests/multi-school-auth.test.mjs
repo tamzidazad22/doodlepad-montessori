@@ -14,6 +14,21 @@ const membershipsPath = fileURLToPath(
 )
 const rolesPath = fileURLToPath(new URL('../src/lib/auth/roles.ts', import.meta.url))
 
+// Keep the school-member fixtures (tazad22@gmail.com) non-admin; dedicated admins are set here.
+process.env.ADMIN_EMAILS = 'platform-admin@example.test'
+process.env.SUPER_ADMIN_EMAILS = 'super-admin@example.test'
+
+const adminAccess = loadTypescript(
+  fileURLToPath(new URL('../src/lib/admin-access.ts', import.meta.url)),
+  {
+    'server-only': {},
+    'next/headers': { cookies: async () => ({ get: () => undefined }) },
+    '@supabase/supabase-js': { createClient: () => ({}) },
+    '@/lib/supabase/server': { createClient: async () => ({}) },
+  },
+)
+const membershipDeps = { 'server-only': {}, '@/lib/admin-access': adminAccess }
+
 const HYBRID_ID = '10000000-0000-4000-8000-000000000001'
 const SAGE_ID = '10000000-0000-4000-8000-000000000002'
 const SINGLE_ID = '10000000-0000-4000-8000-000000000003'
@@ -144,16 +159,31 @@ function createAdminHarness({ authUpdates = [] } = {}) {
   return admin
 }
 
-function loadSelectContextRoute(user) {
+function nextResponseJson(body, init) {
+  const response = Response.json(body, init)
+  response.cookies = {
+    set(nameOrOptions, maybeValue) {
+      const { name, value } =
+        typeof nameOrOptions === 'string' ? { name: nameOrOptions, value: maybeValue } : nameOrOptions
+      response.headers.append('set-cookie', `${name}=${value}`)
+    },
+  }
+  return response
+}
+
+function loadSelectContextRoute(user, { session = null } = {}) {
   const authUpdates = []
   const refreshes = []
   const admin = createAdminHarness({ authUpdates })
-  const memberships = loadTypescript(membershipsPath, { 'server-only': {} })
+  const memberships = loadTypescript(membershipsPath, membershipDeps)
   const roles = loadTypescript(rolesPath)
   const sessionClient = {
     auth: {
       async getUser() {
         return { data: { user }, error: null }
+      },
+      async getSession() {
+        return { data: { session }, error: null }
       },
       async refreshSession() {
         refreshes.push(true)
@@ -163,7 +193,9 @@ function loadSelectContextRoute(user) {
   }
 
   const route = loadTypescript(selectContextRoutePath, {
-    'next/server': { NextResponse: { json: Response.json } },
+    'next/server': { NextResponse: { json: nextResponseJson } },
+    '@/lib/admin-access': adminAccess,
+    '@/lib/support-impersonation': { SUPPORT_IMPERSONATION_COOKIE: 'doodlepad_support_impersonation' },
     '@/lib/supabase/server': { createClient: async () => sessionClient },
     '@/lib/supabase/admin': { createAdminClient: () => admin },
     '@/lib/auth/roles': roles,
@@ -182,7 +214,7 @@ function selectContextRequest(body) {
 }
 
 function loadRoute() {
-  const memberships = loadTypescript(membershipsPath, { 'server-only': {} })
+  const memberships = loadTypescript(membershipsPath, membershipDeps)
   return loadTypescript(routePath, {
     'next/server': { NextResponse: { json: Response.json } },
     '@/lib/supabase/admin': { createAdminClient: createAdminHarness },
@@ -310,4 +342,62 @@ test('/api/auth/select-context rejects a non-member school and role without upda
   assert.match((await response.json()).error, /do not have access/i)
   assert.equal(authUpdates.length, 0)
   assert.equal(refreshes.length, 0)
+})
+
+test('platform admins get a Doodlepad Admin Panel option alongside school memberships', async () => {
+  const memberships = loadTypescript(membershipsPath, membershipDeps)
+  const platform = memberships.getPlatformAdminMembership('Platform-Admin@example.test')
+  assert.deepEqual(platform, {
+    id: 'platform_admin',
+    name: 'Doodlepad Admin Panel',
+    role: 'admin',
+    roleLabel: 'Platform Administrator',
+  })
+  assert.equal(memberships.getPlatformAdminMembership('super-admin@example.test').role, 'super_admin')
+  assert.equal(memberships.getPlatformAdminMembership('someone@example.com'), null)
+
+  const response = await requestSchools('platform-admin@example.test')
+  const { schools } = await response.json()
+  assert.equal(schools[0].id, 'platform_admin')
+  assert.equal(schools.length, 1)
+})
+
+test('non-admin emails never see the platform admin option', async () => {
+  const response = await requestSchools('single@example.test')
+  const { schools } = await response.json()
+  assert.ok(!schools.some((school) => school.id === 'platform_admin'))
+})
+
+test('select-context for platform_admin sets dp_admin_token and keeps the admin role', async () => {
+  const user = {
+    id: 'user-tazad',
+    email: 'platform-admin@example.test',
+    app_metadata: { role: 'admin', school_id: HYBRID_ID },
+    user_metadata: {},
+  }
+  const { route, authUpdates } = loadSelectContextRoute(user, {
+    session: { access_token: 'jwt-123' },
+  })
+  const response = await route.POST(selectContextRequest({ schoolId: 'platform_admin', role: 'admin' }))
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { success: true, redirect: '/admin/schools' })
+  assert.match(response.headers.get('set-cookie') ?? '', /dp_admin_token=jwt-123/)
+  assert.equal(authUpdates.length, 0)
+})
+
+test('select-context never overwrites a platform admin role with a school role', async () => {
+  const user = {
+    id: 'user-tazad',
+    email: 'platform-admin@example.test',
+    app_metadata: { role: 'admin', school_id: HYBRID_ID },
+    user_metadata: { role: 'admin' },
+  }
+  const { route, authUpdates } = loadSelectContextRoute(user)
+  const response = await route.POST(selectContextRequest({ schoolId: SAGE_ID, role: 'teacher_guide' }))
+  assert.equal(response.status, 200)
+  const { app_metadata, user_metadata } = authUpdates[0].attributes
+  assert.equal(app_metadata.role, 'admin')
+  assert.equal(app_metadata.active_role, 'teacher_guide')
+  assert.equal(app_metadata.school_id, SAGE_ID)
+  assert.equal(user_metadata.role, 'admin')
 })

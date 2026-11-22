@@ -8,6 +8,15 @@ import { isMissingColumn } from '@/lib/admission-access'
 import { schoolLogoUrl } from '@/lib/school-settings'
 import { getSupportImpersonation } from '@/lib/support-impersonation'
 
+// Support impersonation only applies to the platform admin who started it. A stale cookie
+// must never trap a school operator who signs in, or an admin who has signed out/switched.
+async function activeImpersonation(userId: string, role: UserRole) {
+  if (role !== 'admin' && role !== 'super_admin') return null
+  const impersonation = await getSupportImpersonation().catch(() => null)
+  if (!impersonation || impersonation.adminId !== userId) return null
+  return impersonation
+}
+
 // Cached per request and keyed by stable identity/context values, so the layout and the page
 // don't each re-run the same school lookups even when callers obtain the user separately.
 const schoolIdsForUserId = cache(async (
@@ -18,7 +27,7 @@ const schoolIdsForUserId = cache(async (
   const admin = createAdminClient()
 
   if (isOperatorRole(role)) {
-    const impersonation = await getSupportImpersonation().catch(() => null)
+    const impersonation = await activeImpersonation(userId, role)
     if (impersonation?.schoolId) {
       return [impersonation.schoolId]
     }
@@ -149,7 +158,7 @@ const primaryContextForUserId = cache(async (
   }
 
   if (isOperatorRole(role)) {
-    const impersonation = await getSupportImpersonation().catch(() => null)
+    const impersonation = await activeImpersonation(userId, role)
     if (impersonation?.schoolId) {
       const school = await findSchool('id', impersonation.schoolId)
       if (school) return toSchoolContext(school.id, school)

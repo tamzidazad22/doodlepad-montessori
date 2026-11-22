@@ -1,5 +1,6 @@
 import 'server-only'
 import type { SupabaseClient, User } from '@supabase/supabase-js'
+import { isPlatformAdmin, isSuperAdmin } from '@/lib/admin-access'
 
 export const SCHOOL_MEMBERSHIP_ROLES = [
   'operator',
@@ -16,6 +17,17 @@ export type SchoolMembership = {
   role: SchoolMembershipRole
   roleLabel: string
 }
+
+export const PLATFORM_ADMIN_MEMBERSHIP_ID = 'platform_admin'
+
+export type PlatformAdminMembership = {
+  id: typeof PLATFORM_ADMIN_MEMBERSHIP_ID
+  name: string
+  role: 'admin' | 'super_admin'
+  roleLabel: string
+}
+
+export type LoginMembership = SchoolMembership | PlatformAdminMembership
 
 type AdminClient = SupabaseClient
 type MembershipSeed = Omit<SchoolMembership, 'name'>
@@ -68,6 +80,26 @@ async function findAuthUsersByEmail(admin: AdminClient, email: string): Promise<
  * resolved from the normalized email.
  */
 export async function getSchoolMembershipsForIdentity(
+  admin: AdminClient,
+  identity: { email: string; userId?: string | null },
+): Promise<LoginMembership[]> {
+  const schoolMemberships = await getSchoolOnlyMemberships(admin, identity)
+  const adminMembership = getPlatformAdminMembership(identity.email)
+  return adminMembership ? [adminMembership, ...schoolMemberships] : schoolMemberships
+}
+
+export function getPlatformAdminMembership(emailValue: string): PlatformAdminMembership | null {
+  const user = { email: emailValue.trim().toLowerCase() }
+  if (!isPlatformAdmin(user)) return null
+  return {
+    id: PLATFORM_ADMIN_MEMBERSHIP_ID,
+    name: 'Doodlepad Admin Panel',
+    role: isSuperAdmin(user) ? 'super_admin' : 'admin',
+    roleLabel: 'Platform Administrator',
+  }
+}
+
+async function getSchoolOnlyMemberships(
   admin: AdminClient,
   identity: { email: string; userId?: string | null },
 ): Promise<SchoolMembership[]> {

@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { BookOpen, Building2, GraduationCap, Users } from 'lucide-react'
+import { BookOpen, Building2, GraduationCap, ShieldCheck, Users } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,7 +15,7 @@ import YoungLearnerLogin from '@/components/auth/YoungLearnerLogin'
 type SchoolMembership = {
   id: string
   name: string
-  role: 'operator' | 'teacher_guide' | 'parent' | 'student'
+  role: 'operator' | 'teacher_guide' | 'parent' | 'student' | 'admin' | 'super_admin'
   roleLabel: string
 }
 
@@ -27,6 +27,8 @@ const roleIcons = {
   teacher_guide: GraduationCap,
   parent: Users,
   student: BookOpen,
+  admin: ShieldCheck,
+  super_admin: ShieldCheck,
 } satisfies Record<SchoolMembership['role'], typeof Building2>
 
 function LoginContent() {
@@ -165,6 +167,7 @@ function LoginContent() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            // 'platform_admin' makes select-context set dp_admin_token and skip school roles.
             schoolId: chosenMembership.id,
             role: chosenMembership.role,
           }),
