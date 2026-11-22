@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { boardKey, deserializeBoard, isUuid, type BoardKind } from '@/lib/whiteboard'
 import { isMissingBoardsTable, resolveWhiteboardScope } from '@/lib/whiteboard-server'
+import { normalizeModuleVisibility } from '@/lib/modules'
 
 const MAX_BOARD_BYTES = 1_500_000
 const UNAVAILABLE = 'Live sharing is not available yet. Your board stays on this device.'
@@ -14,6 +15,11 @@ export async function GET(req: NextRequest) {
     const scope = await resolveWhiteboardScope(p.get('class'), p.get('session'))
     if (!scope.ok) return NextResponse.json({ error: scope.error }, { status: scope.status })
     const { access, schoolId, classId, sessionId } = scope
+    const { data: schoolRow } = await access.db.from('schools').select('module_visibility').eq('id', schoolId).maybeSingle()
+    const mv = normalizeModuleVisibility(schoolRow?.module_visibility)
+    if (mv.curriculum === false || mv['curriculum.whiteboard_studio'] === false) {
+      return NextResponse.json({ boards: [], unavailable: true, reason: 'disabled_by_admin' })
+    }
     let q = access.db
       .from('whiteboard_boards')
       .select('student_id,kind,doc,ready,updated_at,version')
@@ -46,6 +52,14 @@ export async function PUT(req: NextRequest) {
     const scope = await resolveWhiteboardScope(body.classId, body.sessionId)
     if (!scope.ok) return NextResponse.json({ error: scope.error }, { status: scope.status })
     const { access, schoolId, classId, sessionId } = scope
+    const { data: schoolRow } = await access.db.from('schools').select('module_visibility').eq('id', schoolId).maybeSingle()
+    const mv = normalizeModuleVisibility(schoolRow?.module_visibility)
+    if (mv.curriculum === false || mv['curriculum.whiteboard_studio'] === false) {
+      return NextResponse.json(
+        { error: 'Whiteboard live sharing is turned off in your school settings.', unavailable: true, reason: 'disabled_by_admin' },
+        { status: 403 },
+      )
+    }
     const kind = body.kind as BoardKind
     if (!['teacher', 'student', 'feedback'].includes(kind))
       return NextResponse.json({ error: 'Choose a board.' }, { status: 400 })

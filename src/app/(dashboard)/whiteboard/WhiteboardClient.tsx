@@ -158,6 +158,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled }: Props & { klas
   const [feedback, setFeedback] = useState<Record<string, BoardObject[]>>({})
   const [teacherDoc, setTeacherDoc] = useState<BoardDoc | null>(null) // student mode: what the teacher is showing
   const [unavailable, setUnavailable] = useState(false)
+  const [disabledReason, setDisabledReason] = useState<string | null>(null)
   const [saveState, setSaveState] = useState<'local' | 'saving' | 'saved'>('local')
   const [studentTab, setStudentTab] = useState<'mine' | 'teacher'>('mine')
   const [ready, setReady] = useState(false)
@@ -189,6 +190,15 @@ function Studio({ mode, klass, session, self, gradebookEnabled }: Props & { klas
         })
         if (res.status === 503) {
           setUnavailable(true)
+          setSaveState('local')
+          return false
+        }
+        if (res.status === 403) {
+          const body = await res.json().catch(() => ({})) as { unavailable?: boolean; reason?: string }
+          if (body.unavailable) {
+            setUnavailable(true)
+            if (body.reason) setDisabledReason(body.reason)
+          }
           setSaveState('local')
           return false
         }
@@ -228,8 +238,11 @@ function Studio({ mode, klass, session, self, gradebookEnabled }: Props & { klas
       try {
         const res = await fetch(`/api/whiteboard?${scopeQs}`, { cache: 'no-store' })
         if (!res.ok || stopped) return
-        const data = (await res.json()) as { boards?: { student_id: string | null; kind: BoardKind; doc: unknown; ready: boolean; updated_at: string }[]; unavailable?: boolean }
-        if (data.unavailable) setUnavailable(true)
+        const data = (await res.json()) as { boards?: { student_id: string | null; kind: BoardKind; doc: unknown; ready: boolean; updated_at: string }[]; unavailable?: boolean; reason?: string }
+        if (data.unavailable) {
+          setUnavailable(true)
+          if (data.reason) setDisabledReason(data.reason)
+        }
         const now = Date.now()
         const nextStudents: Record<string, StudentBoard> = {}
         const nextFeedback: Record<string, BoardObject[]> = {}
@@ -543,7 +556,9 @@ function Studio({ mode, klass, session, self, gradebookEnabled }: Props & { klas
     <div className="space-y-3">
       {unavailable && (
         <p role="status" className="rounded-lg bg-[var(--bg-soft)] p-3 text-xs text-slate-600">
-          Live sharing is not switched on for this school yet. Your board works here and you can still save it to the session. Student boards will appear once sharing is on.
+          {disabledReason === 'disabled_by_admin'
+            ? "Live sharing is turned off for this school in admin settings. Your board works locally and can still be saved to the session. Turn on 'Interactive Whiteboard & Live Sharing' in the Admin Panel to enable live student boards."
+            : 'Live sharing is not switched on for this school yet. Your board works here and you can still save it to the session. Student boards will appear once sharing is on.'}
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">

@@ -22,7 +22,7 @@ test('Whiteboard Studio is in Learning & Studios for every operator archetype an
     assert.ok(link, `operator ${archetype}`)
     assert.deepEqual(
       { label: link.label, section: link.section, icon: link.icon, module: link.module, submodule: link.submodule },
-      { label: 'Whiteboard Studio', section: 'whiteboard', icon: 'classes', module: 'curriculum', submodule: 'curriculum.activity_library' },
+      { label: 'Whiteboard Studio', section: 'whiteboard', icon: 'classes', module: 'curriculum', submodule: 'curriculum.whiteboard_studio' },
     )
   }
   for (const archetype of ['microschool', 'hybrid_microschool', 'elementary', undefined]) {
@@ -40,8 +40,8 @@ test('the whiteboard link follows the curriculum module and submodule gates', ()
   const has = (vis) => nav.filterNavigationByModules(groups, vis).flatMap((g) => g.links).some((l) => l.href === '/whiteboard')
   assert.equal(has({ curriculum: true }), true)
   assert.equal(has({ curriculum: false }), false)
-  assert.equal(has({ curriculum: true, 'curriculum.activity_library': false }), false)
-  assert.equal(has({ curriculum: true, 'curriculum.activity_library': true }), true)
+  assert.equal(has({ curriculum: true, 'curriculum.whiteboard_studio': false }), false)
+  assert.equal(has({ curriculum: true, 'curriculum.whiteboard_studio': true }), true)
 })
 
 test('whiteboard routes highlight their own section and only teaching staff can open them', () => {

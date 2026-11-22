@@ -13,6 +13,7 @@ const visibility = {
   communication: true,
   studentStudy: true,
   studentCourses: true,
+  attendance: false,
 }
 
 test('operator has grouped navigation sections', () => {

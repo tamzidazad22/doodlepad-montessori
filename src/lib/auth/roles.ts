@@ -16,7 +16,7 @@ const SUPER_ADMIN_EMAILS = (process.env.SUPER_ADMIN_EMAILS ?? 'tamzidazad1@gmail
   .map((e) => e.trim().toLowerCase())
   .filter(Boolean)
 
-const PLATFORM_ADMIN_EMAILS = (process.env.ADMIN_EMAILS || ADMIN_EMAILS.join(','))
+const PLATFORM_ADMIN_EMAILS = (process.env.ADMIN_EMAILS || (ADMIN_EMAILS?.join(',') ?? ''))
   .split(',')
   .map((e) => e.trim().toLowerCase())
   .filter(Boolean)
