@@ -800,11 +800,6 @@ export default function AttendanceTimeclockClient({
               {schoolName || 'School'}
             </span>
           </div>
-          <p className="mt-1 text-sm text-slate-500">
-            {isCareModel
-              ? `Timestamped arrivals, departures, and staff time clock, shown in ${formatTimeZoneLabel(timeZone)}.`
-              : `Daily presence and roll-call attendance for learners, shown in ${formatTimeZoneLabel(timeZone)}.`}
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -997,13 +992,11 @@ export default function AttendanceTimeclockClient({
           )}
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)_minmax(0,0.7fr)]">
             <div className="min-w-0">
-              <label htmlFor="attendance-search" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
-                Search roster
-              </label>
               <div className="relative">
                 <Search aria-hidden="true" className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
                 <input
                   id="attendance-search"
+                  aria-label="Search roster"
                   type="search"
                   placeholder="Search by name"
                   value={searchQuery}
@@ -1069,7 +1062,7 @@ export default function AttendanceTimeclockClient({
                 ['Not checked in', studentStats.notArrived],
               ] : rollCallFilters.map((status) => [
                 rollCallLabels[status], studentStats.rollCall[status],
-              ])).map(([label, count]) => (
+              ])).filter(([, count]) => Number(count) > 0).map(([label, count]) => (
                 <div key={label} className="flex items-baseline gap-1.5">
                   <dt>{label}</dt>
                   <dd className="font-semibold tabular-nums text-[var(--navy)]">{count}</dd>
@@ -1413,9 +1406,6 @@ export default function AttendanceTimeclockClient({
             <div className="border-b border-[var(--line)] bg-slate-50 px-5 py-4 flex items-center justify-between">
               <div>
                 <h3 className="font-bold text-[var(--navy)]">Shifts for {currentDate}</h3>
-                <p className="text-xs text-slate-500">
-                  Full shift logs with operator audit tracking.
-                </p>
               </div>
             </div>
 

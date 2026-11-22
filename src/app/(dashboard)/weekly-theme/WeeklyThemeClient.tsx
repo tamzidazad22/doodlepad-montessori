@@ -357,9 +357,6 @@ export default function WeeklyThemeClient({
       <header>
         <p className="text-xs font-bold uppercase tracking-[0.08em] text-[var(--slate)]">Curriculum</p>
         <h1 className="mt-1 text-2xl font-bold text-[var(--navy)]">Weekly theme</h1>
-        <p className="mt-1 text-sm text-[var(--slate)]">
-          Set one inquiry question for the week. Families and learners see it on their home pages.
-        </p>
       </header>
 
       <div className="flex flex-wrap items-end gap-3 rounded-[12px] border border-[var(--line)] bg-white p-4">

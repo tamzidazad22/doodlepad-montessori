@@ -184,9 +184,7 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
         <div className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
           <div className="min-w-0">
             <h3 className="text-sm font-bold text-[var(--navy)]">{def.name}</h3>
-            <p className="text-xs font-medium text-slate-500">
-              {activeSubs} of {subs.length} features on
-            </p>
+            <span className="text-xs font-semibold text-slate-400">{activeSubs}/{subs.length} active</span>
           </div>
           <Switch checked={on} onChange={(next) => commit(toggleModule(visibility, moduleKey, next))} label={`Enable ${def.name}`} />
         </div>
@@ -194,8 +192,7 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
           {subs.map((s) => (
             <li key={s.key} className="flex items-start justify-between gap-3 px-4 py-3">
               <div className="min-w-0">
-                <p className={`text-sm font-semibold ${visibility[s.key] ? 'text-[var(--navy)]' : 'text-slate-500'}`}>{s.name}</p>
-                <p className="mt-0.5 text-xs text-slate-500">{s.description}</p>
+                <p className={`text-sm font-semibold ${visibility[s.key] ? 'text-[var(--navy)]' : 'text-slate-500'}`} title={s.description}>{s.name}</p>
                 {s.dependencies.length > 0 && (
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {s.dependencies.map((dep: SubmoduleKey) => (
@@ -340,9 +337,7 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h2 id={`domain-${domain.key}`} className="text-base font-extrabold text-[var(--navy)]">{domain.name}</h2>
-                  <p className="text-xs font-medium text-slate-500">
-                    {domainCounts(visibility, domain.key as DomainKey).on} of {domainCounts(visibility, domain.key as DomainKey).total} features on
-                  </p>
+                  <span className="text-xs font-semibold text-slate-400">{domainCounts(visibility, domain.key as DomainKey).on}/{domainCounts(visibility, domain.key as DomainKey).total} active</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button

@@ -667,9 +667,6 @@ function SchoolsContent() {
         <div className="mb-6 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-base font-bold text-[var(--navy)]">Provisioned Schools</h2>
-            <p className="text-xs text-[var(--slate)] font-medium">
-              Manage schools, operator assignments, and learning philosophies.
-            </p>
           </div>
         </div>
 

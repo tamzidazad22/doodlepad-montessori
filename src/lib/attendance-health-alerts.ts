@@ -52,7 +52,11 @@ const CRITICAL_KEYWORDS = [
 
 function cleanText(text?: string | null): string {
   if (!text) return ''
-  return text.trim()
+  const t = text.trim()
+  if (/^(?:none|n\/?a|no known allerg(?:ies|y)|no allerg(?:ies|y)|not applicable|nil|nothing|no|neg|negative|-)$/i.test(t)) {
+    return ''
+  }
+  return t
 }
 
 function truncateString(str: string, maxLength: number): string {
