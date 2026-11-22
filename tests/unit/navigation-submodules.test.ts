@@ -25,6 +25,37 @@ const FINANCE = {
   '/payroll': ['payroll.wages_compensation'],
 } as const
 
+const CURRICULUM = {
+  '/curriculum': 'curriculum.activity_library',
+  '/weekly-theme': 'curriculum.weekly_themes',
+} as const
+
+test('curriculum links are bound to their specific submodules', () => {
+  for (const arch of ARCHETYPES) {
+    const links = primaryNavigation('operator', arch).flatMap((g: Group) => g.links) as Array<Link & { submodule?: string }>
+    for (const [href, key] of Object.entries(CURRICULUM)) {
+      const link = links.find((l) => l.href === href)
+      if (link) assert.equal(link.submodule, key, `${arch} ${href}`)
+    }
+  }
+
+  const teacherLink = primaryNavigation('teacher_guide', 'microschool')
+    .flatMap((g: Group) => g.links)
+    .find((l: Link) => l.href === '/weekly-theme') as Link & { submodule?: string }
+  assert.equal(teacherLink.submodule, 'curriculum.weekly_themes')
+})
+
+test('curriculum submodule toggles hide only their matching links', () => {
+  const base = { ...ARCHETYPE_PRESETS.microschool }
+  const weeklyOff = hrefs(visible('microschool', { ...base, 'curriculum.weekly_themes': false }))
+  assert.ok(weeklyOff.includes('/curriculum'))
+  assert.ok(!weeklyOff.includes('/weekly-theme'))
+
+  const libraryOff = hrefs(visible('microschool', { ...base, 'curriculum.activity_library': false }))
+  assert.ok(!libraryOff.includes('/curriculum'))
+  assert.ok(libraryOff.includes('/weekly-theme'))
+})
+
 test('finance links are bound to real submodule keys in every archetype', () => {
   for (const arch of ARCHETYPES) {
     const links = primaryNavigation('operator', arch).flatMap((g: Group) => g.links) as Array<Link & { submodule?: string; alternateSubmodule?: string }>

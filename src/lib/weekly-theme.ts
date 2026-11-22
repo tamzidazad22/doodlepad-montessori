@@ -32,7 +32,11 @@ export type WeeklyTheme = {
 
 /** Weekly themes ride on the curriculum module (units and inquiry planning); strictly true only. */
 export function weeklyThemesEnabled(visibility: Partial<ModuleVisibility> | null | undefined): boolean {
-  return visibility?.curriculum === true
+  if (!visibility) return false
+  if (typeof visibility['curriculum.weekly_themes'] === 'boolean') {
+    return visibility['curriculum.weekly_themes']
+  }
+  return visibility.curriculum === true
 }
 
 export type ThemeInput = {

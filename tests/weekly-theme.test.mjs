@@ -267,7 +267,9 @@ test('themeSummaryLine: question, optional first sentence', () => {
   assert.ok(long.endsWith('…'))
 })
 
-test('weeklyThemesEnabled needs curriculum strictly true', () => {
+test('weeklyThemesEnabled prefers the weekly themes submodule and falls back to legacy curriculum', () => {
+  assert.equal(wt.weeklyThemesEnabled({ curriculum: true, 'curriculum.weekly_themes': false }), false)
+  assert.equal(wt.weeklyThemesEnabled({ curriculum: false, 'curriculum.weekly_themes': true }), true)
   assert.equal(wt.weeklyThemesEnabled({ curriculum: true }), true)
   assert.equal(wt.weeklyThemesEnabled({ curriculum: false }), false)
   assert.equal(wt.weeklyThemesEnabled({ gradebook: true }), false)
