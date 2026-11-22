@@ -120,7 +120,7 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
     [
       { label: 'Children', href: '/students', module: undefined },
       { label: 'Families', href: '/families', module: undefined },
-      { label: 'Enrolment', href: '/enrolment', module: undefined },
+      { label: 'Enrolment', href: '/enrolment', module: 'admissions' },
       { label: 'Forms', href: '/forms', module: 'forms' },
     ],
   )
@@ -191,7 +191,7 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
     [
       { label: 'Students', href: '/students', module: undefined },
       { label: 'Families', href: '/families', module: undefined },
-      { label: 'Enrolment', href: '/enrolment', module: undefined },
+      { label: 'Enrolment', href: '/enrolment', module: 'admissions' },
       { label: 'Forms', href: '/forms', module: 'forms' },
     ],
   )
@@ -263,7 +263,7 @@ test('operator primaryNavigation adapts structure and labels for elementary arch
     [
       { label: 'Students', href: '/students', module: undefined },
       { label: 'Families', href: '/families', module: undefined },
-      { label: 'Enrolment', href: '/enrolment', module: undefined },
+      { label: 'Enrolment', href: '/enrolment', module: 'admissions' },
       { label: 'Forms', href: '/forms', module: 'forms' },
     ],
   )

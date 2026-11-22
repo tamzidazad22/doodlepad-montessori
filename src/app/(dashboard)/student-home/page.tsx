@@ -47,7 +47,19 @@ export default async function StudentHomePage() {
     }
   }
 
-  const nextUp = sessions ? determineNextUpActivity(sessions) : null
+  const showSessions =
+    moduleVisibility.scheduling !== false &&
+    moduleVisibility['scheduling.daily_sessions'] !== false &&
+    moduleVisibility['scheduling.timetables_routines'] !== false
+  const showSubjects =
+    moduleVisibility.curriculum !== false &&
+    moduleVisibility['curriculum.activity_library'] !== false
+  const showPortfolio =
+    moduleVisibility.portfolios !== false &&
+    moduleVisibility['portfolios.living_portfolios'] !== false &&
+    moduleVisibility['portfolios.milestones_evidence'] !== false
+
+  const nextUp = sessions && showSessions ? determineNextUpActivity(sessions) : null
 
   return (
     <div className="mx-auto max-w-4xl space-y-8 p-6 md:p-8">
@@ -115,32 +127,34 @@ export default async function StudentHomePage() {
       )}
 
       {/* Progressive Hierarchy: 1. Today's Focus */}
-      <section className="space-y-4" aria-labelledby="todays-focus-heading">
-        <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
-          <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Today&apos;s Focus
-            </span>
-            <h2 id="todays-focus-heading" className="text-lg font-semibold text-[var(--navy)]">
-              Today&apos;s sessions &amp; work
-            </h2>
+      {showSessions && (
+        <section className="space-y-4" aria-labelledby="todays-focus-heading">
+          <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
+            <div>
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Today&apos;s Focus
+              </span>
+              <h2 id="todays-focus-heading" className="text-lg font-semibold text-[var(--navy)]">
+                Today&apos;s sessions &amp; work
+              </h2>
+            </div>
+            <Link
+              href="/student-work"
+              className="text-xs font-medium text-slate-500 hover:text-slate-900 underline"
+            >
+              All my work →
+            </Link>
           </div>
-          <Link
-            href="/student-work"
-            className="text-xs font-medium text-slate-500 hover:text-slate-900 underline"
-          >
-            All my work →
-          </Link>
-        </div>
-        {sessions && <StudentSessions compact initial={sessions} />}
-      </section>
+          {sessions && <StudentSessions compact initial={sessions} />}
+        </section>
+      )}
 
       {/* Progressive Hierarchy: 2. Subjects and 3. Portfolio */}
       {!student ? (
         <p className="text-sm text-slate-500">
           Ask your school to connect this login to your student record.
         </p>
-      ) : (
+      ) : (showSubjects || showPortfolio) && (
         <section className="space-y-4" aria-labelledby="learning-areas-heading">
           <div className="border-b border-[var(--line)] pb-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
@@ -152,30 +166,32 @@ export default async function StudentHomePage() {
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             {/* Subjects Card */}
-            <Link
-              href="/student-learning"
-              className="group flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 transition-all hover:border-slate-300 hover:shadow-sm"
-            >
-              <div>
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Subjects
-                </span>
-                <h3 className="mt-1 font-semibold text-[var(--navy)] group-hover:text-slate-900">
-                  My subjects &amp; goals
-                </h3>
-                <p className="mt-1 text-sm text-slate-500">
-                  Open your learning areas, active goals and materials.
-                </p>
-              </div>
-              <div className="mt-4 flex items-center text-xs font-medium text-slate-600 group-hover:text-[var(--navy)]">
-                <span>View subjects</span>
-                <span aria-hidden="true" className="ml-1 transition-transform group-hover:translate-x-0.5">
-                  →
-                </span>
-              </div>
-            </Link>
+            {showSubjects && (
+              <Link
+                href="/student-learning"
+                className="group flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 transition-all hover:border-slate-300 hover:shadow-sm"
+              >
+                <div>
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    Subjects
+                  </span>
+                  <h3 className="mt-1 font-semibold text-[var(--navy)] group-hover:text-slate-900">
+                    My subjects &amp; goals
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Open your learning areas, active goals and materials.
+                  </p>
+                </div>
+                <div className="mt-4 flex items-center text-xs font-medium text-slate-600 group-hover:text-[var(--navy)]">
+                  <span>View subjects</span>
+                  <span aria-hidden="true" className="ml-1 transition-transform group-hover:translate-x-0.5">
+                    →
+                  </span>
+                </div>
+              </Link>
+            )}
 
-            {moduleVisibility.portfolios && (
+            {showPortfolio && (
               <Link
                 href="/student-work"
                 className="group flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 transition-all hover:border-slate-300 hover:shadow-sm"

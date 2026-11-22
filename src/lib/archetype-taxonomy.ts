@@ -1,4 +1,10 @@
-import type { ModuleKey, ModuleVisibility, SchoolArchetype } from './modules'
+import {
+  SUBMODULE_ALIASES,
+  type ModuleKey,
+  type ModuleVisibility,
+  type SchoolArchetype,
+  type SubmoduleKey,
+} from './modules'
 
 export interface ArchetypeVocabulary {
   learnerSingular: string
@@ -109,6 +115,9 @@ export interface ArchetypeQuickActionDef {
   href: string
   description?: string
   module?: ModuleKey
+  alternateModule?: ModuleKey
+  submodule?: SubmoduleKey
+  alternateSubmodule?: SubmoduleKey
 }
 
 export const ARCHETYPE_TELEMETRY_CARDS: Record<SchoolArchetype, ArchetypeTelemetryCardDef[]> = {
@@ -296,38 +305,38 @@ export const ARCHETYPE_TELEMETRY_CARDS: Record<SchoolArchetype, ArchetypeTelemet
 
 export const ARCHETYPE_QUICK_ACTIONS: Record<SchoolArchetype, ArchetypeQuickActionDef[]> = {
   microschool: [
-    { id: 'kiosk', label: 'Attendance', href: '/attendance', module: 'attendance' },
+    { id: 'kiosk', label: 'Attendance', href: '/attendance', module: 'attendance', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
     { id: 'roster', label: 'Student Roster', href: '/students' },
-    { id: 'portfolios', label: 'Progress Reports', href: '/learning-progress', module: 'portfolios' },
-    { id: 'calendar', label: 'Schedule', href: '/sessions', module: 'scheduling' },
-    { id: 'guides', label: 'Guides & Staff', href: '/staff' },
+    { id: 'portfolios', label: 'Progress Reports', href: '/learning-progress', module: 'portfolios', submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
+    { id: 'calendar', label: 'Schedule', href: '/sessions', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
+    { id: 'guides', label: 'Guides & Staff', href: '/staff', submodule: 'staff.directory_roles', alternateSubmodule: 'staff.timeclock_timesheets' },
   ],
   hybrid_microschool: [
-    { id: 'kiosk', label: 'Attendance', href: '/attendance', module: 'attendance' },
+    { id: 'kiosk', label: 'Attendance', href: '/attendance', module: 'attendance', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
     { id: 'roster', label: 'Student Roster', href: '/students' },
-    { id: 'portfolios', label: 'Mastery & Gradebook', href: '/learning-progress' },
-    { id: 'calendar', label: 'Weekly Schedule', href: '/sessions', module: 'scheduling' },
-    { id: 'guides', label: 'Teachers & Staff', href: '/staff' },
+    { id: 'portfolios', label: 'Mastery & Gradebook', href: '/learning-progress', module: 'portfolios', alternateModule: 'gradebook', submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
+    { id: 'calendar', label: 'Weekly Schedule', href: '/sessions', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
+    { id: 'guides', label: 'Teachers & Staff', href: '/staff', submodule: 'staff.directory_roles', alternateSubmodule: 'staff.timeclock_timesheets' },
   ],
   childcare: [
-    { id: 'kiosk', label: 'Check-in Kiosk', href: '/attendance', module: 'attendance' },
+    { id: 'kiosk', label: 'Check-in Kiosk', href: '/attendance', module: 'attendance', alternateModule: 'daily_care', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
     { id: 'roster', label: 'Child Roster', href: '/students' },
-    { id: 'room_log', label: 'Room Log', href: '/classes/room-log', module: 'daily_care' },
-    { id: 'caregivers', label: 'Caregiver Roster', href: '/staff' },
-    { id: 'forms', label: 'Medical Packets', href: '/forms', module: 'forms' },
+    { id: 'room_log', label: 'Room Log', href: '/classes/room-log', module: 'daily_care', submodule: 'daily_care.infant_toddler_routines' },
+    { id: 'caregivers', label: 'Caregiver Roster', href: '/staff', submodule: 'staff.directory_roles', alternateSubmodule: 'staff.timeclock_timesheets' },
+    { id: 'forms', label: 'Medical Packets', href: '/forms', module: 'forms', submodule: 'forms.builder_templates', alternateSubmodule: 'forms.sharing_distribution' },
   ],
   elementary: [
-    { id: 'period_attendance', label: 'Period Attendance', href: '/attendance', module: 'attendance' },
+    { id: 'period_attendance', label: 'Period Attendance', href: '/attendance', module: 'attendance', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
     { id: 'roster', label: 'Student Roster', href: '/students' },
-    { id: 'gradebook', label: 'Student Progress', href: '/learning-progress', module: 'gradebook' },
-    { id: 'bell_schedule', label: 'Bell Schedule', href: '/sessions', module: 'scheduling' },
-    { id: 'curriculum', label: 'Curriculum & Units', href: '/curriculum', module: 'curriculum' },
+    { id: 'gradebook', label: 'Student Progress', href: '/learning-progress', module: 'gradebook', submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
+    { id: 'bell_schedule', label: 'Bell Schedule', href: '/sessions', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
+    { id: 'curriculum', label: 'Curriculum & Units', href: '/curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
   ],
   custom: [
-    { id: 'kiosk', label: 'Attendance Tablet', href: '/attendance', module: 'attendance' },
+    { id: 'kiosk', label: 'Attendance Tablet', href: '/attendance', module: 'attendance', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
     { id: 'roster', label: 'Student Roster', href: '/students' },
-    { id: 'schedule', label: 'Schedule', href: '/sessions', module: 'scheduling' },
-    { id: 'staff', label: 'Staff Directory', href: '/staff' },
+    { id: 'schedule', label: 'Schedule', href: '/sessions', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
+    { id: 'staff', label: 'Staff Directory', href: '/staff', submodule: 'staff.directory_roles', alternateSubmodule: 'staff.timeclock_timesheets' },
   ],
 }
 
@@ -336,6 +345,21 @@ export function getArchetypeTelemetryCards(archetype?: SchoolArchetype | null): 
     return ARCHETYPE_TELEMETRY_CARDS.custom
   }
   return ARCHETYPE_TELEMETRY_CARDS[archetype]
+}
+
+function getSubmoduleValue(visibility: ModuleVisibility, key: SubmoduleKey): boolean | undefined {
+  if (typeof visibility[key] === 'boolean') {
+    return visibility[key] as boolean
+  }
+  const aliases = SUBMODULE_ALIASES[key]
+  if (Array.isArray(aliases)) {
+    for (const alias of aliases) {
+      if (typeof visibility[alias] === 'boolean') {
+        return visibility[alias] as boolean
+      }
+    }
+  }
+  return undefined
 }
 
 export function getArchetypeQuickActions(
@@ -349,7 +373,17 @@ export function getArchetypeQuickActions(
 
   if (!visibility) return baseActions
 
-  return baseActions.filter((action) => !action.module || Boolean(visibility[action.module]))
+  return baseActions.filter((action) => {
+    if (action.submodule || action.alternateSubmodule) {
+      const states = [action.submodule, action.alternateSubmodule]
+        .filter((k): k is SubmoduleKey => Boolean(k))
+        .map((k) => getSubmoduleValue(visibility, k))
+        .filter((v): v is boolean => typeof v === 'boolean')
+      if (states.length > 0) return states.some(Boolean)
+    }
+    if (!action.module && !action.alternateModule) return true
+    return Boolean(action.module && visibility[action.module]) || Boolean(action.alternateModule && visibility[action.alternateModule])
+  })
 }
 
 export interface ArchetypeTaxonomyCard {

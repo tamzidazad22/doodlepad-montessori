@@ -176,7 +176,7 @@ export default async function DashboardPage({
       count: overdue,
       label: overdue === 1 ? 'Overdue invoice' : 'Overdue invoices',
       href: '/billing',
-      visible: v.billing,
+      visible: v.billing && v['billing.tuition_invoicing'] !== false,
       failed: Boolean(invoices.error),
     },
     {
@@ -184,14 +184,14 @@ export default async function DashboardPage({
         doorPresence.checkedInNow > 0 && clockedInCaregivers === 0 ? 1 : 0,
       label: 'Children on site with no caregivers clocked in',
       href: '/attendance',
-      visible: v.attendance,
+      visible: v.attendance && v['attendance.daily_roster'] !== false && v['attendance.student_roster'] !== false,
       failed: false,
     },
     {
       count: todayWeekday < 5 && activeStudents > 0 && !attendanceTaken ? 1 : 0,
       label: 'Attendance not taken today',
       href: '/attendance',
-      visible: v.attendance,
+      visible: v.attendance && v['attendance.daily_roster'] !== false && v['attendance.student_roster'] !== false,
       failed: false,
     },
   ].filter((t) => t.visible)
@@ -222,7 +222,7 @@ export default async function DashboardPage({
   // Today's Rhythm events
   const todayEvents = schoolWeek?.week.days.find((day) => day.date === today)?.events ?? []
   const overview = [
-    v.attendance && {
+    v.attendance && v['attendance.daily_roster'] !== false && {
       label: taxonomy.telemetry.card1.title,
       href: taxonomy.telemetry.card1.actionHref,
       value: legacyAttendance.error ? 'Unavailable' : doorPresence.checkedInNow,
@@ -232,17 +232,19 @@ export default async function DashboardPage({
       href: taxonomy.telemetry.card2.actionHref,
       value: openStaffEntries.error ? 'Unavailable' : new Set(activeStaffClockEntries.map((entry) => entry.staffMemberId).filter(Boolean)).size,
     },
-    v.curriculum && {
+    v.curriculum && v['curriculum.activity_library'] !== false && {
       label: 'Curriculum plans',
       href: '/curriculum',
       value: curriculumPlans,
     },
-    v.billing && {
+    v.billing && v['billing.tuition_invoicing'] !== false && {
       label: taxonomy.telemetry.card4.title,
       href: taxonomy.telemetry.card4.actionHref,
       value: invoices.error ? 'Unavailable' : `${unpaid.length} open invoices`,
     },
   ].filter((metric): metric is { label: string; href: string; value: string | number } => Boolean(metric))
+  const showRoomLog = isChildcare && v.daily_care && v['daily_care.infant_toddler_routines'] !== false
+  const showRhythm = v.scheduling && v['scheduling.daily_sessions'] !== false && v['scheduling.timetables_routines'] !== false && !isChildcare
   const links = quickActions.filter((action) =>
     !((v.scheduling && action.href === '/sessions') ||
       (isChildcare && action.href === '/classes/room-log') ||
@@ -304,7 +306,7 @@ export default async function DashboardPage({
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
           {isChildcare ? (
             <>
-              {v.attendance && (
+              {v.attendance && v['attendance.daily_roster'] !== false && (
                 <Link
                   href="/attendance"
                   className="group inline-flex items-center gap-1.5 text-[var(--slate)] transition-colors hover:text-[var(--navy)]"
@@ -344,7 +346,7 @@ export default async function DashboardPage({
         </div>
 
         {/* Quick Actions Navigation */}
-        {(links.length > 0 || (isChildcare && v.daily_care)) && (
+        {(links.length > 0 || showRoomLog) && (
           <nav aria-label="Quick actions" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
             {links.map((action, idx) => (
               <span key={action.href} className="inline-flex items-center gap-3">
@@ -357,7 +359,7 @@ export default async function DashboardPage({
                 </Link>
               </span>
             ))}
-            {isChildcare && v.daily_care && (
+            {showRoomLog && (
               <Link
                 href="/classes/room-log"
                 className="ml-1 inline-flex items-center gap-1 font-semibold text-[var(--navy)] hover:underline"
@@ -404,7 +406,7 @@ export default async function DashboardPage({
       )}
 
       {/* 4. Today's Rhythm */}
-      {v.scheduling && !isChildcare && (
+      {showRhythm && (
         <section aria-labelledby="today-heading" className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 id="today-heading" className="text-base font-bold text-[var(--navy)]">Today</h2>

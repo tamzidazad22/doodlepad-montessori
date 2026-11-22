@@ -53,8 +53,9 @@ export default async function TeacherHomePage() {
 
   const { moduleVisibility } = await getPrimarySchoolContextForUser(user, 'teacher_guide')
   const isChildcare = detectArchetype(moduleVisibility) === 'childcare'
-  const showRoomLog = isChildcare && moduleVisibility.daily_care
-  const showAttendance = moduleVisibility.attendance !== false
+  const showRoomLog = isChildcare && moduleVisibility.daily_care !== false && moduleVisibility['daily_care.infant_toddler_routines'] !== false
+  const showAttendance = moduleVisibility.attendance !== false && moduleVisibility['attendance.student_roster'] !== false && moduleVisibility['attendance.daily_roster'] !== false
+  const showSessions = !isChildcare && moduleVisibility.scheduling !== false && moduleVisibility['scheduling.daily_sessions'] !== false && moduleVisibility['scheduling.timetables_routines'] !== false
 
   let todaySessions: TodaySession[] = []
   let sessionsFailed = false
@@ -72,7 +73,7 @@ export default async function TeacherHomePage() {
 
     if (school?.time_zone) timeZone = school.time_zone
     today = schoolToday(timeZone)
-    if (!isChildcare && workspace.classes.length) {
+    if (showSessions && workspace.classes.length) {
       const { data, error } = await admin
         .from('learning_sessions')
         .select('id,class_id,starts_at,ends_at,timezone,activity_snapshot')
@@ -160,7 +161,7 @@ export default async function TeacherHomePage() {
         </Link>
       )}
 
-      {!isChildcare && (
+      {showSessions && (
         <section aria-labelledby="today-sessions">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="today-sessions" className="font-semibold">Today’s sessions</h2>

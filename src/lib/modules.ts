@@ -75,6 +75,13 @@ export type SubmoduleKey =
   | 'settings.branding_terminology'
   | 'roles.access_control'
   | 'copilot.assistant' | 'copilot.automated_actions'
+  // Capability aliases
+  | 'admissions.inquiries_waitlist'
+  | 'admissions.registration_contracts'
+  | 'attendance.daily_roster'
+  | 'portfolios.milestones_evidence'
+  | 'scheduling.timetables_routines'
+  | 'scheduling.recurring_rooms'
 
 export type PresetArchetype = Exclude<SchoolArchetype, 'custom'>
 
@@ -199,6 +206,21 @@ export const SUBMODULE_DEFINITIONS: SubmoduleDefinition[] = [
 
 export const ALL_SUBMODULE_KEYS: SubmoduleKey[] = SUBMODULE_DEFINITIONS.map((s) => s.key)
 const SUBMODULE_BY_KEY = new Map<SubmoduleKey, SubmoduleDefinition>(SUBMODULE_DEFINITIONS.map((s) => [s.key, s]))
+
+export const SUBMODULE_ALIASES: Record<string, SubmoduleKey[]> = {
+  'admissions.inquiries_waitlist': ['enrolment.inquiry_waitlist'],
+  'enrolment.inquiry_waitlist': ['admissions.inquiries_waitlist'],
+  'admissions.registration_contracts': ['enrolment.offers_contracts'],
+  'enrolment.offers_contracts': ['admissions.registration_contracts'],
+  'attendance.daily_roster': ['attendance.student_roster'],
+  'attendance.student_roster': ['attendance.daily_roster'],
+  'portfolios.milestones_evidence': ['portfolios.living_portfolios'],
+  'portfolios.living_portfolios': ['portfolios.milestones_evidence'],
+  'scheduling.timetables_routines': ['scheduling.daily_sessions'],
+  'scheduling.daily_sessions': ['scheduling.timetables_routines'],
+  'scheduling.recurring_rooms': ['scheduling.recurring_series', 'classes.rosters_cohorts'],
+  'scheduling.recurring_series': ['scheduling.recurring_rooms'],
+}
 
 export function isSubmoduleKey(value: unknown): value is SubmoduleKey {
   return typeof value === 'string' && SUBMODULE_BY_KEY.has(value as SubmoduleKey)
@@ -513,6 +535,14 @@ export function normalizeModuleVisibility(value: unknown): ModuleVisibility {
   const result = {} as ModuleVisibility
   for (const key of ALL_MODULE_KEYS) result[key] = LEGACY_MODULE_SUBMODULES[key].some((s) => state[s])
   for (const def of SUBMODULE_DEFINITIONS) result[def.key] = state[def.key]
+  for (const alias of Object.keys(SUBMODULE_ALIASES)) {
+    if (typeof raw[alias] === 'boolean') {
+      result[alias as SubmoduleKey] = raw[alias] as boolean
+    }
+  }
+  if (typeof raw.admissions === 'boolean') {
+    (result as Record<string, unknown>).admissions = raw.admissions
+  }
 
   if (isSchoolArchetype(raw.school_model)) result.school_model = raw.school_model
   if (typeof raw.onboarding_completed_at === 'string' && Number.isFinite(Date.parse(raw.onboarding_completed_at))) {

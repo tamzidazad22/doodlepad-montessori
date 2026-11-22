@@ -87,6 +87,28 @@ export default async function ParentHome() {
   const todo = attentionItems({ unansweredForms, invoices, today: dayString(now) })
   const note = announcements[0]
 
+  const showFeed =
+    base.moduleVisibility.feed !== false &&
+    base.moduleVisibility['feed.classroom_moments'] !== false
+  const showMastery =
+    (base.moduleVisibility.portfolios !== false &&
+      base.moduleVisibility['portfolios.milestones_evidence'] !== false &&
+      base.moduleVisibility['portfolios.living_portfolios'] !== false) ||
+    (base.moduleVisibility.gradebook !== false &&
+      base.moduleVisibility['gradebook.academic_grading'] !== false &&
+      base.moduleVisibility['gradebook.report_cards'] !== false)
+  const showCommunication =
+    base.moduleVisibility.communication !== false &&
+    base.moduleVisibility['communication.broadcast_alerts'] !== false
+  const showSessions =
+    base.moduleVisibility.scheduling !== false &&
+    base.moduleVisibility['scheduling.daily_sessions'] !== false &&
+    base.moduleVisibility['scheduling.timetables_routines'] !== false
+  const showAttendance =
+    base.moduleVisibility.attendance !== false &&
+    base.moduleVisibility['attendance.student_roster'] !== false &&
+    base.moduleVisibility['attendance.daily_roster'] !== false
+
   return (
     <PortalPage
       title={greeting(now.getHours())}
@@ -206,18 +228,20 @@ export default async function ParentHome() {
                   </div>
                 </div>
                 <dl className="mt-5 grid gap-4 text-sm">
-                  <Fact name="Next session">
-                    {next ? (
-                      <>
-                        <b>{whenLabel(next.starts_at, next.timezone, now)}</b>
-                        <span className="block text-[13px] text-[var(--slate)]">
-                          {next.title} · {timeRange(next.starts_at, next.ends_at, next.timezone)}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-[var(--slate)]">Nothing scheduled yet</span>
-                    )}
-                  </Fact>
+                  {showSessions && (
+                    <Fact name="Next session">
+                      {next ? (
+                        <>
+                          <b>{whenLabel(next.starts_at, next.timezone, now)}</b>
+                          <span className="block text-[13px] text-[var(--slate)]">
+                            {next.title} · {timeRange(next.starts_at, next.ends_at, next.timezone)}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-[var(--slate)]">Nothing scheduled yet</span>
+                      )}
+                    </Fact>
+                  )}
                   <Fact name="Latest update">
                     {update ? (
                       <>
@@ -237,37 +261,43 @@ export default async function ParentHome() {
                       <span className="text-[var(--slate)]">Your teacher will share updates here.</span>
                     )}
                   </Fact>
-                  <Fact name="Attendance">
-                    {att.total ? (
-                      <>
-                        <b>
-                          {att.attended} of {att.total}
-                        </b>{' '}
-                        recent sessions
-                      </>
-                    ) : (
-                      <span className="text-[var(--slate)]">Not recorded yet</span>
-                    )}
-                  </Fact>
-                </dl>
-                <div className="mt-5 border-t border-[var(--line)] pt-3.5 flex flex-wrap gap-2.5">
-                  <Link
-                    href={`/parents/feed?child=${child.id}`}
-                    className="inline-flex items-center gap-1.5 rounded-[10px] bg-[var(--navy)] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[var(--navy-hover)] shadow-xs"
-                  >
-                    View daily feed &amp; moments
-                    <span aria-hidden="true">→</span>
-                  </Link>
-                  {(base.moduleVisibility.portfolios || base.moduleVisibility.gradebook) && (
-                    <Link
-                      href={`/parents/mastery?child=${encodeURIComponent(child.id)}`}
-                      className="inline-flex items-center gap-1.5 rounded-[10px] border border-[var(--line)] bg-white px-3.5 py-2 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
-                    >
-                      {base.moduleVisibility.portfolios ? 'Learning & portfolio' : 'Progress'}
-                      <span aria-hidden="true">→</span>
-                    </Link>
+                  {showAttendance && (
+                    <Fact name="Attendance">
+                      {att.total ? (
+                        <>
+                          <b>
+                            {att.attended} of {att.total}
+                          </b>{' '}
+                          recent sessions
+                        </>
+                      ) : (
+                        <span className="text-[var(--slate)]">Not recorded yet</span>
+                      )}
+                    </Fact>
                   )}
-                </div>
+                </dl>
+                {(showFeed || showMastery) && (
+                  <div className="mt-5 border-t border-[var(--line)] pt-3.5 flex flex-wrap gap-2.5">
+                    {showFeed && (
+                      <Link
+                        href={`/parents/feed?child=${child.id}`}
+                        className="inline-flex items-center gap-1.5 rounded-[10px] bg-[var(--navy)] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[var(--navy-hover)] shadow-xs"
+                      >
+                        View daily feed &amp; moments
+                        <span aria-hidden="true">→</span>
+                      </Link>
+                    )}
+                    {showMastery && (
+                      <Link
+                        href={`/parents/mastery?child=${encodeURIComponent(child.id)}`}
+                        className="inline-flex items-center gap-1.5 rounded-[10px] border border-[var(--line)] bg-white px-3.5 py-2 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                      >
+                        {base.moduleVisibility.portfolios ? 'Learning & portfolio' : 'Progress'}
+                        <span aria-hidden="true">→</span>
+                      </Link>
+                    )}
+                  </div>
+                )}
                 {!hasLogin.has(child.id) && (
                   <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3.5 text-[13px] text-[var(--slate)]">
                     <span>{child.first_name} doesn’t have a login yet.</span>
@@ -285,7 +315,7 @@ export default async function ParentHome() {
         </section>
       )}
 
-      {note && (
+      {note && showCommunication && (
         <p className="mt-8 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
           <span>
             <b>From the school:</b> <span className="text-[var(--slate)]">{note.title}</span>

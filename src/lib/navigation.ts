@@ -1,14 +1,21 @@
 import type { UserRole } from './auth/roles'
 import { isOperatorRole } from './auth/roles'
-import { detectArchetype, type ModuleVisibility, type ModuleKey, type SubmoduleKey, type SchoolArchetype } from './modules'
+import {
+  detectArchetype,
+  SUBMODULE_ALIASES,
+  type ModuleVisibility,
+  type ModuleKey,
+  type SubmoduleKey,
+  type SchoolArchetype,
+} from './modules'
 
 export type NavLink = {
   href: string
   label: string
   section: string
   icon?: string
-  module?: ModuleKey
-  alternateModule?: ModuleKey
+  module?: ModuleKey | 'admissions'
+  alternateModule?: ModuleKey | 'admissions'
   /** Finer-grained gate; see filterNavigationByModules for precedence rules. */
   submodule?: SubmoduleKey
   alternateSubmodule?: SubmoduleKey
@@ -117,7 +124,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           links: [
             { href: '/dashboard', label: 'Dashboard', section: 'home', icon: 'home' },
             { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
-            { href: '/newsletters', label: 'Newsletters', section: 'newsletters', icon: 'announcements', module: 'communication' },
+            { href: '/newsletters', label: 'Newsletters', section: 'newsletters', icon: 'announcements', module: 'communication', submodule: 'newsletters.distribution', alternateSubmodule: 'newsletters.block_editor' },
           ],
         },
         {
@@ -125,18 +132,18 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           links: [
             { href: '/students', label: 'Children', section: 'students', icon: 'people' },
             { href: '/families', label: 'Families', section: 'families', icon: 'people' },
-            { href: '/enrolment', label: 'Enrolment', section: 'enrolment', icon: 'admissions' },
-            { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
+            { href: '/enrolment', label: 'Enrolment', section: 'enrolment', icon: 'admissions', module: 'admissions', submodule: 'admissions.inquiries_waitlist', alternateSubmodule: 'admissions.registration_contracts' },
+            { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms', submodule: 'forms.builder_templates', alternateSubmodule: 'forms.sharing_distribution' },
           ],
         },
         {
           groupTitle: 'Learning & Studios',
           links: [
-            { href: '/classes', label: 'Rooms', section: 'classes', icon: 'classes', module: 'scheduling' },
-            { href: '/sessions', label: 'Daily Routine', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+            { href: '/classes', label: 'Rooms', section: 'classes', icon: 'classes', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
+            { href: '/sessions', label: 'Daily Routine', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
             { href: '/curriculum', label: 'Learning Plans', section: 'curriculum', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
-            { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care' },
-            { href: '/learning-progress', label: 'Daily Care & Milestones', section: 'progress', icon: 'portfolio', module: 'portfolios', alternateModule: 'gradebook' },
+            { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
+            { href: '/learning-progress', label: 'Daily Care & Milestones', section: 'progress', icon: 'portfolio', module: 'portfolios', alternateModule: 'gradebook', submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
           ],
         },
         {
@@ -163,7 +170,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           links: [
             { href: '/dashboard', label: 'Dashboard', section: 'home', icon: 'home' },
             { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
-            { href: '/newsletters', label: 'Newsletters', section: 'newsletters', icon: 'announcements', module: 'communication' },
+            { href: '/newsletters', label: 'Newsletters', section: 'newsletters', icon: 'announcements', module: 'communication', submodule: 'newsletters.distribution', alternateSubmodule: 'newsletters.block_editor' },
           ],
         },
         {
@@ -171,19 +178,19 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           links: [
             { href: '/students', label: 'Students', section: 'students', icon: 'people' },
             { href: '/families', label: 'Families', section: 'families', icon: 'people' },
-            { href: '/enrolment', label: 'Enrolment', section: 'enrolment', icon: 'admissions' },
-            { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
+            { href: '/enrolment', label: 'Enrolment', section: 'enrolment', icon: 'admissions', module: 'admissions', submodule: 'admissions.inquiries_waitlist', alternateSubmodule: 'admissions.registration_contracts' },
+            { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms', submodule: 'forms.builder_templates', alternateSubmodule: 'forms.sharing_distribution' },
           ],
         },
         {
           groupTitle: 'Learning & Studios',
           links: [
-            { href: '/classes', label: 'Classrooms', section: 'classes', icon: 'classes', module: 'scheduling' },
-            { href: '/sessions', label: 'Bell Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+            { href: '/classes', label: 'Classrooms', section: 'classes', icon: 'classes', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
+            { href: '/sessions', label: 'Bell Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
             { href: '/curriculum', label: 'Curriculum & Units', section: 'curriculum', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
             { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.weekly_themes' },
-            { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care' },
-            { href: '/learning-progress', label: 'Student Progress', section: 'progress', icon: 'portfolio', module: 'gradebook' },
+            { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
+            { href: '/learning-progress', label: 'Student Progress', section: 'progress', icon: 'portfolio', module: 'gradebook', submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
           ],
         },
         {
@@ -207,14 +214,14 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
     // Microschool, hybrid microschool, default & custom fallback
     const isHybrid = archetype === 'hybrid_microschool'
     const gradebookLink: NavLink[] = isHybrid
-      ? [{ href: '/gradebook', label: 'Gradebook', section: 'gradebook', icon: 'progress', module: 'gradebook' }]
+      ? [{ href: '/gradebook', label: 'Gradebook', section: 'gradebook', icon: 'progress', module: 'gradebook', submodule: 'gradebook.academic_grading', alternateSubmodule: 'gradebook.report_cards' }]
       : []
     return [
       {
         links: [
           { href: '/dashboard', label: 'Dashboard', section: 'home', icon: 'home' },
           { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
-          { href: '/newsletters', label: 'Newsletters', section: 'newsletters', icon: 'announcements', module: 'communication' },
+          { href: '/newsletters', label: 'Newsletters', section: 'newsletters', icon: 'announcements', module: 'communication', submodule: 'newsletters.distribution', alternateSubmodule: 'newsletters.block_editor' },
         ],
       },
       {
@@ -222,19 +229,19 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         links: [
           { href: '/students', label: 'Students', section: 'students', icon: 'people' },
           { href: '/families', label: 'Families', section: 'families', icon: 'people' },
-          { href: '/enrolment', label: 'Enrolment', section: 'enrolment', icon: 'admissions' },
-          { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
+          { href: '/enrolment', label: 'Enrolment', section: 'enrolment', icon: 'admissions', module: 'admissions', submodule: 'admissions.inquiries_waitlist', alternateSubmodule: 'admissions.registration_contracts' },
+          { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms', submodule: 'forms.builder_templates', alternateSubmodule: 'forms.sharing_distribution' },
         ],
       },
       {
         groupTitle: 'Learning & Studios',
         links: [
-          { href: '/classes', label: 'Classes', section: 'classes', icon: 'classes', module: 'scheduling' },
-          { href: '/sessions', label: isHybrid ? 'Weekly Schedule' : 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+          { href: '/classes', label: 'Classes', section: 'classes', icon: 'classes', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
+          { href: '/sessions', label: isHybrid ? 'Weekly Schedule' : 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
           { href: '/curriculum', label: 'Curriculum', section: 'curriculum', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
           { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.weekly_themes' },
-          { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care' },
-          { href: '/learning-progress', label: isHybrid ? 'Mastery & Gradebook' : 'Progress Reports', section: 'progress', icon: 'portfolio', module: 'portfolios', ...(isHybrid ? { alternateModule: 'gradebook' as const } : {}) },
+          { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
+          { href: '/learning-progress', label: isHybrid ? 'Mastery & Gradebook' : 'Progress Reports', section: 'progress', icon: 'portfolio', module: 'portfolios', ...(isHybrid ? { alternateModule: 'gradebook' as const } : {}), submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
           ...gradebookLink,
         ],
       },
@@ -262,7 +269,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         groupTitle: 'Care',
         links: [
           { href: '/teacher-home', label: 'Today', section: 'today', icon: 'home' },
-          { href: '/classes/room-log', label: 'Room Log', section: 'room-log', icon: 'feed', module: 'daily_care' },
+          { href: '/classes/room-log', label: 'Room Log', section: 'room-log', icon: 'feed', module: 'daily_care', submodule: 'daily_care.infant_toddler_routines' },
         ],
       },
       {
@@ -280,17 +287,17 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         groupTitle: 'Today',
         links: [
           { href: '/teacher-home', label: "Today's Hub", section: 'today', icon: 'home' },
-          { href: '/sessions', label: archetype === 'elementary' ? 'Bell Schedule' : 'Sessions Calendar', section: 'schedule', icon: 'schedule', module: 'scheduling' },
+          { href: '/sessions', label: archetype === 'elementary' ? 'Bell Schedule' : 'Sessions Calendar', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
           { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.weekly_themes' },
         ],
       },
       {
         groupTitle: 'My Learners',
         links: [
-          { href: '/teacher-classes', label: 'My Classes', section: 'classes', icon: 'classes', module: 'scheduling' },
+          { href: '/teacher-classes', label: 'My Classes', section: 'classes', icon: 'classes', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
           { href: '/teacher-progress', label: 'Student Progress', section: 'progress', icon: 'progress', module: 'portfolios', alternateModule: 'gradebook' },
           ...(archetype === 'hybrid_microschool'
-            ? [{ href: '/gradebook', label: 'Gradebook', section: 'gradebook', icon: 'progress', module: 'gradebook' as const }]
+            ? [{ href: '/gradebook', label: 'Gradebook', section: 'gradebook', icon: 'progress', module: 'gradebook' as const, submodule: 'gradebook.academic_grading' as const, alternateSubmodule: 'gradebook.report_cards' as const }]
             : []),
         ],
       },
@@ -321,7 +328,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
       groupTitle: 'My Child',
       links: [
         { href: '/parents', label: 'Home', section: 'home', icon: 'home' },
-        { href: '/parents/feed', label: 'Daily Feed', section: 'feed', icon: 'feed', module: 'feed' },
+        { href: '/parents/feed', label: 'Daily Feed', section: 'feed', icon: 'feed', module: 'feed', submodule: 'feed.classroom_moments' },
         { href: '/parents/schedule', label: 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
       ],
     },
@@ -329,9 +336,9 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
       groupTitle: 'Family & School',
       links: [
         { href: '/parents/messages', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },
-        { href: '/parents/newsletters', label: 'Newsletters', section: 'newsletters', icon: 'announcements', module: 'communication' },
-        { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms' },
-        { href: '/parents/billing', label: 'Billing', section: 'billing', icon: 'billing', module: 'billing' },
+        { href: '/parents/newsletters', label: 'Newsletters', section: 'newsletters', icon: 'announcements', module: 'communication', submodule: 'newsletters.distribution', alternateSubmodule: 'newsletters.block_editor' },
+        { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms', submodule: 'forms.builder_templates', alternateSubmodule: 'forms.sharing_distribution' },
+        { href: '/parents/billing', label: 'Billing', section: 'billing', icon: 'billing', module: 'billing', submodule: 'billing.tuition_invoicing' },
         { href: '/parents/family', label: 'My Family', section: 'family', icon: 'family' },
       ],
     },
@@ -353,6 +360,39 @@ export function filterNavigationByModules(
     .filter((group) => group.links.length > 0)
 }
 
+function getSubmoduleValue(visibility: ModuleVisibility, key: SubmoduleKey): boolean | undefined {
+  if (typeof visibility[key] === 'boolean') {
+    return visibility[key] as boolean
+  }
+  const aliases = SUBMODULE_ALIASES[key]
+  if (Array.isArray(aliases)) {
+    for (const alias of aliases) {
+      if (typeof visibility[alias] === 'boolean') {
+        return visibility[alias] as boolean
+      }
+    }
+  }
+  return undefined
+}
+
+function getModuleValue(visibility: ModuleVisibility, key?: ModuleKey | 'admissions'): boolean | undefined {
+  if (!key) return undefined
+  const raw = visibility as unknown as Record<string, unknown>
+  if (key === 'admissions') {
+    if (typeof raw.admissions === 'boolean') {
+      return Boolean(raw.admissions)
+    }
+    if (typeof raw.enrolment === 'boolean') {
+      return Boolean(raw.enrolment)
+    }
+    return undefined
+  }
+  if (typeof visibility[key] === 'boolean') {
+    return Boolean(visibility[key])
+  }
+  return undefined
+}
+
 /**
  * Link visibility rules:
  * - `submodule` (or `alternateSubmodule`) takes precedence when the visibility record carries an explicit
@@ -365,12 +405,17 @@ function isLinkVisible(link: NavLink, visibility: ModuleVisibility): boolean {
   if (link.submodule || link.alternateSubmodule) {
     const states = [link.submodule, link.alternateSubmodule]
       .filter((k): k is SubmoduleKey => Boolean(k))
-      .map((k) => visibility[k])
+      .map((k) => getSubmoduleValue(visibility, k))
       .filter((v): v is boolean => typeof v === 'boolean')
     if (states.length > 0) return states.some(Boolean)
   }
-  if (!link.module) return true
-  return Boolean(visibility[link.module]) || Boolean(link.alternateModule && visibility[link.alternateModule])
+  if (!link.module && !link.alternateModule) return true
+  const modVal = getModuleValue(visibility, link.module)
+  const altModVal = getModuleValue(visibility, link.alternateModule)
+  if (typeof modVal === 'boolean' || typeof altModVal === 'boolean') {
+    return Boolean(modVal || altModVal)
+  }
+  return true
 }
 
 export function flatPrimaryNavigation(role: UserRole, archetype?: SchoolArchetype): NavLink[] {
@@ -431,7 +476,7 @@ export function workspaceNavigation(
     links = []
   }
 
-  const visible = (l: NavLink) => !l.module || visibility[l.module]
+  const visible = (l: NavLink) => isLinkVisible(l, visibility)
   return { links: links.filter(visible), secondary: secondary.filter(visible) }
 }
 
