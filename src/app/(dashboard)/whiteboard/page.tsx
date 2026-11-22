@@ -26,7 +26,7 @@ export default async function WhiteboardPage({
     return (
       <div className="mx-auto max-w-3xl p-4 sm:p-6 lg:p-8">
         <div className="rounded-[13px] border border-[var(--line)] bg-white p-6">
-          <h1 className="text-xl font-bold text-[var(--navy)]">Whiteboard Studio</h1>
+          <h1 className="text-xl font-bold text-[var(--navy)]">Whiteboard</h1>
           <p className="mt-2 text-sm text-[var(--slate)]">Turn on Curriculum in Settings to use the whiteboard.</p>
         </div>
       </div>

@@ -2095,7 +2095,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                       className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border-2 border-[var(--navy)] bg-[var(--navy)] px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-[var(--navy-hover)]"
                     >
                       <Presentation className="h-3.5 w-3.5" />
-                      Open Whiteboard Studio
+                      Open Whiteboard
                     </Link>
                   </div>
                   {board && board.kind !== 'link' && (

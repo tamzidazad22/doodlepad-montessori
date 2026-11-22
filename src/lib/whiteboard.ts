@@ -409,7 +409,7 @@ export function studentInitials(name: string): string {
 }
 
 export function sessionHeading(session: { title?: string | null } | null | undefined, className: string | null | undefined): string {
-  if (!session) return 'Whiteboard Studio'
+  if (!session) return 'Whiteboard'
   return `Session: ${session.title?.trim() || 'Untitled session'} - ${className?.trim() || 'Class'}`
 }
 

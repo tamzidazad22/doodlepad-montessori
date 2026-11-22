@@ -81,7 +81,7 @@ export default function WhiteboardClient(props: Props) {
   if (!klass)
     return (
       <div className="rounded-xl border border-[var(--line)] bg-white p-6">
-        <h1 className="text-xl font-bold text-[var(--navy)]">Whiteboard Studio</h1>
+        <h1 className="text-xl font-bold text-[var(--navy)]">Whiteboard</h1>
         <p className="mt-2 text-sm text-[var(--slate)]">
           {mode === 'student' ? 'Your teacher has not added you to a class yet.' : 'Create a class with students to start teaching on the whiteboard.'}
         </p>
@@ -92,7 +92,7 @@ export default function WhiteboardClient(props: Props) {
     <div className="space-y-4">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-bold uppercase tracking-wide text-[var(--slate)]">{mode === 'student' ? 'My whiteboard' : 'Whiteboard Studio'}</p>
+          <p className="text-xs font-bold uppercase tracking-wide text-[var(--slate)]">Whiteboard</p>
           <h1 className="text-2xl font-bold text-[var(--navy)]" data-testid="whiteboard-heading">
             {session ? sessionHeading(session, klass.name) : `Class board - ${klass.name}`}
           </h1>

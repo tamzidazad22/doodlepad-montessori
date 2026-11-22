@@ -22,7 +22,7 @@ test('Whiteboard Studio is in Learning & Studios for every operator archetype an
     assert.ok(link, `operator ${archetype}`)
     assert.deepEqual(
       { label: link.label, section: link.section, icon: link.icon, module: link.module, submodule: link.submodule },
-      { label: 'Whiteboard Studio', section: 'whiteboard', icon: 'classes', module: 'curriculum', submodule: 'curriculum.whiteboard_studio' },
+      { label: 'Whiteboard', section: 'whiteboard', icon: 'classes', module: 'curriculum', submodule: 'curriculum.whiteboard_studio' },
     )
   }
   for (const archetype of ['microschool', 'hybrid_microschool', 'elementary', undefined]) {
@@ -61,7 +61,7 @@ test('the page redirects other roles home and the session link opens the studio'
   assert.match(page, /!isOperatorRole\(role\) && role !== 'teacher_guide'\) redirect\(getRoleHomePath\(role\)\)/)
   assert.match(page, /searchParams: Promise</)
   const workspace = read('src/components/LearningWorkspace.tsx')
-  assert.match(workspace, /Open Whiteboard Studio/)
+  assert.match(workspace, /Open Whiteboard/)
   assert.match(workspace, /whiteboardHref\(openSession\.id, openSession\.class_id\)/)
   assert.equal(wb.whiteboardHref(id(1), id(2)), `/whiteboard?session=${id(1)}&class=${id(2)}`)
 })
@@ -216,7 +216,7 @@ test('student status, board keys and heading helpers', () => {
   assert.equal(wb.studentInitials('Ada Lovelace King'), 'AK')
   assert.equal(wb.studentInitials(''), '?')
   assert.equal(wb.sessionHeading({ title: 'Fractions' }, 'Maple'), 'Session: Fractions - Maple')
-  assert.equal(wb.sessionHeading(null, 'Maple'), 'Whiteboard Studio')
+  assert.equal(wb.sessionHeading(null, 'Maple'), 'Whiteboard')
 })
 
 test('the client polls on a bounded timer and cleans up on unmount', () => {
