@@ -22,6 +22,7 @@ import {
   Phone,
   ShieldCheck,
   ClipboardCheck,
+  MessageSquare,
 } from 'lucide-react'
 import {
   formatTimeInSchoolZone,
@@ -114,6 +115,21 @@ const rollCallBadges = {
   absent: 'bg-rose-100 text-rose-800',
   excused: 'bg-slate-200 text-slate-800',
   unrecorded: 'bg-[var(--bg-soft)] text-[var(--slate)]',
+}
+
+const statPillStyles = {
+  emerald: { pill: 'border-emerald-200 bg-emerald-50 text-emerald-800', dot: 'bg-emerald-500' },
+  red: { pill: 'border-red-200 bg-red-50 text-red-800', dot: 'bg-red-500' },
+  amber: { pill: 'border-amber-200 bg-amber-50 text-amber-800', dot: 'bg-amber-500' },
+  slate: { pill: 'border-slate-200 bg-slate-50 text-slate-700', dot: 'bg-slate-400' },
+}
+
+const statSummaryTone = {
+  present: 'emerald',
+  tardy: 'amber',
+  absent: 'red',
+  excused: 'slate',
+  unrecorded: 'slate',
 }
 
 type RollCallMark = {
@@ -887,7 +903,7 @@ export default function AttendanceTimeclockClient({
           <button
             onClick={() => shiftDate(-1)}
             disabled={isPending}
-            className="rounded-lg border border-[var(--line)] p-2 hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--line)] hover:bg-slate-50 disabled:opacity-50"
             title="Previous Day"
           >
             <ChevronLeft className="h-4 w-4" />
@@ -899,13 +915,13 @@ export default function AttendanceTimeclockClient({
               value={currentDate}
               onChange={(e) => handleDateChange(e.target.value)}
               disabled={isPending}
-              className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-sm font-semibold text-[var(--navy)] focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+              className="h-10 rounded-lg border border-[var(--line)] px-3 text-sm font-semibold text-[var(--navy)] focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
             />
           </div>
           <button
             onClick={() => shiftDate(1)}
             disabled={isPending}
-            className="rounded-lg border border-[var(--line)] p-2 hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--line)] hover:bg-slate-50 disabled:opacity-50"
             title="Next Day"
           >
             <ChevronRight className="h-4 w-4" />
@@ -914,7 +930,7 @@ export default function AttendanceTimeclockClient({
             <button
               onClick={() => handleDateChange(today)}
               disabled={isPending}
-              className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200"
+              className="inline-flex h-10 items-center rounded-lg bg-slate-100 px-3 text-xs font-medium text-slate-700 hover:bg-slate-200"
             >
               Today
             </button>
@@ -938,7 +954,7 @@ export default function AttendanceTimeclockClient({
 
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
-              <Button ref={actionsButtonRef} type="button" variant="secondary">
+              <Button ref={actionsButtonRef} type="button" variant="secondary" className="h-10">
                 Actions
                 <ChevronDown aria-hidden="true" className="ml-2 h-4 w-4 text-[var(--slate)]" />
               </Button>
@@ -992,11 +1008,13 @@ export default function AttendanceTimeclockClient({
           )}
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)_minmax(0,0.7fr)]">
             <div className="min-w-0">
+              <label htmlFor="attendance-search" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
+                Search Student
+              </label>
               <div className="relative">
-                <Search aria-hidden="true" className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
                 <input
                   id="attendance-search"
-                  aria-label="Search roster"
                   type="search"
                   placeholder="Search by name"
                   value={searchQuery}
@@ -1054,21 +1072,28 @@ export default function AttendanceTimeclockClient({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <dl className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-[var(--slate)]">
+            <ul aria-label="Attendance summary" className="flex flex-wrap items-center gap-2">
               {(isCareModel ? [
-                ['Total active', studentStats.total],
-                ['On site', studentStats.checkedIn],
-                ['Checked out', studentStats.checkedOut],
-                ['Not checked in', studentStats.notArrived],
+                ['Total active', studentStats.total, 'slate'],
+                ['On site', studentStats.checkedIn, 'emerald'],
+                ['Checked out', studentStats.checkedOut, 'slate'],
+                ['Not checked in', studentStats.notArrived, 'amber'],
               ] : rollCallFilters.map((status) => [
-                rollCallLabels[status], studentStats.rollCall[status],
-              ])).filter(([, count]) => Number(count) > 0).map(([label, count]) => (
-                <div key={label} className="flex items-baseline gap-1.5">
-                  <dt>{label}</dt>
-                  <dd className="font-semibold tabular-nums text-[var(--navy)]">{count}</dd>
-                </div>
-              ))}
-            </dl>
+                rollCallLabels[status], studentStats.rollCall[status], statSummaryTone[status],
+              ])).filter(([, count]) => Number(count) > 0).map(([label, count, tone]) => {
+                const style = statPillStyles[tone as keyof typeof statPillStyles]
+                return (
+                  <li
+                    key={label}
+                    className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold ${style.pill}`}
+                  >
+                    <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
+                    <span>{label}</span>
+                    <span className="tabular-nums">{count}</span>
+                  </li>
+                )
+              })}
+            </ul>
             {isCareModel && notCheckedInVisibleStudents.length > 0 && (
               <Button
                 type="button"
@@ -1165,7 +1190,10 @@ export default function AttendanceTimeclockClient({
                             {att?.notes && (
                               <>
                                 <span>·</span>
-                                <span className="italic text-slate-600">{att.notes}</span>
+                                <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-700">
+                                  <MessageSquare aria-hidden="true" className="h-3 w-3 shrink-0 text-slate-500" />
+                                  <span className="truncate">{att.notes}</span>
+                                </span>
                               </>
                             )}
                             {isCareModel && isHealthSafetyActive && (
@@ -1189,7 +1217,7 @@ export default function AttendanceTimeclockClient({
                       </div>
 
                       {isAcademicModel ? (
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex shrink-0 items-center justify-end gap-2">
                           {!isFutureDate ? (
                             <>
                               <div
@@ -1206,26 +1234,30 @@ export default function AttendanceTimeclockClient({
                                     onClick={() => {
                                       if (status !== option) saveRollCall([{ student_id: student.id, status: option }])
                                     }}
-                                    className={`min-h-10 px-2.5 text-xs font-semibold transition focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--emerald)] disabled:opacity-50 ${status === option ? 'bg-[var(--navy)] text-white' : 'bg-white text-[var(--navy)] hover:bg-[var(--bg-soft)]'}`}
+                                    className={`min-h-10 min-w-[4.25rem] px-2.5 text-xs font-semibold transition focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--emerald)] disabled:opacity-50 ${status === option ? 'bg-[var(--navy)] text-white' : 'bg-white text-[var(--navy)] hover:bg-[var(--bg-soft)]'}`}
                                   >
                                     {rollCallLabels[option]}
                                   </button>
                                 ))}
                               </div>
-                              {status !== 'present' && status !== 'unrecorded' && (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  disabled={isPending}
-                                  onClick={() => {
-                                    setActionMessage(null)
-                                    setRollCallNote({ student, status, notes: att?.notes ?? '' })
-                                  }}
-                                >
-                                  {att?.notes ? 'Edit note' : 'Add note'}
-                                </Button>
-                              )}
+                              {/* Fixed-width slot so the segmented control aligns across rows */}
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center">
+                                {status !== 'present' && status !== 'unrecorded' && (
+                                  <button
+                                    type="button"
+                                    disabled={isPending}
+                                    aria-label={`${att?.notes ? 'Edit' : 'Add'} note for ${student.first_name} ${student.last_name}`}
+                                    title={att?.notes ? 'Edit note' : 'Add note'}
+                                    onClick={() => {
+                                      setActionMessage(null)
+                                      setRollCallNote({ student, status, notes: att?.notes ?? '' })
+                                    }}
+                                    className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border transition disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--emerald)] ${att?.notes ? 'border-[var(--navy)] bg-[var(--bg-soft)] text-[var(--navy)]' : 'border-[var(--line)] bg-white text-[var(--slate)] hover:border-[var(--navy)] hover:text-[var(--navy)]'}`}
+                                  >
+                                    <MessageSquare aria-hidden="true" className="h-4 w-4" />
+                                  </button>
+                                )}
+                              </div>
                             </>
                           ) : (
                             <Button
