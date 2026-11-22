@@ -45,7 +45,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
             </footer>
           )}
         </main>
-        {(isOperatorRole(role) || role === 'teacher_guide') && <SchoolCopilot role={role} moduleVisibility={moduleVisibility} />}
+        {(isOperatorRole(role) || role === 'teacher_guide') && moduleVisibility?.['copilot.assistant'] !== false && <SchoolCopilot role={role} moduleVisibility={moduleVisibility} />}
         <GlobalCommandPalette moduleVisibility={moduleVisibility} />
         <KeyboardShortcutsModal />
       </div>

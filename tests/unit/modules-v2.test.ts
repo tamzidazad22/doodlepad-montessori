@@ -21,8 +21,8 @@ const sub = (key: string) => SUBMODULE_DEFINITIONS.find((s: { key: string }) => 
 
 test('taxonomy counts and unique keys', () => {
   assert.equal(DOMAINS.length, 6)
-  assert.equal(MODULE_DEFINITIONS.length, 21)
-  assert.equal(SUBMODULE_DEFINITIONS.length, 40)
+  assert.equal(MODULE_DEFINITIONS.length, 22)
+  assert.equal(SUBMODULE_DEFINITIONS.length, 42)
   for (const list of [DOMAINS, MODULE_DEFINITIONS, SUBMODULE_DEFINITIONS]) {
     const keys = list.map((x: { key: string }) => x.key)
     assert.equal(new Set(keys).size, keys.length)
@@ -65,6 +65,7 @@ test('documented dependency chains', () => {
     'vouchers.split_payments': ['vouchers.esa_tracking'],
     'payroll.wages_compensation': ['staff.timeclock_timesheets'],
     'payroll.external_export': ['payroll.wages_compensation'],
+    'copilot.automated_actions': ['copilot.assistant'],
   }
   for (const s of SUBMODULE_DEFINITIONS) assert.deepEqual(s.dependencies, expected[s.key] ?? [], s.key)
 })
@@ -103,7 +104,7 @@ test('legacy DB record keeps legacy booleans and expands submodules', () => {
   // core submodules default on
   for (const k of ['students.directory', 'safety.evacuation_manifest', 'staff.directory_roles', 'payroll.external_export', 'newsletters.distribution', 'settings.branding_terminology', 'roles.access_control'])
     assert.equal(out[k], true, k)
-  assert.equal(subKeys.filter((k) => typeof out[k] === 'boolean').length, 40)
+  assert.equal(subKeys.filter((k) => typeof out[k] === 'boolean').length, 42)
 })
 
 test('every legacy boolean combination round-trips (when consistent)', () => {
@@ -185,7 +186,7 @@ test('normalization is idempotent', () => {
   }
 })
 
-test('presets: all 40 keys, legacy booleans unchanged, consistent with defaultPresets', () => {
+test('presets: all 42 keys, legacy booleans unchanged, consistent with defaultPresets', () => {
   const legacy = (daily: boolean) => ({
     portfolios: true, curriculum: true, gradebook: true, daily_care: daily, health_safety: true, attendance: true,
     scheduling: true, billing: true, vouchers_esa: true, feed: true, communication: true, forms: true,
@@ -217,4 +218,21 @@ test('detectArchetype still compares legacy keys', () => {
   assert.equal(detectArchetype(noModel), 'hybrid_microschool')
   assert.equal(detectArchetype({ ...noModel, forms: false }), 'custom')
   assert.equal(detectArchetype(normalizeModuleVisibility(noModel)), 'hybrid_microschool')
+})
+
+test('copilot submodules default on and cascade from the assistant dependency', () => {
+  assert.deepEqual(sub('copilot.automated_actions').dependencies, ['copilot.assistant'])
+  assert.deepEqual(resolveSubmoduleDependencies(['copilot.automated_actions']).sort(), ['copilot.assistant', 'copilot.automated_actions'])
+  for (const preset of Object.values(ARCHETYPE_PRESETS) as Record<string, unknown>[]) {
+    assert.equal(preset['copilot.assistant'], true)
+    assert.equal(preset['copilot.automated_actions'], true)
+  }
+  const legacy = normalizeModuleVisibility(LEGACY_DB)
+  assert.equal(legacy['copilot.assistant'], true)
+  assert.equal(legacy['copilot.automated_actions'], true)
+  const cascaded = normalizeModuleVisibility({ 'copilot.assistant': false, 'copilot.automated_actions': true })
+  assert.equal(cascaded['copilot.assistant'], true)
+  assert.equal(cascaded['copilot.automated_actions'], true)
+  const off = normalizeModuleVisibility({ 'copilot.assistant': false })
+  assert.equal(off['copilot.assistant'], false)
 })

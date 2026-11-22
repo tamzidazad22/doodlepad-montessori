@@ -50,7 +50,7 @@ export type ModuleDefinitionKey =
   | 'attendance_presence' | 'daily_care_logs' | 'health_safety' | 'emergency_evacuation'
   | 'tuition_billing' | 'vouchers_esa' | 'staff_teachers' | 'payroll_compensation'
   | 'communication_messages' | 'newsletters' | 'feed'
-  | 'settings' | 'roles'
+  | 'settings' | 'roles' | 'copilot'
 
 export type SubmoduleKey =
   | 'students.directory' | 'students.family_linking'
@@ -74,6 +74,7 @@ export type SubmoduleKey =
   | 'feed.classroom_moments'
   | 'settings.branding_terminology'
   | 'roles.access_control'
+  | 'copilot.assistant' | 'copilot.automated_actions'
 
 export type PresetArchetype = Exclude<SchoolArchetype, 'custom'>
 
@@ -130,6 +131,7 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
   { key: 'feed', name: 'Photo Stream & Feed', domain: 'community' },
   { key: 'settings', name: 'School Settings', domain: 'administration' },
   { key: 'roles', name: 'Roles & Permissions', domain: 'administration' },
+  { key: 'copilot', name: 'AI School Copilot', domain: 'administration' },
 ]
 
 const ALL_PRESETS: PresetArchetype[] = ['microschool', 'hybrid_microschool', 'childcare', 'elementary']
@@ -191,6 +193,8 @@ export const SUBMODULE_DEFINITIONS: SubmoduleDefinition[] = [
   sub('feed.classroom_moments', 'feed', 'Classroom Moments Feed', 'Share photos and daily highlights with families.'),
   sub('settings.branding_terminology', 'settings', 'School Profile & Custom Terminology', 'Set the school profile, branding and preferred terminology.'),
   sub('roles.access_control', 'roles', 'Role Access Control', 'Control what each staff role can see and do.'),
+  sub('copilot.assistant', 'copilot', 'AI School Assistant', 'Conversational AI copilot drawer for lesson planning, parent message drafting, policy Q&A, and quick school queries.'),
+  sub('copilot.automated_actions', 'copilot', 'Autonomous School Actions', 'Copilot-executed operations and automated drafting (e.g. running multi-step enrollment workflows, generating starter activity packs).', ['copilot.assistant']),
 ]
 
 export const ALL_SUBMODULE_KEYS: SubmoduleKey[] = SUBMODULE_DEFINITIONS.map((s) => s.key)
