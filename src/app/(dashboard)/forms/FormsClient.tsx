@@ -1319,7 +1319,7 @@ export default function FormsClient({
             {/* Quick Starter Templates Bar inside Builder */}
             {!editingFormId && (
               <div className="rounded-lg bg-[var(--bg)] p-3.5 border border-[var(--line)]">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <span className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
                       Start from a template:
@@ -1328,22 +1328,26 @@ export default function FormsClient({
                       Pre-populate this builder with standard microschool paperwork
                     </p>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
+                  <select
+                    aria-label="Start from a template"
+                    value=""
+                    onChange={(e) => {
+                      const tpl = ALL_FORM_TEMPLATES.find((t) => t.id === e.target.value);
+                      if (tpl) applyTemplateToBuilder(tpl);
+                    }}
+                    className="rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy)] shadow-sm hover:border-[var(--forest)] focus:border-[var(--forest)] focus:outline-none focus:ring-1 focus:ring-[var(--forest)] min-w-[280px]"
+                  >
+                    <option value="" disabled>
+                      Choose a template to pre-populate…
+                    </option>
                     {ALL_FORM_TEMPLATES.map((tpl) => (
-                      <Button
-                        key={tpl.id}
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="text-xs h-7 px-2.5 bg-white"
-                        onClick={() => applyTemplateToBuilder(tpl)}
-                      >
+                      <option key={tpl.id} value={tpl.id}>
                         {tpl.id === 'missing-information'
-                          ? 'Missing Info Request'
-                          : tpl.title.split('Form')[0].trim()}
-                      </Button>
+                          ? 'Missing Information Request (Smart Paperwork Audit)'
+                          : tpl.title}
+                      </option>
                     ))}
-                  </div>
+                  </select>
                 </div>
               </div>
             )}
