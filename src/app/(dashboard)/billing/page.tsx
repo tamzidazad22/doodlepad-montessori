@@ -4,13 +4,16 @@ import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { loadFamilyViews } from '@/lib/families-server'
 import { DEFAULT_CURRENCY, DEFAULT_TIME_ZONE, isSupportedCurrency, isValidTimeZone } from '@/lib/school-settings'
+import { resolveBillingScreenCapabilities } from '@/lib/screen-capabilities'
 import OperatorBilling, { type OperatorInvoice } from './OperatorBilling'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { operatorOfflinePayment, operatorOfflinePaymentSelect, type OperatorOfflinePayment } from '@/lib/offline-payments'
 import { STARTER_TUITION_PLANS, type TuitionPlan } from '@/lib/tuition-plans'
 
 /** The school's billing: every invoice by status, totals, and payments. Operators only. */
-export default async function BillingPage() {
+export default async function BillingPage(props: {
+  searchParams?: Promise<{ tab?: string }> | { tab?: string }
+} = {}) {
   const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
@@ -18,6 +21,8 @@ export default async function BillingPage() {
 
   const { schoolId, moduleVisibility } = await getPrimarySchoolContextForUser(user, role)
   if (!moduleVisibility.billing) redirect('/dashboard')
+  const capabilities = resolveBillingScreenCapabilities(moduleVisibility)
+  const requestedTab = (props.searchParams ? await props.searchParams : {}).tab
 
   let invoices: OperatorInvoice[] = []
   let offlinePayments: OperatorOfflinePayment[] = []
@@ -85,6 +90,8 @@ export default async function BillingPage() {
       defaultCurrency={defaultCurrency}
       schoolTimeZone={schoolTimeZone}
       initialPlans={initialPlans}
+      capabilities={capabilities}
+      initialTab={requestedTab}
     />
   )
 }

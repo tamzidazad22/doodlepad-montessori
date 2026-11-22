@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getRequestUser } from '@/lib/auth/request-user'
 import PayrollClient from './PayrollClient'
+import { resolvePayrollScreenCapabilities } from '@/lib/screen-capabilities'
 import {
   type PayCycleType,
   type PayrollCycleStatus,
@@ -47,7 +48,7 @@ export default async function PayrollPage(props: {
   const admin = createAdminClient()
   const { data: school } = await admin
     .from('schools')
-    .select('id, name, currency, time_zone')
+    .select('id, name, currency, time_zone, module_visibility')
     .eq('operator_id', user.id)
     .maybeSingle()
 
@@ -188,6 +189,7 @@ export default async function PayrollPage(props: {
       initialCompensationProfiles={compMap}
       payPeriods={payPeriods}
       defaultCurrency={school.currency || 'USD'}
+      externalExportEnabled={resolvePayrollScreenCapabilities(school.module_visibility).externalExport}
     />
   )
 }

@@ -62,6 +62,8 @@ interface PayrollClientProps {
   initialCompensationProfiles: Record<string, Partial<StaffCompensationProfile>>
   payPeriods: PayPeriodDefinition[]
   defaultCurrency?: string
+  /** payroll.external_export; false hides the Gusto / Wave CSV exports. Defaults to visible. */
+  externalExportEnabled?: boolean
 }
 
 function triggerCsvDownload(filename: string, content: string) {
@@ -104,6 +106,7 @@ export default function PayrollClient({
   initialCompensationProfiles,
   payPeriods: initialPayPeriods,
   defaultCurrency = 'USD',
+  externalExportEnabled = true,
 }: PayrollClientProps) {
   const [cycle, setCycle] = useState<PayrollCycle>(initialCycle)
   const [cycleType, setCycleType] = useState<PayCycleType>(initialCycle.cycle_type)
@@ -604,26 +607,30 @@ export default function PayrollClient({
                 sideOffset={4}
                 className="z-50 min-w-52 rounded-[12px] border border-[var(--line)] bg-white p-1 shadow-[var(--shadow-hover)]"
               >
-                <DropdownMenu.Group aria-label="Payroll exports">
-                  <DropdownMenu.Label className="px-3 py-1 text-xs font-semibold text-[var(--slate)]">
-                    CSV exports
-                  </DropdownMenu.Label>
-                  <DropdownMenu.Item
-                    className="flex items-center gap-2 cursor-pointer rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)]"
-                    onSelect={handleExportGusto}
-                  >
-                    <Download className="h-3.5 w-3.5 text-slate-500" />
-                    Export Gusto CSV
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item
-                    className="flex items-center gap-2 cursor-pointer rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)]"
-                    onSelect={handleExportWave}
-                  >
-                    <Download className="h-3.5 w-3.5 text-slate-500" />
-                    Export Wave CSV
-                  </DropdownMenu.Item>
-                </DropdownMenu.Group>
-                <DropdownMenu.Separator className="h-px bg-slate-200 my-1" />
+                {externalExportEnabled && (
+                  <>
+                    <DropdownMenu.Group aria-label="Payroll exports">
+                      <DropdownMenu.Label className="px-3 py-1 text-xs font-semibold text-[var(--slate)]">
+                        CSV exports
+                      </DropdownMenu.Label>
+                      <DropdownMenu.Item
+                        className="flex items-center gap-2 cursor-pointer rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)]"
+                        onSelect={handleExportGusto}
+                      >
+                        <Download className="h-3.5 w-3.5 text-slate-500" />
+                        Export Gusto CSV
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item
+                        className="flex items-center gap-2 cursor-pointer rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)]"
+                        onSelect={handleExportWave}
+                      >
+                        <Download className="h-3.5 w-3.5 text-slate-500" />
+                        Export Wave CSV
+                      </DropdownMenu.Item>
+                    </DropdownMenu.Group>
+                    <DropdownMenu.Separator className="h-px bg-slate-200 my-1" />
+                  </>
+                )}
                 <DropdownMenu.Group aria-label="ADP Payroll Integration">
                   <DropdownMenu.Label className="px-3 py-1 text-xs font-semibold text-[var(--slate)]">
                     Direct Integrations

@@ -49,6 +49,11 @@ import {
   type TuitionCalculationParams,
 } from '@/lib/billing'
 import { schoolToday } from '@/lib/recurring-billing'
+import {
+  resolveBillingTab,
+  type BillingScreenCapabilities,
+  type BillingTabKey,
+} from '@/lib/screen-capabilities'
 import { invoiceCoverageLabel, monthlyInvoiceCoverage } from '@/lib/invoice-coverage'
 import { childName, type FamilyView } from '@/lib/families'
 import { calculateFamilyNetTuition, parseFamilyBillingProfile, SLIDING_SCALE_TIERS, VOUCHER_PROGRAMS } from '@/lib/family-billing-profile'
@@ -183,6 +188,13 @@ const emptyOffline = () => ({
   note: '',
 })
 
+const ALL_BILLING_CAPABILITIES: BillingScreenCapabilities = {
+  onlinePayments: true,
+  tuitionPlans: true,
+  vouchers: true,
+  tabs: ['invoices', 'receipts', 'tuition_plans'],
+}
+
 /** The school's billing page: every invoice by status, money totals, and the actions on each. */
 export default function OperatorBilling({
   initialInvoices,
@@ -191,6 +203,8 @@ export default function OperatorBilling({
   defaultCurrency = 'USD',
   schoolTimeZone = 'UTC',
   initialPlans = STARTER_TUITION_PLANS,
+  capabilities = ALL_BILLING_CAPABILITIES,
+  initialTab,
 }: {
   initialInvoices: OperatorInvoice[]
   initialOfflinePayments?: OperatorOfflinePayment[]
@@ -198,6 +212,10 @@ export default function OperatorBilling({
   defaultCurrency?: string
   schoolTimeZone?: string
   initialPlans?: TuitionPlan[]
+  /** Which billing capabilities this school has on; omitted means everything (legacy behavior). */
+  capabilities?: BillingScreenCapabilities
+  /** Requested tab, e.g. from the URL; falls back to the first visible tab when hidden or unknown. */
+  initialTab?: string
 }) {
   const [invoices, setInvoices] = useState(initialInvoices)
   const [offlinePayments, setOfflinePayments] = useState(initialOfflinePayments)
@@ -228,7 +246,11 @@ export default function OperatorBilling({
   const [editError, setEditError] = useState('')
 
   // View switch: Invoices, Receipts & Payment History, or Tuition Plans & Voucher Ledger
-  const [billingTab, setBillingTab] = useState<'invoices' | 'receipts' | 'tuition_plans'>('invoices')
+  const [requestedTab, setBillingTab] = useState<BillingTabKey>(() => resolveBillingTab(initialTab, capabilities.tabs))
+  // A hidden tab (capability turned off) always falls back to the first visible one.
+  const billingTab = resolveBillingTab(requestedTab, capabilities.tabs)
+  const { onlinePayments, tuitionPlans: showPlans, vouchers: showVouchers } = capabilities
+  const plansTabLabel = showPlans ? 'Tuition Plans & Fees' : 'Vouchers & Aid'
   const [plans, setPlans] = useState<TuitionPlan[]>(initialPlans)
 
   // Auto-invoice generation state
@@ -1001,6 +1023,11 @@ export default function OperatorBilling({
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Billing</h1>
           <p className="mt-1 text-gray-500">Invoice families and keep track of what is paid.</p>
+          {!onlinePayments && (
+            <p className="mt-1 text-sm text-[var(--slate)]">
+              Families pay by cash, check or bank transfer. Record each payment on its invoice when you receive it.
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -1064,7 +1091,7 @@ export default function OperatorBilling({
             </div>
           )
         })}
-        {splitPay.totalVoucherClaims > 0 && (
+        {showVouchers && splitPay.totalVoucherClaims > 0 && (
           <div>
             <dt className="text-[var(--slate)]">Voucher claims</dt>
             <dd className="mt-1 font-semibold tabular-nums text-[var(--navy)]">
@@ -1119,21 +1146,23 @@ export default function OperatorBilling({
             {paidInvoices.length}
           </Badge>
         </button>
-        <button
-          type="button"
-          onClick={() => setBillingTab('tuition_plans')}
-          className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
-            billingTab === 'tuition_plans'
-              ? 'border-[var(--navy)] text-[var(--navy)]'
-              : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
-          }`}
-        >
-          <Layers className="h-4 w-4" />
-          Tuition Plans & Fees
-          <Badge variant="outline" className="ml-1 text-xs">
-            {plans.length}
-          </Badge>
-        </button>
+        {capabilities.tabs.includes('tuition_plans') && (
+          <button
+            type="button"
+            onClick={() => setBillingTab('tuition_plans')}
+            className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
+              billingTab === 'tuition_plans'
+                ? 'border-[var(--navy)] text-[var(--navy)]'
+                : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
+            }`}
+          >
+            <Layers className="h-4 w-4" />
+            {plansTabLabel}
+            <Badge variant="outline" className="ml-1 text-xs">
+              {plans.length}
+            </Badge>
+          </button>
+        )}
       </div>
 
       {billingTab === 'invoices' && (
@@ -1212,9 +1241,11 @@ export default function OperatorBilling({
               <DropdownMenu.Item className={billingMenuItem} disabled={!shown.length} onSelect={downloadCsv}>
                 <Download aria-hidden="true" className="h-4 w-4" /> Export filtered invoices CSV
               </DropdownMenu.Item>
-              <DropdownMenu.Item className={billingMenuItem} disabled={!splitPay.claims.length} onSelect={downloadVouchersCsv}>
-                <Download aria-hidden="true" className="h-4 w-4" /> Export voucher claims CSV
-              </DropdownMenu.Item>
+              {showVouchers && (
+                <DropdownMenu.Item className={billingMenuItem} disabled={!splitPay.claims.length} onSelect={downloadVouchersCsv}>
+                  <Download aria-hidden="true" className="h-4 w-4" /> Export voucher claims CSV
+                </DropdownMenu.Item>
+              )}
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
@@ -1538,7 +1569,9 @@ export default function OperatorBilling({
             <div className="rounded-[13px] border border-dashed border-[var(--line)] bg-white p-8 text-center text-sm text-[var(--slate)]">
               {receiptSearch
                 ? `No receipts matching "${receiptSearch}".`
-                : 'No receipts recorded yet. When invoices are paid online via Stripe or offline payments are recorded, receipts will appear here.'}
+                : onlinePayments
+                  ? 'No receipts recorded yet. When invoices are paid online via Stripe or offline payments are recorded, receipts will appear here.'
+                  : 'No receipts recorded yet. When you record a payment on an invoice, its receipt will appear here.'}
             </div>
           ) : (
             <div className="space-y-3">
@@ -1647,6 +1680,8 @@ export default function OperatorBilling({
 
       {billingTab === 'tuition_plans' && (
         <div className="space-y-6">
+          {showPlans && (
+          <>
           {/* School Default Tuition Fee Card */}
           <Card>
             <CardContent className="p-5 md:p-6">
@@ -1767,27 +1802,36 @@ export default function OperatorBilling({
             )}
           </div>
 
+          </>
+          )}
+
           {/* Student Assignments & Voucher Ledger */}
           <div className="space-y-3">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-lg font-bold text-[var(--navy)]">Student Plan & Voucher Assignments</h2>
+                <h2 className="text-lg font-bold text-[var(--navy)]">
+                  {showPlans && showVouchers ? 'Student Plan & Voucher Assignments' : showPlans ? 'Student Plan Assignments' : 'Student Voucher Assignments'}
+                </h2>
                 <p className="text-xs text-[var(--slate)]">
-                  Track student pod enrollment, state vouchers (Step Up PEP, ESA, EEC), and sibling discounts.
+                  {showVouchers
+                    ? 'Track student pod enrollment, state vouchers (Step Up PEP, ESA, EEC), and sibling discounts.'
+                    : 'Track student pod enrollment and sibling discounts.'}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={downloadVouchersCsv}
-                  disabled={studentProfiles.length === 0}
-                >
-                  <Download className="mr-1.5 h-3.5 w-3.5" />
-                  Export Voucher Claims CSV
-                </Button>
-              </div>
+              {showVouchers && (
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={downloadVouchersCsv}
+                    disabled={studentProfiles.length === 0}
+                  >
+                    <Download className="mr-1.5 h-3.5 w-3.5" />
+                    Export Voucher Claims CSV
+                  </Button>
+                </div>
+              )}
             </div>
 
             {/* Filter bar */}
@@ -1802,6 +1846,7 @@ export default function OperatorBilling({
                   className="h-9 pl-9 text-xs"
                 />
               </div>
+              {showPlans && (
               <div>
                 <select
                   value={ledgerScheduleFilter}
@@ -1817,6 +1862,8 @@ export default function OperatorBilling({
                   ))}
                 </select>
               </div>
+              )}
+              {showVouchers && (
               <div>
                 <select
                   value={ledgerVoucherFilter}
@@ -1832,6 +1879,7 @@ export default function OperatorBilling({
                   ))}
                 </select>
               </div>
+              )}
             </div>
 
             {/* Student Table */}
@@ -1847,9 +1895,9 @@ export default function OperatorBilling({
                   <thead className="border-b border-[var(--line)] bg-[var(--bg-soft)] text-[var(--slate)] uppercase font-semibold">
                     <tr>
                       <th className="px-4 py-3">Student & Family</th>
-                      <th className="px-4 py-3">Assigned Plan</th>
-                      <th className="px-4 py-3">Billing Frequency</th>
-                      <th className="px-4 py-3">State Voucher / Aid</th>
+                      {showPlans && <th className="px-4 py-3">Assigned Plan</th>}
+                      {showPlans && <th className="px-4 py-3">Billing Frequency</th>}
+                      {showVouchers && <th className="px-4 py-3">State Voucher / Aid</th>}
                       <th className="px-4 py-3">Sibling Disc.</th>
                       <th className="px-4 py-3 text-right">Est. Parent Co-Pay</th>
                       <th className="px-4 py-3 text-right">Actions</th>
@@ -1877,6 +1925,7 @@ export default function OperatorBilling({
                               <div className="text-[11px] font-normal text-[var(--slate)]">{st.family_name}</div>
                             )}
                           </td>
+                          {showPlans && (
                           <td className="px-4 py-3">
                             {plan ? (
                               <Badge variant="secondary" className="font-semibold">
@@ -1888,9 +1937,13 @@ export default function OperatorBilling({
                               </Badge>
                             )}
                           </td>
+                          )}
+                          {showPlans && (
                           <td className="px-4 py-3 text-[var(--slate)]">
                             {freq}
                           </td>
+                          )}
+                          {showVouchers && (
                           <td className="px-4 py-3">
                             {st.state_voucher_program && st.state_voucher_program !== 'none' ? (
                               <div>
@@ -1907,6 +1960,7 @@ export default function OperatorBilling({
                               <span className="text-[var(--slate)]">Private Pay (None)</span>
                             )}
                           </td>
+                          )}
                           <td className="px-4 py-3 text-[var(--slate)]">
                             {st.sibling_discount_pct ? `${st.sibling_discount_pct}%` : '—'}
                           </td>

@@ -192,7 +192,9 @@ export default function AttendanceTimeclockClient({
 
   // Emergency Headcount & Evacuation Roll Call state
   const isHealthSafetyActive = moduleVisibility?.health_safety !== false
-  const [showHeadcountModal, setShowHeadcountModal] = useState(!teacherView && isHealthSafetyActive && initialShowHeadcount)
+  // Evacuation manifest: legacy health_safety toggle AND the evacuation_manifest submodule (absent key = on).
+  const isEvacuationManifestActive = isHealthSafetyActive && moduleVisibility?.['safety.evacuation_manifest'] !== false
+  const [showHeadcountModal, setShowHeadcountModal] = useState(!teacherView && isEvacuationManifestActive && initialShowHeadcount)
 
   // Morning Fast Check-In state
   const [showFastCheckInModal, setShowFastCheckInModal] = useState(false)
@@ -216,13 +218,13 @@ export default function AttendanceTimeclockClient({
   // Check URL query param ?view=headcount on mount
   useEffect(() => {
     if (teacherView) return
-    if (typeof window !== 'undefined' && isHealthSafetyActive) {
+    if (typeof window !== 'undefined' && isEvacuationManifestActive) {
       const params = new URLSearchParams(window.location.search)
       if (params.get('view') === 'headcount') {
         setShowHeadcountModal(true)
       }
     }
-  }, [isHealthSafetyActive, teacherView])
+  }, [isEvacuationManifestActive, teacherView])
 
   // Modal for editing staff time entry
   const [editingEntry, setEditingEntry] = useState<StaffTimeEntryRow | null>(null)
@@ -925,7 +927,7 @@ export default function AttendanceTimeclockClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {isHealthSafetyActive && (
+          {isEvacuationManifestActive && (
             <button
               onClick={() => setShowHeadcountModal(true)}
               type="button"
@@ -1826,7 +1828,7 @@ export default function AttendanceTimeclockClient({
       )}
 
       {/* 1. Emergency Headcount / Evacuation Roll Call Modal */}
-      {showHeadcountModal && isHealthSafetyActive && !teacherView && (
+      {showHeadcountModal && isEvacuationManifestActive && !teacherView && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-2 sm:p-4 overflow-y-auto">
           <style>{`
             @media print {

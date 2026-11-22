@@ -130,7 +130,7 @@ export function GlobalCommandPalette({
   // Base available items filtered by module visibility
   const availableItems = useMemo(() => {
     return STANDARD_COMMAND_ITEMS.filter((item) => {
-      if (moduleVisibility?.health_safety === false && item.id === 'emergency-evacuation') {
+      if ((moduleVisibility?.health_safety === false || moduleVisibility?.['safety.evacuation_manifest'] === false) && item.id === 'emergency-evacuation') {
         return false
       }
       return true
@@ -205,7 +205,7 @@ export function GlobalCommandPalette({
   }, [isOpen])
 
   const handleSelectItem = (item: CommandItem) => {
-    if (moduleVisibility?.health_safety === false && item.id === 'emergency-evacuation') {
+    if ((moduleVisibility?.health_safety === false || moduleVisibility?.['safety.evacuation_manifest'] === false) && item.id === 'emergency-evacuation') {
       return
     }
     setIsOpen(false)

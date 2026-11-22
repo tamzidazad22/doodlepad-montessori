@@ -1,6 +1,6 @@
 import type { UserRole } from './auth/roles'
 import { isOperatorRole } from './auth/roles'
-import { detectArchetype, type ModuleVisibility, type ModuleKey, type SchoolArchetype } from './modules'
+import { detectArchetype, type ModuleVisibility, type ModuleKey, type SubmoduleKey, type SchoolArchetype } from './modules'
 
 export type NavLink = {
   href: string
@@ -9,6 +9,9 @@ export type NavLink = {
   icon?: string
   module?: ModuleKey
   alternateModule?: ModuleKey
+  /** Finer-grained gate; see filterNavigationByModules for precedence rules. */
+  submodule?: SubmoduleKey
+  alternateSubmodule?: SubmoduleKey
 }
 
 export type NavGroup = {
@@ -139,9 +142,9 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         {
           groupTitle: 'Finance & Staff',
           links: [
-            { href: '/billing', label: 'Tuition & Billing', section: 'billing', icon: 'billing', module: 'billing' },
-            { href: '/staff', label: 'Caregivers', section: 'staff', icon: 'staff' },
-            { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll' },
+            { href: '/billing', label: 'Tuition & Billing', section: 'billing', icon: 'billing', module: 'billing', submodule: 'billing.tuition_invoicing' },
+            { href: '/staff', label: 'Caregivers', section: 'staff', icon: 'staff', submodule: 'staff.directory_roles', alternateSubmodule: 'staff.timeclock_timesheets' },
+            { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll', submodule: 'payroll.wages_compensation' },
           ],
         },
         {
@@ -186,9 +189,9 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         {
           groupTitle: 'Finance & Staff',
           links: [
-            { href: '/billing', label: 'Invoicing & Billing', section: 'billing', icon: 'billing', module: 'billing' },
-            { href: '/staff', label: 'Teachers', section: 'staff', icon: 'staff' },
-            { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll' },
+            { href: '/billing', label: 'Invoicing & Billing', section: 'billing', icon: 'billing', module: 'billing', submodule: 'billing.tuition_invoicing' },
+            { href: '/staff', label: 'Teachers', section: 'staff', icon: 'staff', submodule: 'staff.directory_roles', alternateSubmodule: 'staff.timeclock_timesheets' },
+            { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll', submodule: 'payroll.wages_compensation' },
           ],
         },
         {
@@ -238,9 +241,9 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
       {
         groupTitle: 'Finance & Staff',
         links: [
-          { href: '/billing', label: 'Invoicing & Billing', section: 'billing', icon: 'billing', module: 'billing' },
-          { href: '/staff', label: isHybrid ? 'Teachers' : 'Staff', section: 'staff', icon: 'staff' },
-          { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll' },
+          { href: '/billing', label: 'Invoicing & Billing', section: 'billing', icon: 'billing', module: 'billing', submodule: 'billing.tuition_invoicing' },
+          { href: '/staff', label: isHybrid ? 'Teachers' : 'Staff', section: 'staff', icon: 'staff', submodule: 'staff.directory_roles', alternateSubmodule: 'staff.timeclock_timesheets' },
+          { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll', submodule: 'payroll.wages_compensation' },
         ],
       },
       {
@@ -341,12 +344,33 @@ export function filterNavigationByModules(
   archetype?: SchoolArchetype,
 ): NavGroup[] {
   const _archetype = archetype ?? (visibility ? detectArchetype(visibility) : 'custom')
+  void _archetype
   return groups
     .map((group) => ({
       ...group,
-      links: group.links.filter((link) => !link.module || Boolean(visibility[link.module]) || Boolean(link.alternateModule && visibility[link.alternateModule])),
+      links: group.links.filter((link) => isLinkVisible(link, visibility)),
     }))
     .filter((group) => group.links.length > 0)
+}
+
+/**
+ * Link visibility rules:
+ * - `submodule` (or `alternateSubmodule`) takes precedence when the visibility record carries an explicit
+ *   boolean for it: the link shows if either is true.
+ * - If neither submodule key is present on the record (e.g. an un-normalized legacy record), fall back to
+ *   the legacy `module`/`alternateModule` check; with no module either, the link stays visible.
+ * - Links with only `module` behave as before; links with neither are always visible.
+ */
+function isLinkVisible(link: NavLink, visibility: ModuleVisibility): boolean {
+  if (link.submodule || link.alternateSubmodule) {
+    const states = [link.submodule, link.alternateSubmodule]
+      .filter((k): k is SubmoduleKey => Boolean(k))
+      .map((k) => visibility[k])
+      .filter((v): v is boolean => typeof v === 'boolean')
+    if (states.length > 0) return states.some(Boolean)
+  }
+  if (!link.module) return true
+  return Boolean(visibility[link.module]) || Boolean(link.alternateModule && visibility[link.alternateModule])
 }
 
 export function flatPrimaryNavigation(role: UserRole, archetype?: SchoolArchetype): NavLink[] {
