@@ -787,6 +787,15 @@ function SchoolsContent() {
                         <span>{impersonatingSchoolId === s.id ? 'Connecting...' : 'View as Operator'}</span>
                       </button>
 
+                      <Link
+                        href={`/admin/schools/${s.id}/config`}
+                        className="bg-[var(--navy)] text-white border-2 border-[var(--navy)] rounded-[7px] px-3 py-1.5 text-xs font-bold hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] transition-all inline-flex items-center gap-1.5 shadow-xs"
+                        title={`Configure capabilities for ${s.name}`}
+                      >
+                        <Settings className="h-3.5 w-3.5 text-[var(--emerald)]" />
+                        <span>Configure Capabilities</span>
+                      </Link>
+
                       <button
                         type="button"
                         onClick={() => openEditModal(s)}

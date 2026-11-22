@@ -1,0 +1,36 @@
+import { notFound, redirect } from 'next/navigation'
+import { requirePlatformAdmin } from '@/lib/admin-access'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { detectArchetype, normalizeModuleVisibility } from '@/lib/modules'
+import SchoolConfigClient from './SchoolConfigClient'
+
+export const dynamic = 'force-dynamic'
+
+export default async function SchoolConfigPage({ params }: { params: Promise<{ id: string }> }) {
+  const access = await requirePlatformAdmin()
+  if ('error' in access) {
+    if (access.status === 401) redirect('/login')
+    notFound()
+  }
+
+  const { id } = await params
+  const { data: school } = await createAdminClient()
+    .from('schools')
+    .select('id, name, philosophy, module_visibility')
+    .eq('id', id)
+    .maybeSingle()
+  if (!school) notFound()
+
+  const visibility = normalizeModuleVisibility(school.module_visibility)
+  return (
+    <SchoolConfigClient
+      school={{
+        id: school.id,
+        name: school.name,
+        philosophy: school.philosophy ?? null,
+        archetype: detectArchetype(visibility),
+      }}
+      initialVisibility={visibility}
+    />
+  )
+}
