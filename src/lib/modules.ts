@@ -14,7 +14,8 @@ export type ModuleKey =
 
 export type SchoolArchetype = 'microschool' | 'hybrid_microschool' | 'childcare' | 'elementary' | 'custom'
 
-export type ModuleVisibility = Record<ModuleKey, boolean> & { school_model?: SchoolArchetype; onboarding_completed_at?: string }
+export type ModuleVisibility = Record<ModuleKey, boolean> &
+  Partial<Record<SubmoduleKey, boolean>> & { school_model?: SchoolArchetype; onboarding_completed_at?: string }
 
 export function isSchoolArchetype(value: unknown): value is SchoolArchetype {
   return value === 'microschool' || value === 'hybrid_microschool' || value === 'childcare' || value === 'elementary' || value === 'custom'
@@ -35,67 +36,225 @@ export const ALL_MODULE_KEYS: ModuleKey[] = [
   'forms',
 ]
 
-export const ARCHETYPE_PRESETS: Record<Exclude<SchoolArchetype, 'custom'>, ModuleVisibility> = {
-  microschool: {
-    portfolios: true,
-    curriculum: true,
-    gradebook: true,
-    daily_care: true,
-    health_safety: true,
-    attendance: true,
-    scheduling: true,
-    billing: true,
-    vouchers_esa: true,
-    feed: true,
-    communication: true,
-    forms: true,
-    school_model: 'microschool',
-  },
-  hybrid_microschool: {
-    portfolios: true,
-    curriculum: true,
-    gradebook: true,
-    daily_care: false,
-    health_safety: true,
-    attendance: true,
-    scheduling: true,
-    billing: true,
-    vouchers_esa: true,
-    feed: true,
-    communication: true,
-    forms: true,
-    school_model: 'hybrid_microschool',
-  },
-  childcare: {
-    portfolios: true,
-    curriculum: true,
-    gradebook: true,
-    daily_care: true,
-    health_safety: true,
-    attendance: true,
-    scheduling: true,
-    billing: true,
-    vouchers_esa: true,
-    feed: true,
-    communication: true,
-    forms: true,
-    school_model: 'childcare',
-  },
-  elementary: {
-    portfolios: true,
-    curriculum: true,
-    gradebook: true,
-    daily_care: true,
-    health_safety: true,
-    attendance: true,
-    scheduling: true,
-    billing: true,
-    vouchers_esa: true,
-    feed: true,
-    communication: true,
-    forms: true,
-    school_model: 'elementary',
-  },
+// ---------------------------------------------------------------------------
+// 3-tier capability taxonomy: Domain -> Module -> Submodule (6 domains / 21 modules / 40 submodules as listed in the spec).
+// The legacy 12 `ModuleKey` booleans remain the stored/consumed contract;
+// submodules are an additive layer that is dual-read by normalizeModuleVisibility.
+// ---------------------------------------------------------------------------
+
+export type DomainKey = 'admissions' | 'academics' | 'operations' | 'finance' | 'community' | 'administration'
+
+export type ModuleDefinitionKey =
+  | 'students_families' | 'enrolment_pipeline' | 'forms_waivers'
+  | 'classes_cohorts' | 'schedule_timetables' | 'curriculum_pedagogy' | 'progress_portfolios' | 'gradebook_evaluation'
+  | 'attendance_presence' | 'daily_care_logs' | 'health_safety' | 'emergency_evacuation'
+  | 'tuition_billing' | 'vouchers_esa' | 'staff_teachers' | 'payroll_compensation'
+  | 'communication_messages' | 'newsletters' | 'feed'
+  | 'settings' | 'roles'
+
+export type SubmoduleKey =
+  | 'students.directory' | 'students.family_linking'
+  | 'enrolment.inquiry_waitlist' | 'enrolment.offers_contracts'
+  | 'forms.builder_templates' | 'forms.sharing_distribution' | 'forms.responses_reminders'
+  | 'classes.rosters_cohorts'
+  | 'scheduling.daily_sessions' | 'scheduling.recurring_series'
+  | 'curriculum.activity_library' | 'curriculum.weekly_themes'
+  | 'portfolios.living_portfolios' | 'portfolios.narrative_reports'
+  | 'gradebook.academic_grading' | 'gradebook.report_cards'
+  | 'attendance.student_roster' | 'attendance.kiosk_mode'
+  | 'daily_care.infant_toddler_routines'
+  | 'health_safety.medical_allergies' | 'health_safety.emergency_pickups'
+  | 'safety.evacuation_manifest' | 'safety.drill_records'
+  | 'billing.tuition_invoicing' | 'billing.online_payments' | 'billing.tuition_plans' | 'billing.receipts_ledger'
+  | 'vouchers.esa_tracking' | 'vouchers.split_payments'
+  | 'staff.directory_roles' | 'staff.timeclock_timesheets'
+  | 'payroll.wages_compensation' | 'payroll.external_export'
+  | 'communication.direct_messaging' | 'communication.broadcast_alerts'
+  | 'newsletters.block_editor' | 'newsletters.distribution'
+  | 'feed.classroom_moments'
+  | 'settings.branding_terminology'
+  | 'roles.access_control'
+
+export type PresetArchetype = Exclude<SchoolArchetype, 'custom'>
+
+export interface DomainDefinition {
+  key: DomainKey
+  name: string
+}
+
+export interface ModuleDefinition {
+  key: ModuleDefinitionKey
+  name: string
+  domain: DomainKey
+}
+
+export interface SubmoduleDefinition {
+  key: SubmoduleKey
+  name: string
+  description: string
+  domain: DomainKey
+  module: ModuleDefinitionKey
+  dependencies: SubmoduleKey[]
+  /** Archetypes whose preset enables this submodule by default. */
+  defaultPresets: PresetArchetype[]
+}
+
+export const DOMAINS: DomainDefinition[] = [
+  { key: 'admissions', name: 'Students & Admissions' },
+  { key: 'academics', name: 'Learning & Academics' },
+  { key: 'operations', name: 'Daily Operations & Care' },
+  { key: 'finance', name: 'Finance & Staff' },
+  { key: 'community', name: 'Community & Communications' },
+  { key: 'administration', name: 'Administration & Governance' },
+]
+
+export const MODULE_DEFINITIONS: ModuleDefinition[] = [
+  { key: 'students_families', name: 'Students & Families', domain: 'admissions' },
+  { key: 'enrolment_pipeline', name: 'Enrolment Pipeline', domain: 'admissions' },
+  { key: 'forms_waivers', name: 'Forms & Waivers', domain: 'admissions' },
+  { key: 'classes_cohorts', name: 'Classes & Cohorts', domain: 'academics' },
+  { key: 'schedule_timetables', name: 'Schedule & Timetables', domain: 'academics' },
+  { key: 'curriculum_pedagogy', name: 'Curriculum & Pedagogy', domain: 'academics' },
+  { key: 'progress_portfolios', name: 'Progress Reports & Portfolios', domain: 'academics' },
+  { key: 'gradebook_evaluation', name: 'Gradebook & Formal Evaluation', domain: 'academics' },
+  { key: 'attendance_presence', name: 'Attendance & Presence', domain: 'operations' },
+  { key: 'daily_care_logs', name: 'Daily Care Logs', domain: 'operations' },
+  { key: 'health_safety', name: 'Health & Safety', domain: 'operations' },
+  { key: 'emergency_evacuation', name: 'Emergency Evacuation & Campus Safety', domain: 'operations' },
+  { key: 'tuition_billing', name: 'Tuition & Family Billing (Inbound Revenue)', domain: 'finance' },
+  { key: 'vouchers_esa', name: 'State Choice & ESA Vouchers (Inbound Revenue)', domain: 'finance' },
+  { key: 'staff_teachers', name: 'Staff & Teachers (Outbound Operations)', domain: 'finance' },
+  { key: 'payroll_compensation', name: 'Payroll & Compensation (Outbound Expenses)', domain: 'finance' },
+  { key: 'communication_messages', name: 'Messages & Announcements', domain: 'community' },
+  { key: 'newsletters', name: 'Newsletters', domain: 'community' },
+  { key: 'feed', name: 'Photo Stream & Feed', domain: 'community' },
+  { key: 'settings', name: 'School Settings', domain: 'administration' },
+  { key: 'roles', name: 'Roles & Permissions', domain: 'administration' },
+]
+
+const ALL_PRESETS: PresetArchetype[] = ['microschool', 'hybrid_microschool', 'childcare', 'elementary']
+// Mirrors today's legacy presets: every module on except daily care for hybrid microschools.
+const NO_HYBRID_PRESETS: PresetArchetype[] = ['microschool', 'childcare', 'elementary']
+
+const moduleDomain = (key: ModuleDefinitionKey): DomainKey =>
+  MODULE_DEFINITIONS.find((m) => m.key === key)!.domain
+
+function sub(
+  key: SubmoduleKey,
+  module: ModuleDefinitionKey,
+  name: string,
+  description: string,
+  dependencies: SubmoduleKey[] = [],
+  defaultPresets: PresetArchetype[] = ALL_PRESETS,
+): SubmoduleDefinition {
+  return { key, name, description, domain: moduleDomain(module), module, dependencies, defaultPresets }
+}
+
+export const SUBMODULE_DEFINITIONS: SubmoduleDefinition[] = [
+  sub('students.directory', 'students_families', 'Student Directory & Profiles', 'Searchable student records with profiles, contact details and enrolment status.'),
+  sub('students.family_linking', 'students_families', 'Family Relationships & Guardians', 'Link students to parents and guardians, including shared and split households.'),
+  sub('enrolment.inquiry_waitlist', 'enrolment_pipeline', 'Inquiries & Waitlist', 'Capture expressions of interest and manage the waiting list for open places.'),
+  sub('enrolment.offers_contracts', 'enrolment_pipeline', 'Admissions Offers & Registration', 'Issue admission offers and complete registration and enrolment contracts.'),
+  sub('forms.builder_templates', 'forms_waivers', 'Form Builder & Template Library', 'Build custom forms or start from ready-made enrolment, medical and waiver templates.'),
+  sub('forms.sharing_distribution', 'forms_waivers', 'Universal Share Links & Portal Availability', 'Share forms with a link or make them available inside the family portal.'),
+  sub('forms.responses_reminders', 'forms_waivers', 'Submission Review & 1-Click Reminders', 'Review submissions and nudge families who have not responded with one click.'),
+  sub('classes.rosters_cohorts', 'classes_cohorts', 'Classrooms & Cohort Rostering', 'Organise students into classrooms and cohorts, both same-age grade levels and multi-age studios.'),
+  sub('scheduling.daily_sessions', 'schedule_timetables', 'Daily Studio Sessions', 'Plan and run the sessions that make up each school day.'),
+  sub('scheduling.recurring_series', 'schedule_timetables', 'Course & Timetable Series', 'Repeat classes and courses on a weekly timetable.'),
+  sub('curriculum.activity_library', 'curriculum_pedagogy', 'Curriculum & Activity Bank', 'A reusable library of units, activities and learning resources.'),
+  sub('curriculum.weekly_themes', 'curriculum_pedagogy', 'Weekly Themes', 'Set a theme for the week and connect activities and sessions to it.'),
+  sub('portfolios.living_portfolios', 'progress_portfolios', 'Student Mastery Portfolios', 'Collect work samples and mastery evidence in a living portfolio per student.'),
+  sub('portfolios.narrative_reports', 'progress_portfolios', 'Narrative Progress Reports', 'Write narrative progress reports to share with families.'),
+  sub('gradebook.academic_grading', 'gradebook_evaluation', 'Academic Gradebook', 'Record assignments and letter or percentage grades.'),
+  sub('gradebook.report_cards', 'gradebook_evaluation', 'Formal Report Cards', 'Produce formal report cards from gradebook results.'),
+  sub('attendance.student_roster', 'attendance_presence', 'Daily Student Roster', 'Mark daily check-in and check-out for every student.'),
+  sub('attendance.kiosk_mode', 'attendance_presence', 'Door Tablet Kiosk', 'PIN-based check-in from a tablet at the door.'),
+  sub('daily_care.infant_toddler_routines', 'daily_care_logs', 'Infant & Toddler Care Feed', 'Log naps, meals, diapers and milestones for early learners.', [], NO_HYBRID_PRESETS),
+  sub('health_safety.medical_allergies', 'health_safety', 'Medical & Allergy Alerts', 'Surface severe allergies and medical conditions where staff need them.'),
+  sub('health_safety.emergency_pickups', 'health_safety', 'Authorized Pickups & Emergency Contacts', 'Keep authorized pickup people and emergency contacts for each child.'),
+  sub('safety.evacuation_manifest', 'emergency_evacuation', 'Emergency Evacuation & Safety Manifest', 'Print a live manifest of who is on site for evacuations.'),
+  sub('safety.drill_records', 'emergency_evacuation', 'Safety & Fire Drill Logging', 'Record fire and safety drills for compliance.'),
+  sub('billing.tuition_invoicing', 'tuition_billing', 'Tuition Invoicing & Manual Payments', 'Create tuition invoices and record manual payments.'),
+  sub('billing.online_payments', 'tuition_billing', 'Online Payments & Auto-Pay', 'Let families pay online and set up automatic payments.', ['billing.tuition_invoicing']),
+  sub('billing.tuition_plans', 'tuition_billing', 'Tuition Payment Plans', 'Offer tuition plans and instalment schedules.', ['billing.tuition_invoicing']),
+  sub('billing.receipts_ledger', 'tuition_billing', 'Receipts & Ledger', 'Issue receipts and keep a ledger of family balances.', ['billing.tuition_invoicing']),
+  sub('vouchers.esa_tracking', 'vouchers_esa', 'ESA & State Grant Tracking', 'Track ESA funds and state grants against tuition.', ['billing.tuition_invoicing']),
+  sub('vouchers.split_payments', 'vouchers_esa', 'Split-Pay Co-Payments', 'Split an invoice between a voucher and the family co-payment.', ['vouchers.esa_tracking']),
+  sub('staff.directory_roles', 'staff_teachers', 'Staff Directory & Room Assignments', 'Maintain the staff directory and assign staff to rooms.'),
+  sub('staff.timeclock_timesheets', 'staff_teachers', 'Staff Timeclock & Timesheets', 'Staff clock in and out and review timesheets.'),
+  sub('payroll.wages_compensation', 'payroll_compensation', 'Hourly Wages & Contract Stipends', 'Set hourly wages and contract stipends and calculate pay.', ['staff.timeclock_timesheets']),
+  sub('payroll.external_export', 'payroll_compensation', 'Gusto / External Payroll Export', 'Export payroll data for Gusto or another payroll provider.', ['payroll.wages_compensation']),
+  sub('communication.direct_messaging', 'communication_messages', 'Direct Family Messaging', 'Message families one to one or in small groups.'),
+  sub('communication.broadcast_alerts', 'communication_messages', 'School-Wide Announcements', 'Send announcements and urgent notices to the whole school.'),
+  sub('newsletters.block_editor', 'newsletters', 'Newsletter Block Editor', 'Compose newsletters from text, image and highlight blocks.'),
+  sub('newsletters.distribution', 'newsletters', 'Newsletter Publishing', 'Publish newsletters to families by email and portal.'),
+  sub('feed.classroom_moments', 'feed', 'Classroom Moments Feed', 'Share photos and daily highlights with families.'),
+  sub('settings.branding_terminology', 'settings', 'School Profile & Custom Terminology', 'Set the school profile, branding and preferred terminology.'),
+  sub('roles.access_control', 'roles', 'Role Access Control', 'Control what each staff role can see and do.'),
+]
+
+export const ALL_SUBMODULE_KEYS: SubmoduleKey[] = SUBMODULE_DEFINITIONS.map((s) => s.key)
+const SUBMODULE_BY_KEY = new Map<SubmoduleKey, SubmoduleDefinition>(SUBMODULE_DEFINITIONS.map((s) => [s.key, s]))
+
+export function isSubmoduleKey(value: unknown): value is SubmoduleKey {
+  return typeof value === 'string' && SUBMODULE_BY_KEY.has(value as SubmoduleKey)
+}
+
+/** Selected keys plus all transitive dependencies; deduped, definition order, unknown keys ignored, cycle-safe. */
+export function resolveSubmoduleDependencies(selectedKeys: SubmoduleKey[]): SubmoduleKey[] {
+  const seen = new Set<SubmoduleKey>()
+  const stack: SubmoduleKey[] = Array.isArray(selectedKeys) ? [...selectedKeys] : []
+  while (stack.length) {
+    const key = stack.pop()
+    if (!isSubmoduleKey(key) || seen.has(key)) continue
+    seen.add(key)
+    for (const dep of SUBMODULE_BY_KEY.get(key)!.dependencies) stack.push(dep)
+  }
+  return ALL_SUBMODULE_KEYS.filter((key) => seen.has(key))
+}
+
+/**
+ * Which submodules each legacy boolean controls.
+ *
+ * Submodules with NO legacy parent (students.*, enrolment.*, safety.*, staff.*, payroll.*,
+ * newsletters.*, settings.*, roles.*) are "core": legacy records have no switch for them, so they
+ * default ON when expanding a legacy record. This is deliberately conservative: nothing an existing
+ * school could use today disappears (safety.* previously lived with attendance/health). Their
+ * state only changes when a record explicitly carries the submodule key.
+ */
+export const LEGACY_MODULE_SUBMODULES: Record<ModuleKey, SubmoduleKey[]> = {
+  portfolios: ['portfolios.living_portfolios', 'portfolios.narrative_reports'],
+  curriculum: ['curriculum.activity_library', 'curriculum.weekly_themes'],
+  gradebook: ['gradebook.academic_grading', 'gradebook.report_cards'],
+  daily_care: ['daily_care.infant_toddler_routines'],
+  health_safety: ['health_safety.medical_allergies', 'health_safety.emergency_pickups'],
+  attendance: ['attendance.student_roster', 'attendance.kiosk_mode'],
+  scheduling: ['scheduling.daily_sessions', 'scheduling.recurring_series', 'classes.rosters_cohorts'],
+  billing: ['billing.tuition_invoicing', 'billing.online_payments', 'billing.tuition_plans', 'billing.receipts_ledger'],
+  vouchers_esa: ['vouchers.esa_tracking', 'vouchers.split_payments'],
+  feed: ['feed.classroom_moments'],
+  communication: ['communication.direct_messaging', 'communication.broadcast_alerts'],
+  forms: ['forms.builder_templates', 'forms.sharing_distribution', 'forms.responses_reminders'],
+}
+
+const SUBMODULE_LEGACY_PARENT = new Map<SubmoduleKey, ModuleKey>()
+for (const legacyKey of ALL_MODULE_KEYS) {
+  for (const subKey of LEGACY_MODULE_SUBMODULES[legacyKey]) SUBMODULE_LEGACY_PARENT.set(subKey, legacyKey)
+}
+
+function buildPreset(archetype: PresetArchetype): ModuleVisibility {
+  const submodules = {} as Record<SubmoduleKey, boolean>
+  for (const def of SUBMODULE_DEFINITIONS) submodules[def.key] = def.defaultPresets.includes(archetype)
+  const legacy = {} as Record<ModuleKey, boolean>
+  for (const key of ALL_MODULE_KEYS) legacy[key] = LEGACY_MODULE_SUBMODULES[key].some((s) => submodules[s])
+  return { ...legacy, ...submodules, school_model: archetype }
+}
+
+export const ARCHETYPE_PRESETS: Record<PresetArchetype, ModuleVisibility> = {
+  microschool: buildPreset('microschool'),
+  hybrid_microschool: buildPreset('hybrid_microschool'),
+  childcare: buildPreset('childcare'),
+  elementary: buildPreset('elementary'),
 }
 
 export const DEFAULT_MODULE_VISIBILITY: ModuleVisibility = {
@@ -284,27 +443,78 @@ export function detectArchetype(visibility: ModuleVisibility): SchoolArchetype {
   return 'custom'
 }
 
+/**
+ * Dual-read normalization.
+ *
+ * - Legacy-only record: each legacy boolean expands to its mapped submodules; core submodules
+ *   (no legacy parent) default on.
+ * - Record with submodule keys: explicit submodule booleans win, missing ones fall back to the
+ *   legacy-expanded value. Legacy booleans are then written back (true iff any mapped child is on).
+ *
+ * Dependency / conflict rules (the same on both paths, so the result is a fixed point / idempotent):
+ *   1. An explicit legacy boolean that contradicts the aggregate of its children (a legacy-style edit
+ *      such as `{ ...saved, billing: false }`) overrides them, so old code keeps working.
+ *   2. An explicitly enabled submodule pulls in its transitive dependencies (enabling them), EXCEPT
+ *      a dependency whose legacy parent is explicitly false: the legacy "off" wins. This keeps legacy
+ *      records verbatim (legacy toggles were always independent, e.g. vouchers_esa=true with
+ *      billing=false stays as stored) and never re-enables something a school turned off.
+ *   Inherited (non-explicit) submodule states are never cascaded off by dependencies.
+ */
 export function normalizeModuleVisibility(value: unknown): ModuleVisibility {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return { ...DEFAULT_MODULE_VISIBILITY }
   }
 
   const raw = value as Record<string, unknown>
-  const result: Partial<ModuleVisibility> = {}
-
+  const legacy = {} as Record<ModuleKey, boolean>
   for (const key of ALL_MODULE_KEYS) {
-    if (typeof raw[key] === 'boolean') {
-      result[key] = raw[key] as boolean
+    legacy[key] = typeof raw[key] === 'boolean' ? (raw[key] as boolean) : DEFAULT_MODULE_VISIBILITY[key]
+  }
+
+  const state = {} as Record<SubmoduleKey, boolean>
+  const isExplicit = new Set<SubmoduleKey>()
+  for (const def of SUBMODULE_DEFINITIONS) {
+    const parent = SUBMODULE_LEGACY_PARENT.get(def.key)
+    const explicit = raw[def.key]
+    if (typeof explicit === 'boolean') {
+      state[def.key] = explicit
+      isExplicit.add(def.key)
     } else {
-      result[key] = DEFAULT_MODULE_VISIBILITY[key]
+      state[def.key] = parent ? legacy[parent] : true
     }
   }
+
+  // Legacy-writer compatibility: old code toggles a legacy boolean on a record that already carries
+  // submodule keys (`{ ...saved, billing: false }`). An explicit legacy boolean that contradicts the
+  // aggregate of its children therefore wins and rewrites those children. New writers keep the two
+  // consistent, so this only triggers for legacy-style edits.
+  for (const key of ALL_MODULE_KEYS) {
+    if (typeof raw[key] !== 'boolean') continue
+    const children = LEGACY_MODULE_SUBMODULES[key]
+    if (children.some((c) => state[c]) === raw[key]) continue
+    for (const c of children) {
+      state[c] = raw[key] as boolean
+      isExplicit.delete(c)
+    }
+  }
+
+  const explicitOn = SUBMODULE_DEFINITIONS.filter((d) => isExplicit.has(d.key) && state[d.key]).map((d) => d.key)
+
+  for (const key of resolveSubmoduleDependencies(explicitOn)) {
+    const parent = SUBMODULE_LEGACY_PARENT.get(key)
+    if (parent && raw[parent] === false) continue // an explicit legacy "off" is never silently overridden
+    state[key] = true
+  }
+
+  const result = {} as ModuleVisibility
+  for (const key of ALL_MODULE_KEYS) result[key] = LEGACY_MODULE_SUBMODULES[key].some((s) => state[s])
+  for (const def of SUBMODULE_DEFINITIONS) result[def.key] = state[def.key]
 
   if (isSchoolArchetype(raw.school_model)) result.school_model = raw.school_model
   if (typeof raw.onboarding_completed_at === 'string' && Number.isFinite(Date.parse(raw.onboarding_completed_at))) {
     result.onboarding_completed_at = raw.onboarding_completed_at
   }
-  return result as ModuleVisibility
+  return result
 }
 
 /** Preserve a legacy school's inferred model on its first module edit. */
