@@ -107,7 +107,7 @@ test('client: 503 message, sending note, read-only sent, accessible status and c
   assert.match(client, /readOnly=\{readOnly\}/)
   assert.match(client, /res\.status === 409/)
   assert.match(client, /window\.confirm\(/)
-  assert.match(client, /Add text section/)
+  for (const label of ['Note', 'Photo Story', 'Announcement', 'Design Issue with AI']) assert.match(client, new RegExp(label)) // NL-3 studio replaced "Add text section"
   assert.match(client, /Save draft/)
   assert.match(client, /Delete draft/)
   assert.match(client, /Build draft/)
