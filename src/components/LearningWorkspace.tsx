@@ -15,6 +15,7 @@ import { buildMasteryByStudent } from '@/lib/mastery-progress'
 import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X } from 'lucide-react'
 import { STARTER_ACTIVITY_PRESETS, extractActivityTags } from '@/lib/starter-activities'
 import { detectMeetingProvider, detectInteractiveResource } from '@/lib/virtual-classroom'
+import { whiteboardHref } from '@/lib/whiteboard'
 import {
   ATTENDANCE,
   COMPLETION,
@@ -2089,6 +2090,13 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                       <ExternalLink className="h-3.5 w-3.5" />
                       Open
                     </a>
+                    <Link
+                      href={openSession ? whiteboardHref(openSession.id, openSession.class_id) : '/whiteboard'}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border-2 border-[var(--navy)] bg-[var(--navy)] px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-[var(--navy-hover)]"
+                    >
+                      <Presentation className="h-3.5 w-3.5" />
+                      Open Whiteboard Studio
+                    </Link>
                   </div>
                   {board && board.kind !== 'link' && (
                     <div className="flex items-center gap-2">

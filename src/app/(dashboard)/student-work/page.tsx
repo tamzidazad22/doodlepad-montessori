@@ -1,4 +1,5 @@
 import StudentWorkClient from '@/components/students/StudentWorkClient'
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { loadStudentWorkspace } from '@/lib/student-workspace-server'
@@ -39,6 +40,12 @@ export default async function StudentWorkPage() {
         <p className="mt-2 text-sm text-slate-500">
           What to finish, what you have sent, and feedback from your teacher.
         </p>
+        <Link
+          href="/student-work/whiteboard"
+          className="mt-3 inline-flex items-center rounded-lg border-2 border-[var(--navy)] bg-[var(--navy)] px-3 py-2 text-xs font-bold text-white hover:bg-[var(--navy-hover)]"
+        >
+          Open my whiteboard
+        </Link>
       </header>
       {loadFailed && (
         <p role="alert" className="text-sm text-red-700">

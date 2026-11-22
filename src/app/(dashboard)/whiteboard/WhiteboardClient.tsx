@@ -1,0 +1,710 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Check, Columns2, Download, Focus, LayoutGrid, MessageSquarePlus, Paperclip, Presentation, Save, X } from 'lucide-react'
+import BoardCanvas, { MiniBoard, exportBoardPng, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
+import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
+import { LEVEL_LABELS } from '@/lib/gradebook-grid'
+import {
+  BOARD_BUTTON_NAVY,
+  BOARD_COLORS,
+  BOARD_TEMPLATES,
+  LIVE_POLL_MS,
+  STATUS_LABEL,
+  buildEvidencePayload,
+  buildSessionMaterialsPayload,
+  buildSnapshotExport,
+  canRedo,
+  canUndo,
+  commit,
+  createEmptyBoard,
+  createHistory,
+  deriveStudentStatus,
+  deserializeBoard,
+  redo,
+  serializeBoard,
+  sessionHeading,
+  studentInitials,
+  undo,
+  type BoardDoc,
+  type BoardKind,
+  type BoardObject,
+  type BoardTemplate,
+  type History,
+  type SavedBoardFile,
+  type SavedStudentFile,
+  type StudentStatus,
+} from '@/lib/whiteboard'
+
+export type WhiteboardClass = { id: string; name: string; students: { id: string; name: string }[] }
+export type WhiteboardSession = { id: string; class_id: string; title: string; starts_at: string }
+type Props = {
+  mode: 'teacher' | 'student'
+  classes: WhiteboardClass[]
+  sessions: WhiteboardSession[]
+  initialClassId: string
+  initialSessionId: string
+  self?: { id: string; name: string }
+  gradebookEnabled?: boolean
+}
+
+type View = 'board' | 'grid' | 'split'
+type StudentBoard = { doc: BoardDoc; ready: boolean; updatedAt: string | null; status: StudentStatus }
+type Skill = { id: string; name: string; subject?: string }
+
+const field = 'h-9 rounded-lg border border-[var(--line)] bg-white px-2 text-sm text-[var(--navy)]'
+const primary = `${BOARD_BUTTON_NAVY} inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-bold disabled:opacity-50`
+const secondary = 'inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] disabled:opacity-50'
+
+const dateLabel = (iso: string) => {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+// ---- Outer shell: class + session selection -------------------------------------------------------
+
+export default function WhiteboardClient(props: Props) {
+  const { classes, sessions, mode } = props
+  const [classId, setClassId] = useState(props.initialClassId)
+  const [sessionId, setSessionId] = useState(props.initialSessionId)
+  const klass = classes.find((c) => c.id === classId) ?? classes[0]
+  const classSessions = sessions.filter((s) => s.class_id === klass?.id)
+  const session = classSessions.find((s) => s.id === sessionId) ?? null
+
+  useEffect(() => {
+    const q = new URLSearchParams()
+    if (session) q.set('session', session.id)
+    if (klass) q.set('class', klass.id)
+    window.history.replaceState(null, '', `${window.location.pathname}${q.toString() ? `?${q}` : ''}`)
+  }, [session, klass])
+
+  if (!klass)
+    return (
+      <div className="rounded-xl border border-[var(--line)] bg-white p-6">
+        <h1 className="text-xl font-bold text-[var(--navy)]">Whiteboard Studio</h1>
+        <p className="mt-2 text-sm text-[var(--slate)]">
+          {mode === 'student' ? 'Your teacher has not added you to a class yet.' : 'Create a class with students to start teaching on the whiteboard.'}
+        </p>
+      </div>
+    )
+
+  return (
+    <div className="space-y-4">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wide text-[var(--slate)]">{mode === 'student' ? 'My whiteboard' : 'Whiteboard Studio'}</p>
+          <h1 className="text-2xl font-bold text-[var(--navy)]" data-testid="whiteboard-heading">
+            {session ? sessionHeading(session, klass.name) : `Class board - ${klass.name}`}
+          </h1>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {classes.length > 1 && (
+            <label className="text-xs font-semibold text-slate-600">
+              <span className="sr-only">Class</span>
+              <select
+                className={field}
+                value={klass.id}
+                onChange={(e) => {
+                  setClassId(e.target.value)
+                  setSessionId('')
+                }}
+              >
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="text-xs font-semibold text-slate-600">
+            <span className="sr-only">Session</span>
+            <select className={field} value={session?.id ?? ''} onChange={(e) => setSessionId(e.target.value)}>
+              <option value="">No session (class board)</option>
+              {classSessions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {dateLabel(s.starts_at)} - {s.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </header>
+      <Studio key={`${klass.id}:${session?.id ?? ''}`} {...props} klass={klass} session={session} />
+    </div>
+  )
+}
+
+// ---- Studio: one board scope (class + optional session) ----------------------------------------------
+
+function Studio({ mode, klass, session, self, gradebookEnabled }: Props & { klass: WhiteboardClass; session: WhiteboardSession | null }) {
+  const isTeacher = mode === 'teacher'
+  const sessionId = session?.id ?? null
+  const scopeQs = `class=${klass.id}${session ? `&session=${session.id}` : ''}`
+
+  // Editor state
+  const [tool, setTool] = useState<ToolId>('pen')
+  const [color, setColor] = useState<string>(BOARD_COLORS[0].value)
+  const [width, setWidth] = useState(4)
+  const [zoom, setZoom] = useState(1)
+  const [template, setTemplate] = useState<BoardTemplate>('blank')
+  const [hist, setHist] = useState<History>(() => createHistory())
+  const [view, setView] = useState<View>('board')
+  const [gridSize, setGridSize] = useState<2 | 3>(3)
+  const [splitStudentId, setSplitStudentId] = useState(klass.students[0]?.id ?? '')
+
+  // Shared (server) state
+  const [studentBoards, setStudentBoards] = useState<Record<string, StudentBoard>>({})
+  const [feedback, setFeedback] = useState<Record<string, BoardObject[]>>({})
+  const [teacherDoc, setTeacherDoc] = useState<BoardDoc | null>(null) // student mode: what the teacher is showing
+  const [unavailable, setUnavailable] = useState(false)
+  const [saveState, setSaveState] = useState<'local' | 'saving' | 'saved'>('local')
+  const [studentTab, setStudentTab] = useState<'mine' | 'teacher'>('mine')
+  const [ready, setReady] = useState(false)
+
+  const dirty = useRef(false) // local edits not yet loaded from / saved to the server
+  const loaded = useRef(false)
+  const feedbackTouched = useRef(new Set<string>())
+
+  const apply = useCallback(
+    (op: (h: History) => History) => {
+      dirty.current = true
+      setHist(op)
+    },
+    [],
+  )
+  const onChange = useCallback((next: BoardObject[]) => apply((h) => commit(h, next)), [apply])
+
+  // ---- persistence ------------------------------------------------------------------------------
+
+  const putBoard = useCallback(
+    async (kind: BoardKind, studentId: string | null, objects: BoardObject[], tpl: BoardTemplate, isReady = false) => {
+      setSaveState('saving')
+      try {
+        const doc: BoardDoc = { ...createEmptyBoard(tpl), objects }
+        const res = await fetch('/api/whiteboard', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ classId: klass.id, sessionId, kind, studentId, doc, ready: isReady }),
+        })
+        if (res.status === 503) {
+          setUnavailable(true)
+          setSaveState('local')
+          return false
+        }
+        if (!res.ok) throw new Error('save failed')
+        setSaveState('saved')
+        return true
+      } catch {
+        setSaveState('local')
+        return false
+      }
+    },
+    [klass.id, sessionId],
+  )
+
+  // Debounced autosave of the board this person owns (teacher board, or the student's own board).
+  useEffect(() => {
+    if (!dirty.current || !loaded.current || unavailable) return
+    const t = setTimeout(() => {
+      void putBoard(isTeacher ? 'teacher' : 'student', isTeacher ? null : (self?.id ?? null), hist.present, template, ready)
+      dirty.current = false
+    }, 1200)
+    return () => clearTimeout(t)
+  }, [hist.present, template, ready, isTeacher, self?.id, putBoard, unavailable])
+
+  // Polling seam: persisted API + bounded interval, cleaned up on unmount. Replace this effect with a
+  // Supabase realtime subscription later; the PUT/GET contract in /api/whiteboard stays the same.
+  useEffect(() => {
+    let stopped = false
+    let inflight = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const schedule = () => {
+      if (!stopped) timer = setTimeout(tick, LIVE_POLL_MS)
+    }
+    async function tick() {
+      if (stopped || inflight || document.hidden) return schedule()
+      inflight = true
+      try {
+        const res = await fetch(`/api/whiteboard?${scopeQs}`, { cache: 'no-store' })
+        if (!res.ok || stopped) return
+        const data = (await res.json()) as { boards?: { student_id: string | null; kind: BoardKind; doc: unknown; ready: boolean; updated_at: string }[]; unavailable?: boolean }
+        if (data.unavailable) setUnavailable(true)
+        const now = Date.now()
+        const nextStudents: Record<string, StudentBoard> = {}
+        const nextFeedback: Record<string, BoardObject[]> = {}
+        let teacher: BoardDoc | null = null
+        let mine: BoardDoc | null = null
+        let mineReady = false
+        for (const row of data.boards ?? []) {
+          const doc = deserializeBoard(row.doc)
+          if (row.kind === 'teacher') teacher = doc
+          else if (row.kind === 'feedback' && row.student_id) nextFeedback[row.student_id] = doc.objects
+          else if (row.kind === 'student' && row.student_id) {
+            nextStudents[row.student_id] = { doc, ready: row.ready, updatedAt: row.updated_at, status: deriveStudentStatus({ updatedAt: row.updated_at, ready: row.ready, now }) }
+            if (row.student_id === self?.id) {
+              mine = doc
+              mineReady = row.ready
+            }
+          }
+        }
+        if (isTeacher) setStudentBoards(nextStudents)
+        setFeedback((prev) => {
+          const merged = { ...nextFeedback }
+          for (const id of feedbackTouched.current) if (prev[id]) merged[id] = prev[id]
+          return merged
+        })
+        if (!isTeacher) setTeacherDoc(teacher)
+        if (!loaded.current) {
+          // First load: adopt the saved board unless the person already started drawing.
+          const saved = isTeacher ? teacher : mine
+          if (saved && !dirty.current) {
+            setHist(createHistory(saved.objects))
+            setTemplate(saved.template)
+            if (!isTeacher) setReady(mineReady)
+          } else if (!isTeacher && teacher && !dirty.current) setTemplate(teacher.template)
+          loaded.current = true
+        }
+      } catch {
+        // Network blip: keep working locally, try again next tick.
+      } finally {
+        inflight = false
+        schedule()
+      }
+    }
+    void tick()
+    return () => {
+      stopped = true
+      if (timer) clearTimeout(timer)
+    }
+  }, [scopeQs, isTeacher, self?.id])
+
+  // ---- teacher: feedback layer on a student's canvas ----------------------------------------------
+
+  const [focusId, setFocusId] = useState<string | null>(null)
+  const [fbHist, setFbHist] = useState<History>(() => createHistory())
+  const fbTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const [noteFor, setNoteFor] = useState<string | null>(null)
+  const [noteText, setNoteText] = useState('')
+
+  useEffect(() => () => clearTimeout(fbTimer.current), [])
+
+  function openFocus(id: string) {
+    setFbHist(createHistory(feedback[id] ?? []))
+    setFocusId(id)
+  }
+  function persistFeedback(id: string, objects: BoardObject[]) {
+    feedbackTouched.current.add(id)
+    setFeedback((f) => ({ ...f, [id]: objects }))
+    clearTimeout(fbTimer.current)
+    fbTimer.current = setTimeout(() => void putBoard('feedback', id, objects, studentBoards[id]?.doc.template ?? 'blank'), 500)
+  }
+  function changeFeedback(op: (h: History) => History) {
+    if (!focusId) return
+    const next = op(fbHist)
+    setFbHist(next)
+    persistFeedback(focusId, next.present)
+  }
+  function addQuickNote() {
+    if (!noteFor || !noteText.trim()) return
+    const existing = feedback[noteFor] ?? []
+    const n = existing.filter((o) => o.type === 'text' && o.variant === 'sticky').length
+    const note: BoardObject = { id: uid(), type: 'text', variant: 'sticky', color: '#0f172a', x: 60 + (n % 3) * 460, y: 40 + Math.floor(n / 3) * 200, text: noteText.trim().slice(0, 300), size: 30 }
+    persistFeedback(noteFor, [...existing, note])
+    setNoteFor(null)
+    setNoteText('')
+  }
+
+  // ---- export, session materials, evidence --------------------------------------------------------
+
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
+  const [saved, setSaved] = useState<{ teacher: SavedBoardFile | null; students: SavedStudentFile[] } | null>(null)
+  const title = session?.title || klass.name
+
+  async function upload(dataUrl: string, filename: string): Promise<string> {
+    const blob = await (await fetch(dataUrl)).blob()
+    const form = new FormData()
+    form.append('file', new File([blob], filename, { type: 'image/png' }))
+    const res = await fetch('/api/learning-files', { method: 'POST', body: form })
+    const body = (await res.json().catch(() => ({}))) as { resource?: { file_id?: string }; error?: string }
+    if (!res.ok || !body.resource?.file_id) throw new Error(body.error || 'The image could not be uploaded. Try again.')
+    return body.resource.file_id
+  }
+
+  async function saveToSession() {
+    if (!session) return
+    setBusy(true)
+    setMessage(null)
+    try {
+      const board = buildSnapshotExport({ title: `${title} - board`, doc: { ...createEmptyBoard(template), objects: hist.present }, pngDataUrl: exportBoardPng(template, [hist.present]) })
+      const teacher = board.empty ? null : { file_id: await upload(board.png_data_url, board.filename), title: board.title }
+      const students: SavedStudentFile[] = []
+      for (const s of klass.students) {
+        const sb = studentBoards[s.id]
+        if (!sb || sb.doc.objects.length === 0) continue
+        const snap = buildSnapshotExport({ title: `${s.name} - ${title}`, doc: sb.doc, pngDataUrl: exportBoardPng(sb.doc.template, [sb.doc.objects, feedback[s.id] ?? []]) })
+        students.push({ student_id: s.id, file_id: await upload(snap.png_data_url, snap.filename), title: snap.title })
+      }
+      const payload = buildSessionMaterialsPayload({ sessionId: session.id, classId: klass.id, teacher, students })
+      if (!payload.teacher && !payload.students.length) {
+        setMessage({ tone: 'error', text: 'Nothing to add yet. Draw on the board or wait for student work, then save again.' })
+        return
+      }
+      const res = await fetch('/api/whiteboard/materials', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: session.id, classId: klass.id, teacher: payload.teacher, students: payload.students }) })
+      const body = (await res.json().catch(() => ({}))) as { error?: string }
+      if (!res.ok) throw new Error(body.error || 'Could not add to session materials. Try again.')
+      setSaved({ teacher: payload.teacher, students: payload.students })
+      setMessage({ tone: 'ok', text: `Added to session materials${payload.students.length ? ` with ${payload.students.length} student drawing${payload.students.length === 1 ? '' : 's'}` : ''}.` })
+    } catch (e) {
+      setMessage({ tone: 'error', text: e instanceof Error ? e.message : 'Could not save. Try again.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function download(kind: 'png' | 'json') {
+    const snap = buildSnapshotExport({ title, doc: { ...createEmptyBoard(template), objects: hist.present }, pngDataUrl: exportBoardPng(template, [hist.present]) })
+    const a = document.createElement('a')
+    if (kind === 'png') {
+      a.href = snap.png_data_url
+      a.download = snap.filename
+    } else {
+      a.href = URL.createObjectURL(new Blob([serializeBoard({ ...createEmptyBoard(template), objects: hist.present })], { type: 'application/json' }))
+      a.download = snap.filename.replace(/\.png$/, '.json')
+    }
+    a.click()
+    if (kind === 'json') setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  }
+
+  // Evidence panel
+  const [evidenceOpen, setEvidenceOpen] = useState(false)
+  const [skills, setSkills] = useState<Skill[] | null>(null)
+  const [evStudent, setEvStudent] = useState('')
+  const [evSkill, setEvSkill] = useState('')
+  const [evLevel, setEvLevel] = useState(2)
+  const [evNote, setEvNote] = useState('')
+  const [evMessage, setEvMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
+
+  async function openEvidence() {
+    setEvidenceOpen(true)
+    setEvStudent((s) => s || saved?.students[0]?.student_id || '')
+    if (skills) return
+    try {
+      const res = await fetch(`/api/gradebook?classId=${klass.id}`, { cache: 'no-store' })
+      const body = (await res.json().catch(() => ({}))) as { skills?: Skill[]; error?: string }
+      if (!res.ok) throw new Error(body.error || 'The gradebook is not available.')
+      setSkills(body.skills ?? [])
+    } catch (e) {
+      setSkills([])
+      setEvMessage({ tone: 'error', text: e instanceof Error ? e.message : 'The gradebook is not available.' })
+    }
+  }
+
+  async function attachEvidence() {
+    const file = saved?.students.find((s) => s.student_id === evStudent)
+    if (!file || !evSkill) return setEvMessage({ tone: 'error', text: 'Choose a student and a skill.' })
+    try {
+      const payload = buildEvidencePayload({ classId: klass.id, studentId: evStudent, skillId: evSkill, level: evLevel, fileId: file.file_id, title: file.title, note: evNote })
+      const res = await fetch('/api/gradebook/scores', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      const body = (await res.json().catch(() => ({}))) as { error?: string }
+      if (!res.ok) throw new Error(body.error || 'Could not attach the evidence. Try again.')
+      setEvMessage({ tone: 'ok', text: 'Attached to the gradebook as evidence.' })
+    } catch (e) {
+      setEvMessage({ tone: 'error', text: e instanceof Error ? e.message : 'Could not attach the evidence.' })
+    }
+  }
+
+  // ---- derived ----------------------------------------------------------------------------------
+
+  const layersFor = useMemo(
+    () => (id: string): BoardObject[][] => [studentBoards[id]?.doc.objects ?? [], feedback[id] ?? []],
+    [studentBoards, feedback],
+  )
+  const toolbarBase = { tool, setTool, color, setColor, width, setWidth, zoom, setZoom }
+  const mainTools = { ...toolbarBase, canUndo: canUndo(hist), canRedo: canRedo(hist), onUndo: () => apply(undo), onRedo: () => apply(redo), onClear: () => apply((x) => commit(x, [])) }
+  const feedbackTools = { ...toolbarBase, canUndo: canUndo(fbHist), canRedo: canRedo(fbHist), onUndo: () => changeFeedback(undo), onRedo: () => changeFeedback(redo), onClear: () => changeFeedback((x) => commit(x, [])) }
+  const statusTone: Record<StudentStatus, string> = {
+    active: 'bg-[var(--bg-soft)] text-slate-600',
+    drawing: 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]',
+    ready: 'bg-blue-50 text-blue-700',
+  }
+  const focusStudent = klass.students.find((s) => s.id === focusId)
+  const saveLabel = saveState === 'saving' ? 'Saving...' : saveState === 'saved' ? 'Shared' : 'On this device'
+
+  const templatePicker = (
+    <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+      Activity template
+      <select className={field} value={template} onChange={(e) => { dirty.current = true; setTemplate(e.target.value as BoardTemplate) }}>
+        {BOARD_TEMPLATES.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+
+  // ---- student surface --------------------------------------------------------------------------
+
+  if (!isTeacher) {
+    const mineFeedback = self ? [feedback[self.id] ?? []] : []
+    return (
+      <div className="space-y-3">
+        {unavailable && <p className="rounded-lg bg-[var(--bg-soft)] p-3 text-xs text-slate-600">Sharing with your teacher is not switched on yet. You can still draw here.</p>}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex rounded-lg border border-[var(--line)] bg-white p-0.5" role="tablist" aria-label="Board">
+            {(['mine', 'teacher'] as const).map((t) => (
+              <button key={t} role="tab" aria-selected={studentTab === t} onClick={() => setStudentTab(t)} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${studentTab === t ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}>
+                {t === 'mine' ? 'My board' : 'Teacher board'}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-slate-500">{saveLabel}</span>
+            {studentTab === 'mine' && (
+              <button type="button" className={ready ? secondary : primary} onClick={() => { dirty.current = true; setReady((r) => !r) }} aria-pressed={ready}>
+                <Check className="h-4 w-4" />
+                {ready ? 'Ready for review' : 'Mark ready for review'}
+              </button>
+            )}
+          </div>
+        </div>
+        {studentTab === 'mine' ? (
+          <>
+            <WhiteboardToolbar {...mainTools} />
+            <BoardCanvas objects={hist.present} overlay={mineFeedback} template={template} tool={tool} color={color} width={width} zoom={zoom} onChange={onChange} />
+            {(feedback[self?.id ?? '']?.length ?? 0) > 0 && <p className="text-xs font-semibold text-[var(--emerald-dark)]">Your teacher left feedback on your board.</p>}
+          </>
+        ) : (
+          <BoardCanvas objects={teacherDoc?.objects ?? []} template={teacherDoc?.template ?? 'blank'} tool="pen" color={color} width={width} zoom={zoom} readOnly onChange={() => {}} />
+        )}
+      </div>
+    )
+  }
+
+  // ---- teacher surface --------------------------------------------------------------------------
+
+  const tabs: { id: View; label: string; icon: typeof Presentation }[] = [
+    { id: 'board', label: 'Teacher Board', icon: Presentation },
+    { id: 'grid', label: 'Student Grid View', icon: LayoutGrid },
+    { id: 'split', label: 'Split screen', icon: Columns2 },
+  ]
+  const teacherCanvas = (
+    <div className="space-y-2">
+      <WhiteboardToolbar {...mainTools} />
+      <BoardCanvas objects={hist.present} template={template} tool={tool} color={color} width={width} zoom={zoom} onChange={onChange} />
+    </div>
+  )
+  const tile = (s: { id: string; name: string }) => {
+    const sb = studentBoards[s.id]
+    const status = sb?.status ?? 'active'
+    return (
+      <div key={s.id} className="space-y-2 rounded-[13px] border border-[var(--line)] bg-white p-3" data-testid="student-tile">
+        <div className="flex items-center gap-2">
+          <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-soft)] text-xs font-bold text-slate-600">
+            {studentInitials(s.name)}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--navy)]">{s.name}</span>
+          <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusTone[status]}`}>{STATUS_LABEL[status]}</span>
+        </div>
+        <MiniBoard template={sb?.doc.template ?? 'blank'} layers={layersFor(s.id)} label={`${s.name}'s board`} />
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={secondary} onClick={() => openFocus(s.id)}>
+            <Focus className="h-3.5 w-3.5" />
+            Focus / Annotate
+          </button>
+          <button type="button" className={secondary} onClick={() => { setNoteFor(s.id); setNoteText('') }}>
+            <MessageSquarePlus className="h-3.5 w-3.5" />
+            Quick Feedback Note
+          </button>
+        </div>
+        {noteFor === s.id && (
+          <div className="space-y-2 rounded-lg bg-[var(--bg-soft)] p-2">
+            <label className="text-xs font-semibold text-slate-600" htmlFor={`note-${s.id}`}>
+              Note for {s.name}
+            </label>
+            <textarea id={`note-${s.id}`} autoFocus value={noteText} onChange={(e) => setNoteText(e.target.value)} rows={2} maxLength={300} className="w-full rounded-md border border-[var(--line)] p-2 text-sm" placeholder="Great start. Show how you got 7." />
+            <div className="flex gap-2">
+              <button type="button" className={`${BOARD_BUTTON_NAVY} h-8 rounded-lg px-3 text-xs font-bold`} onClick={addQuickNote} disabled={!noteText.trim()}>
+                Send note
+              </button>
+              <button type="button" className={secondary} onClick={() => setNoteFor(null)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-3">
+      {unavailable && (
+        <p role="status" className="rounded-lg bg-[var(--bg-soft)] p-3 text-xs text-slate-600">
+          Live sharing is not switched on for this school yet. Your board works here and you can still save it to the session. Student boards will appear once sharing is on.
+        </p>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex rounded-lg border border-[var(--line)] bg-white p-0.5" role="tablist" aria-label="Board view">
+          {tabs.map((t) => (
+            <button key={t.id} role="tab" aria-selected={view === t.id} onClick={() => setView(t.id)} className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${view === t.id ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}>
+              <t.icon className="h-3.5 w-3.5" />
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          {templatePicker}
+          <span className="text-xs text-slate-500">{saveLabel}</span>
+          <button type="button" className={secondary} onClick={() => download('png')}>
+            <Download className="h-3.5 w-3.5" />
+            PNG
+          </button>
+          <button type="button" className={secondary} onClick={() => download('json')}>
+            <Download className="h-3.5 w-3.5" />
+            JSON
+          </button>
+          <button type="button" className={primary} onClick={saveToSession} disabled={busy || !session} title={session ? undefined : 'Open the whiteboard from a session to add it to that session.'}>
+            <Save className="h-4 w-4" />
+            {busy ? 'Saving...' : 'Save & Add to Session Materials'}
+          </button>
+        </div>
+      </div>
+      {!session && <p className="text-xs text-slate-500">Choose a session above to add this board to its materials.</p>}
+      {message && (
+        <p role={message.tone === 'error' ? 'alert' : 'status'} className={`text-sm font-medium ${message.tone === 'error' ? 'text-red-700' : 'text-[var(--emerald-dark)]'}`}>
+          {message.text}
+        </p>
+      )}
+      {saved && gradebookEnabled && saved.students.length > 0 && (
+        <div className="rounded-[13px] border border-[var(--line)] bg-white p-3">
+          {!evidenceOpen ? (
+            <button type="button" className={secondary} onClick={openEvidence}>
+              <Paperclip className="h-3.5 w-3.5" />
+              Attach as Gradebook Evidence
+            </button>
+          ) : (
+            <div className="space-y-2">
+              <h2 className="text-sm font-bold text-[var(--navy)]">Attach as gradebook evidence</h2>
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="text-xs font-semibold text-slate-600">
+                  Student
+                  <select className={`${field} mt-1 block`} value={evStudent} onChange={(e) => setEvStudent(e.target.value)}>
+                    {saved.students.map((s) => (
+                      <option key={s.student_id} value={s.student_id}>
+                        {klass.students.find((x) => x.id === s.student_id)?.name ?? 'Student'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-slate-600">
+                  Skill
+                  <select className={`${field} mt-1 block`} value={evSkill} onChange={(e) => setEvSkill(e.target.value)} disabled={!skills?.length}>
+                    <option value="">{skills === null ? 'Loading skills...' : skills.length ? 'Choose a skill' : 'No skills for this class'}</option>
+                    {(skills ?? []).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-slate-600">
+                  Level
+                  <select className={`${field} mt-1 block`} value={evLevel} onChange={(e) => setEvLevel(Number(e.target.value))}>
+                    {([0, 1, 2, 3, 4] as const).map((l) => (
+                      <option key={l} value={l}>
+                        {l} - {LEVEL_LABELS[l]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="min-w-48 flex-1 text-xs font-semibold text-slate-600">
+                  Note
+                  <input className={`${field} mt-1 block w-full`} value={evNote} maxLength={300} onChange={(e) => setEvNote(e.target.value)} placeholder="Optional" />
+                </label>
+                <button type="button" className={`${BOARD_BUTTON_NAVY} h-9 rounded-lg px-4 text-xs font-bold disabled:opacity-50`} onClick={attachEvidence} disabled={!evSkill || !evStudent}>
+                  Attach evidence
+                </button>
+              </div>
+              {evMessage && (
+                <p role={evMessage.tone === 'error' ? 'alert' : 'status'} className={`text-xs font-medium ${evMessage.tone === 'error' ? 'text-red-700' : 'text-[var(--emerald-dark)]'}`}>
+                  {evMessage.text}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {view === 'board' && teacherCanvas}
+
+      {view === 'grid' && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+            Grid
+            {([2, 3] as const).map((n) => (
+              <button key={n} type="button" aria-pressed={gridSize === n} onClick={() => setGridSize(n)} className={`rounded-md border px-2.5 py-1 ${gridSize === n ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'border-[var(--line)] bg-white'}`}>
+                {n}x{n}
+              </button>
+            ))}
+            <span className="font-normal text-slate-500">{klass.students.length} students</span>
+          </div>
+          {klass.students.length === 0 ? (
+            <p className="rounded-xl border border-[var(--line)] bg-white p-6 text-sm text-slate-500">No students are enrolled in {klass.name} yet.</p>
+          ) : (
+            <div className={`grid gap-3 ${gridSize === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-2 xl:grid-cols-3'}`}>{klass.students.map(tile)}</div>
+          )}
+        </div>
+      )}
+
+      {view === 'split' && (
+        <div className="grid gap-3 xl:grid-cols-2">
+          {teacherCanvas}
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+              Student
+              <select className={field} value={splitStudentId} onChange={(e) => setSplitStudentId(e.target.value)}>
+                {klass.students.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {klass.students.find((s) => s.id === splitStudentId) ? tile(klass.students.find((s) => s.id === splitStudentId)!) : <p className="text-sm text-slate-500">No students to show.</p>}
+          </div>
+        </div>
+      )}
+
+      {focusStudent && (
+        <div role="dialog" aria-modal="true" aria-label={`Annotate ${focusStudent.name}'s board`} className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-slate-900/50 p-4">
+          <div className="w-full max-w-5xl space-y-3 rounded-[13px] bg-white p-4 shadow-xl">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-bold text-[var(--navy)]">{focusStudent.name}</h2>
+                <p className="text-xs text-slate-500">Your feedback is drawn on its own layer over their work. They see it on their board.</p>
+              </div>
+              <button type="button" className={secondary} onClick={() => setFocusId(null)} aria-label="Close">
+                <X className="h-4 w-4" />
+                Done
+              </button>
+            </div>
+            <WhiteboardToolbar {...feedbackTools} />
+            <BoardCanvas
+              objects={fbHist.present}
+              underlay={[studentBoards[focusStudent.id]?.doc.objects ?? []]}
+              template={studentBoards[focusStudent.id]?.doc.template ?? 'blank'}
+              tool={tool}
+              color={color}
+              width={width}
+              zoom={zoom}
+              onChange={(next) => changeFeedback((h) => commit(h, next))}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

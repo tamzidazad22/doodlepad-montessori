@@ -31,6 +31,7 @@ const teachingPaths = [
   '/sessions',
   '/classes',
   '/curriculum',
+  '/whiteboard',
   '/teaching',
   '/lesson-planning',
   '/courses',
@@ -62,6 +63,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     if (matchesPath(path, '/sessions') || matchesPath(path, '/scheduling')) return 'schedule'
     if (matchesPath(path, '/learning-progress')) return 'progress'
     if (matchesPath(path, '/gradebook')) return 'gradebook'
+    if (matchesPath(path, '/whiteboard')) return 'whiteboard'
     if (matchesPath(path, '/weekly-theme')) return 'weekly-theme'
     if (matchesPath(path, '/newsletters')) return 'newsletters'
     if (
@@ -90,6 +92,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     ) return 'classes'
     if (matchesPath(path, '/teacher-progress')) return 'progress'
     if (matchesPath(path, '/gradebook')) return 'gradebook'
+    if (matchesPath(path, '/whiteboard')) return 'whiteboard'
     if (matchesPath(path, '/weekly-theme')) return 'weekly-theme'
     if (matchesPath(path, '/teacher-messages')) return 'messages'
     if (matchesPath(path, '/teacher-account')) return 'account'
@@ -142,6 +145,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
             { href: '/classes', label: 'Rooms', section: 'classes', icon: 'classes', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
             { href: '/sessions', label: 'Daily Routine', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
             { href: '/curriculum', label: 'Learning Plans', section: 'curriculum', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
+            { href: '/whiteboard', label: 'Whiteboard Studio', section: 'whiteboard', icon: 'classes', module: 'curriculum', submodule: 'curriculum.activity_library' },
             { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
             { href: '/learning-progress', label: 'Daily Care & Milestones', section: 'progress', icon: 'portfolio', module: 'portfolios', alternateModule: 'gradebook', submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
           ],
@@ -189,6 +193,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
             { href: '/sessions', label: 'Bell Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
             { href: '/curriculum', label: 'Curriculum & Units', section: 'curriculum', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
             { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.weekly_themes' },
+            { href: '/whiteboard', label: 'Whiteboard Studio', section: 'whiteboard', icon: 'classes', module: 'curriculum', submodule: 'curriculum.activity_library' },
             { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
             { href: '/learning-progress', label: 'Student Progress', section: 'progress', icon: 'portfolio', module: 'gradebook', submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
           ],
@@ -240,6 +245,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           { href: '/sessions', label: isHybrid ? 'Weekly Schedule' : 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
           { href: '/curriculum', label: 'Curriculum', section: 'curriculum', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
           { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.weekly_themes' },
+          { href: '/whiteboard', label: 'Whiteboard Studio', section: 'whiteboard', icon: 'classes', module: 'curriculum', submodule: 'curriculum.activity_library' },
           { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
           { href: '/learning-progress', label: isHybrid ? 'Mastery & Gradebook' : 'Progress Reports', section: 'progress', icon: 'portfolio', module: 'portfolios', ...(isHybrid ? { alternateModule: 'gradebook' as const } : {}), submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
           ...gradebookLink,
@@ -289,6 +295,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           { href: '/teacher-home', label: "Today's Hub", section: 'today', icon: 'home' },
           { href: '/sessions', label: archetype === 'elementary' ? 'Bell Schedule' : 'Sessions Calendar', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
           { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.weekly_themes' },
+          { href: '/whiteboard', label: 'Whiteboard Studio', section: 'whiteboard', icon: 'classes', module: 'curriculum', submodule: 'curriculum.activity_library' },
         ],
       },
       {

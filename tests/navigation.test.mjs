@@ -35,6 +35,7 @@ test('operator has grouped navigation sections', () => {
       'Schedule',
       'Curriculum',
       'Weekly Theme',
+      'Whiteboard Studio',
       'Daily Log & Attendance',
       'Progress Reports',
       'Invoicing & Billing',
@@ -93,7 +94,7 @@ test('teacher navigation excludes school administration', () => {
   )
   assert.deepEqual(
     groups.flatMap((g) => g.links).map((l) => l.label),
-    ["Today's Hub", 'Sessions Calendar', 'Weekly Theme', 'My Classes', 'Student Progress', 'Messages'],
+    ["Today's Hub", 'Sessions Calendar', 'Weekly Theme', 'Whiteboard Studio', 'My Classes', 'Student Progress', 'Messages'],
   )
 })
 
