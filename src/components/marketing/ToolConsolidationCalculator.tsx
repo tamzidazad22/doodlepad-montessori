@@ -178,12 +178,12 @@ export function ToolConsolidationCalculator() {
             <p className={styles.summary}>
               Your current stack costs <strong>~${currency.format(result.totalMonthlySpend)}/mo</strong> and
               consumes <strong>~{formatHours(result.totalWeeklyHours)} hrs/week</strong> in duplicate entry.
-              Doodlepad replaces these for <strong>${result.doodlepadMonthly}/mo</strong> with zero sync overhead.
+              Doodlepad replaces all disconnected tools with one unified microschool OS and transparent custom quote — with zero sync overhead.
             </p>
 
             <div className={styles.actions}>
               <Link href="/pilot" className={styles.primaryButton}>
-                Start your pilot <ArrowRight size={16} aria-hidden="true" />
+                Request a quote <ArrowRight size={16} aria-hidden="true" />
               </Link>
               <Link href="/#essentials" className={styles.secondaryButton}>See the essentials</Link>
             </div>

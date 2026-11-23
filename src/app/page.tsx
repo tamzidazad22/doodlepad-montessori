@@ -52,8 +52,8 @@ export default async function LandingPage() {
       <OperationsShowcase />
 
       <section className={styles.pricingTeaser} aria-labelledby="pricing-teaser-title">
-        <div><p className={styles.eyebrow}>ROOM FOR YOUR SCHOOL TO GROW</p><h2 id="pricing-teaser-title">Simple pricing for small schools.</h2><p>Start with a hands-on founding pilot, then choose one straightforward plan based on enrollment. Every plan includes the complete Doodlepad Microschools platform.</p></div>
-        <div className={styles.teaserActions}><Link href="/pricing" className={styles.primaryButton}>View pricing<ArrowRight size={16} aria-hidden="true" /></Link><Link href="/pilot" className={styles.textButton}>Start your pilot<ArrowRight size={15} aria-hidden="true" /></Link></div>
+        <div><p className={styles.eyebrow}>TAILORED FOR YOUR SCHOOL</p><h2 id="pricing-teaser-title">Pricing tailored to your microschool.</h2><p>Every microschool has a unique learning model, educator ratio, and community size. We provide custom, transparent pricing based on quote — with all core platform features, portals, and onboarding included.</p></div>
+        <div className={styles.teaserActions}><Link href="/pilot" className={styles.primaryButton}>Request a quote<ArrowRight size={16} aria-hidden="true" /></Link><Link href="/pricing" className={styles.textButton}>See how we quote<ArrowRight size={15} aria-hidden="true" /></Link></div>
       </section>
       <PublicFooter />
     </main>

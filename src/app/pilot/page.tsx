@@ -28,7 +28,7 @@ const expectations = [
   {
     icon: Check,
     title: 'Three months at the pilot rate',
-    copy: 'A flat $49/month for the first three months. We agree on your standard plan together before the pilot ends.',
+    copy: 'Tailored founding pilot rate agreed upon together before we launch.',
   },
 ]
 
@@ -63,12 +63,12 @@ export default function PilotPage() {
           </p>
 
           <div className="mt-8 rounded-[13px] border border-[#E2E8F0] bg-white p-6">
-            <div className="flex items-baseline gap-1">
-              <span className="text-4xl font-extrabold text-[#0F172A]">$49</span>
-              <span className="text-base font-semibold text-[#64748B]">/month</span>
+            <div className="flex items-baseline gap-2">
+              <span className="text-3xl font-extrabold text-[#0F172A]">Custom Quote</span>
+              <span className="text-sm font-semibold text-[#64748B]">tailored pilot</span>
             </div>
             <p className="mt-1 text-sm font-medium text-[#0E9E72]">
-              Flat pilot rate for your first 3 months
+              Transparent pricing based on your school profile
             </p>
             <ul className="mt-5 space-y-2.5">
               {included.map((item) => (

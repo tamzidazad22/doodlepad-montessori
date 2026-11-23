@@ -102,7 +102,7 @@
 .planDescription { font-size: 11px; line-height: 1.8; color: #64748b; margin-top: 10px; }
 .enrollment { margin-top: 24px; font-size: 12px; font-weight: 700; }
 .price { display: flex; align-items: baseline; gap: 5px; margin-top: 11px; }
-.price strong { font-size: 53px; line-height: 1.15; letter-spacing: -.055em; font-weight: 800; }
+.price strong { font-size: clamp(26px, 3.2vw, 36px); line-height: 1.15; letter-spacing: -.055em; font-weight: 800; }
 .price > span { font-size: 13px; color: #64748b; }
 .annualPrice { margin-top: 9px; font-size: 11px; color: #64748b; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .annualPrice strong { color: #0f172a; font-weight: 600; }
@@ -120,7 +120,7 @@
 .pilotCallout > div > p.pilotCapacity { color: #94a3b8; font-size: 10px; margin-top: 15px; }
 .pilotPrice { text-align: center; position: relative; }
 .pilotCallout .pilotPrice > p { color: white; margin-top: 0; line-height: 1.2; }
-.pilotPrice strong { font-size: 42px; letter-spacing: -.05em; font-weight: 800; }
+.pilotPrice strong { font-size: clamp(24px, 2.8vw, 32px); letter-spacing: -.05em; font-weight: 800; }
 .pilotPrice > p > span { font-size: 11px; margin-left: 3px; color: #cbd5e1; }
 .pilotPrice > span { font-size: 9px; color: #cbd5e1; display: block; margin-top: 5px; }
 .pilotPrice > a { margin-top: 17px; min-height: 42px; font-size: 11px; }

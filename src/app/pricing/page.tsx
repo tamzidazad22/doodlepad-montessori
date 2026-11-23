@@ -6,12 +6,47 @@ import styles from '@/components/marketing/marketing.module.css'
 
 export const metadata: Metadata = {
   title: 'Pricing · Doodlepad Microschools',
-  description: 'The complete microschool platform from $99/month for up to 50 students, or $199/month for 51–200. Explore the $49/month founding pilot.',
+  description:
+    'Transparent, quote-based pricing tailored to your microschool enrollment, pod structure, and operational needs. Request a custom quote.',
 }
 
-const plans = [
-  { name: 'Microschool', enrollment: 'Up to 50 students', monthly: '99', annual: '990', description: 'For a small school with big possibilities.', standard: true },
-  { name: 'Growing Microschool', enrollment: '51–200 students', monthly: '199', annual: '1,990', description: 'More students. The same simple way to run things.', standard: false },
+interface Plan {
+  name: string
+  enrollment: string
+  description: string
+  priceSuffix: string
+  annualNote: string
+  highlights: string[]
+  standard: boolean
+}
+
+const plans: Plan[] = [
+  {
+    name: 'Microschool',
+    enrollment: 'Up to 50 learners',
+    description: 'For founding pods, homeschool co-ops, and single-site microschools.',
+    priceSuffix: 'tailored to your cohorts',
+    annualNote: 'Predictable annual or monthly billing agreements',
+    highlights: [
+      'Complete core platform',
+      'Staff and parent accounts included',
+      'Dedicated onboarding guidance',
+    ],
+    standard: true,
+  },
+  {
+    name: 'Growing Microschool',
+    enrollment: '51–200+ learners',
+    description: 'For expanding learning communities, multi-pod networks, and established schools.',
+    priceSuffix: 'tailored to multi-room growth',
+    annualNote: 'Predictable annual or monthly billing agreements',
+    highlights: [
+      'Complete core platform',
+      'Multi-operator & tiered staffing',
+      'Custom data migration & integrations',
+    ],
+    standard: false,
+  },
 ]
 
 const features = [
@@ -25,12 +60,36 @@ const features = [
 ]
 
 const faqs = [
-  { question: 'What counts as an active student?', answer: 'A student currently enrolled and marked active in your school counts toward your plan. Archived or removed students do not count. A school with exactly 50 active students belongs on the $99/month Microschool plan.' },
-  { question: 'Are staff and parent accounts included?', answer: 'Yes. Both regular plans include operator, guide, student and parent accounts, with no separate per-account charge for staff or parents. The founding pilot includes up to 3 operators and 5 teachers, plus parent accounts for your enrolled students.' },
-  { question: 'Are payment-processing fees included?', answer: 'No. Your subscription covers the Doodlepad Microschools platform. Payment-processing fees for online payments are separate and are charged by the payment provider. Offline payment tracking is included in every plan.' },
-  { question: 'What happens when enrollment exceeds 50?', answer: 'When you reach 51 active students, move to Growing Microschool at $199/month or $1,990/year. It covers 51–200 students and includes the same complete platform. There is no need to negotiate a custom price for schools with up to 200 students.' },
-  { question: 'Can I cancel?', answer: 'Yes. Cancel before your next renewal to stop future charges. Your access continues through the end of your paid month or year. Payments for the current billing period are not refunded on a prorated basis.' },
-  { question: 'What happens after the three-month pilot?', answer: 'The $49/month founding rate lasts for three months. Before it ends, we will confirm your regular plan and billing choice with you: Microschool at $99/month or $990/year for up to 50 active students, or Growing Microschool at $199/month or $1,990/year for 51–200. You can choose to continue or cancel.' },
+  {
+    question: 'How is pricing determined?',
+    answer:
+      'Quotes are based on your active learner enrollment, educator and operator seats, and specific operational needs. You receive a single, predictable subscription with no hidden per-module fees.',
+  },
+  {
+    question: 'Are staff and parent accounts included?',
+    answer:
+      'Yes. Every quote includes operator, guide, student, and parent accounts with no separate per-seat charges for families.',
+  },
+  {
+    question: 'Are payment-processing fees included?',
+    answer:
+      'Your subscription covers the Doodlepad Microschools platform. Standard card and ACH payment-processing fees are handled by your connected Stripe account.',
+  },
+  {
+    question: 'What happens as our school grows?',
+    answer:
+      'When your enrollment expands or you add new cohorts, we adjust your plan transparently at your next review with no surprise overage penalties.',
+  },
+  {
+    question: 'Can I cancel?',
+    answer:
+      'Yes. Cancel before your next renewal to stop future charges. Your access continues through the end of your billing agreement.',
+  },
+  {
+    question: 'How do we get started?',
+    answer:
+      'Submit a quote request through our founding pilot form. We will review your school structure, schedule a 20-minute walk-through, and provide a clear, customized proposal.',
+  },
 ]
 
 export default function PricingPage() {
@@ -38,23 +97,51 @@ export default function PricingPage() {
     <main className={styles.publicPage}>
       <PublicHeader pricing />
       <section className={styles.pricingHero} aria-labelledby="pricing-title">
-        <p className={styles.eyebrow}><span /> SIMPLE BY DESIGN</p>
-        <h1 id="pricing-title">A small-school price.<br /><span>The whole platform.</span></h1>
-        <p>Choose by enrollment, not by feature.<br className={styles.desktopBreak} /> Everything your school needs is included in both plans.</p>
-        <div className={styles.billingNote}><span>Monthly or annual</span><span className={styles.savings}>2 months free when billed annually</span></div>
+        <p className={styles.eyebrow}>
+          <span /> CUSTOM QUOTE MODEL
+        </p>
+        <h1 id="pricing-title">
+          Pricing tailored to your school.<br />
+          <span>The whole platform included.</span>
+        </h1>
+        <p>
+          No fixed tier traps or forced feature upgrades. We build transparent quotes around your active enrollment, educator model, and operational rhythm.
+        </p>
+        <div className={styles.billingNote}>
+          <span>Tailored to your enrollment</span>
+          <span className={styles.savings}>All portals & features included</span>
+        </div>
       </section>
 
       <section className={styles.planSection} aria-label="Regular subscription plans">
         <div className={styles.planGrid}>
           {plans.map((plan) => (
             <article key={plan.name} className={`${styles.planCard} ${plan.standard ? styles.standardPlan : ''}`}>
-              <div className={styles.planHeading}><h2>{plan.name}</h2>{plan.standard && <span className={styles.standardBadge}>Standard plan</span>}</div>
+              <div className={styles.planHeading}>
+                <h2>{plan.name}</h2>
+                {plan.standard && <span className={styles.standardBadge}>Standard plan</span>}
+              </div>
               <p className={styles.planDescription}>{plan.description}</p>
               <p className={styles.enrollment}>{plan.enrollment}</p>
-              <p className={styles.price}><strong>${plan.monthly}</strong><span>/month</span></p>
-              <p className={styles.annualPrice}>or <strong>${plan.annual}/year</strong><span>2 months free</span></p>
-              <Link href="/pilot" className={plan.standard ? styles.primaryButton : styles.secondaryButton}>Talk to us<ArrowRight size={16} aria-hidden="true" /><span className={styles.srOnly}> about {plan.name}</span></Link>
-              <ul className={styles.planHighlights}><li><Check size={15} aria-hidden="true" /> Complete core platform</li><li><Check size={15} aria-hidden="true" /> Staff and parent accounts included</li><li><Check size={15} aria-hidden="true" /> No per-module fees</li></ul>
+              <p className={styles.price}>
+                <strong>Custom Quote</strong>
+                <span>{plan.priceSuffix}</span>
+              </p>
+              <p className={styles.annualPrice}>{plan.annualNote}</p>
+              <Link
+                href="/pilot"
+                className={plan.standard ? styles.primaryButton : styles.secondaryButton}
+              >
+                Request a quote<ArrowRight size={16} aria-hidden="true" />
+                <span className={styles.srOnly}> about {plan.name}</span>
+              </Link>
+              <ul className={styles.planHighlights}>
+                {plan.highlights.map((highlight) => (
+                  <li key={highlight}>
+                    <Check size={15} aria-hidden="true" /> {highlight}
+                  </li>
+                ))}
+              </ul>
             </article>
           ))}
         </div>
@@ -62,22 +149,78 @@ export default function PricingPage() {
       </section>
 
       <section className={styles.pilotCallout} aria-labelledby="pilot-title">
-        <div><p className={styles.eyebrow}>LET’S BUILD YOUR SCHOOL DAY TOGETHER</p><h2 id="pilot-title">Join the founding pilot.</h2><p>Hands-on setup and a check-in every two weeks. Help shape Doodlepad around the way your school works.</p><p className={styles.pilotCapacity}>Up to 50 students · 3 operators · 5 teachers</p></div>
-        <div className={styles.pilotPrice}><p><strong>$49</strong><span>/month</span></p><span>Flat rate for three months</span><Link href="/pilot" className={styles.lightButton}>Start your pilot<ArrowRight size={16} aria-hidden="true" /></Link></div>
+        <div>
+          <p className={styles.eyebrow}>LET’S BUILD YOUR SCHOOL DAY TOGETHER</p>
+          <h2 id="pilot-title">Join the founding pilot.</h2>
+          <p>Hands-on setup, dedicated bi-weekly reviews, and custom-fit configuration.</p>
+          <p className={styles.pilotCapacity}>Up to 50 students · 3 operators · 5 teachers</p>
+        </div>
+        <div className={styles.pilotPrice}>
+          <p>
+            <strong>Custom Pilot</strong>
+            <span>Tailored founding rate</span>
+          </p>
+          <span>Transparent quote agreed upon before launch</span>
+          <Link href="/pilot" className={styles.lightButton}>
+            Apply for pilot<ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        </div>
       </section>
 
       <section className={styles.comparison} aria-labelledby="included-title">
-        <div className={styles.sectionIntro}><p className={styles.eyebrow}>EVERY FEATURE. EVERY REGULAR PLAN.</p><h2 id="included-title">Your whole school, included.</h2><p>One connected platform, without picking modules.</p></div>
+        <div className={styles.sectionIntro}>
+          <p className={styles.eyebrow}>EVERY FEATURE. EVERY REGULAR PLAN.</p>
+          <h2 id="included-title">Your whole school, included.</h2>
+          <p>One connected platform, without picking modules.</p>
+        </div>
         <table className={styles.comparisonTable}>
           <caption className={styles.srOnly}>Core features included in both regular subscription plans</caption>
-          <thead><tr><th scope="col">The everyday essentials</th><th scope="col">Microschool</th><th scope="col">Growing<br />Microschool</th></tr></thead>
-          <tbody>{features.map((feature) => <tr key={feature}><th scope="row">{feature}</th><td><Check size={18} aria-hidden="true" /><span className={styles.srOnly}>Included</span></td><td><Check size={18} aria-hidden="true" /><span className={styles.srOnly}>Included</span></td></tr>)}</tbody>
+          <thead>
+            <tr>
+              <th scope="col">The everyday essentials</th>
+              <th scope="col">Microschool</th>
+              <th scope="col">Growing<br />Microschool</th>
+            </tr>
+          </thead>
+          <tbody>
+            {features.map((feature) => (
+              <tr key={feature}>
+                <th scope="row">{feature}</th>
+                <td>
+                  <Check size={18} aria-hidden="true" />
+                  <span className={styles.srOnly}>Included</span>
+                </td>
+                <td>
+                  <Check size={18} aria-hidden="true" />
+                  <span className={styles.srOnly}>Included</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
         </table>
       </section>
 
       <section className={styles.faqSection} aria-labelledby="faq-title">
-        <div><p className={styles.eyebrow}>A FEW GOOD QUESTIONS</p><h2 id="faq-title">The details,<br />made simple.</h2><p>No hidden modules.<br />No sales call to discover your price.</p></div>
-        <div className={styles.faqList}>{faqs.map(({ question, answer }) => <details key={question}><summary>{question}<ChevronDown size={17} aria-hidden="true" /></summary><p>{answer}</p></details>)}</div>
+        <div>
+          <p className={styles.eyebrow}>A FEW GOOD QUESTIONS</p>
+          <h2 id="faq-title">
+            The details,<br />made simple.
+          </h2>
+          <p>
+            No hidden modules.<br />Transparent custom quotes built for your school.
+          </p>
+        </div>
+        <div className={styles.faqList}>
+          {faqs.map(({ question, answer }) => (
+            <details key={question}>
+              <summary>
+                {question}
+                <ChevronDown size={17} aria-hidden="true" />
+              </summary>
+              <p>{answer}</p>
+            </details>
+          ))}
+        </div>
       </section>
       <PublicFooter />
     </main>
