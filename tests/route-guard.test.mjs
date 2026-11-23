@@ -16,9 +16,14 @@ const visibility = {
 }
 
 test('public pages need no session, even for signed-in users', () => {
-  for (const p of ['/', '/pricing', '/pilot', '/enrol/abc123', '/login', '/signup', '/join', '/forgot-password', '/reset-password', '/auth/callback', '/admin', '/admin/schools', '/admin/pilot-requests'])
+  for (const p of ['/', '/pilot', '/enrol/abc123', '/login', '/signup', '/join', '/forgot-password', '/reset-password', '/auth/callback', '/admin', '/admin/schools', '/admin/pilot-requests'])
     for (const role of [null, 'operator', 'parent', 'teacher_guide', 'student'])
       assert.equal(guard.routeDecision(p, role), null, `${p} as ${role}`)
+})
+
+test('/pricing redirects to /pilot for all visitors', () => {
+  for (const role of [null, 'operator', 'parent', 'teacher_guide', 'student'])
+    assert.equal(guard.routeDecision('/pricing', role), '/pilot', `/pricing as ${role}`)
 })
 
 test('anonymous visitors are sent to login for every other page', () => {

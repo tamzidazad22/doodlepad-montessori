@@ -53,7 +53,7 @@ export default async function LandingPage() {
 
       <section className={styles.pricingTeaser} aria-labelledby="pricing-teaser-title">
         <div><p className={styles.eyebrow}>TAILORED FOR YOUR SCHOOL</p><h2 id="pricing-teaser-title">Pricing tailored to your microschool.</h2><p>Every microschool has a unique learning model, educator ratio, and community size. We provide custom, transparent pricing based on quote — with all core platform features, portals, and onboarding included.</p></div>
-        <div className={styles.teaserActions}><Link href="/pilot" className={styles.primaryButton}>Request a quote<ArrowRight size={16} aria-hidden="true" /></Link><Link href="/pricing" className={styles.textButton}>See how we quote<ArrowRight size={15} aria-hidden="true" /></Link></div>
+        <div className={styles.teaserActions}><Link href="/pilot" className={styles.primaryButton}>Request a quote<ArrowRight size={16} aria-hidden="true" /></Link><Link href="/#essentials" className={styles.textButton}>Explore the essentials<ArrowRight size={15} aria-hidden="true" /></Link></div>
       </section>
       <PublicFooter />
     </main>

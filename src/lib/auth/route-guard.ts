@@ -11,7 +11,6 @@ const PUBLIC_PATHS = [
   '/auth/callback',
   // Public pilot-request (lead capture) page — not self-serve signup.
   '/pilot',
-  '/pricing',
   // Parents apply through a link the school shares; no account yet.
   '/enrol',
   // Admin has its own internal sign-in gate and the /api/admin/* routes
@@ -31,6 +30,7 @@ export function isPublicPath(pathname: string) {
  * authorization; this only keeps signed-out visitors and wrong-role visitors out early.
  */
 export function routeDecision(pathname: string, role: UserRole | null) {
+  if (pathname === '/pricing' || pathname === '/pricing/') return '/pilot'
   if (isPublicPath(pathname)) return null
   if (!role) return '/login'
   if (!canAccessPath(role, pathname)) return getRoleHomePath(role)
