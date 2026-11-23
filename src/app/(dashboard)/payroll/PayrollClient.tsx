@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect } from 'react'
 import Link from 'next/link'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
@@ -567,6 +567,20 @@ export default function PayrollClient({
 
   const missingAoidCount = cycle.items.filter((it) => !it.adp_associate_oid).length
 
+  const editingStaffInitials = editingStaffMember?.name
+    ? editingStaffMember.name.split(' ').map((w: string) => w[0] || '').join('').toUpperCase().slice(0, 2)
+    : '?'
+  const editingStaffIsConfigured = Boolean(compensationProfiles[editingStaffId ?? '']?.compensation_type)
+
+  useEffect(() => {
+    if (!editingStaffId) return
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setEditingStaffId(null)
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [editingStaffId])
+
   return (
     <div className="p-4 md:p-8 space-y-6 max-w-7xl mx-auto">
       {/* Header */}
@@ -1053,73 +1067,117 @@ export default function PayrollClient({
         </div>
       </Card>
 
-      {/* Modal: Set Up / Edit Compensation Profile */}
-      <Dialog open={Boolean(editingStaffId)} onOpenChange={(open) => !open && setEditingStaffId(null)}>
-        <DialogContent className="max-w-xl bg-white rounded-xl shadow-xl p-6">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-bold text-slate-900">
-              {editForm.compensation_type && compensationProfiles[editingStaffId ?? '']?.compensation_type
-                ? 'Edit Staff HR & Compensation Profile'
-                : 'Set Up Staff HR & Compensation'}
-            </DialogTitle>
-            <p className="text-xs text-slate-500 mt-1">
-              Configure pay structure, HR classification, benefits, and payout account for {editingStaffMember?.name || 'this guide'}.
-            </p>
-          </DialogHeader>
+      {/* Slide-over Drawer: Set Up / Edit Compensation Profile */}
+      {Boolean(editingStaffId) && (
+        <div
+          className="fixed inset-0 z-50 flex bg-slate-900/40 backdrop-blur-sm transition-opacity"
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setEditingStaffId(null) }}
+        >
+          <div className="ml-auto flex h-full w-full max-w-xl md:max-w-2xl flex-col bg-white shadow-2xl animate-in slide-in-from-right duration-200">
 
-          {/* Navigation Tabs */}
-          <div className="flex border-b border-slate-200 mt-3 -mb-1">
-            <button
-              type="button"
-              onClick={() => setEditCompTab('compensation')}
-              className={`pb-2.5 px-3 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${
-                editCompTab === 'compensation'
-                  ? 'border-[var(--navy)] text-[var(--navy)] font-bold'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <DollarSign className="h-3.5 w-3.5" />
-              Compensation & Rates
-            </button>
-            <button
-              type="button"
-              onClick={() => setEditCompTab('hr')}
-              className={`pb-2.5 px-3 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${
-                editCompTab === 'hr'
-                  ? 'border-[var(--navy)] text-[var(--navy)] font-bold'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <Users className="h-3.5 w-3.5" />
-              HR & Reporting
-            </button>
-            <button
-              type="button"
-              onClick={() => setEditCompTab('benefits')}
-              className={`pb-2.5 px-3 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${
-                editCompTab === 'benefits'
-                  ? 'border-[var(--navy)] text-[var(--navy)] font-bold'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <Heart className="h-3.5 w-3.5" />
-              Benefits & Allowances
-            </button>
-            <button
-              type="button"
-              onClick={() => setEditCompTab('payout')}
-              className={`pb-2.5 px-3 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${
-                editCompTab === 'payout'
-                  ? 'border-[var(--navy)] text-[var(--navy)] font-bold'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <CreditCard className="h-3.5 w-3.5" />
-              Payout Account
-            </button>
-          </div>
+            {/* Drawer Header: title + employee identity + tabs */}
+            <div className="flex-shrink-0 border-b border-slate-200">
+              <div className="flex items-center justify-between px-6 pt-5 pb-3">
+                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                  Staff Compensation &amp; HR Profile
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setEditingStaffId(null)}
+                  className="rounded-md p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+                  aria-label="Close drawer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
 
-          <div className="space-y-5 py-4 text-sm">
+              <div className="flex items-center gap-4 px-6 pb-4">
+                <div className="h-12 w-12 rounded-full bg-[var(--navy)] text-white flex items-center justify-center text-base font-bold flex-shrink-0 select-none">
+                  {editingStaffInitials}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xl font-bold text-slate-900">
+                      {editingStaffMember?.name || 'Staff Member'}
+                    </span>
+                    {editingStaffIsConfigured ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <CheckCircle2 className="h-3 w-3" />
+                        Configured
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                        <AlertCircle className="h-3 w-3" />
+                        Needs Setup
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                    {editingStaffMember?.email && (
+                      <span className="text-xs text-slate-500">{editingStaffMember.email}</span>
+                    )}
+                    {editingStaffMember?.role && (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-600">
+                        {editingStaffMember.role}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setEditCompTab('compensation')}
+                  className={`flex-1 pb-3 pt-3 px-2 text-xs font-semibold border-b-2 transition-colors flex items-center justify-center gap-1.5 ${
+                    editCompTab === 'compensation'
+                      ? 'border-[var(--navy)] text-[var(--navy)]'
+                      : 'border-transparent text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <DollarSign className="h-3.5 w-3.5" />
+                  Compensation & Rates
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditCompTab('hr')}
+                  className={`flex-1 pb-3 pt-3 px-2 text-xs font-semibold border-b-2 transition-colors flex items-center justify-center gap-1.5 ${
+                    editCompTab === 'hr'
+                      ? 'border-[var(--navy)] text-[var(--navy)]'
+                      : 'border-transparent text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  HR & Reporting
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditCompTab('benefits')}
+                  className={`flex-1 pb-3 pt-3 px-2 text-xs font-semibold border-b-2 transition-colors flex items-center justify-center gap-1.5 ${
+                    editCompTab === 'benefits'
+                      ? 'border-[var(--navy)] text-[var(--navy)]'
+                      : 'border-transparent text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <Heart className="h-3.5 w-3.5" />
+                  Benefits & Allowances
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditCompTab('payout')}
+                  className={`flex-1 pb-3 pt-3 px-2 text-xs font-semibold border-b-2 transition-colors flex items-center justify-center gap-1.5 ${
+                    editCompTab === 'payout'
+                      ? 'border-[var(--navy)] text-[var(--navy)]'
+                      : 'border-transparent text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <CreditCard className="h-3.5 w-3.5" />
+                  Payout Account
+                </button>
+              </div>
+            </div>
+
+          <div className="flex-1 overflow-y-auto p-6 space-y-6 text-sm">
             {/* TAB 1: Compensation & Rates */}
             {editCompTab === 'compensation' && (
               <div className="space-y-4">
@@ -1668,16 +1726,17 @@ export default function PayrollClient({
             )}
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-            <Button variant="outline" size="sm" onClick={() => setEditingStaffId(null)} disabled={isSavingComp} className="text-slate-600">
-              Cancel
-            </Button>
-            <Button size="sm" onClick={handleSaveCompensation} disabled={isSavingComp} className="bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]">
-              {isSavingComp ? 'Saving...' : 'Save Compensation Profile'}
-            </Button>
+            <div className="border-t border-slate-200 bg-slate-50/95 backdrop-blur px-6 py-4 flex items-center justify-end gap-3 sticky bottom-0 flex-shrink-0">
+              <Button variant="outline" onClick={() => setEditingStaffId(null)} disabled={isSavingComp} className="text-slate-600">
+                Cancel
+              </Button>
+              <Button onClick={handleSaveCompensation} disabled={isSavingComp} className="bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]">
+                {isSavingComp ? 'Saving...' : 'Save Compensation Profile'}
+              </Button>
+            </div>
           </div>
-        </DialogContent>
-      </Dialog>
+        </div>
+      )}
 
       {/* Modal: ADP Direct Sync */}
       <Dialog open={showAdpModal} onOpenChange={(open) => !open && setShowAdpModal(false)}>

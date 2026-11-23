@@ -20,23 +20,23 @@ type Stream = {
 }
 
 const streams: Stream[] = [
-  { id: 'studio', label: 'Studio and mastery quests', lines: ['Studio & mastery', 'quests'], detail: 'Projects · evidence', x: 36, y: 38, path: 'M 210 104 C 224 164, 274 198, 320 280', step: 0, shiftX: 376, shiftY: 0 },
-  { id: 'family', label: 'One calm family home', lines: ['One calm', 'family home'], detail: 'Updates · connection', x: 412, y: 38, path: 'M 430 104 C 416 164, 366 198, 320 280', step: 1, shiftX: 32, shiftY: 212 },
-  { id: 'admissions', label: 'Admissions and enrollment', lines: ['Admissions &', 'enrollment'], detail: 'Inquiry · onboarding', x: 444, y: 250, path: 'M 444 283 C 404 283, 392 280, 320 280', step: 2, shiftX: -32, shiftY: 206 },
-  { id: 'portfolios', label: 'Living portfolios', lines: ['Living', 'portfolios'], detail: 'Growth · milestones', x: 412, y: 456, path: 'M 430 456 C 416 396, 366 362, 320 280', step: 3, shiftX: -376, shiftY: 0 },
-  { id: 'rhythms', label: 'Daily rhythms and schedules', lines: ['Daily rhythms', '& schedules'], detail: 'Studios · calendars', x: 36, y: 456, path: 'M 210 456 C 224 396, 274 362, 320 280', step: 4, shiftX: -32, shiftY: -206 },
-  { id: 'tuition', label: 'Smart tuition and ESAs', lines: ['Smart tuition', '& ESAs'], detail: 'Billing · state funds', x: 4, y: 250, path: 'M 196 283 C 236 283, 248 280, 320 280', step: 5, shiftX: 32, shiftY: -212 },
+  { id: 'studio', label: 'Admissions & Enrollment', lines: ['Admissions &', 'Enrollment'], detail: 'Inquiries · Digital packets', x: 36, y: 38, path: 'M 210 104 C 224 164, 274 198, 320 280', step: 0, shiftX: 376, shiftY: 0 },
+  { id: 'family', label: 'Family Portal & Feed', lines: ['Family Portal', '& Daily Feed'], detail: 'Photo stream · Messaging', x: 412, y: 38, path: 'M 430 104 C 416 164, 366 198, 320 280', step: 1, shiftX: 32, shiftY: 212 },
+  { id: 'admissions', label: 'Interactive Whiteboard', lines: ['Interactive', 'Whiteboard'], detail: 'Live canvas · Multi-modal', x: 444, y: 250, path: 'M 444 283 C 404 283, 392 280, 320 280', step: 2, shiftX: -32, shiftY: 206 },
+  { id: 'portfolios', label: 'Staff HR & Payroll', lines: ['Staff HR', '& Payroll'], detail: 'Compensation · Timesheets', x: 412, y: 456, path: 'M 430 456 C 416 396, 366 362, 320 280', step: 3, shiftX: -376, shiftY: 0 },
+  { id: 'rhythms', label: 'Scheduling & Attendance', lines: ['Scheduling &', 'Attendance'], detail: 'Multi-age · Daily logs', x: 36, y: 456, path: 'M 210 456 C 224 396, 274 362, 320 280', step: 4, shiftX: -32, shiftY: -206 },
+  { id: 'tuition', label: 'Tuition & Invoices', lines: ['Tuition &', 'Invoices'], detail: 'Itemized billing · Receipts', x: 4, y: 250, path: 'M 196 283 C 236 283, 248 280, 320 280', step: 5, shiftX: 32, shiftY: -212 },
 ]
 
 function StreamIcon({ id, x, y }: Pick<Stream, 'id' | 'x' | 'y'>) {
   return (
     <g className={styles.streamIcon} transform={`translate(${x + 14} ${y + 17})`} aria-hidden="true">
-      {id === 'tuition' && <><circle cx="10" cy="10" r="7.5" /><path d="M10 5.5v9M7.5 7.5h4a2 2 0 0 1 0 4h-3a2 2 0 0 0 0 4h4" /></>}
-      {id === 'studio' && <><path d="M10 1.5 18.5 10 10 18.5 1.5 10Z" /><path d="M10 5.5v9M5.5 10h9" /></>}
+      {id === 'tuition' && <><rect x="1.5" y="5.5" width="17" height="11" rx="2" /><path d="M1.5 9.5h17M4.5 13.5h5" /></>}
+      {id === 'studio' && <><rect x="4" y="2.5" width="12" height="15" rx="1.5" strokeWidth="1.35" /><path d="M7 2.5v2h6v-2" strokeWidth="1.35" /><path d="M7 10l2 2 4-4" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" /></>}
       {id === 'family' && <><path d="M2.5 9.5 10 3l7.5 6.5v8h-15Z" /><path d="M7.3 17.5v-5h5.4v5M7 9.5h6" /></>}
-      {id === 'admissions' && <><circle cx="7.2" cy="6.5" r="3.2" /><path d="M1.5 17c.8-4 2.7-6 5.7-6s5 2 5.8 6M15 5v10M12 8l3-3 3 3" /></>}
-      {id === 'portfolios' && <><rect x="3" y="4" width="12" height="14" rx="1.5" /><path d="M6 1.5h11.5V15M6.5 8h5M6.5 11h5" /></>}
-      {id === 'rhythms' && <><circle cx="10" cy="10" r="8" /><path d="M10 5.5V10l3.5 2M5 2.5V.5M15 2.5V.5" /></>}
+      {id === 'admissions' && <><rect x="1.5" y="3" width="14" height="10.5" rx="1.5" /><path d="M4.5 7.5h8M4.5 10.5h5.5" /><path d="M15 12l3-3 1.5 1.5-3 3h-1.5v-1.5Z" /></>}
+      {id === 'portfolios' && <><circle cx="8" cy="6.5" r="3.5" /><path d="M1.5 18c0-3.5 3-6 6.5-6" /><path d="M13.5 13l1.5 1.5 3.5-3.5" /></>}
+      {id === 'rhythms' && <><rect x="1.5" y="3" width="12" height="12.5" rx="1.5" /><path d="M1.5 7.5h12M5 1.5v3M11 1.5v3" /><circle cx="15.5" cy="15" r="4" /><path d="M15.5 13v2.5l1.5 1" /></>}
     </g>
   )
 }
@@ -69,8 +69,8 @@ export function HeroPreview() {
           </defs>
 
           <g className={styles.architectureLines} aria-hidden="true">
-            <circle cx="320" cy="280" r="112" />
-            <circle cx="320" cy="280" r="88" strokeDasharray="1 8" />
+            <circle cx="320" cy="280" r="84" />
+            <circle cx="320" cy="280" r="62" strokeDasharray="1 8" />
           </g>
 
           <g className={styles.flowLayer} aria-hidden="true">
@@ -101,8 +101,8 @@ export function HeroPreview() {
             onClick={() => toggleActive('core')}
             onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleActive('core') } }}
           >
-            <circle className={styles.coreGlow} cx="320" cy="280" r="42" filter="url(#hero-core-glow)" />
-            <circle className={styles.coreCard} cx="320" cy="280" r="38" filter="url(#hero-core-shadow)" />
+            <circle className={styles.coreGlow} cx="320" cy="280" r="38" filter="url(#hero-core-glow)" />
+            <circle className={styles.coreCard} cx="320" cy="280" r="34" filter="url(#hero-core-shadow)" />
             <g className={styles.logoMark} transform="translate(320 280) scale(0.25) translate(-84.5 -68)" aria-hidden="true">
               <path d="M10 114V55Q10 44 20 37L69 4Q78-2 87 4L136 37Q146 44 146 55V88" />
               <path d="M10 114Q10 130 27 130H63" />
