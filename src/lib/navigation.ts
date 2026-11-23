@@ -127,6 +127,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
     if (archetype === 'childcare') {
       return [
         {
+          groupTitle: 'Overview & Communication',
           links: [
             { href: '/dashboard', label: 'Dashboard', section: 'home', icon: 'home' },
             { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
@@ -175,6 +176,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
     if (archetype === 'elementary') {
       return [
         {
+          groupTitle: 'Overview & Communication',
           links: [
             { href: '/dashboard', label: 'Dashboard', section: 'home', icon: 'home' },
             { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
@@ -228,6 +230,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
       : []
     return [
       {
+        groupTitle: 'Overview & Communication',
         links: [
           { href: '/dashboard', label: 'Dashboard', section: 'home', icon: 'home' },
           { href: '/parents', label: 'Messages & Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },

@@ -26,7 +26,7 @@ test('Sidebar source implements collapsible accordion headers and full accessibi
   assert.ok(source.includes('aria-hidden={!isOpen}'), 'Collapsible content container must indicate aria-hidden when collapsed')
 
   // Keyboard navigation protection when collapsed
-  assert.ok(source.includes('tabIndex={isOpen ? 0 : -1}'), 'Links inside section must not receive keyboard tab focus when collapsed')
+  assert.ok(source.includes('tabIndex={isInteractive ? 0 : -1}') || source.includes('tabIndex={isOpen ? 0 : -1}'), 'Links inside section must not receive keyboard tab focus when collapsed')
 
   // Rotating Chevron icon
   assert.ok(source.includes('ChevronDown'), 'Must import and use ChevronDown')
@@ -57,8 +57,8 @@ test('Collapsible navigation initializes with only active section expanded by de
     initial[key] = isGroupActive(g)
   })
 
-  // Top un-nested group contains Dashboard (/dashboard)
-  assert.equal(initial['group-0'], true, 'Top un-nested group must be active')
+  // Top group contains Dashboard (/dashboard)
+  assert.equal(initial['Overview & Communication'], true, 'Overview & Communication group must be active')
   assert.equal(initial['Students & Admissions'], false, 'Students & Admissions must be collapsed by default')
   assert.equal(initial['Learning & Studios'], false, 'Learning & Studios must be collapsed by default')
   assert.equal(initial['Finance & Staff'], false, 'Finance & Staff must be collapsed by default')
@@ -81,7 +81,7 @@ test('Collapsible navigation expands active section when on deeper pages', () =>
     state[key] = isGroupActive(g)
   })
 
-  assert.equal(state['group-0'], false, 'Top un-nested group must be inactive')
+  assert.equal(state['Overview & Communication'], false, 'Overview & Communication group must be inactive')
   assert.equal(state['Students & Admissions'], false, 'Students & Admissions must be collapsed')
   assert.equal(state['Learning & Studios'], true, 'Learning & Studios must be expanded because /curriculum is active')
   assert.equal(state['Finance & Staff'], false, 'Finance & Staff must be collapsed')

@@ -76,6 +76,9 @@ const icons = {
 
 function getModuleIcon(title: string) {
   const lower = title.toLowerCase()
+  if (lower.includes('overview') || lower.includes('communication')) {
+    return LayoutDashboard
+  }
   if (
     lower.includes('student') ||
     lower.includes('children') ||
