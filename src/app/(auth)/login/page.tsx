@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Logo } from '@/components/brand/Logo'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
-import { loginIdentifierToEmail } from '@/lib/auth/student-login'
+import { loginIdentifierToEmail, isStudentLoginEmail, studentSecretToPassword } from '@/lib/auth/student-login'
 import YoungLearnerLogin from '@/components/auth/YoungLearnerLogin'
 
 type SchoolMembership = {
@@ -150,9 +150,10 @@ function LoginContent() {
     }
 
     const supabase = createClient()
+    const finalPassword = isStudentLoginEmail(normalizedEmail) ? studentSecretToPassword(password) : password
     const { data, error: signInError } = await supabase.auth.signInWithPassword({
       email: normalizedEmail,
-      password,
+      password: finalPassword,
     })
 
     if (signInError) {

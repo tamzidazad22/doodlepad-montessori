@@ -39,3 +39,21 @@ test('a kiosk login URL carries the identifier that signs the learner in', () =>
   // The sign-in form maps that identifier to the private student email used as the auth login.
   assert.equal(login.loginIdentifierToEmail(learner), login.usernameToEmail(learner))
 })
+
+test('studentSecretToPassword expands a 4-digit PIN with the pin: prefix', () => {
+  assert.equal(login.studentSecretToPassword('4782'), 'pin:4782')
+  assert.equal(login.studentSecretToPassword('0000'), 'pin:0000')
+  assert.equal(login.studentSecretToPassword('1234'), 'pin:1234')
+})
+
+test('studentSecretToPassword output for a 4-digit PIN is at least 6 characters', () => {
+  for (const pin of ['1234', '0000', '9999', '0001']) {
+    assert.ok(login.studentSecretToPassword(pin).length >= 6, `${pin} -> too short`)
+  }
+})
+
+test('studentSecretToPassword leaves standard passwords unchanged', () => {
+  assert.equal(login.studentSecretToPassword('password123'), 'password123')
+  assert.equal(login.studentSecretToPassword('mySecret99'), 'mySecret99')
+  assert.equal(login.studentSecretToPassword('longerpassword'), 'longerpassword')
+})

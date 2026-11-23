@@ -5,6 +5,7 @@ import {
   isValidStudentSecret,
   isValidUsername,
   normalizeUsername,
+  studentSecretToPassword,
   suggestUsername,
   usernameToEmail,
 } from '@/lib/auth/student-login'
@@ -39,6 +40,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   if ('error' in access) return fail(access.error, access.status)
   const body = await req.json().catch(() => ({}))
   const password = typeof body.password === 'string' ? body.password : ''
+  const authPassword = studentSecretToPassword(password)
   if (!isValidStudentSecret(password))
     return fail('Choose a 4-digit secret code or a password of at least 8 characters.', 400)
 
@@ -54,7 +56,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (lookupError) return fail('The login could not be checked.', 503)
 
   if (existing) {
-    const { error } = await admin.auth.admin.updateUserById(existing.user_id, { password })
+    const { error } = await admin.auth.admin.updateUserById(existing.user_id, { password: authPassword })
     if (error) return fail('The password could not be changed.', 500)
     return NextResponse.json({ username: existing.username, updated: true })
   }
@@ -74,11 +76,17 @@ export async function POST(req: NextRequest, { params }: Params) {
 
   const created = await admin.auth.admin.createUser({
     email: usernameToEmail(username),
-    password,
+    password: authPassword,
     email_confirm: true,
     app_metadata: { role: 'student' },
   })
-  if (created.error || !created.data.user) return fail('That username is taken. Try another.', 409)
+  if (created.error || !created.data.user) {
+    const msg = created.error?.message || ''
+    if (msg.toLowerCase().includes('already') || msg.toLowerCase().includes('registered') || msg.toLowerCase().includes('taken')) {
+      return fail('That username is taken. Try another.', 409)
+    }
+    return fail(msg || 'The login could not be created. Try again.', 400)
+  }
 
   const { error } = await admin.from('student_accounts').insert({
     student_id: id,

@@ -43,3 +43,12 @@ export function suggestUsername(firstName: string, random: () => number = Math.r
       .slice(0, 16) || 'student'
   return `${base}${Math.floor(100 + random() * 900)}`
 }
+
+/**
+ * Supabase Auth enforces a 6-character minimum for user passwords. For 4-digit student PINs,
+ * we expand them with a 'pin:' prefix (8 chars) so it satisfies Supabase Auth without leaking.
+ */
+export function studentSecretToPassword(secret: string): string {
+  const trimmed = secret.trim()
+  return /^\d{4}$/.test(trimmed) ? `pin:${trimmed}` : trimmed
+}

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Backpack, Delete, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
-import { loginIdentifierToEmail } from '@/lib/auth/student-login'
+import { loginIdentifierToEmail, studentSecretToPassword } from '@/lib/auth/student-login'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 
 // A gentle sign-in for ages 3–6 who cannot type a long password: they find their name, pick a
@@ -51,7 +51,7 @@ export default function YoungLearnerLogin({
       const supabase = createClient()
       const { data, error } = await supabase.auth.signInWithPassword({
         email: loginIdentifierToEmail(username.trim()),
-        password: code,
+        password: studentSecretToPassword(code),
       })
       if (error) {
         setError('That code didn’t work. Try your 4 numbers again.')

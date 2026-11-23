@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireAnnouncer } from '@/lib/auth/operator'
-import { usernameToEmail } from '@/lib/auth/student-login'
+import { usernameToEmail, studentSecretToPassword } from '@/lib/auth/student-login'
 import { deriveLearnerPinHint, kioskLoginIdentifier, type KioskStudent } from '@/lib/kiosk-badges'
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
@@ -53,7 +53,7 @@ export async function POST() {
 
     const created = await admin.auth.admin.createUser({
       email: usernameToEmail(username),
-      password: deriveLearnerPinHint(student),
+      password: studentSecretToPassword(deriveLearnerPinHint(student)),
       email_confirm: true,
       app_metadata: { role: 'student' },
     })
