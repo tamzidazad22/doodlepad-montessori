@@ -9,10 +9,10 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { DisclosureChevron } from '@/components/ui/disclosure-chevron'
 import { summarizeObjectives } from '@/lib/activity-summary'
-import { ResourceEditor, ResourceLinks } from '@/components/LearningResources'
+import { ResourceEditor, ResourceLinks, isImageResource } from '@/components/LearningResources'
 import MasteryRubricView from '@/components/mastery/MasteryRubricView'
 import { buildMasteryByStudent } from '@/lib/mastery-progress'
-import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X } from 'lucide-react'
+import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download } from 'lucide-react'
 import { STARTER_ACTIVITY_PRESETS, extractActivityTags } from '@/lib/starter-activities'
 import { detectMeetingProvider, detectInteractiveResource } from '@/lib/virtual-classroom'
 import { whiteboardHref } from '@/lib/whiteboard'
@@ -213,6 +213,13 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     [legacy, setLegacy] = useState('')
   const [sessionActivitySearch, setSessionActivitySearch] = useState('')
   const [showSwapActivityPicker, setShowSwapActivityPicker] = useState(false)
+  const [fullPreview, setFullPreview] = useState<{
+    src: string
+    title: string
+    subtitle?: string
+    downloadUrl?: string
+  } | null>(null)
+  const [uploadingStudentWork, setUploadingStudentWork] = useState<string | null>(null)
   // Course / subject series scheduling (multiple sessions created in one batch).
   const [seriesMode, setSeriesMode] = useState(false)
   const [series, setSeries] = useState<{
@@ -332,6 +339,49 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     if (!res.ok) throw new Error(body.error || 'Learning could not be loaded.')
     setData(body)
   }, [])
+  async function handleUploadStudentWork(sessionId: string, studentId: string, file: File) {
+    const key = `${sessionId}-${studentId}`
+    setUploadingStudentWork(key)
+    setError('')
+    setNotice('')
+    try {
+      const form = new FormData()
+      form.append('file', file)
+      form.append('session_id', sessionId)
+      const res = await fetch('/api/learning-files', { method: 'POST', body: form })
+      const body = await res.json()
+      if (!res.ok || !body.resource?.file_id) {
+        throw new Error(body.error || 'The file could not be uploaded. Try again.')
+      }
+      const newResource = { title: body.resource.title || file.name, file_id: body.resource.file_id }
+      const existingWork = data?.work.find((w) => w.session_id === sessionId && w.student_id === studentId)
+      const currentResources = existingWork?.resources || []
+      const nextResources = [...currentResources, newResource]
+      const isImg = file.type.startsWith('image/') || isImageResource(newResource)
+
+      const saveRes = await fetch('/api/learning-workspace', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'student_work',
+          session_id: sessionId,
+          student_id: studentId,
+          resources: nextResources,
+          add_to_snapshot: isImg,
+          new_files: isImg ? [newResource] : [],
+        }),
+      })
+      const saveBody = await saveRes.json()
+      if (!saveRes.ok) throw new Error(saveBody.error || 'Could not save student work.')
+      await refresh()
+      const st = data?.students.find((p) => p.id === studentId)
+      setNotice(`Student work uploaded and attached for ${st ? name(st) : 'student'}.`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Upload failed.')
+    } finally {
+      setUploadingStudentWork(null)
+    }
+  }
   useEffect(() => {
     let cancelled = false
     void fetch('/api/learning-workspace', { cache: 'no-store' })
@@ -2434,7 +2484,14 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                       <h3 className="mt-1 font-semibold">{s.activity_snapshot?.title || (s as any).title || (s as any).custom_topic || 'Class Session'}</h3>
                       <p className="mt-1 text-sm text-slate-500">{compact ? when(s) : stamp(s)}</p>
                     </div>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href={whiteboardHref(s.id, s.class_id)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-2xs hover:bg-slate-50 transition-colors"
+                      >
+                        <Presentation className="h-3.5 w-3.5 text-indigo-600" />
+                        Launch Live Whiteboard
+                      </Link>
                       {open && (
                         <Button variant="outline" onClick={() => editSession(s)}>
                           {compact ? 'Edit or reschedule' : 'Edit / reschedule'}
@@ -2514,6 +2571,183 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                         </p>
                       )}
                       <ResourceLinks items={s.activity_snapshot?.resources || []} />
+
+                      {/* Session Materials & Whiteboard Snapshots */}
+                      {(() => {
+                        const whiteboardWork = ((s.activity_snapshot as any)?.whiteboard_work || []) as Array<{
+                          saved_at: string
+                          student_id: string
+                          file_id: string
+                          title: string
+                        }>
+                        const teacherSnapshots = (s.activity_snapshot?.resources || []).filter(
+                          (r) => r.file_id && (isImageResource(r) || r.title?.toLowerCase().includes('board') || r.title?.toLowerCase().includes('snapshot'))
+                        )
+                        return (
+                          <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4 space-y-3.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-100/80 pb-2.5">
+                              <div className="flex items-center gap-2">
+                                <Presentation className="h-4 w-4 text-indigo-600" />
+                                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                                  Session Materials & Whiteboard Snapshots
+                                </h4>
+                              </div>
+                              <Link
+                                href={whiteboardHref(s.id, s.class_id)}
+                                className="inline-flex items-center gap-1.5 rounded-lg border-2 border-[var(--navy)] bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-[var(--navy-hover)] transition-colors"
+                              >
+                                <Presentation className="h-3.5 w-3.5" />
+                                Launch Live Whiteboard
+                              </Link>
+                            </div>
+
+                            {/* Teacher Saved Snapshots */}
+                            {teacherSnapshots.length > 0 && (
+                              <div className="space-y-2">
+                                <p className="text-xs font-semibold text-slate-700">Teacher Board Snapshot</p>
+                                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                                  {teacherSnapshots.map((ts, idx) => (
+                                    <div
+                                      key={idx}
+                                      className="group relative flex flex-col overflow-hidden rounded-lg border border-[var(--line)] bg-white shadow-2xs"
+                                    >
+                                      <div
+                                        className="relative aspect-video w-full cursor-pointer overflow-hidden bg-slate-100 flex items-center justify-center"
+                                        onClick={() =>
+                                          setFullPreview({
+                                            src: `/api/learning-files/${ts.file_id}?preview=1`,
+                                            title: ts.title || 'Teacher Whiteboard Snapshot',
+                                            downloadUrl: `/api/learning-files/${ts.file_id}`,
+                                            subtitle: 'Teacher Board Snapshot',
+                                          })
+                                        }
+                                      >
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img
+                                          src={`/api/learning-files/${ts.file_id}?preview=1`}
+                                          alt={ts.title || 'Teacher Board Snapshot'}
+                                          className="h-full w-full object-cover transition duration-150 group-hover:scale-105"
+                                        />
+                                        <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                          <span className="inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white">
+                                            <Maximize2 className="h-3 w-3" /> Full size
+                                          </span>
+                                        </div>
+                                      </div>
+                                      <div className="flex items-center justify-between p-2.5">
+                                        <span className="truncate text-xs font-medium text-[var(--navy)]" title={ts.title}>
+                                          {ts.title || 'Teacher Board Snapshot'}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setFullPreview({
+                                              src: `/api/learning-files/${ts.file_id}?preview=1`,
+                                              title: ts.title || 'Teacher Whiteboard Snapshot',
+                                              downloadUrl: `/api/learning-files/${ts.file_id}`,
+                                              subtitle: 'Teacher Board Snapshot',
+                                            })
+                                          }
+                                          className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 shrink-0"
+                                        >
+                                          View full size
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Student Saved Drawings */}
+                            {whiteboardWork.length > 0 && (
+                              <div className="space-y-2">
+                                <p className="text-xs font-semibold text-slate-700">
+                                  Student Whiteboard Drawings ({whiteboardWork.length})
+                                </p>
+                                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                                  {whiteboardWork.map((item, idx) => {
+                                    const student = data.students.find((st) => st.id === item.student_id)
+                                    const studentName = student ? name(student) : 'Student'
+                                    const dateObj = item.saved_at ? new Date(item.saved_at) : null
+                                    const timeStr = dateObj ? dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''
+                                    const fullTimeStr = dateObj ? dateObj.toLocaleString() : undefined
+                                    return (
+                                      <div
+                                        key={idx}
+                                        className="group relative flex flex-col overflow-hidden rounded-lg border border-[var(--line)] bg-white shadow-2xs"
+                                      >
+                                        <div
+                                          className="relative aspect-video w-full cursor-pointer overflow-hidden bg-slate-100 flex items-center justify-center"
+                                          onClick={() =>
+                                            setFullPreview({
+                                              src: `/api/learning-files/${item.file_id}?preview=1`,
+                                              title: `${studentName}'s Drawing`,
+                                              subtitle: fullTimeStr,
+                                              downloadUrl: `/api/learning-files/${item.file_id}`,
+                                            })
+                                          }
+                                        >
+                                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                                          <img
+                                            src={`/api/learning-files/${item.file_id}?preview=1`}
+                                            alt={`${studentName}'s Drawing`}
+                                            className="h-full w-full object-cover transition duration-150 group-hover:scale-105"
+                                          />
+                                          <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                            <span className="inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white">
+                                              <Maximize2 className="h-3 w-3" /> Full size
+                                            </span>
+                                          </div>
+                                        </div>
+                                        <div className="p-2.5 space-y-1">
+                                          <div className="flex items-center justify-between gap-1">
+                                            <p className="truncate text-xs font-semibold text-[var(--navy)]">{studentName}</p>
+                                            {timeStr && <span className="text-[10px] text-slate-400 shrink-0">{timeStr}</span>}
+                                          </div>
+                                          <div className="flex items-center justify-between gap-2 pt-0.5">
+                                            <span className="truncate text-[11px] text-slate-500" title={item.title}>
+                                              {item.title || 'Student Drawing'}
+                                            </span>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setFullPreview({
+                                                  src: `/api/learning-files/${item.file_id}?preview=1`,
+                                                  title: `${studentName}'s Drawing`,
+                                                  subtitle: fullTimeStr,
+                                                  downloadUrl: `/api/learning-files/${item.file_id}`,
+                                                })
+                                              }
+                                              className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800 shrink-0"
+                                            >
+                                              <Maximize2 className="h-3 w-3" />
+                                              View full size
+                                            </button>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    )
+                                  })}
+                                </div>
+                              </div>
+                            )}
+
+                            {teacherSnapshots.length === 0 && whiteboardWork.length === 0 && (
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 py-1">
+                                <p>No whiteboard snapshots or student drawings archived for this session yet.</p>
+                                <Link
+                                  href={whiteboardHref(s.id, s.class_id)}
+                                  className="font-semibold text-indigo-600 hover:text-indigo-800 underline underline-offset-2"
+                                >
+                                  Open live whiteboard to capture work →
+                                </Link>
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })()}
+
                       {s.private_notes && (
                         <p className="text-sm text-slate-500">Private preparation: {s.private_notes}</p>
                       )}
@@ -2523,22 +2757,54 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                       <div className="flex flex-wrap gap-2">
                         {s.student_ids.map((id) => {
                           const r = data.records.find((r) => r.session_id === s.id && r.student_id === id)
+                          const st = data.students.find((p) => p.id === id)
+                          const studentName = st ? name(st) : 'Student'
+                          const isUploading = uploadingStudentWork === `${s.id}-${id}`
                           return (
-                            <Button
+                            <div
                               key={id}
-                              variant="outline"
-                              disabled={s.status === 'cancelled' || busy}
-                              onClick={() => {
-                                if (dirty && !window.confirm('Discard unsaved changes?')) return
-                                setRecord(r || blankRecord(s.id, id))
-                                setSession(null)
-                                setActivity(null)
-                                setDirty(false)
-                              }}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white p-1 shadow-2xs text-xs"
                             >
-                              {name(data.students.find((p) => p.id === id))} ·{' '}
-                              {r ? label(r.attendance) : 'Not recorded'}
-                            </Button>
+                              <Button
+                                key={id}
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-xs font-medium"
+                                disabled={s.status === 'cancelled' || busy}
+                                onClick={() => {
+                                  if (dirty && !window.confirm('Discard unsaved changes?')) return
+                                  setRecord(r || blankRecord(s.id, id))
+                                  setSession(null)
+                                  setActivity(null)
+                                  setDirty(false)
+                                }}
+                              >
+                                {name(data.students.find((p) => p.id === id))} ·{' '}
+                                {r ? label(r.attendance) : 'Not recorded'}
+                              </Button>
+                              <label
+                                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                                  isUploading
+                                    ? 'bg-slate-100 text-slate-400 pointer-events-none'
+                                    : 'bg-slate-50 text-[var(--navy)] hover:bg-slate-100 border border-slate-200'
+                                }`}
+                                title={`Upload work or physical project photo for ${studentName}`}
+                              >
+                                <Upload className="h-3 w-3 text-indigo-600" />
+                                <span>{isUploading ? 'Uploading…' : 'Upload Student Work / Photo'}</span>
+                                <input
+                                  type="file"
+                                  className="sr-only"
+                                  accept="image/*,.pdf,.png,.jpg,.jpeg,.webp"
+                                  disabled={isUploading || busy}
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0]
+                                    if (file) void handleUploadStudentWork(s.id, id, file)
+                                    e.target.value = ''
+                                  }}
+                                />
+                              </label>
+                            </div>
                           )
                         })}
                       </div>
@@ -2924,6 +3190,55 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
             </section>
           )
         })()}
+
+      {fullPreview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs animate-in fade-in duration-150"
+          onClick={() => setFullPreview(null)}
+        >
+          <div
+            className="relative flex max-h-[90vh] max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+              <div>
+                <h3 className="text-sm font-bold text-[var(--navy)]">{fullPreview.title}</h3>
+                {fullPreview.subtitle && (
+                  <p className="text-xs text-slate-500">{fullPreview.subtitle}</p>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                {fullPreview.downloadUrl && (
+                  <a
+                    href={fullPreview.downloadUrl}
+                    download
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[var(--line)] bg-white px-2.5 py-1 text-xs font-semibold text-[var(--navy)] hover:bg-slate-50"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Download
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setFullPreview(null)}
+                  className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  aria-label="Close preview"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex items-center justify-center bg-slate-900/5 p-4 overflow-auto max-h-[80vh]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={fullPreview.src}
+                alt={fullPreview.title}
+                className="max-h-[72vh] max-w-full rounded-md object-contain shadow-sm"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   )
 }
