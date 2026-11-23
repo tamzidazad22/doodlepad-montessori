@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Check, Columns2, Download, ExternalLink, Focus, LayoutGrid, MessageSquarePlus, Paperclip, Presentation, Save, X } from 'lucide-react'
+import { ArrowLeft, Check, Columns2, Download, ExternalLink, Focus, LayoutGrid, MessageSquarePlus, Minimize2, Paperclip, Presentation, Save, X } from 'lucide-react'
 import BoardCanvas, { MiniBoard, exportBoardPng, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
 import { LEVEL_LABELS } from '@/lib/gradebook-grid'
@@ -172,8 +172,16 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
 
   // Fullscreen state & container ref
   const canvasWrapperRef = useRef<HTMLDivElement>(null)
-  const [isFullscreen, setIsFullscreen] = useState(false)
-  const [isCssFullscreen, setIsCssFullscreen] = useState(false)
+  const [isFullscreen, setIsFullscreen] = useState(() => {
+    if (typeof window === 'undefined') return false
+    const params = new URLSearchParams(window.location.search)
+    return params.get('fullscreen') === 'true' || params.get('mode') === 'standalone'
+  })
+  const [isCssFullscreen, setIsCssFullscreen] = useState(() => {
+    if (typeof window === 'undefined') return false
+    const params = new URLSearchParams(window.location.search)
+    return params.get('fullscreen') === 'true' || params.get('mode') === 'standalone'
+  })
 
   const toggleFullscreen = useCallback(async () => {
     if (isFullscreen) {
@@ -186,6 +194,13 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
       }
       setIsFullscreen(false)
       setIsCssFullscreen(false)
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href)
+        if (url.searchParams.has('fullscreen')) {
+          url.searchParams.delete('fullscreen')
+          window.history.replaceState(null, '', `${url.pathname}${url.search ? url.search : ''}`)
+        }
+      }
     } else {
       const el = canvasWrapperRef.current
       if (el && typeof el.requestFullscreen === 'function') {
@@ -213,6 +228,13 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
       } else {
         setIsFullscreen(false)
         setIsCssFullscreen(false)
+        if (typeof window !== 'undefined') {
+          const url = new URL(window.location.href)
+          if (url.searchParams.has('fullscreen')) {
+            url.searchParams.delete('fullscreen')
+            window.history.replaceState(null, '', `${url.pathname}${url.search ? url.search : ''}`)
+          }
+        }
       }
     }
     document.addEventListener('fullscreenchange', handleFullscreenChange)
@@ -225,6 +247,13 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
       if (e.key === 'Escape') {
         setIsFullscreen(false)
         setIsCssFullscreen(false)
+        if (typeof window !== 'undefined') {
+          const url = new URL(window.location.href)
+          if (url.searchParams.has('fullscreen')) {
+            url.searchParams.delete('fullscreen')
+            window.history.replaceState(null, '', `${url.pathname}${url.search ? url.search : ''}`)
+          }
+        }
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -236,6 +265,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
     const currentUrl = new URL(window.location.href)
     if (klass?.id) currentUrl.searchParams.set('class', klass.id)
     if (session?.id) currentUrl.searchParams.set('session', session.id)
+    currentUrl.searchParams.set('fullscreen', 'true')
     window.open(currentUrl.toString(), '_blank', 'noopener,noreferrer')
   }, [klass?.id, session?.id])
 
@@ -629,10 +659,31 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
             ref={canvasWrapperRef}
             className={
               isFullscreen
-                ? 'fixed inset-0 z-50 flex flex-col bg-[var(--bg,#f8fafc)] p-4 space-y-2 overflow-hidden'
+                ? 'fixed inset-0 z-[100] flex flex-col bg-[var(--bg,#f8fafc)] p-3 sm:p-4 space-y-2 overflow-hidden'
                 : 'space-y-2'
             }
           >
+            {isFullscreen && (
+              <div className="flex items-center justify-between rounded-xl border border-[var(--line)] bg-white px-3 py-1.5 text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-[var(--navy)]">
+                    {session ? sessionHeading(session, klass.name) : `Class board - ${klass.name}`}
+                  </span>
+                  <span className="rounded-full bg-[var(--emerald-tint)] px-2 py-0.5 text-[11px] font-semibold text-[var(--emerald-dark)]">
+                    Full Screen Canvas
+                  </span>
+                  <span className="text-[11px] text-slate-500">{saveLabel}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={toggleFullscreen}
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--line)] bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-[var(--bg-soft)] transition-colors"
+                >
+                  <Minimize2 className="h-3.5 w-3.5" />
+                  Exit full screen
+                </button>
+              </div>
+            )}
             <WhiteboardToolbar {...mainTools} />
             <BoardCanvas
               objects={hist.present}
@@ -666,10 +717,31 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
       ref={canvasWrapperRef}
       className={
         isFullscreen
-          ? 'fixed inset-0 z-50 flex flex-col bg-[var(--bg,#f8fafc)] p-4 space-y-2 overflow-hidden'
+          ? 'fixed inset-0 z-[100] flex flex-col bg-[var(--bg,#f8fafc)] p-3 sm:p-4 space-y-2 overflow-hidden'
           : 'space-y-2'
       }
     >
+      {isFullscreen && (
+        <div className="flex items-center justify-between rounded-xl border border-[var(--line)] bg-white px-3 py-1.5 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="font-bold text-[var(--navy)]">
+              {session ? sessionHeading(session, klass.name) : `Class board - ${klass.name}`}
+            </span>
+            <span className="rounded-full bg-[var(--emerald-tint)] px-2 py-0.5 text-[11px] font-semibold text-[var(--emerald-dark)]">
+              Full Screen Canvas
+            </span>
+            <span className="text-[11px] text-slate-500">{saveLabel}</span>
+          </div>
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="inline-flex items-center gap-1 rounded-md border border-[var(--line)] bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-[var(--bg-soft)] transition-colors"
+          >
+            <Minimize2 className="h-3.5 w-3.5" />
+            Exit full screen
+          </button>
+        </div>
+      )}
       <WhiteboardToolbar {...mainTools} />
       <BoardCanvas
         objects={hist.present}

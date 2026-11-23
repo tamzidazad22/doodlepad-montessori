@@ -132,8 +132,8 @@ test('WhiteboardClient provides CSS fallback state and Escape key listener when 
     'Must track isCssFullscreen state for fallback',
   )
   assert.ok(
-    clientSource.includes('fixed inset-0 z-50 flex flex-col'),
-    'Must apply fixed inset-0 z-50 flex flex-col for fullscreen presentation',
+    clientSource.includes('fixed inset-0 z-[100] flex flex-col'),
+    'Must apply fixed inset-0 z-[100] flex flex-col for fullscreen presentation',
   )
 
   // Keyboard Escape listener for CSS fallback
@@ -320,4 +320,88 @@ test('Focus / Annotate BoardCanvas expands cleanly with flex-1 min-h-0', () => {
     'BoardCanvas in focus / annotate mode must expand with flex-1 min-h-0',
   )
 })
+
+test('WhiteboardClient handleOpenNewWindow appends fullscreen=true', () => {
+  const clientSource = readSource('src/app/(dashboard)/whiteboard/WhiteboardClient.tsx')
+
+  assert.ok(
+    clientSource.includes("currentUrl.searchParams.set('fullscreen', 'true')"),
+    'handleOpenNewWindow must append fullscreen=true query parameter',
+  )
+
+  // Functional test for URL generation
+  const buildNewWindowUrl = (originPath, classId, sessionId) => {
+    const url = new URL(originPath, 'https://microschool.local')
+    if (classId) url.searchParams.set('class', classId)
+    if (sessionId) url.searchParams.set('session', sessionId)
+    url.searchParams.set('fullscreen', 'true')
+    return url.toString()
+  }
+
+  assert.equal(
+    buildNewWindowUrl('/whiteboard', 'c-1', 's-2'),
+    'https://microschool.local/whiteboard?class=c-1&session=s-2&fullscreen=true',
+  )
+})
+
+test('WhiteboardClient isFullscreen initializes from fullscreen=true or mode=standalone', () => {
+  const clientSource = readSource('src/app/(dashboard)/whiteboard/WhiteboardClient.tsx')
+
+  assert.ok(
+    clientSource.includes("params.get('fullscreen') === 'true' || params.get('mode') === 'standalone'"),
+    'isFullscreen and isCssFullscreen must initialize by checking fullscreen=true or mode=standalone',
+  )
+
+  // Functional test for URL query param initializer logic
+  const checkInitialFullscreen = (searchString) => {
+    const params = new URLSearchParams(searchString)
+    return params.get('fullscreen') === 'true' || params.get('mode') === 'standalone'
+  }
+
+  assert.equal(checkInitialFullscreen('?fullscreen=true'), true, 'Should be true when fullscreen=true')
+  assert.equal(checkInitialFullscreen('?class=c1&fullscreen=true'), true, 'Should be true with class and fullscreen=true')
+  assert.equal(checkInitialFullscreen('?mode=standalone'), true, 'Should be true when mode=standalone')
+  assert.equal(checkInitialFullscreen('?fullscreen=false'), false, 'Should be false when fullscreen=false')
+  assert.equal(checkInitialFullscreen(''), false, 'Should be false when search params empty')
+})
+
+test('WhiteboardClient applies z-[100] full screen canvas overlay for teacher and student', () => {
+  const clientSource = readSource('src/app/(dashboard)/whiteboard/WhiteboardClient.tsx')
+
+  assert.ok(
+    clientSource.includes("fixed inset-0 z-[100] flex flex-col bg-[var(--bg,#f8fafc)] p-3 sm:p-4 space-y-2 overflow-hidden"),
+    'Must apply z-[100] container overlay to sit reliably above dashboard sidebar (z-50)',
+  )
+})
+
+test('WhiteboardClient cleans up fullscreen query param on exit via window.history.replaceState', () => {
+  const clientSource = readSource('src/app/(dashboard)/whiteboard/WhiteboardClient.tsx')
+
+  assert.ok(
+    clientSource.includes("url.searchParams.delete('fullscreen')"),
+    'Must delete fullscreen parameter from searchParams on exit',
+  )
+  assert.ok(
+    clientSource.includes("window.history.replaceState(null, '', `${url.pathname}${url.search ? url.search : ''}`)"),
+    'Must replace URL state without triggering page reload',
+  )
+})
+
+test('WhiteboardClient renders clean compact header bar in full screen mode with exit button', () => {
+  const clientSource = readSource('src/app/(dashboard)/whiteboard/WhiteboardClient.tsx')
+
+  assert.ok(
+    clientSource.includes('Full Screen Canvas'),
+    'Must render Full Screen Canvas badge in fullscreen mode',
+  )
+  assert.ok(
+    clientSource.includes('Exit full screen'),
+    'Must render Exit full screen button in fullscreen header',
+  )
+  assert.ok(
+    clientSource.includes('Minimize2'),
+    'Must use Minimize2 icon for Exit full screen action',
+  )
+})
+
 
