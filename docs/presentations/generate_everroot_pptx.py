@@ -2,7 +2,7 @@
 """
 Generate the Everroot Academy Pitch Deck (.pptx)
 16:9 Widescreen (13.333 x 7.5 inches)
-Doodlepad Tactile Editorial Design System - Brief & Modular Edition
+Doodlepad Tactile Editorial Design System - 5-Slide Composable Modules Edition
 """
 
 import os
@@ -72,68 +72,32 @@ def create_everroot_deck():
                 "Key Takeaway: Consolidating fragmented point solutions restores operational calm and keeps educators focused on teaching and mentorship."
             )
         },
-        # Slide 3: The Composable Architecture: A Modular Foundation (Dark)
+        # Slide 3: Composable Modules (Dark) - 8 Modules in 2x4 Grid
         {
             "theme": "dark",
-            "kicker": "THE ARCHITECTURAL SHIFT",
-            "title": "A Modular, Lego-Brick Foundation",
-            "subtitle": "Built from independent building blocks. Toggle on what Everroot needs; leave the rest off.",
-            "type": "grid_4",
+            "kicker": "A COMPOSABLE OPERATING SYSTEM",
+            "title": "Composable Modules, Zero Bloat",
+            "subtitle": "Activate only the modules Everroot needs; leave the rest behind. All unified on a single data core.",
+            "type": "grid_8",
             "cards": [
-                ("Modular Lego Bricks", "Doodlepad is architected from decoupled, composable building blocks that work seamlessly together."),
-                ("Toggle On What You Need", "Activate only the modules Everroot requires; keep everything else turned off for a clutter-free experience."),
-                ("Unified Data Core", "Every active module connects to a single shared foundation—no duplicate entry, no sync pipelines, no CSV juggling."),
-                ("Evolves With Your Studio", "Easily introduce additional modules as your community expands, programs diversify, or needs evolve.")
+                ("Mastery Gradebook & Assessment", "Flexible skill rubrics, multi-attempt evidence tracking, and authentic growth trajectories without arbitrary letter grades."),
+                ("Interactive Whiteboard Studio", "Real-time collaborative canvas with live student grid oversight, visual sketches, and interactive annotations."),
+                ("Curriculum & Inquiry Quests", "Interdisciplinary guiding themes, multi-age project milestones, and community-connected field expeditions."),
+                ("Living Student Portfolios", "Dynamic digital showcases capturing multimodal student reflections across sketches, audio, photos, and writing."),
+                ("Tuition, Invoicing & Billing", "Automated tuition schedules, itemized family discounts (military, sibling), and transparent invoice sorting."),
+                ("Family Portal & Communication", "Curated studio updates, real-time photo feeds, transparent progress visibility, and unified parent messaging."),
+                ("Digital Forms & Enrolment Intake", "Customizable digital admissions, emergency contacts, medical releases, and automated onboarding packets."),
+                ("Studio Scheduling & Attendance", "Flexible session management, mixed-age cohort tracking, and friction-free check-ins for hybrid schedules.")
             ],
             "notes": (
-                "We believe software should bend to your school’s vision, never the reverse. Traditional all-in-one software is bloated and overwhelming; "
-                "point solutions create endless integration headaches. Doodlepad takes a modular lego-brick approach. You start with the exact building blocks "
-                "Everroot needs today, creating an uncluttered, calm environment. When you're ready for new workflows, turning them on is seamless.\n\n"
-                "Key Takeaway: A composable architecture provides complete flexibility: activate the modules you need and keep your workspace clean and focused."
+                "Rather than forcing Everroot to adopt a rigid all-in-one monolith or stitch together eight disconnected subscription apps, "
+                "Doodlepad provides a single composable platform. Every module—from mastery tracking and interactive whiteboards to tuition billing "
+                "and family communications—plugs into the same shared data core. You activate only the modules that serve your studio model today, "
+                "ensuring zero bloat for educators and a clean, unified experience for students and families.\n\n"
+                "Key Takeaway: Eight purpose-built modules unified on one composable foundation—activate only what you need with zero bloat."
             )
         },
-        # Slide 4: Learning & Studio Modules (Light)
-        {
-            "theme": "light",
-            "kicker": "PEDAGOGICAL CAPABILITIES",
-            "title": "Learning & Studio Modules",
-            "subtitle": "Empowering student agency, tactile inquiry, and authentic mastery.",
-            "type": "grid_4",
-            "cards": [
-                ("Mastery & Assessment", "Flexible skill rubrics, visual artifact evidence, and multi-attempt progress tracking without arbitrary letter grades."),
-                ("Interactive Whiteboard Studio", "Collaborative visual canvas, live student grid oversight, and real-time sketching and annotation."),
-                ("Curriculum & Inquiry Quests", "Multi-age guiding themes, project blocks, and community-connected field investigations."),
-                ("Living Student Portfolios", "Living digital portfolios supporting multi-modal student reflections across sketches, photos, documents, and voice.")
-            ],
-            "notes": (
-                "Our learning modules are crafted to honor inquiry-driven, student-centered education. The Mastery & Assessment module captures true competence "
-                "and continuous growth through multi-attempt trajectories rather than punitive averages. The Interactive Whiteboard module gives you an immediate "
-                "visual window into student thinking during studio sessions. Inquiry Quests organize multidisciplinary themes, while Living Portfolios celebrate "
-                "tactile work and multimodal reflections.\n\n"
-                "Key Takeaway: Pedagogical modules designed for authentic inquiry, multi-modal expression, and mastery-based growth."
-            )
-        },
-        # Slide 5: Operations & Community Modules (Light)
-        {
-            "theme": "light",
-            "kicker": "ADMINISTRATIVE CALM",
-            "title": "Operations & Community Modules",
-            "subtitle": "Streamlined business mechanics and transparent guardian engagement.",
-            "type": "grid_4",
-            "cards": [
-                ("Tuition & Billing", "Transparent fee structures, itemized family discounts (military, sibling), and clean invoice sorting."),
-                ("Family Portal & Feed", "Streamlined guardian communication, curated photo streams, and real-time progress visibility."),
-                ("Forms & Digital Intake", "Customizable digital intake forms, liability waivers, and automated onboarding packets."),
-                ("Studio Scheduling & Attendance", "Studio session management, multi-age cohort groupings, and flexible attendance tracking.")
-            ],
-            "notes": (
-                "Running an independent microschool requires reliable, transparent operational infrastructure. The Tuition & Billing module simplifies family "
-                "accounting with clear fee formulas and organized invoice ledgers. The Family Portal gives guardians an intimate, real-time window into their child’s "
-                "daily studio experiences. Forms & Enrollment streamline onboarding paperwork, while Attendance & Scheduling accommodates flexible, hybrid timetables.\n\n"
-                "Key Takeaway: Operational modules engineered for administrative clarity, peace of mind, and transparent community engagement."
-            )
-        },
-        # Slide 6: The Everroot Fit (Tint)
+        # Slide 4: The Everroot Fit (Tint)
         {
             "theme": "tint",
             "kicker": "WHY IT FITS EVERROOT",
@@ -153,7 +117,7 @@ def create_everroot_deck():
                 "Key Takeaway: Doodlepad naturally aligns with Everroot's multi-age, neurodivergent-friendly, and hybrid learning model."
             )
         },
-        # Slide 7: Next Step: A Low-Friction Pilot (Dark)
+        # Slide 5: Next Step: A Low-Friction Pilot (Dark)
         {
             "theme": "dark",
             "kicker": "GETTING STARTED",
@@ -281,7 +245,7 @@ def create_everroot_deck():
             p.font.bold = True
             p.font.color.rgb = text_title_color
 
-            box = slide.shapes.add_textbox(Inches(0.8), Inches(1.8), Inches(11.5), Inches(0.55))
+            box = slide.shapes.add_textbox(Inches(0.8), Inches(1.78), Inches(11.5), Inches(0.52))
             tf = box.text_frame
             tf.word_wrap = True
             p = tf.paragraphs[0]
@@ -329,6 +293,48 @@ def create_everroot_deck():
                 p_desc.text = desc
                 p_desc.font.name = FONT_BODY
                 p_desc.font.size = Pt(12)
+                p_desc.font.color.rgb = card_body_color
+
+        elif data["type"] == "grid_8":
+            # 2 rows x 4 columns Grid of polished Cards
+            card_w = Inches(2.75)
+            card_h = Inches(2.02)
+            gap_x = Inches(0.24)
+            gap_y = Inches(0.22)
+            origin_x = Inches(0.8)
+            origin_y = Inches(2.55)
+
+            for idx, (title, desc) in enumerate(data["cards"]):
+                col = idx % 4
+                row = idx // 4
+                x = origin_x + col * (card_w + gap_x)
+                y = origin_y + row * (card_h + gap_y)
+
+                card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y, card_w, card_h)
+                card.fill.solid()
+                card.fill.fore_color.rgb = card_bg_color
+                card.line.color.rgb = card_border_color
+                card.line.width = Pt(1.1)
+
+                tf = card.text_frame
+                tf.word_wrap = True
+                tf.margin_left = Inches(0.22)
+                tf.margin_top = Inches(0.20)
+                tf.margin_right = Inches(0.22)
+                tf.margin_bottom = Inches(0.12)
+
+                p_title = tf.paragraphs[0]
+                p_title.text = title
+                p_title.font.name = FONT_HEADING
+                p_title.font.size = Pt(13)
+                p_title.font.bold = True
+                p_title.font.color.rgb = card_title_color
+                p_title.space_after = Pt(4)
+
+                p_desc = tf.add_paragraph()
+                p_desc.text = desc
+                p_desc.font.name = FONT_BODY
+                p_desc.font.size = Pt(10.5)
                 p_desc.font.color.rgb = card_body_color
 
         elif data["type"] == "steps_3":

@@ -117,9 +117,9 @@ button { font: inherit; }
 }
 h1, h2, p { margin: 0; }
 h1, h2 {
-  font-size: clamp(1.85rem, 4.4cqi, 3.8rem);
+  font-size: clamp(1.85rem, 4.2cqi, 3.6rem);
   letter-spacing: -.045em;
-  line-height: 1.08;
+  line-height: 1.1;
   font-weight: 800;
   text-wrap: balance;
 }
@@ -135,9 +135,9 @@ h2:focus, h1:focus { outline: none; }
   color: var(--accent);
 }
 .lead {
-  margin-top: 1.25rem;
-  max-width: 48ch;
-  font-size: clamp(.95rem, 1.6cqi, 1.35rem);
+  margin-top: 1.15rem;
+  max-width: 52ch;
+  font-size: clamp(.95rem, 1.55cqi, 1.3rem);
   line-height: 1.55;
   color: var(--support);
 }
@@ -198,41 +198,37 @@ h2:focus, h1:focus { outline: none; }
   color: var(--support);
 }
 
-/* Comparison Table */
-.comp-table {
-  margin-top: 1.8cqi;
-  width: 100%;
-  border-collapse: collapse;
+/* 8-Card Compact Grid */
+.card-grid-8 {
+  margin-top: 1.6cqi;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.1cqi;
 }
-.comp-table th {
-  text-align: left;
-  font-size: .72rem;
+.tactile-card-compact {
+  padding: 1.1cqi 1.2cqi;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: rgba(255, 255, 255, 0.95);
+}
+.slide:not(.light):not(.tint) .tactile-card-compact {
+  background: var(--card-dark);
+  border-color: var(--line);
+}
+.tactile-card-compact h3 {
+  margin: 0 0 0.35rem;
+  font-size: clamp(0.85rem, 1.2cqi, 1.05rem);
   font-weight: 800;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-  color: var(--accent);
-  padding: 0.6rem 0.8rem;
-  border-bottom: 2px solid var(--line);
-}
-.comp-table td {
-  padding: 0.85rem 0.8rem;
-  border-bottom: 1px solid var(--line);
-  font-size: clamp(.82rem, 1.22cqi, 1.02rem);
-  line-height: 1.4;
-}
-.comp-table td:first-child {
-  font-weight: 700;
+  letter-spacing: -.025em;
   color: var(--text);
-  white-space: nowrap;
 }
-.comp-table td:nth-child(2) {
-  font-weight: 600;
-  color: #b91c1c;
+.slide:not(.light):not(.tint) .tactile-card-compact h3 {
+  color: #65e8b8;
 }
-.slide.light .comp-table td:nth-child(2) {
-  color: #991b1b;
-}
-.comp-table td:nth-child(3) {
+.tactile-card-compact p {
+  margin: 0;
+  font-size: clamp(.72rem, 0.95cqi, .85rem);
+  line-height: 1.4;
   color: var(--support);
 }
 
@@ -248,6 +244,10 @@ h2:focus, h1:focus { outline: none; }
   border: 1px solid var(--line);
   border-radius: 0.75rem;
   background: #ffffff;
+}
+.slide:not(.light):not(.tint) .step-card {
+  background: var(--card-dark);
+  border-color: var(--line);
 }
 .step-num {
   font-size: .72rem;
@@ -368,12 +368,19 @@ h2:focus, h1:focus { outline: none; }
   color: #cbd5e1;
 }
 
+@media (max-width: 960px) {
+  .card-grid-8 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 840px) {
   .deck { width: calc(100% - 1.5rem); }
   .split { grid-template-columns: 1fr; }
   .cover-art { display: none; }
   .card-grid-4, .step-columns { grid-template-columns: 1fr; }
-  .comp-table { display: block; overflow-x: auto; }
+}
+
+@media (max-width: 600px) {
+  .card-grid-8 { grid-template-columns: 1fr; }
 }
 
 @media print {
@@ -415,283 +422,207 @@ h2:focus, h1:focus { outline: none; }
   <main class="stage" aria-label="Everroot Academy Pitch Deck">
     <!-- Slide 1: Cover -->
     <section class="slide split cover" aria-labelledby="title-1"
-      data-notes="Welcome Katelynn. We know that after 18 years in K-12 leadership, curriculum consulting, and running Everroot Academy, your vision is crystal clear: provide neurodivergent learners with a deeply responsive, inquiry-driven environment where critical thinking thrives and skill gaps are supported without stigma. But right now, you are running an entire hybrid institution across six disconnected tools and a fragile 20-tab spreadsheet. Today, we're showing you how Doodlepad unifies Everroot's synchronous instruction, tactile projects, mastery tracking, and parent billing into one calm, purpose-built operating system."
-      data-takeaway="Doodlepad replaces fragmented SaaS duct tape with a calm, all-in-one microschool OS built for neurodivergent and multi-age learning.">
+      data-notes="Welcome Katelynn. Progressive microschools like Everroot need software that flexes around their educational philosophy—not rigid legacy enterprise suites built for conventional factory-model schools. Doodlepad is designed as a calm, modular foundation where you toggle on only the capabilities you need today and leave the rest behind. Today, we're sharing how Doodlepad's composable modules bring unity to your studio operations, inquiry curriculum, and student growth tracking."
+      data-takeaway="Doodlepad provides a calm, composable operating system where modern microschools activate only the modules they need.">
       <div>
         <p class="label">Everroot Academy Architecture</p>
-        <h1 id="title-1" tabindex="-1">The Calm Operating System for Hybrid, Inquiry-Driven Microschools</h1>
-        <p class="lead">Tailored for Katelynn Stone &amp; Everroot Academy. Unifying synchronous instruction, tactile inquiry projects, 0–4 mastery, and parent billing into one calm workspace.</p>
+        <h1 id="title-1" tabindex="-1">The Composable Operating System for Modern Microschools</h1>
+        <p class="lead">Prepared for Katelynn Stone &amp; Everroot Academy. A calm, modular workspace where you activate only what you need and leave the rest behind.</p>
       </div>
       <div class="cover-art" aria-hidden="true"><svg><use href="#brand-mark"/></svg></div>
     </section>
 
-    <!-- Slide 2: Problem / Fragmentation -->
+    <!-- Slide 2: The Problem -->
     <section class="slide light" aria-labelledby="title-2"
-      data-notes="Katelynn, every single week you lose 12 to 15 hours copying student data, pasting screenshot links into your spreadsheet, and manually reconciling tuition adjustments. When a student completes an inquiry artifact on Tuesday, you have to photograph it, upload it, update your spreadsheet, and write a separate email to their family because Google Classroom refuses to show custom rubrics to guardians. When an invoice needs an active-duty military or sibling adjustment, Stripe limits your ability to explain the math. Every handoff between these six tools introduces human error and administrative exhaustion."
-      data-takeaway="Consolidating Everroot’s six fragmented tools eliminates 12+ hours of weekly administrative overhead and prevents data loss.">
-      <p class="label">The Fragmentation Crisis</p>
-      <h2 id="title-2" tabindex="-1">One Hybrid Microschool. <span class="emphasis">6 Disconnected Tools.</span></h2>
-      <p class="lead" style="margin-top:0.6rem;">Katelynn loses 12–15 hours every week reconciling duplicate data across isolated apps.</p>
-      <table class="comp-table">
-        <thead>
-          <tr>
-            <th>Fragmented Workflow</th>
-            <th>Current Tool Stack</th>
-            <th>Everroot Operational Friction</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>Synchronous Instruction</td>
-            <td>Google Classroom + Meet</td>
-            <td>Disconnected from gradebook; hidden from guardians; zero built-in tactile scaffolding</td>
-          </tr>
-          <tr>
-            <td>Pod Directory &amp; Network</td>
-            <td>Newton by Kaipod</td>
-            <td>Isolated directory; doesn't manage live inquiry, daily observations, or skill bands</td>
-          </tr>
-          <tr>
-            <td>Collaborative Visuals</td>
-            <td>Whiteboard.chat</td>
-            <td>Buggy synchronization; lost student annotations; no persistent archive to student portfolios</td>
-          </tr>
-          <tr>
-            <td>Invoicing &amp; Payroll</td>
-            <td>Stripe, Wave, Gusto</td>
-            <td>Invoices can't be sorted by family/date; voided drafts clutter feed; character limits hide math</td>
-          </tr>
-          <tr>
-            <td>Mastery &amp; Reassessments</td>
-            <td>20-Tab Google Spreadsheet</td>
-            <td>Manual 0–4 ratings, pasted screenshot links, manual reassessments, parent comms gap</td>
-          </tr>
-        </tbody>
-      </table>
-    </section>
-
-    <!-- Slide 3: Multi-Age & Decoupled Bands -->
-    <section class="slide light" aria-labelledby="title-3"
-      data-notes="Many of your students arrive with spiky learning profiles: exceptional critical thinking paired with foundational reading challenges, ADHD, or dyslexia. Traditional systems force you to label a child by their chronological grade, which either locks them out of rigorous inquiry or humiliates them with babyish remedial materials. In Doodlepad, studios are multi-age by design. You can assign a student to the Grade 6–8 Humanities studio for guiding inquiry while placing them in a specialized literacy band for phonics and decoding. The student experiences dignity, and you track both trajectories seamlessly."
-      data-takeaway="Doodlepad decouples skill progression from chronological grade levels, giving neurodivergent learners individualized pacing without stigma.">
-      <p class="label">Neurodivergent-First Architecture</p>
-      <h2 id="title-3" tabindex="-1">Purpose-Built for Neurodivergent &amp; Multi-Age Studios</h2>
+      data-notes="When innovative educators build responsive learning environments, they often find themselves duct-taping half a dozen separate SaaS tools together. Every handoff between different apps introduces manual work, synchronization delays, and cognitive fatigue. Instead of spending your precious energy mentoring students and designing rich inquiry projects, you find yourself acting as a software administrator."
+      data-takeaway="Consolidating fragmented point solutions restores operational calm and keeps educators focused on teaching and mentorship.">
+      <p class="label">The Operational Challenge</p>
+      <h2 id="title-2" tabindex="-1">Tool Fragmentation Slows Progressive Educators</h2>
+      <p class="lead" style="margin-top:0.6rem;">Juggling 5–6 disconnected software tools creates friction and fractures the learning journey.</p>
       <div class="card-grid-4">
         <div class="tactile-card">
-          <h3>Multi-Age Studio Architecture</h3>
-          <p>Seamlessly manage Grades 3–5 (Inquiry Pod A, 4 learners) and Grades 6–8 (Inquiry Pod B, 5 learners) without arbitrary grade barriers or rigid silos.</p>
+          <h3>Scattered Operations</h3>
+          <p>Running synchronous instruction, grading rubrics, visual whiteboards, billing, and parent communication across disconnected point solutions.</p>
         </div>
         <div class="tactile-card">
-          <h3>Decoupled Skill Mastery Bands</h3>
-          <p>Deliver targeted Grades 1–2 foundational literacy and phonics tutoring while engaging the same student in Grade 6–8 analytical debates—free of grade stigma.</p>
+          <h3>Administrative Drain</h3>
+          <p>Educators lose hours each week copying data between tabs, reformatting spreadsheets, and troubleshooting desynchronized tools.</p>
         </div>
         <div class="tactile-card">
-          <h3>Weekly Guiding Inquiry Themes</h3>
-          <p>Structure multidisciplinary units ('How Energy Shapes Power', Holocaust studies) integrating project blocks, Socratic seminars, and tactile materials.</p>
+          <h3>Inflexible Architecture</h3>
+          <p>Traditional school software assumes rigid grade levels, standardized testing, and siloed classrooms that conflict with progressive learning.</p>
         </div>
         <div class="tactile-card">
-          <h3>Friday Community Fieldwork Engine</h3>
-          <p>Organize, track, and log student investigations across Everroot’s 15 local partner organizations with offsite check-ins and field documentation.</p>
+          <h3>Fractured Family Experience</h3>
+          <p>Guardians navigate fragmented portals, separate payment logins, and inconsistent progress reports across multiple apps.</p>
         </div>
       </div>
     </section>
 
-    <!-- Slide 4: Mastery Gradebook -->
-    <section class="slide light" aria-labelledby="title-4"
-      data-notes="You spent months building and debugging a 20-tab spreadsheet because Google Classroom’s gradebook couldn't handle non-traditional 0–4 standards-based mastery. But spreadsheets don't support photo uploads, they break when formulas are overwritten, and sharing tabs with parents risks student privacy. Doodlepad’s mastery engine was built specifically for this. When an Everroot student demonstrates mastery during their second attempt on a Friday inquiry project, you simply log the observation, snap or attach the artifact, and record the rating. The guardian immediately sees real evidence of growth, not just a confusing letter grade."
-      data-takeaway="Replace fragile spreadsheets with an automated 0–4 mastery system that celebrates reassessment and displays visual evidence directly to parents.">
-      <p class="label">Mastery Over Arbitrary Grades</p>
-      <h2 id="title-4" tabindex="-1">Goodbye 20-Tab Spreadsheet: Built-In 0–4 Mastery</h2>
-      <div class="card-grid-4">
-        <div class="tactile-card">
-          <h3>Native 0–4 Mastery Rubrics</h3>
-          <p>Standardize competency ratings (0 = No Evidence, 1 = Emerging, 2 = Developing, 3 = Proficient, 4 = Exemplary) mapped directly to your custom micro-skills.</p>
+    <!-- Slide 3: Composable Modules (8 modules in 2x4 grid) -->
+    <section class="slide" aria-labelledby="title-3"
+      data-notes="Rather than forcing Everroot to adopt a rigid all-in-one monolith or stitch together eight disconnected subscription apps, Doodlepad provides a single composable platform. Every module—from mastery tracking and interactive whiteboards to tuition billing and family communications—plugs into the same shared data core. You activate only the modules that serve your studio model today, ensuring zero bloat for educators and a clean, unified experience for students and families."
+      data-takeaway="Eight purpose-built modules unified on one composable foundation—activate only what you need with zero bloat.">
+      <p class="label">A Composable Operating System</p>
+      <h2 id="title-3" tabindex="-1">Composable Modules, <span class="emphasis">Zero Bloat</span></h2>
+      <p class="lead" style="margin-top:0.6rem;">Activate only the modules Everroot needs; leave the rest behind. All unified on a single data core.</p>
+      <div class="card-grid-8">
+        <div class="tactile-card-compact">
+          <h3>Mastery Gradebook &amp; Assessment</h3>
+          <p>Flexible skill rubrics, multi-attempt evidence tracking, and authentic growth trajectories without arbitrary letter grades.</p>
         </div>
-        <div class="tactile-card">
-          <h3>Multi-Attempt Trajectories</h3>
-          <p>Track learning chronologically: 'Initial Submission' → 'Attempt 2' → 'Re-assessed Mastery' without penalizing early mistakes or averaging away growth.</p>
+        <div class="tactile-card-compact">
+          <h3>Interactive Whiteboard Studio</h3>
+          <p>Real-time collaborative canvas with live student grid oversight, visual sketches, and interactive annotations.</p>
         </div>
-        <div class="tactile-card">
-          <h3>Multimodal Artifact Gallery</h3>
-          <p>Attach high-resolution photos of tactile student projects, handwritten drafts, and manipulatives directly to specific skill targets in seconds.</p>
+        <div class="tactile-card-compact">
+          <h3>Curriculum &amp; Inquiry Quests</h3>
+          <p>Interdisciplinary guiding themes, multi-age project milestones, and community-connected field expeditions.</p>
         </div>
-        <div class="tactile-card">
-          <h3>Calm Parent Visibility</h3>
-          <p>Guardians log into a dedicated portal that transparently displays their child’s mastery progress, teacher notes, and attached artifacts in real time.</p>
+        <div class="tactile-card-compact">
+          <h3>Living Student Portfolios</h3>
+          <p>Dynamic digital showcases capturing multimodal student reflections across sketches, audio, photos, and writing.</p>
+        </div>
+        <div class="tactile-card-compact">
+          <h3>Tuition, Invoicing &amp; Billing</h3>
+          <p>Automated tuition schedules, itemized family discounts (military, sibling), and transparent invoice sorting.</p>
+        </div>
+        <div class="tactile-card-compact">
+          <h3>Family Portal &amp; Communication</h3>
+          <p>Curated studio updates, real-time photo feeds, transparent progress visibility, and unified parent messaging.</p>
+        </div>
+        <div class="tactile-card-compact">
+          <h3>Digital Forms &amp; Enrolment Intake</h3>
+          <p>Customizable digital admissions, emergency contacts, medical releases, and automated onboarding packets.</p>
+        </div>
+        <div class="tactile-card-compact">
+          <h3>Studio Scheduling &amp; Attendance</h3>
+          <p>Flexible session management, mixed-age cohort tracking, and friction-free check-ins for hybrid schedules.</p>
         </div>
       </div>
     </section>
 
-    <!-- Slide 5: Whiteboard Studio (Dark) -->
+    <!-- Slide 4: The Everroot Fit -->
+    <section class="slide tint" aria-labelledby="title-4"
+      data-notes="Everroot Academy’s progressive pedagogy requires software that understands non-linear learning journeys. Doodlepad supports multi-age groupings natively, allowing students to participate in advanced inquiry while receiving targeted support in foundational skills without stigma. Whether your day takes place online, in the tactile studio, or out in the community, Doodlepad keeps your school community connected and calm."
+      data-takeaway="Doodlepad naturally aligns with Everroot's multi-age, neurodivergent-friendly, and hybrid learning model.">
+      <p class="label">Why It Fits Everroot</p>
+      <h2 id="title-4" tabindex="-1">Purpose-Built for <span class="emphasis">Hybrid &amp; Multi-Age</span> Studios</h2>
+      <p class="lead" style="margin-top:0.6rem;">Designed around the unique dynamics of progressive microschool environments.</p>
+      <div class="card-grid-4">
+        <div class="tactile-card">
+          <h3>Multi-Age Cohort Flexibility</h3>
+          <p>Group learners by interest, developmental readiness, or inquiry themes rather than rigid birth-year batches.</p>
+        </div>
+        <div class="tactile-card">
+          <h3>Neurodivergent-First Pacing</h3>
+          <p>Decouple skill mastery from chronological age, allowing learners to advance at their natural rhythm without stigma.</p>
+        </div>
+        <div class="tactile-card">
+          <h3>Hybrid Schedule Harmony</h3>
+          <p>Effortlessly bridge virtual interactive sessions with in-person tactile workshops and community expeditions.</p>
+        </div>
+        <div class="tactile-card">
+          <h3>Calm, Low-Cognitive Load</h3>
+          <p>A clean, distraction-free environment built to prevent burnout for solo founders and agile teaching teams.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 5: Next Step -->
     <section class="slide" aria-labelledby="title-5"
-      data-notes="During Tuesday and Thursday synchronous online sessions, visual and non-reading learners need immediate tactile and visual cues. Right now, Whiteboard.chat is laggy, frequently drops student connections, and makes you juggle multiple browser tabs. Doodlepad’s Whiteboard Studio is built directly into the operating system. With one click, you can push a sentence frame or a historical timeline template to every student. Your instructor grid view displays every student's work live side-by-side. When a learner has a breakthrough, you click 'Save Snapshot to Evidence' and it attaches immediately to their mastery rubric."
-      data-takeaway="Doodlepad’s Whiteboard Studio combines real-time multi-student grid oversight, structured template pushing, and instant gradebook archival.">
-      <p class="label">Real-Time In-Session Scaffolding</p>
-      <h2 id="title-5" tabindex="-1">Whiteboard Studio: Visual Learning &amp; Grid Oversight</h2>
-      <div class="card-grid-4">
-        <div class="tactile-card">
-          <h3>1-Click Template Distribution</h3>
-          <p>Instantly push number lines, coordinate grids, sentence frames, and graphic organizers to all student boards simultaneously in one click.</p>
-        </div>
-        <div class="tactile-card">
-          <h3>Live Mini-Board Instructor Grid</h3>
-          <p>Monitor all 4 or 5 student boards in real time on a single screen without lag, browser crashes, or desynchronized strokes.</p>
-        </div>
-        <div class="tactile-card">
-          <h3>Visual &amp; Non-Reader Scaffolding</h3>
-          <p>Empower functionally non-reading and visual learners with high-contrast pens, geometric stamps, audio notes, and color-coded scaffolding.</p>
-        </div>
-        <div class="tactile-card">
-          <h3>1-Click Snapshot to Mastery</h3>
-          <p>Export active student whiteboard work directly into the student’s mastery evidence file with one click—no screenshots or file uploads required.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- Slide 6: Invoicing & Tuition -->
-    <section class="slide light" aria-labelledby="title-6"
-      data-notes="In Stripe and Wave, managing tuition for 9 families with individualized financial arrangements is surprisingly painful. You cannot cleanly sort your receivables by family, voided invoices clutter your ledger forever, and character limits force you to send awkward follow-up emails explaining tuition calculations. Doodlepad’s billing engine gives you full itemized transparency. You configure the formula once—such as base tuition minus a 10% active-duty military discount plus a $150 tactile materials fee—and the invoice generates a clean, professional breakdown that parents trust."
-      data-takeaway="Eliminate billing confusion and administrative headaches with customizable fee recipes, family sorting, and clean ledger filtering.">
-      <p class="label">Calm Financial Operations</p>
-      <h2 id="title-6" tabindex="-1">Transparent Tuition &amp; Invoicing Built for Real Families</h2>
-      <div class="card-grid-4">
-        <div class="tactile-card">
-          <h3>Transparent Fee Recipes</h3>
-          <p>Automatically calculate and itemize base tuition, active-duty military discounts, multi-child sibling discounts, and tactile supply kit fees.</p>
-        </div>
-        <div class="tactile-card">
-          <h3>Proration &amp; Unlimited Notes</h3>
-          <p>Add contextual notes explaining mid-term entry proration, Friday partner site fees, and custom family financial plans without character limits.</p>
-        </div>
-        <div class="tactile-card">
-          <h3>Family &amp; Date Sorting</h3>
-          <p>Instantly search, filter, and organize tuition invoices by family name, student, or billing period in one click (via sortInvoices).</p>
-        </div>
-        <div class="tactile-card">
-          <h3>Clean Stream Filtering</h3>
-          <p>Filter out voided drafts and historical refunds with a single toggle (BILLING_FILTERS), keeping your financial overview pristine and audit-ready.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- Slide 7: Live Setup (Soft Mint Tint) -->
-    <section class="slide tint" aria-labelledby="title-7"
-      data-notes="We don't believe in months-long enterprise onboarding. During our 30-minute kickoff, we will set up Everroot Academy live. We will import your 9 students, configure your multi-age studios, load your decoupled phonics bands, and set up your weekly inquiry units. Then we’ll map your tuition formulas and generate invitation links for your families. By Friday's community project day, your entire studio can be running on Doodlepad without interrupting a single class."
-      data-takeaway="Everroot Academy can be fully operational on Doodlepad in less than one afternoon, with zero technical friction.">
-      <p class="label">Turnkey Implementation in 30 Minutes</p>
-      <h2 id="title-7" tabindex="-1">Live Everroot Migration &amp; Studio Setup</h2>
+      data-notes="We invite Everroot Academy to experience Doodlepad through a low-friction pilot. We'll help you activate your preferred modules, set up your studio spaces, and welcome your families into a calmer digital environment. You can test the platform in your daily workflow with zero commitment and direct founder support. We would love to get your studio up and running this week."
+      data-takeaway="Start with only the modules that matter most. Up and running in an afternoon with zero friction.">
+      <p class="label">Getting Started</p>
+      <h2 id="title-5" tabindex="-1">A Low-Friction Pilot</h2>
+      <p class="lead" style="margin-top:0.6rem;">Start with the modules that matter most. Up and running in an afternoon.</p>
       <div class="step-columns">
         <div class="step-card">
           <div class="step-num">Step 01</div>
-          <h3>Roster &amp; Skill Bands Import</h3>
-          <p>Import Everroot's 9 founding learners into Inquiry Pod A (Grades 3–5) and Inquiry Pod B (Grades 6–8) with custom decoupled literacy support bands.</p>
+          <h3>Select Your Modules</h3>
+          <p>Choose the essential learning and operational modules Everroot wants to test first—no unnecessary features.</p>
         </div>
         <div class="step-card">
           <div class="step-num">Step 02</div>
-          <h3>Whiteboard &amp; Inquiry Theme Setup</h3>
-          <p>Load your upcoming guiding inquiry theme ('How Energy Shapes Power') with pre-built graphic organizers, coordinate grids, and tactile project guides.</p>
+          <h3>Rapid Studio Setup</h3>
+          <p>Quickly import student cohorts, configure studio sessions, and invite families with personal onboarding support.</p>
         </div>
         <div class="step-card">
           <div class="step-num">Step 03</div>
-          <h3>Tuition Recipe &amp; Parent Portal</h3>
-          <p>Configure customized tuition recipes (military/sibling discounts, tactile supply fees) and invite Katelynn's families to their calm private portal.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- Slide 8: Close (Dark) -->
-    <section class="slide cover" aria-labelledby="title-8"
-      data-notes="Katelynn, your mission at Everroot Academy is too important to be weighed down by administrative software friction. You should be spending your energy mentoring students, designing transformative inquiry projects, and building partnerships with your 15 local organizations. We invite you to pilot Doodlepad with Everroot Academy for 4 weeks. We will measure the hours saved, verify that parent satisfaction increases, and ensure you never have to open that 20-tab spreadsheet again. When can we schedule your kickoff?"
-      data-takeaway="A 4-week pilot will prove that Doodlepad saves 12+ hours every week while delivering a calmer, richer experience for Everroot’s families.">
-      <p class="label">The Four-Week Founder Pilot</p>
-      <h2 id="title-8" tabindex="-1">Everroot Academy Pilot Blueprint</h2>
-      <div class="card-grid-4">
-        <div class="tactile-card">
-          <h3>Dedicated 4-Week Studio Pilot</h3>
-          <p>Run both hybrid inquiry pods (Tue–Thu online sessions and Friday community expeditions) on Doodlepad with white-glove founder support.</p>
-        </div>
-        <div class="tactile-card">
-          <h3>Target: Reclaim 12+ Hours/Week</h3>
-          <p>Completely eliminate double-entry across Google Classroom, Google Sheets, Whiteboard.chat, and Stripe.</p>
-        </div>
-        <div class="tactile-card">
-          <h3>Direct Engineering Partnership</h3>
-          <p>Direct Slack/SMS access to Doodlepad founders for custom rubric adjustments, whiteboard templates, or specific workflow enhancements.</p>
-        </div>
-        <div class="tactile-card">
-          <h3>Kickoff Decision Today</h3>
-          <p>Pick your start date, import your 9 founding learners, and leave the 20-tab spreadsheet behind forever.</p>
+          <h3>Experience the Calm</h3>
+          <p>Run your hybrid studio with direct founder support, zero administrative stress, and no long-term lock-in.</p>
         </div>
       </div>
     </section>
   </main>
 
   <!-- Speaker Notes Drawer -->
-  <aside class="notes-drawer" id="notes-drawer" aria-label="Presenter Speaker Notes" hidden>
+  <aside id="speaker-notes" class="notes-drawer" hidden aria-live="polite">
     <div class="notes-header">
-      <span class="notes-kicker" id="notes-kicker">Slide 01 Presenter Notes</span>
-      <span style="font-size:0.75rem; color:#94a3b8;">Press <strong>N</strong> to toggle</span>
+      <span class="notes-kicker">Presenter Guide</span>
+      <span style="font-size: 0.72rem; color: var(--muted);">Press 'N' to dismiss</span>
     </div>
-    <div class="notes-takeaway" id="notes-takeaway"></div>
-    <div class="notes-body" id="notes-body"></div>
+    <div id="notes-takeaway" class="notes-takeaway"></div>
+    <div id="notes-content" class="notes-body"></div>
   </aside>
 
-  <!-- Navigation Bar -->
-  <nav class="navigation" aria-label="Slide navigation" hidden>
-    <span class="position" aria-live="polite"></span>
-    <div class="progress" aria-label="Jump to slide"></div>
+  <footer class="navigation" hidden>
+    <div class="position" aria-live="polite">01 / 05</div>
+    <div class="progress" role="tablist" aria-label="Slides">
+      <button type="button" role="tab" aria-label="Slide 1" aria-current="step"></button>
+      <button type="button" role="tab" aria-label="Slide 2"></button>
+      <button type="button" role="tab" aria-label="Slide 3"></button>
+      <button type="button" role="tab" aria-label="Slide 4"></button>
+      <button type="button" role="tab" aria-label="Slide 5"></button>
+    </div>
     <div class="controls-right">
-      <button type="button" class="notes-toggle" id="notes-toggle" title="Toggle Presenter Speaker Notes (N)">
-        <span>Notes</span> <kbd style="font-size:0.7em; opacity:0.8;">[N]</kbd>
+      <button type="button" id="notes-toggle" class="notes-toggle" aria-expanded="false" aria-controls="speaker-notes" title="Toggle Speaker Notes (N)">
+        Notes
       </button>
       <div class="arrows">
-        <button type="button" data-previous aria-label="Previous slide" aria-keyshortcuts="ArrowLeft"><svg aria-hidden="true"><use href="#arrow-left"/></svg></button>
-        <button type="button" data-next aria-label="Next slide" aria-keyshortcuts="ArrowRight"><svg aria-hidden="true"><use href="#arrow-right"/></svg></button>
+        <button type="button" class="prev" aria-label="Previous slide" disabled><svg><use href="#arrow-left"/></svg></button>
+        <button type="button" class="next" aria-label="Next slide"><svg><use href="#arrow-right"/></svg></button>
       </div>
     </div>
-  </nav>
+  </footer>
 </div>
 
 <script>
 const slides = Array.from(document.querySelectorAll(".slide"));
+const pageButtons = Array.from(document.querySelectorAll(".progress button"));
+const position = document.querySelector(".position");
+const previous = document.querySelector(".prev");
+const next = document.querySelector(".next");
 const navigation = document.querySelector(".navigation");
-const progress = navigation.querySelector(".progress");
-const position = navigation.querySelector(".position");
-const previous = navigation.querySelector("[data-previous]");
-const next = navigation.querySelector("[data-next]");
-const notesDrawer = document.getElementById("notes-drawer");
 const notesToggle = document.getElementById("notes-toggle");
-const notesKicker = document.getElementById("notes-kicker");
+const notesDrawer = document.getElementById("speaker-notes");
+const notesContent = document.getElementById("notes-content");
 const notesTakeaway = document.getElementById("notes-takeaway");
-const notesBody = document.getElementById("notes-body");
 
-let current = -1;
+let current = 0;
 let notesVisible = false;
 
-const pageButtons = slides.map((slide, index) => {
-  const button = document.createElement("button");
-  button.type = "button";
-  const title = slide.querySelector("h1, h2").textContent.trim();
-  button.setAttribute("aria-label", `Slide ${index + 1}: ${title}`);
+pageButtons.forEach((button, index) => {
   button.addEventListener("click", () => showSlide(index, true));
-  progress.append(button);
-  return button;
 });
 
-function updateNotes(slideIndex) {
-  const slide = slides[slideIndex];
-  const notesText = slide.getAttribute("data-notes") || "";
-  const takeawayText = slide.getAttribute("data-takeaway") || "";
-  const titleText = slide.querySelector("h1, h2").textContent.trim();
-
-  notesKicker.textContent = `Slide ${String(slideIndex + 1).padStart(2, "0")} Presenter Notes • ${titleText}`;
-  notesTakeaway.innerHTML = `<strong>Key Takeaway:</strong> ${takeawayText}`;
-  notesBody.textContent = notesText;
+function updateNotes(index) {
+  const slide = slides[index];
+  const notes = slide.getAttribute("data-notes") || "No speaker notes for this slide.";
+  const takeaway = slide.getAttribute("data-takeaway") || "";
+  notesContent.textContent = notes;
+  if (takeaway) {
+    notesTakeaway.textContent = "Takeaway: " + takeaway;
+    notesTakeaway.hidden = false;
+  } else {
+    notesTakeaway.hidden = true;
+  }
 }
 
 function toggleNotes() {
   notesVisible = !notesVisible;
   notesDrawer.hidden = !notesVisible;
+  notesToggle.setAttribute("aria-expanded", String(notesVisible));
   notesToggle.classList.toggle("active", notesVisible);
   if (notesVisible) {
     updateNotes(current);
@@ -700,7 +631,7 @@ function toggleNotes() {
 
 function showSlide(index, moveFocus = false) {
   const destination = Math.max(0, Math.min(index, slides.length - 1));
-  if (destination === current) return;
+  if (destination === current && moveFocus === false) return;
 
   current = destination;
   slides.forEach((slide, slideIndex) => {
