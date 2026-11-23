@@ -2,7 +2,7 @@
 """
 Generate the Everroot Academy Pitch Deck (.pptx)
 16:9 Widescreen (13.333 x 7.5 inches)
-Doodlepad Tactile Editorial Design System
+Doodlepad Tactile Editorial Design System - Brief & Modular Edition
 """
 
 import os
@@ -40,115 +40,137 @@ def create_everroot_deck():
         {
             "theme": "dark",
             "kicker": "DOODLEPAD FOR EVERROOT ACADEMY",
-            "title": "The Calm Operating System for Hybrid, Inquiry-Driven Microschools",
-            "subtitle": "Tailored for Katelynn Stone & Everroot Academy\nConsolidating 6 disconnected tools into one multi-age, neurodivergent-first workspace.",
+            "title": "The Composable Operating System for Modern Microschools",
+            "subtitle": "Prepared for Katelynn Stone & Everroot Academy.\nA calm, modular workspace where you activate only what you need and leave the rest behind.",
             "type": "cover",
-            "notes": "Welcome Katelynn. We know that after 18 years in K-12 leadership, curriculum consulting, and running Everroot Academy, your vision is crystal clear: provide neurodivergent learners with a deeply responsive, inquiry-driven environment where critical thinking thrives and skill gaps are supported without stigma. But right now, you are running an entire hybrid institution across six disconnected tools and a fragile 20-tab spreadsheet. Today, we're showing you how Doodlepad unifies Everroot's synchronous instruction, tactile projects, mastery tracking, and parent billing into one calm, purpose-built operating system.\n\nKey Takeaway: Doodlepad replaces fragmented SaaS duct tape with a calm, all-in-one microschool OS built for neurodivergent and multi-age learning."
+            "notes": (
+                "Welcome Katelynn. Progressive microschools like Everroot need software that flexes around their educational "
+                "philosophy—not rigid legacy enterprise suites built for conventional factory-model schools. Doodlepad is designed "
+                "as a calm, modular foundation where you toggle on only the capabilities you need today and leave the rest behind. "
+                "Today, we're sharing how Doodlepad's composable modules bring unity to your studio operations, inquiry curriculum, "
+                "and student growth tracking.\n\n"
+                "Key Takeaway: Doodlepad provides a calm, composable operating system where modern microschools activate only the modules they need."
+            )
         },
-        # Slide 2: Problem / Fragmentation (Light)
+        # Slide 2: The Problem: Tool Fragmentation (Light)
         {
             "theme": "light",
-            "kicker": "THE FRAGMENTATION CRISIS",
-            "title": "One Hybrid Microschool. 6 Disconnected Tools.",
-            "subtitle": "Katelynn spends 12–15 hours every week reconciling duplicate data across isolated apps.",
-            "type": "table_cards",
-            "rows": [
-                ("Synchronous Instruction", "Google Classroom + Meet", "Disconnected from gradebook; hidden from guardians; zero built-in tactile scaffolding"),
-                ("Pod Directory & Network", "Newton by Kaipod", "Isolated directory; doesn't manage live inquiry, daily observations, or skill bands"),
-                ("Collaborative Visuals", "Whiteboard.chat", "Buggy synchronization; lost student annotations; no persistent archive to student portfolios"),
-                ("Invoicing & Payroll", "Stripe, Wave, Gusto", "Invoices can't be sorted by family/date; voided drafts clutter feed; character limits hide math"),
-                ("Mastery & Reassessments", "20-Tab Google Spreadsheet", "Manual 0–4 ratings, pasted screenshot links, manual reassessments, parent comms gap")
-            ],
-            "notes": "Katelynn, every single week you lose 12 to 15 hours copying student data, pasting screenshot links into your spreadsheet, and manually reconciling tuition adjustments. When a student completes an inquiry artifact on Tuesday, you have to photograph it, upload it, update your spreadsheet, and write a separate email to their family because Google Classroom refuses to show custom rubrics to guardians. When an invoice needs an active-duty military or sibling adjustment, Stripe limits your ability to explain the math. Every handoff between these six tools introduces human error and administrative exhaustion.\n\nKey Takeaway: Consolidating Everroot’s six fragmented tools eliminates 12+ hours of weekly administrative overhead and prevents data loss."
-        },
-        # Slide 3: Multi-Age & Decoupled Bands (Light)
-        {
-            "theme": "light",
-            "kicker": "NEURODIVERGENT-FIRST ARCHITECTURE",
-            "title": "Purpose-Built for Neurodivergent & Multi-Age Studios",
-            "subtitle": "Decouple skill tutoring bands from chronological grade levels without stigma.",
+            "kicker": "THE OPERATIONAL CHALLENGE",
+            "title": "Tool Fragmentation Slows Progressive Educators",
+            "subtitle": "Juggling 5–6 disconnected software tools creates friction and fractures the learning journey.",
             "type": "grid_4",
             "cards": [
-                ("Multi-Age Studio Architecture", "Seamlessly manage Grades 3–5 (Inquiry Pod A, 4 learners) and Grades 6–8 (Inquiry Pod B, 5 learners) without arbitrary grade barriers or rigid silos."),
-                ("Decoupled Skill Mastery Bands", "Deliver targeted Grades 1–2 foundational literacy and phonics tutoring while engaging the same student in Grade 6–8 analytical debates—free of grade stigma."),
-                ("Weekly Guiding Inquiry Themes", "Structure multidisciplinary units ('How Energy Shapes Power', Holocaust studies) integrating project blocks, Socratic seminars, and tactile materials."),
-                ("Friday Community Fieldwork Engine", "Organize, track, and log student investigations across Everroot’s 15 local partner organizations with offsite check-ins and field documentation.")
+                ("Scattered Operations", "Running synchronous instruction, grading rubrics, visual whiteboards, billing, and parent communication across disconnected point solutions."),
+                ("Administrative Drain", "Educators lose hours each week copying data between tabs, reformatting spreadsheets, and troubleshooting desynchronized tools."),
+                ("Inflexible Architecture", "Traditional school software assumes rigid grade levels, standardized testing, and siloed classrooms that conflict with progressive learning."),
+                ("Fractured Family Experience", "Guardians navigate fragmented portals, separate payment logins, and inconsistent progress reports across multiple apps.")
             ],
-            "notes": "Many of your students arrive with spiky learning profiles: exceptional critical thinking paired with foundational reading challenges, ADHD, or dyslexia. Traditional systems force you to label a child by their chronological grade, which either locks them out of rigorous inquiry or humiliates them with babyish remedial materials. In Doodlepad, studios are multi-age by design. You can assign a student to the Grade 6–8 Humanities studio for guiding inquiry while placing them in a specialized literacy band for phonics and decoding. The student experiences dignity, and you track both trajectories seamlessly.\n\nKey Takeaway: Doodlepad decouples skill progression from chronological grade levels, giving neurodivergent learners individualized pacing without stigma."
+            "notes": (
+                "When innovative educators build responsive learning environments, they often find themselves duct-taping half a dozen separate SaaS tools together. "
+                "Every handoff between different apps introduces manual work, synchronization delays, and cognitive fatigue. Instead of spending your precious energy "
+                "mentoring students and designing rich inquiry projects, you find yourself acting as a software administrator.\n\n"
+                "Key Takeaway: Consolidating fragmented point solutions restores operational calm and keeps educators focused on teaching and mentorship."
+            )
         },
-        # Slide 4: Mastery Gradebook (Light)
-        {
-            "theme": "light",
-            "kicker": "MASTERY OVER ARBITRARY GRADES",
-            "title": "Goodbye 20-Tab Spreadsheet: Built-In 0–4 Mastery",
-            "subtitle": "Continuous growth trajectories with multimodal artifact evidence parents can celebrate.",
-            "type": "grid_4",
-            "cards": [
-                ("Native 0–4 Mastery Rubrics", "Standardize competency ratings (0 = No Evidence, 1 = Emerging, 2 = Developing, 3 = Proficient, 4 = Exemplary) mapped directly to your custom micro-skills."),
-                ("Multi-Attempt Trajectories", "Track learning chronologically: 'Initial Submission' → 'Attempt 2' → 'Re-assessed Mastery' without penalizing early mistakes or averaging away growth."),
-                ("Multimodal Artifact Gallery", "Attach high-resolution photos of tactile student projects, handwritten drafts, and manipulatives directly to specific skill targets in seconds."),
-                ("Calm Parent Visibility", "Guardians log into a dedicated portal that transparently displays their child’s mastery progress, teacher notes, and attached artifacts in real time.")
-            ],
-            "notes": "You spent months building and debugging a 20-tab spreadsheet because Google Classroom’s gradebook couldn't handle non-traditional 0–4 standards-based mastery. But spreadsheets don't support photo uploads, they break when formulas are overwritten, and sharing tabs with parents risks student privacy. Doodlepad’s mastery engine was built specifically for this. When an Everroot student demonstrates mastery during their second attempt on a Friday inquiry project, you simply log the observation, snap or attach the artifact, and record the rating. The guardian immediately sees real evidence of growth, not just a confusing letter grade.\n\nKey Takeaway: Replace fragile spreadsheets with an automated 0–4 mastery system that celebrates reassessment and displays visual evidence directly to parents."
-        },
-        # Slide 5: Whiteboard Studio (Dark)
+        # Slide 3: The Composable Architecture: A Modular Foundation (Dark)
         {
             "theme": "dark",
-            "kicker": "REAL-TIME IN-SESSION SCAFFOLDING",
-            "title": "Whiteboard Studio: Visual Learning & Grid Oversight",
-            "subtitle": "High-fidelity visual collaboration built directly into Doodlepad—no buggy 3rd-party apps.",
+            "kicker": "THE ARCHITECTURAL SHIFT",
+            "title": "A Modular, Lego-Brick Foundation",
+            "subtitle": "Built from independent building blocks. Toggle on what Everroot needs; leave the rest off.",
             "type": "grid_4",
             "cards": [
-                ("1-Click Template Distribution", "Instantly push number lines, coordinate grids, sentence frames, and graphic organizers to all student boards simultaneously in one click."),
-                ("Live Mini-Board Instructor Grid", "Monitor all 4 or 5 student boards in real time on a single screen without lag, browser crashes, or desynchronized strokes."),
-                ("Visual & Non-Reader Scaffolding", "Empower functionally non-reading and visual learners with high-contrast pens, geometric stamps, audio notes, and color-coded scaffolding."),
-                ("1-Click Snapshot to Mastery", "Export active student whiteboard work directly into the student’s mastery evidence file with one click—no screenshots or file uploads required.")
+                ("Modular Lego Bricks", "Doodlepad is architected from decoupled, composable building blocks that work seamlessly together."),
+                ("Toggle On What You Need", "Activate only the modules Everroot requires; keep everything else turned off for a clutter-free experience."),
+                ("Unified Data Core", "Every active module connects to a single shared foundation—no duplicate entry, no sync pipelines, no CSV juggling."),
+                ("Evolves With Your Studio", "Easily introduce additional modules as your community expands, programs diversify, or needs evolve.")
             ],
-            "notes": "During Tuesday and Thursday synchronous online sessions, visual and non-reading learners need immediate tactile and visual cues. Right now, Whiteboard.chat is laggy, frequently drops student connections, and makes you juggle multiple browser tabs. Doodlepad’s Whiteboard Studio is built directly into the operating system. With one click, you can push a sentence frame or a historical timeline template to every student. Your instructor grid view displays every student's work live side-by-side. When a learner has a breakthrough, you click 'Save Snapshot to Evidence' and it attaches immediately to their mastery rubric.\n\nKey Takeaway: Doodlepad’s Whiteboard Studio combines real-time multi-student grid oversight, structured template pushing, and instant gradebook archival."
+            "notes": (
+                "We believe software should bend to your school’s vision, never the reverse. Traditional all-in-one software is bloated and overwhelming; "
+                "point solutions create endless integration headaches. Doodlepad takes a modular lego-brick approach. You start with the exact building blocks "
+                "Everroot needs today, creating an uncluttered, calm environment. When you're ready for new workflows, turning them on is seamless.\n\n"
+                "Key Takeaway: A composable architecture provides complete flexibility: activate the modules you need and keep your workspace clean and focused."
+            )
         },
-        # Slide 6: Invoicing & Tuition (Light)
+        # Slide 4: Learning & Studio Modules (Light)
         {
             "theme": "light",
-            "kicker": "CALM FINANCIAL OPERATIONS",
-            "title": "Transparent Tuition & Invoicing Built for Real Families",
-            "subtitle": "Clear tuition math, itemized adjustments, and clean stream management.",
+            "kicker": "PEDAGOGICAL CAPABILITIES",
+            "title": "Learning & Studio Modules",
+            "subtitle": "Empowering student agency, tactile inquiry, and authentic mastery.",
             "type": "grid_4",
             "cards": [
-                ("Transparent Fee Recipes", "Automatically calculate and itemize base tuition, active-duty military discounts, multi-child sibling discounts, and tactile supply kit fees."),
-                ("Proration & Unlimited Notes", "Add contextual notes explaining mid-term entry proration, Friday partner site fees, and custom family financial plans without character limits."),
-                ("Family & Date Sorting", "Instantly search, filter, and organize tuition invoices by family name, student, or billing period in one click (via sortInvoices)."),
-                ("Clean Stream Filtering", "Filter out voided drafts and historical refunds with a single toggle (BILLING_FILTERS), keeping your financial overview pristine and audit-ready.")
+                ("Mastery & Assessment", "Flexible skill rubrics, visual artifact evidence, and multi-attempt progress tracking without arbitrary letter grades."),
+                ("Interactive Whiteboard Studio", "Collaborative visual canvas, live student grid oversight, and real-time sketching and annotation."),
+                ("Curriculum & Inquiry Quests", "Multi-age guiding themes, project blocks, and community-connected field investigations."),
+                ("Living Student Portfolios", "Living digital portfolios supporting multi-modal student reflections across sketches, photos, documents, and voice.")
             ],
-            "notes": "In Stripe and Wave, managing tuition for 9 families with individualized financial arrangements is surprisingly painful. You cannot cleanly sort your receivables by family, voided invoices clutter your ledger forever, and character limits force you to send awkward follow-up emails explaining tuition calculations. Doodlepad’s billing engine gives you full itemized transparency. You configure the formula once—such as base tuition minus a 10% active-duty military discount plus a $150 tactile materials fee—and the invoice generates a clean, professional breakdown that parents trust.\n\nKey Takeaway: Eliminate billing confusion and administrative headaches with customizable fee recipes, family sorting, and clean ledger filtering."
+            "notes": (
+                "Our learning modules are crafted to honor inquiry-driven, student-centered education. The Mastery & Assessment module captures true competence "
+                "and continuous growth through multi-attempt trajectories rather than punitive averages. The Interactive Whiteboard module gives you an immediate "
+                "visual window into student thinking during studio sessions. Inquiry Quests organize multidisciplinary themes, while Living Portfolios celebrate "
+                "tactile work and multimodal reflections.\n\n"
+                "Key Takeaway: Pedagogical modules designed for authentic inquiry, multi-modal expression, and mastery-based growth."
+            )
         },
-        # Slide 7: Live Setup / Steps (Soft Mint Tint)
+        # Slide 5: Operations & Community Modules (Light)
+        {
+            "theme": "light",
+            "kicker": "ADMINISTRATIVE CALM",
+            "title": "Operations & Community Modules",
+            "subtitle": "Streamlined business mechanics and transparent guardian engagement.",
+            "type": "grid_4",
+            "cards": [
+                ("Tuition & Billing", "Transparent fee structures, itemized family discounts (military, sibling), and clean invoice sorting."),
+                ("Family Portal & Feed", "Streamlined guardian communication, curated photo streams, and real-time progress visibility."),
+                ("Forms & Digital Intake", "Customizable digital intake forms, liability waivers, and automated onboarding packets."),
+                ("Studio Scheduling & Attendance", "Studio session management, multi-age cohort groupings, and flexible attendance tracking.")
+            ],
+            "notes": (
+                "Running an independent microschool requires reliable, transparent operational infrastructure. The Tuition & Billing module simplifies family "
+                "accounting with clear fee formulas and organized invoice ledgers. The Family Portal gives guardians an intimate, real-time window into their child’s "
+                "daily studio experiences. Forms & Enrollment streamline onboarding paperwork, while Attendance & Scheduling accommodates flexible, hybrid timetables.\n\n"
+                "Key Takeaway: Operational modules engineered for administrative clarity, peace of mind, and transparent community engagement."
+            )
+        },
+        # Slide 6: The Everroot Fit (Tint)
         {
             "theme": "tint",
-            "kicker": "TURNKEY IMPLEMENTATION IN 30 MINUTES",
-            "title": "Live Everroot Migration & Studio Setup",
-            "subtitle": "From 6 disconnected tools to one calm microschool OS before your next Friday project.",
-            "type": "steps_3",
-            "steps": [
-                ("Step 01", "Roster & Skill Bands Import", "Import Everroot's 9 founding learners into Inquiry Pod A (Grades 3–5) and Inquiry Pod B (Grades 6–8) with custom decoupled literacy support bands."),
-                ("Step 02", "Whiteboard & Inquiry Theme Setup", "Load your upcoming guiding inquiry theme ('How Energy Shapes Power') with pre-built graphic organizers, coordinate grids, and tactile project guides."),
-                ("Step 03", "Tuition Recipe & Parent Portal Activation", "Configure customized tuition recipes (military/sibling discounts, tactile supply fees) and invite Katelynn's families to their calm private portal.")
-            ],
-            "notes": "We don't believe in months-long enterprise onboarding. During our 30-minute kickoff, we will set up Everroot Academy live. We will import your 9 students, configure your multi-age studios, load your decoupled phonics bands, and set up your weekly inquiry units. Then we’ll map your tuition formulas and generate invitation links for your families. By Friday's community project day, your entire studio can be running on Doodlepad without interrupting a single class.\n\nKey Takeaway: Everroot Academy can be fully operational on Doodlepad in less than one afternoon, with zero technical friction."
-        },
-        # Slide 8: Close / Pilot Blueprint (Dark)
-        {
-            "theme": "dark",
-            "kicker": "THE FOUR-WEEK FOUNDER PILOT",
-            "title": "Everroot Academy Pilot Blueprint",
-            "subtitle": "Reclaim 12+ hours every week and give neurodivergent learners the calm OS they deserve.",
+            "kicker": "WHY IT FITS EVERROOT",
+            "title": "Purpose-Built for Hybrid & Multi-Age Studios",
+            "subtitle": "Designed around the unique dynamics of progressive microschool environments.",
             "type": "grid_4",
             "cards": [
-                ("Dedicated 4-Week Studio Pilot", "Run both hybrid inquiry pods (Tue–Thu online sessions and Friday community expeditions) on Doodlepad with white-glove founder support."),
-                ("Target: Reclaim 12+ Hours/Week", "Completely eliminate double-entry across Google Classroom, Google Sheets, Whiteboard.chat, and Stripe."),
-                ("Direct Engineering Partnership", "Direct Slack/SMS access to Doodlepad founders for custom rubric adjustments, whiteboard templates, or specific workflow enhancements."),
-                ("Kickoff Decision Today", "Pick your start date, import your 9 founding learners, and leave the 20-tab spreadsheet behind forever.")
+                ("Multi-Age Cohort Flexibility", "Group learners by interest, developmental readiness, or inquiry themes rather than rigid birth-year batches."),
+                ("Neurodivergent-First Pacing", "Decouple skill mastery from chronological age, allowing learners to advance at their natural rhythm without stigma."),
+                ("Hybrid Schedule Harmony", "Effortlessly bridge virtual interactive sessions with in-person tactile workshops and community expeditions."),
+                ("Calm, Low-Cognitive Load", "A clean, distraction-free environment built to prevent burnout for solo founders and agile teaching teams.")
             ],
-            "notes": "Katelynn, your mission at Everroot Academy is too important to be weighed down by administrative software friction. You should be spending your energy mentoring students, designing transformative inquiry projects, and building partnerships with your 15 local organizations. We invite you to pilot Doodlepad with Everroot Academy for 4 weeks. We will measure the hours saved, verify that parent satisfaction increases, and ensure you never have to open that 20-tab spreadsheet again. When can we schedule your kickoff?\n\nKey Takeaway: A 4-week pilot will prove that Doodlepad saves 12+ hours every week while delivering a calmer, richer experience for Everroot’s families."
+            "notes": (
+                "Everroot Academy’s progressive pedagogy requires software that understands non-linear learning journeys. Doodlepad supports multi-age "
+                "groupings natively, allowing students to participate in advanced inquiry while receiving targeted support in foundational skills without stigma. "
+                "Whether your day takes place online, in the tactile studio, or out in the community, Doodlepad keeps your school community connected and calm.\n\n"
+                "Key Takeaway: Doodlepad naturally aligns with Everroot's multi-age, neurodivergent-friendly, and hybrid learning model."
+            )
+        },
+        # Slide 7: Next Step: A Low-Friction Pilot (Dark)
+        {
+            "theme": "dark",
+            "kicker": "GETTING STARTED",
+            "title": "A Low-Friction Pilot",
+            "subtitle": "Start with the modules that matter most. Up and running in an afternoon.",
+            "type": "steps_3",
+            "steps": [
+                ("Step 01", "Select Your Modules", "Choose the essential learning and operational modules Everroot wants to test first—no unnecessary features."),
+                ("Step 02", "Rapid Studio Setup", "Quickly import student cohorts, configure studio sessions, and invite families with personal onboarding support."),
+                ("Step 03", "Experience the Calm", "Run your hybrid studio with direct founder support, zero administrative stress, and no long-term lock-in.")
+            ],
+            "notes": (
+                "We invite Everroot Academy to experience Doodlepad through a low-friction pilot. We'll help you activate your preferred modules, "
+                "set up your studio spaces, and welcome your families into a calmer digital environment. You can test the platform in your daily workflow "
+                "with zero commitment and direct founder support. We would love to get your studio up and running this week.\n\n"
+                "Key Takeaway: Start with only the modules that matter most. Up and running in an afternoon with zero friction."
+            )
         }
     ]
 
@@ -182,194 +204,93 @@ def create_everroot_deck():
             fill.fore_color.rgb = COLOR_WHITE
             text_title_color = COLOR_NAVY
             text_subtitle_color = COLOR_SLATE_DARK
-            kicker_color = RGBColor(8, 104, 78) # Deep emerald
+            kicker_color = COLOR_EMERALD
             card_bg_color = COLOR_CARD_BG
             card_border_color = COLOR_BORDER_LIGHT
             card_title_color = COLOR_NAVY
             card_body_color = COLOR_SLATE_DARK
 
-        # Top Bar (Brand & Counter)
-        brand_box = slide.shapes.add_textbox(Inches(0.8), Inches(0.4), Inches(4.0), Inches(0.4))
-        tf = brand_box.text_frame
-        tf.word_wrap = True
-        tf.margin_left = tf.margin_top = tf.margin_right = tf.margin_bottom = 0
-        p = tf.paragraphs[0]
-        p.text = "DOODLEPAD  //  TACTILE EDITORIAL"
-        p.font.name = FONT_HEADING
-        p.font.size = Pt(10)
-        p.font.bold = True
-        p.font.color.rgb = kicker_color
-
-        counter_box = slide.shapes.add_textbox(Inches(10.5), Inches(0.4), Inches(2.0), Inches(0.4))
-        tf = counter_box.text_frame
-        tf.word_wrap = True
-        tf.margin_left = tf.margin_top = tf.margin_right = tf.margin_bottom = 0
-        p = tf.paragraphs[0]
-        p.alignment = PP_ALIGN.RIGHT
-        p.text = f"{index + 1:02d} / {len(slides_data):02d}"
-        p.font.name = FONT_HEADING
-        p.font.size = Pt(10)
-        p.font.bold = True
-        p.font.color.rgb = text_subtitle_color
-
-        # Header: Kicker + Title + Subtitle
-        header_box = slide.shapes.add_textbox(Inches(0.8), Inches(0.85), Inches(11.733), Inches(1.6))
-        tf = header_box.text_frame
-        tf.word_wrap = True
-        tf.margin_left = tf.margin_top = tf.margin_right = tf.margin_bottom = 0
-
-        # Kicker
-        p0 = tf.paragraphs[0]
-        p0.text = data["kicker"]
-        p0.font.name = FONT_HEADING
-        p0.font.size = Pt(11)
-        p0.font.bold = True
-        p0.font.color.rgb = kicker_color
-        p0.space_after = Pt(6)
-
-        # Title
-        p1 = tf.add_paragraph()
-        p1.text = data["title"]
-        p1.font.name = FONT_HEADING
-        p1.font.size = Pt(28 if data["type"] != "cover" else 36)
-        p1.font.bold = True
-        p1.font.color.rgb = text_title_color
-        p1.space_after = Pt(8)
-
-        # Subtitle
-        p2 = tf.add_paragraph()
-        p2.text = data["subtitle"]
-        p2.font.name = FONT_BODY
-        p2.font.size = Pt(14)
-        p2.font.color.rgb = text_subtitle_color
-
-        # Body Layout based on slide type
         if data["type"] == "cover":
-            # Distinctive Cover Cards
-            box_left = Inches(0.8)
-            box_top = Inches(2.8)
-            box_w = Inches(11.733)
-            box_h = Inches(3.8)
-
-            badge_shape = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, box_left, box_top, Inches(5.6), Inches(3.8))
-            badge_shape.fill.solid()
-            badge_shape.fill.fore_color.rgb = COLOR_NAVY_CARD
-            badge_shape.line.color.rgb = COLOR_BORDER_DARK
-            badge_shape.line.width = Pt(1.5)
-
-            tf = badge_shape.text_frame
+            # Header Badge / Kicker
+            box = slide.shapes.add_textbox(Inches(1.2), Inches(1.8), Inches(11.0), Inches(0.4))
+            tf = box.text_frame
             tf.word_wrap = True
-            tf.margin_left = Inches(0.4)
-            tf.margin_top = Inches(0.4)
-            tf.margin_right = Inches(0.4)
-
             p = tf.paragraphs[0]
-            p.text = "EVERROOT ACADEMY PROFILE"
+            p.text = data["kicker"]
+            p.font.name = FONT_HEADING
+            p.font.size = Pt(12)
+            p.font.bold = True
+            p.font.color.rgb = kicker_color
+
+            # Large Title
+            box = slide.shapes.add_textbox(Inches(1.2), Inches(2.3), Inches(11.0), Inches(1.6))
+            tf = box.text_frame
+            tf.word_wrap = True
+            p = tf.paragraphs[0]
+            p.text = data["title"]
+            p.font.name = FONT_HEADING
+            p.font.size = Pt(36)
+            p.font.bold = True
+            p.font.color.rgb = text_title_color
+
+            # Subtitle
+            box = slide.shapes.add_textbox(Inches(1.2), Inches(4.1), Inches(10.5), Inches(1.2))
+            tf = box.text_frame
+            tf.word_wrap = True
+            p = tf.paragraphs[0]
+            p.text = data["subtitle"]
+            p.font.name = FONT_BODY
+            p.font.size = Pt(16)
+            p.font.color.rgb = text_subtitle_color
+
+            # Pill Badge
+            accent = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(1.2), Inches(5.6), Inches(3.6), Inches(0.5))
+            accent.fill.solid()
+            accent.fill.fore_color.rgb = COLOR_NAVY_CARD
+            accent.line.color.rgb = COLOR_BORDER_DARK
+            accent.line.width = Pt(1)
+            tf_pill = accent.text_frame
+            tf_pill.word_wrap = False
+            p_pill = tf_pill.paragraphs[0]
+            p_pill.text = "Modular Architecture  |  Everroot Pilot"
+            p_pill.font.name = FONT_HEADING
+            p_pill.font.size = Pt(11)
+            p_pill.font.bold = True
+            p_pill.font.color.rgb = COLOR_MINT
+            p_pill.alignment = PP_ALIGN.CENTER
+
+        else:
+            # Standard Slide Header
+            box = slide.shapes.add_textbox(Inches(0.8), Inches(0.65), Inches(11.5), Inches(0.4))
+            tf = box.text_frame
+            tf.word_wrap = True
+            p = tf.paragraphs[0]
+            p.text = data["kicker"]
             p.font.name = FONT_HEADING
             p.font.size = Pt(11)
             p.font.bold = True
-            p.font.color.rgb = COLOR_MINT
-            p.space_after = Pt(12)
+            p.font.color.rgb = kicker_color
 
-            bullets = [
-                ("Founder", "Katelynn Stone (18 yrs K-12, former curriculum consultant & assistant principal)"),
-                ("Hybrid Model", "Tue–Thu synchronous online + Friday community inquiry projects"),
-                ("Learner Profile", "Neurodivergent focus, foundational reading needs + high critical debate"),
-                ("Studios", "Grades 3–5 (Pod A, 4 learners) & Grades 6–8 (Pod B, 5 learners)"),
-                ("Key Partners", "15 local community partner organizations for Friday fieldwork")
-            ]
-            for label, val in bullets:
-                p = tf.add_paragraph()
-                p.text = f"• {label}: {val}"
-                p.font.name = FONT_BODY
-                p.font.size = Pt(12)
-                p.font.color.rgb = COLOR_WHITE
-                p.space_after = Pt(8)
-
-            # Right card: Solution highlights
-            right_shape = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(6.8), box_top, Inches(5.733), Inches(3.8))
-            right_shape.fill.solid()
-            right_shape.fill.fore_color.rgb = COLOR_NAVY_CARD
-            right_shape.line.color.rgb = COLOR_EMERALD
-            right_shape.line.width = Pt(1.5)
-
-            tf = right_shape.text_frame
+            box = slide.shapes.add_textbox(Inches(0.8), Inches(1.05), Inches(11.5), Inches(0.75))
+            tf = box.text_frame
             tf.word_wrap = True
-            tf.margin_left = Inches(0.4)
-            tf.margin_top = Inches(0.4)
-            tf.margin_right = Inches(0.4)
-
             p = tf.paragraphs[0]
-            p.text = "DOODLEPAD CONSOLIDATION"
+            p.text = data["title"]
             p.font.name = FONT_HEADING
-            p.font.size = Pt(11)
+            p.font.size = Pt(26)
             p.font.bold = True
-            p.font.color.rgb = COLOR_EMERALD
-            p.space_after = Pt(12)
+            p.font.color.rgb = text_title_color
 
-            sol_bullets = [
-                ("Calm Unified OS", "Replaces 6 disconnected tools (Classroom, Meet, Newton, Stripe, Wave, Sheets)"),
-                ("Built-in 0–4 Mastery", "No more 20-tab spreadsheets. Continuous growth & reassessments"),
-                ("Whiteboard Studio", "Push number lines & sentence frames live; grid view of all student boards"),
-                ("Transparent Tuition", "Itemized formulas for military, sibling discounts & supply kits"),
-                ("Guardians in the Loop", "Real-time artifact photo view without confusing letter grade stigma")
-            ]
-            for label, val in sol_bullets:
-                p = tf.add_paragraph()
-                p.text = f"✓ {label}: {val}"
-                p.font.name = FONT_BODY
-                p.font.size = Pt(12)
-                p.font.color.rgb = COLOR_WHITE
-                p.space_after = Pt(8)
-
-        elif data["type"] == "table_cards":
-            # Slide 2: 5 Horizontal rows comparing workflows
-            start_y = Inches(2.7)
-            row_h = Inches(0.8)
-            gap = Inches(0.12)
-
-            # Column headers
-            header_w1 = Inches(2.5)
-            header_w2 = Inches(2.8)
-            header_w3 = Inches(6.433)
-
-            hdr_box = slide.shapes.add_textbox(Inches(0.8), Inches(2.35), Inches(11.733), Inches(0.3))
-            tf = hdr_box.text_frame
+            box = slide.shapes.add_textbox(Inches(0.8), Inches(1.8), Inches(11.5), Inches(0.55))
+            tf = box.text_frame
+            tf.word_wrap = True
             p = tf.paragraphs[0]
-            p.text = "FRAGMENTED WORKFLOW                   CURRENT TOOL STACK                      EVERROOT OPERATIONAL FRICTION"
-            p.font.name = FONT_HEADING
-            p.font.size = Pt(10)
-            p.font.bold = True
-            p.font.color.rgb = RGBColor(8, 104, 78)
+            p.text = data["subtitle"]
+            p.font.name = FONT_BODY
+            p.font.size = Pt(13)
+            p.font.color.rgb = text_subtitle_color
 
-            for i, (wf, tools, friction) in enumerate(data["rows"]):
-                y = start_y + i * (row_h + gap)
-                card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.8), y, Inches(11.733), row_h)
-                card.fill.solid()
-                card.fill.fore_color.rgb = COLOR_CARD_BG
-                card.line.color.rgb = COLOR_BORDER_LIGHT
-                card.line.width = Pt(1)
-
-                tf = card.text_frame
-                tf.word_wrap = True
-                tf.margin_left = Inches(0.25)
-                tf.margin_top = Inches(0.15)
-                tf.margin_right = Inches(0.25)
-
-                p = tf.paragraphs[0]
-                p.text = f"• {wf}"
-                p.font.name = FONT_HEADING
-                p.font.size = Pt(13)
-                p.font.bold = True
-                p.font.color.rgb = COLOR_NAVY
-
-                p_sub = tf.add_paragraph()
-                p_sub.text = f"Tools: {tools}  —  Friction: {friction}"
-                p_sub.font.name = FONT_BODY
-                p_sub.font.size = Pt(11)
-                p_sub.font.color.rgb = COLOR_SLATE_DARK
-
-        elif data["type"] == "grid_4":
+        if data["type"] == "grid_4":
             # 2x2 Grid of polished Cards
             card_w = Inches(5.7)
             card_h = Inches(1.9)
@@ -437,7 +358,7 @@ def create_everroot_deck():
                 p_num.font.name = FONT_HEADING
                 p_num.font.size = Pt(11)
                 p_num.font.bold = True
-                p_num.font.color.rgb = RGBColor(8, 104, 78)
+                p_num.font.color.rgb = card_title_color
                 p_num.space_after = Pt(10)
 
                 p_title = tf.add_paragraph()
@@ -445,14 +366,14 @@ def create_everroot_deck():
                 p_title.font.name = FONT_HEADING
                 p_title.font.size = Pt(17)
                 p_title.font.bold = True
-                p_title.font.color.rgb = COLOR_NAVY
+                p_title.font.color.rgb = text_title_color
                 p_title.space_after = Pt(10)
 
                 p_desc = tf.add_paragraph()
                 p_desc.text = step_desc
                 p_desc.font.name = FONT_BODY
                 p_desc.font.size = Pt(13)
-                p_desc.font.color.rgb = COLOR_SLATE_DARK
+                p_desc.font.color.rgb = card_body_color
 
         # Embed Native PowerPoint Speaker Notes
         notes_slide = slide.notes_slide
