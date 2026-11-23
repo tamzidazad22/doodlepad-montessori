@@ -1,130 +1,165 @@
 # Doodlepad for Everroot Academy
-
-**The Composable Operating System for Modern Microschools**
-
-DOODLEPAD DEMO
-
-**Speaker notes**
-
-Open with Everroot's day-to-day operations. Show how Katelynn and guides can run multi-age classrooms, decoupled tutoring, and family updates in one composable workspace.
-
-**Key takeaway**
-
-Doodlepad provides a calm, composable operating system where modern microschools activate only the modules they need.
+**Pitch Deck Presentation & Presenter Notes**
 
 ---
 
-## 2. One School. 5 Disconnected Tools.
+## Slide 1: Cover (Dark Navy)
+**Kicker**: `Doodlepad`  
+**Title**: The Composable Operating System for Modern Microschools & Hybrid Studios  
+**Subtitle**: Demo for Everroot Academy  
+**Visual**: Rounded card with brand house & open book icon.  
 
-| Workflow / Need | Everroot Current Tool | Limitation & Friction |
-| --- | --- | --- |
-| Parent Communication | Newton by Kaipod | Siloed messaging & announcements |
-| Invoicing & Tuition | Stripe | Cluttered voided bills, limited text |
-| Interactive Whiteboard | whiteboard.chat | Buggy, disconnected canvas |
-| Live Classrooms | Google Classroom & Meet | Fragmented assignments & video |
-| Progress & Gradebook | 20-Tab Spreadsheet | Manual, cumbersome data entry |
+**Speaker notes**:  
+Open with Everroot's day-to-day operations. Acknowledge Katelynn's unique hybrid microschool model: multi-age studio cohorts, targeted tutoring pods, and hands-on Friday field expeditions. Explain how Doodlepad serves as a calm, composable operating system where Everroot activates only the modules they need without administrative clutter.
 
-*Every handoff creates duplicate data entry and administrative fatigue.*
-
-**Speaker notes**
-
-Walk through Everroot's current toolchain. Show how moving between Newton, Stripe, whiteboard.chat, Google Classroom, and spreadsheets wastes guide time and fractures student records.
-
-**Key takeaway**
-
-Every handoff creates duplicate data entry and administrative fatigue.
+**Key takeaway**:  
+Doodlepad provides a calm, composable operating system tailored for independent microschools, activating only the modules needed to run the school.
 
 ---
 
-## 3. Composable Modules & Capabilities
+## Slide 2: The fragmentation crisis (Light)
+**Kicker**: `The fragmentation crisis`  
+**Title**: One school. 5 disconnected tools.  
 
-**Turn on what Everroot needs. Leave the rest off.**
+| Workflow | Example tools |
+| :--- | :--- |
+| **Parent communication** | Newton by Kaipod |
+| **Tuition & invoicing** | Stripe |
+| **Interactive whiteboard** | whiteboard.chat |
+| **Synchronous classes** | Google Classroom & Meet |
+| **Progress & gradebook** | 20-tab spreadsheet |
 
-### 1. Mastery Gradebook
-- 0–4 skill ratings
-- Work screenshots & artifacts
-- Multi-attempt reassessments
-- Parent progress notes
+**Callout Card (Administrative drain)**:  
+Copying data across five disconnected tools steals hours from students and curriculum every week.
 
-### 2. Interactive Whiteboard
-- Live teacher grid view
-- Student drawing & writing
-- Real-time annotation & templates
-- Multi-modal student thinking
+**Speaker notes**:  
+Walk through Everroot's current toolchain. Today, Katelynn and her team juggle Newton for parent chats, Stripe for billing, whiteboard.chat for math, Google Classroom for assignments, and a complex spreadsheet for progress tracking. Every handoff creates manual copying, duplicate records, and cognitive fatigue that drains hours away from instruction.
 
-### 3. Inquiry & Curriculum
-- Weekly inquiry themes
-- Multi-age project blocks
-- Community field quests
-- Pedagogical checklists
-
-### 4. Student Portfolios
-- Photos, video & audio recordings
-- Sketches & written work
-- Student reflections
-- Longitudinal growth record
-
-### 5. Tuition & Invoicing
-- Itemized math (proration, discounts)
-- Hide voided invoices
-- Sort by family, date & status
-- Automated payment tracking
-
-### 6. Family Portal & Feed
-- Curated classroom photo stream
-- Direct guardian messaging
-- Weekly inquiry newsletters
-- Real-time progress updates
-
-### 7. Forms & Digital Intake
-- Custom enrollment packets
-- Digital waivers & signatures
-- Emergency contacts & allergies
-- Automated student onboarding
-
-### 8. Scheduling & Attendance
-- Multi-age cohort scheduling
-- Decoupled skill-level tutoring
-- Daily check-in & room logs
-- Hybrid calendar (online + field)
-
-**Speaker notes**
-
-Walk through the 8 composable modules. Emphasize that Everroot activates only what they need today, eliminating unnecessary features and tool clutter.
-
-**Key takeaway**
-
-Turn on what Everroot needs. Leave the rest off.
+**Key takeaway**:  
+Every tool handoff creates duplicate data entry and steals precious guide time from student curriculum.
 
 ---
 
-## 4. Built for Everroot's Model
+## Slide 3: The unified solution (Light)
+**Kicker**: `The unified solution`  
+**Title**: One platform for the way you teach  
+**Subtitle**: Built for independent, hybrid, and multi-age learning.  
 
-- **Multi-Age Classrooms**: Native support for Grades 3–5 and 6–8 cohorts
-- **Decoupled Tutoring**: Target foundational literacy while students stay with age peers
-- **Hybrid Week Harmony**: Tue–Thu synchronous online + Fri community expeditions
-- **Neurodivergent-First**: Growth-focused pacing without arbitrary letter grades or stigma
+**Three Stakeholder Cards**:
+- **Operators**: Manage enrollment, tuition, and guardian communications.
+- **Guides**: Lead multi-age inquiry, run whiteboards, and track mastery.
+- **Families**: View living portfolios, pay clear invoices, and get school updates.
 
-**Speaker notes**
+**Bottom Banner**:  
+All three work from the same student record.
 
-Show how Doodlepad flexes around Everroot's specific pedagogical structure: mixed-age studio cohorts, separate skill-level tutoring, hybrid schedules, and mastery rubrics.
+**Speaker notes**:  
+Present the unified platform vision. Instead of three separate logins with out-of-sync rosters, Doodlepad connects administrators, teachers, and parents to a single shared student record. When a guide updates a mastery rubric or posts an artifact from a Friday expedition, operators see the attendance and parents see the growth instantly.
 
-**Key takeaway**
-
-Software built around how Everroot teaches, not factory-school constraints.
+**Key takeaway**:  
+Operators, guides, and families collaborate seamlessly from a single, shared student record.
 
 ---
 
-## 5. Low-Friction Pilot
+## Slide 4: Advantage 1 / Architectural customization (Light)
+**Kicker**: `Advantage 1  /  Architectural customization`  
+**Title**: Configure the school you actually run  
 
-- **01. Pick Your Modules**: Activate only the tools you want to test
-- **02. Live Studio Setup**: Import cohorts and customize rubrics in an afternoon
-- **03. Launch with Direct Support**: Direct founder support, zero lock-in, immediate relief
+**Customization Highlights (Left Cards)**:
+- **Multi-age groups**: Group learners across Grades 3–5 and 6–8 without rigid single-grade constraints.
+- **Decoupled tutoring**: Target foundational literacy and math skills without separating learners from age peers.
+- **Transparent fees**: Clear tuition math with transparent military and sibling discounts.
 
-**Speaker notes**
+**Studio Structure Card (Right Card)**:
+- **Studio structure**:
+  - Multi-age inquiry
+  - Skill-level tutoring
+  - Friday community field quests
 
-Offer a low-friction pilot. Everroot chooses their starter modules, sets up cohorts in an afternoon, and receives direct founder onboarding support.
+**Speaker notes**:  
+Legacy education software forces schools into factory-model grade levels and rigid 50-minute periods. Doodlepad is architecturally flexible. Everroot can group learners into multi-age studios (Grades 3–5 and 6–8), decouple tutoring pods for foundational skill mastery, and schedule hybrid weeks (Tue–Thu online + Fri field quests) naturally.
 
-**Key takeaway**
+**Key takeaway**:  
+Software that flexes around your pedagogy and studio structure, rather than forcing factory-school constraints.
 
-Start with only the modules that matter most. Up and running in an afternoon with zero friction.
+---
+
+## Slide 5: Advantage 2 / Tool consolidation (Dark Navy)
+**Kicker**: `Advantage 2  /  Tool consolidation`  
+**Title**: Composable modules. One dashboard.  
+**Left Anchor Card**: `One platform for Core studio operations`  
+
+**Numbered Composable Modules (Right Column)**:
+- **01  Mastery gradebook & skill rubrics**: 0–4 ratings, artifact evidence, multi-attempt history.
+- **02  Interactive whiteboard with student grid**: Live canvas, teacher grid view, multi-modal drawing.
+- **03  Weekly inquiry quests & curriculum**: Project blocks, expedition checklists, theme pacing.
+- **04  Living student portfolios & artifacts**: Photo streams, sketches, student audio reflections.
+- **05  Tuition, proration & invoice sorting**: Clean billing math, hidden voided bills, custom discounts.
+- **06  Family portal, feed & newsletters**: Weekly classroom updates, direct messaging, progress summaries.
+- **07  Digital enrollment & custom forms**: Custom intake packets, digital signatures, medical info.
+- **08  Multi-age scheduling & attendance**: Room logs, check-in, hybrid expedition calendar.
+
+**Speaker notes**:  
+Highlight the composability principle. Everroot doesn't need to adopt all 8 modules on day one. You can turn on the mastery gradebook and whiteboard today, leave the others dormant, and activate billing or enrollment whenever you are ready. Each module is purpose-built to replace one standalone external tool.
+
+**Key takeaway**:  
+Activate only what you need today. Consolidate your toolchain on your own schedule.
+
+---
+
+## Slide 6: Advantage 3 / Mastery & time back (Light)
+**Kicker**: `Advantage 3  /  Mastery & time back`  
+**Title**: Replace the 20-tab spreadsheet  
+
+**Left Card (Mastery-based progress)**:
+- 0–4 skill proficiency ratings
+- Work screenshots & multi-attempt history
+- Instant parent-ready progress summaries
+- *Parents see growth trajectories instead of letter grades.*
+
+**Right Card (Stat Callout)**:
+- **10+** hours back per week *(Founder & guide time saved)*
+
+**Speaker notes**:  
+Contrast Everroot's current 20-tab spreadsheet with Doodlepad's native mastery tracker. Instead of manual data entry and fragile formulas, guides capture skill attempts (rated 0–4) with attached work screenshots. When parents ask how their child is doing, guides generate clear, narrative growth reports in seconds rather than spending entire weekends compiling updates.
+
+**Key takeaway**:  
+Replace fragile spreadsheets with evidence-backed mastery tracking that returns 10+ hours back every week.
+
+---
+
+## Slide 7: Live experience / Everroot Academy pilot (Light)
+**Kicker**: `Live experience  /  Everroot Academy pilot`  
+**Title**: Set up an Everroot studio live  
+
+**Three Step Cards**:
+- **STEP 1 / Studio setup**: Configure multi-age cohorts and inquiry themes on demand.
+- **STEP 2 / Interactive studio**: Experience the live whiteboard grid and mastery rubrics.
+- **STEP 3 / Family invitations**: Show how parents see portfolios and tuition invoices.
+
+**Footer Callout**:  
+The demo follows Everroot from studio setup through family onboarding.
+
+**Speaker notes**:  
+Outline the live interactive walkthrough for today's session. We will set up an Everroot studio live: configuring the Grades 3–5 cohort, launching an interactive whiteboard session with live student tiles, and previewing the parent mobile view for invoices and portfolio highlights.
+
+**Key takeaway**:  
+A live, hands-on demonstration showing an Everroot studio configured from scratch in minutes.
+
+---
+
+## Slide 8: Next steps / Pilot with one studio (Dark Navy)
+**Kicker**: `Next steps`  
+**Title**: Pilot with Everroot Academy  
+**Left Anchor**: `One-studio kickoff`  
+
+**Action Steps (Right Column)**:
+- **Choose core modules to test**: Start with gradebook, whiteboard, or billing.
+- **Agree on workflows and success measures**: Track time saved and parent feedback.
+- **Schedule the kickoff**: Set a date with Katelynn and the teaching team.
+
+**Speaker notes**:  
+Conclude with a clear, zero-risk pilot pathway. Recommend starting with a single studio cohort (e.g. Grades 3–5) and 1–2 high-friction workflows like the mastery gradebook and whiteboard. We provide direct onboarding and white-glove migration of current student rosters.
+
+**Key takeaway**:  
+Test Doodlepad with one studio cohort, prove time savings with direct founder support, and expand at your own pace.

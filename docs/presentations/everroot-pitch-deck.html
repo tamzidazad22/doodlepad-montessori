@@ -15,13 +15,16 @@
 :root {
   color-scheme: dark;
   --navy: #0f172a;
+  --navy-card: #1b263b;
   --emerald: #10b981;
   --emerald-dark: #08684e;
   --emerald-tint: #e0eee6;
   --ink: #f8fafc;
   --muted: #aab7ca;
   --rule: #35425a;
-  --card-dark: #1b263b;
+  --card-light: #ffffff;
+  --border-light: #dce5eb;
+  --sand-card: #f5ebe0;
   font-family: "Plus Jakarta Sans", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -85,7 +88,7 @@ button { font: inherit; }
   background: var(--paper);
 }
 
-.slide.light {
+.light {
   --paper: #f8fafc;
   --text: #0f172a;
   --support: #43546a;
@@ -93,271 +96,330 @@ button { font: inherit; }
   --accent: #08684e;
 }
 
-.slide.tint {
-  --paper: var(--emerald-tint);
+.mint-bg {
+  --paper: #e0eee6;
   --text: #0f172a;
-  --support: #334155;
-  --line: #cbd5e1;
+  --support: #334e44;
+  --line: #c4d9ce;
   --accent: #08684e;
 }
 
-.split {
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  align-items: center;
-  gap: 4cqi;
+.label {
+  margin: 0 0 0.8rem;
+  color: var(--accent);
+  font-size: .69rem;
+  font-weight: 800;
+  letter-spacing: .14em;
+  text-transform: uppercase;
 }
 
-.label {
-  margin: 0 0 1rem;
-  color: var(--accent);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}
 h1, h2, p { margin: 0; }
 h1, h2 {
-  font-size: clamp(1.85rem, 4cqi, 3.4rem);
-  letter-spacing: -.045em;
+  font-size: clamp(1.8rem, 4.2cqi, 3.4rem);
+  letter-spacing: -.04em;
   line-height: 1.12;
   font-weight: 800;
   text-wrap: balance;
 }
 h2:focus, h1:focus { outline: none; }
-
-.cover {
-  background: radial-gradient(ellipse at 85% 34%, #1e3a5f, transparent 65%), var(--paper);
-}
-.cover .label {
-  text-transform: uppercase;
-  font-size: .8rem;
-  letter-spacing: .12em;
-  color: var(--accent);
-}
 .lead {
-  margin-top: 0.8rem;
-  max-width: 58ch;
-  font-size: clamp(.92rem, 1.45cqi, 1.25rem);
+  margin-top: 1rem;
+  max-width: 44ch;
+  font-size: clamp(.92rem, 1.55cqi, 1.3rem);
   line-height: 1.5;
   color: var(--support);
 }
 
+.emphasis { display: block; color: var(--accent); }
+
+.cover {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 2cqi;
+  background: radial-gradient(ellipse at 85% 34%, #192b46, transparent 60%), var(--paper);
+}
+.cover h1 { font-size: clamp(2.1rem, 4.8cqi, 3.8rem); line-height: 1.1; }
+.cover .label { text-transform: none; font-size: 1.35rem; letter-spacing: -.03em; color: var(--emerald); font-weight: 800; }
 .cover-art {
   position: relative;
   min-width: 0;
   aspect-ratio: 1;
+  max-width: 320px;
+  justify-self: center;
   align-self: center;
-  background-image: linear-gradient(#40516e55 1px, transparent 1px), linear-gradient(90deg, #40516e55 1px, transparent 1px);
-  background-size: 12.5% 12.5%;
-  border: 1px solid #40516e72;
-  border-radius: 50% 50% 5% 5%;
+  background: #e0eee6;
+  border-radius: 1.25rem;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 20px 40px rgba(0,0,0,0.3);
 }
-.cover-art::before, .cover-art::after {
-  content: "";
-  position: absolute;
-  inset: 12.5%;
-  border: 1px solid #637797;
-  border-radius: 50% 50% 5% 5%;
-}
-.cover-art::after { inset: 25%; border-color: #637797aa; }
-.cover-art svg { position: absolute; inset: 31% 27%; width: 46%; height: 46%; }
+.cover-art svg { width: 55%; height: 55%; }
 
-.emphasis { color: var(--accent); }
-
-/* Slide 2: Comparison Table */
-.comparison-table-wrap {
-  margin-top: 1.4cqi;
-  display: flex;
-  flex-direction: column;
-  gap: 1cqi;
+.split-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+  gap: 3.5cqi;
+  align-items: center;
+  margin-top: 1.8cqi;
 }
-.comparison-table {
+
+/* Tables */
+.minimal-table {
   width: 100%;
   border-collapse: collapse;
-  border-radius: 0.75rem;
+  font-size: clamp(.85rem, 1.35cqi, 1.1rem);
+  border-radius: .75rem;
   overflow: hidden;
-  border: 1px solid var(--line);
-  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.03);
 }
-.comparison-table th {
-  background: var(--navy);
-  color: #ffffff;
-  font-size: clamp(.75rem, 1.15cqi, .95rem);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+.minimal-table th {
+  background: #0f172a;
+  color: #fff;
   text-align: left;
-  padding: 0.9cqi 1.4cqi;
-}
-.comparison-table td {
-  padding: 0.85cqi 1.4cqi;
-  font-size: clamp(.8rem, 1.2cqi, 1rem);
-  border-bottom: 1px solid #e2e8f0;
-}
-.comparison-table tr:last-child td {
-  border-bottom: none;
-}
-.comparison-table tr:nth-child(even) td {
-  background: #f8fafc;
-}
-.comparison-table .cell-workflow {
-  font-weight: 800;
-  color: var(--navy);
-  width: 28%;
-}
-.comparison-table .cell-tool {
-  font-weight: 600;
-  color: #1e293b;
-  width: 28%;
-}
-.comparison-table .cell-friction {
-  color: #475569;
-  width: 44%;
-}
-.takeaway-callout {
-  padding: 0.8cqi 1.4cqi;
-  background: var(--emerald-tint);
-  border: 1.5px solid var(--emerald);
-  border-radius: 0.65rem;
-  font-size: clamp(.82rem, 1.2cqi, 1rem);
+  padding: .85rem 1.1rem;
   font-weight: 700;
-  color: var(--emerald-dark);
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  font-size: .85em;
+  letter-spacing: .05em;
+  text-transform: uppercase;
 }
-.callout-bullet {
-  font-size: 1.2em;
-  color: var(--emerald-dark);
+.minimal-table td {
+  padding: .85rem 1.1rem;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+  color: var(--text);
 }
+.minimal-table tr:last-child td { border-bottom: 0; }
+.minimal-table td strong { color: #0f172a; font-weight: 700; }
 
-/* Slide 3: 8 Core Modules Grid */
-.card-grid-8 {
-  margin-top: 1.4cqi;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1cqi;
+/* Callout Sand Card */
+.sand-card {
+  background: var(--sand-card);
+  border-radius: 1rem;
+  padding: 2.2cqi 2.5cqi;
+  border: 1px solid #ebd9c8;
 }
-.tactile-card-compact {
-  padding: 1.1cqi 1.2cqi;
-  border: 1px solid var(--line);
-  border-radius: 0.65rem;
-  background: var(--card-dark);
-}
-.tactile-card-compact h3 {
-  margin: 0 0 0.4cqi;
-  font-size: clamp(0.85rem, 1.22cqi, 1.05rem);
+.sand-card h3 {
+  margin: 0 0 .8rem;
+  font-size: clamp(1.1rem, 2cqi, 1.5rem);
+  color: #0f172a;
   font-weight: 800;
-  letter-spacing: -.025em;
-  color: #65e8b8;
 }
-.tactile-card-compact ul {
+.sand-card p {
+  color: #43546a;
+  font-size: clamp(.85rem, 1.4cqi, 1.15rem);
+  line-height: 1.5;
   margin: 0;
-  padding-left: 1.1rem;
-  list-style-type: disc;
-}
-.tactile-card-compact li {
-  font-size: clamp(.72rem, 1cqi, .88rem);
-  line-height: 1.4;
-  color: #cbd5e1;
-  margin-bottom: 0.2cqi;
-}
-.tactile-card-compact li:last-child {
-  margin-bottom: 0;
 }
 
-/* Slide 4: 2x2 Grid */
-.card-grid-4 {
-  margin-top: 1.5cqi;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.4cqi;
-}
-.tactile-card {
-  padding: 1.4cqi 1.8cqi;
-  border: 1px solid var(--line);
-  border-radius: 0.75rem;
-  background: rgba(255, 255, 255, 0.98);
-}
-.tactile-card h3 {
-  margin: 0 0 0.4cqi;
-  font-size: clamp(1rem, 1.55cqi, 1.3rem);
-  font-weight: 800;
-  letter-spacing: -.03em;
-  color: var(--navy);
-}
-.tactile-card ul {
-  margin: 0;
-  padding-left: 1.1rem;
-  list-style-type: disc;
-}
-.tactile-card li {
-  font-size: clamp(.82rem, 1.18cqi, 1rem);
-  line-height: 1.45;
-  color: var(--support);
-  margin-bottom: 0.25cqi;
-}
-.tactile-card li:last-child {
-  margin-bottom: 0;
-}
-
-/* Slide 5: Step Columns */
-.step-columns {
-  margin-top: 1.6cqi;
+/* 3-Card Columns */
+.three-cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.5cqi;
+  gap: 2cqi;
+  margin-top: 2cqi;
 }
-.step-card {
-  padding: 1.8cqi 1.8cqi;
+.white-card {
+  background: #fff;
+  border-radius: .85rem;
+  padding: 1.8cqi;
   border: 1px solid var(--line);
-  border-radius: 0.75rem;
-  background: var(--card-dark);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.02);
+  display: flex;
+  flex-direction: column;
 }
-.step-num {
-  font-size: .75rem;
+.white-card h3 {
+  margin: 0 0 .7rem;
+  font-size: clamp(1rem, 1.8cqi, 1.4rem);
+  font-weight: 800;
+}
+.white-card p {
+  margin: 0;
+  color: var(--support);
+  font-size: clamp(.82rem, 1.3cqi, 1.05rem);
+  line-height: 1.45;
+}
+.banner-mint {
+  margin-top: 2cqi;
+  background: #e0eee6;
+  border-radius: .85rem;
+  padding: 1cqi 1.8cqi;
+  color: #08684e;
+  font-weight: 700;
+  font-size: clamp(.88rem, 1.4cqi, 1.15rem);
+  text-align: center;
+}
+
+/* Customization Slide */
+.stack-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 1.2cqi;
+}
+.stack-card {
+  background: #fff;
+  border-radius: .75rem;
+  padding: 1.2cqi 1.6cqi;
+  border: 1px solid var(--line);
+}
+.stack-card strong {
+  display: block;
+  font-size: clamp(.92rem, 1.5cqi, 1.2rem);
+  color: #0f172a;
+  margin-bottom: .3rem;
+}
+.stack-card span {
+  font-size: clamp(.8rem, 1.25cqi, 1rem);
+  color: var(--support);
+  line-height: 1.4;
+}
+.mint-card {
+  background: #e0eee6;
+  border-radius: 1rem;
+  padding: 2.2cqi 2.5cqi;
+  border: 1px solid #c4d9ce;
+}
+.mint-card h3 {
+  margin: 0 0 1rem;
+  font-size: clamp(1.1rem, 2cqi, 1.5rem);
+  color: #08684e;
+  font-weight: 800;
+}
+.clean-bullets {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: .8rem;
+}
+.clean-bullets li {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  font-size: clamp(.88rem, 1.4cqi, 1.15rem);
+  font-weight: 700;
+  color: #0f172a;
+}
+.clean-bullets li::before {
+  content: "•";
+  color: #08684e;
+  font-size: 1.4em;
+  line-height: 0;
+}
+
+/* Modules list slide (Dark) */
+.modules-slide {
+  display: grid;
+  grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
+  gap: 4cqi;
+  align-items: center;
+  margin-top: 1.5cqi;
+}
+.dark-anchor-card {
+  background: var(--navy-card);
+  border-radius: 1rem;
+  padding: 2.5cqi;
+  border: 1px solid #35425a;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.dark-anchor-card strong {
+  font-size: clamp(1.5rem, 3.2cqi, 2.4rem);
+  font-weight: 800;
+  line-height: 1.1;
+  color: #fff;
+}
+.dark-anchor-card .sub-label {
+  color: var(--muted);
+  font-size: clamp(.9rem, 1.5cqi, 1.2rem);
+  margin-top: .8rem;
+}
+.dark-anchor-card .sub-title {
+  color: #65e8b8;
+  font-size: clamp(1.1rem, 1.9cqi, 1.5rem);
+  font-weight: 700;
+  margin-top: .3rem;
+}
+.module-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.module-item {
+  display: grid;
+  grid-template-columns: 2.8ch 1fr;
+  gap: 1.2rem;
+  align-items: center;
+  padding: .75rem 0;
+  border-top: 1px solid var(--rule);
+  font-size: clamp(.85rem, 1.35cqi, 1.1rem);
+  font-weight: 700;
+  color: #fff;
+}
+.module-item:last-child { border-bottom: 1px solid var(--rule); }
+.module-item .mod-num {
+  color: #65e8b8;
+  font-size: .85em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Stat slide */
+.stat-card {
+  background: #e0eee6;
+  border-radius: 1rem;
+  padding: 3cqi;
+  border: 1px solid #c4d9ce;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.stat-card .stat-label {
+  font-size: clamp(.75rem, 1.2cqi, .95rem);
   font-weight: 800;
   letter-spacing: .12em;
   text-transform: uppercase;
-  color: var(--accent);
-  margin-bottom: 0.4rem;
+  color: #08684e;
+  margin-bottom: .8rem;
 }
-.step-card h3 {
-  margin: 0 0 0.8cqi;
-  font-size: clamp(1.05rem, 1.65cqi, 1.35rem);
+.stat-card .stat-num {
+  font-size: clamp(3.8rem, 8.5cqi, 6.5rem);
   font-weight: 800;
-  letter-spacing: -.03em;
-  color: #ffffff;
+  color: #08684e;
+  line-height: 0.95;
+  letter-spacing: -.05em;
 }
-.step-card ul {
-  margin: 0;
-  padding-left: 1.1rem;
-  list-style-type: disc;
-}
-.step-card li {
-  font-size: clamp(.82rem, 1.18cqi, 1rem);
-  line-height: 1.5;
-  color: #cbd5e1;
-  margin-bottom: 0.35cqi;
-}
-.step-card li:last-child {
-  margin-bottom: 0;
+.stat-card .stat-desc {
+  font-size: clamp(1rem, 1.8cqi, 1.4rem);
+  font-weight: 700;
+  color: #0f172a;
+  margin-top: .6rem;
 }
 
-/* Navigation & Controls */
-.navigation {
-  min-height: 62px;
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 1rem;
+/* Step cards */
+.step-badge {
+  display: inline-block;
+  background: #e0eee6;
+  color: #08684e;
+  font-size: .68rem;
+  font-weight: 800;
+  letter-spacing: .12em;
+  padding: .25rem .55rem;
+  border-radius: .35rem;
+  margin-bottom: .8rem;
+  text-transform: uppercase;
 }
+
+/* Navigation */
+.navigation { min-height: 66px; display: grid; grid-template-columns: auto 1fr auto; }
 .position { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .progress { display: flex; gap: .32rem; justify-content: center; }
 .progress button {
   display: grid;
   place-items: center;
-  width: clamp(19px, 3.5vw, 36px);
-  height: 38px;
+  width: clamp(19px, 4vw, 40px);
+  height: 40px;
   background: transparent;
   border: 0;
   padding: 0;
@@ -366,117 +428,48 @@ h2:focus, h1:focus { outline: none; }
 .progress button::before { content: ""; height: 3px; width: 100%; border-radius: 20px; background: #3d4a61; }
 .progress button[aria-current="step"]::before { background: var(--emerald); }
 .progress button:hover::before { background: #97a9bc; }
-
-.controls-right { display: flex; align-items: center; gap: .6rem; }
-.notes-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.45rem 0.85rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: #fff;
-  background: #1b263b;
-  border: 1px solid #42516a;
-  border-radius: 0.58rem;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-.notes-toggle:hover { background: #22324e; border-color: var(--emerald); }
-.notes-toggle.active { background: #064e3b; border-color: var(--emerald); color: #65e8b8; }
-
 .arrows { display: flex; gap: .4rem; }
 .arrows button {
-  width: 42px;
-  height: 40px;
+  width: 43px;
+  height: 42px;
   border: 1px solid #42516a;
   border-radius: .58rem;
   color: #fff;
   background: var(--navy);
   cursor: pointer;
-  display: grid;
-  place-items: center;
 }
 .arrows button:hover:not(:disabled) { background: #1b2a4a; }
 .arrows button:disabled { opacity: .35; cursor: default; }
-.arrows svg { width: 18px; height: 18px; }
+.arrows svg { width: 19px; height: 19px; vertical-align: middle; }
+button:focus-visible { outline: 2px solid #65e8b8; outline-offset: 3px; }
 
-/* Speaker Notes Drawer */
-.notes-drawer {
-  margin-top: 1rem;
-  padding: 1.25rem 1.6rem;
-  background: #0f172a;
-  border: 1px solid #2a3a54;
-  border-radius: 0.85rem;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.4);
-}
-.notes-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 0.6rem;
-}
-.notes-kicker {
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #65e8b8;
-}
-.notes-takeaway {
-  padding: 0.55rem 0.85rem;
-  background: rgba(16, 185, 129, 0.12);
-  border-left: 3px solid var(--emerald);
-  border-radius: 0 0.4rem 0.4rem 0;
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: #e2e8f0;
-  margin-bottom: 0.8rem;
-}
-.notes-body {
-  font-size: 0.88rem;
-  line-height: 1.65;
-  color: #cbd5e1;
-}
-
-@media (max-width: 960px) {
-  .card-grid-8 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-@media (max-width: 840px) {
+@media (max-width: 740px) {
   .deck { width: calc(100% - 1.5rem); }
-  .split { grid-template-columns: 1fr; }
+  .split-grid, .modules-slide, .cover { grid-template-columns: 1fr; gap: 1.5rem; }
+  .three-cards { grid-template-columns: 1fr; }
   .cover-art { display: none; }
-  .card-grid-4, .step-columns { grid-template-columns: 1fr; }
-  .comparison-table .cell-workflow, .comparison-table .cell-tool { width: auto; }
 }
-
-@media (max-width: 600px) {
-  .card-grid-8 { grid-template-columns: 1fr; }
-}
-
 @media print {
   @page { size: landscape; margin: 0; }
-  body { background: white; }
+  body { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .deck { width: 100%; display: block; }
-  .masthead, .navigation, .notes-drawer { display: none !important; }
+  .masthead, .navigation { display: none; }
   .slide, .slide[hidden] {
     display: flex !important;
-    min-height: 100vh;
     border: 0;
     border-radius: 0;
+    min-height: 100vh;
     break-after: page;
     break-inside: avoid;
   }
+  .slide:last-child { break-after: auto; }
 }
 </style>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
   <symbol id="brand-mark" viewBox="0 0 180 160" fill="none">
-    <path d="M10 114V55Q10 44 20 37L69 4Q78-2 87 4L136 37Q146 44 146 55V88M10 114Q10 130 27 130H63" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M10 114V55Q10 44 20 37L69 4Q78-2 87 4L136 37Q146 44 146 55V88M10 114Q10 130 27 130H63" stroke="#08684e" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
     <path d="M79 106Q99 96 119 106V144Q99 134 79 144V106ZM119 106Q139 96 159 106V144Q139 134 119 144V106Z" stroke="#10b981" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
   </symbol>
   <symbol id="arrow-left" viewBox="0 0 24 24" fill="none">
@@ -490,309 +483,251 @@ h2:focus, h1:focus { outline: none; }
 <div class="deck">
   <header class="masthead">
     <div class="brand"><svg aria-hidden="true"><use href="#brand-mark"/></svg>Doodlepad</div>
-    <div class="context">Everroot Academy • Katelynn Stone</div>
+    <div class="context">Everroot Academy demo</div>
   </header>
 
-  <main class="stage" aria-label="Everroot Academy Pitch Deck">
-    <!-- Slide 1: Cover -->
-    <section class="slide split cover" aria-labelledby="title-1"
-      data-notes="Open with Everroot's day-to-day operations. Show how Katelynn and guides can run multi-age classrooms, decoupled tutoring, and family updates in one composable workspace."
-      data-takeaway="Doodlepad provides a calm, composable operating system where modern microschools activate only the modules they need.">
+  <main class="stage" aria-label="Doodlepad presentation">
+
+    <!-- Slide 1: Cover (Dark Navy) -->
+    <section class="slide cover" aria-labelledby="title-1">
       <div>
-        <p class="label">DOODLEPAD DEMO</p>
-        <h1 id="title-1" tabindex="-1">Doodlepad for Everroot Academy</h1>
-        <p class="lead"><strong>The Composable Operating System for Modern Microschools</strong><br>A calm, modular workspace where you activate only what you need and leave the rest off.</p>
+        <p class="label">Doodlepad</p>
+        <h1 id="title-1" tabindex="-1">The Composable Operating System<br>for Modern Microschools<br>&amp; Hybrid Studios</h1>
+        <p class="lead">Demo for Everroot Academy</p>
       </div>
-      <div class="cover-art" aria-hidden="true"><svg><use href="#brand-mark"/></svg></div>
+      <div class="cover-art" aria-hidden="true">
+        <svg><use href="#brand-mark"/></svg>
+      </div>
     </section>
 
-    <!-- Slide 2: One School. 5 Disconnected Tools. -->
-    <section class="slide light" aria-labelledby="title-2"
-      data-notes="Walk through Everroot's current toolchain. Show how moving between Newton, Stripe, whiteboard.chat, Google Classroom, and spreadsheets wastes guide time and fractures student records."
-      data-takeaway="Every handoff creates duplicate data entry and administrative fatigue.">
-      <p class="label">CURRENT OPERATIONAL REALITY</p>
-      <h2 id="title-2" tabindex="-1">One School. <span class="emphasis">5 Disconnected Tools.</span></h2>
-      <p class="lead" style="margin-top:0.4rem;">Everroot's current reality: juggling fragmented point solutions across daily operations.</p>
-      <div class="comparison-table-wrap">
-        <table class="comparison-table">
+    <!-- Slide 2: The fragmentation crisis (Light) -->
+    <section class="slide light" aria-labelledby="title-2">
+      <p class="label">The fragmentation crisis</p>
+      <h2 id="title-2" tabindex="-1">One school. <span class="emphasis">5 disconnected tools.</span></h2>
+      <div class="split-grid">
+        <table class="minimal-table">
           <thead>
             <tr>
-              <th>Workflow / Need</th>
-              <th>Everroot Current Tool</th>
-              <th>Limitation &amp; Friction</th>
+              <th>Workflow</th>
+              <th>Example tools</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td class="cell-workflow">Parent Communication</td>
-              <td class="cell-tool">Newton by Kaipod</td>
-              <td class="cell-friction">Siloed messaging &amp; announcements</td>
+              <td><strong>Parent communication</strong></td>
+              <td>Newton by Kaipod</td>
             </tr>
             <tr>
-              <td class="cell-workflow">Invoicing &amp; Tuition</td>
-              <td class="cell-tool">Stripe</td>
-              <td class="cell-friction">Cluttered voided bills, limited text</td>
+              <td><strong>Tuition &amp; invoicing</strong></td>
+              <td>Stripe</td>
             </tr>
             <tr>
-              <td class="cell-workflow">Interactive Whiteboard</td>
-              <td class="cell-tool">whiteboard.chat</td>
-              <td class="cell-friction">Buggy, disconnected canvas</td>
+              <td><strong>Interactive whiteboard</strong></td>
+              <td>whiteboard.chat</td>
             </tr>
             <tr>
-              <td class="cell-workflow">Live Classrooms</td>
-              <td class="cell-tool">Google Classroom &amp; Meet</td>
-              <td class="cell-friction">Fragmented assignments &amp; video</td>
+              <td><strong>Synchronous classes</strong></td>
+              <td>Google Classroom &amp; Meet</td>
             </tr>
             <tr>
-              <td class="cell-workflow">Progress &amp; Gradebook</td>
-              <td class="cell-tool">20-Tab Spreadsheet</td>
-              <td class="cell-friction">Manual, cumbersome data entry</td>
+              <td><strong>Progress &amp; gradebook</strong></td>
+              <td>20-tab spreadsheet</td>
             </tr>
           </tbody>
         </table>
-        <div class="takeaway-callout">
-          <span class="callout-bullet">&bull;</span> Every handoff creates duplicate data entry and administrative fatigue.
+        <div class="sand-card">
+          <h3>Administrative drain</h3>
+          <p>Copying data across five disconnected tools steals hours from students and curriculum every week.</p>
         </div>
       </div>
     </section>
 
-    <!-- Slide 3: Composable Modules & Capabilities -->
-    <section class="slide" aria-labelledby="title-3"
-      data-notes="Walk through the 8 composable modules. Emphasize that Everroot activates only what they need today, eliminating unnecessary features and tool clutter."
-      data-takeaway="Turn on what Everroot needs. Leave the rest off.">
-      <p class="label">COMPOSABLE ARCHITECTURE</p>
-      <h2 id="title-3" tabindex="-1">Composable Modules &amp; <span class="emphasis">Capabilities</span></h2>
-      <p class="lead" style="margin-top:0.4rem;">Turn on what Everroot needs. Leave the rest off.</p>
-      <div class="card-grid-8">
-        <div class="tactile-card-compact">
-          <h3>1. Mastery Gradebook</h3>
-          <ul>
-            <li>0–4 skill ratings</li>
-            <li>Work screenshots &amp; artifacts</li>
-            <li>Multi-attempt reassessments</li>
-            <li>Parent progress notes</li>
-          </ul>
+    <!-- Slide 3: The unified solution (Light) -->
+    <section class="slide light" aria-labelledby="title-3">
+      <p class="label">The unified solution</p>
+      <h2 id="title-3" tabindex="-1">One platform for the way you teach</h2>
+      <p class="lead">Built for independent, hybrid, and multi-age learning.</p>
+      <div class="three-cards">
+        <div class="white-card">
+          <h3 style="color: #2f5f9a;">Operators</h3>
+          <p>Manage enrollment, tuition, and guardian communications.</p>
         </div>
-        <div class="tactile-card-compact">
-          <h3>2. Interactive Whiteboard</h3>
-          <ul>
-            <li>Live teacher grid view</li>
-            <li>Student drawing &amp; writing</li>
-            <li>Real-time annotation &amp; templates</li>
-            <li>Multi-modal student thinking</li>
-          </ul>
+        <div class="white-card">
+          <h3 style="color: #0b654f;">Guides</h3>
+          <p>Lead multi-age inquiry, run whiteboards, and track mastery.</p>
         </div>
-        <div class="tactile-card-compact">
-          <h3>3. Inquiry &amp; Curriculum</h3>
-          <ul>
-            <li>Weekly inquiry themes</li>
-            <li>Multi-age project blocks</li>
-            <li>Community field quests</li>
-            <li>Pedagogical checklists</li>
-          </ul>
+        <div class="white-card">
+          <h3 style="color: #885821;">Families</h3>
+          <p>View living portfolios, pay clear invoices, and get school updates.</p>
         </div>
-        <div class="tactile-card-compact">
-          <h3>4. Student Portfolios</h3>
-          <ul>
-            <li>Photos, video &amp; audio recordings</li>
-            <li>Sketches &amp; written work</li>
-            <li>Student reflections</li>
-            <li>Longitudinal growth record</li>
-          </ul>
+      </div>
+      <div class="banner-mint">
+        All three work from the same student record.
+      </div>
+    </section>
+
+    <!-- Slide 4: Advantage 1 / Architectural customization (Light) -->
+    <section class="slide light" aria-labelledby="title-4">
+      <p class="label">Advantage 1 &nbsp;/&nbsp; Architectural customization</p>
+      <h2 id="title-4" tabindex="-1">Configure the school you actually run</h2>
+      <div class="split-grid">
+        <div class="stack-cards">
+          <div class="stack-card">
+            <strong>Multi-age groups</strong>
+            <span>Group learners across Grades 3–5 and 6–8.</span>
+          </div>
+          <div class="stack-card">
+            <strong>Decoupled tutoring</strong>
+            <span>Target foundational skills without separating age peers.</span>
+          </div>
+          <div class="stack-card">
+            <strong>Transparent fees</strong>
+            <span>Clear tuition math with military and sibling discounts.</span>
+          </div>
         </div>
-        <div class="tactile-card-compact">
-          <h3>5. Tuition &amp; Invoicing</h3>
-          <ul>
-            <li>Itemized math (proration, discounts)</li>
-            <li>Hide voided invoices</li>
-            <li>Sort by family, date &amp; status</li>
-            <li>Automated payment tracking</li>
-          </ul>
-        </div>
-        <div class="tactile-card-compact">
-          <h3>6. Family Portal &amp; Feed</h3>
-          <ul>
-            <li>Curated classroom photo stream</li>
-            <li>Direct guardian messaging</li>
-            <li>Weekly inquiry newsletters</li>
-            <li>Real-time progress updates</li>
-          </ul>
-        </div>
-        <div class="tactile-card-compact">
-          <h3>7. Forms &amp; Digital Intake</h3>
-          <ul>
-            <li>Custom enrollment packets</li>
-            <li>Digital waivers &amp; signatures</li>
-            <li>Emergency contacts &amp; allergies</li>
-            <li>Automated student onboarding</li>
-          </ul>
-        </div>
-        <div class="tactile-card-compact">
-          <h3>8. Scheduling &amp; Attendance</h3>
-          <ul>
-            <li>Multi-age cohort scheduling</li>
-            <li>Decoupled skill-level tutoring</li>
-            <li>Daily check-in &amp; room logs</li>
-            <li>Hybrid calendar (online + field)</li>
+        <div class="mint-card">
+          <h3>Studio structure</h3>
+          <ul class="clean-bullets">
+            <li>Multi-age inquiry</li>
+            <li>Skill-level tutoring</li>
+            <li>Friday community field quests</li>
           </ul>
         </div>
       </div>
     </section>
 
-    <!-- Slide 4: Built for Everroot's Model -->
-    <section class="slide tint" aria-labelledby="title-4"
-      data-notes="Show how Doodlepad flexes around Everroot's specific pedagogical structure: mixed-age studio cohorts, separate skill-level tutoring, hybrid schedules, and mastery rubrics."
-      data-takeaway="Software built around how Everroot teaches, not factory-school constraints.">
-      <p class="label">PEDAGOGICAL ALIGNMENT</p>
-      <h2 id="title-4" tabindex="-1">Built for <span class="emphasis">Everroot's Model</span></h2>
-      <p class="lead" style="margin-top:0.4rem;">Designed around multi-age cohorts, decoupled tutoring, and hybrid rhythms.</p>
-      <div class="card-grid-4">
-        <div class="tactile-card">
-          <h3>Multi-Age Classrooms</h3>
-          <ul>
-            <li>Native support for Grades 3–5 and 6–8 cohorts</li>
-            <li>Shared inquiry themes across mixed-age peers</li>
-          </ul>
+    <!-- Slide 5: Advantage 2 / Tool consolidation (Dark Navy) -->
+    <section class="slide" aria-labelledby="title-5">
+      <p class="label">Advantage 2 &nbsp;/&nbsp; Tool consolidation</p>
+      <h2 id="title-5" tabindex="-1">Composable modules. <span class="emphasis">One dashboard.</span></h2>
+      <div class="modules-slide">
+        <div class="dark-anchor-card">
+          <strong>One platform</strong>
+          <div class="sub-label">for</div>
+          <div class="sub-title">Core studio operations</div>
         </div>
-        <div class="tactile-card">
-          <h3>Decoupled Tutoring</h3>
-          <ul>
-            <li>Target foundational literacy &amp; math skills</li>
-            <li>Students stay with age peers for studio projects</li>
+        <ul class="module-list">
+          <li class="module-item"><span class="mod-num">01</span><span>Mastery gradebook &amp; skill rubrics</span></li>
+          <li class="module-item"><span class="mod-num">02</span><span>Interactive whiteboard with student grid</span></li>
+          <li class="module-item"><span class="mod-num">03</span><span>Weekly inquiry quests &amp; curriculum</span></li>
+          <li class="module-item"><span class="mod-num">04</span><span>Living student portfolios &amp; artifacts</span></li>
+          <li class="module-item"><span class="mod-num">05</span><span>Tuition, proration &amp; invoice sorting</span></li>
+          <li class="module-item"><span class="mod-num">06</span><span>Family portal, feed &amp; newsletters</span></li>
+          <li class="module-item"><span class="mod-num">07</span><span>Digital enrollment &amp; custom forms</span></li>
+          <li class="module-item"><span class="mod-num">08</span><span>Multi-age scheduling &amp; attendance</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Slide 6: Advantage 3 / Mastery & time back (Light) -->
+    <section class="slide light" aria-labelledby="title-6">
+      <p class="label">Advantage 3 &nbsp;/&nbsp; Mastery &amp; time back</p>
+      <h2 id="title-6" tabindex="-1">Replace the 20-tab spreadsheet</h2>
+      <div class="split-grid">
+        <div class="white-card" style="padding: 2.2cqi 2.5cqi;">
+          <h3 style="color: #0f172a; font-size: clamp(1.1rem, 2cqi, 1.5rem); margin-bottom: 1.2rem;">Mastery-based progress</h3>
+          <ul style="margin: 0; padding-left: 1.2rem; color: #43546a; font-size: clamp(.85rem, 1.35cqi, 1.1rem); line-height: 1.7;">
+            <li>0–4 skill proficiency ratings</li>
+            <li>Work screenshots &amp; multi-attempt history</li>
+            <li>Instant parent-ready progress summaries</li>
           </ul>
+          <p style="margin-top: 1.4rem; color: #08684e; font-weight: 700; font-size: clamp(.82rem, 1.25cqi, 1rem);">Parents see growth trajectories instead of letter grades.</p>
         </div>
-        <div class="tactile-card">
-          <h3>Hybrid Week Harmony</h3>
-          <ul>
-            <li>Tue–Thu synchronous online classroom sessions</li>
-            <li>Fri in-person community expeditions &amp; field quests</li>
-          </ul>
-        </div>
-        <div class="tactile-card">
-          <h3>Neurodivergent-First</h3>
-          <ul>
-            <li>Growth-focused pacing without arbitrary letter grades</li>
-            <li>Zero stigma for asynchronous skill advancement</li>
-          </ul>
+        <div class="stat-card">
+          <span class="stat-label">Founder time back</span>
+          <span class="stat-num">10+</span>
+          <span class="stat-desc">hours back per week</span>
         </div>
       </div>
     </section>
 
-    <!-- Slide 5: Low-Friction Pilot -->
-    <section class="slide" aria-labelledby="title-5"
-      data-notes="Offer a low-friction pilot. Everroot chooses their starter modules, sets up cohorts in an afternoon, and receives direct founder onboarding support."
-      data-takeaway="Start with only the modules that matter most. Up and running in an afternoon with zero friction.">
-      <p class="label">GETTING STARTED</p>
-      <h2 id="title-5" tabindex="-1">A Low-Friction <span class="emphasis">Pilot</span></h2>
-      <p class="lead" style="margin-top:0.4rem;">Start with only what matters most. Up and running in an afternoon.</p>
-      <div class="step-columns">
-        <div class="step-card">
-          <div class="step-num">Step 01</div>
-          <h3>Pick Your Modules</h3>
-          <ul>
-            <li>Activate only the tools you want to test</li>
-            <li>Leave unused capabilities switched off</li>
-            <li>Zero clutter for guides and families</li>
-          </ul>
+    <!-- Slide 7: Live experience / Everroot Academy pilot (Mint/Light) -->
+    <section class="slide mint-bg" aria-labelledby="title-7">
+      <p class="label">Live experience &nbsp;/&nbsp; Everroot Academy pilot</p>
+      <h2 id="title-7" tabindex="-1">Set up an Everroot studio live</h2>
+      <div class="three-cards" style="margin-top: 2.2cqi;">
+        <div class="white-card">
+          <span class="step-badge">STEP 1</span>
+          <h3 style="color: #0f172a;">Studio setup</h3>
+          <p>Configure multi-age cohorts and inquiry themes on demand.</p>
         </div>
-        <div class="step-card">
-          <div class="step-num">Step 02</div>
-          <h3>Live Studio Setup</h3>
-          <ul>
-            <li>Import cohorts and student rosters</li>
-            <li>Customize mastery rubrics in an afternoon</li>
-            <li>Personal guided onboarding walkthrough</li>
-          </ul>
+        <div class="white-card">
+          <span class="step-badge">STEP 2</span>
+          <h3 style="color: #0f172a;">Interactive studio</h3>
+          <p>Experience the live whiteboard grid and mastery rubrics.</p>
         </div>
-        <div class="step-card">
-          <div class="step-num">Step 03</div>
-          <h3>Launch with Direct Support</h3>
-          <ul>
-            <li>Direct founder support &amp; dedicated channel</li>
-            <li>Zero long-term lock-in or contracts</li>
-            <li>Immediate relief from administrative fatigue</li>
-          </ul>
+        <div class="white-card">
+          <span class="step-badge">STEP 3</span>
+          <h3 style="color: #0f172a;">Family invitations</h3>
+          <p>Show how parents see portfolios and tuition invoices.</p>
+        </div>
+      </div>
+      <p style="text-align: center; margin-top: 2cqi; color: #08684e; font-weight: 700; font-size: clamp(.88rem, 1.4cqi, 1.15rem);">
+        The demo follows Everroot from studio setup through family onboarding.
+      </p>
+    </section>
+
+    <!-- Slide 8: Next steps / Pilot with one studio (Dark Navy) -->
+    <section class="slide close" aria-labelledby="title-8">
+      <p class="label">Next steps</p>
+      <h2 id="title-8" tabindex="-1">Pilot with Everroot Academy</h2>
+      <div class="modules-slide" style="margin-top: 2cqi;">
+        <div class="dark-anchor-card">
+          <strong>One-studio kickoff</strong>
+          <div class="sub-label">Direct onboarding</div>
+          <div class="sub-title">Zero risk pilot</div>
+        </div>
+        <div class="stack-cards">
+          <div class="stack-card" style="background: var(--navy-card); border-color: #35425a;">
+            <strong style="color: #65e8b8;">Choose core modules to test</strong>
+            <span style="color: var(--muted);">Start with gradebook, whiteboard, or billing.</span>
+          </div>
+          <div class="stack-card" style="background: var(--navy-card); border-color: #35425a;">
+            <strong style="color: #65e8b8;">Agree on workflows and success measures</strong>
+            <span style="color: var(--muted);">Track time saved and parent feedback.</span>
+          </div>
+          <div class="stack-card" style="background: var(--navy-card); border-color: #35425a;">
+            <strong style="color: #65e8b8;">Schedule the kickoff</strong>
+            <span style="color: var(--muted);">Set a date with Katelynn and the teaching team.</span>
+          </div>
         </div>
       </div>
     </section>
+
   </main>
 
-  <!-- Speaker Notes Drawer -->
-  <aside id="speaker-notes" class="notes-drawer" hidden aria-live="polite">
-    <div class="notes-header">
-      <span class="notes-kicker">Presenter Guide</span>
-      <span style="font-size: 0.72rem; color: var(--muted);">Press 'N' to dismiss</span>
+  <nav class="navigation" aria-label="Slide navigation" hidden>
+    <span class="position" aria-live="polite"></span>
+    <div class="progress" aria-label="Jump to slide"></div>
+    <div class="arrows">
+      <button type="button" data-previous aria-label="Previous slide" aria-keyshortcuts="ArrowLeft"><svg aria-hidden="true"><use href="#arrow-left"/></svg></button>
+      <button type="button" data-next aria-label="Next slide" aria-keyshortcuts="ArrowRight"><svg aria-hidden="true"><use href="#arrow-right"/></svg></button>
     </div>
-    <div id="notes-takeaway" class="notes-takeaway"></div>
-    <div id="notes-content" class="notes-body"></div>
-  </aside>
-
-  <footer class="navigation" hidden>
-    <div class="position" aria-live="polite">01 / 05</div>
-    <div class="progress" role="tablist" aria-label="Slides">
-      <button type="button" role="tab" aria-label="Slide 1" aria-current="step"></button>
-      <button type="button" role="tab" aria-label="Slide 2"></button>
-      <button type="button" role="tab" aria-label="Slide 3"></button>
-      <button type="button" role="tab" aria-label="Slide 4"></button>
-      <button type="button" role="tab" aria-label="Slide 5"></button>
-    </div>
-    <div class="controls-right">
-      <button type="button" id="notes-toggle" class="notes-toggle" aria-expanded="false" aria-controls="speaker-notes" title="Toggle Speaker Notes (N)">
-        Notes
-      </button>
-      <div class="arrows">
-        <button type="button" class="prev" aria-label="Previous slide" disabled><svg><use href="#arrow-left"/></svg></button>
-        <button type="button" class="next" aria-label="Next slide"><svg><use href="#arrow-right"/></svg></button>
-      </div>
-    </div>
-  </footer>
+  </nav>
 </div>
 
 <script>
 const slides = Array.from(document.querySelectorAll(".slide"));
-const pageButtons = Array.from(document.querySelectorAll(".progress button"));
-const position = document.querySelector(".position");
-const previous = document.querySelector(".prev");
-const next = document.querySelector(".next");
 const navigation = document.querySelector(".navigation");
-const notesToggle = document.getElementById("notes-toggle");
-const notesDrawer = document.getElementById("speaker-notes");
-const notesContent = document.getElementById("notes-content");
-const notesTakeaway = document.getElementById("notes-takeaway");
+const progress = navigation.querySelector(".progress");
+const position = navigation.querySelector(".position");
+const previous = navigation.querySelector("[data-previous]");
+const next = navigation.querySelector("[data-next]");
+let current = -1;
 
-let current = 0;
-let notesVisible = false;
-
-pageButtons.forEach((button, index) => {
+const pageButtons = slides.map((slide, index) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  const title = slide.querySelector("h1, h2").textContent.trim();
+  button.setAttribute("aria-label", `Slide ${index + 1}: ${title}`);
   button.addEventListener("click", () => showSlide(index, true));
+  progress.append(button);
+  return button;
 });
-
-function updateNotes(index) {
-  const slide = slides[index];
-  const notes = slide.getAttribute("data-notes") || "No speaker notes for this slide.";
-  const takeaway = slide.getAttribute("data-takeaway") || "";
-  notesContent.textContent = notes;
-  if (takeaway) {
-    notesTakeaway.textContent = "Takeaway: " + takeaway;
-    notesTakeaway.hidden = false;
-  } else {
-    notesTakeaway.hidden = true;
-  }
-}
-
-function toggleNotes() {
-  notesVisible = !notesVisible;
-  notesDrawer.hidden = !notesVisible;
-  notesToggle.setAttribute("aria-expanded", String(notesVisible));
-  notesToggle.classList.toggle("active", notesVisible);
-  if (notesVisible) {
-    updateNotes(current);
-  }
-}
 
 function showSlide(index, moveFocus = false) {
   const destination = Math.max(0, Math.min(index, slides.length - 1));
-  if (destination === current && moveFocus === false) return;
+  if (destination === current) return;
 
   current = destination;
   slides.forEach((slide, slideIndex) => {
@@ -802,11 +737,6 @@ function showSlide(index, moveFocus = false) {
   position.textContent = `${String(current + 1).padStart(2, "0")} / ${String(slides.length).padStart(2, "0")}`;
   previous.disabled = current === 0;
   next.disabled = current === slides.length - 1;
-
-  if (notesVisible) {
-    updateNotes(current);
-  }
-
   if (moveFocus) {
     slides[current].querySelector("h1, h2").focus({ preventScroll: true });
     window.scrollTo(0, 0);
@@ -815,21 +745,13 @@ function showSlide(index, moveFocus = false) {
 
 previous.addEventListener("click", () => showSlide(current - 1, true));
 next.addEventListener("click", () => showSlide(current + 1, true));
-notesToggle.addEventListener("click", toggleNotes);
-
 document.addEventListener("keydown", (event) => {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  if (event.key === "n" || event.key === "N") {
-    event.preventDefault();
-    toggleNotes();
-    return;
-  }
-  const destinations = { ArrowLeft: current - 1, ArrowRight: current + 1, " ": current + 1, Home: 0, End: slides.length - 1 };
+  const destinations = { ArrowLeft: current - 1, ArrowRight: current + 1, Home: 0, End: slides.length - 1 };
   if (!Object.hasOwn(destinations, event.key)) return;
   event.preventDefault();
   showSlide(destinations[event.key], true);
 });
-
 showSlide(0);
 navigation.hidden = false;
 </script>
