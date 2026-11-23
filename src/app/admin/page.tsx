@@ -534,45 +534,6 @@ function AdminContent() {
           </Link>
         </div>
 
-        {/* Telemetry Cards Row */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {[
-            {
-              label: 'Total Platform Admins',
-              value: stats.total,
-              sub: `${stats.activeConfirmed} active & confirmed`,
-              color: 'text-[var(--navy)]',
-            },
-            {
-              label: 'Super Admins',
-              value: stats.superAdmins,
-              sub: 'Level 1 platform authority',
-              color: 'text-purple-700',
-            },
-            {
-              label: 'Admins',
-              value: stats.admins,
-              sub: 'Level 2 platform managers',
-              color: 'text-blue-700',
-            },
-            {
-              label: 'Active & Confirmed',
-              value: stats.activeConfirmed,
-              sub: `${stats.total - stats.activeConfirmed} pending confirmation`,
-              color: 'text-[var(--emerald-dark)]',
-            },
-          ].map((stat) => (
-            <div
-              key={stat.label}
-              className="bg-white rounded-[12px] border border-[var(--line)] p-4 shadow-xs transition-all hover:border-[var(--navy)]"
-            >
-              <p className="text-xs font-semibold text-[var(--slate)] mb-1">{stat.label}</p>
-              <p className={`text-2xl font-extrabold ${stat.color}`}>{stat.value}</p>
-              <p className="text-[11px] text-[var(--slate-light)] mt-1 font-medium">{stat.sub}</p>
-            </div>
-          ))}
-        </div>
-
         {/* Main Platform Admins Card */}
         <div className="bg-white rounded-[12px] border border-[var(--line)] shadow-sm overflow-hidden">
           {/* Controls Bar */}

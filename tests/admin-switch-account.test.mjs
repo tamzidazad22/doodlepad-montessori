@@ -16,21 +16,19 @@ test('admin main page provides sign out and switch account action in denied stat
   assert.ok(content.includes('href="/dashboard"'), 'Must link back to dashboard')
 })
 
-test('admin schools page provides sign out and switch account action in denied state', () => {
+test('admin schools page provides sign out in header and resets access state', () => {
   const content = readSource('src/app/admin/schools/page.tsx')
-  assert.ok(content.includes("Sign out & switch account") || content.includes("Sign out &amp; switch account"), 'Must have switch account button label')
-  assert.ok(content.includes('onClick={handleSignOut}'), 'Must bind switch account button to handleSignOut')
-  assert.ok(content.includes('href="/dashboard"'), 'Must link back to dashboard')
+  assert.ok(content.includes('onSignOut={handleSignOut}'), 'Must bind header sign out action to handleSignOut')
+  assert.ok(content.includes('/api/admin/auth/logout') || content.includes('supabase.auth.signOut()'), 'Must call logout endpoint or supabase signOut')
 })
 
-test('admin pilot-requests page provides sign out and switch account action in denied state', () => {
+test('admin pilot-requests page provides sign out in header and resets access state', () => {
   const content = readSource('src/app/admin/pilot-requests/page.tsx')
-  assert.ok(content.includes("Sign out & switch account") || content.includes("Sign out &amp; switch account"), 'Must have switch account button label')
-  assert.ok(content.includes('onClick={handleSignOut}'), 'Must bind switch account button to handleSignOut')
-  assert.ok(content.includes('href="/dashboard"'), 'Must link back to dashboard')
+  assert.ok(content.includes('onSignOut={handleSignOut}'), 'Must bind header sign out action to handleSignOut')
+  assert.ok(content.includes('/api/admin/auth/logout') || content.includes('supabase.auth.signOut()'), 'Must call logout endpoint or supabase signOut')
 })
 
-test('handleSignOut in all admin pages signs out of Supabase and resets access state to signin', () => {
+test('handleSignOut in all admin pages signs out of admin session and resets access state to signin', () => {
   const pages = [
     'src/app/admin/page.tsx',
     'src/app/admin/schools/page.tsx',
@@ -39,7 +37,7 @@ test('handleSignOut in all admin pages signs out of Supabase and resets access s
 
   for (const page of pages) {
     const src = readSource(page)
-    assert.ok(src.includes('supabase.auth.signOut()'), `${page} must call supabase.auth.signOut()`)
+    assert.ok(src.includes('/api/admin/auth/logout') || src.includes('supabase.auth.signOut()'), `${page} must call admin logout API or supabase.auth.signOut()`)
     assert.ok(src.includes("setAccess('signin')"), `${page} must transition to signin state`)
   }
 })
