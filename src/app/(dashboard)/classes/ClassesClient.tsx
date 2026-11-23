@@ -29,9 +29,6 @@ import {
   type ClassPerson,
   type ClassUnitActivity,
 } from '@/lib/classes'
-import {
-  getStudentCohorts,
-} from '@/lib/dual-rostering'
 import { getArchetypeVocabulary } from '@/lib/archetype-taxonomy'
 import type { SchoolArchetype } from '@/lib/modules'
 import type { CurriculumPlan, Subject } from '@/lib/curriculum'
@@ -377,16 +374,11 @@ export default function ClassesClient({
                   onClick={() => openEdit(c)}
                   className="text-left hover:text-emerald-700 transition-colors after:absolute after:inset-0 after:rounded-[13px] after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-[var(--navy)]"
                 >
-                  {hasGrade ? grade : c.name}
+                  {c.name}
                 </button>
               </h3>
-              {hasGrade && className && className !== grade && (
-                <p className="mt-0.5 text-sm text-slate-500">{className}</p>
-              )}
-              {c.grouping === 'mixed_age' && (
-                <span className="mt-1.5 inline-block rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-medium text-purple-700 border border-purple-200">
-                  Mixed-age
-                </span>
+              {hasGrade && grade.length <= 40 && grade !== c.name && (
+                <p className="mt-0.5 text-xs text-slate-400 font-medium">{grade}</p>
               )}
             </div>
 
@@ -406,23 +398,6 @@ export default function ClassesClient({
                 {enrolledStudentCount === 1 ? '' : 's'} enrolled
               </span>
             </div>
-
-            {(() => {
-              const enrolledIds = currentPersonIds(c.student_ids, students, true)
-              const dualCount = enrolledIds.filter((sid) => {
-                const sc = getStudentCohorts(sid, classes)
-                return sc.isDualRostered
-              }).length
-              if (dualCount === 0) return null
-              return (
-                <div className="flex items-center gap-2">
-                  <Layers className="h-4 w-4 text-indigo-500 shrink-0" />
-                  <span className="inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 border border-indigo-200">
-                    {dualCount} cross-grade dual-rostered
-                  </span>
-                </div>
-              )
-            })()}
 
             <div className="flex items-center gap-2">
               <Users className="h-4 w-4 text-[var(--role-operator)] shrink-0" />
