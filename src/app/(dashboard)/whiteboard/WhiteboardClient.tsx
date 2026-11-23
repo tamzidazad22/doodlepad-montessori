@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Columns2, Download, ExternalLink, Focus, LayoutGrid, MessageSquarePlus, Paperclip, Presentation, Save, X } from 'lucide-react'
+import { ArrowLeft, Check, Columns2, Download, ExternalLink, Focus, LayoutGrid, MessageSquarePlus, Paperclip, Presentation, Save, X } from 'lucide-react'
 import BoardCanvas, { MiniBoard, exportBoardPng, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
 import { LEVEL_LABELS } from '@/lib/gradebook-grid'
@@ -397,6 +397,17 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
   const [noteText, setNoteText] = useState('')
 
   useEffect(() => () => clearTimeout(fbTimer.current), [])
+
+  useEffect(() => {
+    if (!focusId) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFocusId(null)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [focusId])
 
   function openFocus(id: string) {
     setFbHist(createHistory(feedback[id] ?? []))
@@ -936,30 +947,56 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
       )}
 
       {focusStudent && (
-        <div role="dialog" aria-modal="true" aria-label={`Annotate ${focusStudent.name}'s board`} className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-slate-900/50 p-4">
-          <div className="w-full max-w-5xl space-y-3 rounded-[13px] bg-white p-4 shadow-xl">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-lg font-bold text-[var(--navy)]">{focusStudent.name}</h2>
-                <p className="text-xs text-slate-500">Your feedback is drawn on its own layer over their work. They see it on their board.</p>
-              </div>
-              <button type="button" className={secondary} onClick={() => setFocusId(null)} aria-label="Close">
-                <X className="h-4 w-4" />
-                Done
+        <div
+          role="region"
+          aria-label={`Annotate ${focusStudent.name}'s board`}
+          className="fixed inset-0 z-50 flex flex-col bg-[var(--bg,#f8fafc)] p-4 space-y-3 overflow-hidden"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[13px] border border-[var(--line)] bg-white px-4 py-3 shadow-sm">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                className={secondary}
+                onClick={() => setFocusId(null)}
+                aria-label="Back to grid"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Back to Student Grid
               </button>
+              <div className="hidden h-5 w-px bg-[var(--line)] sm:block" />
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base font-bold text-[var(--navy)]">{focusStudent.name}</h2>
+                  <span className="rounded-full bg-[var(--emerald-tint)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--emerald-dark)]">
+                    Feedback Layer Active
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500">
+                  Your feedback is drawn on its own layer over their work. They see it live on their board.
+                </p>
+              </div>
             </div>
-            <WhiteboardToolbar {...feedbackTools} />
-            <BoardCanvas
-              objects={fbHist.present}
-              underlay={[studentBoards[focusStudent.id]?.doc.objects ?? []]}
-              template={studentBoards[focusStudent.id]?.doc.template ?? 'blank'}
-              tool={tool}
-              color={color}
-              width={width}
-              zoom={zoom}
-              onChange={(next) => changeFeedback((h) => commit(h, next))}
-            />
+            <button
+              type="button"
+              className={`${BOARD_BUTTON_NAVY} h-9 rounded-lg px-4 text-xs font-bold`}
+              onClick={() => setFocusId(null)}
+            >
+              <Check className="mr-1.5 h-3.5 w-3.5" />
+              Done
+            </button>
           </div>
+          <WhiteboardToolbar {...feedbackTools} />
+          <BoardCanvas
+            objects={fbHist.present}
+            underlay={[studentBoards[focusStudent.id]?.doc.objects ?? []]}
+            template={studentBoards[focusStudent.id]?.doc.template ?? 'blank'}
+            tool={tool}
+            color={color}
+            width={width}
+            zoom={zoom}
+            onChange={(next) => changeFeedback((h) => commit(h, next))}
+            className="flex-1 min-h-0"
+          />
         </div>
       )}
     </div>

@@ -262,3 +262,62 @@ test('Simulated functional behavior: fullscreen and new window logic', async () 
   assert.equal(isFullscreen, false, 'Escape key should exit fullscreen')
   assert.equal(isCssFullscreen, false, 'CSS fallback should deactivate')
 })
+
+test('Focus / Annotate renders a full-screen view container without dimmed modal overlay', () => {
+  const clientSource = readSource('src/app/(dashboard)/whiteboard/WhiteboardClient.tsx')
+
+  // Fullscreen container without modal dimming overlay
+  assert.ok(
+    !clientSource.includes('bg-slate-900/50'),
+    'Must not use bg-slate-900/50 dimmed modal overlay',
+  )
+  assert.ok(
+    !clientSource.includes('w-full max-w-5xl'),
+    'Must not constrain annotate view to w-full max-w-5xl dialog',
+  )
+  assert.ok(
+    clientSource.includes('className="fixed inset-0 z-50 flex flex-col bg-[var(--bg,#f8fafc)] p-4 space-y-3 overflow-hidden"'),
+    'Focus / Annotate container must use fixed inset-0 full-screen view styling',
+  )
+  assert.ok(
+    clientSource.includes('role="region"'),
+    'Focus / Annotate must use role="region"',
+  )
+})
+
+test('Focus / Annotate renders Back to Student Grid with ArrowLeft, Done button, and Feedback Layer Active banner', () => {
+  const clientSource = readSource('src/app/(dashboard)/whiteboard/WhiteboardClient.tsx')
+
+  assert.ok(clientSource.includes('ArrowLeft'), 'Must import and use ArrowLeft icon')
+  assert.ok(
+    clientSource.includes('Back to Student Grid'),
+    'Must render Back to Student Grid button label',
+  )
+  assert.ok(
+    clientSource.includes('aria-label="Back to grid"'),
+    'Back button must have aria-label="Back to grid"',
+  )
+  assert.ok(
+    clientSource.includes('Feedback Layer Active'),
+    'Must render Feedback Layer Active indicator',
+  )
+  assert.ok(
+    clientSource.includes('Done'),
+    'Must render Done button',
+  )
+  // Escape key handler when focusId is active
+  assert.ok(
+    clientSource.includes('if (!focusId) return') && clientSource.includes("if (e.key === 'Escape')"),
+    'Must handle Escape key to exit focus mode',
+  )
+})
+
+test('Focus / Annotate BoardCanvas expands cleanly with flex-1 min-h-0', () => {
+  const clientSource = readSource('src/app/(dashboard)/whiteboard/WhiteboardClient.tsx')
+
+  assert.ok(
+    clientSource.includes('className="flex-1 min-h-0"'),
+    'BoardCanvas in focus / annotate mode must expand with flex-1 min-h-0',
+  )
+})
+
