@@ -102,7 +102,7 @@ function ThemeForm({
     >
       <div className="space-y-1">
         <label htmlFor={`${ids}-q`} className="block text-sm font-semibold text-[var(--navy)]">
-          Inquiry question
+          Theme question
         </label>
         <input
           id={`${ids}-q`}
@@ -591,7 +591,7 @@ export default function WeeklyThemeClient({
               {/* Inquiry Question & Context Hero */}
               <div className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-soft)] p-5">
                 <p className="mb-1 text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
-                  Inquiry Question
+                  Theme Question
                 </p>
                 <h2 id="theme-overview-heading" className="text-xl font-bold tracking-tight text-[var(--navy)] sm:text-2xl">
                   {saved.question}
@@ -609,7 +609,7 @@ export default function WeeklyThemeClient({
                   <div>
                     <h3 className="text-sm font-bold text-[var(--navy)]">Quick Actions</h3>
                     <p className="text-xs text-[var(--slate)]">
-                      Connect this inquiry to assignments, whiteboard, and classes.
+                      Connect this theme to assignments, whiteboard, and classes.
                     </p>
                   </div>
 

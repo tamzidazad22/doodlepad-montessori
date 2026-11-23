@@ -1567,11 +1567,11 @@ export default function ClassWorkspace({
             </div>
           )}
 
-          {/* Active Weekly Inquiry */}
+          {/* Active Weekly Theme */}
           {activeTheme && (
             <div className="flex flex-wrap items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-bold uppercase tracking-wider text-emerald-700 mb-0.5">Active Inquiry Question</p>
+                <p className="text-xs font-bold uppercase tracking-wider text-emerald-700 mb-0.5">Active Theme Question</p>
                 <p className="text-sm font-semibold text-[var(--navy)]">{activeTheme.question}</p>
                 {activeTheme.subject_focus.length > 0 && (
                   <p className="mt-1 text-xs text-emerald-700">

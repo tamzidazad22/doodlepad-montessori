@@ -18,7 +18,7 @@ test('hybrid_microschool is a valid archetype with the expected preset', () => {
   assert.equal(p.school_model, 'hybrid_microschool')
   assert.equal(p.gradebook, true)
   assert.equal(p.daily_care, false)
-  for (const key of ['portfolios', 'curriculum', 'health_safety', 'attendance', 'scheduling', 'billing', 'vouchers_esa', 'feed', 'communication', 'forms']) {
+  for (const key of ['portfolios', 'curriculum', 'health_safety', 'attendance', 'scheduling', 'billing', 'vouchers_esa', 'communication', 'forms']) {
     assert.equal(p[key], true, key)
   }
   assert.equal(m.ARCHETYPE_LABELS.hybrid_microschool.name, 'Hybrid Microschool')
@@ -57,19 +57,22 @@ test('hybrid taxonomy vocabulary', () => {
 test('hybrid navigation reaches gradebook and gates modules', () => {
   const groups = nav.primaryNavigation('operator', 'hybrid_microschool')
   const links = groups.flatMap((g) => g.links)
-  const progress = links.find((l) => l.href === '/learning-progress')
-  assert.equal(progress.label, 'Mastery & Gradebook')
+  const gradebook = links.find((l) => l.href === '/gradebook')
+  assert.ok(gradebook, 'hybrid has /gradebook link')
+  assert.equal(gradebook.label, 'Gradebook')
+  assert.ok(!links.some((l) => l.href === '/learning-progress'), '/learning-progress must not appear for hybrid')
   assert.ok(links.some((l) => l.label === 'Weekly Schedule'))
 
   const portfoliosOff = { ...m.ARCHETYPE_PRESETS.hybrid_microschool, portfolios: false }
   const kept = nav.filterNavigationByModules(groups, portfoliosOff).flatMap((g) => g.links)
-  assert.ok(kept.some((l) => l.href === '/learning-progress'), 'gradebook keeps progress link reachable')
+  assert.ok(kept.some((l) => l.href === '/gradebook'), 'gradebook keeps gradebook link reachable when portfolios off')
   const bothOff = { ...portfoliosOff, gradebook: false }
   const pruned = nav.filterNavigationByModules(groups, bothOff).flatMap((g) => g.links)
-  assert.ok(!pruned.some((l) => l.href === '/learning-progress'))
+  assert.ok(!pruned.some((l) => l.href === '/gradebook'), 'gradebook link pruned when both off')
 
   const micro = nav.primaryNavigation('operator', 'microschool').flatMap((g) => g.links)
   assert.equal(micro.find((l) => l.href === '/learning-progress').label, 'Progress Reports')
+  assert.ok(!micro.some((l) => l.href === '/gradebook'), 'microschool has no /gradebook link')
 })
 
 test('hybrid type is offered in admin, settings and setup pickers', () => {

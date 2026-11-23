@@ -283,10 +283,10 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
   )
   const onChange = useCallback((next: BoardObject[]) => apply((h) => commit(h, next)), [apply])
 
-  // Inject a Weekly Inquiry starter sticky when themeQuestion is provided via URL param
+  // Inject a Weekly Theme starter sticky when themeQuestion is provided via URL param
   useEffect(() => {
     if (!themeQuestion || !isTeacher) return
-    const starterText = `💡 Weekly Inquiry Question:\n${themeQuestion}\n\nBrainstorm & observe:`
+    const starterText = `💡 Weekly Theme Question:\n${themeQuestion}\n\nBrainstorm & observe:`
     const starterObj: BoardObject = {
       id: uid(),
       type: 'text',
@@ -863,9 +863,9 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
               type="button"
               className={secondary}
               onClick={() => {
-                const q = window.prompt('Enter the Weekly Inquiry Question for this board:')
+                const q = window.prompt('Enter the Weekly Theme Question for this board:')
                 if (!q?.trim()) return
-                const starterText = `💡 Weekly Inquiry Question:\n${q.trim()}\n\nBrainstorm & observe:`
+                const starterText = `💡 Weekly Theme Question:\n${q.trim()}\n\nBrainstorm & observe:`
                 const starterObj: BoardObject = {
                   id: uid(),
                   type: 'text',

@@ -46,7 +46,7 @@ test('bannerModel is null without a usable question and cleans the rest', () => 
   for (const t of [null, undefined, {}, theme({ question: '   ' }), theme({ question: 5 })]) assert.equal(view.bannerModel(t), null)
   const m = view.bannerModel(theme({ question: '  How  energy\nshapes power ', subject_focus: [{ subject: ' Math ', focus: ' x ' }, { subject: ' ', focus: 'y' }] }))
   assert.equal(m.question, 'How energy shapes power')
-  assert.equal(m.title, "This week's inquiry")
+  assert.equal(m.title, "This week's theme")
   assert.deepEqual(m.items, [{ subject: 'Math', focus: 'x' }])
   assert.equal(m.summaryIsLong, false)
   assert.equal(view.bannerModel(theme({ summary: 'x'.repeat(181) })).summaryIsLong, true)

@@ -42,10 +42,10 @@ export async function POST(req: NextRequest) {
         : ''
 
     const defaultInstructions = [
-      `Inquiry Question: ${theme.question}`,
+      `Theme Question: ${theme.question}`,
       theme.summary ? `\nContext: ${theme.summary}` : '',
       subjectLines,
-      "\n\nFriday Community Project:\nInvestigate this question in your local community. Document your findings with photos, field notes, or observations. Submit a 2-minute video reflection or written response describing what you discovered and how it connects to this week's inquiry question.",
+      "\n\nFriday Community Project:\nInvestigate this question in your local community. Document your findings with photos, field notes, or observations. Submit a 2-minute video reflection or written response describing what you discovered and how it connects to this week's theme question.",
     ].join('')
 
     const assignment = await createAssignment(createAdminClient(), {

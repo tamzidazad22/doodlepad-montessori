@@ -41,10 +41,10 @@ function buildDefaultInstructions(theme) {
     ? '\n\nSubject Connections:\n' + theme.subject_focus.map((s) => `• ${s.subject}: ${s.focus}`).join('\n')
     : ''
   return [
-    `Inquiry Question: ${theme.question}`,
+    `Theme Question: ${theme.question}`,
     theme.summary ? `\nContext: ${theme.summary}` : '',
     subjectLines,
-    "\n\nFriday Community Project:\nInvestigate this question in your local community. Document your findings with photos, field notes, or observations. Submit a 2-minute video reflection or written response describing what you discovered and how it connects to this week's inquiry question.",
+    "\n\nFriday Community Project:\nInvestigate this question in your local community. Document your findings with photos, field notes, or observations. Submit a 2-minute video reflection or written response describing what you discovered and how it connects to this week's theme question.",
   ].join('')
 }
 
@@ -82,7 +82,7 @@ const sampleTheme = {
 
 const defaults = buildAssignmentDefaults(sampleTheme, 'class-abc')
 
-assertEqual(defaults.title, 'How does energy shape power? — Friday Community Project', 'Default title includes inquiry question')
+assertEqual(defaults.title, 'How does energy shape power? — Friday Community Project', 'Default title includes theme question')
 assert(defaults.title.endsWith('— Friday Community Project'), 'Default title ends with Friday Community Project')
 assertEqual(defaults.due_date, '2026-11-27T23:59:59Z', 'Friday due date is Monday+4 at 23:59:59Z')
 assert(Array.isArray(defaults.submission_types), 'submission_types is an array')
@@ -93,7 +93,7 @@ assertEqual(defaults.points, 100, 'points is 100')
 assertEqual(defaults.grading_type, 'points', 'grading_type is points')
 assertEqual(defaults.status, 'published', 'status is published')
 assertEqual(defaults.class_id, 'class-abc', 'class_id is set correctly')
-assert(defaults.instructions.includes('How does energy shape power?'), 'instructions contain the inquiry question')
+assert(defaults.instructions.includes('How does energy shape power?'), 'instructions contain the theme question')
 assert(defaults.instructions.includes('Science'), 'instructions mention Science subject focus')
 assert(defaults.instructions.includes('Friday Community Project'), 'instructions mention Friday Community Project')
 assert(defaults.instructions.includes('2-minute video'), 'instructions mention 2-minute video')
@@ -159,7 +159,7 @@ function buildThemeStarterObject(question) {
     color: '#fbbf24',
     x: 120,
     y: 80,
-    text: `💡 Weekly Inquiry Question:\n${question}\n\nBrainstorm & observe:`,
+    text: `💡 Weekly Theme Question:\n${question}\n\nBrainstorm & observe:`,
     size: 20,
   }
 }
@@ -171,7 +171,7 @@ assertEqual(starter.type, 'text', 'Starter object type is text')
 assertEqual(starter.variant, 'sticky', 'Starter object variant is sticky')
 assert(typeof starter.color === 'string' && starter.color.startsWith('#'), 'Starter has a hex color')
 assert(typeof starter.x === 'number' && typeof starter.y === 'number', 'Starter has x,y coordinates')
-assert(starter.text.includes('💡 Weekly Inquiry Question:'), 'Starter text contains inquiry header')
+assert(starter.text.includes('💡 Weekly Theme Question:'), 'Starter text contains theme header')
 assert(starter.text.includes(starterQ), 'Starter text contains the question')
 assert(starter.text.includes('Brainstorm & observe:'), 'Starter text contains brainstorm prompt')
 assertEqual(starter.size, 20, 'Starter has font size 20')

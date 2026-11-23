@@ -12,7 +12,7 @@ import {
 
 export const SCHOOL_SCOPE = 'school'
 export const SUGGESTED_SUBJECTS = ['ELA', 'Math', 'Science', 'Social studies'] as const
-export const BANNER_TITLE = "This week's inquiry"
+export const BANNER_TITLE = "This week's theme"
 /** Summaries longer than this get a "Read more" control in the banner. */
 export const SUMMARY_CLAMP_CHARS = 180
 

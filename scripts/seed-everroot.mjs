@@ -802,11 +802,11 @@ async function doApply(env, log) {
     {
       week_start: THIS_MONDAY,
       question: 'How does energy shape power across physical systems and human communities?',
-      summary: 'Interdisciplinary inquiry connecting physics of energy to community infrastructure and historical access to power.',
+      summary: 'Interdisciplinary study connecting physics of energy to community infrastructure and historical access to power.',
       subject_focus: [
         { subject: 'Science', focus: 'Kinetic, electrical, and renewable energy systems' },
         { subject: 'Social Studies', focus: 'Historical and contemporary access to power and infrastructure' },
-        { subject: 'Language Arts', focus: 'Evidence-based argument and inquiry writing' },
+        { subject: 'Language Arts', focus: 'Evidence-based argument and analytical writing' },
         { subject: 'Math', focus: 'Real-world data collection, measurement, and modeling' },
       ],
     },

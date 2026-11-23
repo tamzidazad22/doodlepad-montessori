@@ -1,6 +1,6 @@
 export type ModuleKey =
   | 'portfolios'     // Progress Reports & Student Mastery
-  | 'curriculum'     // Studio Planning & Inquiry Curriculum
+  | 'curriculum'     // Curriculum & Weekly Themes
   | 'gradebook'      // Traditional Gradebook & Report Cards
   | 'daily_care'     // Naps, Meals, Diapers & Infant Care Logs
   | 'health_safety'  // Allergies, Medical Alerts & Emergency Pickup Contacts
@@ -352,7 +352,7 @@ export const MODULE_SETTINGS: ModuleSetting[] = [
   {
     key: 'curriculum',
     label: 'Curriculum & Units',
-    description: 'Studio planning, inquiry units, and mastery competencies.',
+    description: 'Studio planning, theme-based projects, and mastery competencies.',
     category: 'academics',
     archetypes: ['microschool', 'hybrid_microschool', 'elementary'],
   },
@@ -432,7 +432,7 @@ export const ARCHETYPE_LABELS: Record<SchoolArchetype, { name: string; tag: stri
   microschool: {
     name: 'Microschool',
     tag: 'Hero Model',
-    description: 'Inquiry-led learning, mastery portfolios, flexible schedules, and state ESA vouchers.',
+    description: 'Project-based learning, mastery portfolios, flexible schedules, and state ESA vouchers.',
   },
   hybrid_microschool: {
     name: 'Hybrid Microschool',

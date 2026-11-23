@@ -246,7 +246,7 @@ function themeSection(theme: ThemeFacts, index: number, multiple: boolean): News
   return {
     id: `theme-${index + 1}`,
     kind: 'theme',
-    heading: multiple ? `Inquiry question: week of ${shortDate(theme.week_start)}` : 'Our inquiry question',
+    heading: multiple ? `Weekly theme: week of ${shortDate(theme.week_start)}` : 'Our weekly theme',
     body: clamp(lines.join('\n'), MAX_BODY_LENGTH),
   }
 }
@@ -331,7 +331,7 @@ export function buildNewsletterDraft(input: {
     const list = input.theme == null ? [] : Array.isArray(input.theme) ? (input.theme as readonly ThemeFacts[]) : [input.theme as ThemeFacts]
     const themes = pickThemes(list, input.range, input.classId).slice(0, 6)
     themes.forEach((t, i) => sections.push(themeSection(t, i, themes.length > 1)))
-    if (!themes.length) notes.push('No inquiry theme was set for these dates.')
+    if (!themes.length) notes.push('No weekly theme was set for these dates.')
     const sessions = sessionsSection(input.sessions)
     if (sessions) sections.push(sessions)
     else notes.push('No sessions were recorded for these dates.')

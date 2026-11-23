@@ -225,9 +225,6 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
 
     // Microschool, hybrid microschool, default & custom fallback
     const isHybrid = archetype === 'hybrid_microschool'
-    const gradebookLink: NavLink[] = isHybrid
-      ? [{ href: '/gradebook', label: 'Gradebook', section: 'gradebook', icon: 'progress', module: 'gradebook', submodule: 'gradebook.academic_grading', alternateSubmodule: 'gradebook.report_cards' }]
-      : []
     return [
       {
         groupTitle: 'Overview & Communication',
@@ -256,8 +253,9 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           { href: '/whiteboard', label: 'Whiteboard', section: 'whiteboard', icon: 'classes', module: 'curriculum', submodule: 'curriculum.whiteboard_studio' },
           { href: '/assignments', label: 'Assignments', section: 'assignments', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.assignments' },
           { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
-          { href: '/learning-progress', label: isHybrid ? 'Mastery & Gradebook' : 'Progress Reports', section: 'progress', icon: 'portfolio', module: 'portfolios', ...(isHybrid ? { alternateModule: 'gradebook' as const } : {}), submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
-          ...gradebookLink,
+          isHybrid
+            ? { href: '/gradebook', label: 'Gradebook', section: 'gradebook', icon: 'progress', module: 'gradebook', submodule: 'gradebook.academic_grading', alternateSubmodule: 'gradebook.report_cards' }
+            : { href: '/learning-progress', label: 'Progress Reports', section: 'progress', icon: 'portfolio', module: 'portfolios', submodule: 'portfolios.milestones_evidence' },
         ],
       },
       {

@@ -153,7 +153,7 @@ test('full draft: theme, sessions, skills, teacher; deterministic ids and order'
   assert.equal(d.title, 'Everroot: Nov 16 – 22, 2026')
   assert.deepEqual(d.notes, [])
   const [t, s, k, teacher] = d.sections
-  assert.equal(t.heading, 'Our inquiry question')
+  assert.equal(t.heading, 'Our weekly theme')
   assert.match(t.body, /^How does energy shape power\?/)
   assert.match(t.body, /We explored power in many forms\./)
   assert.match(t.body, /- Science: Circuits/)
@@ -244,7 +244,7 @@ test('several themes: one section per week in date order, class beats school-wid
   const d = nl.buildNewsletterDraft({ range: { from: '2026-11-09', to: '2026-11-29' }, theme: themes, classId: C1 })
   const t = d.sections.filter((s) => s.kind === 'theme')
   assert.deepEqual(t.map((s) => s.body.split('\n')[0]), ['Q1', 'Q2 class', 'Q3'])
-  assert.deepEqual(t.map((s) => s.heading), ['Inquiry question: week of Nov 9', 'Inquiry question: week of Nov 16', 'Inquiry question: week of Nov 23'])
+  assert.deepEqual(t.map((s) => s.heading), ['Weekly theme: week of Nov 9', 'Weekly theme: week of Nov 16', 'Weekly theme: week of Nov 23'])
   assert.deepEqual(t.map((s) => s.id), ['theme-1', 'theme-2', 'theme-3'])
 })
 
