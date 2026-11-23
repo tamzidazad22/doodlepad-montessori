@@ -29,8 +29,22 @@ export async function POST(req: NextRequest) {
     if ('error' in access) return fail(access.error, access.status)
     const body = await req.json().catch(() => null)
     if (!body || typeof body !== 'object') return fail('Send the assignment as JSON.', 400)
-    const { title, classId, sessionId, subject, instructions, objectives, submissionTypes, gradingType, points, dueDate, status, quizData } =
-      body as Record<string, unknown>
+    const {
+      title,
+      classId,
+      sessionId,
+      subject,
+      instructions,
+      objectives,
+      submissionTypes,
+      gradingType,
+      points,
+      dueDate,
+      status,
+      quizData,
+      allowPeerShowcase,
+      allow_peer_showcase,
+    } = body as Record<string, unknown>
     if (!title || typeof title !== 'string' || !title.trim())
       return fail('Title is required.', 400)
     const assignment = await createAssignment(createAdminClient(), {
@@ -50,6 +64,7 @@ export async function POST(req: NextRequest) {
       due_date: typeof dueDate === 'string' ? dueDate : null,
       status: status === 'draft' || status === 'archived' ? (status as 'draft' | 'archived') : 'published',
       quiz_data: Array.isArray(quizData) ? quizData : undefined,
+      allow_peer_showcase: allowPeerShowcase === true || allow_peer_showcase === true,
       created_by: access.user.id,
     })
     return NextResponse.json({ assignment }, { status: 201 })

@@ -17,6 +17,9 @@ import {
   Check,
   Edit2,
   Plus,
+  Users,
+  Heart,
+  DollarSign,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -32,6 +35,8 @@ import type {
   AdpSyncResult,
   PaymentMethod,
   CompensationType,
+  EmploymentClassification,
+  PayoutMethod,
 } from '@/lib/payroll'
 import {
   generatePayPeriod,
@@ -42,6 +47,8 @@ import {
   getCompensationTypeLabel,
   getEffectiveCompensationType,
   formatCompensationSummary,
+  formatEmploymentClassification,
+  formatPayoutMethod,
 } from '@/lib/payroll'
 import {
   buildAdpPayDataPayload,
@@ -120,6 +127,7 @@ export default function PayrollClient({
 
   // Edit Compensation Modal state
   const [editingStaffId, setEditingStaffId] = useState<string | null>(null)
+  const [editCompTab, setEditCompTab] = useState<'compensation' | 'hr' | 'benefits' | 'payout'>('compensation')
   const [editForm, setEditForm] = useState<{
     compensation_type: CompensationType
     salary_amount: string
@@ -135,6 +143,18 @@ export default function PayrollClient({
     employee_id: string
     pay_type: 'hourly' | 'salary' | 'stipend'
     stipend_amount: string
+    employment_classification: EmploymentClassification
+    reporting_to_staff_id: string
+    supervisor_name: string
+    health_stipend: string
+    monthly_supply_allowance: string
+    pto_days_annual: string
+    retirement_match_pct: string
+    payout_method: PayoutMethod
+    bank_name: string
+    routing_last_4: string
+    account_last_4: string
+    stripe_connect_account_id: string
   }>({
     compensation_type: 'hourly',
     salary_amount: '',
@@ -150,6 +170,18 @@ export default function PayrollClient({
     employee_id: '',
     pay_type: 'hourly',
     stipend_amount: '0',
+    employment_classification: 'w2',
+    reporting_to_staff_id: '',
+    supervisor_name: '',
+    health_stipend: '',
+    monthly_supply_allowance: '',
+    pto_days_annual: '',
+    retirement_match_pct: '',
+    payout_method: 'direct_deposit_ach',
+    bank_name: '',
+    routing_last_4: '',
+    account_last_4: '',
+    stripe_connect_account_id: '',
   })
   const [isSavingComp, setIsSavingComp] = useState(false)
 
@@ -212,6 +244,7 @@ export default function PayrollClient({
 
   const handleOpenEditComp = (item: PayrollItem) => {
     setEditingStaffId(item.staff_id)
+    setEditCompTab('compensation')
     const profile = compensationProfiles[item.staff_id] || {}
     const effType = getEffectiveCompensationType(profile)
     setEditForm({
@@ -229,6 +262,19 @@ export default function PayrollClient({
       employee_id: profile.employee_id || item.employee_id || '',
       pay_type: (profile.pay_type as 'hourly' | 'salary' | 'stipend') || 'hourly',
       stipend_amount: String(profile.stipend_amount ?? item.stipend_pay ?? 0),
+      // HR profile fields
+      employment_classification: profile.employment_classification || 'w2',
+      reporting_to_staff_id: profile.reporting_to_staff_id || '',
+      supervisor_name: profile.supervisor_name || '',
+      health_stipend: String(profile.benefits?.health_stipend ?? ''),
+      monthly_supply_allowance: String(profile.benefits?.monthly_supply_allowance ?? ''),
+      pto_days_annual: String(profile.benefits?.pto_days_annual ?? ''),
+      retirement_match_pct: String(profile.benefits?.retirement_match_pct ?? ''),
+      payout_method: profile.payout_account?.payout_method || 'direct_deposit_ach',
+      bank_name: profile.payout_account?.bank_name || '',
+      routing_last_4: profile.payout_account?.routing_last_4 || '',
+      account_last_4: profile.payout_account?.account_last_4 || '',
+      stripe_connect_account_id: profile.payout_account?.stripe_connect_account_id || '',
     })
   }
 
@@ -244,6 +290,21 @@ export default function PayrollClient({
     }
 
     try {
+      const benefitsPayload = {
+        health_stipend: editForm.health_stipend ? parseFloat(editForm.health_stipend) : undefined,
+        monthly_supply_allowance: editForm.monthly_supply_allowance ? parseFloat(editForm.monthly_supply_allowance) : undefined,
+        pto_days_annual: editForm.pto_days_annual ? parseFloat(editForm.pto_days_annual) : undefined,
+        retirement_match_pct: editForm.retirement_match_pct ? parseFloat(editForm.retirement_match_pct) : undefined,
+      }
+
+      const payoutAccountPayload = {
+        payout_method: editForm.payout_method,
+        bank_name: editForm.bank_name.trim() || undefined,
+        routing_last_4: editForm.routing_last_4.trim() ? editForm.routing_last_4.trim().slice(-4) : undefined,
+        account_last_4: editForm.account_last_4.trim() ? editForm.account_last_4.trim().slice(-4) : undefined,
+        stripe_connect_account_id: editForm.stripe_connect_account_id.trim() || undefined,
+      }
+
       const payload = {
         staff_id: editingStaffId,
         compensation_type: editForm.compensation_type,
@@ -260,6 +321,11 @@ export default function PayrollClient({
         employee_id: editForm.employee_id.trim() || null,
         pay_type: legacyPayType,
         stipend_amount: parseFloat(editForm.stipend_amount) || 0,
+        employment_classification: editForm.employment_classification,
+        reporting_to_staff_id: editForm.reporting_to_staff_id.trim() || null,
+        supervisor_name: editForm.supervisor_name.trim() || null,
+        benefits: benefitsPayload,
+        payout_account: payoutAccountPayload,
       }
 
       const res = await fetch('/api/payroll/compensation', {
@@ -285,6 +351,11 @@ export default function PayrollClient({
           per_session_rate: payload.per_session_rate ?? undefined,
           adp_associate_oid: payload.adp_associate_oid,
           employee_id: payload.employee_id,
+          employment_classification: payload.employment_classification,
+          reporting_to_staff_id: payload.reporting_to_staff_id,
+          supervisor_name: payload.supervisor_name,
+          benefits: payload.benefits,
+          payout_account: payload.payout_account,
         } as Partial<StaffCompensationProfile>,
       }))
 
@@ -788,9 +859,34 @@ export default function PayrollClient({
                     <tr key={item.staff_id} className="hover:bg-slate-50/60 transition-colors">
                       {/* Staff Member */}
                       <td className="px-6 py-4">
-                        <div className="font-semibold text-slate-900">{item.staff_name}</div>
+                        <div className="flex items-center gap-2">
+                          <div className="font-semibold text-slate-900">{item.staff_name}</div>
+                          {profile.employment_classification === '1099_contractor' ? (
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 bg-purple-50 text-purple-700 border-purple-200 font-bold">
+                              1099
+                            </Badge>
+                          ) : profile.employment_classification === 'w2' ? (
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 bg-blue-50 text-blue-700 border-blue-200 font-bold">
+                              W-2
+                            </Badge>
+                          ) : null}
+                        </div>
                         <div className="text-xs text-slate-400 capitalize">{item.role || 'Teacher Guide'}</div>
                         {item.email && <div className="text-[11px] text-slate-400">{item.email}</div>}
+                        {profile.supervisor_name && (
+                          <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-1">
+                            <span className="text-slate-400 font-medium">Supervisor:</span>
+                            <span className="font-medium text-slate-700">{profile.supervisor_name}</span>
+                          </div>
+                        )}
+                        {profile.payout_account?.payout_method && (
+                          <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
+                            <span className="text-slate-400 font-medium">Payout:</span>
+                            <span className="font-medium text-slate-600">
+                              {formatPayoutMethod(profile.payout_account)}
+                            </span>
+                          </div>
+                        )}
                       </td>
 
                       {/* Compensation Structure */}
@@ -959,259 +1055,617 @@ export default function PayrollClient({
 
       {/* Modal: Set Up / Edit Compensation Profile */}
       <Dialog open={Boolean(editingStaffId)} onOpenChange={(open) => !open && setEditingStaffId(null)}>
-        <DialogContent className="max-w-lg bg-white rounded-xl shadow-xl p-6">
+        <DialogContent className="max-w-xl bg-white rounded-xl shadow-xl p-6">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-slate-900">
               {editForm.compensation_type && compensationProfiles[editingStaffId ?? '']?.compensation_type
-                ? 'Edit Compensation Profile'
-                : 'Set Up Compensation'}
+                ? 'Edit Staff HR & Compensation Profile'
+                : 'Set Up Staff HR & Compensation'}
             </DialogTitle>
             <p className="text-xs text-slate-500 mt-1">
-              Configure the pay structure for {editingStaffMember?.name || 'this guide'}.
+              Configure pay structure, HR classification, benefits, and payout account for {editingStaffMember?.name || 'this guide'}.
             </p>
           </DialogHeader>
 
-          <div className="space-y-5 py-4 text-sm">
-            {/* Compensation Type Selector */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-                Pay Structure
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {COMP_TYPE_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setEditForm((prev) => ({ ...prev, compensation_type: opt.value }))}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                      editForm.compensation_type === opt.value
-                        ? 'bg-[var(--navy)] text-white border-[var(--navy)]'
-                        : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+          {/* Navigation Tabs */}
+          <div className="flex border-b border-slate-200 mt-3 -mb-1">
+            <button
+              type="button"
+              onClick={() => setEditCompTab('compensation')}
+              className={`pb-2.5 px-3 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${
+                editCompTab === 'compensation'
+                  ? 'border-[var(--navy)] text-[var(--navy)] font-bold'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <DollarSign className="h-3.5 w-3.5" />
+              Compensation & Rates
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditCompTab('hr')}
+              className={`pb-2.5 px-3 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${
+                editCompTab === 'hr'
+                  ? 'border-[var(--navy)] text-[var(--navy)] font-bold'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Users className="h-3.5 w-3.5" />
+              HR & Reporting
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditCompTab('benefits')}
+              className={`pb-2.5 px-3 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${
+                editCompTab === 'benefits'
+                  ? 'border-[var(--navy)] text-[var(--navy)] font-bold'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Heart className="h-3.5 w-3.5" />
+              Benefits & Allowances
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditCompTab('payout')}
+              className={`pb-2.5 px-3 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${
+                editCompTab === 'payout'
+                  ? 'border-[var(--navy)] text-[var(--navy)] font-bold'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <CreditCard className="h-3.5 w-3.5" />
+              Payout Account
+            </button>
+          </div>
 
-            {/* Contextual fields */}
-            {(editForm.compensation_type === 'salary' || editForm.compensation_type === 'salary_overtime') && (
-              <div className="space-y-3">
+          <div className="space-y-5 py-4 text-sm">
+            {/* TAB 1: Compensation & Rates */}
+            {editCompTab === 'compensation' && (
+              <div className="space-y-4">
+                {/* Compensation Type Selector */}
                 <div>
-                  <label htmlFor="salary-amount-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    {editForm.compensation_type === 'salary_overtime' ? 'Base Salary ($/period)' : 'Salary Amount ($/period)'}
+                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
+                    Pay Structure
                   </label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-2.5 text-slate-400">$</span>
-                    <Input
-                      id="salary-amount-input"
-                      type="number"
-                      step="100"
-                      min="0"
-                      placeholder="e.g. 4000"
-                      value={editForm.salary_amount}
-                      onChange={(e) => setEditForm((prev) => ({ ...prev, salary_amount: e.target.value }))}
-                      className="pl-7 text-sm"
-                    />
+                  <div className="flex flex-wrap gap-2">
+                    {COMP_TYPE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setEditForm((prev) => ({ ...prev, compensation_type: opt.value }))}
+                        className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                          editForm.compensation_type === opt.value
+                            ? 'bg-[var(--navy)] text-white border-[var(--navy)]'
+                            : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
-                <div>
-                  <label htmlFor="salary-freq-select" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    Frequency
-                  </label>
-                  <select
-                    id="salary-freq-select"
-                    value={editForm.salary_frequency}
-                    onChange={(e) => setEditForm((prev) => ({ ...prev, salary_frequency: e.target.value as 'biweekly' | 'monthly' | 'annual' }))}
-                    className="w-full h-10 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-800 shadow-sm focus:border-slate-500 focus:outline-none"
-                  >
-                    <option value="biweekly">Bi-Weekly</option>
-                    <option value="monthly">Monthly</option>
-                    <option value="annual">Annual</option>
-                  </select>
-                </div>
-                {editForm.compensation_type === 'salary_overtime' && (
+
+                {/* Contextual fields */}
+                {(editForm.compensation_type === 'salary' || editForm.compensation_type === 'salary_overtime') && (
+                  <div className="space-y-3">
+                    <div>
+                      <label htmlFor="salary-amount-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                        {editForm.compensation_type === 'salary_overtime' ? 'Base Salary ($/period)' : 'Salary Amount ($/period)'}
+                      </label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-2.5 text-slate-400">$</span>
+                        <Input
+                          id="salary-amount-input"
+                          type="number"
+                          step="100"
+                          min="0"
+                          placeholder="e.g. 4000"
+                          value={editForm.salary_amount}
+                          onChange={(e) => setEditForm((prev) => ({ ...prev, salary_amount: e.target.value }))}
+                          className="pl-7 text-sm"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor="salary-freq-select" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                        Frequency
+                      </label>
+                      <select
+                        id="salary-freq-select"
+                        value={editForm.salary_frequency}
+                        onChange={(e) => setEditForm((prev) => ({ ...prev, salary_frequency: e.target.value as 'biweekly' | 'monthly' | 'annual' }))}
+                        className="w-full h-10 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-800 shadow-sm focus:border-slate-500 focus:outline-none"
+                      >
+                        <option value="biweekly">Bi-Weekly</option>
+                        <option value="monthly">Monthly</option>
+                        <option value="annual">Annual</option>
+                      </select>
+                    </div>
+                    {editForm.compensation_type === 'salary_overtime' && (
+                      <div>
+                        <label htmlFor="ot-rate-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                          Overtime Rate ($/hr)
+                        </label>
+                        <div className="relative">
+                          <span className="absolute left-3 top-2.5 text-slate-400">$</span>
+                          <Input
+                            id="ot-rate-input"
+                            type="number"
+                            step="0.5"
+                            min="0"
+                            placeholder="e.g. 30.00"
+                            value={editForm.overtime_rate}
+                            onChange={(e) => setEditForm((prev) => ({ ...prev, overtime_rate: e.target.value }))}
+                            className="pl-7 text-sm"
+                          />
+                        </div>
+                        <p className="text-[11px] text-slate-400 mt-1">Default: 1.5× regular rate if set</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {editForm.compensation_type === 'hourly' && (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="hourly-rate-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                          Regular Rate ($/hr)
+                        </label>
+                        <div className="relative">
+                          <span className="absolute left-3 top-2.5 text-slate-400">$</span>
+                          <Input
+                            id="hourly-rate-input"
+                            type="number"
+                            step="0.5"
+                            min="0"
+                            placeholder="40.00"
+                            value={editForm.hourly_rate}
+                            onChange={(e) => setEditForm((prev) => ({ ...prev, hourly_rate: e.target.value }))}
+                            className="pl-7 text-sm"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label htmlFor="prep-rate-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                          Prep Rate ($/hr)
+                        </label>
+                        <div className="relative">
+                          <span className="absolute left-3 top-2.5 text-slate-400">$</span>
+                          <Input
+                            id="prep-rate-input"
+                            type="number"
+                            step="0.5"
+                            min="0"
+                            placeholder="40.00"
+                            value={editForm.prep_rate}
+                            onChange={(e) => setEditForm((prev) => ({ ...prev, prep_rate: e.target.value }))}
+                            className="pl-7 text-sm"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor="meeting-rate-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                        Meeting Rate ($/hr)
+                      </label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-2.5 text-slate-400">$</span>
+                        <Input
+                          id="meeting-rate-input"
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          placeholder="40.00"
+                          value={editForm.meeting_rate}
+                          onChange={(e) => setEditForm((prev) => ({ ...prev, meeting_rate: e.target.value }))}
+                          className="pl-7 text-sm"
+                        />
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center justify-between">
+                      <span>Overtime at 1.5×:</span>
+                      <span className="font-semibold text-slate-800">
+                        ${((parseFloat(editForm.hourly_rate) || 40) * 1.5).toFixed(2)}/hr
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {editForm.compensation_type === 'project' && (
+                  <div className="space-y-3">
+                    <div>
+                      <label htmlFor="project-fee-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                        Project Fee ($)
+                      </label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-2.5 text-slate-400">$</span>
+                        <Input
+                          id="project-fee-input"
+                          type="number"
+                          step="50"
+                          min="0"
+                          placeholder="e.g. 1200"
+                          value={editForm.project_fee}
+                          onChange={(e) => setEditForm((prev) => ({ ...prev, project_fee: e.target.value }))}
+                          className="pl-7 text-sm"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor="project-desc-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                        Project Description (optional)
+                      </label>
+                      <Input
+                        id="project-desc-input"
+                        placeholder="e.g. Art Residency Fall 2026"
+                        value={editForm.project_description}
+                        onChange={(e) => setEditForm((prev) => ({ ...prev, project_description: e.target.value }))}
+                        className="text-sm"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {editForm.compensation_type === 'per_session' && (
                   <div>
-                    <label htmlFor="ot-rate-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                      Overtime Rate ($/hr)
+                    <label htmlFor="per-session-rate-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                      Per Session Rate ($/session)
                     </label>
                     <div className="relative">
                       <span className="absolute left-3 top-2.5 text-slate-400">$</span>
                       <Input
-                        id="ot-rate-input"
+                        id="per-session-rate-input"
                         type="number"
-                        step="0.5"
+                        step="5"
                         min="0"
-                        placeholder="e.g. 30.00"
-                        value={editForm.overtime_rate}
-                        onChange={(e) => setEditForm((prev) => ({ ...prev, overtime_rate: e.target.value }))}
+                        placeholder="e.g. 175"
+                        value={editForm.per_session_rate}
+                        onChange={(e) => setEditForm((prev) => ({ ...prev, per_session_rate: e.target.value }))}
                         className="pl-7 text-sm"
                       />
                     </div>
-                    <p className="text-[11px] text-slate-400 mt-1">Default: 1.5× regular rate if set</p>
+                  </div>
+                )}
+
+                {/* Advanced: Employee ID + ADP OID */}
+                <details className="group">
+                  <summary className="text-xs font-semibold text-slate-500 cursor-pointer select-none hover:text-slate-700 list-none flex items-center gap-1">
+                    <ChevronRight className="h-3 w-3 group-open:rotate-90 transition-transform" />
+                    Advanced (Employee ID, ADP OID)
+                  </summary>
+                  <div className="mt-3 space-y-3">
+                    <div>
+                      <label htmlFor="employee-id-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                        Internal Employee ID
+                      </label>
+                      <Input
+                        id="employee-id-input"
+                        placeholder="e.g. EMP-104"
+                        value={editForm.employee_id}
+                        onChange={(e) => setEditForm((prev) => ({ ...prev, employee_id: e.target.value }))}
+                        className="text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="adp-aoid-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                        ADP Associate OID (optional)
+                      </label>
+                      <Input
+                        id="adp-aoid-input"
+                        placeholder="e.g. G3XYZ012345"
+                        value={editForm.adp_associate_oid}
+                        onChange={(e) => setEditForm((prev) => ({ ...prev, adp_associate_oid: e.target.value }))}
+                        className="font-mono text-sm"
+                      />
+                      <p className="text-[11px] text-slate-400 mt-1">Required only for ADP API sync.</p>
+                    </div>
+                  </div>
+                </details>
+              </div>
+            )}
+
+            {/* TAB 2: HR & Reporting */}
+            {editCompTab === 'hr' && (
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
+                    Employment Classification
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setEditForm((prev) => ({ ...prev, employment_classification: 'w2' }))}
+                      className={`p-3 rounded-lg border text-left transition-colors ${
+                        editForm.employment_classification === 'w2'
+                          ? 'border-[var(--navy)] bg-slate-50 ring-1 ring-[var(--navy)]'
+                          : 'border-slate-200 hover:border-slate-300 bg-white'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-900">W-2 Employee</span>
+                        <Badge variant="outline" className="text-[10px] bg-blue-50 text-blue-700 border-blue-200">
+                          W-2
+                        </Badge>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Regular micro-school staff or guide with standard payroll tax withholding.
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditForm((prev) => ({ ...prev, employment_classification: '1099_contractor' }))}
+                      className={`p-3 rounded-lg border text-left transition-colors ${
+                        editForm.employment_classification === '1099_contractor'
+                          ? 'border-[var(--navy)] bg-slate-50 ring-1 ring-[var(--navy)]'
+                          : 'border-slate-200 hover:border-slate-300 bg-white'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-900">1099 Contractor</span>
+                        <Badge variant="outline" className="text-[10px] bg-purple-50 text-purple-700 border-purple-200">
+                          1099
+                        </Badge>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Independent guide, visiting workshop artist, or freelance contractor.
+                      </p>
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="supervisor-select" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                    Supervisor / Reporting Lead
+                  </label>
+                  <select
+                    id="supervisor-select"
+                    value={editForm.reporting_to_staff_id}
+                    onChange={(e) => {
+                      const selectedId = e.target.value
+                      const supervisor = initialStaff.find((s) => s.id === selectedId)
+                      setEditForm((prev) => ({
+                        ...prev,
+                        reporting_to_staff_id: selectedId,
+                        supervisor_name: supervisor?.name || '',
+                      }))
+                    }}
+                    className="w-full h-10 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-800 shadow-sm focus:border-slate-500 focus:outline-none"
+                  >
+                    <option value="">None / Self-Directed Lead</option>
+                    {initialStaff
+                      .filter((s) => s.id !== editingStaffId)
+                      .map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name || s.email || s.id} {s.role ? `(${s.role})` : ''}
+                        </option>
+                      ))}
+                  </select>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Designated educational director, lead guide, or operational supervisor.
+                  </p>
+                </div>
+
+                {editForm.reporting_to_staff_id && !initialStaff.some((s) => s.id === editForm.reporting_to_staff_id) && (
+                  <div>
+                    <label htmlFor="supervisor-name-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                      Supervisor Name
+                    </label>
+                    <Input
+                      id="supervisor-name-input"
+                      placeholder="e.g. Dr. Maya Lin"
+                      value={editForm.supervisor_name}
+                      onChange={(e) => setEditForm((prev) => ({ ...prev, supervisor_name: e.target.value }))}
+                      className="text-sm"
+                    />
                   </div>
                 )}
               </div>
             )}
 
-            {editForm.compensation_type === 'hourly' && (
-              <div className="space-y-3">
+            {/* TAB 3: Benefits & Allowances */}
+            {editCompTab === 'benefits' && (
+              <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label htmlFor="hourly-rate-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                      Regular Rate ($/hr)
+                    <label htmlFor="health-stipend-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                      Monthly Healthcare Stipend ($)
                     </label>
                     <div className="relative">
                       <span className="absolute left-3 top-2.5 text-slate-400">$</span>
                       <Input
-                        id="hourly-rate-input"
+                        id="health-stipend-input"
                         type="number"
-                        step="0.5"
+                        step="25"
                         min="0"
-                        placeholder="40.00"
-                        value={editForm.hourly_rate}
-                        onChange={(e) => setEditForm((prev) => ({ ...prev, hourly_rate: e.target.value }))}
+                        placeholder="e.g. 350"
+                        value={editForm.health_stipend}
+                        onChange={(e) => setEditForm((prev) => ({ ...prev, health_stipend: e.target.value }))}
                         className="pl-7 text-sm"
                       />
                     </div>
+                    <p className="text-[11px] text-slate-400 mt-1">Direct monthly health/wellness stipend</p>
                   </div>
+
                   <div>
-                    <label htmlFor="prep-rate-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                      Prep Rate ($/hr)
+                    <label htmlFor="supply-allowance-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                      Supply & Kit Allowance ($)
                     </label>
                     <div className="relative">
                       <span className="absolute left-3 top-2.5 text-slate-400">$</span>
                       <Input
-                        id="prep-rate-input"
+                        id="supply-allowance-input"
                         type="number"
-                        step="0.5"
+                        step="25"
                         min="0"
-                        placeholder="40.00"
-                        value={editForm.prep_rate}
-                        onChange={(e) => setEditForm((prev) => ({ ...prev, prep_rate: e.target.value }))}
+                        placeholder="e.g. 150"
+                        value={editForm.monthly_supply_allowance}
+                        onChange={(e) => setEditForm((prev) => ({ ...prev, monthly_supply_allowance: e.target.value }))}
                         className="pl-7 text-sm"
                       />
                     </div>
+                    <p className="text-[11px] text-slate-400 mt-1">Monthly tactile learning kit budget</p>
                   </div>
                 </div>
-                <div>
-                  <label htmlFor="meeting-rate-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    Meeting Rate ($/hr)
-                  </label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-2.5 text-slate-400">$</span>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="pto-days-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                      Annual PTO Days
+                    </label>
                     <Input
-                      id="meeting-rate-input"
+                      id="pto-days-input"
                       type="number"
-                      step="0.5"
+                      step="1"
                       min="0"
-                      placeholder="40.00"
-                      value={editForm.meeting_rate}
-                      onChange={(e) => setEditForm((prev) => ({ ...prev, meeting_rate: e.target.value }))}
-                      className="pl-7 text-sm"
+                      placeholder="e.g. 15"
+                      value={editForm.pto_days_annual}
+                      onChange={(e) => setEditForm((prev) => ({ ...prev, pto_days_annual: e.target.value }))}
+                      className="text-sm"
                     />
+                    <p className="text-[11px] text-slate-400 mt-1">Paid time off days per academic calendar</p>
+                  </div>
+
+                  <div>
+                    <label htmlFor="retirement-match-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                      Retirement Match (%)
+                    </label>
+                    <div className="relative">
+                      <Input
+                        id="retirement-match-input"
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        max="100"
+                        placeholder="e.g. 4.0"
+                        value={editForm.retirement_match_pct}
+                        onChange={(e) => setEditForm((prev) => ({ ...prev, retirement_match_pct: e.target.value }))}
+                        className="pr-7 text-sm"
+                      />
+                      <span className="absolute right-3 top-2.5 text-slate-400">%</span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-1">401(k) / Simple IRA matching rate</p>
                   </div>
                 </div>
-                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center justify-between">
-                  <span>Overtime at 1.5×:</span>
-                  <span className="font-semibold text-slate-800">
-                    ${((parseFloat(editForm.hourly_rate) || 40) * 1.5).toFixed(2)}/hr
+
+                <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center justify-between">
+                  <span>Calculated Monthly Stipend Budget:</span>
+                  <span className="font-bold text-emerald-900">
+                    ${((parseFloat(editForm.health_stipend) || 0) + (parseFloat(editForm.monthly_supply_allowance) || 0)).toFixed(2)}/mo
                   </span>
                 </div>
               </div>
             )}
 
-            {editForm.compensation_type === 'project' && (
-              <div className="space-y-3">
+            {/* TAB 4: Payout Account */}
+            {editCompTab === 'payout' && (
+              <div className="space-y-4">
                 <div>
-                  <label htmlFor="project-fee-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    Project Fee ($)
+                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
+                    Payout Method
                   </label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-2.5 text-slate-400">$</span>
-                    <Input
-                      id="project-fee-input"
-                      type="number"
-                      step="50"
-                      min="0"
-                      placeholder="e.g. 1200"
-                      value={editForm.project_fee}
-                      onChange={(e) => setEditForm((prev) => ({ ...prev, project_fee: e.target.value }))}
-                      className="pl-7 text-sm"
-                    />
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { value: 'direct_deposit_ach', label: 'Direct Deposit', desc: 'ACH Bank Transfer' },
+                      { value: 'stripe_connect', label: 'Stripe Connect', desc: 'Automated transfer' },
+                      { value: 'check', label: 'Paper Check', desc: 'Manual issuance' },
+                    ].map((pm) => (
+                      <button
+                        key={pm.value}
+                        type="button"
+                        onClick={() => setEditForm((prev) => ({ ...prev, payout_method: pm.value as PayoutMethod }))}
+                        className={`p-2.5 rounded-lg border text-left transition-colors ${
+                          editForm.payout_method === pm.value
+                            ? 'border-[var(--navy)] bg-slate-50 ring-1 ring-[var(--navy)]'
+                            : 'border-slate-200 hover:border-slate-300 bg-white'
+                        }`}
+                      >
+                        <div className="text-xs font-bold text-slate-900">{pm.label}</div>
+                        <div className="text-[10px] text-slate-500 mt-0.5">{pm.desc}</div>
+                      </button>
+                    ))}
                   </div>
                 </div>
-                <div>
-                  <label htmlFor="project-desc-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    Project Description (optional)
-                  </label>
-                  <Input
-                    id="project-desc-input"
-                    placeholder="e.g. Art Residency Fall 2026"
-                    value={editForm.project_description}
-                    onChange={(e) => setEditForm((prev) => ({ ...prev, project_description: e.target.value }))}
-                    className="text-sm"
-                  />
-                </div>
+
+                {editForm.payout_method === 'direct_deposit_ach' && (
+                  <div className="space-y-3 p-3 rounded-lg bg-slate-50 border border-slate-200">
+                    <div>
+                      <label htmlFor="bank-name-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                        Depository Bank Name
+                      </label>
+                      <Input
+                        id="bank-name-input"
+                        placeholder="e.g. Chase, Bank of America, Wells Fargo"
+                        value={editForm.bank_name}
+                        onChange={(e) => setEditForm((prev) => ({ ...prev, bank_name: e.target.value }))}
+                        className="text-sm bg-white"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="routing-last-4-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                          Routing # (Last 4)
+                        </label>
+                        <Input
+                          id="routing-last-4-input"
+                          maxLength={4}
+                          placeholder="e.g. 4921"
+                          value={editForm.routing_last_4}
+                          onChange={(e) => setEditForm((prev) => ({ ...prev, routing_last_4: e.target.value.replace(/\D/g, '') }))}
+                          className="font-mono text-sm bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="account-last-4-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                          Account # (Last 4)
+                        </label>
+                        <Input
+                          id="account-last-4-input"
+                          maxLength={4}
+                          placeholder="e.g. 8812"
+                          value={editForm.account_last_4}
+                          onChange={(e) => setEditForm((prev) => ({ ...prev, account_last_4: e.target.value.replace(/\D/g, '') }))}
+                          className="font-mono text-sm bg-white"
+                        />
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      🔒 Full account credentials are saved directly into the secure ACH gateway vault. Only last 4 digits are stored in staff profiles for disbursement auditing.
+                    </p>
+                  </div>
+                )}
+
+                {editForm.payout_method === 'stripe_connect' && (
+                  <div className="space-y-3 p-3 rounded-lg bg-slate-50 border border-slate-200">
+                    <div>
+                      <label htmlFor="stripe-account-id-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                        Stripe Connect Account ID
+                      </label>
+                      <Input
+                        id="stripe-account-id-input"
+                        placeholder="acct_1XXXXXXXXXXXXXXX"
+                        value={editForm.stripe_connect_account_id}
+                        onChange={(e) => setEditForm((prev) => ({ ...prev, stripe_connect_account_id: e.target.value }))}
+                        className="font-mono text-sm bg-white"
+                      />
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Used for programmatic contractor payouts via Stripe Transfers.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {editForm.payout_method === 'check' && (
+                  <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+                    <p className="font-semibold">Paper Check Disbursement Selected</p>
+                    <p className="mt-0.5 text-[11px] text-amber-700">
+                      Payments will be marked for physical check issuance during payroll run reconciliation.
+                    </p>
+                  </div>
+                )}
               </div>
             )}
-
-            {editForm.compensation_type === 'per_session' && (
-              <div>
-                <label htmlFor="per-session-rate-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                  Per Session Rate ($/session)
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-2.5 text-slate-400">$</span>
-                  <Input
-                    id="per-session-rate-input"
-                    type="number"
-                    step="5"
-                    min="0"
-                    placeholder="e.g. 175"
-                    value={editForm.per_session_rate}
-                    onChange={(e) => setEditForm((prev) => ({ ...prev, per_session_rate: e.target.value }))}
-                    className="pl-7 text-sm"
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Advanced: Employee ID + ADP OID */}
-            <details className="group">
-              <summary className="text-xs font-semibold text-slate-500 cursor-pointer select-none hover:text-slate-700 list-none flex items-center gap-1">
-                <ChevronRight className="h-3 w-3 group-open:rotate-90 transition-transform" />
-                Advanced (Employee ID, ADP OID)
-              </summary>
-              <div className="mt-3 space-y-3">
-                <div>
-                  <label htmlFor="employee-id-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    Internal Employee ID
-                  </label>
-                  <Input
-                    id="employee-id-input"
-                    placeholder="e.g. EMP-104"
-                    value={editForm.employee_id}
-                    onChange={(e) => setEditForm((prev) => ({ ...prev, employee_id: e.target.value }))}
-                    className="text-sm"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="adp-aoid-input" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    ADP Associate OID (optional)
-                  </label>
-                  <Input
-                    id="adp-aoid-input"
-                    placeholder="e.g. G3XYZ012345"
-                    value={editForm.adp_associate_oid}
-                    onChange={(e) => setEditForm((prev) => ({ ...prev, adp_associate_oid: e.target.value }))}
-                    className="font-mono text-sm"
-                  />
-                  <p className="text-[11px] text-slate-400 mt-1">Required only for ADP API sync.</p>
-                </div>
-              </div>
-            </details>
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">

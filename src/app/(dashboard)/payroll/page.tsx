@@ -118,6 +118,17 @@ export default async function PayrollPage(props: {
         employee_id: row.employee_id || null,
         pay_type: row.pay_type || 'hourly',
         stipend_amount: row.stipend_amount ? Number(row.stipend_amount) : 0,
+        compensation_type: row.compensation_type,
+        salary_amount: row.salary_amount ? Number(row.salary_amount) : undefined,
+        salary_frequency: row.salary_frequency,
+        project_fee: row.project_fee ? Number(row.project_fee) : undefined,
+        project_description: row.project_description,
+        per_session_rate: row.per_session_rate ? Number(row.per_session_rate) : undefined,
+        employment_classification: row.employment_classification,
+        reporting_to_staff_id: row.reporting_to_staff_id,
+        supervisor_name: row.supervisor_name,
+        benefits: row.benefits,
+        payout_account: row.payout_account,
       }
     }
   }

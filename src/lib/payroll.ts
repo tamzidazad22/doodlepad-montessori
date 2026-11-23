@@ -35,6 +35,24 @@ export interface PayrollPaymentRecord {
 
 export type EarningCode = 'REG' | 'OVT' | 'PREP' | 'MEET'
 
+export type EmploymentClassification = 'w2' | '1099_contractor'
+export type PayoutMethod = 'direct_deposit_ach' | 'stripe_connect' | 'check'
+
+export interface StaffBenefitsConfig {
+  health_stipend?: number
+  monthly_supply_allowance?: number
+  pto_days_annual?: number
+  retirement_match_pct?: number
+}
+
+export interface StaffPayoutAccount {
+  payout_method: PayoutMethod
+  bank_name?: string
+  routing_last_4?: string
+  account_last_4?: string
+  stripe_connect_account_id?: string
+}
+
 export interface StaffCompensationProfile {
   staff_id: string
   staff_name: string
@@ -56,6 +74,12 @@ export interface StaffCompensationProfile {
   project_fee?: number
   project_description?: string
   per_session_rate?: number
+  // HR profile fields
+  employment_classification?: EmploymentClassification
+  reporting_to_staff_id?: string | null
+  supervisor_name?: string | null
+  benefits?: StaffBenefitsConfig
+  payout_account?: StaffPayoutAccount
 }
 
 export interface PayrollEarningBreakdown {
@@ -841,5 +865,160 @@ export function formatCompensationSummary(profile: Partial<StaffCompensationProf
       return profile.per_session_rate ? `Per Session ($${profile.per_session_rate}/session)` : ''
     }
     default: return ''
+  }
+}
+
+export function formatEmploymentClassification(
+  classification?: EmploymentClassification | string | null,
+  options?: { short?: boolean }
+): string {
+  const is1099 = classification === '1099_contractor'
+  if (options?.short) {
+    return is1099 ? '1099' : 'W-2'
+  }
+  return is1099 ? '1099 Contractor' : 'W-2 Employee'
+}
+
+export function formatPayoutMethod(accountOrMethod?: StaffPayoutAccount | PayoutMethod | string | null): string {
+  if (!accountOrMethod) return 'Not Configured'
+  const method = typeof accountOrMethod === 'string' ? accountOrMethod : accountOrMethod.payout_method
+  const account = typeof accountOrMethod === 'object' ? accountOrMethod : null
+
+  switch (method) {
+    case 'direct_deposit_ach': {
+      const bank = account?.bank_name ? ` · ${account.bank_name}` : ''
+      const last4 = account?.account_last_4 ? ` (••••${account.account_last_4})` : ''
+      return `Direct Deposit (ACH)${bank}${last4}`
+    }
+    case 'stripe_connect': {
+      const acct = account?.stripe_connect_account_id ? ` (${account.stripe_connect_account_id})` : ''
+      return `Stripe Connect${acct}`
+    }
+    case 'check': {
+      return 'Paper Check'
+    }
+    default: {
+      return 'Not Configured'
+    }
+  }
+}
+
+export function validatePayoutAccount(account?: Partial<StaffPayoutAccount> | null): { valid: boolean; errors: string[] } {
+  if (!account || !account.payout_method) {
+    return { valid: false, errors: ['Payout method is required'] }
+  }
+  const errors: string[] = []
+  if (!['direct_deposit_ach', 'stripe_connect', 'check'].includes(account.payout_method)) {
+    errors.push(`Invalid payout method: ${account.payout_method}`)
+  }
+  if (account.payout_method === 'direct_deposit_ach') {
+    if (!account.bank_name || !account.bank_name.trim()) {
+      errors.push('Bank name is required for Direct Deposit ACH')
+    }
+    if (!account.routing_last_4 || !/^\d{4}$/.test(account.routing_last_4)) {
+      errors.push('Routing number last 4 must be exactly 4 digits')
+    }
+    if (!account.account_last_4 || !/^\d{4}$/.test(account.account_last_4)) {
+      errors.push('Account number last 4 must be exactly 4 digits')
+    }
+  }
+  if (account.payout_method === 'stripe_connect') {
+    if (!account.stripe_connect_account_id || !account.stripe_connect_account_id.startsWith('acct_')) {
+      errors.push('Stripe Connect account ID must start with "acct_"')
+    }
+  }
+  return { valid: errors.length === 0, errors }
+}
+
+export function calculateMonthlyBenefitsStipend(benefits?: StaffBenefitsConfig | null): number {
+  if (!benefits) return 0
+  const health = typeof benefits.health_stipend === 'number' && !isNaN(benefits.health_stipend) ? benefits.health_stipend : 0
+  const supply = typeof benefits.monthly_supply_allowance === 'number' && !isNaN(benefits.monthly_supply_allowance) ? benefits.monthly_supply_allowance : 0
+  return Math.round((health + supply) * 100) / 100
+}
+
+export function calculateTotalGrossWithBenefits(
+  grossPay: number,
+  benefits?: StaffBenefitsConfig | null,
+  cycleTypeOrMultiplier: PayCycleType | number = 'monthly'
+): { baseGrossPay: number; stipendAmount: number; totalGrossWithBenefits: number } {
+  const stipendMonthly = calculateMonthlyBenefitsStipend(benefits)
+  let multiplier = 1
+  if (typeof cycleTypeOrMultiplier === 'number') {
+    multiplier = cycleTypeOrMultiplier
+  } else if (cycleTypeOrMultiplier === 'weekly') {
+    multiplier = 1 / 4.333
+  } else if (cycleTypeOrMultiplier === 'biweekly') {
+    multiplier = 0.5
+  } else if (cycleTypeOrMultiplier === 'semimonthly') {
+    multiplier = 0.5
+  } else if (cycleTypeOrMultiplier === 'monthly') {
+    multiplier = 1
+  }
+  const stipendAmount = Math.round(stipendMonthly * multiplier * 100) / 100
+  const totalGrossWithBenefits = Math.round((grossPay + stipendAmount) * 100) / 100
+  return {
+    baseGrossPay: grossPay,
+    stipendAmount,
+    totalGrossWithBenefits,
+  }
+}
+
+export function serializeStaffHrProfile(profile: Partial<StaffCompensationProfile>): Record<string, unknown> {
+  return {
+    staff_id: profile.staff_id,
+    staff_name: profile.staff_name,
+    email: profile.email,
+    role: profile.role,
+    compensation_type: profile.compensation_type || 'hourly',
+    employment_classification: profile.employment_classification || 'w2',
+    reporting_to_staff_id: profile.reporting_to_staff_id || null,
+    supervisor_name: profile.supervisor_name || null,
+    benefits: {
+      health_stipend: profile.benefits?.health_stipend ?? 0,
+      monthly_supply_allowance: profile.benefits?.monthly_supply_allowance ?? 0,
+      pto_days_annual: profile.benefits?.pto_days_annual ?? 0,
+      retirement_match_pct: profile.benefits?.retirement_match_pct ?? 0,
+    },
+    payout_account: profile.payout_account
+      ? {
+          payout_method: profile.payout_account.payout_method,
+          bank_name: profile.payout_account.bank_name || null,
+          routing_last_4: profile.payout_account.routing_last_4 || null,
+          account_last_4: profile.payout_account.account_last_4 || null,
+          stripe_connect_account_id: profile.payout_account.stripe_connect_account_id || null,
+        }
+      : null,
+  }
+}
+
+export function deserializeStaffHrProfile(data: Record<string, unknown>): Partial<StaffCompensationProfile> {
+  const rawBenefits = typeof data.benefits === 'object' && data.benefits !== null ? (data.benefits as Record<string, unknown>) : {}
+  const rawPayout = typeof data.payout_account === 'object' && data.payout_account !== null ? (data.payout_account as Record<string, unknown>) : null
+
+  return {
+    staff_id: typeof data.staff_id === 'string' ? data.staff_id : undefined,
+    staff_name: typeof data.staff_name === 'string' ? data.staff_name : undefined,
+    email: typeof data.email === 'string' ? data.email : undefined,
+    role: typeof data.role === 'string' ? data.role : undefined,
+    compensation_type: typeof data.compensation_type === 'string' ? (data.compensation_type as CompensationType) : undefined,
+    employment_classification: data.employment_classification === '1099_contractor' || data.employment_classification === 'w2' ? data.employment_classification : undefined,
+    reporting_to_staff_id: typeof data.reporting_to_staff_id === 'string' ? data.reporting_to_staff_id : null,
+    supervisor_name: typeof data.supervisor_name === 'string' ? data.supervisor_name : null,
+    benefits: {
+      health_stipend: typeof rawBenefits.health_stipend === 'number' ? rawBenefits.health_stipend : Number(rawBenefits.health_stipend) || 0,
+      monthly_supply_allowance: typeof rawBenefits.monthly_supply_allowance === 'number' ? rawBenefits.monthly_supply_allowance : Number(rawBenefits.monthly_supply_allowance) || 0,
+      pto_days_annual: typeof rawBenefits.pto_days_annual === 'number' ? rawBenefits.pto_days_annual : Number(rawBenefits.pto_days_annual) || 0,
+      retirement_match_pct: typeof rawBenefits.retirement_match_pct === 'number' ? rawBenefits.retirement_match_pct : Number(rawBenefits.retirement_match_pct) || 0,
+    },
+    payout_account: rawPayout && typeof rawPayout.payout_method === 'string'
+      ? {
+          payout_method: rawPayout.payout_method as PayoutMethod,
+          bank_name: typeof rawPayout.bank_name === 'string' ? rawPayout.bank_name : undefined,
+          routing_last_4: typeof rawPayout.routing_last_4 === 'string' ? rawPayout.routing_last_4 : undefined,
+          account_last_4: typeof rawPayout.account_last_4 === 'string' ? rawPayout.account_last_4 : undefined,
+          stripe_connect_account_id: typeof rawPayout.stripe_connect_account_id === 'string' ? rawPayout.stripe_connect_account_id : undefined,
+        }
+      : undefined,
   }
 }

@@ -15,7 +15,10 @@ import {
   classifyInvoiceCategory,
   getInvoiceDueStatus,
   getInvoiceReceiptUrl,
+  parseInvoiceLineItems,
+  cleanInvoiceDescription,
   type InvoiceCategory,
+  type InvoiceLineItem,
 } from '@/lib/billing'
 
 export type ParentInvoice = {
@@ -36,6 +39,7 @@ export type ParentInvoice = {
   payment_method?: string | null
   receipt_url?: string | null
   students?: { first_name: string; last_name: string } | null
+  line_items?: InvoiceLineItem[] | null
 }
 
 export type OfflineReceipt = {
@@ -264,11 +268,52 @@ export default function ParentBilling({
                           ? `${dueStatus.variant === 'overdue' ? 'Was due' : 'Due'} ${new Date(`${invoice.due_date}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}`
                           : 'No due date'}
                       </p>
-                      {invoice.description && (
-                        <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-[var(--slate)]">
-                          {invoice.description}
-                        </p>
-                      )}
+                      {(() => {
+                        const items = invoice.line_items || parseInvoiceLineItems(invoice)
+                        const cleanDesc = cleanInvoiceDescription(invoice.description)
+                        return (
+                          <>
+                            {cleanDesc && (
+                              <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-[var(--slate)]">
+                                {cleanDesc}
+                              </p>
+                            )}
+                            {items && items.length > 0 && (
+                              <div className="mt-3 overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--bg-soft)] p-3">
+                                <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--slate)] mb-2">
+                                  Itemized Tuition Breakdown
+                                </p>
+                                <div className="space-y-1.5">
+                                  {items.map((item) => {
+                                    const isNegative = item.amount < 0
+                                    return (
+                                      <div key={item.id} className="flex items-center justify-between text-xs">
+                                        <span className={isNegative ? 'font-medium text-emerald-700' : 'font-medium text-[var(--navy)]'}>
+                                          {item.description}
+                                          {(item.kind === 'discount' || item.kind === 'scholarship') && (
+                                            <span className="ml-1.5 inline-flex items-center rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
+                                              credit
+                                            </span>
+                                          )}
+                                        </span>
+                                        <span className={`tabular-nums font-semibold ${isNegative ? 'text-emerald-700' : 'text-[var(--navy)]'}`}>
+                                          {isNegative ? `-${money(Math.abs(item.amount), invoice.currency || 'USD')}` : money(item.amount, invoice.currency || 'USD')}
+                                        </span>
+                                      </div>
+                                    )
+                                  })}
+                                </div>
+                                <div className="mt-2 flex items-center justify-between border-t border-[var(--line)] pt-1.5 text-xs font-bold text-[var(--navy)]">
+                                  <span>Net Total Due</span>
+                                  <span className="text-sm font-extrabold text-[var(--navy)]">
+                                    {money(invoice.amount, invoice.currency || 'USD')}
+                                  </span>
+                                </div>
+                              </div>
+                            )}
+                          </>
+                        )
+                      })()}
                     </div>
                     <div className="shrink-0 rounded-[8px] border-2 border-[var(--navy)] bg-slate-50 px-3.5 py-2 text-right shadow-2xs">
                       <p className="text-xl font-extrabold leading-tight text-[var(--navy)]">
@@ -486,6 +531,7 @@ export default function ParentBilling({
                         onClick={() => setSelectedReceipt({
                           ...invoice,
                           amount: invoice.payment_method === 'stripe' ? invoiceBalanceDue(invoice) : invoice.amount,
+                          line_items: invoice.line_items || parseInvoiceLineItems(invoice),
                         })}
                         className="inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[var(--navy)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] shadow-2xs transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] active:translate-x-0 active:translate-y-0"
                       >

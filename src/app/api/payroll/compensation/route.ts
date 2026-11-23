@@ -2,7 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/auth/roles'
 import { getRequestUser } from '@/lib/auth/request-user'
-import type { StaffCompensationProfile, CompensationType } from '@/lib/payroll'
+import type {
+  StaffCompensationProfile,
+  CompensationType,
+  EmploymentClassification,
+  StaffBenefitsConfig,
+  StaffPayoutAccount,
+  PayoutMethod,
+} from '@/lib/payroll'
 
 async function handleCompensationUpdate(req: NextRequest) {
   const user = await getRequestUser()
@@ -132,7 +139,82 @@ async function handleCompensationUpdate(req: NextRequest) {
     return NextResponse.json({ error: 'per_session_rate must be a non-negative number' }, { status: 400 })
   }
 
-  const profilePayload = {
+  const rawClass = typeof body.employment_classification === 'string' ? body.employment_classification : null
+  const employmentClassification: EmploymentClassification | null =
+    rawClass === '1099_contractor' || rawClass === 'w2' ? (rawClass as EmploymentClassification) : null
+
+  const rawSupervisorId =
+    typeof body.reporting_to_staff_id === 'string' && body.reporting_to_staff_id.trim()
+      ? body.reporting_to_staff_id.trim()
+      : null
+  let supervisorName: string | null =
+    typeof body.supervisor_name === 'string' && body.supervisor_name.trim()
+      ? body.supervisor_name.trim()
+      : null
+
+  if (rawSupervisorId && !supervisorName) {
+    const { data: supStaff } = await admin
+      .from('staff_members')
+      .select('name')
+      .eq('id', rawSupervisorId)
+      .eq('school_id', school.id)
+      .maybeSingle()
+    if (supStaff?.name) {
+      supervisorName = supStaff.name
+    }
+  }
+
+  let benefits: StaffBenefitsConfig | null = null
+  if (body.benefits && typeof body.benefits === 'object') {
+    const rawBenefits = body.benefits as Record<string, unknown>
+    const healthStipend =
+      rawBenefits.health_stipend !== undefined && rawBenefits.health_stipend !== null && rawBenefits.health_stipend !== ''
+        ? Number(rawBenefits.health_stipend)
+        : undefined
+    const supplyAllowance =
+      rawBenefits.monthly_supply_allowance !== undefined && rawBenefits.monthly_supply_allowance !== null && rawBenefits.monthly_supply_allowance !== ''
+        ? Number(rawBenefits.monthly_supply_allowance)
+        : undefined
+    const ptoDays =
+      rawBenefits.pto_days_annual !== undefined && rawBenefits.pto_days_annual !== null && rawBenefits.pto_days_annual !== ''
+        ? Number(rawBenefits.pto_days_annual)
+        : undefined
+    const retirementPct =
+      rawBenefits.retirement_match_pct !== undefined && rawBenefits.retirement_match_pct !== null && rawBenefits.retirement_match_pct !== ''
+        ? Number(rawBenefits.retirement_match_pct)
+        : undefined
+
+    benefits = {
+      health_stipend: healthStipend !== undefined && !isNaN(healthStipend) && healthStipend >= 0 ? healthStipend : undefined,
+      monthly_supply_allowance: supplyAllowance !== undefined && !isNaN(supplyAllowance) && supplyAllowance >= 0 ? supplyAllowance : undefined,
+      pto_days_annual: ptoDays !== undefined && !isNaN(ptoDays) && ptoDays >= 0 ? ptoDays : undefined,
+      retirement_match_pct: retirementPct !== undefined && !isNaN(retirementPct) && retirementPct >= 0 ? retirementPct : undefined,
+    }
+  }
+
+  let payoutAccount: StaffPayoutAccount | null = null
+  if (body.payout_account && typeof body.payout_account === 'object') {
+    const rawPayout = body.payout_account as Record<string, unknown>
+    const method = rawPayout.payout_method as string
+    const validMethod: PayoutMethod = ['direct_deposit_ach', 'stripe_connect', 'check'].includes(method)
+      ? (method as PayoutMethod)
+      : 'direct_deposit_ach'
+
+    const bankName = typeof rawPayout.bank_name === 'string' && rawPayout.bank_name.trim() ? rawPayout.bank_name.trim() : undefined
+    const routingLast4 = typeof rawPayout.routing_last_4 === 'string' && rawPayout.routing_last_4.trim() ? rawPayout.routing_last_4.trim().slice(-4) : undefined
+    const accountLast4 = typeof rawPayout.account_last_4 === 'string' && rawPayout.account_last_4.trim() ? rawPayout.account_last_4.trim().slice(-4) : undefined
+    const stripeId = typeof rawPayout.stripe_connect_account_id === 'string' && rawPayout.stripe_connect_account_id.trim() ? rawPayout.stripe_connect_account_id.trim() : undefined
+
+    payoutAccount = {
+      payout_method: validMethod,
+      bank_name: bankName,
+      routing_last_4: routingLast4,
+      account_last_4: accountLast4,
+      stripe_connect_account_id: stripeId,
+    }
+  }
+
+  const profilePayload: Record<string, unknown> = {
     school_id: school.id,
     staff_id: staffId,
     hourly_rate: hourlyRate,
@@ -149,18 +231,45 @@ async function handleCompensationUpdate(req: NextRequest) {
     project_fee: projectFee,
     project_description: projectDescription,
     per_session_rate: perSessionRate,
+    employment_classification: employmentClassification,
+    reporting_to_staff_id: rawSupervisorId,
+    supervisor_name: supervisorName,
+    benefits: benefits || {},
+    payout_account: payoutAccount || undefined,
     updated_at: new Date().toISOString(),
   }
 
   try {
-    const { data, error } = await admin
+    let { data, error } = await admin
       .from('staff_compensation_profiles')
       .upsert(profilePayload, { onConflict: 'school_id,staff_id' })
       .select('*')
       .maybeSingle()
 
     if (error) {
-      console.warn('Could not upsert into staff_compensation_profiles table:', error.message)
+      console.warn('Could not upsert into staff_compensation_profiles table with extended fields:', error.message)
+      // Fallback with base columns if migration columns are missing
+      const basePayload = {
+        school_id: school.id,
+        staff_id: staffId,
+        hourly_rate: hourlyRate,
+        prep_rate: prepRate,
+        meeting_rate: meetingRate,
+        overtime_rate: overtimeRate,
+        adp_associate_oid: adpAssociateOid,
+        employee_id: employeeId,
+        pay_type: payType,
+        stipend_amount: stipendAmount,
+        updated_at: new Date().toISOString(),
+      }
+      const retryRes = await admin
+        .from('staff_compensation_profiles')
+        .upsert(basePayload, { onConflict: 'school_id,staff_id' })
+        .select('*')
+        .maybeSingle()
+      if (!retryRes.error && retryRes.data) {
+        data = retryRes.data
+      }
     }
 
     const savedProfile: StaffCompensationProfile = {
@@ -182,11 +291,24 @@ async function handleCompensationUpdate(req: NextRequest) {
       project_fee: projectFee ?? undefined,
       project_description: projectDescription ?? undefined,
       per_session_rate: perSessionRate ?? undefined,
+      employment_classification: employmentClassification ?? undefined,
+      reporting_to_staff_id: rawSupervisorId,
+      supervisor_name: supervisorName,
+      benefits: benefits ?? undefined,
+      payout_account: payoutAccount ?? undefined,
     }
 
     return NextResponse.json({
       success: true,
-      profile: data || savedProfile,
+      profile: {
+        ...savedProfile,
+        ...(data || {}),
+        employment_classification: (data?.employment_classification as EmploymentClassification) || savedProfile.employment_classification,
+        reporting_to_staff_id: (data?.reporting_to_staff_id as string | null) ?? savedProfile.reporting_to_staff_id,
+        supervisor_name: (data?.supervisor_name as string | null) ?? savedProfile.supervisor_name,
+        benefits: data?.benefits && typeof data.benefits === 'object' && Object.keys(data.benefits).length > 0 ? (data.benefits as StaffBenefitsConfig) : savedProfile.benefits,
+        payout_account: data?.payout_account && typeof data.payout_account === 'object' && Object.keys(data.payout_account).length > 0 ? (data.payout_account as StaffPayoutAccount) : savedProfile.payout_account,
+      },
     })
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Database error'
@@ -208,10 +330,62 @@ async function handleCompensationUpdate(req: NextRequest) {
         project_fee: projectFee ?? undefined,
         project_description: projectDescription ?? undefined,
         per_session_rate: perSessionRate ?? undefined,
+        employment_classification: employmentClassification ?? undefined,
+        reporting_to_staff_id: rawSupervisorId,
+        supervisor_name: supervisorName,
+        benefits: benefits ?? undefined,
+        payout_account: payoutAccount ?? undefined,
       },
       warning: message,
     })
   }
+}
+
+export async function GET(req: NextRequest) {
+  const user = await getRequestUser()
+  if (!user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  const role = getUserRole(user)
+  if (role !== 'operator') {
+    return NextResponse.json({ error: 'Forbidden: Operator access required' }, { status: 403 })
+  }
+
+  const admin = createAdminClient()
+  const { data: school } = await admin
+    .from('schools')
+    .select('id')
+    .eq('operator_id', user.id)
+    .maybeSingle()
+
+  if (!school) {
+    return NextResponse.json({ error: 'School not found' }, { status: 404 })
+  }
+
+  const { searchParams } = new URL(req.url)
+  const staffId = searchParams.get('staff_id')
+
+  let query = admin
+    .from('staff_compensation_profiles')
+    .select('*')
+    .eq('school_id', school.id)
+
+  if (staffId) {
+    query = query.eq('staff_id', staffId)
+  }
+
+  const { data, error } = await query
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 })
+  }
+
+  return NextResponse.json({
+    success: true,
+    profiles: data || [],
+    profile: staffId ? (data?.[0] || null) : undefined,
+  })
 }
 
 export async function POST(req: NextRequest) {

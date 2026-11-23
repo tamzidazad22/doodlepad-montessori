@@ -108,6 +108,7 @@ export async function POST(
       attachments,
       video_url,
       whiteboard_board_id,
+      audit_checklist,
       studentId: bodyStudentId,
     } = body as Record<string, unknown>
 
@@ -183,6 +184,9 @@ export async function POST(
       } catch {
         // non-JSON content for quiz — leave answers empty
       }
+    }
+    if (audit_checklist && typeof audit_checklist === 'object' && !Array.isArray(audit_checklist)) {
+      quizAnswers._audit_checklist = audit_checklist
     }
 
     const submission = await createSubmission(admin, {

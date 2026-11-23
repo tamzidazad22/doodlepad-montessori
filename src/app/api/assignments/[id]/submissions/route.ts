@@ -28,7 +28,41 @@ export async function GET(
         .eq('user_id', user.id)
         .maybeSingle()
       if (studentError || !student) return fail('Student record not found.', 403)
-      const submission = await fetchStudentSubmission(admin, student.school_id as string, assignmentId, student.id as string)
+
+      const isShowcase = _req.nextUrl.searchParams.get('showcase') === 'true'
+      const submission = await fetchStudentSubmission(
+        admin,
+        student.school_id as string,
+        assignmentId,
+        student.id as string,
+      )
+
+      if (isShowcase) {
+        const { data: assignment } = await admin
+          .from('assignments')
+          .select('id,school_id,allow_peer_showcase,due_date')
+          .eq('id', assignmentId)
+          .maybeSingle()
+
+        if (!assignment || !assignment.allow_peer_showcase) {
+          return fail('Peer showcase is not enabled for this assignment.', 403)
+        }
+
+        const hasSubmitted =
+          !!submission && (submission.status === 'submitted' || submission.status === 'reviewed')
+        const isPastDue = assignment.due_date ? new Date(assignment.due_date) <= new Date() : false
+
+        if (!hasSubmitted && !isPastDue) {
+          return fail(
+            'Peer showcase is available after submitting your work or after the due date.',
+            403,
+          )
+        }
+
+        const submissions = await fetchSubmissions(admin, student.school_id as string, assignmentId)
+        return NextResponse.json({ submissions, canShowcase: true })
+      }
+
       return NextResponse.json({ submissions: submission ? [submission] : [] })
     }
 
@@ -53,7 +87,15 @@ export async function POST(
     const { id: assignmentId } = await params
     const body = await req.json().catch(() => null)
     if (!body || typeof body !== 'object') return fail('Send the submission as JSON.', 400)
-    const { studentId, submissionType, response, attachments, quizAnswers } = body as Record<string, unknown>
+    const {
+      studentId,
+      submissionType,
+      response,
+      attachments,
+      quizAnswers,
+      audit_checklist,
+      auditChecklist,
+    } = body as Record<string, unknown>
     if (!studentId || typeof studentId !== 'string') return fail('studentId is required.', 400)
 
     const admin = createAdminClient()
@@ -71,6 +113,16 @@ export async function POST(
       .maybeSingle()
     if (assignmentError || !assignment) return fail('Assignment not found.', 404)
 
+    const finalQuizAnswers: Record<string, unknown> =
+      quizAnswers && typeof quizAnswers === 'object' && !Array.isArray(quizAnswers)
+        ? { ...(quizAnswers as Record<string, unknown>) }
+        : {}
+
+    const audit = audit_checklist ?? auditChecklist
+    if (audit && typeof audit === 'object' && !Array.isArray(audit)) {
+      finalQuizAnswers._audit_checklist = audit
+    }
+
     const submission = await createSubmission(admin, {
       assignment_id: assignmentId,
       student_id: studentId,
@@ -78,9 +130,7 @@ export async function POST(
       submission_type: typeof submissionType === 'string' ? submissionType : 'text',
       response: typeof response === 'string' ? response : '',
       attachments: Array.isArray(attachments) ? attachments : [],
-      quiz_answers: quizAnswers && typeof quizAnswers === 'object' && !Array.isArray(quizAnswers)
-        ? (quizAnswers as Record<string, unknown>)
-        : {},
+      quiz_answers: finalQuizAnswers,
     })
     return NextResponse.json({ submission }, { status: 201 })
   } catch {

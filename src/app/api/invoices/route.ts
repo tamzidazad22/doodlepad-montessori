@@ -8,21 +8,28 @@ import { emailConfigured } from '@/lib/email'
 import { emailInvoices } from '@/lib/invoice-mail-server'
 import { parseInvoiceCoverage } from '@/lib/invoice-coverage'
 import { siteOrigin } from '@/lib/site-origin'
+import { parseInvoiceLineItems, serializeInvoiceWithLineItems } from '@/lib/billing'
 
 function cleanInvoicePayload(body: Record<string, unknown>, schoolId: string, parentEmail: string) {
   const amount =
     body.amount === '' || body.amount === null || body.amount === undefined
       ? 0
       : Number(body.amount)
+  const rawDescription =
+    typeof body.description === 'string' && body.description.trim()
+      ? body.description.trim()
+      : null
+  const description =
+    Array.isArray(body.line_items) && body.line_items.length > 0
+      ? serializeInvoiceWithLineItems(rawDescription, body.line_items as any)
+      : rawDescription
+
   return {
     school_id: schoolId,
     student_id: typeof body.student_id === 'string' && body.student_id ? body.student_id : null,
     parent_email: parentEmail,
     title: typeof body.title === 'string' ? body.title.trim() : '',
-    description:
-      typeof body.description === 'string' && body.description.trim()
-        ? body.description.trim()
-        : null,
+    description,
     amount: Number.isNaN(amount) ? 0 : amount,
     currency:
       typeof body.currency === 'string' && body.currency.trim()
@@ -58,7 +65,13 @@ export async function GET() {
       .eq('school_id', school.id)
       .order('due_date', { ascending: true, nullsFirst: false })
       .order('created_at', { ascending: false })
-    return NextResponse.json({ invoices: error ? [] : data || [] })
+    const invoices = error
+      ? []
+      : (data || []).map((inv: any) => ({
+          ...inv,
+          line_items: parseInvoiceLineItems(inv),
+        }))
+    return NextResponse.json({ invoices })
   }
 
   if (role === 'parent' && user.email && user.email_confirmed_at) {
@@ -69,7 +82,13 @@ export async function GET() {
       .neq('status', 'draft')
       .order('due_date', { ascending: true, nullsFirst: false })
       .order('created_at', { ascending: false })
-    return NextResponse.json({ invoices: error ? [] : (data || []).map(parentInvoice) })
+    const invoices = error
+      ? []
+      : (data || []).map((inv: any) => ({
+          ...parentInvoice(inv),
+          line_items: parseInvoiceLineItems(inv),
+        }))
+    return NextResponse.json({ invoices })
   }
 
   return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
@@ -134,7 +153,8 @@ export async function POST(req: NextRequest) {
       { status: 400 },
     )
   }
-  if (payload.title.length > 200 || (payload.description?.length || 0) > 2000)
+  const rawDescLength = typeof body.description === 'string' ? body.description.trim().length : 0
+  if (payload.title.length > 200 || rawDescLength > 2000)
     return NextResponse.json(
       { error: 'Use a title under 200 characters and a description under 2,000 characters.' },
       { status: 400 },
@@ -164,7 +184,10 @@ export async function POST(req: NextRequest) {
     const origin = siteOrigin(req.nextUrl.origin)
     after(() => emailInvoices(admin, school.id, [data.id], 'new', origin))
   }
-  return NextResponse.json({ invoice: data, emailing })
+  return NextResponse.json({
+    invoice: { ...data, line_items: parseInvoiceLineItems(data) },
+    emailing,
+  })
 }
 
 export async function PATCH(req: NextRequest) {
@@ -217,10 +240,14 @@ export async function PATCH(req: NextRequest) {
   if (edits) {
     const title = typeof edits.title === 'string' ? edits.title.trim() : ''
     const amount = Number(edits.amount)
-    const description =
+    const rawDescription =
       typeof edits.description === 'string' && edits.description.trim() ? edits.description.trim() : null
+    const description =
+      Array.isArray(edits.line_items) && edits.line_items.length > 0
+        ? serializeInvoiceWithLineItems(rawDescription, edits.line_items as any)
+        : rawDescription
     const due = typeof edits.due_date === 'string' && edits.due_date ? edits.due_date : null
-    if (!title || title.length > 200 || (description?.length || 0) > 2000)
+    if (!title || title.length > 200 || (rawDescription?.length || 0) > 2000)
       return NextResponse.json(
         { error: 'Use a title under 200 characters and a description under 2,000 characters.' },
         { status: 400 },
@@ -266,7 +293,9 @@ export async function PATCH(req: NextRequest) {
       .maybeSingle()
     if (error || !edited)
       return NextResponse.json({ error: 'The invoice changed. Refresh and try again.' }, { status: 409 })
-    return NextResponse.json({ invoice: edited })
+    return NextResponse.json({
+      invoice: { ...edited, line_items: parseInvoiceLineItems(edited) },
+    })
   }
 
   const protectedMessage =
@@ -328,5 +357,8 @@ export async function PATCH(req: NextRequest) {
     const origin = siteOrigin(req.nextUrl.origin)
     after(() => emailInvoices(admin, school.id, [data.id], 'new', origin))
   }
-  return NextResponse.json({ invoice: data, emailing })
+  return NextResponse.json({
+    invoice: { ...data, line_items: parseInvoiceLineItems(data) },
+    emailing,
+  })
 }

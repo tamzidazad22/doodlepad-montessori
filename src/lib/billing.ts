@@ -172,6 +172,31 @@ export function searchInvoices<
 export type TuitionCalculationParams = {
   baseTuition: number
   period?: 'monthly' | 'annual' | 'term' | 'one_time'
+
+  // Multi-item recipe toggles & inputs
+  enableMilitaryDiscount?: boolean
+  militaryDiscountPercent?: number // e.g. 15
+  militaryDiscountAmount?: number
+
+  enableSiblingDiscount?: boolean
+  siblingDiscountPercent?: number // e.g. 10
+  siblingDiscountAmount?: number
+
+  enableStateScholarship?: boolean
+  scholarshipProgram?: 'fl_step_up_pep' | 'fl_fes_ua' | 'ma_eec' | 'private_scholarship' | 'custom'
+  scholarshipName?: string
+  scholarshipReference?: string
+  scholarshipAmount?: number
+
+  enableSupplyKitFee?: boolean
+  supplyKitFeeAmount?: number // e.g. 75
+  supplyKitFeeDescription?: string
+
+  enableProration?: boolean
+  prorationAmount?: number
+  prorationNote?: string
+
+  // Legacy single-item fields
   discountType?: 'none' | 'military' | 'sibling' | 'staff' | 'sliding_scale' | 'financial_aid' | 'custom'
   discountLabel?: string
   discountAmount?: number
@@ -180,14 +205,13 @@ export type TuitionCalculationParams = {
   voucherName?: string
   voucherReference?: string
   voucherAmount?: number
-  prorationAmount?: number
-  prorationNote?: string
 }
 
 export type TuitionCalculationResult = {
   baseAmount: number
   discountDeduction: number
   voucherDeduction: number
+  feeAmount: number
   proration: number
   finalAmount: number
   breakdownText: string
@@ -195,23 +219,67 @@ export type TuitionCalculationResult = {
 
 export function calculateTuitionBreakdown(params: TuitionCalculationParams): TuitionCalculationResult {
   const base = Math.max(0, Number(params.baseTuition) || 0)
-  let discountDeduction = 0
 
-  if (params.discountType && params.discountType !== 'none') {
-    if (params.discountPercent && params.discountPercent > 0) {
-      discountDeduction = Math.round(((base * params.discountPercent) / 100) * 100) / 100
-    } else if (params.discountAmount && params.discountAmount > 0) {
-      discountDeduction = Math.min(base, Number(params.discountAmount))
+  // 1. Military discount
+  let militaryDeduction = 0
+  const isMilitary = Boolean(params.enableMilitaryDiscount || params.discountType === 'military')
+  if (isMilitary) {
+    const pct = params.militaryDiscountPercent ?? (params.discountType === 'military' ? params.discountPercent : undefined)
+    const amt = params.militaryDiscountAmount ?? (params.discountType === 'military' ? params.discountAmount : undefined)
+    if (pct && pct > 0) {
+      militaryDeduction = Math.round(((base * pct) / 100) * 100) / 100
+    } else if (amt && amt > 0) {
+      militaryDeduction = Math.min(base, Number(amt))
     }
   }
 
-  let voucherDeduction = 0
-  if (params.voucherProgram && params.voucherProgram !== 'none' && params.voucherAmount) {
-    voucherDeduction = Math.max(0, Number(params.voucherAmount) || 0)
+  // 2. Sibling discount
+  let siblingDeduction = 0
+  const isSibling = Boolean(params.enableSiblingDiscount || params.discountType === 'sibling')
+  if (isSibling) {
+    const pct = params.siblingDiscountPercent ?? (params.discountType === 'sibling' ? params.discountPercent : undefined)
+    const amt = params.siblingDiscountAmount ?? (params.discountType === 'sibling' ? params.discountAmount : undefined)
+    if (pct && pct > 0) {
+      siblingDeduction = Math.round(((base * pct) / 100) * 100) / 100
+    } else if (amt && amt > 0) {
+      siblingDeduction = Math.min(base, Number(amt))
+    }
   }
 
+  // 3. Other legacy discount
+  let otherDiscountDeduction = 0
+  if (!isMilitary && !isSibling && params.discountType && params.discountType !== 'none') {
+    if (params.discountPercent && params.discountPercent > 0) {
+      otherDiscountDeduction = Math.round(((base * params.discountPercent) / 100) * 100) / 100
+    } else if (params.discountAmount && params.discountAmount > 0) {
+      otherDiscountDeduction = Math.min(base, Number(params.discountAmount))
+    }
+  }
+
+  const discountDeduction = Math.round((militaryDeduction + siblingDeduction + otherDiscountDeduction) * 100) / 100
+
+  // 4. Voucher / Scholarship
+  let voucherDeduction = 0
+  const hasVoucher = Boolean(
+    params.enableStateScholarship ||
+    (params.voucherProgram && params.voucherProgram !== 'none')
+  )
+  if (hasVoucher) {
+    const vAmt = params.scholarshipAmount ?? params.voucherAmount ?? 0
+    voucherDeduction = Math.max(0, Number(vAmt) || 0)
+  }
+
+  // 5. Tactile Materials & Supply Kit Fee
+  let feeAmount = 0
+  const hasFee = Boolean(params.enableSupplyKitFee || (params.supplyKitFeeAmount && params.supplyKitFeeAmount > 0))
+  if (hasFee) {
+    feeAmount = Math.max(0, Number(params.supplyKitFeeAmount ?? 75) || 0)
+  }
+
+  // 6. Proration
   const proration = Number(params.prorationAmount) || 0
-  const finalAmount = Math.max(0, Math.round((base - discountDeduction - voucherDeduction + proration) * 100) / 100)
+
+  const finalAmount = Math.max(0, Math.round((base - discountDeduction - voucherDeduction + feeAmount + proration) * 100) / 100)
 
   const lines: string[] = ['Tuition Calculation Breakdown:']
   const periodLabel =
@@ -225,40 +293,54 @@ export function calculateTuitionBreakdown(params: TuitionCalculationParams): Tui
 
   lines.push(`• Base Tuition (${periodLabel}): $${base.toFixed(2)}`)
 
-  if (discountDeduction > 0) {
-    const defaultDiscountLabel =
-      params.discountType === 'military'
-        ? 'Active-Duty Military Discount'
-        : params.discountType === 'sibling'
-          ? 'Sibling Discount'
-          : params.discountType === 'staff'
-            ? 'Staff / Guide Discount'
-            : params.discountType === 'sliding_scale'
-              ? 'Indexed Sliding-Scale Adjustment'
-              : params.discountType === 'financial_aid'
-                ? 'Need-Based Financial Aid'
-                : 'Discount'
+  if (militaryDeduction > 0) {
+    const pct = params.militaryDiscountPercent ?? (params.discountType === 'military' ? params.discountPercent : undefined)
+    const pctStr = pct ? ` (${pct}%)` : ''
+    lines.push(`• Active-Duty Military Discount${pctStr}: -$${militaryDeduction.toFixed(2)}`)
+  }
 
+  if (siblingDeduction > 0) {
+    const pct = params.siblingDiscountPercent ?? (params.discountType === 'sibling' ? params.discountPercent : undefined)
+    const pctStr = pct ? ` (${pct}%)` : ''
+    lines.push(`• Sibling Discount${pctStr}: -$${siblingDeduction.toFixed(2)}`)
+  }
+
+  if (otherDiscountDeduction > 0) {
+    const defaultDiscountLabel =
+      params.discountType === 'staff'
+        ? 'Staff / Guide Discount'
+        : params.discountType === 'sliding_scale'
+          ? 'Indexed Sliding-Scale Adjustment'
+          : params.discountType === 'financial_aid'
+            ? 'Need-Based Financial Aid'
+            : 'Discount'
     const label = params.discountLabel || defaultDiscountLabel
     const pctStr = params.discountPercent ? ` (${params.discountPercent}%)` : ''
-    lines.push(`• ${label}${pctStr}: -$${discountDeduction.toFixed(2)}`)
+    lines.push(`• ${label}${pctStr}: -$${otherDiscountDeduction.toFixed(2)}`)
   }
 
   if (voucherDeduction > 0) {
+    const prog = params.scholarshipProgram || params.voucherProgram
     const defaultVoucherName =
-      params.voucherProgram === 'ma_eec'
+      prog === 'ma_eec'
         ? 'Massachusetts EEC State Childcare Voucher'
-        : params.voucherProgram === 'fl_step_up_pep'
+        : prog === 'fl_step_up_pep'
           ? 'Florida Step Up / PEP Scholarship'
-          : params.voucherProgram === 'fl_fes_ua'
+          : prog === 'fl_fes_ua'
             ? 'Florida FES-UA Unique Abilities Scholarship'
-            : params.voucherProgram === 'private_scholarship'
+            : prog === 'private_scholarship'
               ? 'Private Foundation Scholarship'
               : 'State / Scholarship Voucher Credit'
 
-    const vName = params.voucherName || defaultVoucherName
-    const refStr = params.voucherReference ? ` (Ref: ${params.voucherReference.trim()})` : ''
+    const vName = params.scholarshipName || params.voucherName || defaultVoucherName
+    const ref = (params.scholarshipReference || params.voucherReference || '').trim()
+    const refStr = ref ? ` (Ref: ${ref})` : ''
     lines.push(`• ${vName}${refStr}: -$${voucherDeduction.toFixed(2)}`)
+  }
+
+  if (feeAmount > 0) {
+    const feeDesc = params.supplyKitFeeDescription || 'Quarterly Tactile Materials & Supply Kit Fee'
+    lines.push(`• ${feeDesc}: +$${feeAmount.toFixed(2)}`)
   }
 
   if (proration !== 0) {
@@ -275,10 +357,210 @@ export function calculateTuitionBreakdown(params: TuitionCalculationParams): Tui
     baseAmount: base,
     discountDeduction,
     voucherDeduction,
+    feeAmount,
     proration,
     finalAmount,
     breakdownText: lines.join('\n'),
   }
+}
+
+export type InvoiceLineItem = {
+  id: string
+  description: string
+  amount: number // positive = charge/fee, negative = discount/scholarship
+  kind: 'tuition' | 'discount' | 'scholarship' | 'fee' | 'proration'
+}
+
+export function sumLineItems(items: InvoiceLineItem[]): number {
+  return Math.round(items.reduce((sum, item) => sum + item.amount, 0) * 100) / 100
+}
+
+export function buildTuitionRecipe(params: TuitionCalculationParams): InvoiceLineItem[] {
+  const result = calculateTuitionBreakdown(params)
+  const items: InvoiceLineItem[] = []
+
+  const periodLabel =
+    params.period === 'annual'
+      ? 'Annual'
+      : params.period === 'term'
+        ? 'Term'
+        : params.period === 'one_time'
+          ? 'One-Time'
+          : 'Monthly'
+
+  items.push({
+    id: 'base_tuition',
+    description: `Base Tuition (${periodLabel})`,
+    amount: result.baseAmount,
+    kind: 'tuition',
+  })
+
+  // Military discount
+  const isMilitary = Boolean(params.enableMilitaryDiscount || params.discountType === 'military')
+  if (isMilitary) {
+    const pct = params.militaryDiscountPercent ?? (params.discountType === 'military' ? params.discountPercent : undefined)
+    const amt = params.militaryDiscountAmount ?? (params.discountType === 'military' ? params.discountAmount : undefined)
+    let deduction = 0
+    if (pct && pct > 0) {
+      deduction = Math.round(((result.baseAmount * pct) / 100) * 100) / 100
+    } else if (amt && amt > 0) {
+      deduction = Math.min(result.baseAmount, Number(amt))
+    }
+    if (deduction > 0) {
+      const pctStr = pct ? ` (${pct}%)` : ''
+      items.push({
+        id: 'discount_military',
+        description: `Active-Duty Military Discount${pctStr}`,
+        amount: -deduction,
+        kind: 'discount',
+      })
+    }
+  }
+
+  // Sibling discount
+  const isSibling = Boolean(params.enableSiblingDiscount || params.discountType === 'sibling')
+  if (isSibling) {
+    const pct = params.siblingDiscountPercent ?? (params.discountType === 'sibling' ? params.discountPercent : undefined)
+    const amt = params.siblingDiscountAmount ?? (params.discountType === 'sibling' ? params.discountAmount : undefined)
+    let deduction = 0
+    if (pct && pct > 0) {
+      deduction = Math.round(((result.baseAmount * pct) / 100) * 100) / 100
+    } else if (amt && amt > 0) {
+      deduction = Math.min(result.baseAmount, Number(amt))
+    }
+    if (deduction > 0) {
+      const pctStr = pct ? ` (${pct}%)` : ''
+      items.push({
+        id: 'discount_sibling',
+        description: `Sibling Discount${pctStr}`,
+        amount: -deduction,
+        kind: 'discount',
+      })
+    }
+  }
+
+  // Other legacy discounts
+  if (!isMilitary && !isSibling && params.discountType && params.discountType !== 'none' && result.discountDeduction > 0) {
+    const defaultDiscountLabel =
+      params.discountType === 'staff'
+        ? 'Staff / Guide Discount'
+        : params.discountType === 'sliding_scale'
+          ? 'Indexed Sliding-Scale Adjustment'
+          : params.discountType === 'financial_aid'
+            ? 'Need-Based Financial Aid'
+            : 'Discount'
+    const label = params.discountLabel || defaultDiscountLabel
+    const pctStr = params.discountPercent ? ` (${params.discountPercent}%)` : ''
+    items.push({
+      id: 'discount',
+      description: `${label}${pctStr}`,
+      amount: -result.discountDeduction,
+      kind: 'discount',
+    })
+  }
+
+  // State Scholarship / Voucher
+  const isScholarship = Boolean(
+    params.enableStateScholarship ||
+    (params.voucherProgram && params.voucherProgram !== 'none')
+  )
+  if (isScholarship) {
+    const prog = params.scholarshipProgram || params.voucherProgram
+    const defaultVoucherName =
+      prog === 'ma_eec'
+        ? 'Massachusetts EEC State Childcare Voucher'
+        : prog === 'fl_step_up_pep'
+          ? 'Florida Step Up / PEP Scholarship'
+          : prog === 'fl_fes_ua'
+            ? 'Florida FES-UA Unique Abilities Scholarship'
+            : prog === 'private_scholarship'
+              ? 'Private Foundation Scholarship'
+              : 'State / Scholarship Voucher Credit'
+
+    const vName = params.scholarshipName || params.voucherName || defaultVoucherName
+    const ref = (params.scholarshipReference || params.voucherReference || '').trim()
+    const refStr = ref ? ` (Ref: ${ref})` : ''
+    const amount = params.scholarshipAmount ?? params.voucherAmount ?? result.voucherDeduction
+    if (amount > 0) {
+      items.push({
+        id: 'scholarship',
+        description: `${vName}${refStr}`,
+        amount: -amount,
+        kind: 'scholarship',
+      })
+    }
+  }
+
+  // Tactile Materials & Supply Kit Fee
+  const isFee = Boolean(params.enableSupplyKitFee || (params.supplyKitFeeAmount && params.supplyKitFeeAmount > 0))
+  if (isFee) {
+    const feeAmt = params.supplyKitFeeAmount ?? 75
+    if (feeAmt > 0) {
+      items.push({
+        id: 'supply_kit_fee',
+        description: params.supplyKitFeeDescription || 'Quarterly Tactile Materials & Supply Kit Fee',
+        amount: feeAmt,
+        kind: 'fee',
+      })
+    }
+  }
+
+  // Proration
+  const isProration = Boolean(params.enableProration || (params.prorationAmount && params.prorationAmount !== 0))
+  if (isProration) {
+    const proAmt = Number(params.prorationAmount) || 0
+    if (proAmt !== 0) {
+      const noteStr = params.prorationNote?.trim() ? ` (${params.prorationNote.trim()})` : ''
+      items.push({
+        id: 'proration',
+        description: `Proration / Schedule Adjustment${noteStr}`,
+        amount: proAmt,
+        kind: 'proration',
+      })
+    }
+  }
+
+  return items
+}
+
+export const LINE_ITEMS_MARKER = '<!--LINE_ITEMS:'
+export const LINE_ITEMS_END = ':END_LINE_ITEMS-->'
+
+export function serializeInvoiceWithLineItems(
+  description: string | null | undefined,
+  lineItems: InvoiceLineItem[] | null | undefined,
+): string {
+  const baseDesc = (description || '').replace(/<!--LINE_ITEMS:[\s\S]*?:END_LINE_ITEMS-->/g, '').trim()
+  if (!lineItems || lineItems.length === 0) return baseDesc
+  const payload = JSON.stringify(lineItems)
+  const meta = `${LINE_ITEMS_MARKER}${payload}${LINE_ITEMS_END}`
+  return baseDesc ? `${baseDesc}\n\n${meta}` : meta
+}
+
+export function parseInvoiceLineItems(invoice: {
+  line_items?: InvoiceLineItem[] | null
+  description?: string | null
+}): InvoiceLineItem[] {
+  if (Array.isArray(invoice.line_items) && invoice.line_items.length > 0) {
+    return invoice.line_items
+  }
+  if (invoice.description && invoice.description.includes(LINE_ITEMS_MARKER)) {
+    try {
+      const start = invoice.description.indexOf(LINE_ITEMS_MARKER) + LINE_ITEMS_MARKER.length
+      const end = invoice.description.indexOf(LINE_ITEMS_END, start)
+      if (end > start) {
+        const json = invoice.description.slice(start, end)
+        const parsed = JSON.parse(json)
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed
+      }
+    } catch {}
+  }
+  return []
+}
+
+export function cleanInvoiceDescription(description: string | null | undefined): string {
+  if (!description) return ''
+  return description.replace(/<!--LINE_ITEMS:[\s\S]*?:END_LINE_ITEMS-->/g, '').trim()
 }
 
 export function exportInvoicesCsv(
@@ -710,4 +992,5 @@ export function getInvoiceReceiptUrl(invoice: {
 
   return `/parents/billing/receipt/${encodeURIComponent(invoice.id)}`
 }
+
 

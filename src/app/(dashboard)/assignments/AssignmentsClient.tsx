@@ -34,6 +34,8 @@ import {
   Play,
   Volume2,
 } from 'lucide-react'
+import CommunityPinboard from '@/components/students/CommunityPinboard'
+import { formatGalleryCard, extractAuditChecklist } from '@/types/assignments'
 
 export type SubmissionMethodType =
   | 'recorded_video'
@@ -86,6 +88,7 @@ export type AssignmentData = {
   due_date: string | null
   status: 'draft' | 'published' | 'archived'
   quiz_data?: unknown[]
+  allow_peer_showcase?: boolean
   created_by: string | null
   created_at: string
   updated_at: string
@@ -205,8 +208,55 @@ export default function AssignmentsClient({
   const [builderObjectives, setBuilderObjectives] = useState<string[]>([])
   const [newObjectiveText, setNewObjectiveText] = useState('')
   const [builderInstructions, setBuilderInstructions] = useState('')
+  const [builderAllowPeerShowcase, setBuilderAllowPeerShowcase] = useState(false)
   const [builderSubmitting, setBuilderSubmitting] = useState(false)
   const [builderError, setBuilderError] = useState<string | null>(null)
+
+  // Peer Showcase Modal State
+  const [showcaseAssignment, setShowcaseAssignment] = useState<AssignmentData | null>(null)
+  const [showcaseSubmissions, setShowcaseSubmissions] = useState<SubmissionData[]>([])
+  const [loadingShowcase, setLoadingShowcase] = useState(false)
+  const [showcaseError, setShowcaseError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!showcaseAssignment) {
+      setShowcaseSubmissions([])
+      setShowcaseError(null)
+      return
+    }
+    let active = true
+    setLoadingShowcase(true)
+    setShowcaseError(null)
+
+    fetch(`/api/assignments/${showcaseAssignment.id}/submissions?showcase=true`)
+      .then(async (res) => {
+        const data = await res.json()
+        if (!res.ok) throw new Error(data.error || 'Failed to load peer showcase submissions')
+        if (active) {
+          setShowcaseSubmissions(data.submissions || [])
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setShowcaseError(err.message || 'Could not load showcase submissions.')
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingShowcase(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [showcaseAssignment])
+
+  const showcaseCards = useMemo(() => {
+    if (!showcaseAssignment) return []
+    return showcaseSubmissions.map((sub) => {
+      const student = students.find((s) => s.id === sub.student_id)
+      return formatGalleryCard(sub, student?.name || 'Classmate')
+    })
+  }, [showcaseSubmissions, students, showcaseAssignment])
 
   // Review Tray (SpeedGrader) State
   const [reviewAssignment, setReviewAssignment] = useState<AssignmentData | null>(null)
@@ -226,6 +276,13 @@ export default function AssignmentsClient({
   const [studentAttachmentUrl, setStudentAttachmentUrl] = useState('')
   const [studentReflectionNote, setStudentReflectionNote] = useState('')
   const [studentQuizAnswers, setStudentQuizAnswers] = useState<Record<string, unknown>>({})
+  const [studentLocationName, setStudentLocationName] = useState('')
+  const [studentCityCountry, setStudentCityCountry] = useState('')
+  const [studentWheelchairAccess, setStudentWheelchairAccess] = useState(false)
+  const [studentTactilePaving, setStudentTactilePaving] = useState(false)
+  const [studentSensoryFriendly, setStudentSensoryFriendly] = useState(false)
+  const [studentMultilingualSigns, setStudentMultilingualSigns] = useState(false)
+  const [studentFreePublicAccess, setStudentFreePublicAccess] = useState(false)
   const [studentSubmitting, setStudentSubmitting] = useState(false)
   const [studentSubmitSuccess, setStudentSubmitSuccess] = useState(false)
 
@@ -288,6 +345,7 @@ export default function AssignmentsClient({
     setBuilderObjectives([])
     setNewObjectiveText('')
     setBuilderInstructions('')
+    setBuilderAllowPeerShowcase(false)
     setBuilderError(null)
     setIsBuilderOpen(true)
   }
@@ -313,6 +371,7 @@ export default function AssignmentsClient({
     setBuilderObjectives(a.objectives || [])
     setNewObjectiveText('')
     setBuilderInstructions(a.instructions || '')
+    setBuilderAllowPeerShowcase(a.allow_peer_showcase ?? false)
     setBuilderError(null)
     setIsBuilderOpen(true)
   }
@@ -367,6 +426,7 @@ export default function AssignmentsClient({
       points: builderGradingStyle === 'points' ? Number(builderPoints) : 100,
       dueDate: dueDateIso,
       status: 'published',
+      allowPeerShowcase: builderAllowPeerShowcase,
     }
 
     try {
@@ -621,11 +681,36 @@ export default function AssignmentsClient({
         setStudentAttachmentUrl('')
       }
       setStudentQuizAnswers(existing.quiz_answers || {})
+      const audit = extractAuditChecklist(existing.quiz_answers)
+      if (audit) {
+        setStudentLocationName(audit.location_name || '')
+        setStudentCityCountry(audit.city_country || '')
+        setStudentWheelchairAccess(audit.wheelchair_access)
+        setStudentTactilePaving(audit.tactile_paving)
+        setStudentSensoryFriendly(audit.sensory_friendly)
+        setStudentMultilingualSigns(audit.multilingual_signs)
+        setStudentFreePublicAccess(audit.free_public_access)
+      } else {
+        setStudentLocationName('')
+        setStudentCityCountry('')
+        setStudentWheelchairAccess(false)
+        setStudentTactilePaving(false)
+        setStudentSensoryFriendly(false)
+        setStudentMultilingualSigns(false)
+        setStudentFreePublicAccess(false)
+      }
     } else {
       setStudentTextResponse('')
       setStudentAttachmentName('')
       setStudentAttachmentUrl('')
       setStudentQuizAnswers({})
+      setStudentLocationName('')
+      setStudentCityCountry('')
+      setStudentWheelchairAccess(false)
+      setStudentTactilePaving(false)
+      setStudentSensoryFriendly(false)
+      setStudentMultilingualSigns(false)
+      setStudentFreePublicAccess(false)
     }
     setStudentSubmitSuccess(false)
   }
@@ -639,12 +724,26 @@ export default function AssignmentsClient({
       ? [{ name: studentAttachmentName || 'Submission File', url: studentAttachmentUrl }]
       : []
 
+    const audit_checklist =
+      studentLocationName.trim() || studentCityCountry.trim()
+        ? {
+            location_name: studentLocationName.trim(),
+            city_country: studentCityCountry.trim(),
+            wheelchair_access: studentWheelchairAccess,
+            tactile_paving: studentTactilePaving,
+            sensory_friendly: studentSensoryFriendly,
+            multilingual_signs: studentMultilingualSigns,
+            free_public_access: studentFreePublicAccess,
+          }
+        : undefined
+
     const payload = {
       studentId: studentProfile.id,
       submissionType: studentSelectedMethod,
       response: studentTextResponse || studentLinkUrl || '',
       attachments,
       quizAnswers: studentQuizAnswers,
+      audit_checklist,
     }
 
     try {
@@ -1021,6 +1120,17 @@ export default function AssignmentsClient({
 
                   {/* Action buttons */}
                   <div className="flex items-center gap-2">
+                    {assignment.allow_peer_showcase && (
+                      <button
+                        type="button"
+                        onClick={() => setShowcaseAssignment(assignment)}
+                        className="inline-flex items-center gap-1.5 rounded-[11px] border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors"
+                        title="Peer Showcase Gallery"
+                      >
+                        <Globe className="h-3.5 w-3.5 text-emerald-600" />
+                        <span>Peer Showcase</span>
+                      </button>
+                    )}
                     {!isStudent ? (
                       <>
                         <button
@@ -1293,6 +1403,26 @@ export default function AssignmentsClient({
                     />
                   </div>
                 )}
+              </div>
+
+              {/* Peer Showcase Toggle */}
+              <div className="rounded-[11px] border border-slate-200 bg-slate-50/70 p-3.5">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={builderAllowPeerShowcase}
+                    onChange={(e) => setBuilderAllowPeerShowcase(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[var(--navy)] focus:ring-[var(--navy)]"
+                  />
+                  <div>
+                    <span className="text-xs font-bold text-slate-900">
+                      Enable Peer Showcase & Community Gallery
+                    </span>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                      When enabled, students can browse their classmates&apos; community investigation audits, site photos, video walkthroughs, and reflections after submitting or after the due date.
+                    </p>
+                  </div>
+                </label>
               </div>
 
               {/* Allowed Submission Methods Grid (8 tools) */}
@@ -1900,6 +2030,94 @@ export default function AssignmentsClient({
                 )}
               </div>
 
+              {/* Community Accessibility Audit Template */}
+              <div className="rounded-[11px] border border-emerald-200 bg-emerald-50/50 p-4">
+                <div className="flex items-center gap-2">
+                  <Globe className="h-4 w-4 text-emerald-600" />
+                  <span className="text-xs font-bold text-slate-900">
+                    Community Accessibility Audit Checklist (Optional)
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Record structured field observations if this is a Friday community investigation or accessibility audit.
+                </p>
+
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700">
+                      Location / Facility Name
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Tokyo Metropolitan Central Library"
+                      value={studentLocationName}
+                      onChange={(e) => setStudentLocationName(e.target.value)}
+                      className="mt-1 w-full rounded-[9px] border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700">
+                      City, Country
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Tokyo, Japan"
+                      value={studentCityCountry}
+                      onChange={(e) => setStudentCityCountry(e.target.value)}
+                      className="mt-1 w-full rounded-[9px] border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                    />
+                  </div>
+                </div>
+
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={studentWheelchairAccess}
+                      onChange={(e) => setStudentWheelchairAccess(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <span>Wheelchair Accessible (Ramps / Elevators)</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={studentTactilePaving}
+                      onChange={(e) => setStudentTactilePaving(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <span>Tactile Paving for Visually Impaired</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={studentSensoryFriendly}
+                      onChange={(e) => setStudentSensoryFriendly(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <span>Sensory Friendly / Quiet Spaces</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={studentMultilingualSigns}
+                      onChange={(e) => setStudentMultilingualSigns(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <span>Multilingual Signage / Braille</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer sm:col-span-2">
+                    <input
+                      type="checkbox"
+                      checked={studentFreePublicAccess}
+                      onChange={(e) => setStudentFreePublicAccess(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <span>Free Public Access (No entry fee required)</span>
+                  </label>
+                </div>
+              </div>
+
               {/* Student Reflection Note */}
               <div>
                 <label className="block text-xs font-semibold text-slate-600">
@@ -1932,6 +2150,59 @@ export default function AssignmentsClient({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* Peer Showcase / Community Gallery Modal */}
+      {/* ------------------------------------------------------------- */}
+      {showcaseAssignment && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <div className="relative flex max-h-[92vh] w-full max-w-5xl flex-col rounded-[13px] border border-slate-200 bg-white shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 bg-slate-50/50">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+                  <Globe className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Peer Showcase Gallery • {showcaseAssignment.title}
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Explore classmates&apos; community investigation audits and photos across cities
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowcaseAssignment(null)}
+                className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6">
+              {loadingShowcase ? (
+                <div className="flex h-64 flex-col items-center justify-center gap-2 text-slate-400">
+                  <div className="h-6 w-6 animate-spin rounded-full border-2 border-slate-300 border-t-slate-800" />
+                  <span className="text-xs">Loading peer showcase submissions...</span>
+                </div>
+              ) : showcaseError ? (
+                <div className="rounded-[11px] border border-amber-200 bg-amber-50 p-6 text-center">
+                  <AlertCircle className="mx-auto h-8 w-8 text-amber-600 mb-2" />
+                  <div className="text-sm font-semibold text-amber-900">{showcaseError}</div>
+                  <p className="mt-1 text-xs text-amber-700">
+                    Submit your work or check back after the due date to explore peer submissions.
+                  </p>
+                </div>
+              ) : (
+                <CommunityPinboard
+                  cards={showcaseCards}
+                  assignmentTitle={showcaseAssignment.title}
+                />
+              )}
+            </div>
           </div>
         </div>
       )}

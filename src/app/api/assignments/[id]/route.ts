@@ -33,8 +33,22 @@ export async function PATCH(
     const { id } = await params
     const body = await req.json().catch(() => null)
     if (!body || typeof body !== 'object') return fail('Send the update as JSON.', 400)
-    const { title, classId, sessionId, subject, instructions, objectives, submissionTypes, gradingType, points, dueDate, status, quizData } =
-      body as Record<string, unknown>
+    const {
+      title,
+      classId,
+      sessionId,
+      subject,
+      instructions,
+      objectives,
+      submissionTypes,
+      gradingType,
+      points,
+      dueDate,
+      status,
+      quizData,
+      allowPeerShowcase,
+      allow_peer_showcase,
+    } = body as Record<string, unknown>
     const patch: Record<string, unknown> = {}
     if (typeof title === 'string' && title.trim()) patch.title = title.trim()
     if (classId !== undefined) patch.class_id = typeof classId === 'string' ? classId : null
@@ -48,6 +62,8 @@ export async function PATCH(
     if (dueDate !== undefined) patch.due_date = typeof dueDate === 'string' ? dueDate : null
     if (status === 'draft' || status === 'published' || status === 'archived') patch.status = status
     if (Array.isArray(quizData)) patch.quiz_data = quizData
+    if (allowPeerShowcase !== undefined) patch.allow_peer_showcase = Boolean(allowPeerShowcase)
+    if (allow_peer_showcase !== undefined) patch.allow_peer_showcase = Boolean(allow_peer_showcase)
     const assignment = await updateAssignment(createAdminClient(), access.schoolId, id, patch)
     return NextResponse.json({ assignment })
   } catch {

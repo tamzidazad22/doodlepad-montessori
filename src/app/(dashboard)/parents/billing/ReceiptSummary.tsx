@@ -1,6 +1,6 @@
 import { PoweredByDoodlepad, SchoolBrand } from '@/components/brand/SchoolBrand'
 import { invoiceCoverageLabel } from '@/lib/invoice-coverage'
-import { classifyInvoiceCategory } from '@/lib/billing'
+import { classifyInvoiceCategory, type InvoiceLineItem } from '@/lib/billing'
 import { paymentMethodLabel } from '@/lib/offline-payments'
 import type { ParentInvoice } from './ParentBilling'
 
@@ -9,7 +9,7 @@ export type ReceiptSchool = { name: string; logoUrl: string | null }
 export type ReceiptInvoice = Pick<
   ParentInvoice,
   'id' | 'title' | 'description' | 'amount' | 'currency' | 'paid_at' | 'payment_method' | 'students' | 'period_start' | 'period_end' | 'credit_applied_amount'
-> & { check_number?: string | null }
+> & { check_number?: string | null; line_items?: InvoiceLineItem[] | null }
 
 export function ReceiptSummary({ invoice, school }: { invoice: ReceiptInvoice; school?: ReceiptSchool }) {
   const coverage = invoiceCoverageLabel(invoice)
@@ -79,12 +79,39 @@ export function ReceiptSummary({ invoice, school }: { invoice: ReceiptInvoice; s
       </div>
 
       <div className="space-y-2 rounded-[10px] border border-[var(--line)] p-4">
-        <div className="flex items-center justify-between text-sm font-semibold text-[var(--navy)]">
-          <span>Amount Paid</span>
-          <span className="text-base font-extrabold text-[var(--navy)]">
-            {amount}
-          </span>
-        </div>
+        {invoice.line_items && invoice.line_items.length > 0 ? (
+          <>
+            <p className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">Itemized Breakdown</p>
+            <div className="space-y-1.5">
+              {invoice.line_items.map((item) => (
+                <div key={item.id} className="flex items-center justify-between text-xs">
+                  <span className={item.amount < 0 ? 'font-medium text-emerald-700' : 'font-medium text-[var(--navy)]'}>
+                    {item.description}
+                    {(item.kind === 'discount' || item.kind === 'scholarship') && (
+                      <span className="ml-1.5 inline-flex items-center rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
+                        credit
+                      </span>
+                    )}
+                  </span>
+                  <span className={`tabular-nums font-semibold ${item.amount < 0 ? 'text-emerald-700' : 'text-[var(--navy)]'}`}>
+                    {item.amount < 0
+                      ? `-${formatter.format(Math.abs(item.amount))}`
+                      : formatter.format(item.amount)}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="flex items-center justify-between border-t border-[var(--line)] pt-2 text-sm font-bold">
+              <span className="text-[var(--navy)]">Net Total Due</span>
+              <span className="text-base font-extrabold text-[var(--navy)]">{amount}</span>
+            </div>
+          </>
+        ) : (
+          <div className="flex items-center justify-between text-sm font-semibold text-[var(--navy)]">
+            <span>Amount Paid</span>
+            <span className="text-base font-extrabold text-[var(--navy)]">{amount}</span>
+          </div>
+        )}
         {Number(invoice.credit_applied_amount) > 0 && (
           <div className="flex items-center justify-between text-sm text-[var(--navy)]">
             <span>Family credit applied</span>

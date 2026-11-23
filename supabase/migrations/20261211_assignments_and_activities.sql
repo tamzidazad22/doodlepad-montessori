@@ -31,6 +31,7 @@ ALTER TABLE public.assignments ADD COLUMN IF NOT EXISTS submission_types text[] 
 ALTER TABLE public.assignments ADD COLUMN IF NOT EXISTS grading_type text NOT NULL DEFAULT 'mastery';
 ALTER TABLE public.assignments ADD COLUMN IF NOT EXISTS points integer NOT NULL DEFAULT 100;
 ALTER TABLE public.assignments ADD COLUMN IF NOT EXISTS quiz_data jsonb NOT NULL DEFAULT '[]';
+ALTER TABLE public.assignments ADD COLUMN IF NOT EXISTS allow_peer_showcase boolean NOT NULL DEFAULT false;
 
 CREATE INDEX IF NOT EXISTS assignments_school_class ON public.assignments(school_id, class_id);
 CREATE INDEX IF NOT EXISTS assignments_school_status ON public.assignments(school_id, status);
