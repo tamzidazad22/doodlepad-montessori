@@ -20,7 +20,7 @@ test('operator has grouped navigation sections', () => {
   const groups = n.primaryNavigation('operator')
   assert.deepEqual(
     groups.map((g) => g.groupTitle),
-    [undefined, 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
+    ['Overview & Communication', 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
   )
   assert.deepEqual(
     groups.flatMap((g) => g.links).map((l) => l.label),
@@ -37,6 +37,7 @@ test('operator has grouped navigation sections', () => {
       'Curriculum',
       'Weekly Theme',
       'Whiteboard',
+      'Assignments',
       'Daily Log & Attendance',
       'Progress Reports',
       'Invoicing & Billing',
@@ -95,7 +96,7 @@ test('teacher navigation excludes school administration', () => {
   )
   assert.deepEqual(
     groups.flatMap((g) => g.links).map((l) => l.label),
-    ["Today's Hub", 'Sessions Calendar', 'Weekly Theme', 'Whiteboard', 'My Classes', 'Student Progress', 'Messages'],
+    ["Today's Hub", 'Sessions Calendar', 'Weekly Theme', 'Whiteboard', 'Assignments', 'My Classes', 'Student Progress', 'Messages'],
   )
 })
 
@@ -123,7 +124,7 @@ test('student work belongs under My Learning', () => {
   )
   assert.deepEqual(
     groups.flatMap((g) => g.links).map((l) => l.label),
-    ['Today', 'My Learning', 'My Work', 'Messages'],
+    ['Today', 'My Learning', 'My Work', 'Assignments', 'Messages'],
   )
   assert.equal(n.navigationSection('student', '/student-work'), 'work')
   assert.equal(n.navigationSection('student', '/student-routine'), 'today')

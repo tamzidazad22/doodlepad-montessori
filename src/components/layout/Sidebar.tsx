@@ -233,16 +233,13 @@ export function Sidebar({
         const stored = localStorage.getItem('doodlepad:sidebar-module')
         if (stored === 'all') return 'all'
         if (stored && titledGroups.some((g) => g.groupTitle === stored)) {
-          if (activeTitledGroup && activeTitledGroup !== stored) {
-            return activeTitledGroup
-          }
           return stored
         }
       } catch {
         // Storage not available
       }
     }
-    return activeTitledGroup || 'all'
+    return 'all'
   })
 
   // Validate that selectedModule is 'all' or in titledGroups
@@ -672,11 +669,6 @@ export function Sidebar({
             if (isFiltered) {
               return (
                 <div key={groupKey} className="space-y-1">
-                  {hasTitle && (
-                    <div className="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      {group.groupTitle}
-                    </div>
-                  )}
                   <div className="space-y-1">
                     {group.links.map((l) => renderNavLink(l, true))}
                   </div>
