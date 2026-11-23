@@ -30,7 +30,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
-  Sparkles,
+  Terminal,
   SquareUserRound,
   UserCog,
   Users,
@@ -135,7 +135,7 @@ function PortalSidebar({ activeLabel }: { activeLabel: string }) {
         aria-current={activeLabel === 'Copilot' ? 'page' : undefined}
         title="Copilot"
       >
-        <Sparkles size={14} aria-hidden="true" />
+        <Terminal size={14} aria-hidden="true" />
         <span>Copilot</span>
         {activeLabel === 'Copilot' ? <span className={styles.activeNavNotch} aria-hidden="true" /> : null}
       </div>
@@ -404,7 +404,7 @@ function CopilotScene({ feature }: { feature: ShowcaseFeature }) {
           <p className={styles.typedPrompt}>Draft our Friday family digest from this week&apos;s botany and math studio logs.</p>
         </div>
         <div className={styles.copilotMessage}>
-          <span className={styles.botAvatar}><Sparkles size={14} /></span>
+          <span className={styles.botAvatar}><Terminal size={14} /></span>
           <div className={styles.streamingReply}>
             <span className={styles.chatRole}>Doodlepad Copilot</span>
             <p><b>Here is your weekly update for 24 families:</b></p>
@@ -592,7 +592,7 @@ export function OperationsShowcase() {
           </div>
 
           <div className={styles.valueRibbon}>
-            <span className={styles.ribbonIcon}><Sparkles size={13} aria-hidden="true" /></span>
+            <span className={styles.ribbonIcon}><Terminal size={13} aria-hidden="true" /></span>
             <p><b>{activeFeature.shortLabel}</b>{activeFeature.valueRibbon}</p>
           </div>
 

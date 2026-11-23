@@ -13,7 +13,6 @@ import {
   Building,
   User,
   Calendar,
-  Sparkles,
   Layers,
   LayoutGrid,
 } from 'lucide-react'

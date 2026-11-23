@@ -17,7 +17,6 @@ import {
   Search,
   Trash2,
   Users,
-  Sparkles,
   Receipt,
   FileText,
   AlertCircle,
@@ -1338,7 +1337,7 @@ export default function OperatorBilling({
               fetchAutoInvoicePreview(autoGenMonth)
             }}
           >
-            <Sparkles className="mr-2 h-4 w-4 text-[var(--navy)]" />
+            <Receipt className="mr-2 h-4 w-4 text-[var(--navy)]" />
             Auto-create invoices
           </Button>
           <Button
@@ -1567,7 +1566,7 @@ export default function OperatorBilling({
                   fetchAutoInvoicePreview(autoGenMonth)
                 }}
               >
-                <Sparkles aria-hidden="true" className="h-4 w-4" /> Auto-generate tuition invoices
+                <Receipt aria-hidden="true" className="h-4 w-4" /> Auto-generate tuition invoices
               </DropdownMenu.Item>
               <DropdownMenu.Item className={billingMenuItem} disabled={!shown.length} onSelect={downloadCsv}>
                 <Download aria-hidden="true" className="h-4 w-4" /> Export filtered invoices CSV
@@ -2387,7 +2386,7 @@ export default function OperatorBilling({
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-lg">
-              <Sparkles className="h-5 w-5 text-[var(--navy)]" />
+              <Receipt className="h-5 w-5 text-[var(--navy)]" />
               Auto-generate Tuition Invoices
             </DialogTitle>
             <p className="text-sm text-[var(--slate)]">
@@ -3382,7 +3381,7 @@ export default function OperatorBilling({
                 <div className="rounded-xl border border-[var(--emerald)]/40 bg-white p-3.5 shadow-sm space-y-3">
                   <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
                     <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--navy)] uppercase tracking-wider">
-                      <Sparkles className="h-3.5 w-3.5 text-[var(--emerald)]" />
+                      <Receipt className="h-3.5 w-3.5 text-[var(--emerald)]" />
                       Live Recipe Line-Items Preview
                     </div>
                     <Badge variant="outline" className="text-[10px] font-mono bg-emerald-50 text-emerald-700 border-emerald-200">

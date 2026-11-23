@@ -10,7 +10,6 @@ import {
   FileText,
   Globe,
   ExternalLink,
-  Sparkles,
   Eye,
   Building,
 } from 'lucide-react'
@@ -141,7 +140,7 @@ export default function StudentAssignmentDrawer({
               </span>
               {assignment.allow_peer_showcase && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                  <Sparkles className="h-3 w-3" /> Peer Showcase Enabled
+                  <Eye className="h-3 w-3" /> Peer Showcase Enabled
                 </span>
               )}
             </div>
