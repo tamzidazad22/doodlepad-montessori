@@ -10,9 +10,6 @@ import { loadSchoolWeek } from '@/lib/school-week'
 import { addDays, formatRange } from '@/lib/week-calendar'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import Link from 'next/link'
-import WeeklyThemeBanner from '@/components/WeeklyThemeBanner'
-import { loadCurrentTheme } from '@/lib/weekly-theme-server'
-import { weeklyThemesEnabled, type WeeklyTheme } from '@/lib/weekly-theme'
 import { redirect } from 'next/navigation'
 import { getRequestUser } from '@/lib/auth/request-user'
 
@@ -43,7 +40,6 @@ export default async function SessionsPage({
   let calendar = null
   let classroomId = ''
   let teacherId = ''
-  let weeklyTheme: WeeklyTheme | null = null
   if (schoolId) {
     const admin = createAdminClient()
     const teacherWorkspace = role === 'teacher_guide' ? await getTeacherWorkspace(user).catch(() => null) : null
@@ -70,16 +66,6 @@ export default async function SessionsPage({
       },
     )
     weekOf = week.start
-    // This week's theme: the school-wide one, or one for the selected class (teachers: their own classes only).
-    // Any failure (including the table not existing yet) just means no banner.
-    if (weeklyThemesEnabled(moduleVisibility)) {
-      try {
-        const themeClassIds = [classroomId, ...(role === 'teacher_guide' ? assignedClasses.map((c) => c.id) : [])].filter(Boolean)
-        weeklyTheme = await loadCurrentTheme(schoolId, { classIds: [...new Set(themeClassIds)] })
-      } catch {
-        weeklyTheme = null
-      }
-    }
     function scheduleHref(weekStart?: string, view = scheduleView) {
       const query = new URLSearchParams()
       if (weekStart) query.set('week', weekStart)
@@ -185,7 +171,6 @@ export default async function SessionsPage({
   }
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
-      {weeklyTheme && <WeeklyThemeBanner theme={weeklyTheme} compact />}
       <LearningWorkspace calendar={calendar} classId={classroomId} heading={isElementary ? 'Bell schedule' : undefined}
         scheduleView={calendar ? scheduleView : 'agenda'} weekOf={weekOf} />
     </div>

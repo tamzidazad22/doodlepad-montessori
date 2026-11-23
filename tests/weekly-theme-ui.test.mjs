@@ -181,7 +181,6 @@ const MOUNTS = [
   ['parent home', 'src/app/(dashboard)/parents/ParentHome.tsx', /base\.classes\.map\(\(c\) => c\.id\)/],
   ['student home', 'src/app/(dashboard)/student-home/page.tsx', /contains\('student_ids', \[student\.id\]\)/],
   ['teacher home', 'src/app/(dashboard)/teacher-home/page.tsx', /workspace\.classes\.map\(\(c\) => c\.id\)/],
-  ['sessions', 'src/app/(dashboard)/sessions/page.tsx', /assignedClasses\.map\(\(c\) => c\.id\)/],
 ]
 
 for (const [name, path, classSource] of MOUNTS) {
