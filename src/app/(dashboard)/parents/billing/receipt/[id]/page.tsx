@@ -1,8 +1,10 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { isMissingColumn } from '@/lib/admission-access'
-import { getParentBase } from '@/lib/parent-portal-server'
-import { invoiceBalanceDue, literalEmail } from '@/lib/payments'
+import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { getUserRole } from '@/lib/auth/roles'
+import { invoiceBalanceDue } from '@/lib/payments'
 import { getSchoolProfile } from '@/lib/school-profile'
 import { parseInvoiceLineItems } from '@/lib/billing'
 import { ReceiptSummary, type ReceiptInvoice } from '../../ReceiptSummary'
@@ -15,34 +17,58 @@ export const metadata = {
 
 export default async function ParentReceiptPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const base = await getParentBase()
-  const { email, email_confirmed_at: emailConfirmedAt } = base.user
-  if (!email || !emailConfirmedAt) notFound()
-  if (!base.moduleVisibility.billing && base.awaiting.length === 0) redirect('/parents')
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
 
-  const { data: payment } = await base.admin
+  const role = getUserRole(user)
+  const admin = createAdminClient()
+
+  const { data: payment } = await admin
     .from('invoice_offline_payments')
     .select('id,invoice_id,amount,method,paid_at,check_number')
     .eq('id', id)
     .maybeSingle()
 
-  const columns = 'id, school_id, title, description, amount, currency, status, paid_at, students(first_name,last_name)'
-  const invoiceQuery = (select: string) => {
-    const query = base.admin.from('invoices').select(select)
+  const columns = 'id, school_id, title, description, amount, currency, status, paid_at, parent_email, payment_method, period_start, period_end, offline_paid_amount, credit_applied_amount, students(first_name,last_name)'
+  const baseColumns = 'id, school_id, title, description, amount, currency, status, paid_at, parent_email, students(first_name,last_name)'
+  const invoiceQuery = (select: string) =>
+    admin.from('invoices').select(select)
       .eq('id', payment?.invoice_id ?? id)
-      .ilike('parent_email', literalEmail(email))
-    if (!payment) query.eq('status', 'paid')
-    return query.maybeSingle().overrideTypes<ReceiptInvoice & {
-      school_id: string | null
-      offline_paid_amount?: number
-    }, { merge: false }>()
-  }
-  let result = await invoiceQuery(`${columns}, payment_method, period_start, period_end, offline_paid_amount, credit_applied_amount`)
-  if (isMissingColumn(result.error)) result = await invoiceQuery(`${columns}, payment_method, period_start, period_end`)
-  if (isMissingColumn(result.error)) result = await invoiceQuery(`${columns}, payment_method`)
-  if (isMissingColumn(result.error)) result = await invoiceQuery(columns)
+      .maybeSingle()
+      .overrideTypes<ReceiptInvoice & {
+        school_id: string | null
+        parent_email: string | null
+        offline_paid_amount?: number
+      }, { merge: false }>()
+
+  let result = await invoiceQuery(columns)
+  if (isMissingColumn(result.error)) result = await invoiceQuery(`${baseColumns}, payment_method, period_start, period_end`)
+  if (isMissingColumn(result.error)) result = await invoiceQuery(`${baseColumns}, payment_method`)
+  if (isMissingColumn(result.error)) result = await invoiceQuery(baseColumns)
   const invoice = result.data
   if (!invoice) notFound()
+
+  // Authorization
+  if (role === 'super_admin' || role === 'admin') {
+    // platform admins: always allowed
+  } else if (role === 'parent') {
+    if (!user.email || user.email.toLowerCase() !== (invoice.parent_email ?? '').toLowerCase()) {
+      notFound()
+    }
+  } else if (role === 'operator' || role === 'teacher_guide') {
+    const { data: schoolMatch } = await admin.from('schools')
+      .select('id').eq('id', invoice.school_id ?? '').eq('operator_id', user.id)
+      .maybeSingle()
+    const { data: opMatch } = !schoolMatch
+      ? await admin.from('school_operators')
+          .select('id').eq('school_id', invoice.school_id ?? '').eq('user_id', user.id)
+          .maybeSingle()
+      : { data: null }
+    if (!schoolMatch && !opMatch) notFound()
+  } else {
+    notFound()
+  }
 
   const receipt: ReceiptInvoice = payment
     ? {
@@ -61,7 +87,8 @@ export default async function ParentReceiptPage({ params }: { params: Promise<{ 
         line_items: parseInvoiceLineItems(invoice),
       }
 
-  const school = await getSchoolProfile(base.admin, invoice.school_id ?? '')
+  const school = await getSchoolProfile(admin, invoice.school_id ?? '')
+  const backHref = role === 'parent' ? '/parents/billing' : '/billing'
 
   return (
     <div className="mx-auto w-full max-w-lg px-4 py-8 sm:px-6">
@@ -69,7 +96,7 @@ export default async function ParentReceiptPage({ params }: { params: Promise<{ 
         <ReceiptSummary invoice={receipt} school={school} />
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-4 print:hidden">
-        <Link href="/parents/billing" className="text-sm font-semibold text-[var(--navy)] underline">
+        <Link href={backHref} className="text-sm font-semibold text-[var(--navy)] underline">
           Back to billing
         </Link>
         <PrintReceiptButton />

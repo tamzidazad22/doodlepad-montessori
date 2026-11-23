@@ -30,6 +30,7 @@ export default async function BillingPage(props: {
   let schoolTimeZone = DEFAULT_TIME_ZONE
   let families: Awaited<ReturnType<typeof loadFamilyViews>> = []
   let initialPlans: TuitionPlan[] = STARTER_TUITION_PLANS
+  let schoolProfile: { name: string; logoUrl: string | null } = { name: 'School', logoUrl: null }
 
   if (schoolId) {
     const admin = createAdminClient()
@@ -42,7 +43,7 @@ export default async function BillingPage(props: {
         .order('created_at', { ascending: false })
         .limit(500),
       loadFamilyViews(admin, { schoolId }),
-      admin.from('schools').select('currency,time_zone').eq('id', schoolId).maybeSingle(),
+      admin.from('schools').select('name,logo_url,currency,time_zone').eq('id', schoolId).maybeSingle(),
       admin
         .from('tuition_plans')
         .select('*')
@@ -52,6 +53,7 @@ export default async function BillingPage(props: {
 
     if (isValidTimeZone(settings.data?.time_zone)) schoolTimeZone = settings.data.time_zone
     if (isSupportedCurrency(settings.data?.currency)) defaultCurrency = settings.data.currency
+    schoolProfile = { name: settings.data?.name || 'School', logoUrl: settings.data?.logo_url || null }
     invoices = invoiceRes.error ? [] : ((invoiceRes.data || []) as OperatorInvoice[])
     const offlineInvoiceIds = invoices.filter((invoice) => Number(invoice.offline_paid_amount) > 0)
       .map((invoice) => invoice.id)
@@ -92,6 +94,7 @@ export default async function BillingPage(props: {
       initialPlans={initialPlans}
       capabilities={capabilities}
       initialTab={requestedTab}
+      schoolProfile={schoolProfile}
     />
   )
 }

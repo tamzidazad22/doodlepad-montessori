@@ -23,6 +23,7 @@ import {
   RefreshCw,
   Copy,
 } from 'lucide-react'
+import { ReceiptSummary, type ReceiptInvoice } from '@/app/(dashboard)/parents/billing/ReceiptSummary'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -413,6 +414,7 @@ export default function OperatorBilling({
   initialPlans = STARTER_TUITION_PLANS,
   capabilities = ALL_BILLING_CAPABILITIES,
   initialTab,
+  schoolProfile,
 }: {
   initialInvoices: OperatorInvoice[]
   initialOfflinePayments?: OperatorOfflinePayment[]
@@ -424,6 +426,7 @@ export default function OperatorBilling({
   capabilities?: BillingScreenCapabilities
   /** Requested tab, e.g. from the URL; falls back to the first visible tab when hidden or unknown. */
   initialTab?: string
+  schoolProfile?: { name: string; logoUrl: string | null }
 }) {
   const [invoices, setInvoices] = useState(initialInvoices)
   const [offlinePayments, setOfflinePayments] = useState(initialOfflinePayments)
@@ -494,6 +497,24 @@ export default function OperatorBilling({
 
   // Receipts search state
   const [receiptSearch, setReceiptSearch] = useState('')
+  const [selectedReceipt, setSelectedReceipt] = useState<ReceiptInvoice | null>(null)
+
+  function toReceiptInvoice(inv: OperatorInvoice): ReceiptInvoice {
+    return {
+      id: inv.id,
+      title: inv.title,
+      description: inv.description,
+      amount: inv.payment_method === 'stripe' ? invoiceBalanceDue(inv) : Number(inv.amount),
+      currency: inv.currency || 'USD',
+      paid_at: inv.paid_at,
+      payment_method: inv.payment_method,
+      students: inv.students ? { first_name: inv.students.first_name || '', last_name: inv.students.last_name || '' } : null,
+      period_start: inv.period_start,
+      period_end: inv.period_end,
+      credit_applied_amount: inv.credit_applied_amount,
+      line_items: parseInvoiceLineItems(inv),
+    }
+  }
 
   const fetchAutoInvoicePreview = async (month: string) => {
     setAutoGenLoading(true)
@@ -1793,18 +1814,12 @@ export default function OperatorBilling({
 
                   {(invoice.status === 'draft' || invoice.status === 'sent' || invoice.status === 'paid') && (
                     <div className="mt-4 flex flex-wrap gap-2">
-                      {invoice.status === 'paid' && (() => {
-                        const receiptUrl = getInvoiceReceiptUrl(invoice)
-                        if (!receiptUrl) return null
-                        return (
-                          <Button size="sm" variant="outline" asChild>
-                            <a href={receiptUrl} target="_blank" rel="noopener noreferrer">
-                              <Receipt className="mr-1.5 h-3.5 w-3.5" />
-                              View receipt
-                            </a>
-                          </Button>
-                        )
-                      })()}
+                      {invoice.status === 'paid' && (
+                        <Button size="sm" variant="outline" onClick={() => setSelectedReceipt(toReceiptInvoice(invoice))}>
+                          <Receipt className="mr-1.5 h-3.5 w-3.5" />
+                          View receipt
+                        </Button>
+                      )}
                       {invoice.status === 'draft' && (
                         <Button
                           size="sm"
@@ -2008,11 +2023,9 @@ export default function OperatorBilling({
                             <p className="text-xs text-[var(--slate)]">Paid in full</p>
                           </div>
                           {receiptUrl && (
-                            <Button asChild size="sm" variant="outline">
-                              <a href={receiptUrl} target="_blank" rel="noopener noreferrer">
-                                <Receipt className="mr-1.5 h-4 w-4" />
-                                View Receipt
-                              </a>
+                            <Button size="sm" variant="outline" onClick={() => setSelectedReceipt(toReceiptInvoice(invoice))}>
+                              <Receipt className="mr-1.5 h-4 w-4" />
+                              View Receipt
                             </Button>
                           )}
                         </div>
@@ -3680,6 +3693,35 @@ export default function OperatorBilling({
           </form>
         </DialogContent>
       </Dialog>
+
+      {selectedReceipt && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="receipt-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm print:static print:backdrop-blur-none"
+          onClick={(e) => { if (e.target === e.currentTarget) setSelectedReceipt(null) }}
+        >
+          <div className="relative mx-auto w-full max-w-lg overflow-y-auto max-h-[90vh] rounded-[13px] border border-[var(--line)] bg-white p-6 shadow-xl">
+            <ReceiptSummary invoice={selectedReceipt} school={schoolProfile} />
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
+              <div className="flex gap-2">
+                <Button size="sm" onClick={() => window.print()}>Print receipt</Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => window.open(`/billing/receipt/${encodeURIComponent(selectedReceipt.id)}`, '_blank')}
+                >
+                  Open in new window
+                </Button>
+              </div>
+              <Button size="sm" variant="outline" onClick={() => setSelectedReceipt(null)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
