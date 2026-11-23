@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0f172a">
-<title>Doodlepad | Everroot Academy Pitch Deck</title>
+<title>Doodlepad for Everroot Academy | Pitch Deck</title>
 <style>
 @font-face {
   font-family: "Plus Jakarta Sans";
@@ -77,7 +77,7 @@ button { font: inherit; }
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 4.8cqi 5.5cqi;
+  padding: 4.2cqi 5.2cqi;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 1rem;
@@ -109,7 +109,7 @@ button { font: inherit; }
 }
 
 .label {
-  margin: 0 0 1.2rem;
+  margin: 0 0 1rem;
   color: var(--accent);
   display: inline-flex;
   align-items: center;
@@ -117,9 +117,9 @@ button { font: inherit; }
 }
 h1, h2, p { margin: 0; }
 h1, h2 {
-  font-size: clamp(1.85rem, 4.2cqi, 3.6rem);
+  font-size: clamp(1.85rem, 4cqi, 3.4rem);
   letter-spacing: -.045em;
-  line-height: 1.1;
+  line-height: 1.12;
   font-weight: 800;
   text-wrap: balance;
 }
@@ -135,10 +135,10 @@ h2:focus, h1:focus { outline: none; }
   color: var(--accent);
 }
 .lead {
-  margin-top: 1.15rem;
-  max-width: 52ch;
-  font-size: clamp(.95rem, 1.55cqi, 1.3rem);
-  line-height: 1.55;
+  margin-top: 0.8rem;
+  max-width: 58ch;
+  font-size: clamp(.92rem, 1.45cqi, 1.25rem);
+  line-height: 1.5;
   color: var(--support);
 }
 
@@ -164,111 +164,184 @@ h2:focus, h1:focus { outline: none; }
 
 .emphasis { color: var(--accent); }
 
-/* Card Grids */
-.card-grid-4 {
-  margin-top: 2.2cqi;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.8cqi;
+/* Slide 2: Comparison Table */
+.comparison-table-wrap {
+  margin-top: 1.4cqi;
+  display: flex;
+  flex-direction: column;
+  gap: 1cqi;
 }
-.tactile-card {
-  padding: 1.8cqi 2.2cqi;
-  border: 1px solid var(--line);
+.comparison-table {
+  width: 100%;
+  border-collapse: collapse;
   border-radius: 0.75rem;
-  background: rgba(255, 255, 255, 0.95);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: #ffffff;
 }
-.slide:not(.light):not(.tint) .tactile-card {
-  background: var(--card-dark);
-  border-color: var(--line);
-}
-.tactile-card h3 {
-  margin: 0 0 0.45rem;
-  font-size: clamp(1rem, 1.65cqi, 1.35rem);
+.comparison-table th {
+  background: var(--navy);
+  color: #ffffff;
+  font-size: clamp(.75rem, 1.15cqi, .95rem);
   font-weight: 800;
-  letter-spacing: -.03em;
-  color: var(--text);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-align: left;
+  padding: 0.9cqi 1.4cqi;
 }
-.slide:not(.light):not(.tint) .tactile-card h3 {
-  color: #65e8b8;
+.comparison-table td {
+  padding: 0.85cqi 1.4cqi;
+  font-size: clamp(.8rem, 1.2cqi, 1rem);
+  border-bottom: 1px solid #e2e8f0;
 }
-.tactile-card p {
-  margin: 0;
-  font-size: clamp(.85rem, 1.25cqi, 1.05rem);
-  line-height: 1.5;
-  color: var(--support);
+.comparison-table tr:last-child td {
+  border-bottom: none;
+}
+.comparison-table tr:nth-child(even) td {
+  background: #f8fafc;
+}
+.comparison-table .cell-workflow {
+  font-weight: 800;
+  color: var(--navy);
+  width: 28%;
+}
+.comparison-table .cell-tool {
+  font-weight: 600;
+  color: #1e293b;
+  width: 28%;
+}
+.comparison-table .cell-friction {
+  color: #475569;
+  width: 44%;
+}
+.takeaway-callout {
+  padding: 0.8cqi 1.4cqi;
+  background: var(--emerald-tint);
+  border: 1.5px solid var(--emerald);
+  border-radius: 0.65rem;
+  font-size: clamp(.82rem, 1.2cqi, 1rem);
+  font-weight: 700;
+  color: var(--emerald-dark);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.callout-bullet {
+  font-size: 1.2em;
+  color: var(--emerald-dark);
 }
 
-/* 8-Card Compact Grid */
+/* Slide 3: 8 Core Modules Grid */
 .card-grid-8 {
-  margin-top: 1.6cqi;
+  margin-top: 1.4cqi;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1.1cqi;
+  gap: 1cqi;
 }
 .tactile-card-compact {
   padding: 1.1cqi 1.2cqi;
   border: 1px solid var(--line);
   border-radius: 0.65rem;
-  background: rgba(255, 255, 255, 0.95);
-}
-.slide:not(.light):not(.tint) .tactile-card-compact {
   background: var(--card-dark);
-  border-color: var(--line);
 }
 .tactile-card-compact h3 {
-  margin: 0 0 0.35rem;
-  font-size: clamp(0.85rem, 1.2cqi, 1.05rem);
+  margin: 0 0 0.4cqi;
+  font-size: clamp(0.85rem, 1.22cqi, 1.05rem);
   font-weight: 800;
   letter-spacing: -.025em;
-  color: var(--text);
-}
-.slide:not(.light):not(.tint) .tactile-card-compact h3 {
   color: #65e8b8;
 }
-.tactile-card-compact p {
+.tactile-card-compact ul {
   margin: 0;
-  font-size: clamp(.72rem, 0.95cqi, .85rem);
+  padding-left: 1.1rem;
+  list-style-type: disc;
+}
+.tactile-card-compact li {
+  font-size: clamp(.72rem, 1cqi, .88rem);
   line-height: 1.4;
-  color: var(--support);
+  color: #cbd5e1;
+  margin-bottom: 0.2cqi;
+}
+.tactile-card-compact li:last-child {
+  margin-bottom: 0;
 }
 
-/* Step Columns */
-.step-columns {
-  margin-top: 2.2cqi;
+/* Slide 4: 2x2 Grid */
+.card-grid-4 {
+  margin-top: 1.5cqi;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.8cqi;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.4cqi;
 }
-.step-card {
-  padding: 2.2cqi 2cqi;
+.tactile-card {
+  padding: 1.4cqi 1.8cqi;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.98);
 }
-.slide:not(.light):not(.tint) .step-card {
+.tactile-card h3 {
+  margin: 0 0 0.4cqi;
+  font-size: clamp(1rem, 1.55cqi, 1.3rem);
+  font-weight: 800;
+  letter-spacing: -.03em;
+  color: var(--navy);
+}
+.tactile-card ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  list-style-type: disc;
+}
+.tactile-card li {
+  font-size: clamp(.82rem, 1.18cqi, 1rem);
+  line-height: 1.45;
+  color: var(--support);
+  margin-bottom: 0.25cqi;
+}
+.tactile-card li:last-child {
+  margin-bottom: 0;
+}
+
+/* Slide 5: Step Columns */
+.step-columns {
+  margin-top: 1.6cqi;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5cqi;
+}
+.step-card {
+  padding: 1.8cqi 1.8cqi;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
   background: var(--card-dark);
-  border-color: var(--line);
 }
 .step-num {
-  font-size: .72rem;
+  font-size: .75rem;
   font-weight: 800;
   letter-spacing: .12em;
   text-transform: uppercase;
   color: var(--accent);
-  margin-bottom: 0.6rem;
+  margin-bottom: 0.4rem;
 }
 .step-card h3 {
-  margin: 0 0 0.6rem;
-  font-size: clamp(1.05rem, 1.75cqi, 1.4rem);
+  margin: 0 0 0.8cqi;
+  font-size: clamp(1.05rem, 1.65cqi, 1.35rem);
   font-weight: 800;
   letter-spacing: -.03em;
-  color: var(--text);
+  color: #ffffff;
 }
-.step-card p {
+.step-card ul {
   margin: 0;
-  font-size: clamp(.85rem, 1.25cqi, 1.05rem);
+  padding-left: 1.1rem;
+  list-style-type: disc;
+}
+.step-card li {
+  font-size: clamp(.82rem, 1.18cqi, 1rem);
   line-height: 1.5;
-  color: var(--support);
+  color: #cbd5e1;
+  margin-bottom: 0.35cqi;
+}
+.step-card li:last-child {
+  margin-bottom: 0;
 }
 
 /* Navigation & Controls */
@@ -377,6 +450,7 @@ h2:focus, h1:focus { outline: none; }
   .split { grid-template-columns: 1fr; }
   .cover-art { display: none; }
   .card-grid-4, .step-columns { grid-template-columns: 1fr; }
+  .comparison-table .cell-workflow, .comparison-table .cell-tool { width: auto; }
 }
 
 @media (max-width: 600px) {
@@ -422,135 +496,222 @@ h2:focus, h1:focus { outline: none; }
   <main class="stage" aria-label="Everroot Academy Pitch Deck">
     <!-- Slide 1: Cover -->
     <section class="slide split cover" aria-labelledby="title-1"
-      data-notes="Welcome Katelynn. Progressive microschools like Everroot need software that flexes around their educational philosophy—not rigid legacy enterprise suites built for conventional factory-model schools. Doodlepad is designed as a calm, modular foundation where you toggle on only the capabilities you need today and leave the rest behind. Today, we're sharing how Doodlepad's composable modules bring unity to your studio operations, inquiry curriculum, and student growth tracking."
+      data-notes="Open with Everroot's day-to-day operations. Show how Katelynn and guides can run multi-age classrooms, decoupled tutoring, and family updates in one composable workspace."
       data-takeaway="Doodlepad provides a calm, composable operating system where modern microschools activate only the modules they need.">
       <div>
-        <p class="label">Everroot Academy Architecture</p>
-        <h1 id="title-1" tabindex="-1">The Composable Operating System for Modern Microschools</h1>
-        <p class="lead">Prepared for Katelynn Stone &amp; Everroot Academy. A calm, modular workspace where you activate only what you need and leave the rest behind.</p>
+        <p class="label">DOODLEPAD DEMO</p>
+        <h1 id="title-1" tabindex="-1">Doodlepad for Everroot Academy</h1>
+        <p class="lead"><strong>The Composable Operating System for Modern Microschools</strong><br>A calm, modular workspace where you activate only what you need and leave the rest off.</p>
       </div>
       <div class="cover-art" aria-hidden="true"><svg><use href="#brand-mark"/></svg></div>
     </section>
 
-    <!-- Slide 2: The Problem -->
+    <!-- Slide 2: One School. 5 Disconnected Tools. -->
     <section class="slide light" aria-labelledby="title-2"
-      data-notes="When innovative educators build responsive learning environments, they often find themselves duct-taping half a dozen separate SaaS tools together. Every handoff between different apps introduces manual work, synchronization delays, and cognitive fatigue. Instead of spending your precious energy mentoring students and designing rich inquiry projects, you find yourself acting as a software administrator."
-      data-takeaway="Consolidating fragmented point solutions restores operational calm and keeps educators focused on teaching and mentorship.">
-      <p class="label">The Operational Challenge</p>
-      <h2 id="title-2" tabindex="-1">Tool Fragmentation Slows Progressive Educators</h2>
-      <p class="lead" style="margin-top:0.6rem;">Juggling 5–6 disconnected software tools creates friction and fractures the learning journey.</p>
-      <div class="card-grid-4">
-        <div class="tactile-card">
-          <h3>Scattered Operations</h3>
-          <p>Running synchronous instruction, grading rubrics, visual whiteboards, billing, and parent communication across disconnected point solutions.</p>
-        </div>
-        <div class="tactile-card">
-          <h3>Administrative Drain</h3>
-          <p>Educators lose hours each week copying data between tabs, reformatting spreadsheets, and troubleshooting desynchronized tools.</p>
-        </div>
-        <div class="tactile-card">
-          <h3>Inflexible Architecture</h3>
-          <p>Traditional school software assumes rigid grade levels, standardized testing, and siloed classrooms that conflict with progressive learning.</p>
-        </div>
-        <div class="tactile-card">
-          <h3>Fractured Family Experience</h3>
-          <p>Guardians navigate fragmented portals, separate payment logins, and inconsistent progress reports across multiple apps.</p>
+      data-notes="Walk through Everroot's current toolchain. Show how moving between Newton, Stripe, whiteboard.chat, Google Classroom, and spreadsheets wastes guide time and fractures student records."
+      data-takeaway="Every handoff creates duplicate data entry and administrative fatigue.">
+      <p class="label">CURRENT OPERATIONAL REALITY</p>
+      <h2 id="title-2" tabindex="-1">One School. <span class="emphasis">5 Disconnected Tools.</span></h2>
+      <p class="lead" style="margin-top:0.4rem;">Everroot's current reality: juggling fragmented point solutions across daily operations.</p>
+      <div class="comparison-table-wrap">
+        <table class="comparison-table">
+          <thead>
+            <tr>
+              <th>Workflow / Need</th>
+              <th>Everroot Current Tool</th>
+              <th>Limitation &amp; Friction</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="cell-workflow">Parent Communication</td>
+              <td class="cell-tool">Newton by Kaipod</td>
+              <td class="cell-friction">Siloed messaging &amp; announcements</td>
+            </tr>
+            <tr>
+              <td class="cell-workflow">Invoicing &amp; Tuition</td>
+              <td class="cell-tool">Stripe</td>
+              <td class="cell-friction">Cluttered voided bills, limited text</td>
+            </tr>
+            <tr>
+              <td class="cell-workflow">Interactive Whiteboard</td>
+              <td class="cell-tool">whiteboard.chat</td>
+              <td class="cell-friction">Buggy, disconnected canvas</td>
+            </tr>
+            <tr>
+              <td class="cell-workflow">Live Classrooms</td>
+              <td class="cell-tool">Google Classroom &amp; Meet</td>
+              <td class="cell-friction">Fragmented assignments &amp; video</td>
+            </tr>
+            <tr>
+              <td class="cell-workflow">Progress &amp; Gradebook</td>
+              <td class="cell-tool">20-Tab Spreadsheet</td>
+              <td class="cell-friction">Manual, cumbersome data entry</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="takeaway-callout">
+          <span class="callout-bullet">&bull;</span> Every handoff creates duplicate data entry and administrative fatigue.
         </div>
       </div>
     </section>
 
-    <!-- Slide 3: Composable Modules (8 modules in 2x4 grid) -->
+    <!-- Slide 3: Composable Modules & Capabilities -->
     <section class="slide" aria-labelledby="title-3"
-      data-notes="Rather than forcing Everroot to adopt a rigid all-in-one monolith or stitch together eight disconnected subscription apps, Doodlepad provides a single composable platform. Every module—from mastery tracking and interactive whiteboards to tuition billing and family communications—plugs into the same shared data core. You activate only the modules that serve your studio model today, ensuring zero bloat for educators and a clean, unified experience for students and families."
-      data-takeaway="Eight purpose-built modules unified on one composable foundation—activate only what you need with zero bloat.">
-      <p class="label">A Composable Operating System</p>
-      <h2 id="title-3" tabindex="-1">Composable Modules, <span class="emphasis">Zero Bloat</span></h2>
-      <p class="lead" style="margin-top:0.6rem;">Activate only the modules Everroot needs; leave the rest behind. All unified on a single data core.</p>
+      data-notes="Walk through the 8 composable modules. Emphasize that Everroot activates only what they need today, eliminating unnecessary features and tool clutter."
+      data-takeaway="Turn on what Everroot needs. Leave the rest off.">
+      <p class="label">COMPOSABLE ARCHITECTURE</p>
+      <h2 id="title-3" tabindex="-1">Composable Modules &amp; <span class="emphasis">Capabilities</span></h2>
+      <p class="lead" style="margin-top:0.4rem;">Turn on what Everroot needs. Leave the rest off.</p>
       <div class="card-grid-8">
         <div class="tactile-card-compact">
-          <h3>Mastery Gradebook &amp; Assessment</h3>
-          <p>Flexible skill rubrics, multi-attempt evidence tracking, and authentic growth trajectories without arbitrary letter grades.</p>
+          <h3>1. Mastery Gradebook</h3>
+          <ul>
+            <li>0–4 skill ratings</li>
+            <li>Work screenshots &amp; artifacts</li>
+            <li>Multi-attempt reassessments</li>
+            <li>Parent progress notes</li>
+          </ul>
         </div>
         <div class="tactile-card-compact">
-          <h3>Interactive Whiteboard Studio</h3>
-          <p>Real-time collaborative canvas with live student grid oversight, visual sketches, and interactive annotations.</p>
+          <h3>2. Interactive Whiteboard</h3>
+          <ul>
+            <li>Live teacher grid view</li>
+            <li>Student drawing &amp; writing</li>
+            <li>Real-time annotation &amp; templates</li>
+            <li>Multi-modal student thinking</li>
+          </ul>
         </div>
         <div class="tactile-card-compact">
-          <h3>Curriculum &amp; Inquiry Quests</h3>
-          <p>Interdisciplinary guiding themes, multi-age project milestones, and community-connected field expeditions.</p>
+          <h3>3. Inquiry &amp; Curriculum</h3>
+          <ul>
+            <li>Weekly inquiry themes</li>
+            <li>Multi-age project blocks</li>
+            <li>Community field quests</li>
+            <li>Pedagogical checklists</li>
+          </ul>
         </div>
         <div class="tactile-card-compact">
-          <h3>Living Student Portfolios</h3>
-          <p>Dynamic digital showcases capturing multimodal student reflections across sketches, audio, photos, and writing.</p>
+          <h3>4. Student Portfolios</h3>
+          <ul>
+            <li>Photos, video &amp; audio recordings</li>
+            <li>Sketches &amp; written work</li>
+            <li>Student reflections</li>
+            <li>Longitudinal growth record</li>
+          </ul>
         </div>
         <div class="tactile-card-compact">
-          <h3>Tuition, Invoicing &amp; Billing</h3>
-          <p>Automated tuition schedules, itemized family discounts (military, sibling), and transparent invoice sorting.</p>
+          <h3>5. Tuition &amp; Invoicing</h3>
+          <ul>
+            <li>Itemized math (proration, discounts)</li>
+            <li>Hide voided invoices</li>
+            <li>Sort by family, date &amp; status</li>
+            <li>Automated payment tracking</li>
+          </ul>
         </div>
         <div class="tactile-card-compact">
-          <h3>Family Portal &amp; Communication</h3>
-          <p>Curated studio updates, real-time photo feeds, transparent progress visibility, and unified parent messaging.</p>
+          <h3>6. Family Portal &amp; Feed</h3>
+          <ul>
+            <li>Curated classroom photo stream</li>
+            <li>Direct guardian messaging</li>
+            <li>Weekly inquiry newsletters</li>
+            <li>Real-time progress updates</li>
+          </ul>
         </div>
         <div class="tactile-card-compact">
-          <h3>Digital Forms &amp; Enrolment Intake</h3>
-          <p>Customizable digital admissions, emergency contacts, medical releases, and automated onboarding packets.</p>
+          <h3>7. Forms &amp; Digital Intake</h3>
+          <ul>
+            <li>Custom enrollment packets</li>
+            <li>Digital waivers &amp; signatures</li>
+            <li>Emergency contacts &amp; allergies</li>
+            <li>Automated student onboarding</li>
+          </ul>
         </div>
         <div class="tactile-card-compact">
-          <h3>Studio Scheduling &amp; Attendance</h3>
-          <p>Flexible session management, mixed-age cohort tracking, and friction-free check-ins for hybrid schedules.</p>
+          <h3>8. Scheduling &amp; Attendance</h3>
+          <ul>
+            <li>Multi-age cohort scheduling</li>
+            <li>Decoupled skill-level tutoring</li>
+            <li>Daily check-in &amp; room logs</li>
+            <li>Hybrid calendar (online + field)</li>
+          </ul>
         </div>
       </div>
     </section>
 
-    <!-- Slide 4: The Everroot Fit -->
+    <!-- Slide 4: Built for Everroot's Model -->
     <section class="slide tint" aria-labelledby="title-4"
-      data-notes="Everroot Academy’s progressive pedagogy requires software that understands non-linear learning journeys. Doodlepad supports multi-age groupings natively, allowing students to participate in advanced inquiry while receiving targeted support in foundational skills without stigma. Whether your day takes place online, in the tactile studio, or out in the community, Doodlepad keeps your school community connected and calm."
-      data-takeaway="Doodlepad naturally aligns with Everroot's multi-age, neurodivergent-friendly, and hybrid learning model.">
-      <p class="label">Why It Fits Everroot</p>
-      <h2 id="title-4" tabindex="-1">Purpose-Built for <span class="emphasis">Hybrid &amp; Multi-Age</span> Studios</h2>
-      <p class="lead" style="margin-top:0.6rem;">Designed around the unique dynamics of progressive microschool environments.</p>
+      data-notes="Show how Doodlepad flexes around Everroot's specific pedagogical structure: mixed-age studio cohorts, separate skill-level tutoring, hybrid schedules, and mastery rubrics."
+      data-takeaway="Software built around how Everroot teaches, not factory-school constraints.">
+      <p class="label">PEDAGOGICAL ALIGNMENT</p>
+      <h2 id="title-4" tabindex="-1">Built for <span class="emphasis">Everroot's Model</span></h2>
+      <p class="lead" style="margin-top:0.4rem;">Designed around multi-age cohorts, decoupled tutoring, and hybrid rhythms.</p>
       <div class="card-grid-4">
         <div class="tactile-card">
-          <h3>Multi-Age Cohort Flexibility</h3>
-          <p>Group learners by interest, developmental readiness, or inquiry themes rather than rigid birth-year batches.</p>
+          <h3>Multi-Age Classrooms</h3>
+          <ul>
+            <li>Native support for Grades 3–5 and 6–8 cohorts</li>
+            <li>Shared inquiry themes across mixed-age peers</li>
+          </ul>
         </div>
         <div class="tactile-card">
-          <h3>Neurodivergent-First Pacing</h3>
-          <p>Decouple skill mastery from chronological age, allowing learners to advance at their natural rhythm without stigma.</p>
+          <h3>Decoupled Tutoring</h3>
+          <ul>
+            <li>Target foundational literacy &amp; math skills</li>
+            <li>Students stay with age peers for studio projects</li>
+          </ul>
         </div>
         <div class="tactile-card">
-          <h3>Hybrid Schedule Harmony</h3>
-          <p>Effortlessly bridge virtual interactive sessions with in-person tactile workshops and community expeditions.</p>
+          <h3>Hybrid Week Harmony</h3>
+          <ul>
+            <li>Tue–Thu synchronous online classroom sessions</li>
+            <li>Fri in-person community expeditions &amp; field quests</li>
+          </ul>
         </div>
         <div class="tactile-card">
-          <h3>Calm, Low-Cognitive Load</h3>
-          <p>A clean, distraction-free environment built to prevent burnout for solo founders and agile teaching teams.</p>
+          <h3>Neurodivergent-First</h3>
+          <ul>
+            <li>Growth-focused pacing without arbitrary letter grades</li>
+            <li>Zero stigma for asynchronous skill advancement</li>
+          </ul>
         </div>
       </div>
     </section>
 
-    <!-- Slide 5: Next Step -->
+    <!-- Slide 5: Low-Friction Pilot -->
     <section class="slide" aria-labelledby="title-5"
-      data-notes="We invite Everroot Academy to experience Doodlepad through a low-friction pilot. We'll help you activate your preferred modules, set up your studio spaces, and welcome your families into a calmer digital environment. You can test the platform in your daily workflow with zero commitment and direct founder support. We would love to get your studio up and running this week."
+      data-notes="Offer a low-friction pilot. Everroot chooses their starter modules, sets up cohorts in an afternoon, and receives direct founder onboarding support."
       data-takeaway="Start with only the modules that matter most. Up and running in an afternoon with zero friction.">
-      <p class="label">Getting Started</p>
-      <h2 id="title-5" tabindex="-1">A Low-Friction Pilot</h2>
-      <p class="lead" style="margin-top:0.6rem;">Start with the modules that matter most. Up and running in an afternoon.</p>
+      <p class="label">GETTING STARTED</p>
+      <h2 id="title-5" tabindex="-1">A Low-Friction <span class="emphasis">Pilot</span></h2>
+      <p class="lead" style="margin-top:0.4rem;">Start with only what matters most. Up and running in an afternoon.</p>
       <div class="step-columns">
         <div class="step-card">
           <div class="step-num">Step 01</div>
-          <h3>Select Your Modules</h3>
-          <p>Choose the essential learning and operational modules Everroot wants to test first—no unnecessary features.</p>
+          <h3>Pick Your Modules</h3>
+          <ul>
+            <li>Activate only the tools you want to test</li>
+            <li>Leave unused capabilities switched off</li>
+            <li>Zero clutter for guides and families</li>
+          </ul>
         </div>
         <div class="step-card">
           <div class="step-num">Step 02</div>
-          <h3>Rapid Studio Setup</h3>
-          <p>Quickly import student cohorts, configure studio sessions, and invite families with personal onboarding support.</p>
+          <h3>Live Studio Setup</h3>
+          <ul>
+            <li>Import cohorts and student rosters</li>
+            <li>Customize mastery rubrics in an afternoon</li>
+            <li>Personal guided onboarding walkthrough</li>
+          </ul>
         </div>
         <div class="step-card">
           <div class="step-num">Step 03</div>
-          <h3>Experience the Calm</h3>
-          <p>Run your hybrid studio with direct founder support, zero administrative stress, and no long-term lock-in.</p>
+          <h3>Launch with Direct Support</h3>
+          <ul>
+            <li>Direct founder support &amp; dedicated channel</li>
+            <li>Zero long-term lock-in or contracts</li>
+            <li>Immediate relief from administrative fatigue</li>
+          </ul>
         </div>
       </div>
     </section>
