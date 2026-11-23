@@ -1,0 +1,72 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { requireOperatorSchool } from '@/lib/auth/operator'
+import { fetchAssignment, updateAssignment } from '@/lib/assignments-server'
+
+const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
+
+// GET /api/assignments/[id]
+export async function GET(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const access = await requireOperatorSchool()
+    if ('error' in access) return fail(access.error, access.status)
+    const { id } = await params
+    const assignment = await fetchAssignment(createAdminClient(), access.schoolId, id)
+    if (!assignment) return fail('Assignment not found.', 404)
+    return NextResponse.json({ assignment })
+  } catch {
+    return fail('Assignment could not be loaded.', 500)
+  }
+}
+
+// PATCH /api/assignments/[id]
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const access = await requireOperatorSchool()
+    if ('error' in access) return fail(access.error, access.status)
+    const { id } = await params
+    const body = await req.json().catch(() => null)
+    if (!body || typeof body !== 'object') return fail('Send the update as JSON.', 400)
+    const { title, classId, sessionId, subject, instructions, objectives, submissionTypes, gradingType, points, dueDate, status, quizData } =
+      body as Record<string, unknown>
+    const patch: Record<string, unknown> = {}
+    if (typeof title === 'string' && title.trim()) patch.title = title.trim()
+    if (classId !== undefined) patch.class_id = typeof classId === 'string' ? classId : null
+    if (sessionId !== undefined) patch.session_id = typeof sessionId === 'string' ? sessionId : null
+    if (typeof subject === 'string') patch.subject = subject
+    if (typeof instructions === 'string') patch.instructions = instructions
+    if (Array.isArray(objectives)) patch.objectives = objectives
+    if (Array.isArray(submissionTypes)) patch.submission_types = submissionTypes
+    if (gradingType === 'mastery' || gradingType === 'points' || gradingType === 'complete') patch.grading_type = gradingType
+    if (typeof points === 'number') patch.points = points
+    if (dueDate !== undefined) patch.due_date = typeof dueDate === 'string' ? dueDate : null
+    if (status === 'draft' || status === 'published' || status === 'archived') patch.status = status
+    if (Array.isArray(quizData)) patch.quiz_data = quizData
+    const assignment = await updateAssignment(createAdminClient(), access.schoolId, id, patch)
+    return NextResponse.json({ assignment })
+  } catch {
+    return fail('Assignment could not be updated.', 500)
+  }
+}
+
+// DELETE /api/assignments/[id] — archives the assignment
+export async function DELETE(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const access = await requireOperatorSchool()
+    if ('error' in access) return fail(access.error, access.status)
+    const { id } = await params
+    await updateAssignment(createAdminClient(), access.schoolId, id, { status: 'archived' })
+    return NextResponse.json({ ok: true })
+  } catch {
+    return fail('Assignment could not be archived.', 500)
+  }
+}

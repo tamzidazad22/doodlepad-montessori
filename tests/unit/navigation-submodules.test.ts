@@ -269,7 +269,7 @@ test('audit: toggling submodules dynamically shows or hides links across roles',
   assert.ok(roomOn.includes('/classes/room-log'), '/classes/room-log visible in teacher_guide childcare when routines on')
 
   // Parent links: /parents/feed and /parents/billing
-  const baseParent = { ...DEFAULT_MODULE_VISIBILITY }
+  const baseParent = { ...DEFAULT_MODULE_VISIBILITY, feed: true }
   const parentFeedOff = hrefs(filterNavigationByModules(primaryNavigation('parent'), { ...baseParent, 'feed.classroom_moments': false }))
   assert.ok(!parentFeedOff.includes('/parents/feed'), '/parents/feed hidden when classroom_moments false')
   const parentBillingOff = hrefs(filterNavigationByModules(primaryNavigation('parent'), { ...baseParent, 'billing.tuition_invoicing': false }))

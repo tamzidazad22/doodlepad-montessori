@@ -1,0 +1,1940 @@
+'use client'
+
+import React, { useState, useMemo, useEffect, useCallback } from 'react'
+import {
+  HelpCircle,
+  Video,
+  Camera,
+  FileText,
+  PenTool,
+  Mic,
+  Globe,
+  BookOpen,
+  Plus,
+  Search,
+  Clock,
+  CheckCircle2,
+  RotateCcw,
+  Circle,
+  AlertCircle,
+  X,
+  ChevronRight,
+  ChevronLeft,
+  Calendar,
+  Award,
+  Check,
+  ExternalLink,
+  Edit2,
+  Trash2,
+  User,
+  Filter,
+  ArrowRight,
+  Maximize2,
+  Send,
+  Play,
+  Volume2,
+} from 'lucide-react'
+
+export type SubmissionMethodType =
+  | 'recorded_video'
+  | 'photo_evidence'
+  | 'document_pdf'
+  | 'whiteboard_drawing'
+  | 'live_quiz'
+  | 'voice_memo'
+  | 'project_link'
+  | 'text_journal'
+
+export const SUBMISSION_METHODS: Array<{
+  id: SubmissionMethodType
+  label: string
+  icon: React.ComponentType<{ className?: string }>
+  desc: string
+}> = [
+  { id: 'recorded_video', label: 'Video Record', icon: Video, desc: 'Camera recording or video upload' },
+  { id: 'photo_evidence', label: 'Photo Evidence', icon: Camera, desc: 'Photo capture or image upload' },
+  { id: 'document_pdf', label: 'Document/PDF', icon: FileText, desc: 'PDF or written document' },
+  { id: 'whiteboard_drawing', label: 'Whiteboard', icon: PenTool, desc: 'Whiteboard or digital drawing' },
+  { id: 'live_quiz', label: 'Live Quiz', icon: HelpCircle, desc: 'Interactive quiz' },
+  { id: 'voice_memo', label: 'Voice Memo', icon: Mic, desc: 'Audio voice recording' },
+  { id: 'project_link', label: 'Project Link', icon: Globe, desc: 'External project URL' },
+  { id: 'text_journal', label: 'Text Journal', icon: BookOpen, desc: 'Written text or journal entry' },
+]
+
+export const MASTERY_LEVELS = [
+  { score: 0, label: 'Beginning', cue: 'Requires foundational guidance' },
+  { score: 1, label: 'Developing', cue: 'Basic familiarity' },
+  { score: 2, label: 'Approaching', cue: 'Applies with minor gaps' },
+  { score: 3, label: 'Meets', cue: 'Solid mastery of objectives' },
+  { score: 4, label: 'Exemplary', cue: 'Deep mastery & extension' },
+] as const
+
+export type AssignmentData = {
+  id: string
+  school_id: string
+  class_id: string | null
+  className?: string
+  session_id: string | null
+  sessionTitle?: string
+  title: string
+  subject: string
+  instructions: string
+  objectives: string[]
+  submission_types: string[]
+  grading_type: 'mastery' | 'points' | 'complete'
+  points: number
+  due_date: string | null
+  status: 'draft' | 'published' | 'archived'
+  quiz_data?: unknown[]
+  created_by: string | null
+  created_at: string
+  updated_at: string
+  stats?: {
+    totalStudents: number
+    submittedCount: number
+    needsReviewCount: number
+    approvedCount: number
+    revisionCount: number
+  }
+}
+
+export type SubmissionData = {
+  id: string
+  assignment_id: string
+  student_id: string
+  studentName?: string
+  school_id: string
+  submission_type: string
+  response: string
+  attachments: Array<{ name: string; url: string; size?: number; type?: string }>
+  quiz_answers: Record<string, unknown>
+  status: 'submitted' | 'reviewed' | 'returned' | 'revision_requested'
+  score: number | null
+  mastery_rating: number | null
+  feedback: string | null
+  revision_note: string | null
+  submitted_at: string
+  reviewed_at: string | null
+  reviewed_by: string | null
+}
+
+export type ClassOption = {
+  id: string
+  name: string
+  student_ids?: string[] | null
+}
+
+export type SessionOption = {
+  id: string
+  class_id: string
+  title: string
+  starts_at: string
+}
+
+export type StudentRosterItem = {
+  id: string
+  name: string
+  classId?: string
+}
+
+export type AssignmentsClientProps = {
+  role: 'operator' | 'teacher_guide' | 'student'
+  studentProfile?: { id: string; name: string }
+  classes: ClassOption[]
+  sessions: SessionOption[]
+  students: StudentRosterItem[]
+  initialAssignments: AssignmentData[]
+  initialSubmissions: SubmissionData[]
+}
+
+function formatDue(dateStr: string | null) {
+  if (!dateStr) return 'No due date'
+  try {
+    const d = new Date(dateStr)
+    if (isNaN(d.getTime())) return 'No due date'
+    const now = new Date()
+    const isToday = d.toDateString() === now.toDateString()
+    const tomorrow = new Date(now)
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    const isTomorrow = d.toDateString() === tomorrow.toDateString()
+
+    const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    if (isToday) return `Due Today, ${time}`
+    if (isTomorrow) return `Due Tomorrow, ${time}`
+    const month = d.toLocaleDateString([], { month: 'short', day: 'numeric' })
+    return `Due ${month}, ${time}`
+  } catch {
+    return 'No due date'
+  }
+}
+
+export default function AssignmentsClient({
+  role,
+  studentProfile,
+  classes,
+  sessions,
+  students,
+  initialAssignments,
+  initialSubmissions,
+}: AssignmentsClientProps) {
+  const isStudent = role === 'student'
+
+  const [assignments, setAssignments] = useState<AssignmentData[]>(initialAssignments)
+  const [submissions, setSubmissions] = useState<SubmissionData[]>(initialSubmissions)
+
+  // Filters
+  const [activeTab, setActiveTab] = useState<'all' | 'needs_review' | 'active' | 'archived'>('all')
+  const [selectedClassId, setSelectedClassId] = useState<string>('all')
+  const [searchQuery, setSearchQuery] = useState<string>('')
+
+  // Builder Drawer State
+  const [isBuilderOpen, setIsBuilderOpen] = useState(false)
+  const [editingAssignment, setEditingAssignment] = useState<AssignmentData | null>(null)
+  const [builderTitle, setBuilderTitle] = useState('')
+  const [builderSubject, setBuilderSubject] = useState('General')
+  const [builderClassId, setBuilderClassId] = useState<string>('')
+  const [builderSessionId, setBuilderSessionId] = useState<string>('')
+  const [builderDueDate, setBuilderDueDate] = useState('')
+  const [builderDueTime, setBuilderDueTime] = useState('17:00')
+  const [builderGradingStyle, setBuilderGradingStyle] = useState<'mastery' | 'points'>('mastery')
+  const [builderPoints, setBuilderPoints] = useState(100)
+  const [builderAllowedMethods, setBuilderAllowedMethods] = useState<SubmissionMethodType[]>([
+    'recorded_video',
+    'photo_evidence',
+  ])
+  const [builderObjectives, setBuilderObjectives] = useState<string[]>([])
+  const [newObjectiveText, setNewObjectiveText] = useState('')
+  const [builderInstructions, setBuilderInstructions] = useState('')
+  const [builderSubmitting, setBuilderSubmitting] = useState(false)
+  const [builderError, setBuilderError] = useState<string | null>(null)
+
+  // Review Tray (SpeedGrader) State
+  const [reviewAssignment, setReviewAssignment] = useState<AssignmentData | null>(null)
+  const [reviewFilter, setReviewFilter] = useState<'needs_review' | 'all'>('needs_review')
+  const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null)
+  const [gradeScore, setGradeScore] = useState<number | ''>('')
+  const [gradeMastery, setGradeMastery] = useState<number | null>(null)
+  const [gradeFeedback, setGradeFeedback] = useState<string>('')
+  const [gradeSubmitting, setGradeSubmitting] = useState(false)
+
+  // Student Submission Station State
+  const [studentActiveAssignment, setStudentActiveAssignment] = useState<AssignmentData | null>(null)
+  const [studentSelectedMethod, setStudentSelectedMethod] = useState<SubmissionMethodType>('text_journal')
+  const [studentTextResponse, setStudentTextResponse] = useState('')
+  const [studentLinkUrl, setStudentLinkUrl] = useState('')
+  const [studentAttachmentName, setStudentAttachmentName] = useState('')
+  const [studentAttachmentUrl, setStudentAttachmentUrl] = useState('')
+  const [studentReflectionNote, setStudentReflectionNote] = useState('')
+  const [studentQuizAnswers, setStudentQuizAnswers] = useState<Record<string, unknown>>({})
+  const [studentSubmitting, setStudentSubmitting] = useState(false)
+  const [studentSubmitSuccess, setStudentSubmitSuccess] = useState(false)
+
+  // Derived filtered assignments
+  const filteredAssignments = useMemo(() => {
+    return assignments.filter((a) => {
+      if (activeTab === 'needs_review') {
+        const subs = submissions.filter((s) => s.assignment_id === a.id)
+        const hasNeedsReview = subs.some((s) => s.status === 'submitted')
+        if (!hasNeedsReview) return false
+      } else if (activeTab === 'active') {
+        if (a.status !== 'published') return false
+      } else if (activeTab === 'archived') {
+        if (a.status !== 'archived') return false
+      } else {
+        // 'all' shows draft and published by default, archived only under archived tab
+        if (a.status === 'archived') return false
+      }
+
+      if (selectedClassId !== 'all' && a.class_id !== selectedClassId) {
+        return false
+      }
+
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase()
+        const matchTitle = a.title.toLowerCase().includes(q)
+        const matchSubject = a.subject.toLowerCase().includes(q)
+        const matchObjectives = a.objectives.some((o) => o.toLowerCase().includes(q))
+        if (!matchTitle && !matchSubject && !matchObjectives) return false
+      }
+
+      return true
+    })
+  }, [assignments, submissions, activeTab, selectedClassId, searchQuery])
+
+  // Counts for tabs
+  const tabCounts = useMemo(() => {
+    const active = assignments.filter((a) => a.status === 'published').length
+    const archived = assignments.filter((a) => a.status === 'archived').length
+    const needsReview = assignments.filter((a) => {
+      const subs = submissions.filter((s) => s.assignment_id === a.id)
+      return subs.some((s) => s.status === 'submitted')
+    }).length
+    const all = assignments.filter((a) => a.status !== 'archived').length
+    return { all, needsReview, active, archived }
+  }, [assignments, submissions])
+
+  // Open builder for new assignment
+  const handleOpenNewBuilder = () => {
+    setEditingAssignment(null)
+    setBuilderTitle('')
+    setBuilderSubject('General')
+    setBuilderClassId(classes[0]?.id ?? '')
+    setBuilderSessionId('')
+    setBuilderDueDate('')
+    setBuilderDueTime('17:00')
+    setBuilderGradingStyle('mastery')
+    setBuilderPoints(100)
+    setBuilderAllowedMethods(['recorded_video', 'photo_evidence', 'whiteboard_drawing'])
+    setBuilderObjectives([])
+    setNewObjectiveText('')
+    setBuilderInstructions('')
+    setBuilderError(null)
+    setIsBuilderOpen(true)
+  }
+
+  // Open builder to edit assignment
+  const handleOpenEditBuilder = (a: AssignmentData) => {
+    setEditingAssignment(a)
+    setBuilderTitle(a.title)
+    setBuilderSubject(a.subject)
+    setBuilderClassId(a.class_id ?? '')
+    setBuilderSessionId(a.session_id ?? '')
+    if (a.due_date) {
+      const d = new Date(a.due_date)
+      setBuilderDueDate(d.toISOString().slice(0, 10))
+      setBuilderDueTime(d.toTimeString().slice(0, 5))
+    } else {
+      setBuilderDueDate('')
+      setBuilderDueTime('17:00')
+    }
+    setBuilderGradingStyle(a.grading_type === 'points' ? 'points' : 'mastery')
+    setBuilderPoints(a.points || 100)
+    setBuilderAllowedMethods((a.submission_types as SubmissionMethodType[]) || ['text_journal'])
+    setBuilderObjectives(a.objectives || [])
+    setNewObjectiveText('')
+    setBuilderInstructions(a.instructions || '')
+    setBuilderError(null)
+    setIsBuilderOpen(true)
+  }
+
+  const handleAddObjective = () => {
+    const text = newObjectiveText.trim()
+    if (!text) return
+    if (!builderObjectives.includes(text)) {
+      setBuilderObjectives([...builderObjectives, text])
+    }
+    setNewObjectiveText('')
+  }
+
+  const handleRemoveObjective = (idx: number) => {
+    setBuilderObjectives(builderObjectives.filter((_, i) => i !== idx))
+  }
+
+  const handleToggleMethod = (methodId: SubmissionMethodType) => {
+    if (builderAllowedMethods.includes(methodId)) {
+      if (builderAllowedMethods.length > 1) {
+        setBuilderAllowedMethods(builderAllowedMethods.filter((m) => m !== methodId))
+      }
+    } else {
+      setBuilderAllowedMethods([...builderAllowedMethods, methodId])
+    }
+  }
+
+  const handleSaveAssignment = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!builderTitle.trim()) {
+      setBuilderError('Please provide an assignment title.')
+      return
+    }
+
+    let dueDateIso: string | null = null
+    if (builderDueDate) {
+      dueDateIso = new Date(`${builderDueDate}T${builderDueTime || '17:00'}:00`).toISOString()
+    }
+
+    setBuilderSubmitting(true)
+    setBuilderError(null)
+
+    const payload = {
+      title: builderTitle.trim(),
+      subject: builderSubject.trim() || 'General',
+      classId: builderClassId || null,
+      sessionId: builderSessionId || null,
+      instructions: builderInstructions.trim(),
+      objectives: builderObjectives,
+      submissionTypes: builderAllowedMethods,
+      gradingType: builderGradingStyle,
+      points: builderGradingStyle === 'points' ? Number(builderPoints) : 100,
+      dueDate: dueDateIso,
+      status: 'published',
+    }
+
+    try {
+      if (editingAssignment) {
+        const res = await fetch(`/api/assignments/${editingAssignment.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+        const data = await res.json()
+        if (!res.ok) throw new Error(data.error || 'Failed to update assignment')
+        const updated = data.assignment
+        setAssignments((prev) =>
+          prev.map((item) =>
+            item.id === updated.id
+              ? {
+                  ...item,
+                  ...updated,
+                  className: classes.find((c) => c.id === updated.class_id)?.name ?? 'Class',
+                }
+              : item,
+          ),
+        )
+      } else {
+        const res = await fetch('/api/assignments', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+        const data = await res.json()
+        if (!res.ok) throw new Error(data.error || 'Failed to create assignment')
+        const created = data.assignment
+        setAssignments((prev) => [
+          {
+            ...created,
+            className: classes.find((c) => c.id === created.class_id)?.name ?? 'Class',
+            stats: {
+              totalStudents: 0,
+              submittedCount: 0,
+              needsReviewCount: 0,
+              approvedCount: 0,
+              revisionCount: 0,
+            },
+          },
+          ...prev,
+        ])
+      }
+      setIsBuilderOpen(false)
+    } catch (err: unknown) {
+      setBuilderError(err instanceof Error ? err.message : 'Error saving assignment')
+    } finally {
+      setBuilderSubmitting(false)
+    }
+  }
+
+  const handleArchiveAssignment = async (id: string) => {
+    if (!confirm('Archive this assignment?')) return
+    try {
+      const res = await fetch(`/api/assignments/${id}`, { method: 'DELETE' })
+      if (res.ok) {
+        setAssignments((prev) =>
+          prev.map((a) => (a.id === id ? { ...a, status: 'archived' } : a)),
+        )
+      }
+    } catch (err) {
+      console.error('Error archiving assignment:', err)
+    }
+  }
+
+  // Sessions filtered by chosen class in builder
+  const availableSessions = useMemo(() => {
+    if (!builderClassId) return sessions
+    return sessions.filter((s) => s.class_id === builderClassId)
+  }, [sessions, builderClassId])
+
+  // Review Tray Helpers
+  const openReviewTray = (assignment: AssignmentData) => {
+    setReviewAssignment(assignment)
+    setReviewFilter('needs_review')
+    // Pick first student needing review or first student in class
+    const assignmentSubmissions = submissions.filter((s) => s.assignment_id === assignment.id)
+    const needsReviewSub = assignmentSubmissions.find((s) => s.status === 'submitted')
+    if (needsReviewSub) {
+      setSelectedStudentId(needsReviewSub.student_id)
+      setGradeMastery(needsReviewSub.mastery_rating)
+      setGradeScore(needsReviewSub.score ?? '')
+      setGradeFeedback(needsReviewSub.feedback ?? '')
+    } else {
+      const firstSub = assignmentSubmissions[0]
+      if (firstSub) {
+        setSelectedStudentId(firstSub.student_id)
+        setGradeMastery(firstSub.mastery_rating)
+        setGradeScore(firstSub.score ?? '')
+        setGradeFeedback(firstSub.feedback ?? '')
+      } else {
+        setSelectedStudentId(students[0]?.id ?? null)
+        setGradeMastery(null)
+        setGradeScore('')
+        setGradeFeedback('')
+      }
+    }
+  }
+
+  const closeReviewTray = () => {
+    setReviewAssignment(null)
+    setSelectedStudentId(null)
+  }
+
+  // Active assignment student roster in Review Tray
+  const reviewRoster = useMemo(() => {
+    if (!reviewAssignment) return []
+    const assignmentClass = classes.find((c) => c.id === reviewAssignment.class_id)
+    const classStudentIds = assignmentClass?.student_ids ?? students.map((s) => s.id)
+    const assignmentSubmissions = submissions.filter((s) => s.assignment_id === reviewAssignment.id)
+
+    const roster = classStudentIds.map((sId) => {
+      const studentObj = students.find((st) => st.id === sId)
+      const sub = assignmentSubmissions.find((s) => s.student_id === sId)
+      return {
+        studentId: sId,
+        studentName: studentObj?.name ?? 'Student',
+        submission: sub ?? null,
+        status: sub ? sub.status : 'not_submitted',
+      }
+    })
+
+    if (reviewFilter === 'needs_review') {
+      return roster.filter((r) => r.status === 'submitted')
+    }
+    return roster
+  }, [reviewAssignment, classes, students, submissions, reviewFilter])
+
+  // When selected student changes in Review Tray
+  const activeReviewItem = useMemo(() => {
+    if (!reviewAssignment || !selectedStudentId) return null
+    const sub = submissions.find(
+      (s) => s.assignment_id === reviewAssignment.id && s.student_id === selectedStudentId,
+    )
+    const st = students.find((s) => s.id === selectedStudentId)
+    return {
+      studentId: selectedStudentId,
+      studentName: st?.name ?? 'Student',
+      submission: sub ?? null,
+    }
+  }, [reviewAssignment, selectedStudentId, submissions, students])
+
+  useEffect(() => {
+    if (activeReviewItem?.submission) {
+      setGradeMastery(activeReviewItem.submission.mastery_rating)
+      setGradeScore(activeReviewItem.submission.score ?? '')
+      setGradeFeedback(activeReviewItem.submission.feedback ?? activeReviewItem.submission.revision_note ?? '')
+    } else {
+      setGradeMastery(null)
+      setGradeScore('')
+      setGradeFeedback('')
+    }
+  }, [activeReviewItem])
+
+  // Grade action (Approve or Request Revision)
+  const handleGradeSubmission = async (status: 'reviewed' | 'revision_requested') => {
+    if (!reviewAssignment || !activeReviewItem?.submission) return
+    setGradeSubmitting(true)
+
+    const payload = {
+      submissionId: activeReviewItem.submission.id,
+      status,
+      score: gradeScore !== '' ? Number(gradeScore) : null,
+      masteryRating: gradeMastery !== null ? Number(gradeMastery) : null,
+      feedback: gradeFeedback.trim() || null,
+      revisionNote: status === 'revision_requested' ? gradeFeedback.trim() : null,
+    }
+
+    try {
+      const res = await fetch(`/api/assignments/${reviewAssignment.id}/submissions`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Failed to grade submission')
+      const updatedSub = data.submission
+
+      setSubmissions((prev) =>
+        prev.map((s) => (s.id === updatedSub.id ? { ...s, ...updatedSub } : s)),
+      )
+
+      // Auto advance to next unreviewed
+      const remainingUnreviewed = reviewRoster.filter(
+        (r) => r.studentId !== selectedStudentId && r.status === 'submitted',
+      )
+      if (remainingUnreviewed.length > 0) {
+        setSelectedStudentId(remainingUnreviewed[0].studentId)
+      }
+    } catch (err) {
+      console.error('Error grading:', err)
+      alert(err instanceof Error ? err.message : 'Error grading submission')
+    } finally {
+      setGradeSubmitting(false)
+    }
+  }
+
+  // Keyboard navigation for SpeedGrader
+  const handleKeyDown = useCallback(
+    (e: KeyboardEvent) => {
+      if (!reviewAssignment || isBuilderOpen) return
+      // Ignore if typing in text inputs
+      if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) return
+
+      if (e.key === 'a' || e.key === 'A') {
+        e.preventDefault()
+        handleGradeSubmission('reviewed')
+      } else if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault()
+        handleGradeSubmission('revision_requested')
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault()
+        const currentIdx = reviewRoster.findIndex((r) => r.studentId === selectedStudentId)
+        if (currentIdx < reviewRoster.length - 1) {
+          setSelectedStudentId(reviewRoster[currentIdx + 1].studentId)
+        }
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault()
+        const currentIdx = reviewRoster.findIndex((r) => r.studentId === selectedStudentId)
+        if (currentIdx > 0) {
+          setSelectedStudentId(reviewRoster[currentIdx - 1].studentId)
+        }
+      }
+    },
+    [reviewAssignment, isBuilderOpen, reviewRoster, selectedStudentId],
+  )
+
+  useEffect(() => {
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [handleKeyDown])
+
+  // Student Station Helpers
+  const openStudentStation = (assignment: AssignmentData) => {
+    setStudentActiveAssignment(assignment)
+    const allowed = (assignment.submission_types as SubmissionMethodType[]) || ['text_journal']
+    setStudentSelectedMethod(allowed[0] ?? 'text_journal')
+
+    // Prefill existing submission if any
+    const existing = submissions.find((s) => s.assignment_id === assignment.id)
+    if (existing) {
+      setStudentTextResponse(existing.response || '')
+      if (existing.attachments?.[0]) {
+        setStudentAttachmentName(existing.attachments[0].name)
+        setStudentAttachmentUrl(existing.attachments[0].url)
+      } else {
+        setStudentAttachmentName('')
+        setStudentAttachmentUrl('')
+      }
+      setStudentQuizAnswers(existing.quiz_answers || {})
+    } else {
+      setStudentTextResponse('')
+      setStudentAttachmentName('')
+      setStudentAttachmentUrl('')
+      setStudentQuizAnswers({})
+    }
+    setStudentSubmitSuccess(false)
+  }
+
+  const handleStudentSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!studentActiveAssignment || !studentProfile) return
+    setStudentSubmitting(true)
+
+    const attachments = studentAttachmentUrl
+      ? [{ name: studentAttachmentName || 'Submission File', url: studentAttachmentUrl }]
+      : []
+
+    const payload = {
+      studentId: studentProfile.id,
+      submissionType: studentSelectedMethod,
+      response: studentTextResponse || studentLinkUrl || '',
+      attachments,
+      quizAnswers: studentQuizAnswers,
+    }
+
+    try {
+      const res = await fetch(`/api/assignments/${studentActiveAssignment.id}/submissions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Failed to submit assignment')
+      const savedSub = data.submission
+
+      setSubmissions((prev) => {
+        const idx = prev.findIndex((s) => s.assignment_id === savedSub.assignment_id)
+        if (idx >= 0) {
+          const next = [...prev]
+          next[idx] = savedSub
+          return next
+        }
+        return [savedSub, ...prev]
+      })
+
+      setStudentSubmitSuccess(true)
+      setTimeout(() => {
+        setStudentActiveAssignment(null)
+        setStudentSubmitSuccess(false)
+      }, 1200)
+    } catch (err) {
+      console.error('Error submitting:', err)
+      alert(err instanceof Error ? err.message : 'Error submitting assignment')
+    } finally {
+      setStudentSubmitting(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
+      {/* ------------------------------------------------------------- */}
+      {/* Header Bar */}
+      {/* ------------------------------------------------------------- */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            {isStudent ? 'My Assignments' : 'Assignments & Activities'}
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            {isStudent
+              ? 'Complete tasks, submit evidence of your learning, and review teacher feedback.'
+              : 'Lean operational learning blocks with multimodal evidence and 1-click grading.'}
+          </p>
+        </div>
+
+        {!isStudent && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              onClick={handleOpenNewBuilder}
+              className="inline-flex items-center gap-1.5 rounded-[11px] bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[var(--navy-hover)]"
+            >
+              <Plus className="h-4 w-4" />
+              <span>New Assignment</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* ------------------------------------------------------------- */}
+      {/* Search & Filters */}
+      {/* ------------------------------------------------------------- */}
+      <div className="flex flex-col gap-3 rounded-[13px] border border-slate-200 bg-white p-3 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+        {/* Tabs */}
+        {!isStudent ? (
+          <div className="flex flex-wrap items-center gap-1">
+            <button
+              onClick={() => setActiveTab('all')}
+              className={`rounded-[9px] px-3 py-1.5 text-xs font-semibold transition-all ${
+                activeTab === 'all'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              All ({tabCounts.all})
+            </button>
+            <button
+              onClick={() => setActiveTab('needs_review')}
+              className={`inline-flex items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-xs font-semibold transition-all ${
+                activeTab === 'needs_review'
+                  ? 'bg-amber-500 text-white shadow-xs'
+                  : 'text-amber-800 hover:bg-amber-50'
+              }`}
+            >
+              <span className="h-2 w-2 rounded-full bg-amber-300" />
+              Needs Review ({tabCounts.needsReview})
+            </button>
+            <button
+              onClick={() => setActiveTab('active')}
+              className={`rounded-[9px] px-3 py-1.5 text-xs font-semibold transition-all ${
+                activeTab === 'active'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Active ({tabCounts.active})
+            </button>
+            <button
+              onClick={() => setActiveTab('archived')}
+              className={`rounded-[9px] px-3 py-1.5 text-xs font-semibold transition-all ${
+                activeTab === 'archived'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Archived ({tabCounts.archived})
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+            <span>{filteredAssignments.length} Assignments Assigned</span>
+          </div>
+        )}
+
+        {/* Search & Class Dropdown */}
+        <div className="flex items-center gap-2">
+          {!isStudent && classes.length > 0 && (
+            <select
+              value={selectedClassId}
+              onChange={(e) => setSelectedClassId(e.target.value)}
+              className="rounded-[9px] border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 shadow-2xs focus:border-slate-400 focus:outline-hidden"
+            >
+              <option value="all">All Classes</option>
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <div className="relative">
+            <Search className="absolute top-2.5 left-2.5 h-3.5 w-3.5 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Search assignments..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-44 rounded-[9px] border border-slate-200 bg-slate-50 py-1.5 pr-2.5 pl-8 text-xs text-slate-800 placeholder-slate-400 focus:border-slate-400 focus:bg-white focus:outline-hidden sm:w-56"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* ------------------------------------------------------------- */}
+      {/* Assignment Cards List */}
+      {/* ------------------------------------------------------------- */}
+      {filteredAssignments.length === 0 ? (
+        <div className="rounded-[13px] border border-dashed border-slate-200 bg-white p-12 text-center">
+          <BookOpen className="mx-auto h-8 w-8 text-slate-300" />
+          <h3 className="mt-3 text-sm font-semibold text-slate-900">No assignments found</h3>
+          <p className="mt-1 text-xs text-slate-500">
+            {isStudent
+              ? 'You have no assignments due right now.'
+              : 'Create your first assignment with multimodal evidence.'}
+          </p>
+          {!isStudent && (
+            <button
+              onClick={handleOpenNewBuilder}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-[11px] bg-[var(--navy)] px-3.5 py-2 text-xs font-medium text-white hover:bg-[var(--navy-hover)]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Create Assignment</span>
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4">
+          {filteredAssignments.map((assignment) => {
+            // Find stats or compute
+            const subs = submissions.filter((s) => s.assignment_id === assignment.id)
+            const classObj = classes.find((c) => c.id === assignment.class_id)
+            const totalStudents = classObj?.student_ids?.length || students.length || 0
+            const submittedCount = subs.length
+            const needsReviewCount = subs.filter((s) => s.status === 'submitted').length
+            const approvedCount = subs.filter((s) => s.status === 'reviewed').length
+            const revisionCount = subs.filter((s) => s.status === 'revision_requested').length
+
+            // If student, check student's own submission
+            const studentSub = isStudent
+              ? submissions.find((s) => s.assignment_id === assignment.id)
+              : null
+
+            return (
+              <div
+                key={assignment.id}
+                className="group rounded-[13px] border border-slate-200 bg-white p-5 shadow-xs transition-all hover:border-slate-300 hover:shadow-sm"
+              >
+                {/* Top Row: Meta badges and status */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold tracking-wider text-slate-600 uppercase">
+                      {assignment.className || 'Class Assignment'}
+                    </span>
+                    <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                      {assignment.grading_type === 'points'
+                        ? `${assignment.points || 100} Points`
+                        : '0-4 Mastery'}
+                    </span>
+                    {assignment.subject && (
+                      <span className="text-xs text-slate-400">• {assignment.subject}</span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {/* Teacher Status Pills */}
+                    {!isStudent && (
+                      <>
+                        {needsReviewCount > 0 ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                            {needsReviewCount} Needs Review
+                          </span>
+                        ) : approvedCount > 0 && approvedCount === submittedCount ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                            <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                            All Graded
+                          </span>
+                        ) : (
+                          <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-600">
+                            {submittedCount} Submitted
+                          </span>
+                        )}
+                      </>
+                    )}
+
+                    {/* Student Status Pills */}
+                    {isStudent && (
+                      <>
+                        {!studentSub && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                            <Circle className="h-3 w-3 text-slate-400" />
+                            To Do
+                          </span>
+                        )}
+                        {studentSub?.status === 'submitted' && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                            <Clock className="h-3 w-3 text-amber-600" />
+                            Submitted (Pending Review)
+                          </span>
+                        )}
+                        {studentSub?.status === 'reviewed' && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                            <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                            Approved
+                            {studentSub.mastery_rating !== null &&
+                              ` • Mastery ${studentSub.mastery_rating}/4`}
+                            {studentSub.score !== null && ` • ${studentSub.score} pts`}
+                          </span>
+                        )}
+                        {studentSub?.status === 'revision_requested' && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-0.5 text-xs font-semibold text-orange-800">
+                            <RotateCcw className="h-3 w-3 text-orange-600" />
+                            Revision Requested
+                          </span>
+                        )}
+                      </>
+                    )}
+
+                    <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                      <Clock className="h-3.5 w-3.5 text-slate-400" />
+                      {formatDue(assignment.due_date)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Title */}
+                <h2 className="mt-2 text-base font-semibold text-slate-900 group-hover:text-blue-950">
+                  {assignment.title}
+                </h2>
+
+                {/* Instructions snippet */}
+                {assignment.instructions && (
+                  <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-600">
+                    {assignment.instructions}
+                  </p>
+                )}
+
+                {/* Objectives chips */}
+                {assignment.objectives && assignment.objectives.length > 0 && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-medium text-slate-400">Objectives:</span>
+                    {assignment.objectives.map((obj, i) => (
+                      <span
+                        key={i}
+                        className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700"
+                      >
+                        {obj}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {/* Student Revision Notice */}
+                {isStudent && studentSub?.status === 'revision_requested' && studentSub.revision_note && (
+                  <div className="mt-3 rounded-[11px] border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+                    <span className="font-semibold">Teacher Revision Note: </span>
+                    <span>&ldquo;{studentSub.revision_note}&rdquo;</span>
+                  </div>
+                )}
+
+                {/* Allowed Submission Method Chips */}
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-medium text-slate-400">Allowed:</span>
+                  {(assignment.submission_types || []).map((methodKey) => {
+                    const method = SUBMISSION_METHODS.find((m) => m.id === methodKey)
+                    if (!method) return null
+                    const Icon = method.icon
+                    return (
+                      <span
+                        key={methodKey}
+                        className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600"
+                      >
+                        <Icon className="h-3 w-3 text-slate-400" />
+                        <span>{method.label}</span>
+                      </span>
+                    )
+                  })}
+                </div>
+
+                {/* Bottom Action Row & Progress Bar */}
+                <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
+                  {/* Progress bar for teacher */}
+                  {!isStudent ? (
+                    <div className="flex-1 max-w-md">
+                      <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
+                        <span>
+                          {submittedCount}/{totalStudents || submittedCount} Submitted
+                          {needsReviewCount > 0 && ` (${needsReviewCount} Pending Review)`}
+                        </span>
+                        <span>
+                          {totalStudents > 0
+                            ? `${Math.round((submittedCount / totalStudents) * 100)}%`
+                            : ''}
+                        </span>
+                      </div>
+                      <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className="bg-emerald-500 transition-all"
+                          style={{
+                            width: `${
+                              totalStudents > 0 ? (approvedCount / totalStudents) * 100 : 0
+                            }%`,
+                          }}
+                        />
+                        <div
+                          className="bg-amber-500 transition-all"
+                          style={{
+                            width: `${
+                              totalStudents > 0 ? (needsReviewCount / totalStudents) * 100 : 0
+                            }%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-xs text-slate-500">
+                      {studentSub?.submitted_at
+                        ? `Handed in ${new Date(studentSub.submitted_at).toLocaleDateString([], {
+                            month: 'short',
+                            day: 'numeric',
+                            hour: 'numeric',
+                            minute: '2-digit',
+                          })}`
+                        : 'Not yet submitted'}
+                    </div>
+                  )}
+
+                  {/* Action buttons */}
+                  <div className="flex items-center gap-2">
+                    {!isStudent ? (
+                      <>
+                        <button
+                          onClick={() => handleOpenEditBuilder(assignment)}
+                          title="Edit Assignment"
+                          className="rounded-[9px] border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                        >
+                          <Edit2 className="h-3.5 w-3.5" />
+                        </button>
+                        {assignment.status !== 'archived' && (
+                          <button
+                            onClick={() => handleArchiveAssignment(assignment.id)}
+                            title="Archive"
+                            className="rounded-[9px] border border-slate-200 p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        <button
+                          onClick={() => openReviewTray(assignment)}
+                          className="inline-flex items-center gap-1.5 rounded-[11px] bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-[var(--navy-hover)]"
+                        >
+                          <span>Review Submissions</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        onClick={() => openStudentStation(assignment)}
+                        className={`inline-flex items-center gap-1.5 rounded-[11px] px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs ${
+                          studentSub?.status === 'revision_requested'
+                            ? 'bg-amber-600 hover:bg-amber-700'
+                            : studentSub
+                            ? 'bg-slate-800 hover:bg-slate-900'
+                            : 'bg-[var(--navy)] hover:bg-[var(--navy-hover)]'
+                        }`}
+                      >
+                        <span>
+                          {studentSub?.status === 'revision_requested'
+                            ? 'Resubmit Work'
+                            : studentSub
+                            ? 'View Submission'
+                            : 'Submit Assignment'}
+                        </span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* Slide-over Drawer / Modal: "+ New Assignment" Builder */}
+      {/* ------------------------------------------------------------- */}
+      {isBuilderOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-end bg-slate-900/40 backdrop-blur-xs">
+          <div className="relative flex h-full w-full max-w-xl flex-col bg-white shadow-2xl">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+              <h2 className="text-base font-bold text-slate-900">
+                {editingAssignment ? 'Edit Assignment' : 'New Assignment'}
+              </h2>
+              <button
+                onClick={() => setIsBuilderOpen(false)}
+                className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Form Body */}
+            <form onSubmit={handleSaveAssignment} className="flex-1 space-y-5 overflow-y-auto p-6">
+              {builderError && (
+                <div className="rounded-[11px] border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+                  {builderError}
+                </div>
+              )}
+
+              {/* Title */}
+              <div>
+                <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                  Assignment Title
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Kinetic Energy Rube Goldberg Analysis"
+                  value={builderTitle}
+                  onChange={(e) => setBuilderTitle(e.target.value)}
+                  className="mt-1.5 w-full rounded-[11px] border border-slate-200 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                />
+              </div>
+
+              {/* Class & Session (2-column grid) */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                    Class
+                  </label>
+                  <select
+                    value={builderClassId}
+                    onChange={(e) => {
+                      setBuilderClassId(e.target.value)
+                      setBuilderSessionId('')
+                    }}
+                    className="mt-1.5 w-full rounded-[11px] border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-slate-400 focus:outline-hidden"
+                  >
+                    <option value="">School-Wide (All Classes)</option>
+                    {classes.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                    Link Session (Optional)
+                  </label>
+                  <select
+                    value={builderSessionId}
+                    onChange={(e) => setBuilderSessionId(e.target.value)}
+                    className="mt-1.5 w-full rounded-[11px] border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-slate-400 focus:outline-hidden"
+                  >
+                    <option value="">No linked session</option>
+                    {availableSessions.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Subject */}
+              <div>
+                <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                  Subject
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Science, Math, Humanities"
+                  value={builderSubject}
+                  onChange={(e) => setBuilderSubject(e.target.value)}
+                  className="mt-1.5 w-full rounded-[11px] border border-slate-200 px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                />
+              </div>
+
+              {/* Objectives Tag Input */}
+              <div>
+                <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                  Objectives <span className="font-normal text-slate-400">(press Enter to add)</span>
+                </label>
+                <div className="mt-1.5 flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="e.g. Calculate Potential Energy"
+                    value={newObjectiveText}
+                    onChange={(e) => setNewObjectiveText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        handleAddObjective()
+                      }
+                    }}
+                    className="flex-1 rounded-[11px] border border-slate-200 px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddObjective}
+                    className="rounded-[11px] border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Add
+                  </button>
+                </div>
+                {builderObjectives.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {builderObjectives.map((obj, idx) => (
+                      <span
+                        key={idx}
+                        className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-800"
+                      >
+                        <span>{obj}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveObjective(idx)}
+                          className="text-slate-400 hover:text-slate-700"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Schedule & Due Date */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                    Due Date
+                  </label>
+                  <input
+                    type="date"
+                    value={builderDueDate}
+                    onChange={(e) => setBuilderDueDate(e.target.value)}
+                    className="mt-1.5 w-full rounded-[11px] border border-slate-200 px-3 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-hidden"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                    Due Time
+                  </label>
+                  <input
+                    type="time"
+                    value={builderDueTime}
+                    onChange={(e) => setBuilderDueTime(e.target.value)}
+                    className="mt-1.5 w-full rounded-[11px] border border-slate-200 px-3 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-hidden"
+                  />
+                </div>
+              </div>
+
+              {/* Grading Style Toggle */}
+              <div>
+                <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                  Grading Scale
+                </label>
+                <div className="mt-1.5 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBuilderGradingStyle('mastery')}
+                    className={`rounded-[11px] border p-2.5 text-left text-xs transition-all ${
+                      builderGradingStyle === 'mastery'
+                        ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900'
+                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="font-semibold">0-4 Mastery Scale</div>
+                    <div className="text-[11px] text-slate-500">Beginning to Exemplary</div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setBuilderGradingStyle('points')}
+                    className={`rounded-[11px] border p-2.5 text-left text-xs transition-all ${
+                      builderGradingStyle === 'points'
+                        ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900'
+                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="font-semibold">Points Scoring</div>
+                    <div className="text-[11px] text-slate-500">e.g. 100 points scale</div>
+                  </button>
+                </div>
+                {builderGradingStyle === 'points' && (
+                  <div className="mt-2 flex items-center gap-2">
+                    <span className="text-xs text-slate-600">Max Points:</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={1000}
+                      value={builderPoints}
+                      onChange={(e) => setBuilderPoints(Number(e.target.value) || 100)}
+                      className="w-20 rounded-[9px] border border-slate-200 px-2 py-1 text-xs text-slate-800 focus:border-slate-400 focus:outline-hidden"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Allowed Submission Methods Grid (8 tools) */}
+              <div>
+                <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                  Allowed Submission Methods <span className="font-normal text-slate-400">(select 1 or more)</span>
+                </label>
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {SUBMISSION_METHODS.map((method) => {
+                    const isSelected = builderAllowedMethods.includes(method.id)
+                    const Icon = method.icon
+                    return (
+                      <button
+                        key={method.id}
+                        type="button"
+                        onClick={() => handleToggleMethod(method.id)}
+                        className={`flex flex-col items-center justify-center rounded-[11px] border p-2.5 text-center text-xs transition-all ${
+                          isSelected
+                            ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900 shadow-2xs'
+                            : 'border-slate-200 text-slate-500 hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="relative">
+                          <Icon className={`h-5 w-5 ${isSelected ? 'text-slate-900' : 'text-slate-400'}`} />
+                          {isSelected && (
+                            <span className="absolute -top-1 -right-2 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[var(--navy)] text-white">
+                              <Check className="h-2 w-2" />
+                            </span>
+                          )}
+                        </div>
+                        <span className="mt-1.5 text-[11px] leading-tight">{method.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Instructions / Prompt */}
+              <div>
+                <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                  Instructions / Prompt
+                </label>
+                <textarea
+                  rows={4}
+                  placeholder="Outline the steps, questions, or requirements for this assignment..."
+                  value={builderInstructions}
+                  onChange={(e) => setBuilderInstructions(e.target.value)}
+                  className="mt-1.5 w-full rounded-[11px] border border-slate-200 px-3.5 py-2 text-xs leading-relaxed text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                />
+              </div>
+
+              {/* Sticky Footer */}
+              <div className="sticky bottom-0 flex items-center justify-end gap-2 border-t border-slate-200 bg-white pt-4">
+                <button
+                  type="button"
+                  onClick={() => setIsBuilderOpen(false)}
+                  className="rounded-[11px] border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={builderSubmitting}
+                  className="rounded-[11px] bg-[var(--navy)] px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)] disabled:opacity-50"
+                >
+                  {builderSubmitting
+                    ? 'Saving...'
+                    : editingAssignment
+                    ? 'Save Changes'
+                    : 'Save & Publish'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* Teacher Review & Grading Tray (SpeedGrader Style) */}
+      {/* ------------------------------------------------------------- */}
+      {reviewAssignment && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-slate-900/60 backdrop-blur-xs">
+          {/* Top Bar */}
+          <div className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-3.5 shadow-2xs">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={closeReviewTray}
+                className="inline-flex items-center gap-1 rounded-[9px] border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                <span>Back</span>
+              </button>
+              <div className="h-4 w-px bg-slate-200" />
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">{reviewAssignment.title}</h2>
+                <p className="text-[11px] text-slate-500">
+                  {reviewAssignment.className || 'Class'} • {reviewAssignment.subject}
+                </p>
+              </div>
+            </div>
+
+            {/* Quick hotkey indicators */}
+            <div className="hidden items-center gap-4 text-xs text-slate-400 sm:flex">
+              <span>
+                Press <kbd className="rounded border bg-slate-100 px-1 py-0.5 font-mono text-[10px] text-slate-700">A</kbd> Approve
+              </span>
+              <span>
+                Press <kbd className="rounded border bg-slate-100 px-1 py-0.5 font-mono text-[10px] text-slate-700">R</kbd> Revision
+              </span>
+              <span>
+                <kbd className="rounded border bg-slate-100 px-1 py-0.5 font-mono text-[10px] text-slate-700">←</kbd> <kbd className="rounded border bg-slate-100 px-1 py-0.5 font-mono text-[10px] text-slate-700">→</kbd> Switch Student
+              </span>
+            </div>
+
+            <button
+              onClick={closeReviewTray}
+              className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Split View Content Area */}
+          <div className="flex flex-1 overflow-hidden bg-slate-100">
+            {/* Left Roster Panel */}
+            <div className="flex w-80 flex-col border-r border-slate-200 bg-white">
+              {/* Roster Filter */}
+              <div className="flex border-b border-slate-200 p-2">
+                <button
+                  onClick={() => setReviewFilter('needs_review')}
+                  className={`flex-1 rounded-[7px] py-1 text-center text-xs font-semibold transition-all ${
+                    reviewFilter === 'needs_review'
+                      ? 'bg-amber-100 text-amber-900'
+                      : 'text-slate-500 hover:bg-slate-50'
+                  }`}
+                >
+                  Needs Review
+                </button>
+                <button
+                  onClick={() => setReviewFilter('all')}
+                  className={`flex-1 rounded-[7px] py-1 text-center text-xs font-semibold transition-all ${
+                    reviewFilter === 'all'
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-500 hover:bg-slate-50'
+                  }`}
+                >
+                  All Roster
+                </button>
+              </div>
+
+              {/* Roster Items List */}
+              <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+                {reviewRoster.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-400">
+                    No submissions in this filter.
+                  </div>
+                ) : (
+                  reviewRoster.map((item) => {
+                    const isSelected = item.studentId === selectedStudentId
+                    return (
+                      <button
+                        key={item.studentId}
+                        onClick={() => setSelectedStudentId(item.studentId)}
+                        className={`flex w-full items-start gap-3 p-3.5 text-left transition-colors ${
+                          isSelected ? 'bg-slate-100' : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-bold text-slate-700">
+                          {item.studentName.slice(0, 2).toUpperCase()}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between">
+                            <div className="truncate text-xs font-semibold text-slate-900">
+                              {item.studentName}
+                            </div>
+                          </div>
+                          <div className="mt-1 flex items-center gap-1.5">
+                            {item.status === 'submitted' && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.2 text-[10px] font-semibold text-amber-700">
+                                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                                Needs Review
+                              </span>
+                            )}
+                            {item.status === 'reviewed' && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.2 text-[10px] font-semibold text-emerald-700">
+                                <CheckCircle2 className="h-2.5 w-2.5 text-emerald-600" />
+                                Approved
+                              </span>
+                            )}
+                            {item.status === 'revision_requested' && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2 py-0.2 text-[10px] font-semibold text-orange-700">
+                                <RotateCcw className="h-2.5 w-2.5 text-orange-600" />
+                                Revision
+                              </span>
+                            )}
+                            {item.status === 'not_submitted' && (
+                              <span className="text-[10px] text-slate-400">Not Submitted</span>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+                    )
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* Right Preview & Rapid Evaluation Panel */}
+            <div className="flex flex-1 flex-col overflow-y-auto">
+              {!activeReviewItem ? (
+                <div className="flex flex-1 items-center justify-center p-12 text-slate-400">
+                  Select a student from the roster to evaluate their submission.
+                </div>
+              ) : !activeReviewItem.submission ? (
+                <div className="flex flex-1 flex-col items-center justify-center p-12 text-center text-slate-500">
+                  <User className="h-10 w-10 text-slate-300" />
+                  <h3 className="mt-3 text-sm font-semibold text-slate-900">
+                    {activeReviewItem.studentName}
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500">
+                    This student has not submitted work for this assignment yet.
+                  </p>
+                </div>
+              ) : (
+                <div className="flex flex-1 flex-col justify-between p-6">
+                  {/* Submission Preview Container */}
+                  <div className="space-y-4">
+                    {/* Header info */}
+                    <div className="flex items-center justify-between rounded-[13px] border border-slate-200 bg-white p-4 shadow-xs">
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-900">
+                          {activeReviewItem.studentName}
+                        </h3>
+                        <p className="text-xs text-slate-500">
+                          Submitted on{' '}
+                          {new Date(activeReviewItem.submission.submitted_at).toLocaleString([], {
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                          })}
+                        </p>
+                      </div>
+                      <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 uppercase">
+                        {activeReviewItem.submission.submission_type.replace('_', ' ')}
+                      </span>
+                    </div>
+
+                    {/* Artifact Viewer based on submission_type */}
+                    <div className="rounded-[13px] border border-slate-200 bg-white p-6 shadow-xs">
+                      {/* Video Preview */}
+                      {activeReviewItem.submission.submission_type === 'recorded_video' && (
+                        <div className="space-y-3">
+                          <div className="flex aspect-video w-full items-center justify-center rounded-[11px] bg-slate-900 text-white">
+                            <div className="text-center">
+                              <Play className="mx-auto h-12 w-12 text-white/80" />
+                              <p className="mt-2 text-xs font-medium">Video Recording Preview</p>
+                            </div>
+                          </div>
+                          {activeReviewItem.submission.attachments?.[0]?.url && (
+                            <a
+                              href={activeReviewItem.submission.attachments[0].url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:underline"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              <span>Open raw video in new tab</span>
+                            </a>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Photo Preview */}
+                      {activeReviewItem.submission.submission_type === 'photo_evidence' && (
+                        <div className="space-y-3">
+                          {activeReviewItem.submission.attachments?.[0]?.url ? (
+                            <img
+                              src={activeReviewItem.submission.attachments[0].url}
+                              alt="Student Photo Evidence"
+                              className="max-h-96 w-auto rounded-[11px] object-contain"
+                            />
+                          ) : (
+                            <div className="flex h-64 items-center justify-center rounded-[11px] bg-slate-100 text-slate-400">
+                              <Camera className="h-8 w-8" />
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Whiteboard / Document / Audio / Journal */}
+                      {activeReviewItem.submission.submission_type === 'whiteboard_drawing' && (
+                        <div className="space-y-2">
+                          <div className="flex h-72 items-center justify-center rounded-[11px] border border-slate-200 bg-slate-50 text-slate-600">
+                            <div className="text-center">
+                              <PenTool className="mx-auto h-8 w-8 text-slate-400" />
+                              <p className="mt-2 text-xs font-medium">Whiteboard Canvas Drawing</p>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {activeReviewItem.submission.submission_type === 'document_pdf' && (
+                        <div className="flex items-center gap-3 rounded-[11px] border border-slate-200 bg-slate-50 p-4">
+                          <FileText className="h-8 w-8 text-blue-600" />
+                          <div className="flex-1">
+                            <div className="text-xs font-semibold text-slate-800">
+                              {activeReviewItem.submission.attachments?.[0]?.name || 'Document.pdf'}
+                            </div>
+                            <div className="text-[11px] text-slate-500">Document Submission</div>
+                          </div>
+                          {activeReviewItem.submission.attachments?.[0]?.url && (
+                            <a
+                              href={activeReviewItem.submission.attachments[0].url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="rounded-[9px] bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
+                            >
+                              Download
+                            </a>
+                          )}
+                        </div>
+                      )}
+
+                      {activeReviewItem.submission.submission_type === 'voice_memo' && (
+                        <div className="flex items-center gap-3 rounded-[11px] border border-slate-200 bg-slate-50 p-4">
+                          <Volume2 className="h-8 w-8 text-indigo-600" />
+                          <div className="flex-1">
+                            <div className="text-xs font-semibold text-slate-800">Voice Memo</div>
+                            <div className="text-[11px] text-slate-500">Audio Recording (0:45)</div>
+                          </div>
+                        </div>
+                      )}
+
+                      {activeReviewItem.submission.submission_type === 'project_link' && (
+                        <div className="rounded-[11px] border border-slate-200 bg-slate-50 p-4">
+                          <div className="text-xs font-semibold text-slate-800">Project URL</div>
+                          <a
+                            href={activeReviewItem.submission.response}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="mt-1 inline-flex items-center gap-1.5 text-xs text-blue-600 hover:underline"
+                          >
+                            <span>{activeReviewItem.submission.response}</span>
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        </div>
+                      )}
+
+                      {/* Text Journal or Written Response */}
+                      {(activeReviewItem.submission.submission_type === 'text_journal' ||
+                        activeReviewItem.submission.response) && (
+                        <div className="prose prose-sm max-w-none text-slate-800">
+                          <p className="whitespace-pre-wrap text-sm leading-relaxed">
+                            {activeReviewItem.submission.response}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Bottom Rapid Evaluation Bar */}
+                  <div className="mt-6 rounded-[13px] border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      {/* Grading Scale Input */}
+                      {reviewAssignment.grading_type === 'mastery' ? (
+                        <div>
+                          <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                            0-4 Mastery Evaluation
+                          </label>
+                          <div className="mt-1.5 flex items-center gap-1.5">
+                            {MASTERY_LEVELS.map((level) => (
+                              <button
+                                key={level.score}
+                                type="button"
+                                onClick={() => setGradeMastery(level.score)}
+                                title={level.cue}
+                                className={`rounded-[9px] px-3 py-1.5 text-xs font-semibold transition-all ${
+                                  gradeMastery === level.score
+                                    ? 'bg-[var(--navy)] text-white shadow-xs'
+                                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                }`}
+                              >
+                                {level.score} {level.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <div>
+                          <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                            Points (Max {reviewAssignment.points || 100})
+                          </label>
+                          <div className="mt-1.5 flex items-center gap-2">
+                            <input
+                              type="number"
+                              min={0}
+                              max={reviewAssignment.points || 100}
+                              value={gradeScore}
+                              onChange={(e) =>
+                                setGradeScore(e.target.value === '' ? '' : Number(e.target.value))
+                              }
+                              placeholder="Score"
+                              className="w-24 rounded-[9px] border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-900 focus:border-slate-400 focus:outline-hidden"
+                            />
+                            <span className="text-xs text-slate-400">
+                              / {reviewAssignment.points || 100}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Primary Action Buttons */}
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={gradeSubmitting}
+                          onClick={() => handleGradeSubmission('revision_requested')}
+                          className="rounded-[11px] border border-amber-300 px-4 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-50"
+                        >
+                          Request Revision
+                        </button>
+                        <button
+                          type="button"
+                          disabled={gradeSubmitting}
+                          onClick={() => handleGradeSubmission('reviewed')}
+                          className="inline-flex items-center gap-1.5 rounded-[11px] bg-emerald-600 px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          <span>1-Click Approve</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Targeted Feedback input */}
+                    <div>
+                      <input
+                        type="text"
+                        placeholder="Add targeted feedback note or revision instruction..."
+                        value={gradeFeedback}
+                        onChange={(e) => setGradeFeedback(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            handleGradeSubmission('reviewed')
+                          }
+                        }}
+                        className="w-full rounded-[11px] border border-slate-200 px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* Student Focused Submission Station */}
+      {/* ------------------------------------------------------------- */}
+      {studentActiveAssignment && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <div className="relative flex max-h-[90vh] w-full max-w-2xl flex-col rounded-[13px] border border-slate-200 bg-white shadow-2xl">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+              <div>
+                <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                  {studentActiveAssignment.className || 'Class Assignment'} •{' '}
+                  {formatDue(studentActiveAssignment.due_date)}
+                </span>
+                <h2 className="text-base font-bold text-slate-900">
+                  {studentActiveAssignment.title}
+                </h2>
+              </div>
+              <button
+                onClick={() => setStudentActiveAssignment(null)}
+                className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Submission Body */}
+            <form onSubmit={handleStudentSubmit} className="flex-1 space-y-5 overflow-y-auto p-6">
+              {studentSubmitSuccess && (
+                <div className="rounded-[11px] border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">
+                  Assignment submitted successfully!
+                </div>
+              )}
+
+              {/* Instructions and Objectives */}
+              <div className="rounded-[11px] border border-slate-100 bg-slate-50 p-4">
+                <div className="text-xs font-bold text-slate-700 uppercase">Instructions</div>
+                <p className="mt-1 text-xs leading-relaxed text-slate-700">
+                  {studentActiveAssignment.instructions || 'Follow classroom guidance for this assignment.'}
+                </p>
+
+                {studentActiveAssignment.objectives?.length > 0 && (
+                  <div className="mt-3 border-t border-slate-200 pt-2.5">
+                    <div className="text-[11px] font-semibold text-slate-500 uppercase">Objectives:</div>
+                    <ul className="mt-1 list-disc pl-4 text-xs text-slate-600">
+                      {studentActiveAssignment.objectives.map((obj, i) => (
+                        <li key={i}>{obj}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+
+              {/* Method Selector (showing ONLY teacher-allowed tools) */}
+              <div>
+                <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                  Submission Method
+                </label>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {(studentActiveAssignment.submission_types as SubmissionMethodType[]).map((mId) => {
+                    const method = SUBMISSION_METHODS.find((m) => m.id === mId)
+                    if (!method) return null
+                    const Icon = method.icon
+                    const isSelected = studentSelectedMethod === mId
+                    return (
+                      <button
+                        key={mId}
+                        type="button"
+                        onClick={() => setStudentSelectedMethod(mId)}
+                        className={`inline-flex items-center gap-1.5 rounded-[11px] border px-3 py-2 text-xs transition-all ${
+                          isSelected
+                            ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900 shadow-2xs'
+                            : 'border-slate-200 text-slate-600 hover:border-slate-300'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                        <span>{method.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Active Hand-In Work Area */}
+              <div className="rounded-[11px] border border-slate-200 bg-white p-4">
+                {studentSelectedMethod === 'recorded_video' && (
+                  <div className="space-y-3">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Video File or Share Link
+                    </label>
+                    <input
+                      type="url"
+                      placeholder="Paste link to Google Drive, Loom, YouTube or file URL..."
+                      value={studentAttachmentUrl}
+                      onChange={(e) => {
+                        setStudentAttachmentUrl(e.target.value)
+                        setStudentAttachmentName('Video Recording')
+                      }}
+                      className="w-full rounded-[9px] border border-slate-200 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                    />
+                  </div>
+                )}
+
+                {studentSelectedMethod === 'photo_evidence' && (
+                  <div className="space-y-3">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Photo Evidence Link or URL
+                    </label>
+                    <input
+                      type="url"
+                      placeholder="Paste image URL (e.g. Google Photos, Cloudinary)..."
+                      value={studentAttachmentUrl}
+                      onChange={(e) => {
+                        setStudentAttachmentUrl(e.target.value)
+                        setStudentAttachmentName('Photo Evidence')
+                      }}
+                      className="w-full rounded-[9px] border border-slate-200 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                    />
+                  </div>
+                )}
+
+                {studentSelectedMethod === 'project_link' && (
+                  <div className="space-y-3">
+                    <label className="block text-xs font-semibold text-slate-700">Project Link</label>
+                    <input
+                      type="url"
+                      placeholder="https://github.com/..., https://figma.com/..., etc."
+                      value={studentLinkUrl}
+                      onChange={(e) => setStudentLinkUrl(e.target.value)}
+                      className="w-full rounded-[9px] border border-slate-200 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                    />
+                  </div>
+                )}
+
+                {(studentSelectedMethod === 'text_journal' ||
+                  studentSelectedMethod === 'whiteboard_drawing' ||
+                  studentSelectedMethod === 'document_pdf') && (
+                  <div className="space-y-2">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Written Response / Journal Reflection
+                    </label>
+                    <textarea
+                      rows={5}
+                      placeholder="Write your response, observations, or reflection here..."
+                      value={studentTextResponse}
+                      onChange={(e) => setStudentTextResponse(e.target.value)}
+                      className="w-full rounded-[9px] border border-slate-200 p-3 text-xs leading-relaxed text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Student Reflection Note */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-600">
+                  Student Reflection Note (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Added an extra drop tower to test speed!"
+                  value={studentReflectionNote}
+                  onChange={(e) => setStudentReflectionNote(e.target.value)}
+                  className="mt-1 w-full rounded-[9px] border border-slate-200 px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                />
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setStudentActiveAssignment(null)}
+                  className="rounded-[11px] border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={studentSubmitting}
+                  className="rounded-[11px] bg-[var(--navy)] px-6 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)] disabled:opacity-50"
+                >
+                  {studentSubmitting ? 'Submitting...' : 'Submit Assignment'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

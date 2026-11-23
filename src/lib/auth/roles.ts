@@ -80,6 +80,7 @@ export function canAccessPath(role: UserRole, pathname: string) {
       '/student-work',
       '/student-messages',
       '/student-account',
+      '/assignments',
     ],
     teacher_guide: [
       '/classes',
@@ -98,6 +99,7 @@ export function canAccessPath(role: UserRole, pathname: string) {
       '/teacher-account',
       '/lesson-planning',
       '/courses',
+      '/assignments',
     ],
   }
 

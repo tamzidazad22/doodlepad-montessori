@@ -22,7 +22,7 @@ const sub = (key: string) => SUBMODULE_DEFINITIONS.find((s: { key: string }) => 
 test('taxonomy counts and unique keys', () => {
   assert.equal(DOMAINS.length, 6)
   assert.equal(MODULE_DEFINITIONS.length, 22)
-  assert.equal(SUBMODULE_DEFINITIONS.length, 43)
+  assert.equal(SUBMODULE_DEFINITIONS.length, 44)
   for (const list of [DOMAINS, MODULE_DEFINITIONS, SUBMODULE_DEFINITIONS]) {
     const keys = list.map((x: { key: string }) => x.key)
     assert.equal(new Set(keys).size, keys.length)
@@ -104,7 +104,7 @@ test('legacy DB record keeps legacy booleans and expands submodules', () => {
   // core submodules default on
   for (const k of ['students.directory', 'safety.evacuation_manifest', 'staff.directory_roles', 'payroll.external_export', 'newsletters.distribution', 'settings.branding_terminology', 'roles.access_control'])
     assert.equal(out[k], true, k)
-  assert.equal(subKeys.filter((k) => typeof out[k] === 'boolean').length, 43)
+  assert.equal(subKeys.filter((k) => typeof out[k] === 'boolean').length, 44)
 })
 
 test('every legacy boolean combination round-trips (when consistent)', () => {
@@ -186,7 +186,7 @@ test('normalization is idempotent', () => {
   }
 })
 
-test('presets: all 43 keys, legacy booleans unchanged, consistent with defaultPresets', () => {
+test('presets: all 44 keys, legacy booleans unchanged, consistent with defaultPresets', () => {
   const expectedLegacy: Record<string, Record<string, boolean>> = {
     microschool: {
       portfolios: true, curriculum: true, gradebook: false, daily_care: false, health_safety: true, attendance: true,
@@ -206,10 +206,10 @@ test('presets: all 43 keys, legacy booleans unchanged, consistent with defaultPr
     },
   }
   const expectedEnabledCounts: Record<string, number> = {
-    microschool: 36,
-    hybrid_microschool: 38,
+    microschool: 37,
+    hybrid_microschool: 39,
     childcare: 31,
-    elementary: 40,
+    elementary: 41,
   }
   for (const [arch, preset] of Object.entries(ARCHETYPE_PRESETS) as Array<[string, Record<string, unknown>]>) {
     for (const [k, v] of Object.entries(expectedLegacy[arch])) {

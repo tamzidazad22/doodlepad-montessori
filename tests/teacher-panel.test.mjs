@@ -15,13 +15,13 @@ test('teacher navigation has Messages, and Messages and Account are inside their
   const teacherLinks = nav.primaryNavigation('teacher_guide').flatMap((g) => g.links)
   assert.deepEqual(
     teacherLinks.map((l) => l.label),
-    ["Today's Hub", 'Sessions Calendar', 'Weekly Theme', 'Whiteboard', 'My Classes', 'Student Progress', 'Messages'],
+    ["Today's Hub", 'Sessions Calendar', 'Weekly Theme', 'Whiteboard', 'Assignments', 'My Classes', 'Student Progress', 'Messages'],
   )
   assert.equal(nav.navigationSection('teacher_guide', '/teacher-messages'), 'messages')
   assert.equal(nav.navigationSection('teacher_guide', '/teacher-account'), 'account')
-  for (const p of ['/teacher-messages', '/teacher-account', '/sessions'])
+  for (const p of ['/teacher-messages', '/teacher-account', '/sessions', '/assignments'])
     assert.equal(roles.canAccessPath('teacher_guide', p), true, p)
-  for (const p of ['/billing', '/settings', '/parents', '/families', '/assignments', '/quizzes'])
+  for (const p of ['/billing', '/settings', '/parents', '/families', '/quizzes'])
     assert.equal(roles.canAccessPath('teacher_guide', p), false, p)
 })
 

@@ -64,6 +64,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     if (matchesPath(path, '/learning-progress')) return 'progress'
     if (matchesPath(path, '/gradebook')) return 'gradebook'
     if (matchesPath(path, '/whiteboard')) return 'whiteboard'
+    if (matchesPath(path, '/assignments')) return 'assignments'
     if (matchesPath(path, '/weekly-theme')) return 'weekly-theme'
     if (matchesPath(path, '/newsletters')) return 'newsletters'
     if (
@@ -93,6 +94,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     if (matchesPath(path, '/teacher-progress')) return 'progress'
     if (matchesPath(path, '/gradebook')) return 'gradebook'
     if (matchesPath(path, '/whiteboard')) return 'whiteboard'
+    if (matchesPath(path, '/assignments')) return 'assignments'
     if (matchesPath(path, '/weekly-theme')) return 'weekly-theme'
     if (matchesPath(path, '/teacher-messages')) return 'messages'
     if (matchesPath(path, '/teacher-account')) return 'account'
@@ -103,6 +105,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
 
   if (role === 'student') {
     if (matchesPath(path, '/student-work')) return 'work'
+    if (matchesPath(path, '/assignments')) return 'assignments'
     if (matchesPath(path, '/student-messages')) return 'messages'
     if (matchesPath(path, '/student-account')) return 'account'
     return matchesPath(path, '/student-learning') ? 'learning' : 'today'
@@ -146,6 +149,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
             { href: '/sessions', label: 'Daily Routine', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
             { href: '/curriculum', label: 'Learning Plans', section: 'curriculum', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
             { href: '/whiteboard', label: 'Whiteboard', section: 'whiteboard', icon: 'classes', module: 'curriculum', submodule: 'curriculum.whiteboard_studio' },
+            { href: '/assignments', label: 'Assignments', section: 'assignments', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.assignments' },
             { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
             { href: '/learning-progress', label: 'Daily Care & Milestones', section: 'progress', icon: 'portfolio', module: 'portfolios', alternateModule: 'gradebook', submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
           ],
@@ -194,6 +198,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
             { href: '/curriculum', label: 'Curriculum & Units', section: 'curriculum', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
             { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.weekly_themes' },
             { href: '/whiteboard', label: 'Whiteboard', section: 'whiteboard', icon: 'classes', module: 'curriculum', submodule: 'curriculum.whiteboard_studio' },
+            { href: '/assignments', label: 'Assignments', section: 'assignments', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.assignments' },
             { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
             { href: '/learning-progress', label: 'Student Progress', section: 'progress', icon: 'portfolio', module: 'gradebook', submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
           ],
@@ -246,6 +251,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           { href: '/curriculum', label: 'Curriculum', section: 'curriculum', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
           { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.weekly_themes' },
           { href: '/whiteboard', label: 'Whiteboard', section: 'whiteboard', icon: 'classes', module: 'curriculum', submodule: 'curriculum.whiteboard_studio' },
+          { href: '/assignments', label: 'Assignments', section: 'assignments', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.assignments' },
           { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
           { href: '/learning-progress', label: isHybrid ? 'Mastery & Gradebook' : 'Progress Reports', section: 'progress', icon: 'portfolio', module: 'portfolios', ...(isHybrid ? { alternateModule: 'gradebook' as const } : {}), submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
           ...gradebookLink,
@@ -296,6 +302,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           { href: '/sessions', label: archetype === 'elementary' ? 'Bell Schedule' : 'Sessions Calendar', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
           { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.weekly_themes' },
           { href: '/whiteboard', label: 'Whiteboard', section: 'whiteboard', icon: 'classes', module: 'curriculum', submodule: 'curriculum.whiteboard_studio' },
+          { href: '/assignments', label: 'Assignments', section: 'assignments', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.assignments' },
         ],
       },
       {
@@ -324,6 +331,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           { href: '/student-home', label: 'Today', section: 'today', icon: 'home' },
           { href: '/student-learning', label: 'My Learning', section: 'learning', icon: 'learning', module: 'curriculum' },
           { href: '/student-work', label: 'My Work', section: 'work', icon: 'work' },
+          { href: '/assignments', label: 'Assignments', section: 'assignments', icon: 'work', module: 'curriculum', submodule: 'curriculum.assignments' },
           { href: '/student-messages', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },
         ],
       },

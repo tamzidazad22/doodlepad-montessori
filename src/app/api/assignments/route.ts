@@ -1,0 +1,59 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { requireOperatorSchool } from '@/lib/auth/operator'
+import { fetchAssignments, createAssignment } from '@/lib/assignments-server'
+
+const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
+
+// GET /api/assignments?classId=...&sessionId=...&status=...
+export async function GET(req: NextRequest) {
+  try {
+    const access = await requireOperatorSchool()
+    if ('error' in access) return fail(access.error, access.status)
+    const p = req.nextUrl.searchParams
+    const assignments = await fetchAssignments(createAdminClient(), access.schoolId, {
+      classId: p.get('classId'),
+      sessionId: p.get('sessionId'),
+      status: p.get('status'),
+    })
+    return NextResponse.json({ assignments })
+  } catch {
+    return fail('Assignments could not be loaded.', 500)
+  }
+}
+
+// POST /api/assignments  { title, classId?, sessionId?, subject?, instructions?, objectives?, submissionTypes?, gradingType?, points?, dueDate?, status? }
+export async function POST(req: NextRequest) {
+  try {
+    const access = await requireOperatorSchool()
+    if ('error' in access) return fail(access.error, access.status)
+    const body = await req.json().catch(() => null)
+    if (!body || typeof body !== 'object') return fail('Send the assignment as JSON.', 400)
+    const { title, classId, sessionId, subject, instructions, objectives, submissionTypes, gradingType, points, dueDate, status, quizData } =
+      body as Record<string, unknown>
+    if (!title || typeof title !== 'string' || !title.trim())
+      return fail('Title is required.', 400)
+    const assignment = await createAssignment(createAdminClient(), {
+      school_id: access.schoolId,
+      title: title.trim(),
+      class_id: typeof classId === 'string' ? classId : null,
+      session_id: typeof sessionId === 'string' ? sessionId : null,
+      subject: typeof subject === 'string' ? subject : undefined,
+      instructions: typeof instructions === 'string' ? instructions : undefined,
+      objectives: Array.isArray(objectives) ? (objectives as string[]) : undefined,
+      submission_types: Array.isArray(submissionTypes) ? (submissionTypes as string[]) : undefined,
+      grading_type:
+        gradingType === 'points' || gradingType === 'complete'
+          ? (gradingType as 'points' | 'complete')
+          : 'mastery',
+      points: typeof points === 'number' ? points : undefined,
+      due_date: typeof dueDate === 'string' ? dueDate : null,
+      status: status === 'draft' || status === 'archived' ? (status as 'draft' | 'archived') : 'published',
+      quiz_data: Array.isArray(quizData) ? quizData : undefined,
+      created_by: access.user.id,
+    })
+    return NextResponse.json({ assignment }, { status: 201 })
+  } catch {
+    return fail('Assignment could not be saved.', 500)
+  }
+}
