@@ -241,11 +241,12 @@ export type BoardCanvasProps = {
   readOnly?: boolean
   onChange: (next: BoardObject[]) => void
   onActivity?: () => void
+  className?: string
 }
 
 const EMPTY_LAYERS: BoardObject[][] = []
 
-export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay = EMPTY_LAYERS, template, tool, color, width, zoom, readOnly, onChange, onActivity }: BoardCanvasProps) {
+export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay = EMPTY_LAYERS, template, tool, color, width, zoom, readOnly, onChange, onActivity, className }: BoardCanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const draft = useRef<Draft>(null)
@@ -369,7 +370,7 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
 
   const scale = scaledWidth / BOARD_WIDTH
   return (
-    <div ref={wrapRef} className="max-h-[70vh] w-full overflow-auto rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-1">
+    <div ref={wrapRef} className={`w-full overflow-auto rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-1 ${className ?? 'max-h-[70vh]'}`}>
       <div className="relative" style={{ width: scaledWidth, height: scaledHeight }}>
         <canvas
           ref={canvasRef}

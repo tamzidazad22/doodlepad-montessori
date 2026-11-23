@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowUpRight, Circle, Eraser, Highlighter, Minus, Pen, Redo2, Square, StickyNote, Trash2, Type, Undo2, ZoomIn, ZoomOut, Maximize2 } from 'lucide-react'
+import { ArrowUpRight, Circle, Eraser, ExternalLink, Highlighter, Maximize2, Minimize2, Minus, Pen, Redo2, Square, StickyNote, Trash2, Type, Undo2, ZoomIn, ZoomOut } from 'lucide-react'
 import { BOARD_COLORS, STROKE_WIDTHS } from '@/lib/whiteboard'
 import type { ToolId } from './WhiteboardCanvas'
 
@@ -35,6 +35,9 @@ export type ToolbarProps = {
   zoom: number
   setZoom: (z: number) => void
   disabled?: boolean
+  isFullscreen?: boolean
+  onToggleFullscreen?: () => void
+  onOpenNewWindow?: () => void
 }
 
 export default function WhiteboardToolbar(p: ToolbarProps) {
@@ -86,16 +89,49 @@ export default function WhiteboardToolbar(p: ToolbarProps) {
         <button type="button" onClick={() => zoomBy(-0.25)} disabled={p.zoom <= 0.5} aria-label="Zoom out" title="Zoom out" className={`${btn} ${idle}`}>
           <ZoomOut className="h-4 w-4" />
         </button>
-        <span className="w-10 text-center text-xs font-semibold text-slate-600" aria-live="polite">
+        <button
+          type="button"
+          onClick={() => p.setZoom(1)}
+          disabled={p.disabled}
+          aria-label="Reset zoom to 100%"
+          title="Reset zoom to 100%"
+          className="min-w-10 rounded px-1.5 py-1 text-center text-xs font-semibold text-slate-600 hover:bg-[var(--bg-soft)] transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+        >
           {Math.round(p.zoom * 100)}%
-        </span>
+        </button>
         <button type="button" onClick={() => zoomBy(0.25)} disabled={p.zoom >= 3} aria-label="Zoom in" title="Zoom in" className={`${btn} ${idle}`}>
           <ZoomIn className="h-4 w-4" />
         </button>
-        <button type="button" onClick={() => p.setZoom(1)} aria-label="Reset zoom" title="Reset zoom" className={`${btn} ${idle}`}>
-          <Maximize2 className="h-4 w-4" />
-        </button>
       </div>
+      {(p.onToggleFullscreen || p.isFullscreen !== undefined || p.onOpenNewWindow) && (
+        <div className="flex items-center gap-1" role="group" aria-label="Display">
+          {(p.onToggleFullscreen || p.isFullscreen !== undefined) && (
+            <button
+              type="button"
+              onClick={p.onToggleFullscreen}
+              disabled={p.disabled || !p.onToggleFullscreen}
+              aria-label={p.isFullscreen ? 'Exit full screen' : 'Full screen'}
+              title={p.isFullscreen ? 'Exit full screen' : 'Full screen'}
+              aria-pressed={p.isFullscreen}
+              className={`${btn} ${p.isFullscreen ? active : idle}`}
+            >
+              {p.isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            </button>
+          )}
+          {p.onOpenNewWindow && (
+            <button
+              type="button"
+              onClick={p.onOpenNewWindow}
+              disabled={p.disabled}
+              aria-label="Open in new window"
+              title="Open in new window"
+              className={`${btn} ${idle}`}
+            >
+              <ExternalLink className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      )}
     </div>
   )
 }

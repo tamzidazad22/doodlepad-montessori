@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Columns2, Download, Focus, LayoutGrid, MessageSquarePlus, Paperclip, Presentation, Save, X } from 'lucide-react'
+import { Check, Columns2, Download, ExternalLink, Focus, LayoutGrid, MessageSquarePlus, Paperclip, Presentation, Save, X } from 'lucide-react'
 import BoardCanvas, { MiniBoard, exportBoardPng, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
 import { LEVEL_LABELS } from '@/lib/gradebook-grid'
@@ -169,6 +169,75 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
   const [studentTab, setStudentTab] = useState<'mine' | 'teacher'>('mine')
   const [ready, setReady] = useState(false)
   const [broadcasting, setBroadcasting] = useState(false)
+
+  // Fullscreen state & container ref
+  const canvasWrapperRef = useRef<HTMLDivElement>(null)
+  const [isFullscreen, setIsFullscreen] = useState(false)
+  const [isCssFullscreen, setIsCssFullscreen] = useState(false)
+
+  const toggleFullscreen = useCallback(async () => {
+    if (isFullscreen) {
+      if (typeof document !== 'undefined' && document.fullscreenElement) {
+        try {
+          await document.exitFullscreen()
+        } catch {
+          // Ignore exit error
+        }
+      }
+      setIsFullscreen(false)
+      setIsCssFullscreen(false)
+    } else {
+      const el = canvasWrapperRef.current
+      if (el && typeof el.requestFullscreen === 'function') {
+        try {
+          await el.requestFullscreen()
+          setIsFullscreen(true)
+          setIsCssFullscreen(false)
+        } catch {
+          // Fallback to CSS fullscreen when requestFullscreen is rejected or blocked
+          setIsFullscreen(true)
+          setIsCssFullscreen(true)
+        }
+      } else {
+        setIsFullscreen(true)
+        setIsCssFullscreen(true)
+      }
+    }
+  }, [isFullscreen])
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      const isDocFullscreen = Boolean(typeof document !== 'undefined' && document.fullscreenElement)
+      if (isDocFullscreen) {
+        setIsFullscreen(true)
+      } else {
+        setIsFullscreen(false)
+        setIsCssFullscreen(false)
+      }
+    }
+    document.addEventListener('fullscreenchange', handleFullscreenChange)
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange)
+  }, [])
+
+  useEffect(() => {
+    if (!isCssFullscreen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFullscreen(false)
+        setIsCssFullscreen(false)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isCssFullscreen])
+
+  const handleOpenNewWindow = useCallback(() => {
+    if (typeof window === 'undefined') return
+    const currentUrl = new URL(window.location.href)
+    if (klass?.id) currentUrl.searchParams.set('class', klass.id)
+    if (session?.id) currentUrl.searchParams.set('session', session.id)
+    window.open(currentUrl.toString(), '_blank', 'noopener,noreferrer')
+  }, [klass?.id, session?.id])
 
   const dirty = useRef(false) // local edits not yet loaded from / saved to the server
   const loaded = useRef(false)
@@ -462,8 +531,26 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
     [studentBoards, feedback],
   )
   const toolbarBase = { tool, setTool, color, setColor, width, setWidth, zoom, setZoom }
-  const mainTools = { ...toolbarBase, canUndo: canUndo(hist), canRedo: canRedo(hist), onUndo: () => apply(undo), onRedo: () => apply(redo), onClear: () => apply((x) => commit(x, [])) }
-  const feedbackTools = { ...toolbarBase, canUndo: canUndo(fbHist), canRedo: canRedo(fbHist), onUndo: () => changeFeedback(undo), onRedo: () => changeFeedback(redo), onClear: () => changeFeedback((x) => commit(x, [])) }
+  const mainTools = {
+    ...toolbarBase,
+    canUndo: canUndo(hist),
+    canRedo: canRedo(hist),
+    onUndo: () => apply(undo),
+    onRedo: () => apply(redo),
+    onClear: () => apply((x) => commit(x, [])),
+    isFullscreen,
+    onToggleFullscreen: toggleFullscreen,
+    onOpenNewWindow: handleOpenNewWindow,
+  }
+  const feedbackTools = {
+    ...toolbarBase,
+    canUndo: canUndo(fbHist),
+    canRedo: canRedo(fbHist),
+    onUndo: () => changeFeedback(undo),
+    onRedo: () => changeFeedback(redo),
+    onClear: () => changeFeedback((x) => commit(x, [])),
+    onOpenNewWindow: handleOpenNewWindow,
+  }
   const statusTone: Record<StudentStatus, string> = {
     active: 'bg-[var(--bg-soft)] text-slate-600',
     drawing: 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]',
@@ -508,6 +595,16 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
           </div>
           <div className="flex items-center gap-3">
             <span className="text-xs text-slate-500">{saveLabel}</span>
+            <button
+              type="button"
+              className={secondary}
+              onClick={handleOpenNewWindow}
+              title="Open in new window"
+              aria-label="Open in new window"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              New window
+            </button>
             {studentTab === 'mine' && (
               <button type="button" className={ready ? secondary : primary} onClick={() => { dirty.current = true; setReady((r) => !r) }} aria-pressed={ready}>
                 <Check className="h-4 w-4" />
@@ -517,11 +614,28 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
           </div>
         </div>
         {studentTab === 'mine' ? (
-          <>
+          <div
+            ref={canvasWrapperRef}
+            className={
+              isFullscreen
+                ? 'fixed inset-0 z-50 flex flex-col bg-[var(--bg,#f8fafc)] p-4 space-y-2 overflow-hidden'
+                : 'space-y-2'
+            }
+          >
             <WhiteboardToolbar {...mainTools} />
-            <BoardCanvas objects={hist.present} overlay={mineFeedback} template={template} tool={tool} color={color} width={width} zoom={zoom} onChange={onChange} />
+            <BoardCanvas
+              objects={hist.present}
+              overlay={mineFeedback}
+              template={template}
+              tool={tool}
+              color={color}
+              width={width}
+              zoom={zoom}
+              onChange={onChange}
+              className={isFullscreen ? 'flex-1 min-h-0' : undefined}
+            />
             {(feedback[self?.id ?? '']?.length ?? 0) > 0 && <p className="text-xs font-semibold text-[var(--emerald-dark)]">Your teacher left feedback on your board.</p>}
-          </>
+          </div>
         ) : (
           <BoardCanvas objects={teacherDoc?.objects ?? []} template={teacherDoc?.template ?? 'blank'} tool="pen" color={color} width={width} zoom={zoom} readOnly onChange={() => {}} />
         )}
@@ -537,9 +651,25 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
     { id: 'split', label: 'Split screen', icon: Columns2 },
   ]
   const teacherCanvas = (
-    <div className="space-y-2">
+    <div
+      ref={canvasWrapperRef}
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-50 flex flex-col bg-[var(--bg,#f8fafc)] p-4 space-y-2 overflow-hidden'
+          : 'space-y-2'
+      }
+    >
       <WhiteboardToolbar {...mainTools} />
-      <BoardCanvas objects={hist.present} template={template} tool={tool} color={color} width={width} zoom={zoom} onChange={onChange} />
+      <BoardCanvas
+        objects={hist.present}
+        template={template}
+        tool={tool}
+        color={color}
+        width={width}
+        zoom={zoom}
+        onChange={onChange}
+        className={isFullscreen ? 'flex-1 min-h-0' : undefined}
+      />
     </div>
   )
   const tile = (s: { id: string; name: string }) => {
@@ -626,6 +756,16 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
         <div className="flex flex-wrap items-center gap-3">
           {templatePicker}
           <span className="text-xs text-slate-500">{saveLabel}</span>
+          <button
+            type="button"
+            className={secondary}
+            onClick={handleOpenNewWindow}
+            title="Open in new window"
+            aria-label="Open in new window"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            New window
+          </button>
           <button type="button" className={secondary} onClick={() => download('png')}>
             <Download className="h-3.5 w-3.5" />
             PNG
