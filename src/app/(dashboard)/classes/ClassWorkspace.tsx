@@ -498,6 +498,8 @@ export default function ClassWorkspace({
   const [sessionsLoaded, setSessionsLoaded] = useState(false)
   const [sessionsError, setSessionsError] = useState('')
   const [expandedSessions, setExpandedSessions] = useState<Set<string>>(new Set())
+  const [activeTheme, setActiveTheme] = useState<{ question: string; subject_focus: { subject: string; focus: string }[] } | null>(null)
+  const [themeFocusSession, setThemeFocusSession] = useState<string | null>(null)
   const [generateScheduleOpen, setGenerateScheduleOpen] = useState(false)
   const [genTitle, setGenTitle] = useState('')
   const [genStartDate, setGenStartDate] = useState('')
@@ -524,6 +526,16 @@ export default function ClassWorkspace({
         .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime())
       setSessionsTab(classSessions)
       setSessionsLoaded(true)
+      // Fetch active weekly theme for this class
+      try {
+        const today = new Date().toISOString().slice(0, 10)
+        const themeRes = await fetch(`/api/weekly-themes?from=${today}&to=${today}${editor.id ? `&classId=${editor.id}` : ''}`)
+        if (themeRes.ok) {
+          const { themes } = await themeRes.json() as { themes: Array<{ question: string; subject_focus: { subject: string; focus: string }[]; week_start: string; class_id: string | null }> }
+          const hit = themes.find((t) => t.class_id === editor.id) ?? themes.find((t) => !t.class_id) ?? null
+          setActiveTheme(hit ? { question: hit.question, subject_focus: hit.subject_focus ?? [] } : null)
+        }
+      } catch { /* non-critical */ }
     } catch (err) {
       setSessionsError(err instanceof Error ? err.message : 'Failed to load sessions.')
     } finally {
@@ -1555,6 +1567,21 @@ export default function ClassWorkspace({
             </div>
           )}
 
+          {/* Active Weekly Inquiry */}
+          {activeTheme && (
+            <div className="flex flex-wrap items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-bold uppercase tracking-wider text-emerald-700 mb-0.5">Active Inquiry Question</p>
+                <p className="text-sm font-semibold text-[var(--navy)]">{activeTheme.question}</p>
+                {activeTheme.subject_focus.length > 0 && (
+                  <p className="mt-1 text-xs text-emerald-700">
+                    Subject focus: {activeTheme.subject_focus.map((s) => s.subject).join(', ')}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Sessions list */}
           {sessionsLoading ? (
             <div className="flex items-center justify-center py-12 text-slate-500 text-sm gap-2">
@@ -1646,6 +1673,31 @@ export default function ClassWorkspace({
                     {/* Expanded detail */}
                     {isExpanded && (
                       <div className="border-t border-[var(--line)] bg-slate-50/40 p-5 space-y-5">
+                        {/* Apply Theme Focus */}
+                        {activeTheme && activeTheme.subject_focus.length > 0 && (
+                          <div className="space-y-2 pb-4 border-b border-[var(--line)]">
+                            <p className="text-xs font-bold text-emerald-700 uppercase tracking-wider">Apply Theme Focus</p>
+                            <div className="flex flex-wrap gap-2">
+                              {activeTheme.subject_focus.map((sf) => (
+                                <button
+                                  key={sf.subject}
+                                  type="button"
+                                  onClick={() => setThemeFocusSession(themeFocusSession === `${session.id}:${sf.subject}` ? null : `${session.id}:${sf.subject}`)}
+                                  className="rounded-full border border-emerald-200 bg-white px-3 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-50"
+                                >
+                                  {sf.subject}
+                                </button>
+                              ))}
+                            </div>
+                            {activeTheme.subject_focus
+                              .filter((sf) => themeFocusSession === `${session.id}:${sf.subject}`)
+                              .map((sf) => (
+                                <div key={sf.subject} className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+                                  <span className="font-semibold">{sf.subject}:</span> {sf.focus}
+                                </div>
+                              ))}
+                          </div>
+                        )}
                         {/* Overview & Prep */}
                         <div className="space-y-3">
                           <h4 className="text-xs font-bold text-[var(--navy)] uppercase tracking-wider flex items-center gap-1.5">

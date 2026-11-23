@@ -79,6 +79,11 @@ export default function WhiteboardClient(props: Props) {
     window.history.replaceState(null, '', `${window.location.pathname}${q.toString() ? `?${q}` : ''}`)
   }, [session, klass])
 
+  const [themeQuestion, setThemeQuestion] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null
+    return new URLSearchParams(window.location.search).get('themeQuestion')
+  })
+
   if (!klass)
     return (
       <div className="rounded-xl border border-[var(--line)] bg-white p-6">
@@ -131,14 +136,14 @@ export default function WhiteboardClient(props: Props) {
           </label>
         </div>
       </header>
-      <Studio key={`${klass.id}:${session?.id ?? ''}`} {...props} klass={klass} session={session} />
+      <Studio key={`${klass.id}:${session?.id ?? ''}`} {...props} klass={klass} session={session} themeQuestion={themeQuestion} onClearThemeQuestion={() => setThemeQuestion(null)} />
     </div>
   )
 }
 
 // ---- Studio: one board scope (class + optional session) ----------------------------------------------
 
-function Studio({ mode, klass, session, self, gradebookEnabled }: Props & { klass: WhiteboardClass; session: WhiteboardSession | null }) {
+function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, onClearThemeQuestion }: Props & { klass: WhiteboardClass; session: WhiteboardSession | null; themeQuestion?: string | null; onClearThemeQuestion?: () => void }) {
   const isTeacher = mode === 'teacher'
   const sessionId = session?.id ?? null
   const scopeQs = `class=${klass.id}${session ? `&session=${session.id}` : ''}`
@@ -177,6 +182,25 @@ function Studio({ mode, klass, session, self, gradebookEnabled }: Props & { klas
     [],
   )
   const onChange = useCallback((next: BoardObject[]) => apply((h) => commit(h, next)), [apply])
+
+  // Inject a Weekly Inquiry starter sticky when themeQuestion is provided via URL param
+  useEffect(() => {
+    if (!themeQuestion || !isTeacher) return
+    const starterText = `💡 Weekly Inquiry Question:\n${themeQuestion}\n\nBrainstorm & observe:`
+    const starterObj: BoardObject = {
+      id: uid(),
+      type: 'text',
+      variant: 'sticky',
+      color: '#fbbf24',
+      x: 120,
+      y: 80,
+      text: starterText,
+      size: 20,
+    }
+    setHist((h) => commit(h, [...h.present, starterObj]))
+    onClearThemeQuestion?.()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [themeQuestion])
 
   // ---- persistence ------------------------------------------------------------------------------
 
@@ -610,6 +634,30 @@ function Studio({ mode, klass, session, self, gradebookEnabled }: Props & { klas
             <Download className="h-3.5 w-3.5" />
             JSON
           </button>
+          {isTeacher && (
+            <button
+              type="button"
+              className={secondary}
+              onClick={() => {
+                const q = window.prompt('Enter the Weekly Inquiry Question for this board:')
+                if (!q?.trim()) return
+                const starterText = `💡 Weekly Inquiry Question:\n${q.trim()}\n\nBrainstorm & observe:`
+                const starterObj: BoardObject = {
+                  id: uid(),
+                  type: 'text',
+                  variant: 'sticky',
+                  color: '#fbbf24',
+                  x: 120,
+                  y: 80,
+                  text: starterText,
+                  size: 20,
+                }
+                onChange([...hist.present, starterObj])
+              }}
+            >
+              Weekly Theme Starter
+            </button>
+          )}
           <button type="button" className={primary} onClick={saveToSession} disabled={busy || !session} title={session ? undefined : 'Open the whiteboard from a session to add it to that session.'}>
             <Save className="h-4 w-4" />
             {busy ? 'Saving...' : 'Save & Add to Session Materials'}

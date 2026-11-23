@@ -240,6 +240,8 @@ export default function WeeklyThemeClient({
   const [status, setStatus] = useState<Status>(null)
   const [stale, setStale] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [actionClass, setActionClass] = useState(classes[0]?.id ?? '')
+  const [creatingAssignment, setCreatingAssignment] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -482,6 +484,83 @@ export default function WeeklyThemeClient({
           </div>
         )}
       </section>
+
+      {saved && (
+        <section
+          aria-labelledby="theme-actions-heading"
+          className="rounded-[12px] border border-[var(--line)] bg-white p-4 sm:p-6"
+        >
+          <h2 id="theme-actions-heading" className="mb-1 text-base font-bold text-[var(--navy)]">
+            Quick Actions
+          </h2>
+          <p className="mb-4 text-xs text-[var(--slate)]">
+            Connect this week&rsquo;s inquiry to your class sessions, assignments, and whiteboard.
+          </p>
+
+          {classes.length > 0 && (
+            <div className="mb-4 space-y-1">
+              <label htmlFor="action-class" className="block text-xs font-bold text-[var(--slate)]">
+                Target class
+              </label>
+              <select
+                id="action-class"
+                className="w-full max-w-xs rounded-[10px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] focus-visible:border-[var(--emerald)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--emerald)]"
+                value={actionClass}
+                onChange={(e) => setActionClass(e.target.value)}
+              >
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              disabled={creatingAssignment || !actionClass}
+              onClick={async () => {
+                if (!actionClass || !saved) return
+                setCreatingAssignment(true)
+                setStatus(null)
+                try {
+                  const res = await fetch('/api/weekly-themes/create-assignment', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ themeId: saved.id, classId: actionClass }),
+                  })
+                  if (!res.ok) {
+                    const body = (await res.json().catch(() => null)) as { error?: string } | null
+                    setStatus({ kind: 'error', text: body?.error ?? 'The assignment could not be created.' })
+                    return
+                  }
+                  setStatus({ kind: 'ok', text: 'Friday Community Project created! View it in Assignments.' })
+                } catch {
+                  setStatus({ kind: 'error', text: 'The assignment could not be created. Check your connection.' })
+                } finally {
+                  setCreatingAssignment(false)
+                }
+              }}
+              className={primaryButton}
+            >
+              {creatingAssignment ? 'Creating...' : 'Create Friday Community Project'}
+            </button>
+
+            <a
+              href={`/whiteboard?class=${actionClass}&themeQuestion=${encodeURIComponent(saved.question)}`}
+              className={quietButton}
+            >
+              Open Theme Whiteboard
+            </a>
+
+            <a href="/classes" className={quietButton}>
+              Frame Class Sessions
+            </a>
+          </div>
+        </section>
+      )}
 
       <section aria-labelledby="upcoming-heading" className="rounded-[12px] border border-[var(--line)] bg-white p-4 sm:p-6">
         <h2 id="upcoming-heading" className="mb-3 text-lg font-bold text-[var(--navy)]">
