@@ -496,7 +496,9 @@ export default function ClassesClient({
       {!compact && !editor && (
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--line)] pb-5">
           <div>
-            <h1 className="text-2xl font-bold text-[var(--navy)]">{vocabulary.classGroupPlural}</h1>
+            <h1 className="text-2xl font-bold text-[var(--navy)]">
+              {vocabulary.classGroupPlural === 'Classes' ? 'Classes and Cohort Management' : `${vocabulary.classGroupPlural} and Cohort Management`}
+            </h1>
           </div>
           <div className="flex items-center gap-2">
             <DropdownMenu.Root>
