@@ -1505,49 +1505,42 @@ export default function OperatorBilling({
 
       {billingTab === 'invoices' && (
         <>
-          <div className="mb-4 space-y-3">
-        {/* Filter pills */}
-        <div className="flex flex-wrap gap-2">
-          {BILLING_FILTERS.map((f) => {
-            const active = filter === f
-            return (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setFilter(f)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  active
-                    ? 'bg-[var(--navy)] text-white shadow-sm'
-                    : 'border border-[var(--line)] bg-white text-[var(--slate)] hover:border-[var(--slate-light)] hover:text-[var(--navy)]'
-                }`}
-              >
-                {FILTER_LABELS[f]}
-                <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${active ? 'bg-white/20 text-white' : 'bg-[var(--bg-soft)] text-[var(--navy)]'}`}>
-                  {counts[f]}
-                </span>
-              </button>
-            )
-          })}
-        </div>
-
-        {/* Search + sort row */}
-        <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-0 grow basis-64">
-          <label htmlFor="billing-search" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
-            Search invoices
-          </label>
-          <div className="relative">
-            <Search aria-hidden="true" className="absolute left-3 top-2.5 h-4 w-4 text-[var(--slate)]" />
-            <Input id="billing-search" type="search" placeholder="Family, student, title or reference" value={search}
-              onChange={(e) => setSearch(e.target.value)} className="h-9 pl-9" />
-          </div>
-        </div>
-        <div>
-          <label htmlFor="billing-sort" className="mb-1 block text-xs font-semibold text-[var(--navy)]">Sort by</label>
-          <select id="billing-sort" value={`${sortBy}:${sortDir}`}
-            className="h-9 rounded-lg border border-[var(--line)] bg-white px-3 text-sm text-[var(--navy)]"
-            onChange={(e) => {
-              const option = invoiceSorts.find(({ field, direction }) => e.target.value === `${field}:${direction}`)
+          <div className="mb-4">
+            {/* Search + filter + sort row */}
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="min-w-0 grow basis-64">
+                <label htmlFor="billing-search" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
+                  Search invoices
+                </label>
+                <div className="relative">
+                  <Search aria-hidden="true" className="absolute left-3 top-2.5 h-4 w-4 text-[var(--slate)]" />
+                  <Input id="billing-search" type="search" placeholder="Family, student, title or reference" value={search}
+                    onChange={(e) => setSearch(e.target.value)} className="h-9 pl-9" />
+                </div>
+              </div>
+              <div>
+                <label htmlFor="billing-status-filter" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
+                  Status
+                </label>
+                <select
+                  id="billing-status-filter"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value as BillingFilter)}
+                  className="h-9 rounded-lg border border-[var(--line)] bg-white px-3 text-sm text-[var(--navy)]"
+                >
+                  {BILLING_FILTERS.map((f) => (
+                    <option key={f} value={f}>
+                      {FILTER_LABELS[f]} ({counts[f]})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="billing-sort" className="mb-1 block text-xs font-semibold text-[var(--navy)]">Sort by</label>
+                <select id="billing-sort" value={`${sortBy}:${sortDir}`}
+                  className="h-9 rounded-lg border border-[var(--line)] bg-white px-3 text-sm text-[var(--navy)]"
+                  onChange={(e) => {
+                    const option = invoiceSorts.find(({ field, direction }) => e.target.value === `${field}:${direction}`)
               if (option) {
                 setSortBy(option.field)
                 setSortDir(option.direction)
