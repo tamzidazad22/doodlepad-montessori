@@ -283,6 +283,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
   const [starting, setStarting] = useState(false)
   // Hybrid virtual-classroom helper bar (Everroot Tue–Thu online blocks).
   const [roomUrl, setRoomUrl] = useState('')
+  const [generatingMeet, setGeneratingMeet] = useState(false)
   const [boardUrl, setBoardUrl] = useState('')
   const [boardPreview, setBoardPreview] = useState(false)
   const [artifactGrid, setArtifactGrid] = useState(false)
@@ -333,6 +334,17 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
       setRevisionPrompt((prev) => (prev ? { ...prev, busy: false } : null))
     }
   }
+  async function generateMeet() {
+    setGeneratingMeet(true)
+    try {
+      const res = await fetch('/api/integrations/google/generate-meet', { method: 'POST' })
+      const data = await res.json()
+      if (data.meetUrl) setRoomUrl(data.meetUrl)
+    } finally {
+      setGeneratingMeet(false)
+    }
+  }
+
   const refresh = useCallback(async () => {
     const res = await fetch('/api/learning-workspace', { cache: 'no-store' })
     const body = await res.json()
@@ -2091,6 +2103,22 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                       onChange={(e) => setRoomUrl(e.target.value)}
                       placeholder="https://meet.google.com/…"
                     />
+                    <button
+                      type="button"
+                      onClick={() => void generateMeet()}
+                      disabled={generatingMeet}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors disabled:opacity-50"
+                    >
+                      {generatingMeet ? (
+                        <svg className="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+                        </svg>
+                      ) : (
+                        <Video className="h-3.5 w-3.5" />
+                      )}
+                      {generatingMeet ? '…' : 'Meet'}
+                    </button>
                     <a
                       href={meeting ? meeting.url : undefined}
                       target="_blank"

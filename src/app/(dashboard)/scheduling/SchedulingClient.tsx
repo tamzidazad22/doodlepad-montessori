@@ -110,6 +110,8 @@ export default function SchedulingClient({ initialSchedules }: Props) {
   const [isOnline, setIsOnline] = useState(false)
   const [saving, setSaving] = useState(false)
   const [selectedDay, setSelectedDay] = useState<number | null>(null)
+  const [googleStatus, setGoogleStatus] = useState<{ connected: boolean; email?: string; hasCredentials: boolean } | null>(null)
+  const [generatingMeet, setGeneratingMeet] = useState(false)
 
   const fetchSchedules = useCallback(async () => {
     const res = await fetch('/api/schedules')
@@ -129,6 +131,24 @@ export default function SchedulingClient({ initialSchedules }: Props) {
       })
     return () => controller.abort()
   }, [])
+
+  useEffect(() => {
+    fetch('/api/integrations/google/status')
+      .then(r => r.json())
+      .then(setGoogleStatus)
+      .catch(() => {})
+  }, [])
+
+  const generateMeet = async () => {
+    setGeneratingMeet(true)
+    try {
+      const res = await fetch('/api/integrations/google/generate-meet', { method: 'POST' })
+      const data = await res.json()
+      if (data.meetUrl) setForm(f => ({ ...f, location: data.meetUrl }))
+    } finally {
+      setGeneratingMeet(false)
+    }
+  }
 
   const handleCourseSelect = (courseId: string) => {
     if (courseId === 'none') {
@@ -437,24 +457,56 @@ export default function SchedulingClient({ initialSchedules }: Props) {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-sm font-medium text-gray-700">Live meeting / whiteboard URL *</label>
-                    <a
-                      href="https://meet.google.com/new"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[11px] font-medium text-emerald-700 hover:underline flex items-center gap-0.5"
-                    >
-                      New Meet <ExternalLink className="h-2.5 w-2.5" />
-                    </a>
+                    {googleStatus?.connected ? (
+                      <span className="text-[11px] font-medium text-emerald-700 flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
+                        Google: {googleStatus.email}
+                        <button
+                          type="button"
+                          className="ml-1 text-gray-400 hover:text-red-500 underline"
+                          onClick={async () => {
+                            await fetch('/api/integrations/google/disconnect', { method: 'DELETE' })
+                            setGoogleStatus(s => s ? { ...s, connected: false, email: undefined } : s)
+                          }}
+                        >disconnect</button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="text-[11px] font-medium text-blue-600 hover:underline flex items-center gap-0.5"
+                        onClick={() => { window.location.href = '/api/integrations/google/auth' }}
+                      >
+                        Connect Google Account
+                      </button>
+                    )}
                   </div>
-                  <Input
-                    value={form.location}
-                    onChange={e => setForm(f => ({ ...f, location: e.target.value }))}
-                    placeholder="Google Meet, Zoom, Teams, or Whiteboard.chat link…"
-                    required={isOnline}
-                  />
+                  <div className="flex gap-2">
+                    <Input
+                      value={form.location}
+                      onChange={e => setForm(f => ({ ...f, location: e.target.value }))}
+                      placeholder="Google Meet, Zoom, Teams, or Whiteboard.chat link…"
+                      required={isOnline}
+                      className="flex-1"
+                    />
+                    <button
+                      type="button"
+                      onClick={generateMeet}
+                      disabled={generatingMeet}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors disabled:opacity-50"
+                    >
+                      {generatingMeet ? (
+                        <svg className="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+                        </svg>
+                      ) : (
+                        <Video className="h-3.5 w-3.5" />
+                      )}
+                      {generatingMeet ? 'Generating…' : 'Generate Meet'}
+                    </button>
+                  </div>
                   <p className="mt-1 text-[11px] text-gray-400">
-                    Paste a Google Meet, Zoom, Teams, or Whiteboard.chat URL. Families get a join
-                    button on the schedule.
+                    Paste a Google Meet, Zoom, Teams, or Whiteboard.chat URL, or click Generate Meet for 1-click creation.
                   </p>
                 </div>
               ) : (
