@@ -77,6 +77,7 @@ export type BoardDoc = {
   height: number
   template: BoardTemplate
   objects: BoardObject[]
+  broadcasting?: boolean
 }
 
 const COLOR_VALUES: string[] = BOARD_COLORS.map((c) => c.value)
@@ -161,7 +162,7 @@ export function deserializeBoard(input: unknown): BoardDoc {
       if (cleaned) objects.push(cleaned)
     }
   }
-  return { v: BOARD_VERSION, width: BOARD_WIDTH, height: BOARD_HEIGHT, template, objects }
+  return { v: BOARD_VERSION, width: BOARD_WIDTH, height: BOARD_HEIGHT, template, objects, broadcasting: d.broadcasting === true ? true : undefined }
 }
 
 export function serializeBoard(doc: BoardDoc): string {
@@ -419,3 +420,6 @@ export function whiteboardHref(sessionId: string, classId: string): string {
 
 /** Shared class string for the navy primary button look (Doodlepad brand: navy fill, white text). */
 export const BOARD_BUTTON_NAVY = 'border-2 border-[var(--navy)] bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)] transition-colors'
+
+/** Distinct border/badge colors for participant presence pills, cycled by student index. */
+export const PARTICIPANT_COLORS = ['#2563eb', '#059669', '#d97706', '#dc2626', '#7c3aed', '#0891b2'] as const

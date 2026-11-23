@@ -87,7 +87,22 @@ interface ClassWorkspaceProps {
   onClose: () => void
 }
 
-type TabKey = 'people' | 'plan_materials' | 'settings'
+type TabKey = 'people' | 'plan_materials' | 'sessions' | 'settings'
+
+type ClassSessionItem = {
+  id: string
+  class_id: string
+  activity_snapshot: any
+  student_ids: string[]
+  guide_ids: string[]
+  starts_at: string
+  ends_at: string
+  timezone: string
+  status: string
+  title?: string
+  private_notes?: string
+  version?: number
+}
 
 function formatBytes(bytes?: number) {
   if (!bytes || bytes <= 0) return ''
@@ -477,6 +492,109 @@ export default function ClassWorkspace({
     }
   }
 
+  // Sessions tab state
+  const [sessionsTab, setSessionsTab] = useState<ClassSessionItem[]>([])
+  const [sessionsLoading, setSessionsLoading] = useState(false)
+  const [sessionsLoaded, setSessionsLoaded] = useState(false)
+  const [sessionsError, setSessionsError] = useState('')
+  const [expandedSessions, setExpandedSessions] = useState<Set<string>>(new Set())
+  const [generateScheduleOpen, setGenerateScheduleOpen] = useState(false)
+  const [genTitle, setGenTitle] = useState('')
+  const [genStartDate, setGenStartDate] = useState('')
+  const [genEndDate, setGenEndDate] = useState('')
+  const [genStartTime, setGenStartTime] = useState('09:00')
+  const [genEndTime, setGenEndTime] = useState('11:30')
+  const [genDays, setGenDays] = useState<string[]>(['monday', 'wednesday', 'friday'])
+  const [genTimezone, setGenTimezone] = useState('')
+  const [generatingSessions, setGeneratingSessions] = useState(false)
+  const [genFeedback, setGenFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
+  const [sessionAssignments, setSessionAssignments] = useState<Record<string, any[]>>({})
+
+  const fetchClassSessions = async () => {
+    if (!editor.id) return
+    setSessionsLoading(true)
+    setSessionsError('')
+    try {
+      const res = await fetch('/api/learning-workspace')
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Failed to load sessions.')
+      const all: ClassSessionItem[] = data.sessions || []
+      const classSessions = all
+        .filter((s) => s.class_id === editor.id)
+        .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime())
+      setSessionsTab(classSessions)
+      setSessionsLoaded(true)
+    } catch (err) {
+      setSessionsError(err instanceof Error ? err.message : 'Failed to load sessions.')
+    } finally {
+      setSessionsLoading(false)
+    }
+  }
+
+  const fetchSessionAssignments = async (sessionId: string) => {
+    if (sessionAssignments[sessionId] !== undefined) return
+    try {
+      const res = await fetch(`/api/assignments?classId=${editor.id}&sessionId=${sessionId}`)
+      const data = await res.json()
+      setSessionAssignments((prev) => ({ ...prev, [sessionId]: data.assignments || [] }))
+    } catch {
+      setSessionAssignments((prev) => ({ ...prev, [sessionId]: [] }))
+    }
+  }
+
+  const handleToggleSession = (sessionId: string) => {
+    setExpandedSessions((prev) => {
+      const next = new Set(prev)
+      if (next.has(sessionId)) {
+        next.delete(sessionId)
+      } else {
+        next.add(sessionId)
+        fetchSessionAssignments(sessionId)
+      }
+      return next
+    })
+  }
+
+  const toggleGenDay = (day: string) => {
+    setGenDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]))
+  }
+
+  const handleGenerateSessions = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editor.id) return
+    setGeneratingSessions(true)
+    setGenFeedback(null)
+    try {
+      const res = await fetch(`/api/classes/${editor.id}/generate-sessions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          term_start_date: genStartDate,
+          term_end_date: genEndDate,
+          days_of_week: genDays,
+          start_time: genStartTime,
+          end_time: genEndTime,
+          title: genTitle.trim() || d.name,
+          timezone: genTimezone || undefined,
+        }),
+      })
+      const body = await res.json()
+      if (!res.ok) throw new Error(body.error || 'Failed to generate sessions.')
+      const count = body.createdCount ?? 0
+      setGenFeedback({
+        type: 'success',
+        message: `Generated ${count} session${count === 1 ? '' : 's'} across the term${body.skippedCount ? ` (${body.skippedCount} already existed, skipped)` : ''}.`,
+      })
+      setGenerateScheduleOpen(false)
+      setSessionsLoaded(false)
+      fetchClassSessions()
+    } catch (err) {
+      setGenFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Generation failed.' })
+    } finally {
+      setGeneratingSessions(false)
+    }
+  }
+
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
       {/* Top Breadcrumb & Action Header */}
@@ -523,6 +641,15 @@ export default function ClassWorkspace({
               <Save className="h-4 w-4" />
               {saving ? 'Saving…' : isNew ? 'Create class' : 'Save changes'}
             </Button>
+            {editor.id && (
+              <Link
+                href={`/whiteboard?class=${editor.id}`}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+              >
+                <Layers className="h-3.5 w-3.5" />
+                Open Interactive Whiteboard
+              </Link>
+            )}
           </div>
         </div>
 
@@ -639,6 +766,27 @@ export default function ClassWorkspace({
         >
           <Settings className="h-4 w-4" />
           Grade & Class Settings
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('sessions')
+            if (!sessionsLoaded && editor.id) fetchClassSessions()
+          }}
+          className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition-all ${
+            activeTab === 'sessions'
+              ? 'border-[var(--navy)] text-[var(--navy)]'
+              : 'border-transparent text-slate-500 hover:text-[var(--navy)]'
+          }`}
+        >
+          <Calendar className="h-4 w-4" />
+          Sessions
+          {sessionsTab.length > 0 && (
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+              {sessionsTab.length}
+            </span>
+          )}
         </button>
 
         {editor.id && (
@@ -1340,6 +1488,284 @@ export default function ClassWorkspace({
                   )
                 })}
               </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB: SESSIONS - Canvas-Style Operational Class Blocks */}
+      {activeTab === 'sessions' && (
+        <div className="space-y-5">
+          {/* Top Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base font-bold text-[var(--navy)] flex items-center gap-2">
+                <Calendar className="h-4 w-4 text-emerald-600" />
+                Class Sessions
+              </h2>
+              <p className="text-xs text-slate-500">
+                Operational learning blocks across the term. Expand each session to view prep, materials, and linked assignments.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={fetchClassSessions}
+                disabled={sessionsLoading}
+                className="text-xs flex items-center gap-1.5"
+              >
+                {sessionsLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Clock className="h-3.5 w-3.5" />}
+                Refresh
+              </Button>
+              {editor.id && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => { setGenFeedback(null); setGenerateScheduleOpen(true) }}
+                  className="bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)] text-xs flex items-center gap-1.5"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Generate Recurring Schedule
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* Gen feedback banner */}
+          {genFeedback && (
+            <div className={`flex items-center gap-2 rounded-lg p-3 text-xs border ${
+              genFeedback.type === 'success' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-red-50 text-red-700 border-red-200'
+            }`}>
+              {genFeedback.type === 'success' ? (
+                <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+              ) : (
+                <AlertCircle className="h-4 w-4 shrink-0 text-red-500" />
+              )}
+              <span>{genFeedback.message}</span>
+            </div>
+          )}
+
+          {/* Error */}
+          {sessionsError && (
+            <div className="flex items-center gap-2 rounded-lg bg-red-50 p-3 text-xs text-red-700 border border-red-200">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              {sessionsError}
+            </div>
+          )}
+
+          {/* Sessions list */}
+          {sessionsLoading ? (
+            <div className="flex items-center justify-center py-12 text-slate-500 text-sm gap-2">
+              <Loader2 className="h-5 w-5 animate-spin" />
+              Loading sessions...
+            </div>
+          ) : sessionsTab.length === 0 ? (
+            <div className="rounded-[13px] border border-dashed border-slate-300 p-10 text-center bg-white space-y-3">
+              <Calendar className="mx-auto h-8 w-8 text-slate-300" />
+              <div>
+                <h3 className="text-sm font-semibold text-[var(--navy)]">No sessions scheduled yet</h3>
+                <p className="mt-1 text-xs text-slate-500 max-w-sm mx-auto">
+                  Generate a recurring schedule across the term, or add ad-hoc sessions from the Sessions calendar.
+                </p>
+              </div>
+              {editor.id && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => { setGenFeedback(null); setGenerateScheduleOpen(true) }}
+                  className="bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)] text-xs"
+                >
+                  <Plus className="h-3.5 w-3.5 mr-1" />
+                  Generate Recurring Schedule
+                </Button>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {sessionsTab.map((session, idx) => {
+                const sessionNum = idx + 1
+                const isExpanded = expandedSessions.has(session.id)
+                const snap = session.activity_snapshot as any
+                const topicTitle = snap?.title || session.title || 'Class Session'
+                const startDate = new Date(session.starts_at)
+                const endDate = new Date(session.ends_at)
+                const dateLabel = startDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+                const timeLabel = `${startDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} – ${endDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
+                const statusColor =
+                  session.status === 'completed'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : session.status === 'cancelled'
+                      ? 'bg-red-100 text-red-700'
+                      : 'bg-blue-50 text-blue-700'
+                const linkedAssignments = sessionAssignments[session.id]
+
+                return (
+                  <div key={session.id} className="overflow-hidden rounded-xl border border-[var(--line)] bg-white shadow-xs">
+                    {/* Session header */}
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSession(session.id)}
+                      className="w-full flex items-start justify-between gap-4 p-4 text-left hover:bg-slate-50/60 transition-colors"
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--navy)] text-white text-xs font-bold mt-0.5">
+                          {sessionNum}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                            <span className="font-bold text-[var(--navy)] text-sm">Class {sessionNum}</span>
+                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${statusColor}`}>
+                              {session.status}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-700 font-medium truncate">{topicTitle}</p>
+                          <div className="flex flex-wrap items-center gap-3 mt-1 text-xs text-slate-500">
+                            <span className="flex items-center gap-1">
+                              <Calendar className="h-3 w-3" />
+                              {dateLabel}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <Clock className="h-3 w-3" />
+                              {timeLabel}
+                            </span>
+                            {snap?.goals?.length > 0 && (
+                              <span className="text-emerald-600">
+                                {snap.goals.length} objective{snap.goals.length === 1 ? '' : 's'}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="shrink-0 mt-1">
+                        {isExpanded ? <ChevronDown className="h-4 w-4 text-slate-400" /> : <ChevronRight className="h-4 w-4 text-slate-400" />}
+                      </div>
+                    </button>
+
+                    {/* Expanded detail */}
+                    {isExpanded && (
+                      <div className="border-t border-[var(--line)] bg-slate-50/40 p-5 space-y-5">
+                        {/* Overview & Prep */}
+                        <div className="space-y-3">
+                          <h4 className="text-xs font-bold text-[var(--navy)] uppercase tracking-wider flex items-center gap-1.5">
+                            <AlignLeft className="h-3.5 w-3.5 text-blue-600" />
+                            Overview & Prep
+                          </h4>
+                          {snap?.instructions ? (
+                            <p className="text-xs text-slate-600 whitespace-pre-wrap leading-relaxed">{snap.instructions}</p>
+                          ) : (
+                            <p className="text-xs text-slate-400 italic">No overview added yet.</p>
+                          )}
+
+                          {snap?.goals?.length > 0 && (
+                            <div className="space-y-1.5">
+                              <span className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                                Learning Objectives
+                              </span>
+                              <ul className="space-y-1">
+                                {snap.goals.map((g: string, gi: number) => (
+                                  <li key={gi} className="flex items-start gap-2 text-xs text-slate-700">
+                                    <span className="mt-0.5 h-4 w-4 shrink-0 flex items-center justify-center rounded-full bg-emerald-100 text-emerald-800 text-[9px] font-bold">
+                                      {gi + 1}
+                                    </span>
+                                    {g}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+
+                          {snap?.resources?.length > 0 && (
+                            <div className="space-y-1.5">
+                              <span className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                                Watch / Read Before Session
+                              </span>
+                              <ul className="space-y-1.5">
+                                {snap.resources.map((r: any, ri: number) => (
+                                  <li key={ri} className="flex items-center gap-2 text-xs">
+                                    <Video className="h-3.5 w-3.5 shrink-0 text-purple-600" />
+                                    {r.url ? (
+                                      <a href={r.url} target="_blank" rel="noreferrer" className="text-purple-700 hover:underline font-medium flex items-center gap-1">
+                                        {r.title || r.url}
+                                        <ExternalLink className="h-3 w-3" />
+                                      </a>
+                                    ) : (
+                                      <span className="text-slate-700">{r.title || r.description || 'Resource'}</span>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Attached Materials */}
+                        {snap?.materials && (
+                          <div className="space-y-2 pt-3 border-t border-[var(--line)]">
+                            <h4 className="text-xs font-bold text-[var(--navy)] uppercase tracking-wider flex items-center gap-1.5">
+                              <Paperclip className="h-3.5 w-3.5 text-emerald-600" />
+                              Materials
+                            </h4>
+                            <p className="text-xs text-slate-600 whitespace-pre-wrap">{snap.materials}</p>
+                          </div>
+                        )}
+
+                        {/* Linked Assignments */}
+                        <div className="space-y-2 pt-3 border-t border-[var(--line)]">
+                          <h4 className="text-xs font-bold text-[var(--navy)] uppercase tracking-wider flex items-center gap-1.5">
+                            <FileText className="h-3.5 w-3.5 text-amber-600" />
+                            Linked Assignments
+                          </h4>
+                          {linkedAssignments === undefined ? (
+                            <p className="text-xs text-slate-400 flex items-center gap-1.5">
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                              Loading assignments...
+                            </p>
+                          ) : linkedAssignments.length === 0 ? (
+                            <p className="text-xs text-slate-400 italic">No assignments linked to this session.</p>
+                          ) : (
+                            <ul className="space-y-1.5">
+                              {linkedAssignments.map((a: any) => (
+                                <li key={a.id} className="flex items-center justify-between rounded-md border border-[var(--line)] bg-white px-3 py-2 text-xs">
+                                  <div className="flex items-center gap-2">
+                                    <FileText className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                                    <span className="font-medium text-[var(--navy)]">{a.title}</span>
+                                    {a.due_date && (
+                                      <span className="text-slate-500">
+                                        Due {new Date(a.due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <Link href="/assignments" className="text-[11px] font-semibold text-emerald-700 hover:underline flex items-center gap-1">
+                                    View &rarr;
+                                  </Link>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          <Link
+                            href="/assignments"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline mt-1"
+                          >
+                            <Plus className="h-3 w-3" />
+                            Add assignment for this session
+                            <ExternalLink className="h-3 w-3" />
+                          </Link>
+                        </div>
+
+                        {/* Footer */}
+                        <div className="flex justify-end pt-1 border-t border-[var(--line)]">
+                          <Link href="/sessions" className="text-xs font-semibold text-slate-500 hover:text-[var(--navy)] flex items-center gap-1">
+                            Open in Sessions Calendar
+                            <ExternalLink className="h-3 w-3" />
+                          </Link>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           )}
         </div>
@@ -2077,6 +2503,113 @@ export default function ClassWorkspace({
               Done
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: Generate Recurring Schedule */}
+      <Dialog open={generateScheduleOpen} onOpenChange={setGenerateScheduleOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-lg font-bold text-[var(--navy)]">
+              <Calendar className="h-5 w-5 text-emerald-600" />
+              Generate Recurring Schedule
+            </DialogTitle>
+            <p className="text-xs text-slate-500 mt-1">
+              Create a sequence of class sessions across the term based on a recurring weekly pattern.
+            </p>
+          </DialogHeader>
+
+          <form onSubmit={handleGenerateSessions} className="space-y-4 pt-2">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-semibold text-[var(--navy)] mb-1">Term Start Date *</label>
+                <Input type="date" value={genStartDate} onChange={(e) => setGenStartDate(e.target.value)} required className="text-xs" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[var(--navy)] mb-1">Term End Date *</label>
+                <Input type="date" value={genEndDate} onChange={(e) => setGenEndDate(e.target.value)} required className="text-xs" />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[var(--navy)] mb-2">Meeting Days *</label>
+              <div className="flex flex-wrap gap-2">
+                {(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const).map((day) => (
+                  <button
+                    key={day}
+                    type="button"
+                    onClick={() => toggleGenDay(day)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                      genDays.includes(day) ? 'bg-[var(--navy)] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {day.charAt(0).toUpperCase() + day.slice(1, 3)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-semibold text-[var(--navy)] mb-1">Start Time *</label>
+                <Input type="time" value={genStartTime} onChange={(e) => setGenStartTime(e.target.value)} required className="text-xs" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[var(--navy)] mb-1">End Time *</label>
+                <Input type="time" value={genEndTime} onChange={(e) => setGenEndTime(e.target.value)} required className="text-xs" />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[var(--navy)] mb-1">Topic / Series Title (optional)</label>
+              <Input
+                placeholder={`e.g. ${d.name || 'Course Sessions'}`}
+                value={genTitle}
+                onChange={(e) => setGenTitle(e.target.value)}
+                maxLength={200}
+                className="text-xs"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[var(--navy)] mb-1">Timezone (optional)</label>
+              <Input
+                placeholder="e.g. America/Toronto (defaults to school timezone)"
+                value={genTimezone}
+                onChange={(e) => setGenTimezone(e.target.value)}
+                maxLength={100}
+                className="text-xs font-mono"
+              />
+            </div>
+
+            {genFeedback?.type === 'error' && (
+              <p className="text-xs text-red-600 flex items-center gap-1">
+                <AlertCircle className="h-3.5 w-3.5" />
+                {genFeedback.message}
+              </p>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-[var(--line)]">
+              <Button type="button" variant="outline" size="sm" onClick={() => setGenerateScheduleOpen(false)} className="text-xs">
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={generatingSessions || !genStartDate || !genEndDate || genDays.length === 0}
+                className="bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)] text-xs"
+              >
+                {generatingSessions ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                    Generating…
+                  </>
+                ) : (
+                  'Generate Sessions'
+                )}
+              </Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

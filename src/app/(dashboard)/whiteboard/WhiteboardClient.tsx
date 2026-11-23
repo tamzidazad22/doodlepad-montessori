@@ -10,6 +10,7 @@ import {
   BOARD_COLORS,
   BOARD_TEMPLATES,
   LIVE_POLL_MS,
+  PARTICIPANT_COLORS,
   STATUS_LABEL,
   buildEvidencePayload,
   buildSessionMaterialsPayload,
@@ -162,6 +163,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled }: Props & { klas
   const [saveState, setSaveState] = useState<'local' | 'saving' | 'saved'>('local')
   const [studentTab, setStudentTab] = useState<'mine' | 'teacher'>('mine')
   const [ready, setReady] = useState(false)
+  const [broadcasting, setBroadcasting] = useState(false)
 
   const dirty = useRef(false) // local edits not yet loaded from / saved to the server
   const loaded = useRef(false)
@@ -179,10 +181,10 @@ function Studio({ mode, klass, session, self, gradebookEnabled }: Props & { klas
   // ---- persistence ------------------------------------------------------------------------------
 
   const putBoard = useCallback(
-    async (kind: BoardKind, studentId: string | null, objects: BoardObject[], tpl: BoardTemplate, isReady = false) => {
+    async (kind: BoardKind, studentId: string | null, objects: BoardObject[], tpl: BoardTemplate, isReady = false, isBroadcasting?: boolean) => {
       setSaveState('saving')
       try {
-        const doc: BoardDoc = { ...createEmptyBoard(tpl), objects }
+        const doc: BoardDoc = { ...createEmptyBoard(tpl), objects, ...(isBroadcasting !== undefined ? { broadcasting: isBroadcasting } : {}) }
         const res = await fetch('/api/whiteboard', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
@@ -217,11 +219,11 @@ function Studio({ mode, klass, session, self, gradebookEnabled }: Props & { klas
   useEffect(() => {
     if (!dirty.current || !loaded.current || unavailable) return
     const t = setTimeout(() => {
-      void putBoard(isTeacher ? 'teacher' : 'student', isTeacher ? null : (self?.id ?? null), hist.present, template, ready)
+      void putBoard(isTeacher ? 'teacher' : 'student', isTeacher ? null : (self?.id ?? null), hist.present, template, ready, isTeacher ? broadcasting : undefined)
       dirty.current = false
     }, 1200)
     return () => clearTimeout(t)
-  }, [hist.present, template, ready, isTeacher, self?.id, putBoard, unavailable])
+  }, [hist.present, template, ready, broadcasting, isTeacher, self?.id, putBoard, unavailable])
 
   // Polling seam: persisted API + bounded interval, cleaned up on unmount. Replace this effect with a
   // Supabase realtime subscription later; the PUT/GET contract in /api/whiteboard stays the same.
@@ -275,6 +277,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled }: Props & { klas
             setHist(createHistory(saved.objects))
             setTemplate(saved.template)
             if (!isTeacher) setReady(mineReady)
+            if (isTeacher && saved.broadcasting) setBroadcasting(true)
           } else if (!isTeacher && teacher && !dirty.current) setTemplate(teacher.template)
           loaded.current = true
         }
@@ -465,6 +468,12 @@ function Studio({ mode, klass, session, self, gradebookEnabled }: Props & { klas
     return (
       <div className="space-y-3">
         {unavailable && <p className="rounded-lg bg-[var(--bg-soft)] p-3 text-xs text-slate-600">Sharing with your teacher is not switched on yet. You can still draw here.</p>}
+        {teacherDoc?.broadcasting && (
+          <div className="flex items-center gap-2 rounded-lg bg-[var(--emerald-tint)] px-3 py-2 text-xs font-semibold text-[var(--emerald-dark)]">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--emerald)]" />
+            Teacher is broadcasting live board
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex rounded-lg border border-[var(--line)] bg-white p-0.5" role="tablist" aria-label="Board">
             {(['mine', 'teacher'] as const).map((t) => (
@@ -562,13 +571,33 @@ function Studio({ mode, klass, session, self, gradebookEnabled }: Props & { klas
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-lg border border-[var(--line)] bg-white p-0.5" role="tablist" aria-label="Board view">
-          {tabs.map((t) => (
-            <button key={t.id} role="tab" aria-selected={view === t.id} onClick={() => setView(t.id)} className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${view === t.id ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}>
-              <t.icon className="h-3.5 w-3.5" />
-              {t.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-[var(--line)] bg-white p-0.5" role="tablist" aria-label="Board view">
+            {tabs.map((t) => (
+              <button key={t.id} role="tab" aria-selected={view === t.id} onClick={() => setView(t.id)} className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${view === t.id ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}>
+                <t.icon className="h-3.5 w-3.5" />
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            aria-pressed={broadcasting}
+            onClick={() => {
+              const next = !broadcasting
+              setBroadcasting(next)
+              dirty.current = true
+              void putBoard('teacher', null, hist.present, template, false, next)
+            }}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
+              broadcasting
+                ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
+                : 'border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)]'
+            }`}
+          >
+            <Presentation className="h-3.5 w-3.5" />
+            {broadcasting ? 'Broadcasting' : 'Broadcast Board'}
+          </button>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {templatePicker}
@@ -650,6 +679,31 @@ function Studio({ mode, klass, session, self, gradebookEnabled }: Props & { klas
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {view === 'board' && klass.students.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2" aria-label="Participants">
+          {klass.students.map((s, i) => {
+            const sb = studentBoards[s.id]
+            const status = sb?.status ?? 'active'
+            const color = PARTICIPANT_COLORS[i % PARTICIPANT_COLORS.length]
+            return (
+              <div key={s.id} className="flex items-center gap-1.5 rounded-full border bg-white px-2 py-0.5" style={{ borderColor: color }}>
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white" style={{ background: color }}>
+                  {studentInitials(s.name)}
+                </span>
+                <span className="max-w-[80px] truncate text-xs font-medium text-[var(--navy)]">{s.name.split(' ')[0]}</span>
+                {status === 'drawing' && (
+                  <span className="flex items-center gap-1 text-[10px] text-[var(--emerald-dark)]">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--emerald)]" />
+                    drawing
+                  </span>
+                )}
+                {status === 'ready' && <span className="text-[10px] text-blue-600">&#10003;</span>}
+              </div>
+            )
+          })}
         </div>
       )}
 
