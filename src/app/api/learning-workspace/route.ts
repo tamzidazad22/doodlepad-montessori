@@ -192,6 +192,98 @@ export async function POST(req: NextRequest) {
     }
     if (role !== 'operator' && role !== 'teacher_guide')
       return NextResponse.json({ error: 'Teaching access required.' }, { status: 403 })
+    if (b.action === 'student_work') {
+      const sessionId = String(b.session_id || '')
+      const studentId = String(b.student_id || '')
+      if (!isUuid(sessionId) || !isUuid(studentId)) {
+        return NextResponse.json({ error: 'Valid session_id and student_id required.' }, { status: 400 })
+      }
+      const { data: session, error: sessErr } = await db
+        .from('learning_sessions')
+        .select('id,class_id,school_id,student_ids,activity_snapshot,version')
+        .eq('id', sessionId)
+        .in('school_id', a.schoolIds)
+        .maybeSingle()
+      if (sessErr || !session) return NextResponse.json({ error: 'Session not found.' }, { status: 404 })
+      if (role === 'teacher_guide' && !a.classes.some((c) => c.id === session.class_id)) {
+        return NextResponse.json({ error: 'Class access denied.' }, { status: 403 })
+      }
+      if (!session.student_ids.includes(studentId)) {
+        return NextResponse.json({ error: 'Student is not enrolled in this session.' }, { status: 400 })
+      }
+
+      const links = resources(b.resources)
+      await checkResourceFiles(a, links, sessionId)
+
+      const { data: existing } = await db
+        .from('learning_work')
+        .select('*')
+        .eq('session_id', sessionId)
+        .eq('student_id', studentId)
+        .maybeSingle()
+
+      let savedWork = null
+      if (existing) {
+        const { data: updated, error: updateErr } = await db
+          .from('learning_work')
+          .update({
+            resources: links,
+            response: b.response ? text(b.response, 10000, true) : (existing.response || 'Student work sample'),
+            version: Number(existing.version || 1) + 1,
+            submitted_at: new Date().toISOString(),
+          })
+          .eq('session_id', sessionId)
+          .eq('student_id', studentId)
+          .select('*')
+          .maybeSingle()
+        if (updateErr) throw updateErr
+        savedWork = updated
+      } else {
+        const { data: inserted, error: insertErr } = await db
+          .from('learning_work')
+          .insert({
+            school_id: session.school_id,
+            session_id: sessionId,
+            student_id: studentId,
+            response: b.response ? text(b.response, 10000, true) : 'Student work sample uploaded by teacher',
+            resources: links,
+            version: 1,
+            submitted_at: new Date().toISOString(),
+          })
+          .select('*')
+          .maybeSingle()
+        if (insertErr) throw insertErr
+        savedWork = inserted
+      }
+
+      if (b.add_to_snapshot && Array.isArray(b.new_files)) {
+        const snap = { ...((session.activity_snapshot as Record<string, unknown>) || {}) }
+        const existingWb = Array.isArray(snap.whiteboard_work) ? [...snap.whiteboard_work] : []
+        const nowIso = new Date().toISOString()
+        for (const nf of b.new_files as { file_id: string; title: string }[]) {
+          if (nf.file_id && !existingWb.some((w: any) => w.file_id === nf.file_id)) {
+            existingWb.push({
+              saved_at: nowIso,
+              student_id: studentId,
+              file_id: nf.file_id,
+              title: nf.title || 'Student Work',
+            })
+          }
+        }
+        snap.whiteboard_work = existingWb.slice(-200)
+        await db
+          .from('learning_sessions')
+          .update({
+            activity_snapshot: snap,
+            version: Number(session.version || 1) + 1,
+            updated_at: nowIso,
+            updated_by: user.id,
+          })
+          .eq('id', session.id)
+      }
+
+      return NextResponse.json({ ok: true, work: savedWork })
+    }
     if (b.action === 'starter_pack') {
       let planId: string | null = null
       let unitTitles: string[] = [

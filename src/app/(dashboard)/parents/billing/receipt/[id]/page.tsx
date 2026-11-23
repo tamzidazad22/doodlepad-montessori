@@ -4,6 +4,7 @@ import { isMissingColumn } from '@/lib/admission-access'
 import { getParentBase } from '@/lib/parent-portal-server'
 import { invoiceBalanceDue, literalEmail } from '@/lib/payments'
 import { getSchoolProfile } from '@/lib/school-profile'
+import { parseInvoiceLineItems } from '@/lib/billing'
 import { ReceiptSummary, type ReceiptInvoice } from '../../ReceiptSummary'
 import { PrintReceiptButton } from './PrintReceiptButton'
 
@@ -52,10 +53,12 @@ export default async function ParentReceiptPage({ params }: { params: Promise<{ 
         paid_at: payment.paid_at,
         check_number: payment.check_number,
         credit_applied_amount: undefined,
+        line_items: parseInvoiceLineItems(invoice),
       }
     : {
         ...invoice,
         amount: invoice.payment_method === 'stripe' ? invoiceBalanceDue(invoice) : invoice.amount,
+        line_items: parseInvoiceLineItems(invoice),
       }
 
   const school = await getSchoolProfile(base.admin, invoice.school_id ?? '')

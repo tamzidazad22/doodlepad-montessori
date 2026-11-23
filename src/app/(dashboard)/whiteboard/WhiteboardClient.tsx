@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { ArrowLeft, Check, Columns2, Download, ExternalLink, Focus, LayoutGrid, MessageSquarePlus, Minimize2, Paperclip, Presentation, Save, X } from 'lucide-react'
 import BoardCanvas, { MiniBoard, exportBoardPng, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
@@ -889,9 +890,20 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
       </div>
       {!session && <p className="text-xs text-slate-500">Choose a session above to add this board to its materials.</p>}
       {message && (
-        <p role={message.tone === 'error' ? 'alert' : 'status'} className={`text-sm font-medium ${message.tone === 'error' ? 'text-red-700' : 'text-[var(--emerald-dark)]'}`}>
-          {message.text}
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p role={message.tone === 'error' ? 'alert' : 'status'} className={`text-sm font-medium ${message.tone === 'error' ? 'text-red-700' : 'text-[var(--emerald-dark)]'}`}>
+            {message.text}
+          </p>
+          {message.tone === 'ok' && session && (
+            <Link
+              href={`/sessions?session=${session.id}&class=${klass.id}`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-2xs hover:bg-slate-50 transition-colors"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              View in Session Schedule
+            </Link>
+          )}
+        </div>
       )}
       {saved && gradebookEnabled && saved.students.length > 0 && (
         <div className="rounded-[13px] border border-[var(--line)] bg-white p-3">

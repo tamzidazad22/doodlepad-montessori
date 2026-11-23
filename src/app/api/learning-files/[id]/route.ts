@@ -32,7 +32,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       const { data: sessions, error } = await query
       if (error) throw error
       allowed = ((sessions as LearningSession[]) || []).some((s) =>
-        s.activity_snapshot.resources.some((r) => r.file_id === id),
+        s.activity_snapshot?.resources?.some((r) => r.file_id === id) ||
+        (s.activity_snapshot as any)?.whiteboard_work?.some((w: any) => w.file_id === id),
       )
       if (!allowed && a.role === 'teacher_guide') {
         const { data: work, error: workError } = await a.db

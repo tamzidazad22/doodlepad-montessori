@@ -17,6 +17,7 @@ import {
   getInvoiceReceiptUrl,
   parseInvoiceLineItems,
   cleanInvoiceDescription,
+  sumLineItems,
   type InvoiceCategory,
   type InvoiceLineItem,
 } from '@/lib/billing'
@@ -285,28 +286,43 @@ export default function ParentBilling({
                                 </p>
                                 <div className="space-y-1.5">
                                   {items.map((item) => {
-                                    const isNegative = item.amount < 0
+                                    const isNegative = item.amount < 0 || item.kind === 'discount' || item.kind === 'scholarship'
                                     return (
                                       <div key={item.id} className="flex items-center justify-between text-xs">
                                         <span className={isNegative ? 'font-medium text-emerald-700' : 'font-medium text-[var(--navy)]'}>
                                           {item.description}
-                                          {(item.kind === 'discount' || item.kind === 'scholarship') && (
+                                          {item.kind === 'tuition' && (
+                                            <span className="ml-1.5 inline-flex items-center rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 border border-blue-200">
+                                              base tuition
+                                            </span>
+                                          )}
+                                          {(item.kind === 'discount' || item.kind === 'scholarship' || isNegative) && item.kind !== 'tuition' && (
                                             <span className="ml-1.5 inline-flex items-center rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
                                               credit
                                             </span>
                                           )}
+                                          {item.kind === 'fee' && !isNegative && (
+                                            <span className="ml-1.5 inline-flex items-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 border border-slate-200">
+                                              fee
+                                            </span>
+                                          )}
+                                          {item.kind === 'proration' && !isNegative && (
+                                            <span className="ml-1.5 inline-flex items-center rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 border border-amber-200">
+                                              prorated
+                                            </span>
+                                          )}
                                         </span>
                                         <span className={`tabular-nums font-semibold ${isNegative ? 'text-emerald-700' : 'text-[var(--navy)]'}`}>
-                                          {isNegative ? `-${money(Math.abs(item.amount), invoice.currency || 'USD')}` : money(item.amount, invoice.currency || 'USD')}
+                                          {isNegative ? `- ${money(Math.abs(item.amount), invoice.currency || 'USD')}` : money(item.amount, invoice.currency || 'USD')}
                                         </span>
                                       </div>
                                     )
                                   })}
                                 </div>
-                                <div className="mt-2 flex items-center justify-between border-t border-[var(--line)] pt-1.5 text-xs font-bold text-[var(--navy)]">
+                                <div className="mt-2.5 flex items-center justify-between border-t border-[var(--line)] pt-2 text-xs font-bold text-[var(--navy)]">
                                   <span>Net Total Due</span>
                                   <span className="text-sm font-extrabold text-[var(--navy)]">
-                                    {money(invoice.amount, invoice.currency || 'USD')}
+                                    {money(items && items.length > 0 ? sumLineItems(items) : invoice.amount, invoice.currency || 'USD')}
                                   </span>
                                 </div>
                               </div>
@@ -332,7 +348,8 @@ export default function ParentBilling({
                         <Button
                           disabled={paying !== null}
                           onClick={() => pay(invoice.id)}
-                          className="inline-flex items-center gap-2.5 rounded-[7px] border-2 border-[var(--navy)] bg-[var(--emerald)] px-4 py-2 text-sm font-bold text-white shadow-2xs transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 disabled:opacity-60"
+                          aria-label="Pay online with Card or Bank"
+                          className="inline-flex w-full sm:w-auto justify-center items-center gap-2.5 rounded-[7px] border-2 border-[var(--navy)] bg-[var(--emerald)] px-4 py-2 text-sm font-bold text-white shadow-2xs transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 disabled:opacity-60"
                         >
                           {paying === invoice.id ? (
                             <>
@@ -359,7 +376,7 @@ export default function ParentBilling({
                             </>
                           ) : (
                             <>
-                              <span>Pay online</span>
+                              <span>Pay online · Card / Bank</span>
                               <span className="inline-flex items-center gap-1.5 border-l border-white/20 pl-2 text-[11px] font-semibold text-white/90">
                                 <span className="font-extrabold tracking-wider">VISA</span>
                                 <span className="inline-flex items-center -space-x-1" title="Mastercard">
@@ -374,6 +391,12 @@ export default function ParentBilling({
                           )}
                         </Button>
                         <span className="text-xs text-[var(--slate)]">1-Tap instant checkout</span>
+                      </div>
+                    )}
+                    {!onlinePaymentsConfigured && paymentInstructions && (
+                      <div className="w-full rounded-[10px] border border-amber-200 bg-amber-50/70 p-3 text-xs text-[var(--navy)]">
+                        <p className="font-bold text-amber-900">How to pay this invoice:</p>
+                        <p className="mt-1 whitespace-pre-line text-amber-800">{paymentInstructions}</p>
                       </div>
                     )}
                     {!onlinePaymentsConfigured && !paymentInstructions && (
@@ -523,34 +546,42 @@ export default function ParentBilling({
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       {!(invoice.payment_method?.startsWith('offline_') &&
                         offlineReceipts.some((receipt) => receipt.invoice_id === invoice.id)) && (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedReceipt({
-                          ...invoice,
-                          amount: invoice.payment_method === 'stripe' ? invoiceBalanceDue(invoice) : invoice.amount,
-                          line_items: invoice.line_items || parseInvoiceLineItems(invoice),
-                        })}
-                        className="inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[var(--navy)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] shadow-2xs transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] active:translate-x-0 active:translate-y-0"
-                      >
-                        <svg
-                          className="h-3.5 w-3.5 text-[var(--navy)]"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
-                          <path d="M16 8h-8" />
-                          <path d="M16 12h-8" />
-                          <path d="M10 16h-2" />
-                        </svg>
-                        <span>Receipt</span>
-                      </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedReceipt({
+                              ...invoice,
+                              amount: invoice.payment_method === 'stripe' ? invoiceBalanceDue(invoice) : invoice.amount,
+                              line_items: invoice.line_items || parseInvoiceLineItems(invoice),
+                            })}
+                            className="inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[var(--navy)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] shadow-2xs transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_var(--navy)] active:translate-x-0 active:translate-y-0"
+                          >
+                            <svg
+                              className="h-3.5 w-3.5 text-[var(--navy)]"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
+                              <path d="M16 8h-8" />
+                              <path d="M16 12h-8" />
+                              <path d="M10 16h-2" />
+                            </svg>
+                            <span>View Receipt / Tax Statement</span>
+                          </button>
+                          <Link
+                            href={`/parents/billing/receipt/${encodeURIComponent(invoice.id)}`}
+                            className="text-xs font-semibold text-[var(--navy)] underline"
+                          >
+                            Receipt link
+                          </Link>
+                        </>
                       )}
 
                       {processorReceipt && (
@@ -598,7 +629,7 @@ export default function ParentBilling({
                 href={`/parents/billing/receipt/${encodeURIComponent(selectedReceipt.id)}`}
                 className="text-xs font-semibold text-[var(--navy)] underline"
               >
-                Open receipt link
+                View Receipt / Tax Statement link
               </Link>
               {selectedProcessorReceipt && (
                 <a

@@ -272,11 +272,33 @@ test('ParentBilling component implements craftsmanship, 1-tap checkout, and prin
     'Paid invoices must include clean Receipt button',
   )
   assert.ok(
+    componentSource.includes('View Receipt / Tax Statement'),
+    'Paid invoices must include View Receipt / Tax Statement button',
+  )
+  assert.ok(
     componentSource.includes('selectedReceipt') && componentSource.includes('window.print()'),
     'Receipt viewer must allow parents to view/print receipt or download PDF via window.print()',
   )
 
-  // 6. Zero tacky sparkles or wands
+  // 6. Line items breakdown and net total due
+  assert.ok(
+    componentSource.includes('Net Total Due'),
+    'Parent billing must display Net Total Due for itemized invoices',
+  )
+  assert.ok(
+    componentSource.includes('Card / Bank'),
+    'Pay online button must mention Card / Bank options',
+  )
+  assert.ok(
+    componentSource.includes('credit'),
+    'Itemized tuition breakdown must include credit badges',
+  )
+  assert.ok(
+    componentSource.includes('base tuition'),
+    'Itemized tuition breakdown must include base tuition badges',
+  )
+
+  // 7. Zero tacky sparkles or wands
   assert.equal(
     /Sparkles|Sparkle|Wand2|Wand|✨/.test(componentSource),
     false,

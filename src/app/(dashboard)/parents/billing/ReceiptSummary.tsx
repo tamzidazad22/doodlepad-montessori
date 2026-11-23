@@ -83,23 +83,41 @@ export function ReceiptSummary({ invoice, school }: { invoice: ReceiptInvoice; s
           <>
             <p className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">Itemized Breakdown</p>
             <div className="space-y-1.5">
-              {invoice.line_items.map((item) => (
-                <div key={item.id} className="flex items-center justify-between text-xs">
-                  <span className={item.amount < 0 ? 'font-medium text-emerald-700' : 'font-medium text-[var(--navy)]'}>
-                    {item.description}
-                    {(item.kind === 'discount' || item.kind === 'scholarship') && (
-                      <span className="ml-1.5 inline-flex items-center rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
-                        credit
-                      </span>
-                    )}
-                  </span>
-                  <span className={`tabular-nums font-semibold ${item.amount < 0 ? 'text-emerald-700' : 'text-[var(--navy)]'}`}>
-                    {item.amount < 0
-                      ? `-${formatter.format(Math.abs(item.amount))}`
-                      : formatter.format(item.amount)}
-                  </span>
-                </div>
-              ))}
+              {invoice.line_items.map((item) => {
+                const isNegative = item.amount < 0 || item.kind === 'discount' || item.kind === 'scholarship'
+                return (
+                  <div key={item.id} className="flex items-center justify-between text-xs">
+                    <span className={isNegative ? 'font-medium text-emerald-700' : 'font-medium text-[var(--navy)]'}>
+                      {item.description}
+                      {item.kind === 'tuition' && (
+                        <span className="ml-1.5 inline-flex items-center rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 border border-blue-200">
+                          base tuition
+                        </span>
+                      )}
+                      {(item.kind === 'discount' || item.kind === 'scholarship' || isNegative) && item.kind !== 'tuition' && (
+                        <span className="ml-1.5 inline-flex items-center rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
+                          credit
+                        </span>
+                      )}
+                      {item.kind === 'fee' && !isNegative && (
+                        <span className="ml-1.5 inline-flex items-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 border border-slate-200">
+                          fee
+                        </span>
+                      )}
+                      {item.kind === 'proration' && !isNegative && (
+                        <span className="ml-1.5 inline-flex items-center rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 border border-amber-200">
+                          prorated
+                        </span>
+                      )}
+                    </span>
+                    <span className={`tabular-nums font-semibold ${isNegative ? 'text-emerald-700' : 'text-[var(--navy)]'}`}>
+                      {isNegative
+                        ? `- ${formatter.format(Math.abs(item.amount))}`
+                        : formatter.format(item.amount)}
+                    </span>
+                  </div>
+                )
+              })}
             </div>
             <div className="flex items-center justify-between border-t border-[var(--line)] pt-2 text-sm font-bold">
               <span className="text-[var(--navy)]">Net Total Due</span>
