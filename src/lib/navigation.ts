@@ -208,7 +208,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         {
           groupTitle: 'Finance & Staff',
           links: [
-            { href: '/billing', label: 'Invoicing & Billing', section: 'billing', icon: 'billing', module: 'billing', submodule: 'billing.tuition_invoicing' },
+            { href: '/billing', label: 'Tuition & Invoices', section: 'billing', icon: 'billing', module: 'billing', submodule: 'billing.tuition_invoicing' },
             { href: '/staff', label: 'Teachers', section: 'staff', icon: 'staff', submodule: 'staff.directory_roles', alternateSubmodule: 'staff.timeclock_timesheets' },
             { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll', submodule: 'payroll.wages_compensation' },
           ],
@@ -263,7 +263,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
       {
         groupTitle: 'Finance & Staff',
         links: [
-          { href: '/billing', label: 'Invoicing & Billing', section: 'billing', icon: 'billing', module: 'billing', submodule: 'billing.tuition_invoicing' },
+          { href: '/billing', label: 'Tuition & Invoices', section: 'billing', icon: 'billing', module: 'billing', submodule: 'billing.tuition_invoicing' },
           { href: '/staff', label: isHybrid ? 'Teachers' : 'Staff', section: 'staff', icon: 'staff', submodule: 'staff.directory_roles', alternateSubmodule: 'staff.timeclock_timesheets' },
           { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll', submodule: 'payroll.wages_compensation' },
         ],

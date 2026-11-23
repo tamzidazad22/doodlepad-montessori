@@ -47,7 +47,7 @@ export const SHOWCASE_FEATURES: ShowcaseFeature[] = [
     pageDescription: 'Tuition, discounts, and state funds reconciled.',
     valueRibbon:
       '1-click monthly billing. Automatic Step Up / ESA voucher deductions and parent receipts.',
-    sidebarLabel: 'Invoicing & Billing',
+    sidebarLabel: 'Tuition & Invoices',
     accent: 'blue',
   },
   {

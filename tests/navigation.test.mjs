@@ -40,7 +40,7 @@ test('operator has grouped navigation sections', () => {
       'Assignments',
       'Daily Log & Attendance',
       'Progress Reports',
-      'Invoicing & Billing',
+      'Tuition & Invoices',
       'Staff',
       'Payroll',
       'Settings',

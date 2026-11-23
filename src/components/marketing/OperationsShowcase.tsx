@@ -77,7 +77,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'Finance & staff',
     items: [
-      { label: 'Invoicing & Billing', icon: CreditCard },
+      { label: 'Tuition & Invoices', icon: CreditCard },
       { label: 'Staff', icon: SquareUserRound },
       { label: 'Payroll', icon: WalletCards },
     ],
