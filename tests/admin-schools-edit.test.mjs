@@ -43,35 +43,59 @@ test('admin schools page has unified Create School button and eliminated duplica
   assert.ok(content.includes('Copy School Login & Invite Details'), 'Copy button must use school terminology')
 })
 
-test('admin schools page contains Edit School button and modal with user permission management link', () => {
+test('admin schools page contains Edit School and Manage Users deep links and eliminates legacy single-operator modal', () => {
   const content = readSource('src/app/admin/schools/page.tsx')
 
-  // Edit School button in the list
+  // Edit School link to /admin/schools/${s.id}/config?tab=modules
   assert.ok(
-    content.includes('openEditModal(s)'),
-    'Each school row must have an Edit School button opening edit modal',
+    content.includes('/admin/schools/${s.id}/config?tab=modules'),
+    'Each school row must link to module configuration (/admin/schools/${s.id}/config?tab=modules)',
   )
   assert.ok(
     content.includes('Edit School'),
-    'Must have button labeled Edit School',
+    'Must have link labeled Edit School',
   )
 
-  // Edit modal fields
-  assert.ok(content.includes('Edit School:'), 'Edit modal must display Edit School title')
-  assert.ok(content.includes('editName'), 'Must bind editName input')
-  assert.ok(content.includes('editPhilosophy'), 'Must bind editPhilosophy select')
-  assert.ok(content.includes('operatorMode'), 'Must provide operator assignment mode')
-  assert.ok(content.includes('editOperatorId'), 'Must support assigning existing user ID')
-  assert.ok(content.includes('editOperatorEmail'), 'Must support entering new operator email')
-
-  // Deep link to /admin?schoolId=
+  // Manage Users link to /admin/schools/${s.id}/config?tab=users
   assert.ok(
-    content.includes('/admin?schoolId='),
-    'Must provide deep link to manage users & permissions at /admin?schoolId=',
+    content.includes('/admin/schools/${s.id}/config?tab=users'),
+    'Each school row must link to user management (/admin/schools/${s.id}/config?tab=users)',
   )
   assert.ok(
     content.includes('Manage Users'),
-    'Must have quick link button to Manage Users',
+    'Must have link labeled Manage Users',
+  )
+
+  // View as Operator button
+  assert.ok(
+    content.includes('View as Operator'),
+    'Must have button labeled View as Operator',
+  )
+  assert.ok(
+    content.includes('handleViewAsOperator(s)'),
+    'Must trigger handleViewAsOperator for support impersonation',
+  )
+
+  // Verify legacy single-operator modal trigger and handlers are removed
+  assert.equal(
+    content.includes('openEditModal'),
+    false,
+    'Must not contain legacy openEditModal trigger',
+  )
+  assert.equal(
+    content.includes('isEditModalOpen'),
+    false,
+    'Must not contain legacy isEditModalOpen state',
+  )
+  assert.equal(
+    content.includes('<span>Operator</span>'),
+    false,
+    'Must not contain obsolete standalone Operator button',
+  )
+  assert.equal(
+    content.includes('Reassign Operator:'),
+    false,
+    'Must not contain legacy Reassign Operator modal',
   )
 })
 
