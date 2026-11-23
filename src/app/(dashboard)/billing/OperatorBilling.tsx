@@ -22,6 +22,7 @@ import {
   FileText,
   AlertCircle,
   RefreshCw,
+  Copy,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -33,6 +34,7 @@ import {
   BILLING_FILTERS,
   FILTER_LABELS,
   calculateTuitionBreakdown,
+  calculateFinancialMetrics,
   buildTuitionRecipe,
   calculateSplitPaySummary,
   countByFilter,
@@ -117,6 +119,7 @@ export type OperatorInvoice = {
   payment_method?: string | null
   receipt_url?: string | null
   created_at: string
+  line_items?: InvoiceLineItem[] | null
   students?: { first_name: string; last_name: string; grade_level: string | null } | null
 }
 
@@ -429,6 +432,7 @@ export default function OperatorBilling({
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [copyingInvoiceId, setCopyingInvoiceId] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState<InvoiceForm>(emptyForm)
   const [formError, setFormError] = useState('')
@@ -969,6 +973,7 @@ export default function OperatorBilling({
     )
     return summarize(invoices, today, collectionPayments)
   }, [invoices, offlinePaymentsByInvoice, today])
+  const financialMetrics = useMemo(() => calculateFinancialMetrics(invoices), [invoices])
   const familyByEmail = useMemo(
     () => new Map(families.map((family) => [family.email.toLowerCase(), family.name])),
     [families],
@@ -1116,6 +1121,50 @@ export default function OperatorBilling({
       setError('The reminder could not be sent. Check your connection and try again.')
     } finally {
       setBusyId(null)
+    }
+  }
+
+  const copyPaymentLink = async (invoice: OperatorInvoice) => {
+    setCopyingInvoiceId(invoice.id)
+    setError('')
+    try {
+      const fallbackUrl = `${window.location.origin}/parents/billing?invoice_id=${invoice.id}`
+      const res = await fetch(`/api/invoices/${invoice.id}/checkout`, { method: 'POST' })
+      const data = await res.json().catch(() => ({}))
+
+      let linkToCopy = fallbackUrl
+      if (res.ok && data.url) {
+        linkToCopy = data.url
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(linkToCopy)
+        }
+        setNotice('Payment link copied to clipboard! You can share this directly with the family.')
+      } else {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(linkToCopy)
+        }
+        if (data.error) {
+          setNotice(
+            `Payment link copied to clipboard! You can share this directly with the family. (Note: ${data.error})`,
+          )
+        } else {
+          setNotice('Payment link copied to clipboard! You can share this directly with the family.')
+        }
+      }
+    } catch {
+      try {
+        const fallbackUrl = `${window.location.origin}/parents/billing?invoice_id=${invoice.id}`
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(fallbackUrl)
+          setNotice('Payment link copied to clipboard! You can share this directly with the family.')
+        } else {
+          setError('Could not copy payment link to clipboard.')
+        }
+      } catch {
+        setError('Could not copy payment link to clipboard.')
+      }
+    } finally {
+      setCopyingInvoiceId(null)
     }
   }
 
@@ -1322,6 +1371,45 @@ export default function OperatorBilling({
           to start billing.
         </p>
       )}
+
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-[13px] border border-[var(--line)] bg-white p-3.5 shadow-sm">
+          <p className="text-xs font-medium text-[var(--slate)]">Gross Billed</p>
+          <p className="mt-1 text-lg font-bold tabular-nums text-[var(--navy)]">
+            ${financialMetrics.grossBilled.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </p>
+          <p className="mt-0.5 text-[11px] text-[var(--slate)]">Scheduled charges before discounts</p>
+        </div>
+        <div className="rounded-[13px] border border-[var(--line)] bg-white p-3.5 shadow-sm">
+          <p className="text-xs font-medium text-[var(--slate)]">Discounts & Scholarships</p>
+          <p className="mt-1 text-lg font-bold tabular-nums text-emerald-700">
+            -${financialMetrics.discountsGranted.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </p>
+          <p className="mt-0.5 text-[11px] text-[var(--slate)]">
+            {financialMetrics.voucherCredits > 0
+              ? `Incl. $${financialMetrics.voucherCredits.toFixed(2)} voucher credits`
+              : 'Institutional & sibling deductions'}
+          </p>
+        </div>
+        <div className="rounded-[13px] border border-[var(--line)] bg-white p-3.5 shadow-sm">
+          <p className="text-xs font-medium text-[var(--slate)]">Net Collected</p>
+          <p className="mt-1 text-lg font-bold tabular-nums text-blue-700">
+            ${financialMetrics.totalPaid.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </p>
+          <p className="mt-0.5 text-[11px] text-[var(--slate)]">
+            Total cleared and paid
+          </p>
+        </div>
+        <div className="rounded-[13px] border border-[var(--line)] bg-white p-3.5 shadow-sm">
+          <p className="text-xs font-medium text-[var(--slate)]">Net Outstanding</p>
+          <p className={`mt-1 text-lg font-bold tabular-nums ${financialMetrics.totalOutstanding > 0 ? 'text-amber-700' : 'text-[var(--navy)]'}`}>
+            ${financialMetrics.totalOutstanding.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </p>
+          <p className="mt-0.5 text-[11px] text-[var(--slate)]">
+            Open balance across {invoices.filter((i) => i.status === 'sent').length} invoices
+          </p>
+        </div>
+      </div>
 
       <dl className="mb-4 flex flex-wrap gap-x-6 gap-y-2 rounded-[13px] border border-[var(--line)] bg-white px-4 py-3 text-sm">
         {(
@@ -1773,6 +1861,18 @@ export default function OperatorBilling({
                           }}
                         >
                           Record payment
+                        </Button>
+                      )}
+                      {invoice.status === 'sent' && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy || copyingInvoiceId === invoice.id}
+                          onClick={() => copyPaymentLink(invoice)}
+                          className="gap-1.5"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                          {copyingInvoiceId === invoice.id ? 'Copying…' : 'Copy payment link'}
                         </Button>
                       )}
                       {invoice.status === 'sent' && (

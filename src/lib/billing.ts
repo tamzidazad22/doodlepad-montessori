@@ -563,6 +563,102 @@ export function cleanInvoiceDescription(description: string | null | undefined):
   return description.replace(/<!--LINE_ITEMS:[\s\S]*?:END_LINE_ITEMS-->/g, '').trim()
 }
 
+export type OperatorInvoice = {
+  id: string
+  student_id?: string | null
+  parent_email: string
+  title: string
+  description: string | null
+  amount: number | string
+  currency?: string | null
+  due_date: string | null
+  period_start?: string | null
+  period_end?: string | null
+  credit_applied_amount?: number | null
+  status: 'draft' | 'sent' | 'paid' | 'void' | string
+  paid_at?: string | null
+  stripe_checkout_session_id?: string | null
+  last_reminder_at?: string | null
+  offline_paid_amount?: number | null
+  payment_reference?: string | null
+  payment_note?: string | null
+  payment_method?: string | null
+  receipt_url?: string | null
+  created_at?: string
+  line_items?: InvoiceLineItem[] | null
+  students?: { first_name?: string; last_name?: string; grade_level?: string | null } | null
+}
+
+export type FinancialMetrics = {
+  grossBilled: number
+  discountsGranted: number
+  netBilled: number
+  totalPaid: number
+  totalOutstanding: number
+  voucherCredits: number
+}
+
+export function calculateFinancialMetrics(invoices: OperatorInvoice[]): FinancialMetrics {
+  let grossBilled = 0
+  let discountsGranted = 0
+  let netBilled = 0
+  let totalPaid = 0
+  let totalOutstanding = 0
+  let voucherCredits = 0
+
+  for (const inv of invoices) {
+    if (inv.status === 'void') continue
+
+    const invAmount = Number(inv.amount || 0)
+    const items = parseInvoiceLineItems(inv)
+
+    if (items && items.length > 0) {
+      let invGross = 0
+      let invDiscounts = 0
+
+      for (const item of items) {
+        const itemAmt = Number(item.amount || 0)
+        if (itemAmt > 0) {
+          invGross += itemAmt
+        } else if (itemAmt < 0) {
+          const absAmt = Math.abs(itemAmt)
+          invDiscounts += absAmt
+          if (item.kind === 'scholarship') {
+            voucherCredits += absAmt
+          }
+        }
+      }
+
+      grossBilled += invGross
+      discountsGranted += invDiscounts
+      netBilled += Math.max(0, invGross - invDiscounts)
+    } else {
+      grossBilled += invAmount
+      netBilled += invAmount
+    }
+
+    if (inv.status === 'paid') {
+      totalPaid += invAmount
+    } else if (inv.status === 'sent') {
+      const offline = Number(inv.offline_paid_amount || 0)
+      const balance = Math.max(0, invAmount - offline)
+      totalOutstanding += balance
+      if (offline > 0) {
+        totalPaid += offline
+      }
+    }
+  }
+
+  return {
+    grossBilled: Math.round(grossBilled * 100) / 100,
+    discountsGranted: Math.round(discountsGranted * 100) / 100,
+    netBilled: Math.round(netBilled * 100) / 100,
+    totalPaid: Math.round(totalPaid * 100) / 100,
+    totalOutstanding: Math.round(totalOutstanding * 100) / 100,
+    voucherCredits: Math.round(voucherCredits * 100) / 100,
+  }
+}
+
 export function exportInvoicesCsv(
   invoices: Array<{
     id: string
@@ -577,9 +673,10 @@ export function exportInvoicesCsv(
     payment_method?: string | null
     payment_reference?: string | null
     created_at?: string
+    line_items?: InvoiceLineItem[] | null
     students?: { first_name?: string; last_name?: string; grade_level?: string | null } | null
   }>,
-  familyByEmail: Map<string, string>,
+  familyByEmail?: Map<string, string> | null,
 ): string {
   const headers = [
     'Invoice ID',
@@ -596,6 +693,10 @@ export function exportInvoicesCsv(
     'Payment Method',
     'Payment Reference',
     'Created At',
+    'Gross Tuition',
+    'Discounts & Scholarships',
+    'Fees',
+    'Line Items Breakdown',
   ]
 
   const escapeCsv = (val: unknown) => {
@@ -605,15 +706,45 @@ export function exportInvoicesCsv(
   }
 
   const rows = invoices.map((inv) => {
-    const familyName = familyByEmail.get(inv.parent_email?.toLowerCase() || '') || ''
+    const familyName = familyByEmail?.get?.(inv.parent_email?.toLowerCase() || '') || ''
     const studentName = inv.students ? `${inv.students.first_name || ''} ${inv.students.last_name || ''}`.trim() : ''
+    
+    const items = parseInvoiceLineItems(inv)
+    let grossTuition = 0
+    let discountsAndScholarships = 0
+    let fees = 0
+    const itemSummaries: string[] = []
+
+    if (items && items.length > 0) {
+      for (const item of items) {
+        const amt = Number(item.amount || 0)
+        const formattedAmt = amt >= 0 ? `+$${amt.toFixed(2)}` : `-$${Math.abs(amt).toFixed(2)}`
+        itemSummaries.push(`${item.description}: ${formattedAmt}`)
+        if (item.kind === 'tuition') {
+          grossTuition += amt
+        } else if (item.kind === 'discount' || item.kind === 'scholarship') {
+          discountsAndScholarships += Math.abs(amt)
+        } else if (item.kind === 'fee') {
+          fees += amt
+        } else if (amt > 0) {
+          grossTuition += amt
+        } else if (amt < 0) {
+          discountsAndScholarships += Math.abs(amt)
+        }
+      }
+    } else {
+      grossTuition = Number(inv.amount || 0)
+    }
+
+    const lineItemsBreakdown = itemSummaries.join('; ')
+
     return [
       escapeCsv(inv.id),
       escapeCsv(familyName),
       escapeCsv(inv.parent_email),
       escapeCsv(studentName),
       escapeCsv(inv.title),
-      escapeCsv(inv.description || ''),
+      escapeCsv(cleanInvoiceDescription(inv.description || '')),
       escapeCsv(Number(inv.amount || 0).toFixed(2)),
       escapeCsv((inv.currency || 'USD').toUpperCase()),
       escapeCsv(inv.status),
@@ -622,6 +753,10 @@ export function exportInvoicesCsv(
       escapeCsv(inv.payment_method || ''),
       escapeCsv(inv.payment_reference || ''),
       escapeCsv(inv.created_at || ''),
+      escapeCsv(grossTuition.toFixed(2)),
+      escapeCsv(discountsAndScholarships.toFixed(2)),
+      escapeCsv(fees.toFixed(2)),
+      escapeCsv(lineItemsBreakdown),
     ].join(',')
   })
 

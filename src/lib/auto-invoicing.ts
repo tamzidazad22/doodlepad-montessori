@@ -1,4 +1,4 @@
-import { dayString } from '@/lib/billing'
+import { dayString, type InvoiceLineItem } from '@/lib/billing'
 
 export type BillingCycle = {
   cycleMonth: string // YYYY-MM
@@ -50,6 +50,7 @@ export type CalculatedTuition = {
   source: 'tuition_plan' | 'grade_fee' | 'school_monthly_fee' | 'default'
   planName: string | null
   description: string
+  lineItems?: InvoiceLineItem[]
 }
 
 export const MONTH_NAMES = [
@@ -138,6 +139,31 @@ export function calculateStudentTuition(
       if (voucherDeduction > 0) descLines.push(`• State Voucher Deduction: -$${voucherDeduction.toFixed(2)}`)
       if (siblingDeduction > 0) descLines.push(`• Sibling Discount (${siblingPct}%): -$${siblingDeduction.toFixed(2)}`)
 
+      const lineItems: InvoiceLineItem[] = [
+        {
+          id: 'base_tuition',
+          description: `Tuition Plan: ${plan.name}`,
+          amount: base,
+          kind: 'tuition',
+        },
+      ]
+      if (voucherDeduction > 0) {
+        lineItems.push({
+          id: 'scholarship_voucher',
+          description: 'State Voucher / Scholarship Deduction',
+          amount: -voucherDeduction,
+          kind: 'scholarship',
+        })
+      }
+      if (siblingDeduction > 0) {
+        lineItems.push({
+          id: 'discount_sibling',
+          description: `Sibling Discount (${siblingPct}%)`,
+          amount: -siblingDeduction,
+          kind: 'discount',
+        })
+      }
+
       return {
         amount: net,
         baseAmount: base,
@@ -146,6 +172,7 @@ export function calculateStudentTuition(
         source: 'tuition_plan',
         planName: plan.name,
         description: descLines.join('\n'),
+        lineItems,
       }
     }
   }
@@ -162,6 +189,14 @@ export function calculateStudentTuition(
         source: 'grade_fee',
         planName: null,
         description: `Tuition based on grade level fee ($${fee.toFixed(2)})`,
+        lineItems: [
+          {
+            id: 'grade_tuition',
+            description: 'Grade Level Tuition',
+            amount: fee,
+            kind: 'tuition',
+          },
+        ],
       }
     }
   }
@@ -177,6 +212,14 @@ export function calculateStudentTuition(
       source: 'school_monthly_fee',
       planName: null,
       description: `Standard school monthly tuition ($${schoolFee.toFixed(2)})`,
+      lineItems: [
+        {
+          id: 'school_monthly_tuition',
+          description: 'Standard Monthly Tuition',
+          amount: schoolFee,
+          kind: 'tuition',
+        },
+      ],
     }
   }
 
@@ -189,6 +232,14 @@ export function calculateStudentTuition(
     source: 'default',
     planName: null,
     description: `Standard default tuition ($${defaultFee.toFixed(2)})`,
+    lineItems: [
+      {
+        id: 'default_tuition',
+        description: 'Standard Monthly Tuition',
+        amount: defaultFee,
+        kind: 'tuition',
+      },
+    ],
   }
 }
 

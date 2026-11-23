@@ -11,6 +11,7 @@ import {
 } from '@/lib/auto-invoicing'
 import { emailConfigured } from '@/lib/email'
 import { emailInvoices } from '@/lib/invoice-mail-server'
+import { serializeInvoiceWithLineItems, type InvoiceLineItem } from '@/lib/billing'
 
 export type AutoInvoiceStudentPreview = {
   student_id: string
@@ -26,6 +27,7 @@ export type AutoInvoiceStudentPreview = {
   currency: string
   plan_name: string | null
   description: string
+  line_items?: InvoiceLineItem[]
   already_invoiced: boolean
   existing_invoice_id: string | null
 }
@@ -195,6 +197,7 @@ export async function getAutoInvoicePreview(
       currency,
       plan_name: tuition.planName,
       description: tuition.description,
+      line_items: tuition.lineItems,
       already_invoiced: invoiced,
       existing_invoice_id: existingInvoiceId,
     })
@@ -240,9 +243,13 @@ export async function generateAutoInvoices(
 
   const rowsToInsert = eligible.map((s) => {
     const title = `Tuition — ${cycle.monthYear} — ${s.student_name}`
-    const desc = `${s.description}\nCoverage Period: ${cycle.period_start} to ${cycle.period_end}`
+    let desc = `${s.description}\nCoverage Period: ${cycle.period_start} to ${cycle.period_end}`
 
-    return {
+    if (s.line_items && s.line_items.length > 0) {
+      desc = serializeInvoiceWithLineItems(desc, s.line_items)
+    }
+
+    const row: Record<string, unknown> = {
       school_id: schoolId,
       student_id: s.student_id,
       family_id: s.family_id,
@@ -259,12 +266,29 @@ export async function generateAutoInvoices(
       sent_at: targetStatus === 'sent' ? now : null,
       updated_at: now,
     }
+
+    if (s.line_items && s.line_items.length > 0) {
+      row.line_items = s.line_items
+    }
+
+    return row
   })
 
-  const { data: created, error } = await admin
+  let { data: created, error } = await admin
     .from('invoices')
     .insert(rowsToInsert)
     .select('*, students(first_name,last_name,grade_level)')
+
+  if (error && (error.code === '42703' || error.message?.includes('line_items'))) {
+    // Retry without line_items column if column does not exist
+    const rowsWithoutCol = rowsToInsert.map(({ line_items, ...rest }) => rest)
+    const retry = await admin
+      .from('invoices')
+      .insert(rowsWithoutCol)
+      .select('*, students(first_name,last_name,grade_level)')
+    created = retry.data
+    error = retry.error
+  }
 
   if (error) {
     throw new Error(`Failed to create auto-invoices: ${error.message}`)
