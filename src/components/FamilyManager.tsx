@@ -355,11 +355,23 @@ export default function FamilyManager({
                   <p className="truncate font-semibold text-[var(--navy)]">{childName(child)}</p>
                   <p className="truncate text-sm text-[var(--slate)]">
                     {child.grade_level || 'Grade not set'}
-                    {child.admission === 'pending_payment'
-                      ? ''
-                      : child.username
-                        ? ` · username ${child.username}`
-                        : ' · no login yet'}
+                    {child.admission !== 'pending_payment' && (
+                      child.username ? (
+                        <span className="ml-1 inline-flex items-center gap-1">
+                          <span>· Login: <strong>{child.username}</strong> · PIN: <strong>{(child as { pinHint?: string | null }).pinHint || '----'}</strong></span>
+                          <button
+                            type="button"
+                            className="ml-1 rounded px-1 py-0.5 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                            onClick={() => {
+                              void navigator.clipboard.writeText(`${child.username} / ${(child as { pinHint?: string | null }).pinHint || ''}`)
+                            }}
+                            title="Copy login details"
+                          >
+                            Copy
+                          </button>
+                        </span>
+                      ) : ' · no login yet'
+                    )}
                   </p>
                   {child.admission === 'pending_payment' && (
                     <p className="mt-1 text-sm">

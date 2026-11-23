@@ -15,16 +15,40 @@ type Params = { params: Promise<{ id: string }> }
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
 
-/** Whether the child has a login, and the username if so. */
+/** Whether the child has a login, and the username if so. Auto-provisions admitted students on demand. */
 export async function GET(_req: NextRequest, { params }: Params) {
   const { id } = await params
   const access = await requireStudentManager(id)
   if ('error' in access) return fail(access.error, access.status)
-  const { data } = await createAdminClient()
+  const admin = createAdminClient()
+  let { data } = await admin
     .from('student_accounts')
     .select('username')
     .eq('student_id', id)
     .maybeSingle()
+
+  if (!data) {
+    // Auto-provision for existing admitted students who predate auto-provisioning.
+    const { data: child } = await admin
+      .from('students')
+      .select('first_name,last_name,admission_status')
+      .eq('id', id)
+      .maybeSingle()
+    if (child && child.admission_status !== 'pending_payment') {
+      const { autoProvisionStudentAccount } = await import('@/lib/auth/student-login-server')
+      const result = await autoProvisionStudentAccount(admin, {
+        studentId: id,
+        schoolId: access.schoolId,
+        firstName: String(child.first_name ?? ''),
+        lastName: String(child.last_name ?? ''),
+        createdBy: access.user.id,
+      }).catch(() => null)
+      if (result?.ok) {
+        data = { username: result.username }
+      }
+    }
+  }
+
   return NextResponse.json({
     hasLogin: Boolean(data),
     username: data?.username ?? null,

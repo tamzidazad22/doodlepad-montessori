@@ -45,6 +45,33 @@ export async function admitStudent(
 
   // Everything after the admission itself is best effort: the child is in, whatever happens here.
   const familyId = data.family_id as string | null
+
+  // Auto-provision student login if not already done.
+  try {
+    const { autoProvisionStudentAccount } = await import('@/lib/auth/student-login-server')
+    const { data: existing } = await admin
+      .from('student_accounts')
+      .select('student_id')
+      .eq('student_id', input.studentId)
+      .maybeSingle()
+    if (!existing) {
+      const { data: studentRow } = await admin
+        .from('students')
+        .select('first_name,last_name')
+        .eq('id', input.studentId)
+        .maybeSingle()
+      if (studentRow) {
+        await autoProvisionStudentAccount(admin, {
+          studentId: input.studentId,
+          schoolId: input.schoolId,
+          firstName: String(studentRow.first_name ?? ''),
+          lastName: String(studentRow.last_name ?? ''),
+          createdBy: 'system',
+        })
+      }
+    }
+  } catch { /* best effort */ }
+
   if (familyId) {
     await draftFirstInvoice(admin, input.schoolId, familyId).catch(() => 0)
     try {

@@ -96,5 +96,15 @@ export async function addChildToFamily(
     // A family added before its children has no tuition draft yet; this makes the first one.
     await draftFirstInvoice(admin, input.schoolId, input.family.id).catch(() => 0)
   }
+  if (plan.status !== 'pending_payment') {
+    const { autoProvisionStudentAccount } = await import('@/lib/auth/student-login-server')
+    await autoProvisionStudentAccount(admin, {
+      studentId: student.id as string,
+      schoolId: input.schoolId,
+      firstName: String(input.child.first_name ?? ''),
+      lastName: String(input.child.last_name ?? ''),
+      createdBy: input.family.user_id ?? 'system',
+    }).catch(() => null)
+  }
   return { ok: true, student, status: plan.status, invoiceId }
 }

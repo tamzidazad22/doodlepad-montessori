@@ -81,7 +81,7 @@ export default function StudentLoginPanel({
   }
 
   const remove = async () => {
-    if (!window.confirm(`Remove ${name}’s login? Their records stay.`)) return
+    if (!window.confirm(`Remove ${name}'s login? Their records stay.`)) return
     setBusy(true)
     setError('')
     const res = await fetch(endpoint, { method: 'DELETE' })
@@ -161,12 +161,20 @@ export default function StudentLoginPanel({
 
   return (
     <div className="rounded-[13px] border border-[var(--line)] bg-white p-4">
-      <h3 className="text-sm font-semibold text-[var(--navy)]">{name}’s login</h3>
+      <h3 className="text-sm font-semibold text-[var(--navy)]">{name}'s login</h3>
       {state.hasLogin ? (
         <>
-          <p className="mt-1 text-sm text-[var(--slate)]">
-            Signs in with username <strong>{state.username}</strong>.
-          </p>
+          <div className="mt-2 rounded-md bg-[var(--bg-soft)] px-3 py-2 text-sm">
+            <p><span className="text-[var(--slate)]">Username:</span> <strong>{state.username}</strong></p>
+            <p className="mt-0.5"><span className="text-[var(--slate)]">Starter PIN:</span> <strong>{state.pinHint || '----'}</strong></p>
+            <button
+              type="button"
+              className="mt-1.5 rounded px-2 py-0.5 text-xs font-medium text-[var(--navy)] hover:bg-white"
+              onClick={() => void navigator.clipboard.writeText(`${state.username} / ${state.pinHint}`)}
+            >
+              Copy login details
+            </button>
+          </div>
           {!editing && (
             <div className="mt-3 flex gap-2">
               <Button variant="outline" onClick={() => setEditing(true)}>

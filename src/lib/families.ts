@@ -1,4 +1,5 @@
 // Pure family logic shared by server loaders, screens and tests.
+import { deriveLearnerPinHint } from '@/lib/kiosk-badges'
 
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -51,6 +52,8 @@ export type FamilyChild = {
   admission: 'admitted' | 'pending_payment'
   /** Username of the child's own login, or null when they do not have one. */
   username: string | null
+  /** Deterministic starter PIN hint derived from the child's identity, or null when no login. */
+  pinHint?: string | null
   tuition_plan_id?: string | null
   state_voucher_program?: string | null
   state_voucher_id?: string | null
@@ -160,6 +163,9 @@ export function buildFamilyViews(input: {
       active: (c.status ?? 'active') === 'active',
       admission: c.admission_status === 'pending_payment' ? 'pending_payment' : 'admitted',
       username: input.usernames[c.id] ?? null,
+      pinHint: input.usernames[c.id]
+        ? deriveLearnerPinHint({ id: c.id, first_name: c.first_name, last_name: c.last_name, username: input.usernames[c.id] })
+        : null,
       tuition_plan_id: c.tuition_plan_id ?? null,
       state_voucher_program: c.state_voucher_program ?? 'none',
       state_voucher_id: c.state_voucher_id ?? null,
