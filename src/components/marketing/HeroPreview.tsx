@@ -69,8 +69,8 @@ export function HeroPreview() {
           </defs>
 
           <g className={styles.architectureLines} aria-hidden="true">
-            <circle cx="320" cy="280" r="84" />
-            <circle cx="320" cy="280" r="62" strokeDasharray="1 8" />
+            <circle cx="320" cy="280" r="112" />
+            <circle cx="320" cy="280" r="88" strokeDasharray="1 8" />
           </g>
 
           <g className={styles.flowLayer} aria-hidden="true">
@@ -101,8 +101,8 @@ export function HeroPreview() {
             onClick={() => toggleActive('core')}
             onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleActive('core') } }}
           >
-            <circle className={styles.coreGlow} cx="320" cy="280" r="38" filter="url(#hero-core-glow)" />
-            <circle className={styles.coreCard} cx="320" cy="280" r="34" filter="url(#hero-core-shadow)" />
+            <circle className={styles.coreGlow} cx="320" cy="280" r="42" filter="url(#hero-core-glow)" />
+            <circle className={styles.coreCard} cx="320" cy="280" r="38" filter="url(#hero-core-shadow)" />
             <g className={styles.logoMark} transform="translate(320 280) scale(0.25) translate(-84.5 -68)" aria-hidden="true">
               <path d="M10 114V55Q10 44 20 37L69 4Q78-2 87 4L136 37Q146 44 146 55V88" />
               <path d="M10 114Q10 130 27 130H63" />
