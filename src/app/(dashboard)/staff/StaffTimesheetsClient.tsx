@@ -1,25 +1,23 @@
 'use client'
 
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
   UsersRound,
   Clock,
-  CheckCircle2,
-  ChevronDown,
-  Plus,
+  ChevronLeft,
+  ChevronRight,
+  MoreHorizontal,
   Check,
-  FileSpreadsheet,
   AlertCircle,
   Briefcase,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import StaffClient from './StaffClient'
+import TimesheetRow from './TimesheetRow'
 import type { SchoolArchetype } from '@/lib/modules'
 import type { StaffMember } from '@/lib/staff'
 import {
@@ -39,6 +37,21 @@ import {
 } from '@/lib/payroll-export'
 import { calculatePrePayrollAudit } from '@/lib/operations-command'
 import { isStaleShift, suggestShiftEndTime } from '@/lib/operator-actions'
+import {
+  buildSummaryLine,
+  countUnapproved,
+  deriveRowFlags,
+  formatPeriodLabel,
+  shiftReferenceDate,
+  sortFlaggedFirst,
+} from '@/lib/timesheet-view'
+
+const periodOptions: Array<{ value: PayPeriodType; label: string }> = [
+  { value: 'current_week', label: 'Current week' },
+  { value: 'last_week', label: 'Last week' },
+  { value: 'biweekly', label: 'Bi-weekly' },
+  { value: 'monthly', label: 'Monthly' },
+]
 
 const timesheetMenuItemClass = 'cursor-pointer rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)]'
 
@@ -81,7 +94,8 @@ export default function StaffTimesheetsClient({
 }: StaffTimesheetsClientProps) {
   const [activeTab, setActiveTab] = useState<'roster' | 'timesheets'>(defaultTab)
   const [payPeriod, setPayPeriod] = useState<PayPeriodType>('current_week')
-  const [periodRange, setPeriodRange] = useState(() => getPayPeriodRange('current_week'))
+  const [anchorDate, setAnchorDate] = useState(() => new Date())
+  const [expandedId, setExpandedId] = useState<string | null>(null)
   const [openEntries, setOpenEntries] = useState(initialOpenEntries)
 
   // Stale shift closure state
@@ -95,10 +109,7 @@ export default function StaffTimesheetsClient({
   const [closeShiftNote, setCloseShiftNote] = useState('Operator shift close (stale shift auto-reconciliation)')
   const [isClosingShift, setIsClosingShift] = useState(false)
 
-  // Update period range when pay period selection changes
-  useEffect(() => {
-    setPeriodRange(getPayPeriodRange(payPeriod))
-  }, [payPeriod])
+  const periodRange = useMemo(() => getPayPeriodRange(payPeriod, anchorDate), [payPeriod, anchorDate])
 
   // Hourly rates per staff member (default $40/hr for primary/lead guide, $35/hr otherwise)
   const [rates, setRates] = useState<Record<string, number>>(() => {
@@ -163,11 +174,6 @@ export default function StaffTimesheetsClient({
     notes: 'Lesson planning & material curation',
   })
 
-  // If in compact mode, render StaffClient directly
-  if (compact) {
-    return <StaffClient compact={compact} initialStaff={initialStaff} classNames={classNames} linkedRecordId={linkedRecordId} schoolModel={schoolModel} />
-  }
-
   // Sync hours from sessions
   const handleSyncSessions = () => {
     const syncedEntries: TimeEntry[] = []
@@ -189,20 +195,20 @@ export default function StaffTimesheetsClient({
     setTimeEntries([...manualLogs, ...syncedEntries])
 
     setNotice(
-      `⚡ Synced ${syncedEntries.length} teaching sessions (${totalSyncedHours.toFixed(1)} hrs) from schedule for ${periodRange.label}.`
+      `Synced ${syncedEntries.length} teaching sessions (${totalSyncedHours.toFixed(1)} hrs) from schedule for ${periodRange.label}.`
     )
     setTimeout(() => setNotice(''), 6000)
   }
 
-  // Approve all staff timesheets for this period
-  const handleApproveAll = () => {
-    const updated: Record<string, TimesheetStatus> = {}
-    for (const member of initialStaff) {
-      updated[member.id] = 'approved'
-    }
-    setStatuses(updated)
-    setNotice(`✓ Approved all ${initialStaff.length} timesheets for ${periodRange.label}. Ready for payroll export!`)
-    setTimeout(() => setNotice(''), 6000)
+  const shiftPeriod = (direction: -1 | 1) => {
+    setAnchorDate((prev) => shiftReferenceDate(payPeriod, prev, direction))
+  }
+
+  const openStaleShiftDialog = (id: string, name: string, clockInAt: string) => {
+    const suggested = suggestShiftEndTime(clockInAt)
+    setStaleShiftToClose({ id, name, clock_in_at: clockInAt, suggestedOut: suggested })
+    setCloseShiftTime(suggested.slice(0, 16))
+    setCloseShiftNote('Operator closed stale shift (>10 hrs open)')
   }
 
   // Toggle single staff timesheet approval
@@ -234,7 +240,7 @@ export default function StaffTimesheetsClient({
 
     setTimeEntries((prev) => [...prev, newEntry])
     setShowLogModal(false)
-    setNotice(`✓ Added ${newEntry.hours} hrs of ${newEntry.category} for ${newEntry.staffName}.`)
+    setNotice(`Added ${newEntry.hours} hrs of ${newEntry.category} for ${newEntry.staffName}.`)
     setTimeout(() => setNotice(''), 5000)
   }
 
@@ -253,36 +259,20 @@ export default function StaffTimesheetsClient({
     })
   }, [initialStaff, timeEntries, periodRange, rates, statuses])
 
-  // Summary KPIs
-  const kpis = useMemo(() => {
-    let totalHours = 0
-    let totalTeachingHours = 0
-    let totalPrepHours = 0
-    let approvedHours = 0
-    let approvedCount = 0
-    let totalGrossPay = 0
+  const unapprovedCount = useMemo(() => countUnapproved(staffTimesheets), [staffTimesheets])
+  const summaryLine = useMemo(() => buildSummaryLine(staffTimesheets), [staffTimesheets])
+  const periodLabel = formatPeriodLabel(periodRange.start, periodRange.end)
 
+  // Approve all staff timesheets for this period
+  const handleApproveAll = () => {
+    const updated: Record<string, TimesheetStatus> = { ...statuses }
     for (const ts of staffTimesheets) {
-      totalHours += ts.totalHours
-      totalTeachingHours += ts.teachingHours || 0
-      totalPrepHours += (ts.prepHours || 0) + (ts.meetingHours || 0) + (ts.fieldTripHours || 0)
-      totalGrossPay += ts.grossPay
-
-      if (ts.status === 'approved') {
-        approvedHours += ts.totalHours
-        approvedCount += 1
-      }
+      if (ts.status !== 'exported') updated[ts.staffId] = 'approved'
     }
-
-    return {
-      totalHours: Math.round(totalHours * 100) / 100,
-      totalTeachingHours: Math.round(totalTeachingHours * 100) / 100,
-      totalPrepHours: Math.round(totalPrepHours * 100) / 100,
-      approvedHours: Math.round(approvedHours * 100) / 100,
-      approvedCount,
-      totalGrossPay: Math.round(totalGrossPay * 100) / 100,
-    }
-  }, [staffTimesheets])
+    setStatuses(updated)
+    setNotice(`Approved ${unapprovedCount} ${unapprovedCount === 1 ? 'timesheet' : 'timesheets'} for ${periodLabel}. Ready for payroll export.`)
+    setTimeout(() => setNotice(''), 6000)
+  }
 
   // Pre-Payroll Audit Calculations
   const audit = useMemo(() => {
@@ -301,6 +291,34 @@ export default function StaffTimesheetsClient({
     return map
   }, [openEntries])
 
+  const entriesByStaff = useMemo(() => {
+    const map = new Map<string, TimeEntry[]>()
+    for (const entry of timeEntries) {
+      if (entry.date < periodRange.start || entry.date > periodRange.end) continue
+      const list = map.get(entry.staffId) || []
+      list.push(entry)
+      map.set(entry.staffId, list)
+    }
+    for (const list of map.values()) list.sort((a, b) => a.date.localeCompare(b.date))
+    return map
+  }, [timeEntries, periodRange])
+
+  // Row view model: flags derived per staff member, flagged rows first
+  const rows = useMemo(() => {
+    const built = staffTimesheets.map((ts) => {
+      const openEntry = openEntriesByStaffId.get(ts.staffId)
+      const hasOpenShift = Boolean(openEntry)
+      const stale = Boolean(openEntry?.clock_in_at && isStaleShift(openEntry.clock_in_at, 10))
+      const flags = deriveRowFlags({
+        overtimeHours: ts.overtimeHours,
+        hasOpenShift,
+        isStaleShift: stale,
+      })
+      return { ts, flags, openEntry }
+    })
+    return sortFlaggedFirst(built, (row) => row.flags.length)
+  }, [staffTimesheets, openEntriesByStaffId])
+
   // Operator 1-tap stale shift close
   const handleConfirmCloseStaleShift = async () => {
     if (!staleShiftToClose) return
@@ -318,17 +336,17 @@ export default function StaffTimesheetsClient({
 
       const data = await res.json()
       if (!res.ok) {
-        setNotice(`⚠️ Error: ${data.error || 'Failed to close stale shift'}`)
+        setNotice(data.error || 'Could not close the shift. Try again.')
         setIsClosingShift(false)
         return
       }
 
       setOpenEntries((prev) => prev.filter((e) => e.id !== staleShiftToClose.id))
-      setNotice(`✓ Closed stale shift for ${staleShiftToClose.name}. Shift finalized at ${new Date(clockOutIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`)
+      setNotice(`Closed stale shift for ${staleShiftToClose.name}. Shift finalized at ${new Date(clockOutIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`)
       setStaleShiftToClose(null)
       setTimeout(() => setNotice(''), 6000)
     } catch {
-      setNotice('⚠️ Network error closing stale shift.')
+      setNotice('Could not reach the server. Check your connection and try again.')
     } finally {
       setIsClosingShift(false)
     }
@@ -338,7 +356,7 @@ export default function StaffTimesheetsClient({
   const handleExportGusto = () => {
     const csv = exportGustoPayrollCsv(staffTimesheets)
     triggerCsvDownload(`gusto-payroll-${periodRange.start}-to-${periodRange.end}.csv`, csv)
-    setExportNotice('📥 Gusto Payroll CSV downloaded successfully.')
+    setExportNotice('Gusto Payroll CSV downloaded successfully.')
     setTimeout(() => setExportNotice(''), 5000)
   }
 
@@ -348,15 +366,20 @@ export default function StaffTimesheetsClient({
       batchId: `BATCH-${periodRange.end.replace(/-/g, '')}`,
     })
     triggerCsvDownload(`adp-run-payroll-${periodRange.start}-to-${periodRange.end}.csv`, csv)
-    setExportNotice('📥 ADP Run Payroll CSV downloaded successfully.')
+    setExportNotice('ADP Run Payroll CSV downloaded successfully.')
     setTimeout(() => setExportNotice(''), 5000)
   }
 
   const handleExportWave = () => {
     const csv = exportWavePayrollCsv(staffTimesheets)
     triggerCsvDownload(`wave-payroll-${periodRange.start}-to-${periodRange.end}.csv`, csv)
-    setExportNotice('📥 Wave / Sage Payroll CSV downloaded successfully.')
+    setExportNotice('Wave / Sage Payroll CSV downloaded successfully.')
     setTimeout(() => setExportNotice(''), 5000)
+  }
+
+  // If in compact mode, render StaffClient directly
+  if (compact) {
+    return <StaffClient compact={compact} initialStaff={initialStaff} classNames={classNames} linkedRecordId={linkedRecordId} schoolModel={schoolModel} />
   }
 
   return (
@@ -386,7 +409,7 @@ export default function StaffTimesheetsClient({
             }`}
           >
             <Clock className="h-4 w-4" />
-            Timesheets & Hours
+            Timesheets
           </button>
         </div>
       </div>
@@ -396,17 +419,82 @@ export default function StaffTimesheetsClient({
           <StaffClient compact={false} initialStaff={initialStaff} classNames={classNames} linkedRecordId={linkedRecordId} schoolModel={schoolModel} />
         </div>
       ) : (
-        <div className="mx-auto max-w-6xl space-y-4 px-4 pb-8 md:px-8">
+        <div className="mx-auto max-w-3xl space-y-4 px-4 pb-8 md:px-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-2xl font-bold text-[var(--navy)]">Timesheets & Hours</h1>
+            <h1 className="text-2xl font-bold text-[var(--navy)]">Timesheets</h1>
 
             <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => shiftPeriod(-1)}
+                  aria-label="Previous pay period"
+                  className="rounded-md p-1.5 text-[var(--slate)] hover:bg-slate-100 hover:text-[var(--navy)]"
+                >
+                  <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+                </button>
+                <DropdownMenu.Root>
+                  <DropdownMenu.Trigger asChild>
+                    <button
+                      type="button"
+                      aria-label={`Pay period ${periodLabel}. Change period type`}
+                      className="rounded-md px-2 py-1 text-sm font-semibold text-[var(--navy)] hover:bg-slate-100"
+                    >
+                      <time dateTime={periodRange.start}>{periodLabel}</time>
+                    </button>
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.Content
+                      align="center"
+                      sideOffset={4}
+                      className="z-50 min-w-44 rounded-[12px] border border-[var(--line)] bg-white p-1 shadow-[var(--shadow-hover)]"
+                    >
+                      <DropdownMenu.RadioGroup
+                        value={payPeriod}
+                        onValueChange={(value) => {
+                          setPayPeriod(value as PayPeriodType)
+                          setAnchorDate(new Date())
+                        }}
+                      >
+                        {periodOptions.map((option) => (
+                          <DropdownMenu.RadioItem key={option.value} value={option.value} className={timesheetMenuItemClass}>
+                            <span className="inline-block w-5">
+                              <DropdownMenu.ItemIndicator>
+                                <Check aria-hidden="true" className="h-3.5 w-3.5 text-[var(--emerald-dark)]" />
+                              </DropdownMenu.ItemIndicator>
+                            </span>
+                            {option.label}
+                          </DropdownMenu.RadioItem>
+                        ))}
+                      </DropdownMenu.RadioGroup>
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Root>
+                <button
+                  type="button"
+                  onClick={() => shiftPeriod(1)}
+                  aria-label="Next pay period"
+                  className="rounded-md p-1.5 text-[var(--slate)] hover:bg-slate-100 hover:text-[var(--navy)]"
+                >
+                  <ChevronRight aria-hidden="true" className="h-4 w-4" />
+                </button>
+              </div>
+
+              {unapprovedCount > 0 && (
+                <Button type="button" onClick={handleApproveAll}>
+                  Approve all ({unapprovedCount})
+                </Button>
+              )}
+
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger asChild>
-                  <Button type="button" variant="secondary">
-                    Actions
-                    <ChevronDown aria-hidden="true" className="ml-2 h-4 w-4 text-[var(--slate)]" />
-                  </Button>
+                  <button
+                    type="button"
+                    aria-label="More actions"
+                    className="rounded-md p-2 text-[var(--slate)] hover:bg-slate-100 hover:text-[var(--navy)]"
+                  >
+                    <MoreHorizontal aria-hidden="true" className="h-5 w-5" />
+                  </button>
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Portal>
                   <DropdownMenu.Content
@@ -416,9 +504,6 @@ export default function StaffTimesheetsClient({
                   >
                     <DropdownMenu.Item className={timesheetMenuItemClass} onSelect={handleSyncSessions}>
                       Sync hours from sessions
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item className={timesheetMenuItemClass} onSelect={handleApproveAll}>
-                      Approve all for period
                     </DropdownMenu.Item>
                     <DropdownMenu.Separator className="my-1 h-px bg-[var(--line)]" />
                     <DropdownMenu.Group aria-label="Export CSV">
@@ -438,146 +523,39 @@ export default function StaffTimesheetsClient({
                   </DropdownMenu.Content>
                 </DropdownMenu.Portal>
               </DropdownMenu.Root>
-
-              <Button type="button" onClick={() => setShowLogModal(true)}>
-                <Plus aria-hidden="true" className="mr-2 h-4 w-4" />
-                Log prep hours
-              </Button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <label htmlFor="timesheet-pay-period" className="text-sm font-semibold text-[var(--navy)]">
-                Pay period
-              </label>
-              <Select value={payPeriod} onValueChange={(value: PayPeriodType) => setPayPeriod(value)}>
-                <SelectTrigger id="timesheet-pay-period" className="w-36">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="current_week">Current week</SelectItem>
-                  <SelectItem value="last_week">Last week</SelectItem>
-                  <SelectItem value="biweekly">Bi-weekly</SelectItem>
-                  <SelectItem value="monthly">Monthly</SelectItem>
-                </SelectContent>
-              </Select>
-              <span className="text-sm text-[var(--slate)]">
-                <time dateTime={periodRange.start}>{periodRange.start}</time>
-                {' – '}
-                <time dateTime={periodRange.end}>{periodRange.end}</time>
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <Badge
-                aria-label={`Payroll audit: ${audit.badgeLabel}`}
-                variant="outline"
-                className={audit.badgeVariant === 'green'
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                  : 'border-amber-200 bg-amber-50 text-amber-800'}
-              >
-                {audit.badgeVariant === 'green' ? (
-                  <CheckCircle2 aria-hidden="true" className="mr-1 h-3 w-3" />
-                ) : (
-                  <AlertCircle aria-hidden="true" className="mr-1 h-3 w-3" />
-                )}
-                {audit.badgeLabel}
-              </Badge>
-              {audit.overtimeStaffCount > 0 && (
-                <span className="font-medium text-amber-800">{audit.overtimeStaffCount} with overtime</span>
-              )}
-            </div>
-          </div>
-
-          {/* Open Shifts Pre-Payroll Warning Banner */}
-          {audit.hasOpenShifts && (
-            <div
-              role="alert"
-              className="flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-medium text-amber-900 shadow-sm"
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <p className="text-sm text-[var(--slate)]">{summaryLine}</p>
+            <button
+              type="button"
+              onClick={() => setShowLogModal(true)}
+              className="text-sm font-medium text-[var(--slate)] hover:text-[var(--navy)]"
             >
-              <AlertCircle className="h-5 w-5 shrink-0 text-amber-600" />
-              <div className="flex-1">
-                <div>
-                  <span>{audit.warningMessage || 'Attention: Open shifts detected. Verify all staff have clocked out before finalizing payroll.'}</span>
-                  <span className="ml-2 text-xs text-amber-700 font-normal">
-                    ({audit.openShiftsCount} {audit.openShiftsCount === 1 ? 'guide is' : 'guides are'} currently clocked in on duty)
-                  </span>
-                </div>
-                {openEntries.some((e) => e.clock_in_at && isStaleShift(e.clock_in_at, 10)) && (
-                  <div className="mt-3 flex flex-wrap items-center gap-2 pt-2 border-t border-amber-200">
-                    <span className="rounded bg-amber-200 px-2 py-0.5 text-xs font-bold text-amber-900">
-                      Stale Shifts (&gt;10 hrs) Detected:
-                    </span>
-                    {openEntries
-                      .filter((e) => e.clock_in_at && isStaleShift(e.clock_in_at, 10))
-                      .map((e) => {
-                        const member = initialStaff.find((s) => s.id === e.staff_member_id)
-                        const name = member?.name || member?.email || 'Guide'
-                        return (
-                          <Button
-                            key={e.id}
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              const suggested = suggestShiftEndTime(e.clock_in_at!)
-                              setStaleShiftToClose({
-                                id: e.id,
-                                name,
-                                clock_in_at: e.clock_in_at!,
-                                suggestedOut: suggested,
-                              })
-                              setCloseShiftTime(suggested.slice(0, 16))
-                              setCloseShiftNote('Operator closed stale shift (>10 hrs open)')
-                            }}
-                            className="border-amber-400 bg-white text-amber-900 hover:bg-amber-100 text-xs font-semibold"
-                          >
-                            Close Shift for {name}
-                          </Button>
-                        )
-                      })}
-                  </div>
-                )}
-              </div>
-            </div>
+              + Log hours
+            </button>
+          </div>
+
+          {audit.hasOpenShifts && (
+            <p role="status" className="text-sm text-amber-800">
+              {audit.openShiftsCount} {audit.openShiftsCount === 1 ? 'guide is' : 'guides are'} still clocked in. Check
+              open shifts before you approve.
+            </p>
           )}
 
           {/* Feedback Notices */}
           {notice && (
-            <div role="status" className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-sm font-medium text-emerald-800 border border-emerald-200">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-              <span>{notice}</span>
+            <div role="status" className="rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-3 text-sm text-[var(--navy)]">
+              {notice}
             </div>
           )}
           {exportNotice && (
-            <div role="status" className="flex items-center gap-2 rounded-lg bg-blue-50 p-3 text-sm font-medium text-blue-800 border border-blue-200">
-              <FileSpreadsheet className="h-4 w-4 text-blue-600 shrink-0" />
-              <span>{exportNotice}</span>
+            <div role="status" className="rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-3 text-sm text-[var(--navy)]">
+              {exportNotice}
             </div>
           )}
 
-          <dl className="grid divide-y divide-[var(--line)] rounded-[12px] border border-[var(--line)] bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-            <div className="px-4 py-3">
-              <dt className="text-sm font-medium text-[var(--slate)]">Logged hours</dt>
-              <dd className="mt-1 font-mono text-lg font-semibold text-[var(--navy)]">{kpis.totalHours.toFixed(1)} hrs</dd>
-              <dd className="text-xs text-[var(--slate)]">
-                {kpis.totalTeachingHours.toFixed(1)} teaching · {kpis.totalPrepHours.toFixed(1)} prep/other
-              </dd>
-            </div>
-            <div className="px-4 py-3">
-              <dt className="text-sm font-medium text-[var(--slate)]">Approved hours</dt>
-              <dd className="mt-1 font-mono text-lg font-semibold text-[var(--navy)]">{kpis.approvedHours.toFixed(1)} hrs</dd>
-              <dd className="text-xs text-[var(--slate)]">{kpis.approvedCount} of {initialStaff.length} timesheets approved</dd>
-            </div>
-            <div className="px-4 py-3">
-              <dt className="text-sm font-medium text-[var(--slate)]">Estimated gross payroll</dt>
-              <dd className="mt-1 font-mono text-lg font-semibold text-[var(--navy)]">
-                ${kpis.totalGrossPay.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </dd>
-            </div>
-          </dl>
-
-          {/* Timesheet Breakdown Table */}
           {initialStaff.length === 0 ? (
             <Card>
               <CardContent className="p-10 text-center">
@@ -592,167 +570,34 @@ export default function StaffTimesheetsClient({
               </CardContent>
             </Card>
           ) : (
-            <Card className="border-[var(--line)] shadow-sm overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-[var(--line)] bg-[var(--bg-soft)] text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
-                    <tr>
-                      <th className="px-5 py-3.5">Staff member</th>
-                      <th className="px-4 py-3.5">Teaching</th>
-                      <th className="px-4 py-3.5">Prep / other</th>
-                      <th className="px-4 py-3.5">Overtime (&gt;40h)</th>
-                      <th className="px-4 py-3.5">Total hours</th>
-                      <th className="px-4 py-3.5">Rate</th>
-                      <th className="px-4 py-3.5">Gross pay</th>
-                      <th className="px-4 py-3.5">Status</th>
-                      <th className="px-5 py-3.5 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--line)] bg-white">
-                    {staffTimesheets.map((ts) => {
-                      const isApproved = ts.status === 'approved'
-                      const hasOvertime = (ts.overtimeHours || 0) > 0
-                      const staffOpenEntry = openEntriesByStaffId.get(ts.staffId)
-                      const isStale = Boolean(staffOpenEntry?.clock_in_at && isStaleShift(staffOpenEntry.clock_in_at, 10))
-
-                      return (
-                        <tr key={ts.staffId} className="transition-colors hover:bg-slate-50/70">
-                          {/* Guide details */}
-                          <td className="px-5 py-4">
-                            <div className="flex items-center gap-2">
-                              <span className="font-semibold text-[var(--navy)]">{ts.staffName}</span>
-                              {isStale && (
-                                <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-900 text-[10px] font-bold">
-                                  Stale Shift (&gt;10 hrs)
-                                </Badge>
-                              )}
-                            </div>
-                            <div className="text-xs text-[var(--slate)]">{ts.role}</div>
-                          </td>
-
-                          {/* Teaching Hours */}
-                          <td className="px-4 py-4">
-                            <span className="font-medium text-slate-800">
-                              {(ts.teachingHours || 0).toFixed(1)} hrs
-                            </span>
-                          </td>
-
-                          {/* Prep / Meeting */}
-                          <td className="px-4 py-4">
-                            <span className="font-medium text-slate-800">
-                              {((ts.prepHours || 0) + (ts.meetingHours || 0) + (ts.fieldTripHours || 0)).toFixed(1)} hrs
-                            </span>
-                          </td>
-
-                          {/* Overtime */}
-                          <td className="px-4 py-4">
-                            {hasOvertime ? (
-                              <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 font-medium">
-                                +{(ts.overtimeHours || 0).toFixed(1)} hrs OT
-                              </Badge>
-                            ) : (
-                              <span className="text-xs text-[var(--slate-light)]">—</span>
-                            )}
-                          </td>
-
-                          {/* Total Hours */}
-                          <td className="px-4 py-4 font-bold text-[var(--navy)]">
-                            {ts.totalHours.toFixed(1)} hrs
-                          </td>
-
-                          {/* Hourly Rate */}
-                          <td className="px-4 py-4 text-xs">
-                            <div className="flex items-center gap-1">
-                              <span className="text-[var(--slate)]">$</span>
-                              <input
-                                type="number"
-                                min="1"
-                                step="1"
-                                value={rates[ts.staffId] || 40}
-                                onChange={(e) => {
-                                  const val = parseFloat(e.target.value) || 0
-                                  setRates((prev) => ({ ...prev, [ts.staffId]: val }))
-                                }}
-                                className="w-14 rounded border border-[var(--line)] px-1.5 py-0.5 text-xs font-medium text-[var(--navy)]"
-                                aria-label={`Hourly rate for ${ts.staffName}`}
-                              />
-                              <span className="text-[var(--slate)]">/hr</span>
-                            </div>
-                          </td>
-
-                          {/* Gross Pay */}
-                          <td className="px-4 py-4 font-semibold text-emerald-700">
-                            ${ts.grossPay.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </td>
-
-                          {/* Status Badge */}
-                          <td className="px-4 py-4">
-                            <Badge
-                              variant={
-                                isApproved
-                                  ? 'success'
-                                  : ts.status === 'submitted'
-                                  ? 'default'
-                                  : 'secondary'
-                              }
-                            >
-                              {ts.status}
-                            </Badge>
-                          </td>
-
-                          {/* Actions */}
-                          <td className="px-5 py-4 text-right">
-                            <div className="flex items-center justify-end gap-2">
-                              {isStale && (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => {
-                                    const suggested = suggestShiftEndTime(staffOpenEntry!.clock_in_at!)
-                                    setStaleShiftToClose({
-                                      id: staffOpenEntry!.id,
-                                      name: ts.staffName,
-                                      clock_in_at: staffOpenEntry!.clock_in_at!,
-                                      suggestedOut: suggested,
-                                    })
-                                    setCloseShiftTime(suggested.slice(0, 16))
-                                    setCloseShiftNote('Operator closed stale shift (>10 hrs open)')
-                                  }}
-                                  className="border-amber-400 bg-amber-50 text-amber-900 hover:bg-amber-100 text-xs font-semibold"
-                                >
-                                  Close Shift
-                                </Button>
-                              )}
-                              <Button
-                                size="sm"
-                                variant={isApproved ? 'outline' : 'default'}
-                                onClick={() => handleToggleApprove(ts.staffId)}
-                                className={
-                                  isApproved
-                                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs'
-                                    : 'bg-[var(--navy)] text-white hover:bg-[var(--navy)]/90 text-xs'
-                                }
-                              >
-                                {isApproved ? (
-                                  <>
-                                    <Check className="mr-1 h-3 w-3 text-emerald-600" />
-                                    Approved
-                                  </>
-                                ) : (
-                                  'Approve'
-                                )}
-                              </Button>
-                            </div>
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
+            <Card className="overflow-hidden border-[var(--line)] shadow-sm">
+              <div className="hidden grid-cols-[1fr_11rem_8rem] gap-x-4 border-b border-[var(--line)] px-4 py-2 text-xs font-medium text-[var(--slate)] sm:grid">
+                <span className="pl-6">Name</span>
+                <span>Hours · Pay</span>
+                <span>Status</span>
               </div>
+              <ul>
+                {rows.map(({ ts, flags, openEntry }) => (
+                  <TimesheetRow
+                    key={ts.staffId}
+                    timesheet={ts}
+                    flags={flags}
+                    entries={entriesByStaff.get(ts.staffId) || []}
+                    rate={rates[ts.staffId] || 40}
+                    expanded={expandedId === ts.staffId}
+                    onToggle={() => setExpandedId((prev) => (prev === ts.staffId ? null : ts.staffId))}
+                    onRateChange={(rate) => setRates((prev) => ({ ...prev, [ts.staffId]: rate }))}
+                    onToggleApprove={() => handleToggleApprove(ts.staffId)}
+                    onFix={
+                      flags.some((f) => f.key === 'no_clock_out') && openEntry?.clock_in_at
+                        ? () => openStaleShiftDialog(openEntry.id, ts.staffName, openEntry.clock_in_at!)
+                        : undefined
+                    }
+                  />
+                ))}
+              </ul>
             </Card>
           )}
-
         </div>
       )}
 
@@ -760,7 +605,7 @@ export default function StaffTimesheetsClient({
       <Dialog open={showLogModal} onOpenChange={setShowLogModal}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Log Prep & Meeting Hours</DialogTitle>
+            <DialogTitle>Log hours</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSaveManualEntry} className="space-y-4 pt-2">
             <div>
