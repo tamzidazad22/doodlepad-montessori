@@ -11,6 +11,12 @@ import {
   type StudentCsvExportRow,
 } from '@/lib/attendance-timeclock'
 import { formatGradeLabel } from '@/lib/grades'
+import {
+  buildStaffHoursReport,
+  filterEntriesByLocalRange,
+  staffHoursSummaryCsv,
+  utcQueryWindow,
+} from '@/lib/staff-hours-report'
 
 export async function GET(req: NextRequest) {
   const supabase = await createClient()
@@ -196,23 +202,26 @@ export async function GET(req: NextRequest) {
     })
   }
 
-  // kind === 'staff'
-  const fromIso = `${from}T00:00:00.000Z`
-  const toIso = `${to}T23:59:59.999Z`
+  // kind === 'staff'. The range is in school-local days: fetch a wider UTC window,
+  // then keep entries whose school-local clock-in date is inside [from, to].
+  const { fromIso, toIso } = utcQueryWindow(from, to)
 
   const { data: staffEntries, error } = await admin
     .from('staff_time_entries')
-    .select('clock_in_at, clock_out_at, note, edited_at, staff_members(name, email, role)')
+    .select('id, staff_member_id, clock_in_at, clock_out_at, note, edited_at, staff_members(name, email, role)')
     .eq('school_id', school.id)
     .gte('clock_in_at', fromIso)
-    .lte('clock_in_at', toIso)
+    .lt('clock_in_at', toIso)
     .order('clock_in_at', { ascending: true })
+    .limit(10000)
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 })
   }
 
   type DbStaffTimeRow = {
+    id: string
+    staff_member_id: string | null
     clock_in_at: string
     clock_out_at: string | null
     note: string | null
@@ -224,7 +233,38 @@ export async function GET(req: NextRequest) {
     } | null
   }
 
-  const mapped: StaffCsvExportRow[] = ((staffEntries || []) as unknown as DbStaffTimeRow[]).map((row) => ({
+  const rows = filterEntriesByLocalRange((staffEntries || []) as unknown as DbStaffTimeRow[], timeZone, from, to)
+  const format = searchParams.get('format')
+
+  if (format === 'json' || format === 'summary') {
+    const report = buildStaffHoursReport({
+      timeZone,
+      from,
+      to,
+      entries: rows.map((row) => ({
+        id: row.id,
+        staff_member_id: row.staff_member_id,
+        name: row.staff_members?.name || row.staff_members?.email || 'Staff Member',
+        role: row.staff_members?.role || 'Staff',
+        clock_in_at: row.clock_in_at,
+        clock_out_at: row.clock_out_at,
+        note: row.note,
+        edited_at: row.edited_at,
+      })),
+    })
+    if (format === 'json') {
+      return NextResponse.json({ schoolName: school.name, timeZone, report })
+    }
+    return new NextResponse(staffHoursSummaryCsv(report), {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="staff-hours-summary-${from}-to-${to}.csv"`,
+      },
+    })
+  }
+
+  const mapped: StaffCsvExportRow[] = rows.map((row) => ({
     date: schoolToday(timeZone, new Date(row.clock_in_at)),
     staff_name: row.staff_members?.name || row.staff_members?.email || 'Staff Member',
     role: row.staff_members?.role || 'Staff',

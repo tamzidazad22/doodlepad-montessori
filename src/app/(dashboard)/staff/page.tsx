@@ -20,6 +20,7 @@ export default async function StaffPage(props: {
   }
 
   let schoolModel: SchoolArchetype = 'custom'
+  let schoolTimeZone = 'America/New_York'
   let staff: StaffMember[] = []
   const classNames: Record<string, string[]> = {}
   let sessions: SessionRecord[] = []
@@ -27,8 +28,9 @@ export default async function StaffPage(props: {
 
   if (user) {
     const admin = createAdminClient()
-    const { data: school } = await admin.from('schools').select('id,module_visibility').eq('operator_id', user.id).maybeSingle()
+    const { data: school } = await admin.from('schools').select('id,module_visibility,time_zone').eq('operator_id', user.id).maybeSingle()
     if (school) {
+      schoolTimeZone = (school.time_zone as string | null) || schoolTimeZone
       schoolModel = detectArchetype(normalizeModuleVisibility(school.module_visibility))
       const [staffRes, classesRes, sessionRowsRes, openEntriesRes] = await Promise.all([
         admin
@@ -80,6 +82,7 @@ export default async function StaffPage(props: {
       defaultTab={defaultTab}
       linkedRecordId={resolvedParams?.record}
       schoolModel={schoolModel}
+      schoolTimeZone={schoolTimeZone}
     />
   )
 }

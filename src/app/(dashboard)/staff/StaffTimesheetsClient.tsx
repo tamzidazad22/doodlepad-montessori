@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import StaffClient from './StaffClient'
 import TimesheetRow from './TimesheetRow'
+import StaffHoursReportDialog from './StaffHoursReportDialog'
 import type { SchoolArchetype } from '@/lib/modules'
 import type { StaffMember } from '@/lib/staff'
 import {
@@ -64,6 +65,7 @@ interface StaffTimesheetsClientProps {
   compact?: boolean
   defaultTab?: 'roster' | 'timesheets'
   linkedRecordId?: string
+  schoolTimeZone?: string
 }
 
 /**
@@ -91,7 +93,9 @@ export default function StaffTimesheetsClient({
   defaultTab = 'roster',
   linkedRecordId,
   schoolModel = 'custom',
+  schoolTimeZone = 'America/New_York',
 }: StaffTimesheetsClientProps) {
+  const [showHoursReport, setShowHoursReport] = useState(false)
   const [activeTab, setActiveTab] = useState<'roster' | 'timesheets'>(defaultTab)
   const [payPeriod, setPayPeriod] = useState<PayPeriodType>('current_week')
   const [anchorDate, setAnchorDate] = useState(() => new Date())
@@ -502,6 +506,9 @@ export default function StaffTimesheetsClient({
                     sideOffset={4}
                     className="z-50 min-w-52 rounded-[12px] border border-[var(--line)] bg-white p-1 shadow-[var(--shadow-hover)]"
                   >
+                    <DropdownMenu.Item className={timesheetMenuItemClass} onSelect={() => setShowHoursReport(true)}>
+                      Hours report
+                    </DropdownMenu.Item>
                     <DropdownMenu.Item className={timesheetMenuItemClass} onSelect={handleSyncSessions}>
                       Sync hours from sessions
                     </DropdownMenu.Item>
@@ -750,6 +757,15 @@ export default function StaffTimesheetsClient({
           )}
         </DialogContent>
       </Dialog>
+      {showHoursReport && (
+        <StaffHoursReportDialog
+          open
+          onOpenChange={setShowHoursReport}
+          initialFrom={periodRange.start}
+          initialTo={periodRange.end}
+          timeZone={schoolTimeZone}
+        />
+      )}
     </div>
   )
 }
