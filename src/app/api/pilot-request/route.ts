@@ -1,5 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { sendEmail } from '@/lib/email'
+
+const NOTIFY_EMAIL = 'tamzid@doodlepad.ai'
 
 // Keep in sync with the modules offered on /pilot.
 const MODULES = ['billing', 'communication', 'progress', 'scheduling', 'planning', 'student_portal']
@@ -58,5 +61,41 @@ export async function POST(req: NextRequest) {
       { status: 500 },
     )
   }
+
+  // Notify Tamzid after the response — never delays the submitter.
+  after(async () => {
+    const moduleList = modules.length ? modules.join(', ') : 'none selected'
+    await sendEmail({
+      to: NOTIFY_EMAIL,
+      subject: `New pilot request: ${schoolName}`,
+      text: [
+        `School: ${schoolName}`,
+        `Contact: ${contactName}`,
+        `Email: ${email}`,
+        phone ? `Phone: ${phone}` : null,
+        body.studentCount != null ? `Students: ${body.studentCount}` : null,
+        body.teacherCount != null ? `Teachers: ${body.teacherCount}` : null,
+        `Modules: ${moduleList}`,
+        timeline ? `Timeline: ${timeline}` : null,
+        notes ? `Notes:\n${notes}` : null,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      html: [
+        `<p><strong>School:</strong> ${schoolName}</p>`,
+        `<p><strong>Contact:</strong> ${contactName}</p>`,
+        `<p><strong>Email:</strong> <a href="mailto:${email}">${email}</a></p>`,
+        phone ? `<p><strong>Phone:</strong> ${phone}</p>` : null,
+        body.studentCount != null ? `<p><strong>Students:</strong> ${body.studentCount}</p>` : null,
+        body.teacherCount != null ? `<p><strong>Teachers:</strong> ${body.teacherCount}</p>` : null,
+        `<p><strong>Modules:</strong> ${moduleList}</p>`,
+        timeline ? `<p><strong>Timeline:</strong> ${timeline}</p>` : null,
+        notes ? `<p><strong>Notes:</strong></p><pre style="white-space:pre-wrap">${notes}</pre>` : null,
+      ]
+        .filter(Boolean)
+        .join(''),
+    })
+  })
+
   return NextResponse.json({ ok: true })
 }
