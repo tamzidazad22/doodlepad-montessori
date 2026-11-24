@@ -1,6 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { ChevronDown, Printer } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,6 +11,8 @@ import { getPayPeriodRange } from '@/lib/timesheets'
 import { formatPeriodLabel } from '@/lib/timesheet-view'
 import { schoolToday } from '@/lib/attendance-timeclock'
 import type { StaffHoursReport } from '@/lib/staff-hours-report'
+import { STAFF_HOURS_PRINT_CSS, STAFF_HOURS_PRINT_ROOT_ID } from '@/lib/staff-hours-print'
+import { buildStaffHoursPdf, staffHoursPdfFilename } from '@/lib/staff-hours-pdf'
 
 interface StaffHoursReportDialogProps {
   open: boolean
@@ -23,17 +28,8 @@ type ReportResponse = { schoolName: string; timeZone: string; report: StaffHours
 const shortcutClass =
   'rounded-md px-2 py-1 text-sm font-medium text-[var(--slate)] hover:bg-slate-100 hover:text-[var(--navy)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--emerald)]'
 
-const printCss = `
-@media print {
-  body * { visibility: hidden !important; }
-  .staff-hours-print, .staff-hours-print * { visibility: visible !important; }
-  .staff-hours-print {
-    position: absolute !important; left: 0 !important; top: 0 !important;
-    transform: none !important; width: 100% !important; max-width: none !important;
-    box-shadow: none !important; padding: 0 !important; background: #fff !important;
-  }
-}
-`
+const menuItemClass =
+  'cursor-pointer rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)]'
 
 function hoursText(value: number) {
   return value.toFixed(2)
@@ -93,10 +89,23 @@ export default function StaffHoursReportDialog({
     [timeZone],
   )
 
-  const download = (format: 'detail' | 'summary') => {
+  const downloadCsv = (format: 'detail' | 'summary') => {
     const params = new URLSearchParams({ kind: 'staff', from: range.from, to: range.to })
     if (format === 'summary') params.set('format', 'summary')
     window.location.href = `/api/attendance/export?${params}`
+  }
+
+  const downloadPdf = () => {
+    if (!data) return
+    const bytes = buildStaffHoursPdf(data.report, { schoolName: data.schoolName, generatedOn })
+    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = staffHoursPdfFilename(data.report)
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
   }
 
   const report = data?.report
@@ -105,18 +114,16 @@ export default function StaffHoursReportDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <style>{printCss}</style>
-      <DialogContent className="staff-hours-print max-h-[90vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Staff hours</DialogTitle>
           <DialogDescription className="text-sm text-[var(--slate)]">
             {data?.schoolName ? `${data.schoolName} · ` : ''}
             {label}
-            <span className="hidden print:inline"> · Generated {generatedOn}</span>
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3 print:hidden">
+        <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-1">
             <button type="button" className={shortcutClass} onClick={() => applyShortcut('this_week')}>
               This week
@@ -219,18 +226,93 @@ export default function StaffHoursReportDialog({
           )}
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center gap-2 print:hidden">
-          <Button type="button" onClick={() => download('detail')} disabled={!validRange || !hasEntries}>
-            Download CSV
-          </Button>
-          <Button type="button" variant="secondary" onClick={() => download('summary')} disabled={!validRange || !hasEntries}>
-            Download summary CSV
-          </Button>
-          <Button type="button" variant="secondary" onClick={() => window.print()} disabled={!hasEntries}>
-            Print
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <Button type="button" disabled={!validRange || !hasEntries}>
+                Download
+                <ChevronDown aria-hidden="true" className="ml-1.5 h-4 w-4" />
+              </Button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                align="start"
+                sideOffset={4}
+                className="z-[60] min-w-52 rounded-[12px] border border-[var(--line)] bg-white p-1 shadow-[var(--shadow-hover)]"
+              >
+                <DropdownMenu.Item className={menuItemClass} onSelect={downloadPdf}>
+                  Summary (PDF)
+                </DropdownMenu.Item>
+                <DropdownMenu.Item className={menuItemClass} onSelect={() => downloadCsv('summary')}>
+                  Summary (CSV)
+                </DropdownMenu.Item>
+                <DropdownMenu.Item className={menuItemClass} onSelect={() => downloadCsv('detail')}>
+                  Detailed entries (CSV)
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon"
+            aria-label="Print"
+            title="Print"
+            onClick={() => window.print()}
+            disabled={!hasEntries}
+          >
+            <Printer aria-hidden="true" className="h-4 w-4" />
           </Button>
         </div>
       </DialogContent>
+      {report && hasEntries && typeof document !== 'undefined'
+        ? createPortal(
+            <div id={STAFF_HOURS_PRINT_ROOT_ID}>
+              <style>{STAFF_HOURS_PRINT_CSS}</style>
+              <p style={{ margin: 0, fontSize: '12pt' }}>{data?.schoolName}</p>
+              <h1 style={{ margin: '4pt 0', fontSize: '20pt' }}>Staff hours</h1>
+              <p style={{ margin: '0 0 16pt', fontSize: '10pt' }}>
+                {label} · Generated {generatedOn}
+              </p>
+              <table style={{ fontSize: '11pt' }}>
+                <thead>
+                  <tr style={{ textAlign: 'left', borderBottom: '1px solid #94a3b8' }}>
+                    <th style={{ padding: '4pt 0' }}>Name</th>
+                    <th style={{ padding: '4pt 0', textAlign: 'right' }}>Days</th>
+                    <th style={{ padding: '4pt 0', textAlign: 'right' }}>Hours</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.people.map((p) => (
+                    <tr key={p.key} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                      <td style={{ padding: '4pt 0' }}>{p.name}</td>
+                      <td style={{ padding: '4pt 0', textAlign: 'right' }}>{p.days}</td>
+                      <td style={{ padding: '4pt 0', textAlign: 'right' }}>{hoursText(p.hours)}</td>
+                    </tr>
+                  ))}
+                  <tr style={{ fontWeight: 700 }}>
+                    <td style={{ padding: '6pt 0' }}>Total</td>
+                    <td />
+                    <td style={{ padding: '6pt 0', textAlign: 'right' }}>{hoursText(report.totalHours)}</td>
+                  </tr>
+                </tbody>
+              </table>
+              {report.exceptions.length > 0 && (
+                <>
+                  <h2 style={{ margin: '18pt 0 4pt', fontSize: '12pt' }}>Needs attention</h2>
+                  <ul style={{ margin: 0, padding: 0, listStyle: 'none', fontSize: '10pt' }}>
+                    {report.exceptions.map((ex, i) => (
+                      <li key={`${ex.kind}-${ex.date}-${ex.name}-${i}`} style={{ padding: '2pt 0' }}>
+                        {ex.name} · {formatPeriodLabel(ex.date, ex.date)} · {ex.message}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>,
+            document.body,
+          )
+        : null}
     </Dialog>
   )
 }

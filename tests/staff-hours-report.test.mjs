@@ -111,3 +111,45 @@ test('Giving Gardens shaped fixture: 3 teachers, two weeks, one open, one edited
   assert.equal(rep.totalHours, 189)
   assert.deepEqual(rep.exceptions.map((e) => e.kind).sort(), ['edited', 'open_shift'])
 })
+
+const pdf = loadTypescript(file('src/lib/staff-hours-pdf.ts'))
+const printLib = loadTypescript(file('src/lib/staff-hours-print.ts'))
+
+test('summary PDF is a well-formed single-page file with the report content', () => {
+  const rep = build([
+    entry('Ana (Lead)', '2026-11-10T13:00:00Z', '2026-11-10T17:00:00Z'),
+    entry('Ana (Lead)', '2026-11-12T13:00:00Z', null),
+  ])
+  const bytes = pdf.buildStaffHoursPdf(rep, { schoolName: 'Giving Gardens of Indiana', generatedOn: 'Nov 25, 2026' })
+  const text = Buffer.from(bytes).toString('latin1')
+  assert.ok(text.startsWith('%PDF-1.4'))
+  assert.ok(text.trimEnd().endsWith('%%EOF'))
+  assert.ok(text.includes('(Staff hours)'))
+  assert.ok(text.includes('(Giving Gardens of Indiana)'))
+  assert.ok(text.includes('(Ana \\(Lead\\))'))
+  assert.ok(text.includes('(4.00)'))
+  assert.ok(text.includes('Needs attention'))
+  assert.ok(text.includes('/Count 1'))
+  const xref = Number(/startxref\n(\d+)/.exec(text)[1])
+  assert.equal(text.slice(xref, xref + 4), 'xref')
+})
+
+test('PDF paginates long lists and names the file by period', () => {
+  const people = Array.from({ length: 80 }, (_, i) => entry(`Person ${i}`, '2026-11-10T13:00:00Z', '2026-11-10T17:00:00Z'))
+  const rep = build(people)
+  assert.ok(pdf.layoutStaffHoursPdf(rep, { schoolName: 'S', generatedOn: 'd' }).length > 1)
+  assert.equal(pdf.staffHoursPdfFilename(rep), 'staff-hours-summary-2026-11-10-to-2026-11-23.pdf')
+  assert.equal(pdf.pdfSafe('a – b 中'), 'a - b ?')
+})
+
+test('print CSS prints a static, unclipped root and hides everything else', () => {
+  const css = printLib.STAFF_HOURS_PRINT_CSS
+  const id = printLib.STAFF_HOURS_PRINT_ROOT_ID
+  assert.ok(css.includes('@media print'))
+  assert.ok(css.includes(`body > *:not(#${id})`) && css.includes('display: none !important'))
+  assert.match(css, /position: static !important/)
+  assert.match(css, /transform: none !important/)
+  assert.match(css, /overflow: visible !important/)
+  assert.match(css, /max-height: none !important/)
+  assert.ok(css.includes(`#${id} { display: none; }`))
+})
