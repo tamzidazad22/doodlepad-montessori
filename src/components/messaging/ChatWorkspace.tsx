@@ -16,6 +16,8 @@ import {
   getEmptyInboxCopy,
   getNewConversationButtonTitle,
 } from '@/lib/messaging'
+import { firstNameOf } from '@/lib/message-templates'
+import TemplateTools from './TemplateTools'
 
 export { EMPTY_INBOX_HINTS, getEmptyInboxCopy, getNewConversationButtonTitle }
 
@@ -589,6 +591,17 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
                   ))}
                 </select>
               </div>
+              {role === 'operator' && (
+                <TemplateTools
+                  kind="message"
+                  current={{ body: newBody }}
+                  values={{
+                    first_name: firstNameOf(recipients.find((r) => r.id === newRecipient)?.name),
+                    sender_name: me?.name,
+                  }}
+                  onApply={(t) => setNewBody(t.body)}
+                />
+              )}
               <div>
                 <label
                   htmlFor="new-body"
@@ -600,7 +613,7 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
                   id="new-body"
                   value={newBody}
                   onChange={(e) => setNewBody(e.target.value)}
-                  rows={3}
+                  rows={newBody.length > 200 ? 10 : 3}
                   placeholder="Write your first message…"
                   className="w-full resize-none rounded-[11px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] outline-none focus:border-[var(--emerald)]"
                 />
