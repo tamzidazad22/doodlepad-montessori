@@ -39,8 +39,17 @@ test('module definitions and archetypes are well-formed', () => {
     assert.equal(preset.school_model, arch)
     for (const key of m.ALL_MODULE_KEYS) {
       assert.equal(typeof preset[key], 'boolean', `${arch}.${key} is boolean`)
-      assert.equal(preset[key], true, `${arch}.${key} is enabled by default`)
     }
+  }
+
+  // Presets differ per archetype (derived from submodule defaultPresets)
+  assert.equal(m.ARCHETYPE_PRESETS.microschool.gradebook, false)
+  assert.equal(m.ARCHETYPE_PRESETS.elementary.gradebook, true)
+  assert.equal(m.ARCHETYPE_PRESETS.childcare.daily_care, true)
+  assert.equal(m.ARCHETYPE_PRESETS.childcare.portfolios, false)
+  assert.equal(m.ARCHETYPE_PRESETS.microschool.portfolios, true)
+  for (const arch of ['microschool', 'childcare', 'elementary']) {
+    assert.equal(m.ARCHETYPE_PRESETS[arch].health_safety, true, `${arch} keeps health_safety on`)
   }
 
   // Default module visibility defaults to microschool
@@ -91,15 +100,14 @@ test('normalizeModuleVisibility backfills legacy 4-key settings from microschool
   assert.equal(normalized.scheduling, false)
   assert.equal(normalized.attendance, true)
 
-  // Backfilled missing keys from microschool defaults (all enabled by default)
+  // Backfilled missing keys from microschool defaults
+  const defaults = m.ARCHETYPE_PRESETS.microschool
+  for (const key of ['portfolios', 'curriculum', 'gradebook', 'daily_care', 'health_safety', 'vouchers_esa', 'feed', 'communication']) {
+    assert.equal(normalized[key], defaults[key], `${key} backfilled from microschool preset`)
+  }
   assert.equal(normalized.portfolios, true)
-  assert.equal(normalized.curriculum, true)
-  assert.equal(normalized.gradebook, true)
-  assert.equal(normalized.daily_care, true)
   assert.equal(normalized.health_safety, true)
-  assert.equal(normalized.vouchers_esa, true)
-  assert.equal(normalized.feed, true)
-  assert.equal(normalized.communication, true)
+  assert.equal(normalized.gradebook, false)
 })
 
 test('normalizeModuleVisibility preserves complete configurations and ignores invalid fields', () => {
@@ -145,7 +153,7 @@ test('detectArchetype detects exact matches and custom configurations', () => {
     m.detectArchetype({
       ...m.ARCHETYPE_PRESETS.microschool,
       school_model: undefined,
-      gradebook: false,
+      portfolios: false,
     }),
     'custom',
   )
@@ -154,7 +162,7 @@ test('detectArchetype detects exact matches and custom configurations', () => {
     m.detectArchetype({
       ...m.ARCHETYPE_PRESETS.childcare,
       school_model: undefined,
-      portfolios: false,
+      daily_care: false,
     }),
     'custom',
   )
@@ -172,6 +180,16 @@ test('detectArchetype detects exact matches and custom configurations', () => {
   assert.equal(m.detectArchetype({}), 'custom')
 })
 
+// Turns legacy modules off the way the settings UI does: the legacy flag and all of its submodules.
+function withModulesOff(visibility, keys) {
+  const next = { ...visibility }
+  for (const key of keys) {
+    next[key] = false
+    for (const sub of m.LEGACY_MODULE_SUBMODULES[key]) next[sub] = false
+  }
+  return next
+}
+
 test('filterNavigationByModules filters operator navigation for microschool preset', () => {
   const groups = nav.primaryNavigation('operator')
   const filtered = nav.filterNavigationByModules(groups, m.ARCHETYPE_PRESETS.microschool)
@@ -179,33 +197,32 @@ test('filterNavigationByModules filters operator navigation for microschool pres
   // In microschool, all operator groups and links are active
   assert.deepEqual(
     filtered.map((g) => g.groupTitle),
-    [undefined, 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
+    ['Overview & Communication', 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
   )
 
   const learningGroup = filtered.find((g) => g.groupTitle === 'Learning & Studios')
   assert.deepEqual(
     learningGroup.links.map((l) => l.label),
-    ['Classes', 'Schedule', 'Curriculum', 'Weekly Theme', 'Whiteboard', 'Daily Log & Attendance', 'Progress Reports'],
+    ['Classes', 'Schedule', 'Curriculum', 'Weekly Theme', 'Whiteboard', 'Assignments', 'Daily Log & Attendance', 'Progress Reports'],
   )
 })
 
 test('filterNavigationByModules filters operator navigation when modules are disabled', () => {
   const groups = nav.primaryNavigation('operator')
-  const customVisibility = {
-    ...m.ARCHETYPE_PRESETS.childcare,
-    attendance: false,
-    daily_care: false,
-    scheduling: false,
-    curriculum: false,
-    portfolios: false,
-    forms: false,
-  }
+  const customVisibility = withModulesOff(m.ARCHETYPE_PRESETS.childcare, [
+    'attendance',
+    'daily_care',
+    'scheduling',
+    'curriculum',
+    'portfolios',
+    'forms',
+  ])
   const filtered = nav.filterNavigationByModules(groups, customVisibility)
 
   // When all learning/studios modules are false, Learning & Studios group has 0 links and is removed
   assert.deepEqual(
     filtered.map((g) => g.groupTitle),
-    [undefined, 'Students & Admissions', 'Finance & Staff', 'Administration'],
+    ['Overview & Communication', 'Students & Admissions', 'Finance & Staff', 'Administration'],
   )
 
   const students = filtered.find((g) => g.groupTitle === 'Students & Admissions')
@@ -214,25 +231,25 @@ test('filterNavigationByModules filters operator navigation when modules are dis
 
 test('filterNavigationByModules filters operator navigation when portfolios is disabled', () => {
   const groups = nav.primaryNavigation('operator')
-  const noPortfolios = { ...m.ARCHETYPE_PRESETS.elementary, portfolios: false, gradebook: false }
+  const noPortfolios = withModulesOff(m.ARCHETYPE_PRESETS.elementary, ['portfolios', 'gradebook'])
   const filtered = nav.filterNavigationByModules(groups, noPortfolios)
 
   assert.deepEqual(
     filtered.map((g) => g.groupTitle),
-    [undefined, 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
+    ['Overview & Communication', 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
   )
 
   // When portfolios is false, Progress Reports is removed
   const learning = filtered.find((g) => g.groupTitle === 'Learning & Studios')
   assert.deepEqual(
     learning.links.map((l) => l.label),
-    ['Classes', 'Schedule', 'Curriculum', 'Weekly Theme', 'Whiteboard', 'Daily Log & Attendance'],
+    ['Classes', 'Schedule', 'Curriculum', 'Weekly Theme', 'Whiteboard', 'Assignments', 'Daily Log & Attendance'],
   )
 })
 
 test('filterNavigationByModules keeps enrollment and family groups when optional links are disabled', () => {
   const groups = nav.primaryNavigation('operator')
-  const visibility = { ...m.ARCHETYPE_PRESETS.microschool, communication: false, forms: false }
+  const visibility = withModulesOff(m.ARCHETYPE_PRESETS.microschool, ['communication', 'forms'])
   const filtered = nav.filterNavigationByModules(groups, visibility)
 
   // Top group has communication disabled, so Messages & Announcements is removed
@@ -275,7 +292,7 @@ test('filterNavigationByModules filters teacher, student, and parent navigation'
   const studentGroups = nav.primaryNavigation('student')
   const studentFiltered = nav.filterNavigationByModules(studentGroups, m.ARCHETYPE_PRESETS.microschool)
   const myLearning = studentFiltered.find((g) => g.groupTitle === 'My Learning')
-  assert.deepEqual(myLearning.links.map((l) => l.label), ['Today', 'My Learning', 'My Work', 'Messages'])
+  assert.deepEqual(myLearning.links.map((l) => l.label), ['Today', 'My Learning', 'My Work', 'Assignments', 'Messages'])
 })
 
 test('settings exposes section links, a school model selector, and labeled optional feature controls', () => {
@@ -343,11 +360,15 @@ test('Admin Schools page renders archetype badges and module controls in Create 
   assert.ok(content.includes('selectedArchetype'), 'Create modal maintains selected archetype state')
   assert.ok(content.includes('ARCHETYPE_PRESETS[selectedArchetype]'), 'Create payload initializes archetype preset')
 
-  // Edit School Modal
-  assert.ok(content.includes('Operational Archetype & Lego Modules') || content.includes('Operational Archetype &amp; Lego Modules'), 'Edit modal includes Lego Modules section')
-  assert.ok(content.includes('setEditModuleVisibility'), 'Edit modal manages editModuleVisibility state')
-  assert.ok(content.includes('MODULE_SETTINGS.map'), 'Edit modal displays Lego module toggles')
-  assert.ok(content.includes('module_visibility: editModuleVisibility'), 'Edit submit payload sends module_visibility')
+  // Edit School now routes to the per-school config page (modules tab); the inline modal was retired
+  assert.ok(content.includes('/config?tab=modules'), 'Edit School links to the config page modules tab')
+  assert.ok(!content.includes('setEditModuleVisibility'), 'Inline edit modal state is gone')
+
+  const config = readSource('src/app/admin/schools/[id]/config/SchoolConfigClient.tsx')
+  assert.ok(config.includes('DOMAINS.map'), 'Config page displays module domains and toggles')
+  assert.ok(config.includes('SUBMODULE_DEFINITIONS'), 'Config page toggles submodules')
+  assert.ok(config.includes('handlePreset'), 'Config page supports archetype presets')
+  assert.ok(config.includes('buildSchoolConfigPayload('), 'Config page saves module visibility via the admin schools API')
 })
 
 test('Attendance surface decluttering suppresses Emergency Headcount when health_safety is false', () => {
@@ -371,29 +392,32 @@ test('Attendance surface decluttering suppresses Emergency Headcount when health
     'Props include optional moduleVisibility',
   )
 
-  // Evaluates health & safety active state
+  // Evaluates health & safety active state; evacuation manifest requires health_safety AND the submodule
   assert.ok(
     clientContent.includes('isHealthSafetyActive = moduleVisibility?.health_safety !== false'),
     'Calculates isHealthSafetyActive based on moduleVisibility',
   )
+  assert.ok(
+    clientContent.includes("isEvacuationManifestActive = isHealthSafetyActive && moduleVisibility?.['safety.evacuation_manifest'] !== false"),
+    'Evacuation manifest is gated by isHealthSafetyActive',
+  )
 
   // Strictly hides Emergency Headcount button in toolbar
   assert.ok(
-    clientContent.includes('{isHealthSafetyActive && (\n            <button\n              onClick={() => setShowHeadcountModal(true)}\n              className="flex items-center gap-2 border-2 border-[var(--navy)] bg-red-600') ||
-    clientContent.includes('isHealthSafetyActive && (\n            <button\n              onClick={() => setShowHeadcountModal(true)}'),
-    'Emergency Headcount button is guarded by isHealthSafetyActive',
+    /\{isEvacuationManifestActive && \(\s*<button\s+onClick=\{\(\) => setShowHeadcountModal\(true\)\}/.test(clientContent),
+    'Emergency Headcount button is guarded by isEvacuationManifestActive',
   )
 
   // Ensures showHeadcountModal is guarded when rendered
   assert.ok(
-    clientContent.includes('showHeadcountModal && isHealthSafetyActive'),
-    'Emergency Headcount modal rendering checks isHealthSafetyActive',
+    clientContent.includes('showHeadcountModal && isEvacuationManifestActive'),
+    'Emergency Headcount modal rendering checks isEvacuationManifestActive',
   )
 
   // Ensures ?view=headcount URL param does not activate modal when disabled
   assert.ok(
-    clientContent.includes('if (typeof window !== \'undefined\' && isHealthSafetyActive)'),
-    'URL param listener checks isHealthSafetyActive',
+    clientContent.includes("if (typeof window !== 'undefined' && isEvacuationManifestActive)"),
+    'URL param listener checks isEvacuationManifestActive',
   )
 })
 
@@ -410,7 +434,7 @@ test('Global Command Palette suppresses emergency-evacuation command when health
     'GlobalCommandPalette accepts moduleVisibility prop',
   )
   assert.ok(
-    paletteContent.includes("moduleVisibility?.health_safety === false && item.id === 'emergency-evacuation'"),
+    paletteContent.includes("(moduleVisibility?.health_safety === false || moduleVisibility?.['safety.evacuation_manifest'] === false) && item.id === 'emergency-evacuation'"),
     'Filters out emergency-evacuation item when health_safety is false',
   )
 })
@@ -480,23 +504,11 @@ test('Onboarding school route defaults new schools to microschool archetype pres
   assert.deepEqual(inserted.module_visibility, { ...m.ARCHETYPE_PRESETS.childcare, school_model: 'childcare' })
 })
 
-test('OperationsShowcase enriches Living Portfolios preview with Studio Header and Artifact attachments', () => {
+test('OperationsShowcase marketing preview mirrors the operator navigation including Progress Reports', () => {
+  // The Living Portfolios Studio Beta preview was retired in favor of an animated portal walkthrough.
   const content = readSource('src/components/marketing/OperationsShowcase.tsx')
-
-  // Studio Header bar
-  assert.ok(
-    content.includes('Studio Beta (Ages 9–12) • Living Portfolio Review'),
-    'Displays Studio Beta living portfolio review header',
-  )
-
-  // Student Author shelf & milestone
-  assert.ok(content.includes('activeFeature.portfolioMilestone.studentName'), 'Renders student name')
-  assert.ok(content.includes('activeFeature.portfolioMilestone.projectTitle'), 'Renders project title')
-
-  // Evidence & Artifacts attachment bar
-  assert.ok(content.includes('Evidence &amp; Artifacts') || content.includes('Evidence & Artifacts'), 'Includes Evidence & Artifacts attachment bar')
-  assert.ok(content.includes('📐 Passive Solar Drafting (CAD)'), 'Includes CAD drafting artifact')
-  assert.ok(content.includes('📊 Thermal R-Value Analysis (PDF)'), 'Includes PDF thermal analysis artifact')
-  assert.ok(content.includes('🎥 3-Min Student Defense (Video)'), 'Includes video defense artifact')
-  assert.ok(content.includes('100% artifact-backed'), 'Highlights 100% artifact-backed inquiry mastery')
+  for (const label of ['Students & admissions', 'Learning & studios', 'Finance & staff', 'Administration', 'Progress Reports', 'Daily Log & Attendance', 'Tuition & Invoices']) {
+    assert.ok(content.includes(label), `Showcase navigation includes ${label}`)
+  }
+  assert.equal(content.includes('Studio Beta (Ages 9–12) • Living Portfolio Review'), false)
 })
