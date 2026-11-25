@@ -94,7 +94,8 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
   assert.deepEqual(
     groups.map((g) => g.groupTitle),
     [
-      'Overview & Communication',
+      'Overview',
+      'Communication',
       'Children & Admissions',
       'Learning & Studios',
       'Finance & Staff',
@@ -103,17 +104,21 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
   )
 
   const group0 = groups[0]
-  assert.equal(group0.groupTitle, 'Overview & Communication')
+  assert.equal(group0.groupTitle, 'Overview')
+  assert.deepEqual(group0.links.map((l) => l.label), ['Dashboard'])
+
+  const comm = groups[1]
+  assert.equal(comm.groupTitle, 'Communication')
   assert.deepEqual(
-    group0.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    comm.links.map((l) => ({ label: l.label, href: l.href, module: l.module, icon: l.icon })),
     [
-      { label: 'Dashboard', href: '/dashboard', module: undefined },
-      { label: 'Messages & Announcements', href: '/parents', module: 'communication' },
-      { label: 'Newsletters', href: '/newsletters', module: 'communication' },
+      { label: 'Messages', href: '/parents', module: 'communication', icon: 'messages' },
+      { label: 'Announcements', href: '/parents?tab=announcements', module: 'communication', icon: 'announcements' },
+      { label: 'Newsletters', href: '/newsletters', module: 'communication', icon: 'newsletters' },
     ],
   )
 
-  const group1 = groups[1]
+  const group1 = groups[2]
   assert.equal(group1.groupTitle, 'Children & Admissions')
   assert.deepEqual(
     group1.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
@@ -125,7 +130,7 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
     ],
   )
 
-  const group2 = groups[2]
+  const group2 = groups[3]
   assert.equal(group2.groupTitle, 'Learning & Studios')
   assert.deepEqual(
     group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
@@ -140,7 +145,7 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
     ],
   )
 
-  const group3 = groups[3]
+  const group3 = groups[4]
   assert.equal(group3.groupTitle, 'Finance & Staff')
   assert.deepEqual(
     group3.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
@@ -151,7 +156,7 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
     ],
   )
 
-  const group4 = groups[4]
+  const group4 = groups[5]
   assert.equal(group4.groupTitle, 'Administration')
   assert.deepEqual(
     group4.links.map((l) => ({ label: l.label, href: l.href })),
@@ -167,7 +172,8 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
   assert.deepEqual(
     groups.map((g) => g.groupTitle),
     [
-      'Overview & Communication',
+      'Overview',
+      'Communication',
       'Students & Admissions',
       'Learning & Studios',
       'Finance & Staff',
@@ -176,17 +182,21 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
   )
 
   const group0 = groups[0]
-  assert.equal(group0.groupTitle, 'Overview & Communication')
+  assert.equal(group0.groupTitle, 'Overview')
+  assert.deepEqual(group0.links.map((l) => l.label), ['Dashboard'])
+
+  const comm = groups[1]
+  assert.equal(comm.groupTitle, 'Communication')
   assert.deepEqual(
-    group0.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    comm.links.map((l) => ({ label: l.label, href: l.href, module: l.module, icon: l.icon })),
     [
-      { label: 'Dashboard', href: '/dashboard', module: undefined },
-      { label: 'Messages & Announcements', href: '/parents', module: 'communication' },
-      { label: 'Newsletters', href: '/newsletters', module: 'communication' },
+      { label: 'Messages', href: '/parents', module: 'communication', icon: 'messages' },
+      { label: 'Announcements', href: '/parents?tab=announcements', module: 'communication', icon: 'announcements' },
+      { label: 'Newsletters', href: '/newsletters', module: 'communication', icon: 'newsletters' },
     ],
   )
 
-  const group1 = groups[1]
+  const group1 = groups[2]
   assert.equal(group1.groupTitle, 'Students & Admissions')
   assert.deepEqual(
     group1.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
@@ -198,7 +208,7 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
     ],
   )
 
-  const group2 = groups[2]
+  const group2 = groups[3]
   assert.equal(group2.groupTitle, 'Learning & Studios')
   assert.deepEqual(
     group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
@@ -214,7 +224,7 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
     ],
   )
 
-  const group3 = groups[3]
+  const group3 = groups[4]
   assert.equal(group3.groupTitle, 'Finance & Staff')
   assert.deepEqual(
     group3.links.map((l) => ({ label: l.label, href: l.href })),
@@ -225,7 +235,7 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
     ],
   )
 
-  const group4 = groups[4]
+  const group4 = groups[5]
   assert.equal(group4.groupTitle, 'Administration')
   assert.deepEqual(
     group4.links.map((l) => ({ label: l.label, href: l.href })),
@@ -241,7 +251,8 @@ test('operator primaryNavigation adapts structure and labels for elementary arch
   assert.deepEqual(
     groups.map((g) => g.groupTitle),
     [
-      'Overview & Communication',
+      'Overview',
+      'Communication',
       'Students & Admissions',
       'Learning & Studios',
       'Finance & Staff',
@@ -250,17 +261,21 @@ test('operator primaryNavigation adapts structure and labels for elementary arch
   )
 
   const group0 = groups[0]
-  assert.equal(group0.groupTitle, 'Overview & Communication')
+  assert.equal(group0.groupTitle, 'Overview')
+  assert.deepEqual(group0.links.map((l) => l.label), ['Dashboard'])
+
+  const comm = groups[1]
+  assert.equal(comm.groupTitle, 'Communication')
   assert.deepEqual(
-    group0.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
+    comm.links.map((l) => ({ label: l.label, href: l.href, module: l.module, icon: l.icon })),
     [
-      { label: 'Dashboard', href: '/dashboard', module: undefined },
-      { label: 'Messages & Announcements', href: '/parents', module: 'communication' },
-      { label: 'Newsletters', href: '/newsletters', module: 'communication' },
+      { label: 'Messages', href: '/parents', module: 'communication', icon: 'messages' },
+      { label: 'Announcements', href: '/parents?tab=announcements', module: 'communication', icon: 'announcements' },
+      { label: 'Newsletters', href: '/newsletters', module: 'communication', icon: 'newsletters' },
     ],
   )
 
-  const group1 = groups[1]
+  const group1 = groups[2]
   assert.equal(group1.groupTitle, 'Students & Admissions')
   assert.deepEqual(
     group1.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
@@ -272,7 +287,7 @@ test('operator primaryNavigation adapts structure and labels for elementary arch
     ],
   )
 
-  const group2 = groups[2]
+  const group2 = groups[3]
   assert.equal(group2.groupTitle, 'Learning & Studios')
   assert.deepEqual(
     group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
@@ -288,7 +303,7 @@ test('operator primaryNavigation adapts structure and labels for elementary arch
     ],
   )
 
-  const group3 = groups[3]
+  const group3 = groups[4]
   assert.equal(group3.groupTitle, 'Finance & Staff')
   assert.deepEqual(
     group3.links.map((l) => ({ label: l.label, href: l.href })),
@@ -299,7 +314,7 @@ test('operator primaryNavigation adapts structure and labels for elementary arch
     ],
   )
 
-  const group4 = groups[4]
+  const group4 = groups[5]
   assert.equal(group4.groupTitle, 'Administration')
   assert.deepEqual(
     group4.links.map((l) => ({ label: l.label, href: l.href })),
@@ -316,11 +331,11 @@ test('primaryNavigation fallback maintains default 5 groups when archetype is om
 
   assert.deepEqual(
     groupsWithoutArch.map((g) => g.groupTitle),
-    ['Overview & Communication', 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
+    ['Overview', 'Communication', 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
   )
   assert.deepEqual(
     groupsWithCustom.map((g) => g.groupTitle),
-    ['Overview & Communication', 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
+    ['Overview', 'Communication', 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
   )
 })
 
