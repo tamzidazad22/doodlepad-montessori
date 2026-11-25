@@ -32,7 +32,7 @@ export type NewsletterSection = {
   imageUrl?: string
   imageCaption?: string
 }
-export type NewsletterStatus = 'draft' | 'sent'
+export type NewsletterStatus = 'draft' | 'scheduled' | 'sending' | 'failed' | 'sent'
 
 export type Newsletter = {
   id: string
@@ -46,6 +46,11 @@ export type Newsletter = {
   status: NewsletterStatus
   sent_at: string | null
   recipient_count: number | null
+  /** Schedule send. These columns need the schedule migration and are absent until it is applied. */
+  scheduled_for?: string | null
+  scheduled_by?: string | null
+  send_attempts?: number
+  last_error?: string | null
   created_by?: string | null
   created_at?: string
   updated_at?: string
