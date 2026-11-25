@@ -1,6 +1,7 @@
 import type { ModuleVisibility } from '@/lib/modules'
 import type { WeeklyTheme } from '@/lib/weekly-theme'
 import { addDays, formatRange, isDateString, mondayOf } from '@/lib/week-calendar'
+import { DEFAULT_WEEKLY_THEME_LABEL, type NewsletterSettings } from '@/lib/newsletter-settings'
 
 // Pure newsletter composer logic (NL-1). No server-only, no Supabase. Drafts are auto-filled from
 // class-level facts only (theme, activity titles, skill names with counts). PRIVACY RULE: nothing
@@ -229,7 +230,7 @@ export function pickThemes<T extends ThemeFacts>(themes: readonly T[] | null | u
   return [...byWeek.values()].sort((a, b) => byText(a.week_start, b.week_start))
 }
 
-function themeSection(theme: ThemeFacts, index: number, multiple: boolean): NewsletterSection {
+function themeSection(theme: ThemeFacts, index: number, multiple: boolean, label: string): NewsletterSection {
   const lines: string[] = [oneLine(theme.question)]
   const summary = typeof theme.summary === 'string' ? theme.summary.trim() : ''
   if (summary) lines.push('', summary)
@@ -246,7 +247,7 @@ function themeSection(theme: ThemeFacts, index: number, multiple: boolean): News
   return {
     id: `theme-${index + 1}`,
     kind: 'theme',
-    heading: multiple ? `Weekly theme: week of ${shortDate(theme.week_start)}` : 'Our weekly theme',
+    heading: multiple ? `${label === DEFAULT_WEEKLY_THEME_LABEL ? 'Weekly theme' : label}: week of ${shortDate(theme.week_start)}` : label,
     body: clamp(lines.join('\n'), MAX_BODY_LENGTH),
   }
 }
@@ -317,7 +318,12 @@ export function buildNewsletterDraft(input: {
   skills?: readonly DraftSkill[] | null
   schoolName?: string | null
   classId?: string | null
+  /** Per-school section settings (newsletter-settings.ts). Omitted means everything on with the default title. */
+  settings?: Partial<NewsletterSettings> | null
 }): NewsletterDraft {
+  const weeklyThemeOn = input.settings?.weeklyThemeEnabled !== false
+  const skillsOn = input.settings?.skillsEnabled !== false
+  const themeLabel = oneLine(input.settings?.weeklyThemeLabel ?? '') || DEFAULT_WEEKLY_THEME_LABEL
   const valid = rangeError(input.range) === null
   const name = typeof input.schoolName === 'string' ? oneLine(input.schoolName) : ''
   const label = valid ? formatRange(input.range.from, input.range.to) : ''
@@ -328,16 +334,20 @@ export function buildNewsletterDraft(input: {
   if (!valid) {
     notes.push('The dates were not valid, so nothing could be filled in. Choose a date range and build again.')
   } else {
-    const list = input.theme == null ? [] : Array.isArray(input.theme) ? (input.theme as readonly ThemeFacts[]) : [input.theme as ThemeFacts]
-    const themes = pickThemes(list, input.range, input.classId).slice(0, 6)
-    themes.forEach((t, i) => sections.push(themeSection(t, i, themes.length > 1)))
-    if (!themes.length) notes.push('No weekly theme was set for these dates.')
+    if (weeklyThemeOn) {
+      const list = input.theme == null ? [] : Array.isArray(input.theme) ? (input.theme as readonly ThemeFacts[]) : [input.theme as ThemeFacts]
+      const themes = pickThemes(list, input.range, input.classId).slice(0, 6)
+      themes.forEach((t, i) => sections.push(themeSection(t, i, themes.length > 1, themeLabel)))
+      if (!themes.length) notes.push('No weekly theme was set for these dates.')
+    }
     const sessions = sessionsSection(input.sessions)
     if (sessions) sections.push(sessions)
     else notes.push('No sessions were recorded for these dates.')
-    const skills = skillsSection(input.skills)
-    if (skills) sections.push(skills)
-    else notes.push('No skills were recorded for these dates.')
+    if (skillsOn) {
+      const skills = skillsSection(input.skills)
+      if (skills) sections.push(skills)
+      else notes.push('No skills were recorded for these dates.')
+    }
   }
   sections.push({ id: 'teacher', kind: 'text', heading: 'From the teacher', body: '' })
   return { title, sections, notes }

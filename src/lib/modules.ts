@@ -15,7 +15,7 @@ export type ModuleKey =
 export type SchoolArchetype = 'microschool' | 'hybrid_microschool' | 'childcare' | 'elementary' | 'custom'
 
 export type ModuleVisibility = Record<ModuleKey, boolean> &
-  Partial<Record<SubmoduleKey, boolean>> & { school_model?: SchoolArchetype; onboarding_completed_at?: string }
+  Partial<Record<SubmoduleKey, boolean>> & { school_model?: SchoolArchetype; onboarding_completed_at?: string; newsletter_settings?: Record<string, unknown> }
 
 export function isSchoolArchetype(value: unknown): value is SchoolArchetype {
   return value === 'microschool' || value === 'hybrid_microschool' || value === 'childcare' || value === 'elementary' || value === 'custom'
@@ -552,6 +552,10 @@ export function normalizeModuleVisibility(value: unknown): ModuleVisibility {
   if (typeof raw.onboarding_completed_at === 'string' && Number.isFinite(Date.parse(raw.onboarding_completed_at))) {
     result.onboarding_completed_at = raw.onboarding_completed_at
   }
+  // Per-school newsletter section settings (see newsletter-settings.ts); kept verbatim, parsed on read.
+  if (raw.newsletter_settings && typeof raw.newsletter_settings === 'object' && !Array.isArray(raw.newsletter_settings)) {
+    result.newsletter_settings = raw.newsletter_settings as Record<string, unknown>
+  }
   return result
 }
 
@@ -562,5 +566,8 @@ export function preserveSchoolModel(value: unknown, current: unknown): ModuleVis
   const preserved = { ...next, school_model: next.school_model ?? detectArchetype(previous) }
   delete preserved.onboarding_completed_at
   if (previous.onboarding_completed_at) preserved.onboarding_completed_at = previous.onboarding_completed_at
+  // Newsletter settings are only changed through /api/newsletters/settings, never by the module editor.
+  delete preserved.newsletter_settings
+  if (previous.newsletter_settings) preserved.newsletter_settings = previous.newsletter_settings
   return preserved
 }
