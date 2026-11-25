@@ -17,6 +17,7 @@ import {
 import { MessageSquare, Plus, Pin, Trash2 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { BODY_MAX, TITLE_MAX, isExpired } from '@/lib/announcements'
+import TemplateTools from '@/components/messaging/TemplateTools'
 
 interface Announcement {
   id: string
@@ -281,6 +282,21 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
             <DialogTitle>{editingId ? 'Edit announcement' : 'New Announcement'}</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSave} className="space-y-4">
+            {!editingId && !classOnly && (
+              <TemplateTools
+                kind="announcement"
+                current={{ title: form.title, body: form.body }}
+                audience={form.audience}
+                onApply={(t) =>
+                  setForm((f) => ({
+                    ...f,
+                    title: t.title.slice(0, TITLE_MAX),
+                    body: t.body,
+                    audience: f.class_id === WHOLE_SCHOOL && t.audience ? t.audience : f.audience,
+                  }))
+                }
+              />
+            )}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Title *</label>
               <Input

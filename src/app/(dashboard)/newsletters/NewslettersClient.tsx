@@ -18,6 +18,8 @@ import {
   type NewsletterSection,
 } from '@/lib/newsletter'
 import { formatRange } from '@/lib/week-calendar'
+import type { NewsletterSettings } from '@/lib/newsletter-settings'
+import NewsletterSectionSettings from './NewsletterSectionSettings'
 
 type ClassOption = { id: string; name: string }
 type Editing = {
@@ -159,7 +161,18 @@ function Counter({ value, max }: { value: number; max: number }) {
   )
 }
 
-export default function NewslettersClient({ classes, today, schoolName }: { classes: ClassOption[]; today: string; schoolName: string }) {
+export default function NewslettersClient({
+  classes,
+  today,
+  schoolName,
+  initialSettings,
+}: {
+  classes: ClassOption[]
+  today: string
+  schoolName: string
+  initialSettings: NewsletterSettings
+}) {
+  const [sectionSettings, setSectionSettings] = useState(initialSettings)
   const uid = useId()
   const [screen, setScreen] = useState<Screen>({ kind: 'list' })
   const [list, setList] = useState<NewsletterSummary[] | null>(null)
@@ -701,8 +714,11 @@ export default function NewslettersClient({ classes, today, schoolName }: { clas
             </select>
           </label>
           <p className="mt-3 text-xs text-[var(--slate)]">
-            Drafts only use whole-class facts: the theme, activity titles and skills practised. No child names, notes or attendance.
+            Drafts only use whole-class facts, such as activity titles
+            {sectionSettings.weeklyThemeEnabled ? ', the weekly theme' : ''}
+            {sectionSettings.skillsEnabled ? ' and skills practised' : ''}. No child names, notes or attendance.
           </p>
+          <NewsletterSectionSettings settings={sectionSettings} onSaved={setSectionSettings} />
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" className={btnPrimary} onClick={() => void buildDraft()} disabled={busy}>
               {busy ? 'Building...' : 'Build draft'}

@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
+import { parseNewsletterSettings } from '@/lib/newsletter-settings'
 import { newsletterContext } from '@/lib/newsletter-route'
 import { getSchoolTimeZone } from '@/lib/school-week'
 import { todayIn } from '@/lib/week-calendar'
@@ -43,5 +44,10 @@ export default async function NewslettersPage() {
   }
   const classes = result.ctx.classes.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name }))
 
-  return <NewslettersClient classes={classes} today={today} schoolName={result.ctx.schoolName} />
+  return <NewslettersClient
+      classes={classes}
+      today={today}
+      schoolName={result.ctx.schoolName}
+      initialSettings={parseNewsletterSettings(result.ctx.moduleVisibility?.newsletter_settings)}
+    />
 }

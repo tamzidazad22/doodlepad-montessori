@@ -26,6 +26,8 @@ import {
   Bot,
   Layers,
   Globe,
+  Megaphone,
+  Mail,
 } from 'lucide-react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { createClient } from '@/lib/supabase/client'
@@ -57,7 +59,8 @@ const icons = {
   schedule: Calendar,
   progress: TrendingUp,
   portfolio: TrendingUp,
-  announcements: MessageSquare,
+  announcements: Megaphone,
+  newsletters: Mail,
   messages: MessageSquare,
   billing: CreditCard,
   payroll: DollarSign,

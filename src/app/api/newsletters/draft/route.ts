@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { authorizeNewsletterAudience, parseDraftRequest } from '@/lib/newsletter-access'
 import { buildNewsletterDraft } from '@/lib/newsletter'
+import { parseNewsletterSettings } from '@/lib/newsletter-settings'
 import { gatherNewsletterInputs } from '@/lib/newsletter-server'
 import { BAD_BODY, errorResponse, newsletterContext, readBody, serverError } from '@/lib/newsletter-route'
 
@@ -29,6 +30,7 @@ export async function POST(req: NextRequest) {
       skills: inputs.skills,
       schoolName: c.ctx.schoolName,
       classId: audience.classId,
+      settings: parseNewsletterSettings(c.ctx.moduleVisibility?.newsletter_settings),
     })
     return NextResponse.json({ draft, range: { from: parsed.value.from, to: parsed.value.to }, classId: audience.classId })
   } catch (e) {

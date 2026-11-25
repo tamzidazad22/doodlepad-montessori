@@ -234,7 +234,7 @@ export const STANDARD_COMMAND_ITEMS: CommandItem[] = [
     title: 'Announcements',
     description: 'Broadcast news, bulletin updates & alerts to families',
     category: '⚡ Quick Actions',
-    href: '/announcements',
+    href: '/parents?tab=announcements',
     keywords: ['announcements', 'bulletin', 'broadcast', 'news', 'parent update', 'notice'],
   },
   {

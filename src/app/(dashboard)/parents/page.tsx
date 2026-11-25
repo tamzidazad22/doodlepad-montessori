@@ -45,11 +45,19 @@ export default async function ParentsPage({
     classes = (classRows || []) as { id: string; name: string }[]
   }
 
+  // The sidebar has separate Messages and Announcements links; ?tab=announcements picks the second view.
+  const view = tab === 'announcements' ? 'announcements' : 'messages'
   return (
     <ChatWorkspace
       role="operator"
-      title="Messages & Announcements"
-      subtitle="Send direct messages to families and staff as the Office, or broadcast school-wide announcements."
+      view={view}
+      announcementsHref="/parents?tab=announcements"
+      title={view === 'announcements' ? 'Announcements' : 'Messages'}
+      subtitle={
+        view === 'announcements'
+          ? 'Broadcast school-wide announcements to families and staff.'
+          : 'Send direct messages to families and staff as the Office.'
+      }
       announcementsSlot={<ParentsClient initialAnnouncements={announcements as never} classes={classes} />}
     />
   )

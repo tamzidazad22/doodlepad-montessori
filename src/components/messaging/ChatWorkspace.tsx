@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { MessageSquare, Plus, Send, ArrowLeft, Megaphone } from 'lucide-react'
 import type {
   ConversationWithMeta,
@@ -15,6 +16,8 @@ import {
   getEmptyInboxCopy,
   getNewConversationButtonTitle,
 } from '@/lib/messaging'
+import { firstNameOf } from '@/lib/message-templates'
+import TemplateTools from './TemplateTools'
 
 export { EMPTY_INBOX_HINTS, getEmptyInboxCopy, getNewConversationButtonTitle }
 
@@ -32,6 +35,13 @@ interface Props {
   /** Heading shown above the whole workspace. */
   title?: string
   subtitle?: string
+  /**
+   * When set, the page is driven by the URL (sidebar links open Messages or Announcements directly):
+   * the in-page tab bar is hidden and the Post School Announcement button navigates instead.
+   */
+  view?: 'messages' | 'announcements'
+  /** Where the announcements view lives; used with `view`. */
+  announcementsHref?: string
 }
 
 const ROLE_META: Record<ParticipantRole, { label: string; dot: string; badge: string }> = {
@@ -73,8 +83,11 @@ const RECIPIENT_PROMPT: Record<ParticipantRole, string> = {
   operator: 'Message a family or staff guide',
 }
 
-export default function ChatWorkspace({ role, announcementsSlot, title, subtitle }: Props) {
-  const [tab, setTab] = useState<'messages' | 'announcements'>('messages')
+export default function ChatWorkspace({ role, announcementsSlot, title, subtitle, view, announcementsHref }: Props) {
+  const router = useRouter()
+  const [localTab, setTab] = useState<'messages' | 'announcements'>('messages')
+  const tab = view ?? localTab
+  const openAnnouncements = () => (view && announcementsHref ? router.push(announcementsHref) : setTab('announcements'))
   const [conversations, setConversations] = useState<ConversationWithMeta[]>([])
   const [recipients, setRecipients] = useState<ParticipantSummary[]>([])
   const [me, setMe] = useState<Me | null>(null)
@@ -229,6 +242,7 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
       </div>
 
       {/* Tabs: real conversations and the school broadcast announcements. */}
+      {!view && (
       <div
         role="tablist"
         aria-label="Messages and announcements"
@@ -266,6 +280,7 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
           School announcements
         </button>
       </div>
+      )}
 
       {tab === 'announcements' ? (
         <div>{announcementsSlot}</div>
@@ -386,7 +401,7 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
                       </Link>
                       <button
                         type="button"
-                        onClick={() => setTab('announcements')}
+                        onClick={openAnnouncements}
                         className="inline-flex items-center gap-1.5 rounded-[9px] bg-[var(--navy)] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--navy-hover)]"
                       >
                         <Megaphone className="h-3.5 w-3.5" />
@@ -576,6 +591,17 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
                   ))}
                 </select>
               </div>
+              {role === 'operator' && (
+                <TemplateTools
+                  kind="message"
+                  current={{ body: newBody }}
+                  values={{
+                    first_name: firstNameOf(recipients.find((r) => r.id === newRecipient)?.name),
+                    sender_name: me?.name,
+                  }}
+                  onApply={(t) => setNewBody(t.body)}
+                />
+              )}
               <div>
                 <label
                   htmlFor="new-body"
@@ -587,7 +613,7 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
                   id="new-body"
                   value={newBody}
                   onChange={(e) => setNewBody(e.target.value)}
-                  rows={3}
+                  rows={newBody.length > 200 ? 10 : 3}
                   placeholder="Write your first message…"
                   className="w-full resize-none rounded-[11px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] outline-none focus:border-[var(--emerald)]"
                 />

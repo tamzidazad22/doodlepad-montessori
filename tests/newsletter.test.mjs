@@ -5,7 +5,8 @@ import { loadTypescript } from './helpers/load-typescript.mjs'
 
 const file = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
 const calendar = loadTypescript(file('src/lib/week-calendar.ts'))
-const nl = loadTypescript(file('src/lib/newsletter.ts'), { '@/lib/week-calendar': calendar })
+const settings = loadTypescript(file('src/lib/newsletter-settings.ts'))
+const nl = loadTypescript(file('src/lib/newsletter.ts'), { '@/lib/week-calendar': calendar, '@/lib/newsletter-settings': settings })
 const access = loadTypescript(file('src/lib/newsletter-access.ts'), { '@/lib/newsletter': nl })
 
 const C1 = '22222222-2222-4222-8222-222222222221'
@@ -471,4 +472,39 @@ test('isNewsletterId', () => {
   assert.equal(access.isNewsletterId(C1), true)
   assert.equal(access.isNewsletterId('x'), false)
   assert.equal(access.isNewsletterId(5), false)
+})
+
+test('section settings default to everything on with the original title', () => {
+  const d = nl.buildNewsletterDraft({ range, theme: theme(), sessions, skills })
+  assert.deepEqual(d.sections.map((s) => s.kind), ['theme', 'sessions', 'skills', 'text'])
+  assert.equal(d.sections[0].heading, 'Our weekly theme')
+  assert.deepEqual(settings.parseNewsletterSettings(undefined), { weeklyThemeEnabled: true, skillsEnabled: true, weeklyThemeLabel: 'Our weekly theme' })
+  assert.equal(settings.serializeNewsletterSettings(settings.parseNewsletterSettings({})), undefined)
+})
+
+test('turning sections off removes them and their empty-state notes', () => {
+  const off = { weeklyThemeEnabled: false, skillsEnabled: false }
+  const d = nl.buildNewsletterDraft({ range, theme: theme(), sessions, skills, settings: off })
+  assert.deepEqual(d.sections.map((s) => s.kind), ['sessions', 'text'])
+  const empty = nl.buildNewsletterDraft({ range, settings: off })
+  assert.deepEqual(empty.notes, ['No sessions were recorded for these dates.'])
+})
+
+test('custom weekly theme label is the heading of new drafts', () => {
+  const settingsIn = { weeklyThemeLabel: 'Cooking' }
+  assert.equal(nl.buildNewsletterDraft({ range, theme: theme(), settings: settingsIn }).sections[0].heading, 'Cooking')
+  const two = [theme(), theme({ week_start: '2026-11-23', question: 'Q2' })]
+  const d = nl.buildNewsletterDraft({ range: { from: '2026-11-16', to: '2026-11-29' }, theme: two, settings: settingsIn })
+  assert.equal(d.sections[0].heading, 'Cooking: week of Nov 16')
+})
+
+test('settings request validation', () => {
+  assert.equal(settings.parseSettingsRequest(null).ok, false)
+  assert.equal(settings.parseSettingsRequest({ weeklyThemeEnabled: 'no', skillsEnabled: true }).ok, false)
+  assert.equal(settings.parseSettingsRequest({ weeklyThemeEnabled: true, skillsEnabled: true, weeklyThemeLabel: 'x'.repeat(61) }).ok, false)
+  const blank = settings.parseSettingsRequest({ weeklyThemeEnabled: false, skillsEnabled: true, weeklyThemeLabel: '   ' })
+  assert.deepEqual(blank.value, { weeklyThemeEnabled: false, skillsEnabled: true, weeklyThemeLabel: 'Our weekly theme' })
+  const custom = settings.parseSettingsRequest({ weeklyThemeEnabled: true, skillsEnabled: false, weeklyThemeLabel: '  Field   trip ' })
+  assert.deepEqual(settings.serializeNewsletterSettings(custom.value), { skills_enabled: false, weekly_theme_label: 'Field trip' })
+  assert.deepEqual(settings.parseNewsletterSettings({ skills_enabled: false, weekly_theme_label: 'Field trip' }), { weeklyThemeEnabled: true, skillsEnabled: false, weeklyThemeLabel: 'Field trip' })
 })

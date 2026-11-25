@@ -197,7 +197,7 @@ test('filterNavigationByModules filters operator navigation for microschool pres
   // In microschool, all operator groups and links are active
   assert.deepEqual(
     filtered.map((g) => g.groupTitle),
-    ['Overview & Communication', 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
+    ['Overview', 'Communication', 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
   )
 
   const learningGroup = filtered.find((g) => g.groupTitle === 'Learning & Studios')
@@ -222,7 +222,7 @@ test('filterNavigationByModules filters operator navigation when modules are dis
   // When all learning/studios modules are false, Learning & Studios group has 0 links and is removed
   assert.deepEqual(
     filtered.map((g) => g.groupTitle),
-    ['Overview & Communication', 'Students & Admissions', 'Finance & Staff', 'Administration'],
+    ['Overview', 'Communication', 'Students & Admissions', 'Finance & Staff', 'Administration'],
   )
 
   const students = filtered.find((g) => g.groupTitle === 'Students & Admissions')
@@ -236,7 +236,7 @@ test('filterNavigationByModules filters operator navigation when portfolios is d
 
   assert.deepEqual(
     filtered.map((g) => g.groupTitle),
-    ['Overview & Communication', 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
+    ['Overview', 'Communication', 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
   )
 
   // When portfolios is false, Progress Reports is removed
@@ -252,8 +252,9 @@ test('filterNavigationByModules keeps enrollment and family groups when optional
   const visibility = withModulesOff(m.ARCHETYPE_PRESETS.microschool, ['communication', 'forms'])
   const filtered = nav.filterNavigationByModules(groups, visibility)
 
-  // Top group has communication disabled, so Messages & Announcements is removed
+  // Communication is disabled, so the whole Communication group is removed and Overview keeps Dashboard
   assert.deepEqual(filtered[0].links.map((l) => l.label), ['Dashboard'])
+  assert.equal(filtered.some((g) => g.groupTitle === 'Communication'), false)
 
   const admissions = filtered.find((g) => g.groupTitle === 'Students & Admissions')
   assert.deepEqual(admissions.links.map((l) => l.label), ['Students', 'Families', 'Enrollment'])

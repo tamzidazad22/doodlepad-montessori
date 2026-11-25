@@ -20,13 +20,14 @@ test('operator has grouped navigation sections', () => {
   const groups = n.primaryNavigation('operator')
   assert.deepEqual(
     groups.map((g) => g.groupTitle),
-    ['Overview & Communication', 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
+    ['Overview', 'Communication', 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
   )
   assert.deepEqual(
     groups.flatMap((g) => g.links).map((l) => l.label),
     [
       'Dashboard',
-      'Messages & Announcements',
+      'Messages',
+      'Announcements',
       'Newsletters',
       'Students',
       'Families',
@@ -68,7 +69,8 @@ test('operator routes map accurately to active section indicators', () => {
   assert.equal(n.navigationSection('operator', '/staff'), 'staff')
   assert.equal(n.navigationSection('operator', '/forms'), 'forms')
 
-  assert.equal(n.navigationSection('operator', '/parents'), 'announcements')
+  assert.equal(n.navigationSection('operator', '/parents'), 'messages')
+  assert.equal(n.navigationSection('operator', '/parents', 'announcements'), 'announcements')
   assert.equal(n.navigationSection('operator', '/billing'), 'billing')
   assert.equal(n.navigationSection('operator', '/payroll'), 'payroll')
   assert.equal(n.navigationSection('operator', '/settings'), 'settings')
@@ -85,7 +87,7 @@ test('people tabs list families first, and billing links keep their active tab',
     ],
   )
   assert.equal(n.navigationSection('operator', '/billing', ''), 'billing')
-  assert.equal(n.navigationSection('operator', '/parents', ''), 'announcements')
+  assert.equal(n.navigationSection('operator', '/parents', ''), 'messages')
 })
 
 test('teacher navigation excludes school administration', () => {
@@ -141,7 +143,7 @@ test('disabled modules disappear from local tabs and planning tools', () => {
   assert.deepEqual(n.workspaceNavigation('operator', '/teaching', '', v).secondary, [])
   assert.deepEqual(
     n.workspaceNavigation('operator', '/parents', '', v).links.map((l) => l.label),
-    ['Messages & Announcements'],
+    ['Messages', 'Announcements'],
   )
 })
 
@@ -164,4 +166,17 @@ test('attendance tab appears in people workspace when attendance module is enabl
     ],
   )
   assert.equal(n.navigationSection('operator', '/attendance'), 'attendance')
+})
+
+test('operator Communication group has separate Messages, Announcements and Newsletters with their own icons', () => {
+  for (const arch of ['microschool', 'childcare', 'elementary', 'hybrid_microschool']) {
+    const comm = n.primaryNavigation('operator', arch).find((g) => g.groupTitle === 'Communication')
+    assert.deepEqual(comm.links.map((l) => [l.label, l.href, l.section]), [
+      ['Messages', '/parents', 'messages'],
+      ['Announcements', '/parents?tab=announcements', 'announcements'],
+      ['Newsletters', '/newsletters', 'newsletters'],
+    ])
+    assert.equal(new Set(comm.links.map((l) => l.icon)).size, 3)
+  }
+  assert.equal(n.navigationSection('operator', '/newsletters', ''), 'newsletters')
 })
