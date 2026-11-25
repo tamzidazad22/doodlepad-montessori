@@ -20,7 +20,7 @@ export const SETUP_STEPS = [
   {
     id: 'class',
     title: 'Set up your classes',
-    description: 'Choose how many classes you need and whether each is same-age or mixed-age.',
+    description: 'Choose how many classes you need, then create each one and pick same-age or mixed-age.',
     requires: ['school'],
     action: 'Create class',
   },
@@ -35,7 +35,7 @@ export const SETUP_STEPS = [
     id: 'families',
     title: 'Add students/families',
     description:
-      'Import your student and family roster from CSV, paste CSV data, or collect details from families through your enrolment link.',
+      'Import your student and family roster from CSV, paste CSV data, or collect details from families through your enrollment link.',
     requires: ['school'],
     action: 'Import roster',
   },
@@ -60,7 +60,7 @@ export const STEP_GUIDES: Record<SetupStepId, StepGuide> = {
       'Your school name is the legal and branded anchor of your entire workspace. It appears at the top of the Parent Portal, Student Workbooks, tuition invoices, door tablet roll-call displays, and automated invite emails.',
     howItWorks: [
       'Enter your public microschool, learning pod, or studio name.',
-      'Select your educational philosophy (Montessori, Classical, Waldorf, STEM, Project-Based, etc.) if applicable.',
+      'Choose your school type. It decides which features are switched on to start with.',
       'You can update school branding, logo, and time zone anytime in Settings after setup.',
     ],
     proTips: [
@@ -72,6 +72,11 @@ export const STEP_GUIDES: Record<SetupStepId, StepGuide> = {
         question: 'Can I change my school name later?',
         answer:
           'Yes! You can rename your school or update branding anytime under School Settings without breaking student records or active invitations.',
+      },
+      {
+        question: 'What does School type change?',
+        answer:
+          'It picks the starting set of features for your school. Microschool: flexible, project-based learning with mastery portfolios. Hybrid Microschool: adds a gradebook, mastery reporting and structured academics. Childcare: daily care logs and check-in, with rooms and caregivers instead of classes and teachers. Elementary: grade levels, curriculum and a formal gradebook. Custom: you pick every feature yourself. You can change the type, or turn individual features on or off, later in Settings under School model.',
       },
       {
         question: 'What time zone does my school use?',
@@ -89,7 +94,7 @@ export const STEP_GUIDES: Record<SetupStepId, StepGuide> = {
       'Download the blank CSV template and fill in one row per student.',
       'Upload a CSV exported from your spreadsheet, or paste CSV text including its header row.',
       'Review validation results and the roster preview, then confirm the import.',
-      'Alternatively, open Enrolment and share your application link so families can provide their own details.',
+      'Alternatively, open Enrollment and share your application link so families can provide their own details.',
     ],
     proTips: [
       'Use the same parent email for siblings who belong to one family.',
@@ -102,7 +107,7 @@ export const STEP_GUIDES: Record<SetupStepId, StepGuide> = {
       },
       {
         question: 'Can families provide their own details?',
-        answer: 'Yes. Open Enrolment and share the application link. Review and approve received applications there.',
+        answer: 'Yes. Open Enrollment and share the application link. Review and approve received applications there.',
       },
       {
         question: 'Does importing send invitations?',
@@ -127,14 +132,14 @@ export const STEP_GUIDES: Record<SetupStepId, StepGuide> = {
     ],
     faqs: [
       {
-        question: 'What if I am the sole teacher and operator?',
+        question: 'What if I am the only teacher and also run the school?',
         answer:
           'Microschool founders frequently teach their own pods! Simply invite your own email address (or an alias/secondary email) as a teacher guide.',
       },
       {
-        question: 'What can teachers see vs. what is private to operators?',
+        question: 'What can teachers see, and what stays private to school admins?',
         answer:
-          'Teachers see only their assigned classes, daily roll call, learning plans, and student progress. They NEVER see school financial data, tuition invoices, or operator payroll.',
+          'Teachers can see only their assigned classes, daily roll call, learning plans and student progress. School financial data, tuition invoices and payroll are visible only to school owners and admins.',
       },
     ],
   },
@@ -144,7 +149,7 @@ export const STEP_GUIDES: Record<SetupStepId, StepGuide> = {
     whyItMatters:
       'A class or room roster connects children with the staff who work with them. It helps staff see who is in their care and which activities are available.',
     howItWorks: [
-      'Choose whether the group is same-age or mixed-age.',
+      'Choose how many classes you need, then click Create first class. In the form that opens, name the class and pick same-age or mixed-age.',
       'Assign at least one connected staff member. Add children when your roster is ready.',
       'Use the roster for attendance, care or learning activities, depending on which features your school uses.',
     ],
@@ -295,7 +300,7 @@ export function setupProgress(data: SetupData, options: { guided?: boolean } = {
         ? {
             title: 'Add students/families',
             description:
-              'Import student details for your existing families, or collect them through your enrolment link.',
+              'Import student details for your existing families, or collect them through your enrollment link.',
           }
         : {}),
       required: !options.guided || (step.id !== 'families' && step.id !== 'curriculum'),

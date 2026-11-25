@@ -53,6 +53,9 @@ export default function SetupSchool({ name, timeZone, moduleVisibility }: { name
         <select id="setup-school-model" value={model} onChange={(event) => setModel(event.target.value as typeof model)} className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2">
           <option value="microschool">Microschool</option><option value="hybrid_microschool">Hybrid Microschool</option><option value="childcare">Childcare</option><option value="elementary">Elementary</option><option value="custom">Custom</option>
         </select>
+        <span className="block text-xs font-normal text-[var(--slate)]">
+          Sets which features are switched on to start. Microschool: flexible, project-based learning. Hybrid Microschool: adds a gradebook and structured academics. Childcare: daily care logs, rooms and caregivers. Elementary: grade levels and a formal gradebook. Custom: you choose every feature. You can change this later in Settings.
+        </span>
       </label>
       <label className="block space-y-1 text-sm font-medium" htmlFor="setup-school-timezone">
         <span>Time zone</span><Input id="setup-school-timezone" value={zone} required onChange={(event) => setZone(event.target.value)} />

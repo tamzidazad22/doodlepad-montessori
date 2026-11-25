@@ -259,7 +259,7 @@ export default async function GettingStarted({
             <details className="mt-6 rounded-lg border border-slate-200 bg-white p-3.5 text-sm">
               <summary className="cursor-pointer font-medium text-[var(--navy)] flex items-center gap-2">
                 <HelpCircle className="h-4 w-4 text-slate-400" />
-                <span>Common questions about {step.title.toLowerCase()}</span>
+                <span>Common questions about this step</span>
               </summary>
               <div className="mt-3 space-y-3 border-t border-slate-100 pt-3 text-xs">
                 {currentGuide.faqs.map((faq, i) => (

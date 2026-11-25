@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
   } = await auth.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Sign in to set up your school.' }, { status: 401 })
   if (getUserRole(user) !== 'operator')
-    return NextResponse.json({ error: 'Only operators can set up a school.' }, { status: 403 })
+    return NextResponse.json({ error: 'Only school owners can set up a school.' }, { status: 403 })
   try {
     const body = await req.json()
     const name = typeof body.name === 'string' ? body.name.trim() : ''
