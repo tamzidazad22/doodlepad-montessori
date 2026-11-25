@@ -245,7 +245,7 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
           }`}
         >
           <MessageSquare className="h-4 w-4" />
-          Conversations
+          Messages
           {totalUnread > 0 && (
             <span className="ml-0.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-[var(--emerald)] px-1.5 text-xs font-bold text-white">
               {totalUnread}
@@ -297,11 +297,11 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
             </div>
             <div className="flex-1 overflow-y-auto">
               {loadingList ? (
-                <p className="px-4 py-6 text-sm text-[var(--slate)]">Loading conversations…</p>
+                <p className="px-4 py-6 text-sm text-[var(--slate)]">Loading messages…</p>
               ) : conversations.length === 0 ? (
                 <div className="px-4 py-10 text-center">
                   <MessageSquare className="mx-auto mb-2 h-8 w-8 text-[var(--slate-light)]" />
-                  <p className="text-sm font-semibold text-[var(--navy)]">No conversations yet</p>
+                  <p className="text-sm font-semibold text-[var(--navy)]">No messages yet</p>
                   <p className="mt-1 text-xs text-[var(--slate)]">
                     {getEmptyInboxCopy(role, recipients.length)}
                   </p>
