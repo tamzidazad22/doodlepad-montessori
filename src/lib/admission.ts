@@ -1,5 +1,5 @@
 // Admission: who owes a fee, and what the admission invoice looks like. Pure logic shared by the
-// enrolment approval, the payment settlers and tests.
+// enrollment approval, the payment settlers and tests.
 import { admissionFeeFor, type SchoolGrade } from './grades'
 
 /** Days a family has to pay an admission fee before the invoice counts as overdue. */

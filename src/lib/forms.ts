@@ -49,7 +49,7 @@ export function isInquiryForm(form: Pick<SchoolForm, 'title'> & { description?: 
 }
 
 /**
- * Builds the public, no-account enrolment link families can use to submit an expression of
+ * Builds the public, no-account enrollment link families can use to submit an expression of
  * interest. Matches the existing `/enrol/<token>?mode=eoi` pattern used across the app.
  */
 export function buildPublicFormLink(origin: string, token: string): string {

@@ -8,7 +8,7 @@ import { getSchoolEnrolmentSettings } from '@/lib/enrolment-settings-server'
  * 1-Click Post-Admission Provisioning Endpoint (Epic 6.3)
  *
  * Operators call this to provision starter forms and post a welcome packet announcement
- * for newly approved enrolment applicants.
+ * for newly approved enrollment applicants.
  */
 export async function POST(req: NextRequest) {
   const access = await requireOperatorSchool()

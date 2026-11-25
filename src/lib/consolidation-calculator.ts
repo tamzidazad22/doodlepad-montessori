@@ -65,7 +65,7 @@ export const CATEGORIES: Category[] = [
   },
   {
     id: 'admissions',
-    label: 'Admissions, enrolment & paperwork',
+    label: 'Admissions, enrollment & paperwork',
     tools: [
       { id: 'docusign', label: 'DocuSign', monthlyUSD: 45, weeklyHours: 3 },
       { id: 'jotform', label: 'JotForm Pro / Forms', monthlyUSD: 39, weeklyHours: 3 },

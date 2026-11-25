@@ -8,7 +8,7 @@ import {
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
 
-/** Fetches school enrolment settings (custom intake questions + auto-packet configuration). */
+/** Fetches school enrollment settings (custom intake questions + auto-packet configuration). */
 export async function GET() {
   const access = await requireOperatorSchool()
   if ('error' in access) return fail(access.error, access.status)
@@ -18,7 +18,7 @@ export async function GET() {
     const settings = await getSchoolEnrolmentSettings(admin, access.schoolId)
     return NextResponse.json({ settings })
   } catch {
-    return fail('School enrolment settings could not be loaded.', 500)
+    return fail('School enrollment settings could not be loaded.', 500)
   }
 }
 
@@ -34,6 +34,6 @@ export async function PATCH(req: NextRequest) {
     const settings = await updateSchoolEnrolmentSettings(admin, access.schoolId, body)
     return NextResponse.json({ settings })
   } catch {
-    return fail('Failed to update enrolment settings.', 500)
+    return fail('Failed to update enrollment settings.', 500)
   }
 }

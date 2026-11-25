@@ -408,7 +408,7 @@ interface Props {
   // The school's grades with their admission fees; empty until the school sets them up.
   grades?: GradeChoice[]
   currency?: string
-  // Print-ready emergency roster for off-site trips, built from enrolment details.
+  // Print-ready emergency roster for off-site trips, built from enrollment details.
   emergencyRoster?: FieldTripStudent[]
   // Full per-learner compliance packets for the emergency sheet / field-trip binder.
   emergencySheets?: EmergencySheetData[]

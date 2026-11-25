@@ -34,15 +34,15 @@ export async function getOrCreateForm(admin: SupabaseClient, schoolId: string) {
   const read = () =>
     admin.from('enrolment_forms').select(FORM_COLUMNS).eq('school_id', schoolId).maybeSingle()
   const first = await read()
-  if (first.error) throw new Error('The enrolment form could not be loaded.')
+  if (first.error) throw new Error('The enrollment form could not be loaded.')
   if (first.data) return first.data as EnrolmentFormRow
   const { error } = await admin
     .from('enrolment_forms')
     .insert({ school_id: schoolId, token: newFormToken() })
   // A concurrent request may have created it first; reading again covers that.
-  if (error && error.code !== '23505') throw new Error('The enrolment form could not be created.')
+  if (error && error.code !== '23505') throw new Error('The enrollment form could not be created.')
   const again = await read()
-  if (again.error || !again.data) throw new Error('The enrolment form could not be created.')
+  if (again.error || !again.data) throw new Error('The enrollment form could not be created.')
   return again.data as EnrolmentFormRow
 }
 

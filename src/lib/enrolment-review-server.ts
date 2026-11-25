@@ -364,7 +364,7 @@ export async function approveApplication(
     if (family.user_id && invoiceIds.length)
       await emailInvoices(admin, input.schoolId, invoiceIds, 'new', input.origin).catch(() => null)
 
-    // Auto-provision onboarding packet if enabled in school enrolment settings
+    // Auto-provision onboarding packet if enabled in school enrollment settings
     try {
       const settings = await getSchoolEnrolmentSettings(admin, input.schoolId)
       if (settings.auto_assign_packet_on_approval) {

@@ -25,7 +25,7 @@ export type CentralStudentRecord = EmergencySheetData & {
 }
 
 /**
- * Builds a Central Student Record from a raw enrolment source, today's date (YYYY-MM-DD),
+ * Builds a Central Student Record from a raw enrollment source, today's date (YYYY-MM-DD),
  * an optional school ID, and optional key-value pairs from prior form responses.
  *
  * The underlying emergency-sheet normalizer handles trimming, deduplication, and age

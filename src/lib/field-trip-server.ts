@@ -5,7 +5,7 @@ import { PHOTO_BUCKET } from '@/lib/enrolment-server'
 import type { EmergencySheetSource } from '@/lib/emergency-sheet'
 
 // A one-page emergency roster for off-site trips. It pulls the health and contact answers families
-// gave at enrolment (kept on the approved application) and joins them to the current roster, so a
+// gave at enrollment (kept on the approved application) and joins them to the current roster, so a
 // guide can print a clipboard sheet without an admin back office.
 export type FieldTripContact = { name: string; relationship: string; phone: string }
 
@@ -116,7 +116,7 @@ export async function loadFieldTripRoster(
 
 // --- State Compliance Emergency Sheet -------------------------------------------------------------
 // The richer, per-learner packet printed on a full page (vs. the lightweight clipboard roster
-// above). It surfaces the extra enrolment answers the compliance sheet needs: date of birth, photo,
+// above). It surfaces the extra enrollment answers the compliance sheet needs: date of birth, photo,
 // guardian emails/addresses, dietary needs, daily medication, pediatrician and signed-consent
 // timestamp. Everything is defensive: columns missing on older rows fall back to null.
 
@@ -138,7 +138,7 @@ const asPeople = (people: PersonContact[] | undefined) =>
 
 /**
  * Per-learner compliance records for the active roster, ready for `buildEmergencySheet`. Reuses the
- * same approved-application join as the field-trip roster, then signs each child's enrolment photo.
+ * same approved-application join as the field-trip roster, then signs each child's enrollment photo.
  */
 export async function loadEmergencySheetRoster(
   admin: SupabaseClient,
@@ -166,7 +166,7 @@ export async function loadEmergencySheetRoster(
     if (app.family_id) byFamily.set(app.family_id, app)
   }
 
-  // Match each roster student to their enrolment child record so we can read per-child medical.
+  // Match each roster student to their enrollment child record so we can read per-child medical.
   const matches = students.map((s) => {
     const app = s.family_id ? byFamily.get(s.family_id) : undefined
     const childMatch = (app?.children || []).find(
@@ -227,7 +227,7 @@ export async function loadEmergencySheetRoster(
       epipenLocation: childMatch?.epipen_location ?? null,
       pediatricianName: app?.details?.doctor_name ?? null,
       pediatricianPhone: app?.details?.doctor_phone ?? null,
-      // No dedicated hospital column in enrolment yet; defensively null until one exists.
+      // No dedicated hospital column in enrollment yet; defensively null until one exists.
       hospitalPreference: null,
       consentSignedBy: app?.acknowledgements?.signed_name || null,
       // Consent was signed when the application was submitted; approval time is the fallback.

@@ -36,7 +36,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     if ('error' in parsed) return fail(parsed.error, 400)
     const update: Record<string, unknown> = { ...parsed.child }
     if (child.admission_status === 'pending_payment') {
-      // The admission fee was set by the grade at enrolment, so the grade waits until it is paid.
+      // The admission fee was set by the grade at enrollment, so the grade waits until it is paid.
       delete update.grade_level
     } else if (typeof body.grade_id === 'string' && body.grade_id) {
       const { data: grade } = await admin

@@ -38,7 +38,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   } catch {
     return fail('The form could not be loaded. Try again shortly.', 503)
   }
-  if (!row) return fail('This enrolment link is not valid.', 404)
+  if (!row) return fail('This enrollment link is not valid.', 404)
 
   const parsed = parseEoiInquiry(body)
   if ('error' in parsed) return fail(parsed.error, 400)
