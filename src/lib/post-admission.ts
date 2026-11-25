@@ -1,7 +1,7 @@
 /**
  * Post-Admission Onboarding Engine (Epic 6.3)
  *
- * Automated 1-click provisioning for newly approved enrolment applicants:
+ * Automated 1-click provisioning for newly approved enrollment applicants:
  * 1. Checks existing school forms and idempotently inserts any missing starter
  *    templates (Medical/Emergency, Field Trip Waiver, Media Release, Voucher Authorization).
  * 2. Posts a warm welcome announcement directing the family to /parents forms & portal.
@@ -49,7 +49,7 @@ export function planPostAdmissionOnboarding(
 ): PostAdmissionPlan {
   const applicantName = (params.applicantName || '').trim() || 'New Student'
   const familyName = (params.familyName || '').trim() || applicantName
-  const gradeLabel = (params.gradeLabel || '').trim() || 'Classroom Studio'
+  const gradeLabel = (params.gradeLabel || '').trim()
 
   const existingTitles = new Set(
     existingForms.map((f) => (f.title || '').trim().toLowerCase()),
@@ -64,8 +64,8 @@ export function planPostAdmissionOnboarding(
   )
 
   const welcomeAnnouncement = {
-    title: `Welcome to the School Family, ${applicantName}! (Onboarding Checklist)`,
-    body: `We are thrilled to welcome ${applicantName} and the ${familyName} family to our microschool community in ${gradeLabel}!\n\nPlease visit your Parent Portal at /parents to complete your starter paperwork (Medical/Emergency, Field Trip Waiver, Media Release, and State Voucher Authorization) and explore your learner's mastery portal.`,
+    title: `Welcome to the school family, ${applicantName}!`,
+    body: `We are thrilled to welcome ${applicantName} and the ${familyName} family to our microschool community${gradeLabel ? ` in ${gradeLabel}` : ''}!`,
     audience: 'parents' as const,
   }
 

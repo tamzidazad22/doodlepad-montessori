@@ -1,4 +1,4 @@
-// Pure enrolment logic shared by the public form, the submit API, the review screen and tests.
+// Pure enrollment logic shared by the public form, the submit API, the review screen and tests.
 import type { ResolvedCoreFields } from '@/lib/enrolment-form-builder'
 import { EMAIL_PATTERN } from '@/lib/families'
 

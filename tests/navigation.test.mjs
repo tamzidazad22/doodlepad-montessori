@@ -30,7 +30,7 @@ test('operator has grouped navigation sections', () => {
       'Newsletters',
       'Students',
       'Families',
-      'Enrolment',
+      'Enrollment',
       'Forms',
       'Classes',
       'Schedule',

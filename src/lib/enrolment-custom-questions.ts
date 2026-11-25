@@ -1,5 +1,5 @@
-// Pure domain logic for custom enrolment questions and auto-packet settings.
-// Shared by the question builder, public enrolment form, review screen, and unit tests.
+// Pure domain logic for custom enrollment questions and auto-packet settings.
+// Shared by the question builder, public enrollment form, review screen, and unit tests.
 import type { EnrolmentFormBuilderSettings } from '@/lib/enrolment-form-builder'
 
 export type QuestionType = 'text' | 'textarea' | 'select' | 'checkbox'

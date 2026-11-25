@@ -60,7 +60,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { label: 'Students', icon: GraduationCap },
       { label: 'Families', icon: Users },
-      { label: 'Enrolment', icon: ClipboardCheck },
+      { label: 'Enrollment', icon: ClipboardCheck },
       { label: 'Forms', icon: FileText },
     ],
   },

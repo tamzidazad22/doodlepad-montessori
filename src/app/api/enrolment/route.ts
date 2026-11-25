@@ -7,7 +7,7 @@ import { getSchoolEnrolmentSettings } from '@/lib/enrolment-settings-server'
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
 
-/** The school's enrolment form settings and its public link path. Operators only. */
+/** The school's enrollment form settings and its public link path. Operators only. */
 export async function GET() {
   const access = await requireOperatorSchool()
   if ('error' in access) return fail(access.error, access.status)
@@ -24,7 +24,7 @@ export async function GET() {
       settings: enrolmentSettings,
     })
   } catch {
-    return fail('The enrolment form could not be loaded.', 503)
+    return fail('The enrollment form could not be loaded.', 503)
   }
 }
 

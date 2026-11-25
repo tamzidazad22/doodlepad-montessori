@@ -999,7 +999,7 @@ export default function FormsClient({
                           {/* Pre-fill banner */}
                           {selectedLearner && (
                             <div className="rounded-lg bg-[var(--emerald-tint)] border border-emerald-200 px-4 py-3 text-sm text-[var(--emerald-dark)]">
-                              <span className="font-semibold">Pre-filled</span> from {selectedLearner.name}&apos;s enrolment application (allergies, emergency contacts, pediatrician, etc.). Please review, adjust anything needed, and submit.
+                              <span className="font-semibold">Pre-filled</span> from {selectedLearner.name}&apos;s enrollment application (allergies, emergency contacts, pediatrician, etc.). Please review, adjust anything needed, and submit.
                             </div>
                           )}
                           {(structuredFields.length > 0

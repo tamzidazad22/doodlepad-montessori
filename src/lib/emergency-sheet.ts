@@ -31,7 +31,7 @@ export type EmergencySheetMedical = {
   hospitalPreference: string | null
 }
 
-/** The emergency medical care authorization the family signed at enrolment. */
+/** The emergency medical care authorization the family signed at enrollment. */
 export type EmergencySheetConsent = {
   /** Whether staff may arrange emergency medical care if the family cannot be reached. */
   emergencyCareAuthorized: boolean
@@ -61,7 +61,7 @@ export type EmergencySheetData = {
   consent: EmergencySheetConsent
 }
 
-/** The raw, loosely-typed per-learner record the server loader assembles from enrolment data. */
+/** The raw, loosely-typed per-learner record the server loader assembles from enrollment data. */
 export type EmergencySheetSource = {
   id: string
   firstName?: string | null
@@ -155,7 +155,7 @@ function normalizeContacts(
 }
 
 /**
- * Normalizes one raw enrolment record into the packet the compliance sheet renders. Pure: computes
+ * Normalizes one raw enrollment record into the packet the compliance sheet renders. Pure: computes
  * age from `schoolToday`, trims and de-duplicates contacts, and fills every field defensively.
  */
 export function buildEmergencySheet(

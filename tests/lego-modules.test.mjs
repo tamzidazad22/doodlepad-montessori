@@ -226,7 +226,7 @@ test('filterNavigationByModules filters operator navigation when modules are dis
   )
 
   const students = filtered.find((g) => g.groupTitle === 'Students & Admissions')
-  assert.deepEqual(students.links.map((l) => l.label), ['Students', 'Families', 'Enrolment'])
+  assert.deepEqual(students.links.map((l) => l.label), ['Students', 'Families', 'Enrollment'])
 })
 
 test('filterNavigationByModules filters operator navigation when portfolios is disabled', () => {
@@ -256,7 +256,7 @@ test('filterNavigationByModules keeps enrollment and family groups when optional
   assert.deepEqual(filtered[0].links.map((l) => l.label), ['Dashboard'])
 
   const admissions = filtered.find((g) => g.groupTitle === 'Students & Admissions')
-  assert.deepEqual(admissions.links.map((l) => l.label), ['Students', 'Families', 'Enrolment'])
+  assert.deepEqual(admissions.links.map((l) => l.label), ['Students', 'Families', 'Enrollment'])
 })
 
 test('filterNavigationByModules filters teacher, student, and parent navigation', () => {

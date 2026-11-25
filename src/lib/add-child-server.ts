@@ -13,8 +13,8 @@ export type AddedChild =
   | { ok: false; error: string; status: number }
 
 /**
- * Adds a child to a family after enrolment, by whoever is allowed to (the school or the parent).
- * This is the one way a child is added outside the enrolment form, so the admission fee cannot be
+ * Adds a child to a family after enrollment, by whoever is allowed to (the school or the parent).
+ * This is the one way a child is added outside the enrollment form, so the admission fee cannot be
  * skipped: when the school has grades the child needs one, and a grade with a fee leaves the child
  * pending payment with an admission invoice. A school without grades admits straight away.
  */

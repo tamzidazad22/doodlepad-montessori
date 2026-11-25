@@ -233,7 +233,7 @@ export default function FamiliesClient({
             <Button variant="outline" onClick={handleDownloadSample}><Download className="mr-2 h-4 w-4" aria-hidden />Download blank template</Button>
           </div>
           <p className="text-sm text-[var(--slate)]">Export your spreadsheet as CSV, or paste comma-separated text with the template headers.</p>
-          <Link href={bulkOnboarding ? "/getting-started?step=enrolment" : "/enrolment"} className="inline-flex text-sm font-semibold text-[var(--navy)] underline">Collect details from families with an enrolment link →</Link>
+          <Link href={bulkOnboarding ? "/getting-started?step=enrolment" : "/enrolment"} className="inline-flex text-sm font-semibold text-[var(--navy)] underline">Collect details from families with an enrollment link →</Link>
           {families.length > 0 && <p className="text-sm text-[var(--slate)]">{families.filter((family) => family.active).length} active families · {childCount} children.</p>}
         </section>
       )}

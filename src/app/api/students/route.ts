@@ -128,7 +128,7 @@ export async function PUT(req: NextRequest) {
     .eq('school_id', school.id)
     .maybeSingle()
   if (current?.admission_status === 'pending_payment') {
-    // The admission fee was set by the grade at enrolment, so the grade waits until it is paid.
+    // The admission fee was set by the grade at enrollment, so the grade waits until it is paid.
     delete payload.grade_level
   } else if (typeof updates.grade_id === 'string' && updates.grade_id) {
     const { data: grade } = await admin

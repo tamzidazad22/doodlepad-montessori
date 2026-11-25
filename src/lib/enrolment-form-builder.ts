@@ -1,4 +1,4 @@
-// Pure form-builder logic for the public enrolment form: the catalog of core questions every
+// Pure form-builder logic for the public enrollment form: the catalog of core questions every
 // application asks, the school's edits to them, and custom question sets.
 // Shared by the builder, the public form, the submit API, the settings server and unit tests.
 import type { ApplicationInput } from '@/lib/enrolment'

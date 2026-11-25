@@ -31,7 +31,7 @@ const EMAIL_PER_DAY = 3
 const MAX_BODY_BYTES = 4 * 1024 * 1024
 
 /**
- * Public endpoint: get public enrolment form details and custom intake questions.
+ * Public endpoint: get public enrollment form details and custom intake questions.
  */
 export async function GET(req: NextRequest, { params }: Params) {
   const { token } = await params
@@ -42,7 +42,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   } catch {
     return fail('The form could not be loaded. Try again shortly.', 503)
   }
-  if (!row) return fail('This enrolment link is not valid.', 404)
+  if (!row) return fail('This enrollment link is not valid.', 404)
 
   const settings = await getSchoolEnrolmentSettings(admin, row.school_id)
   return NextResponse.json({
@@ -84,7 +84,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   } catch {
     return fail('The form could not be loaded. Try again shortly.', 503)
   }
-  if (!row) return fail('This enrolment link is not valid.', 404)
+  if (!row) return fail('This enrollment link is not valid.', 404)
   if (!row.is_open) return fail('This school is not taking applications right now.', 403)
 
   const settings = await getSchoolEnrolmentSettings(admin, row.school_id)

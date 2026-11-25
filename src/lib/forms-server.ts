@@ -27,7 +27,7 @@ export async function loadSchoolForms(admin: SupabaseClient, schoolId: string) {
 
 /**
  * Loads learner profiles for a parent so the /forms page can pre-fill form fields
- * from the child's enrolment application data.
+ * from the child's enrollment application data.
  */
 export async function loadParentLearnerProfiles(
   admin: SupabaseClient,
@@ -47,7 +47,7 @@ export async function loadParentLearnerProfiles(
   const familyIds = (families as Array<{ id: string; school_id: string }>).map((f) => f.id)
   const schoolIds = [...new Set((families as Array<{ id: string; school_id: string }>).map((f) => f.school_id))]
 
-  // Find enrolment applications for this parent / these families
+  // Find enrollment applications for this parent / these families
   const orParts = [
     familyIds.length > 0 ? `family_id.in.(${familyIds.join(',')})` : '',
     user.email ? `parent_email.ilike.${user.email}` : '',

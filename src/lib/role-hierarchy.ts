@@ -164,8 +164,8 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   },
   {
     id: 'manage_admissions',
-    label: 'Admissions & Enrolment',
-    description: 'Review enrolment applications and admit students.',
+    label: 'Admissions & Enrollment',
+    description: 'Review enrollment applications and admit students.',
     category: 'School Operations',
   },
   {

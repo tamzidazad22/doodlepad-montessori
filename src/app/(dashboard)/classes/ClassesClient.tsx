@@ -547,6 +547,9 @@ export default function ClassesClient({
                   {targetSaving ? 'Saving…' : 'Set'}
                 </Button>
               </div>
+              <span className="block max-w-xs text-xs font-normal text-slate-500">
+                Set the number, then create each class. You choose same-age or mixed-age when you create it.
+              </span>
             </label>
             <div className="text-right">
               <p className="text-sm text-slate-500">

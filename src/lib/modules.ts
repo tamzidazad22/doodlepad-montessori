@@ -118,7 +118,7 @@ export const DOMAINS: DomainDefinition[] = [
 
 export const MODULE_DEFINITIONS: ModuleDefinition[] = [
   { key: 'students_families', name: 'Students & Families', domain: 'admissions' },
-  { key: 'enrolment_pipeline', name: 'Enrolment Pipeline', domain: 'admissions' },
+  { key: 'enrolment_pipeline', name: 'Enrollment Pipeline', domain: 'admissions' },
   { key: 'forms_waivers', name: 'Forms & Waivers', domain: 'admissions' },
   { key: 'classes_cohorts', name: 'Classes & Cohorts', domain: 'academics' },
   { key: 'schedule_timetables', name: 'Schedule & Timetables', domain: 'academics' },
@@ -162,11 +162,11 @@ function sub(
 }
 
 export const SUBMODULE_DEFINITIONS: SubmoduleDefinition[] = [
-  sub('students.directory', 'students_families', 'Student Directory & Profiles', 'Searchable student records with profiles, contact details and enrolment status.'),
+  sub('students.directory', 'students_families', 'Student Directory & Profiles', 'Searchable student records with profiles, contact details and enrollment status.'),
   sub('students.family_linking', 'students_families', 'Family Relationships & Guardians', 'Link students to parents and guardians, including shared and split households.'),
   sub('enrolment.inquiry_waitlist', 'enrolment_pipeline', 'Inquiries & Waitlist', 'Capture expressions of interest and manage the waiting list for open places.'),
-  sub('enrolment.offers_contracts', 'enrolment_pipeline', 'Admissions Offers & Registration', 'Issue admission offers and complete registration and enrolment contracts.'),
-  sub('forms.builder_templates', 'forms_waivers', 'Form Builder & Template Library', 'Build custom forms or start from ready-made enrolment, medical and waiver templates.'),
+  sub('enrolment.offers_contracts', 'enrolment_pipeline', 'Admissions Offers & Registration', 'Issue admission offers and complete registration and enrollment contracts.'),
+  sub('forms.builder_templates', 'forms_waivers', 'Form Builder & Template Library', 'Build custom forms or start from ready-made enrollment, medical and waiver templates.'),
   sub('forms.sharing_distribution', 'forms_waivers', 'Universal Share Links & Portal Availability', 'Share forms with a link or make them available inside the family portal.'),
   sub('forms.responses_reminders', 'forms_waivers', 'Submission Review & 1-Click Reminders', 'Review submissions and nudge families who have not responded with one click.'),
   sub('classes.rosters_cohorts', 'classes_cohorts', 'Classrooms & Cohort Rostering', 'Organise students into classrooms and cohorts, both same-age grade levels and multi-age studios.'),
