@@ -97,7 +97,8 @@ test('planPostAdmissionOnboarding identifies all 5 starter forms when school has
     ],
   )
   assert.ok(plan.welcomeAnnouncement.title.includes('Leo Stanford'))
-  assert.ok(plan.welcomeAnnouncement.body.includes('/parents'))
+  assert.ok(plan.welcomeAnnouncement.body.includes('welcome Leo Stanford'))
+  assert.ok(!plan.welcomeAnnouncement.body.includes('/parents'))
 })
 
 test('planPostAdmissionOnboarding excludes starter forms that already exist', () => {
