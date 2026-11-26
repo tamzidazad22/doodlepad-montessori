@@ -124,7 +124,7 @@ test('migration is additive, idempotent and keeps the table private', () => {
   assert.doesNotMatch(sql, /DROP TABLE|DROP COLUMN|CREATE POLICY|GRANT[^;]*\b(anon|authenticated)\b/)
 })
 
-test('cron: bearer secret, constant-time compare, guarded claim, frequent schedule, invoices untouched', () => {
+test('cron: bearer secret, constant-time compare, guarded claim, invoices untouched, vercel hobby cron check', () => {
   const route = src('src/app/api/cron/newsletters/route.ts')
   assert.match(route, /CRON_SECRET/)
   assert.match(route, /timingSafeEqual/)
@@ -133,8 +133,8 @@ test('cron: bearer secret, constant-time compare, guarded claim, frequent schedu
   assert.match(server, /\.eq\('status', 'scheduled'\)/)
   assert.match(server, /\.update\(\{\s*status: 'sending'/)
   const vercel = JSON.parse(src('vercel.json'))
-  assert.deepEqual(vercel.crons.find((c) => c.path === '/api/cron/invoices'), { path: '/api/cron/invoices', schedule: '0 6 * * *' })
-  assert.equal(vercel.crons.find((c) => c.path === '/api/cron/newsletters').schedule, '*/15 * * * *')
+  assert.deepEqual(vercel.crons, [{ path: '/api/cron/invoices', schedule: '0 6 * * *' }])
+  assert.equal(vercel.crons.find((c) => c.path === '/api/cron/newsletters'), undefined)
 })
 
 test('schedule routes are operator-only through the shared newsletter context', () => {

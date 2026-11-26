@@ -1,0 +1,16 @@
+name: Newsletter Cron Runner
+
+on:
+  schedule:
+    # Runs every 15 minutes to trigger due scheduled newsletters
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger newsletter send
+        run: |
+          curl -s -f -X GET "https://school.doodlepad.ai/api/cron/newsletters" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
