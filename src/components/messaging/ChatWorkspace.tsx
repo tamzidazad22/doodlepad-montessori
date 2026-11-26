@@ -1,12 +1,27 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { MessageSquare, Plus, Send, ArrowLeft, Megaphone } from 'lucide-react'
+import {
+  MessageSquare,
+  Plus,
+  Send,
+  ArrowLeft,
+  Megaphone,
+  Paperclip,
+  Smile,
+  Bold,
+  Italic,
+  List,
+  Link as LinkIcon,
+  X,
+  Loader2,
+} from 'lucide-react'
 import type {
   ConversationWithMeta,
   Message,
+  MessageAttachment,
   ParticipantRole,
   ParticipantSummary,
 } from '@/lib/messaging'
@@ -18,6 +33,8 @@ import {
 } from '@/lib/messaging'
 import { firstNameOf, fillPlaceholders } from '@/lib/message-templates'
 import TemplateTools from './TemplateTools'
+import EmojiPickerPopover from './EmojiPickerPopover'
+import MessageAttachmentBubble from './MessageAttachmentBubble'
 
 export { EMPTY_INBOX_HINTS, getEmptyInboxCopy, getNewConversationButtonTitle }
 
@@ -83,11 +100,92 @@ const RECIPIENT_PROMPT: Record<ParticipantRole, string> = {
   operator: 'Message a family or staff guide',
 }
 
-export default function ChatWorkspace({ role, announcementsSlot, title, subtitle, view, announcementsHref }: Props) {
+function renderInline(text: string, outgoing: boolean): React.ReactNode[] {
+  const regex = /(\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g
+  const parts = text.split(regex)
+  return parts.map((part, index) => {
+    if (!part) return null
+    if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
+      return (
+        <strong key={index} className="font-bold">
+          {part.slice(2, -2)}
+        </strong>
+      )
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length >= 2) {
+      return (
+        <em key={index} className="italic">
+          {part.slice(1, -1)}
+        </em>
+      )
+    }
+    if (part.startsWith('[') && part.includes('](') && part.endsWith(')')) {
+      const closingBracket = part.indexOf('](')
+      const label = part.slice(1, closingBracket)
+      const rawUrl = part.slice(closingBracket + 2, -1).trim()
+      const isSafe = /^(https?:|\/|mailto:)/i.test(rawUrl)
+      if (isSafe) {
+        return (
+          <a
+            key={index}
+            href={rawUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`underline underline-offset-2 hover:opacity-80 ${
+              outgoing ? 'text-white font-medium' : 'text-blue-600 font-medium'
+            }`}
+          >
+            {label}
+          </a>
+        )
+      }
+      return label
+    }
+    return <span key={index}>{part}</span>
+  })
+}
+
+function FormattedMessageBody({ text, outgoing }: { text: string; outgoing: boolean }) {
+  if (!text) return null
+  const lines = text.split('\n')
+  return (
+    <div className="space-y-1 text-sm leading-6">
+      {lines.map((line, lineIdx) => {
+        const trimmed = line.trim()
+        if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+          return (
+            <div key={lineIdx} className="flex items-start gap-2 pl-1">
+              <span className={`shrink-0 ${outgoing ? 'text-white/80' : 'text-[var(--slate)]'}`}>
+                •
+              </span>
+              <span>{renderInline(line.replace(/^[-*]\s+/, ''), outgoing)}</span>
+            </div>
+          )
+        }
+        return (
+          <p key={lineIdx} className="min-h-[1.25rem]">
+            {renderInline(line, outgoing)}
+          </p>
+        )
+      })}
+    </div>
+  )
+}
+
+export default function ChatWorkspace({
+  role,
+  announcementsSlot,
+  title,
+  subtitle,
+  view,
+  announcementsHref,
+}: Props) {
   const router = useRouter()
   const [localTab, setTab] = useState<'messages' | 'announcements'>('messages')
   const tab = view ?? localTab
-  const openAnnouncements = () => (view && announcementsHref ? router.push(announcementsHref) : setTab('announcements'))
+  const openAnnouncements = () =>
+    view && announcementsHref ? router.push(announcementsHref) : setTab('announcements')
+
   const [conversations, setConversations] = useState<ConversationWithMeta[]>([])
   const [recipients, setRecipients] = useState<ParticipantSummary[]>([])
   const [me, setMe] = useState<Me | null>(null)
@@ -101,12 +199,23 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
 
+  // Attachments and Formatting states
+  const [pendingAttachments, setPendingAttachments] = useState<MessageAttachment[]>([])
+  const [uploadingFiles, setUploadingFiles] = useState(false)
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false)
+  const [showLinkModal, setShowLinkModal] = useState(false)
+  const [linkText, setLinkText] = useState('')
+  const [linkUrl, setLinkUrl] = useState('')
+  const [isDragging, setIsDragging] = useState(false)
+
   const [showNew, setShowNew] = useState(false)
   const [newRecipient, setNewRecipient] = useState('')
   const [newBody, setNewBody] = useState('')
   const [starting, setStarting] = useState(false)
 
   const scrollRef = useRef<HTMLDivElement>(null)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const loadConversations = useCallback(async () => {
     try {
@@ -128,28 +237,26 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
     loadConversations()
   }, [loadConversations])
 
-  const openConversation = useCallback(
-    async (id: string) => {
-      setActiveId(id)
-      setError('')
-      setLoadingThread(true)
-      // Optimistically clear the unread badge for this thread.
-      setConversations((prev) =>
-        prev.map((c) => (c.id === id ? { ...c, unreadCount: 0 } : c)),
-      )
-      try {
-        const res = await fetch(`/api/messages?conversationId=${encodeURIComponent(id)}`)
-        const data = await res.json()
-        if (res.ok) setMessages(data.messages || [])
-        else setError(data.error || 'This conversation could not be opened.')
-      } catch {
-        setError('This conversation could not be opened. Check your connection.')
-      } finally {
-        setLoadingThread(false)
-      }
-    },
-    [],
-  )
+  const openConversation = useCallback(async (id: string) => {
+    setActiveId(id)
+    setError('')
+    setLoadingThread(true)
+    setPendingAttachments([])
+    // Optimistically clear the unread badge for this thread.
+    setConversations((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, unreadCount: 0 } : c)),
+    )
+    try {
+      const res = await fetch(`/api/messages?conversationId=${encodeURIComponent(id)}`)
+      const data = await res.json()
+      if (res.ok) setMessages(data.messages || [])
+      else setError(data.error || 'This conversation could not be opened.')
+    } catch {
+      setError('This conversation could not be opened. Check your connection.')
+    } finally {
+      setLoadingThread(false)
+    }
+  }, [])
 
   useEffect(() => {
     const el = scrollRef.current
@@ -161,12 +268,115 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
     [conversations, activeId],
   )
 
+  const handleFileUpload = useCallback(async (files: FileList | File[]) => {
+    const fileArray = Array.from(files)
+    if (fileArray.length === 0) return
+
+    setUploadingFiles(true)
+    setError('')
+
+    try {
+      for (const file of fileArray) {
+        if (file.size > 25 * 1024 * 1024) {
+          setError(`File "${file.name}" exceeds the 25 MB limit.`)
+          continue
+        }
+
+        const formData = new FormData()
+        formData.append('file', file)
+
+        const res = await fetch('/api/messages/attachments', {
+          method: 'POST',
+          body: formData,
+        })
+
+        const data = await res.json()
+        if (!res.ok || !data.ok) {
+          setError(data.error || `Failed to upload "${file.name}".`)
+          continue
+        }
+
+        if (data.attachment) {
+          setPendingAttachments((prev) => [...prev, data.attachment])
+        }
+      }
+    } catch {
+      setError('Failed to upload file. Check your connection.')
+    } finally {
+      setUploadingFiles(false)
+    }
+  }, [])
+
+  const insertFormat = useCallback((before: string, after: string, defaultText: string = '') => {
+    const textarea = textareaRef.current
+    if (!textarea) return
+    const start = textarea.selectionStart
+    const end = textarea.selectionEnd
+    const text = textarea.value
+    const selected = text.substring(start, end)
+    const content = selected || defaultText
+    const replacement = `${before}${content}${after}`
+    const nextValue = text.substring(0, start) + replacement + text.substring(end)
+    setDraft(nextValue)
+    setTimeout(() => {
+      textarea.focus()
+      textarea.setSelectionRange(
+        start + before.length,
+        start + before.length + content.length,
+      )
+    }, 0)
+  }, [])
+
+  const insertList = useCallback(() => {
+    const textarea = textareaRef.current
+    if (!textarea) return
+    const start = textarea.selectionStart
+    const end = textarea.selectionEnd
+    const text = textarea.value
+    const selected = text.substring(start, end)
+    if (selected) {
+      const lines = selected.split('\n')
+      const replacement = lines.map((l) => (l.startsWith('- ') ? l : `- ${l}`)).join('\n')
+      const nextValue = text.substring(0, start) + replacement + text.substring(end)
+      setDraft(nextValue)
+    } else {
+      const beforeCursor = text.substring(0, start)
+      const needsNewline = beforeCursor.length > 0 && !beforeCursor.endsWith('\n')
+      const prefix = needsNewline ? '\n- ' : '- '
+      const nextValue = text.substring(0, start) + prefix + text.substring(end)
+      setDraft(nextValue)
+      setTimeout(() => {
+        textarea.focus()
+        textarea.setSelectionRange(start + prefix.length, start + prefix.length)
+      }, 0)
+    }
+  }, [])
+
+  const insertEmoji = useCallback((emoji: string) => {
+    const textarea = textareaRef.current
+    if (!textarea) {
+      setDraft((prev) => prev + emoji)
+      setShowEmojiPicker(false)
+      return
+    }
+    const start = textarea.selectionStart
+    const end = textarea.selectionEnd
+    const text = textarea.value
+    const nextValue = text.substring(0, start) + emoji + text.substring(end)
+    setDraft(nextValue)
+    setShowEmojiPicker(false)
+    setTimeout(() => {
+      textarea.focus()
+      textarea.setSelectionRange(start + emoji.length, start + emoji.length)
+    }, 0)
+  }, [])
+
   const sendMessage = useCallback(async () => {
     let body = draft.trim()
-    if (!body || !activeId || !me) return
+    if ((!body && pendingAttachments.length === 0) || !activeId || !me) return
     const activeConv = conversations.find((c) => c.id === activeId)
     const activeRecipient = activeConv?.otherParticipants?.[0]
-    if (activeRecipient) {
+    if (activeRecipient && body) {
       body = fillPlaceholders(body, {
         first_name: firstNameOf(activeRecipient.name),
         sender_name: me?.name,
@@ -178,7 +388,11 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
       const res = await fetch('/api/messages', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ conversationId: activeId, body }),
+        body: JSON.stringify({
+          conversationId: activeId,
+          body,
+          attachments: pendingAttachments,
+        }),
       })
       const data = await res.json()
       if (!res.ok) {
@@ -187,13 +401,17 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
       }
       setMessages((prev) => [...prev, data.message as Message])
       setDraft('')
+      setPendingAttachments([])
+      const preview =
+        body.slice(0, 120) ||
+        (pendingAttachments.length === 1 ? 'Sent an attachment' : 'Sent attachments')
       setConversations((prev) =>
         prev
           .map((c) =>
             c.id === activeId
               ? {
                   ...c,
-                  lastMessagePreview: body.slice(0, 120),
+                  lastMessagePreview: preview,
                   last_message_at: data.message.created_at,
                 }
               : c,
@@ -208,7 +426,7 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
     } finally {
       setSending(false)
     }
-  }, [draft, activeId, me, conversations])
+  }, [draft, pendingAttachments, activeId, me, conversations])
 
   const startConversation = useCallback(async () => {
     if (!newRecipient) return
@@ -258,43 +476,43 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
 
       {/* Tabs: real conversations and the school broadcast announcements. */}
       {!view && (
-      <div
-        role="tablist"
-        aria-label="Messages and announcements"
-        className="mb-6 inline-flex rounded-[11px] border border-[var(--line)] bg-[var(--bg-soft)] p-1"
-      >
-        <button
-          role="tab"
-          aria-selected={tab === 'messages'}
-          onClick={() => setTab('messages')}
-          className={`flex items-center gap-2 rounded-[8px] px-4 py-2 text-sm font-semibold transition-colors ${
-            tab === 'messages'
-              ? 'bg-white text-[var(--navy)] shadow-sm'
-              : 'text-[var(--slate)] hover:text-[var(--navy)]'
-          }`}
+        <div
+          role="tablist"
+          aria-label="Messages and announcements"
+          className="mb-6 inline-flex rounded-[11px] border border-[var(--line)] bg-[var(--bg-soft)] p-1"
         >
-          <MessageSquare className="h-4 w-4" />
-          Messages
-          {totalUnread > 0 && (
-            <span className="ml-0.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-[var(--emerald)] px-1.5 text-xs font-bold text-white">
-              {totalUnread}
-            </span>
-          )}
-        </button>
-        <button
-          role="tab"
-          aria-selected={tab === 'announcements'}
-          onClick={() => setTab('announcements')}
-          className={`flex items-center gap-2 rounded-[8px] px-4 py-2 text-sm font-semibold transition-colors ${
-            tab === 'announcements'
-              ? 'bg-white text-[var(--navy)] shadow-sm'
-              : 'text-[var(--slate)] hover:text-[var(--navy)]'
-          }`}
-        >
-          <Megaphone className="h-4 w-4" />
-          School announcements
-        </button>
-      </div>
+          <button
+            role="tab"
+            aria-selected={tab === 'messages'}
+            onClick={() => setTab('messages')}
+            className={`flex items-center gap-2 rounded-[8px] px-4 py-2 text-sm font-semibold transition-colors ${
+              tab === 'messages'
+                ? 'bg-white text-[var(--navy)] shadow-sm'
+                : 'text-[var(--slate)] hover:text-[var(--navy)]'
+            }`}
+          >
+            <MessageSquare className="h-4 w-4" />
+            Messages
+            {totalUnread > 0 && (
+              <span className="ml-0.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-[var(--emerald)] px-1.5 text-xs font-bold text-white">
+                {totalUnread}
+              </span>
+            )}
+          </button>
+          <button
+            role="tab"
+            aria-selected={tab === 'announcements'}
+            onClick={() => setTab('announcements')}
+            className={`flex items-center gap-2 rounded-[8px] px-4 py-2 text-sm font-semibold transition-colors ${
+              tab === 'announcements'
+                ? 'bg-white text-[var(--navy)] shadow-sm'
+                : 'text-[var(--slate)] hover:text-[var(--navy)]'
+            }`}
+          >
+            <Megaphone className="h-4 w-4" />
+            School announcements
+          </button>
+        </div>
       )}
 
       {tab === 'announcements' ? (
@@ -340,7 +558,8 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
                 <ul>
                   {conversations.map((c) => {
                     const other = c.otherParticipants[0]
-                    const meta = other && ROLE_META[other.role] ? ROLE_META[other.role] : ROLE_META.operator
+                    const meta =
+                      other && ROLE_META[other.role] ? ROLE_META[other.role] : ROLE_META.operator
                     const isActive = c.id === activeId
                     return (
                       <li key={c.id}>
@@ -477,7 +696,8 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
                   ) : (
                     messages.map((m) => {
                       const outgoing = me ? m.sender_id === me.id : false
-                      const meta = ROLE_META[(m.sender_role as ParticipantRole) ?? 'operator'] ??
+                      const meta =
+                        ROLE_META[(m.sender_role as ParticipantRole) ?? 'operator'] ??
                         ROLE_META.operator
                       return (
                         <div
@@ -502,7 +722,18 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
                                   : 'border border-[var(--line)] bg-white text-[var(--navy)]'
                               }`}
                             >
-                              <p className="whitespace-pre-line">{m.body}</p>
+                              {m.body && <FormattedMessageBody text={m.body} outgoing={outgoing} />}
+                              {m.attachments && m.attachments.length > 0 && (
+                                <div className={m.body ? 'mt-2 space-y-1.5' : 'space-y-1.5'}>
+                                  {m.attachments.map((att, idx) => (
+                                    <MessageAttachmentBubble
+                                      key={idx}
+                                      attachment={att}
+                                      outgoing={outgoing}
+                                    />
+                                  ))}
+                                </div>
+                              )}
                             </div>
                             <p
                               className={`mt-1 text-[11px] text-[var(--slate-light)] ${
@@ -518,7 +749,29 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
                   )}
                 </div>
 
-                <div className="border-t border-[var(--line)]">
+                <div
+                  className={`relative border-t border-[var(--line)] transition-colors ${
+                    isDragging ? 'bg-blue-50/60 ring-2 ring-inset ring-blue-400' : ''
+                  }`}
+                  onDragOver={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    setIsDragging(true)
+                  }}
+                  onDragLeave={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    setIsDragging(false)
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    setIsDragging(false)
+                    if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+                      handleFileUpload(e.dataTransfer.files)
+                    }
+                  }}
+                >
                   {role === 'operator' && (
                     <div className="px-3 pt-2.5">
                       <TemplateTools
@@ -532,34 +785,212 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
                       />
                     </div>
                   )}
+
+                  {/* Active Attachments Tray */}
+                  {(pendingAttachments.length > 0 || uploadingFiles) && (
+                    <div className="flex flex-wrap items-center gap-2 border-b border-[var(--line)] bg-[var(--bg-soft)] px-3 py-2">
+                      {pendingAttachments.map((att, idx) => (
+                        <div
+                          key={`${att.name}-${idx}`}
+                          className="flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-2.5 py-1 text-xs text-[var(--navy)] shadow-sm"
+                        >
+                          <Paperclip className="h-3.5 w-3.5 text-[var(--slate)]" />
+                          <span className="max-w-[150px] truncate font-medium">{att.name}</span>
+                          {att.formattedSize && (
+                            <span className="text-[10px] text-[var(--slate)]">({att.formattedSize})</span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPendingAttachments((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="ml-1 rounded p-0.5 text-[var(--slate)] hover:bg-gray-100 hover:text-red-600"
+                            title="Remove attachment"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                      {uploadingFiles && (
+                        <div className="flex items-center gap-1.5 rounded-lg border border-dashed border-[var(--line)] px-2.5 py-1 text-xs text-[var(--slate)]">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--navy)]" />
+                          <span>Uploading...</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Hidden file input */}
+                  <input
+                    type="file"
+                    multiple
+                    ref={fileInputRef}
+                    onChange={(e) => {
+                      if (e.target.files && e.target.files.length > 0) {
+                        handleFileUpload(e.target.files)
+                      }
+                      e.target.value = ''
+                    }}
+                    accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip,image/*,audio/*,video/*"
+                    className="hidden"
+                  />
+
+                  {/* Emoji Picker Popover */}
+                  {showEmojiPicker && (
+                    <div className="absolute bottom-14 left-3 z-50">
+                      <EmojiPickerPopover
+                        onSelect={insertEmoji}
+                        onClose={() => setShowEmojiPicker(false)}
+                      />
+                    </div>
+                  )}
+
                   <form
                     onSubmit={(e) => {
                       e.preventDefault()
                       sendMessage()
                     }}
-                    className="flex items-end gap-2 p-3"
+                    className="p-3 space-y-2"
                   >
                     <textarea
+                      ref={textareaRef}
                       value={draft}
                       onChange={(e) => setDraft(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && !e.shiftKey) {
                           e.preventDefault()
                           sendMessage()
+                          return
+                        }
+                        if (e.metaKey || e.ctrlKey) {
+                          if (e.key === 'b' || e.key === 'B') {
+                            e.preventDefault()
+                            insertFormat('**', '**', 'bold text')
+                          } else if (e.key === 'i' || e.key === 'I') {
+                            e.preventDefault()
+                            insertFormat('*', '*', 'italic text')
+                          } else if (e.key === 'k' || e.key === 'K') {
+                            e.preventDefault()
+                            const textarea = textareaRef.current
+                            const selected = textarea
+                              ? textarea.value.substring(
+                                  textarea.selectionStart,
+                                  textarea.selectionEnd,
+                                )
+                              : ''
+                            setLinkText(selected)
+                            setLinkUrl('')
+                            setShowLinkModal(true)
+                          }
                         }
                       }}
-                      rows={1}
-                      placeholder="Write a message…"
-                      className="max-h-32 min-h-[2.5rem] flex-1 resize-none rounded-[11px] border border-[var(--line)] bg-white px-3.5 py-2.5 text-sm text-[var(--navy)] outline-none focus:border-[var(--emerald)]"
+                      onPaste={(e) => {
+                        const items = e.clipboardData?.items
+                        if (items) {
+                          const filesToUpload: File[] = []
+                          for (let i = 0; i < items.length; i++) {
+                            if (items[i].kind === 'file') {
+                              const f = items[i].getAsFile()
+                              if (f) filesToUpload.push(f)
+                            }
+                          }
+                          if (filesToUpload.length > 0) {
+                            e.preventDefault()
+                            handleFileUpload(filesToUpload)
+                          }
+                        }
+                      }}
+                      rows={2}
+                      placeholder={
+                        isDragging
+                          ? 'Drop files to attach…'
+                          : 'Write a message… (Shift+Enter for new line)'
+                      }
+                      className="max-h-36 min-h-[2.75rem] w-full resize-none rounded-[11px] border border-[var(--line)] bg-white px-3.5 py-2.5 text-sm text-[var(--navy)] outline-none focus:border-[var(--emerald)]"
                     />
-                    <button
-                      type="submit"
-                      disabled={sending || !draft.trim()}
-                      className="inline-flex h-10 items-center gap-1.5 rounded-[11px] bg-[var(--navy)] px-4 text-sm font-semibold text-white transition-colors hover:bg-[var(--navy-hover)] disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <Send className="h-4 w-4" />
-                      Send
-                    </button>
+
+                    {/* Toolbar + Send button */}
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1 text-[var(--slate)]">
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          title="Attach files"
+                          className="rounded-lg p-1.5 hover:bg-[var(--bg-soft)] hover:text-[var(--navy)] transition-colors"
+                        >
+                          <Paperclip className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => insertFormat('**', '**', 'bold text')}
+                          title="Bold (Cmd/Ctrl+B)"
+                          className="rounded-lg p-1.5 hover:bg-[var(--bg-soft)] hover:text-[var(--navy)] transition-colors"
+                        >
+                          <Bold className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => insertFormat('*', '*', 'italic text')}
+                          title="Italic (Cmd/Ctrl+I)"
+                          className="rounded-lg p-1.5 hover:bg-[var(--bg-soft)] hover:text-[var(--navy)] transition-colors"
+                        >
+                          <Italic className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={insertList}
+                          title="Bulleted list"
+                          className="rounded-lg p-1.5 hover:bg-[var(--bg-soft)] hover:text-[var(--navy)] transition-colors"
+                        >
+                          <List className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const textarea = textareaRef.current
+                            const selected = textarea
+                              ? textarea.value.substring(
+                                  textarea.selectionStart,
+                                  textarea.selectionEnd,
+                                )
+                              : ''
+                            setLinkText(selected)
+                            setLinkUrl('')
+                            setShowLinkModal(true)
+                          }}
+                          title="Link (Cmd/Ctrl+K)"
+                          className="rounded-lg p-1.5 hover:bg-[var(--bg-soft)] hover:text-[var(--navy)] transition-colors"
+                        >
+                          <LinkIcon className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowEmojiPicker((v) => !v)}
+                          title="Emoji"
+                          className="rounded-lg p-1.5 hover:bg-[var(--bg-soft)] hover:text-[var(--navy)] transition-colors"
+                        >
+                          <Smile className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={sending || (!draft.trim() && pendingAttachments.length === 0)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-[11px] bg-[var(--navy)] px-4 text-xs font-semibold text-white transition-colors hover:bg-[var(--navy-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {sending ? (
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            Sending…
+                          </>
+                        ) : (
+                          <>
+                            <Send className="h-3.5 w-3.5" />
+                            Send
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </form>
                 </div>
               </>
@@ -572,6 +1003,81 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
         <p role="alert" className="mt-3 text-sm text-red-700">
           {error}
         </p>
+      )}
+
+      {/* Link Modal */}
+      {showLinkModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setShowLinkModal(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-[13px] border border-[var(--line)] bg-white p-5 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-sm font-bold text-[var(--navy)]">Insert Link</h3>
+            <div className="mt-3 space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[var(--navy)]">
+                  Link Text
+                </label>
+                <input
+                  type="text"
+                  value={linkText}
+                  onChange={(e) => setLinkText(e.target.value)}
+                  placeholder="Display text"
+                  className="h-9 w-full rounded-lg border border-[var(--line)] px-3 text-xs text-[var(--navy)] outline-none focus:border-[var(--emerald)]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[var(--navy)]">URL</label>
+                <input
+                  type="url"
+                  value={linkUrl}
+                  onChange={(e) => setLinkUrl(e.target.value)}
+                  placeholder="https://example.com"
+                  className="h-9 w-full rounded-lg border border-[var(--line)] px-3 text-xs text-[var(--navy)] outline-none focus:border-[var(--emerald)]"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowLinkModal(false)}
+                  className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={!linkUrl.trim()}
+                  onClick={() => {
+                    const url = linkUrl.trim()
+                    const text = linkText.trim() || url
+                    const textarea = textareaRef.current
+                    if (textarea) {
+                      const start = textarea.selectionStart
+                      const end = textarea.selectionEnd
+                      const current = textarea.value
+                      const linkMd = `[${text}](${url})`
+                      const nextVal = current.substring(0, start) + linkMd + current.substring(end)
+                      setDraft(nextVal)
+                    } else {
+                      setDraft((prev) => `${prev} [${text}](${url})`)
+                    }
+                    setShowLinkModal(false)
+                    setLinkUrl('')
+                    setLinkText('')
+                  }}
+                  className="rounded-lg bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--navy-hover)] disabled:opacity-50"
+                >
+                  Insert
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* New conversation dialog */}

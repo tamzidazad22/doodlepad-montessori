@@ -12,6 +12,7 @@ export interface MessageAttachment {
   url: string
   type?: string
   size?: number
+  formattedSize?: string
 }
 
 export interface Conversation {
@@ -104,9 +105,147 @@ export function normalizeAttachments(raw: unknown): MessageAttachment[] {
     const att: MessageAttachment = { name, url }
     if (typeof a.type === 'string' && a.type.trim()) att.type = a.type.trim()
     if (typeof a.size === 'number' && Number.isFinite(a.size) && a.size >= 0) att.size = a.size
+    if (typeof a.formattedSize === 'string' && a.formattedSize.trim()) att.formattedSize = a.formattedSize.trim()
     out.push(att)
   }
   return out
+}
+
+export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024 // 25 MB
+
+export const ALLOWED_ATTACHMENT_EXTENSIONS = [
+  'pdf',
+  'doc',
+  'docx',
+  'xls',
+  'xlsx',
+  'ppt',
+  'pptx',
+  'txt',
+  'zip',
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'gif',
+  'svg',
+  'mp3',
+  'm4a',
+  'wav',
+  'ogg',
+  'mp4',
+  'webm',
+  'mov',
+]
+
+export const DISALLOWED_ATTACHMENT_EXTENSIONS = [
+  'exe',
+  'sh',
+  'bat',
+  'cmd',
+  'js',
+  'mjs',
+  'cjs',
+  'ts',
+  'tsx',
+  'html',
+  'htm',
+  'php',
+  'vbs',
+  'ps1',
+  'jar',
+  'apk',
+  'bin',
+  'com',
+  'scr',
+  'msi',
+]
+
+export const ALLOWED_ATTACHMENT_MIME_TYPES = [
+  // Documents
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'text/plain',
+  'application/zip',
+  'application/x-zip-compressed',
+  // Images
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+  'image/svg+xml',
+  // Audio
+  'audio/mpeg',
+  'audio/mp4',
+  'audio/wav',
+  'audio/ogg',
+  'audio/webm',
+  'audio/x-m4a',
+  // Video
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+]
+
+export function isAllowedAttachmentFile(name: string, mime?: string): boolean {
+  const cleanName = (name || '').trim().toLowerCase()
+  const ext = cleanName.includes('.') ? cleanName.split('.').pop()! : ''
+  if (DISALLOWED_ATTACHMENT_EXTENSIONS.includes(ext)) {
+    return false
+  }
+
+  const cleanMime = (mime || '').trim().toLowerCase()
+  if (
+    cleanMime === 'text/html' ||
+    cleanMime === 'application/javascript' ||
+    cleanMime === 'text/javascript' ||
+    cleanMime === 'application/x-msdownload'
+  ) {
+    return false
+  }
+
+  if (ALLOWED_ATTACHMENT_EXTENSIONS.includes(ext)) {
+    return true
+  }
+
+  if (ALLOWED_ATTACHMENT_MIME_TYPES.includes(cleanMime)) {
+    return true
+  }
+
+  if (
+    cleanMime.startsWith('image/') ||
+    cleanMime.startsWith('audio/') ||
+    cleanMime.startsWith('video/')
+  ) {
+    return true
+  }
+
+  return false
+}
+
+export function validateAttachmentFile(file: { name?: string; size?: number; type?: string }):
+  | { valid: true }
+  | { valid: false; error: string; status: number } {
+  if (!file || typeof file.size !== 'number') {
+    return { valid: false, error: 'Please choose a file to upload.', status: 400 }
+  }
+  if (file.size <= 0) {
+    return { valid: false, error: 'File is empty.', status: 400 }
+  }
+  if (file.size > MAX_ATTACHMENT_BYTES) {
+    return { valid: false, error: 'File size must be under 25 MB.', status: 413 }
+  }
+  const name = file.name || ''
+  const mime = file.type || ''
+  if (!isAllowedAttachmentFile(name, mime)) {
+    return { valid: false, error: 'File type is not supported or not allowed.', status: 400 }
+  }
+  return { valid: true }
 }
 
 /**
