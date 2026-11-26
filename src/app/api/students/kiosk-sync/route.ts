@@ -64,6 +64,7 @@ export async function POST() {
       user_id: created.data.user.id,
       school_id: access.schoolId,
       username,
+      pin: deriveLearnerPinHint(student),
       created_by: access.user.id,
     })
     if (error) {

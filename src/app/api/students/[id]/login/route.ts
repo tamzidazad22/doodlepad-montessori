@@ -82,6 +82,9 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (existing) {
     const { error } = await admin.auth.admin.updateUserById(existing.user_id, { password: authPassword })
     if (error) return fail('The password could not be changed.', 500)
+    if (/^\d{4,6}$/.test(password)) {
+      await admin.from('student_accounts').update({ pin: password }).eq('student_id', id)
+    }
     return NextResponse.json({ username: existing.username, updated: true })
   }
 
@@ -117,6 +120,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     user_id: created.data.user.id,
     school_id: access.schoolId,
     username,
+    pin: /^\d{4,6}$/.test(password) ? password : null,
     created_by: access.user.id,
   })
   if (error) {

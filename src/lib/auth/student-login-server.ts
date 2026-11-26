@@ -58,6 +58,7 @@ export async function autoProvisionStudentAccount(
         user_id: retried.data.user.id,
         school_id: input.schoolId,
         username,
+        pin,
         created_by: input.createdBy,
       })
       if (insertErr) {
@@ -74,6 +75,7 @@ export async function autoProvisionStudentAccount(
     user_id: created.data.user.id,
     school_id: input.schoolId,
     username,
+    pin,
     created_by: input.createdBy,
   })
   if (insertErr) {
