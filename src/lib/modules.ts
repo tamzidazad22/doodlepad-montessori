@@ -75,6 +75,7 @@ export type SubmoduleKey =
   | 'settings.branding_terminology'
   | 'roles.access_control'
   | 'copilot.assistant' | 'copilot.automated_actions'
+  | 'curriculum.parent_education'
   // Capability aliases
   | 'admissions.inquiries_waitlist'
   | 'admissions.registration_contracts'
@@ -176,6 +177,14 @@ export const SUBMODULE_DEFINITIONS: SubmoduleDefinition[] = [
   sub('curriculum.weekly_themes', 'curriculum_pedagogy', 'Weekly Themes', 'Set a theme for the week and connect activities and sessions to it.', [], NO_CHILDCARE_PRESETS),
   sub('curriculum.whiteboard_studio', 'curriculum_pedagogy', 'Interactive Whiteboard & Live Sharing', 'Real-time collaborative drawing canvas, live student grid view, teacher annotation layer, and session materials bridge.', [], NO_CHILDCARE_PRESETS),
   sub('curriculum.assignments', 'curriculum_pedagogy', 'Assignments & Activities', 'Create assignments with live quizzes, video recordings, physical photo evidence, and manage submissions.', [], NO_CHILDCARE_PRESETS),
+  sub(
+    'curriculum.parent_education',
+    'curriculum_pedagogy',
+    'Parent Education & Family Learning',
+    'Family learning courses, modules, articles, videos, and completion quizzes alongside school operations.',
+    [],
+    ['microschool', 'hybrid_microschool'],
+  ),
   sub('portfolios.living_portfolios', 'progress_portfolios', 'Student Mastery Portfolios', 'Collect work samples and mastery evidence in a living portfolio per student.', [], NO_CHILDCARE_PRESETS),
   sub('portfolios.narrative_reports', 'progress_portfolios', 'Narrative Progress Reports', 'Write narrative progress reports to share with families.', [], NO_CHILDCARE_PRESETS),
   sub('gradebook.academic_grading', 'gradebook_evaluation', 'Academic Gradebook', 'Record assignments and letter or percentage grades.', [], STRUCTURED_ACADEMIC_PRESETS),
@@ -254,7 +263,7 @@ export function resolveSubmoduleDependencies(selectedKeys: SubmoduleKey[]): Subm
  */
 export const LEGACY_MODULE_SUBMODULES: Record<ModuleKey, SubmoduleKey[]> = {
   portfolios: ['portfolios.living_portfolios', 'portfolios.narrative_reports'],
-  curriculum: ['curriculum.activity_library', 'curriculum.weekly_themes', 'curriculum.whiteboard_studio', 'curriculum.assignments'],
+  curriculum: ['curriculum.activity_library', 'curriculum.weekly_themes', 'curriculum.whiteboard_studio', 'curriculum.assignments', 'curriculum.parent_education'],
   gradebook: ['gradebook.academic_grading', 'gradebook.report_cards'],
   daily_care: ['daily_care.infant_toddler_routines'],
   health_safety: ['health_safety.medical_allergies', 'health_safety.emergency_pickups'],

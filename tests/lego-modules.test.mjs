@@ -203,7 +203,7 @@ test('filterNavigationByModules filters operator navigation for microschool pres
   const learningGroup = filtered.find((g) => g.groupTitle === 'Learning & Studios')
   assert.deepEqual(
     learningGroup.links.map((l) => l.label),
-    ['Classes', 'Schedule', 'Curriculum', 'Weekly Theme', 'Whiteboard', 'Assignments', 'Daily Log & Attendance', 'Progress Reports'],
+    ['Classes', 'Schedule', 'Curriculum', 'Weekly Theme', 'Whiteboard', 'Assignments', 'Daily Log & Attendance', 'Progress Reports', 'Parent Education'],
   )
 })
 

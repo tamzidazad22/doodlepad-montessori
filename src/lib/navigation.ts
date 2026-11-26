@@ -118,6 +118,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
   if (matchesPath(path, '/parents/messages')) return 'messages'
   if (matchesPath(path, '/parents/newsletters')) return 'newsletters'
   if (matchesPath(path, '/parents/billing')) return 'billing'
+  if (matchesPath(path, '/parents/education')) return 'education'
   if (matchesPath(path, '/parents/family')) return 'family'
   return 'home'
 }
@@ -274,6 +275,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           isHybrid
             ? { href: '/gradebook', label: 'Gradebook', section: 'gradebook', icon: 'progress', module: 'gradebook', submodule: 'gradebook.academic_grading', alternateSubmodule: 'gradebook.report_cards' }
             : { href: '/learning-progress', label: 'Progress Reports', section: 'progress', icon: 'portfolio', module: 'portfolios', submodule: 'portfolios.milestones_evidence' },
+          { href: '/courses', label: 'Parent Education', section: 'curriculum', icon: 'learning', module: 'curriculum', submodule: 'curriculum.parent_education' },
         ],
       },
       {
@@ -373,6 +375,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         { href: '/parents/newsletters', label: 'Newsletters', section: 'newsletters', icon: 'newsletters', module: 'communication', submodule: 'newsletters.distribution', alternateSubmodule: 'newsletters.block_editor' },
         { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms', submodule: 'forms.builder_templates', alternateSubmodule: 'forms.sharing_distribution' },
         { href: '/parents/billing', label: 'Billing', section: 'billing', icon: 'billing', module: 'billing', submodule: 'billing.tuition_invoicing' },
+        { href: '/parents/education', label: 'Parent Education', section: 'education', icon: 'learning', module: 'curriculum', submodule: 'curriculum.parent_education' },
         { href: '/parents/family', label: 'My Family', section: 'family', icon: 'family' },
       ],
     },

@@ -12,7 +12,9 @@ export default async function CoursesPage() {
   if (!isOperatorRole(role)) redirect('/curriculum')
 
   const { moduleVisibility } = await getPrimarySchoolContextForUser(user, role)
-  if (moduleVisibility?.school_model !== 'microschool') redirect('/curriculum')
+  const isMicroschool = moduleVisibility?.school_model === 'microschool' || moduleVisibility?.school_model === 'hybrid_microschool'
+  const hasParentEducation = moduleVisibility?.['curriculum.parent_education'] !== false
+  if (!isMicroschool && !hasParentEducation) redirect('/curriculum')
 
   const admin = createAdminClient()
   const schoolId = await getPrimarySchoolIdForUser(user, role)
