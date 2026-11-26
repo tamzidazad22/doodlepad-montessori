@@ -16,7 +16,7 @@ import {
   getEmptyInboxCopy,
   getNewConversationButtonTitle,
 } from '@/lib/messaging'
-import { firstNameOf } from '@/lib/message-templates'
+import { firstNameOf, fillPlaceholders } from '@/lib/message-templates'
 import TemplateTools from './TemplateTools'
 
 export { EMPTY_INBOX_HINTS, getEmptyInboxCopy, getNewConversationButtonTitle }
@@ -162,8 +162,16 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
   )
 
   const sendMessage = useCallback(async () => {
-    const body = draft.trim()
+    let body = draft.trim()
     if (!body || !activeId || !me) return
+    const activeConv = conversations.find((c) => c.id === activeId)
+    const activeRecipient = activeConv?.otherParticipants?.[0]
+    if (activeRecipient) {
+      body = fillPlaceholders(body, {
+        first_name: firstNameOf(activeRecipient.name),
+        sender_name: me?.name,
+      }).trim()
+    }
     setSending(true)
     setError('')
     try {
@@ -200,17 +208,24 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
     } finally {
       setSending(false)
     }
-  }, [draft, activeId, me])
+  }, [draft, activeId, me, conversations])
 
   const startConversation = useCallback(async () => {
     if (!newRecipient) return
+    const recipient = recipients.find((r) => r.id === newRecipient)
+    const bodyToSend = recipient
+      ? fillPlaceholders(newBody, {
+          first_name: firstNameOf(recipient.name),
+          sender_name: me?.name,
+        }).trim()
+      : newBody.trim()
     setStarting(true)
     setError('')
     try {
       const res = await fetch('/api/conversations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ recipientId: newRecipient, body: newBody.trim() || undefined }),
+        body: JSON.stringify({ recipientId: newRecipient, body: bodyToSend || undefined }),
       })
       const data = await res.json()
       if (!res.ok) {
@@ -228,7 +243,7 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
     } finally {
       setStarting(false)
     }
-  }, [newRecipient, newBody, loadConversations, openConversation])
+  }, [newRecipient, newBody, recipients, me, loadConversations, openConversation])
 
   const totalUnread = conversations.reduce((n, c) => n + c.unreadCount, 0)
 
@@ -503,35 +518,50 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
                   )}
                 </div>
 
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    sendMessage()
-                  }}
-                  className="flex items-end gap-2 border-t border-[var(--line)] p-3"
-                >
-                  <textarea
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
-                        e.preventDefault()
-                        sendMessage()
-                      }
+                <div className="border-t border-[var(--line)]">
+                  {role === 'operator' && (
+                    <div className="px-3 pt-2.5">
+                      <TemplateTools
+                        kind="message"
+                        current={{ body: draft }}
+                        values={{
+                          first_name: firstNameOf(activeConversation.otherParticipants[0]?.name),
+                          sender_name: me?.name,
+                        }}
+                        onApply={(t) => setDraft(t.body)}
+                      />
+                    </div>
+                  )}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      sendMessage()
                     }}
-                    rows={1}
-                    placeholder="Write a message…"
-                    className="max-h-32 min-h-[2.5rem] flex-1 resize-none rounded-[11px] border border-[var(--line)] bg-white px-3.5 py-2.5 text-sm text-[var(--navy)] outline-none focus:border-[var(--emerald)]"
-                  />
-                  <button
-                    type="submit"
-                    disabled={sending || !draft.trim()}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-[11px] bg-[var(--navy)] px-4 text-sm font-semibold text-white transition-colors hover:bg-[var(--navy-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="flex items-end gap-2 p-3"
                   >
-                    <Send className="h-4 w-4" />
-                    Send
-                  </button>
-                </form>
+                    <textarea
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault()
+                          sendMessage()
+                        }
+                      }}
+                      rows={1}
+                      placeholder="Write a message…"
+                      className="max-h-32 min-h-[2.5rem] flex-1 resize-none rounded-[11px] border border-[var(--line)] bg-white px-3.5 py-2.5 text-sm text-[var(--navy)] outline-none focus:border-[var(--emerald)]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={sending || !draft.trim()}
+                      className="inline-flex h-10 items-center gap-1.5 rounded-[11px] bg-[var(--navy)] px-4 text-sm font-semibold text-white transition-colors hover:bg-[var(--navy-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Send className="h-4 w-4" />
+                      Send
+                    </button>
+                  </form>
+                </div>
               </>
             )}
           </section>
@@ -576,7 +606,15 @@ export default function ChatWorkspace({ role, announcementsSlot, title, subtitle
                 <select
                   id="new-recipient"
                   value={newRecipient}
-                  onChange={(e) => setNewRecipient(e.target.value)}
+                  onChange={(e) => {
+                    const id = e.target.value
+                    setNewRecipient(id)
+                    const recipient = recipients.find((r) => r.id === id)
+                    const fName = firstNameOf(recipient?.name)
+                    if (fName) {
+                      setNewBody((prev) => fillPlaceholders(prev, { first_name: fName }))
+                    }
+                  }}
                   required
                   className="h-10 w-full rounded-[11px] border border-[var(--line)] bg-white px-3 text-sm text-[var(--navy)] outline-none focus:border-[var(--emerald)]"
                 >

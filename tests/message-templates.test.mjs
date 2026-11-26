@@ -113,3 +113,34 @@ test('both composers offer templates to operators only', () => {
   assert.match(tools, /Use a template/)
   assert.match(tools, /Save as template/)
 })
+
+test('chat workspace auto-fills first_name and wires templates in modal and active thread', () => {
+  const chat = read('src/components/messaging/ChatWorkspace.tsx')
+  // Verify TemplateTools is wired in both the modal and the active thread
+  const templateOccurrences = (chat.match(/<TemplateTools/g) || []).length
+  assert.equal(templateOccurrences, 2, 'TemplateTools must be present in both new conversation modal and active thread composer')
+
+  // Verify fillPlaceholders is imported and used on recipient selection and send guards
+  assert.match(chat, /import \{[^}]*fillPlaceholders[^}]*\} from '@\/lib\/message-templates'/)
+  assert.match(chat, /newRecipient[\s\S]{0,250}fillPlaceholders/)
+  assert.match(chat, /startConversation[\s\S]{0,350}fillPlaceholders/)
+  assert.match(chat, /sendMessage[\s\S]{0,350}fillPlaceholders/)
+
+  // Verify fillPlaceholders correctly populates {{first_name}} for recipients
+  const templateWithFirstName = 'Hi {{first_name}}, Welcome to {{school_name}}!'
+  const populated = t.fillPlaceholders(templateWithFirstName, {
+    first_name: t.firstNameOf('Salwa Bakht'),
+    school_name: 'Sage Montessori Test',
+  })
+  assert.equal(populated, 'Hi Salwa, Welcome to Sage Montessori Test!')
+
+  // Also verify case variations and whitespace variations of first_name
+  assert.equal(
+    t.fillPlaceholders('Hello {{ First_Name }}, your guide is {{sender_name}}.', {
+      first_name: t.firstNameOf('Salwa Bakht'),
+      sender_name: 'Director Jane',
+    }),
+    'Hello Salwa, your guide is Director Jane.',
+  )
+})
+
