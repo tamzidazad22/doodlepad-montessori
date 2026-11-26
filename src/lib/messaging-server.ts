@@ -30,13 +30,25 @@ export interface MessagingIdentity {
 // Seeded once with demo data so the chat is never empty offline.
 // ---------------------------------------------------------------------------
 
+export interface MessageUserState {
+  is_starred: boolean
+  is_hidden: boolean
+}
+
 interface MemoryStore {
   conversations: Conversation[]
   messages: Message[]
+  /** Key: `${messageId}:${userId}` */
+  userStates: Record<string, MessageUserState>
   seeded: boolean
 }
 
-const store: MemoryStore = { conversations: [], messages: [], seeded: false }
+const store: MemoryStore = {
+  conversations: [],
+  messages: [],
+  userStates: {},
+  seeded: false,
+}
 
 export function memoryStore(): MemoryStore {
   if (!store.seeded) {
@@ -45,6 +57,99 @@ export function memoryStore(): MemoryStore {
     store.seeded = true
   }
   return store
+}
+
+function memoryUserStateKey(messageId: string, userId: string): string {
+  return `${messageId}:${userId}`
+}
+
+function getMemoryUserState(messageId: string, userId: string): MessageUserState {
+  return memoryStore().userStates[memoryUserStateKey(messageId, userId)] ?? {
+    is_starred: false,
+    is_hidden: false,
+  }
+}
+
+function setMemoryUserState(
+  messageId: string,
+  userId: string,
+  patch: Partial<MessageUserState>,
+): MessageUserState {
+  const key = memoryUserStateKey(messageId, userId)
+  const existing = memoryStore().userStates[key] ?? { is_starred: false, is_hidden: false }
+  const updated = { ...existing, ...patch }
+  memoryStore().userStates[key] = updated
+  return updated
+}
+
+export function toggleMessageReactionInMemory(
+  messageId: string,
+  emoji: string,
+  userId: string,
+): Record<string, string[]> {
+  const msg = memoryStore().messages.find((m) => m.id === messageId)
+  if (!msg) return {}
+  const reactions: Record<string, string[]> = { ...(msg.reactions ?? {}) }
+  const list = reactions[emoji] ? [...reactions[emoji]] : []
+  const idx = list.indexOf(userId)
+  if (idx >= 0) {
+    list.splice(idx, 1)
+    if (list.length === 0) {
+      delete reactions[emoji]
+    } else {
+      reactions[emoji] = list
+    }
+  } else {
+    reactions[emoji] = [...list, userId]
+  }
+  msg.reactions = reactions
+  return reactions
+}
+
+export function toggleMessageStarInMemory(messageId: string, userId: string): boolean {
+  const messageExists = memoryStore().messages.some((message) => message.id === messageId)
+  if (!messageExists) return false
+  const isStarred = !getMemoryUserState(messageId, userId).is_starred
+  setMemoryUserState(messageId, userId, { is_starred: isStarred })
+  return isStarred
+}
+
+export function setMessageHiddenInMemory(
+  messageId: string,
+  userId: string,
+  hidden: boolean,
+): void {
+  const messageExists = memoryStore().messages.some((message) => message.id === messageId)
+  if (!messageExists) return
+  setMemoryUserState(messageId, userId, { is_hidden: hidden })
+}
+
+export function softDeleteMessageInMemory(messageId: string): Message | null {
+  const message = memoryStore().messages.find((candidate) => candidate.id === messageId)
+  if (!message) return null
+  message.deleted_at = new Date().toISOString()
+  message.body = 'This message was deleted'
+  message.attachments = []
+  return message
+}
+
+export function editMessageInMemory(messageId: string, body: string): Message | null {
+  const message = memoryStore().messages.find((candidate) => candidate.id === messageId)
+  if (!message) return null
+  message.body = body
+  message.edited_at = new Date().toISOString()
+  return message
+}
+
+export function getUserStatesInMemory(
+  userId: string,
+  messageIds: string[],
+): Record<string, MessageUserState> {
+  const states: Record<string, MessageUserState> = {}
+  for (const messageId of messageIds) {
+    states[messageId] = { ...getMemoryUserState(messageId, userId) }
+  }
+  return states
 }
 
 // ---------------------------------------------------------------------------

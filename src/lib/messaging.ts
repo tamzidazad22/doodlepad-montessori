@@ -15,6 +15,12 @@ export interface MessageAttachment {
   formattedSize?: string
 }
 
+export interface MessageReplyPreview {
+  id?: string
+  sender_name?: string
+  body?: string
+}
+
 export interface Conversation {
   id: string
   school_id: string
@@ -39,6 +45,12 @@ export interface Message {
   /** Auth user ids who have read this message. */
   read_by: string[]
   created_at: string
+  deleted_at?: string | null
+  edited_at?: string | null
+  reply_to_id?: string | null
+  reply_preview?: MessageReplyPreview | null
+  reactions?: Record<string, string[]>
+  is_starred?: boolean
 }
 
 /** A person who can appear in a thread, used for display and the recipient picker. */
@@ -89,7 +101,16 @@ export function getNewConversationButtonTitle(
 }
 
 export type MessageValidation =
-  | { valid: true; value: { conversationId: string; body: string; attachments: MessageAttachment[] } }
+  | {
+      valid: true
+      value: {
+        conversationId: string
+        body: string
+        attachments: MessageAttachment[]
+        replyToId?: string | null
+        replyPreview?: MessageReplyPreview | null
+      }
+    }
   | { valid: false; errors: string[] }
 
 /** Cleans an attachments array, dropping anything without a usable name and url. */
@@ -279,10 +300,28 @@ export function validateMessagePayload(raw: unknown): MessageValidation {
     errors.push(`A message cannot be longer than ${MESSAGE_BODY_MAX} characters.`)
   }
 
+  const replyToId =
+    typeof data.replyToId === 'string'
+      ? data.replyToId.trim() || null
+      : typeof data.reply_to_id === 'string'
+        ? (data.reply_to_id as string).trim() || null
+        : null
+
+  const rawPreview = data.replyPreview ?? data.reply_preview
+  let replyPreview: MessageReplyPreview | null = null
+  if (rawPreview && typeof rawPreview === 'object') {
+    const p = rawPreview as Record<string, unknown>
+    replyPreview = {
+      id: typeof p.id === 'string' ? p.id : undefined,
+      sender_name: typeof p.sender_name === 'string' ? p.sender_name : undefined,
+      body: typeof p.body === 'string' ? p.body : undefined,
+    }
+  }
+
   if (errors.length > 0) {
     return { valid: false, errors }
   }
-  return { valid: true, value: { conversationId, body, attachments } }
+  return { valid: true, value: { conversationId, body, attachments, replyToId, replyPreview } }
 }
 
 /** How many messages in a thread the given user has not read (their own never count). */
@@ -348,6 +387,7 @@ export function latestMessage(messages: Message[]): Message | null {
 export function previewOf(messages: Message[]): string {
   const last = latestMessage(messages)
   if (!last) return 'No messages yet'
+  if (last.deleted_at) return 'This message was deleted'
   if (last.body) return last.body.replace(/\s+/g, ' ').trim().slice(0, 120)
   if (last.attachments.length > 0) {
     return last.attachments.length === 1 ? 'Sent an attachment' : 'Sent attachments'
@@ -458,6 +498,12 @@ export function demoMessages(): Message[] {
       attachments: [],
       read_by: ['user_guide_elena', 'user_parent_amara'],
       created_at: '2026-11-21T10:20:00Z',
+      deleted_at: null,
+      edited_at: null,
+      reply_to_id: null,
+      reply_preview: null,
+      reactions: {},
+      is_starred: false,
     },
     {
       id: 'msg_pt_2',
@@ -469,6 +515,12 @@ export function demoMessages(): Message[] {
       attachments: [],
       read_by: ['user_parent_amara'],
       created_at: '2026-11-21T12:05:00Z',
+      deleted_at: null,
+      edited_at: null,
+      reply_to_id: null,
+      reply_preview: null,
+      reactions: {},
+      is_starred: false,
     },
     {
       id: 'msg_pt_3',
@@ -480,6 +532,12 @@ export function demoMessages(): Message[] {
       attachments: [],
       read_by: ['user_guide_elena'],
       created_at: '2026-11-21T15:10:00Z',
+      deleted_at: null,
+      edited_at: null,
+      reply_to_id: null,
+      reply_preview: null,
+      reactions: {},
+      is_starred: false,
     },
     {
       id: 'msg_st_1',
@@ -491,6 +549,12 @@ export function demoMessages(): Message[] {
       attachments: [],
       read_by: ['user_guide_elena'],
       created_at: '2026-11-21T13:40:00Z',
+      deleted_at: null,
+      edited_at: null,
+      reply_to_id: null,
+      reply_preview: null,
+      reactions: {},
+      is_starred: false,
     },
   ]
 }

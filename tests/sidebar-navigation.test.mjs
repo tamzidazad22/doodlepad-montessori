@@ -23,7 +23,10 @@ test('Sidebar source implements collapsible accordion headers and full accessibi
   // Region container accessibility
   assert.ok(source.includes('role="region"'), 'Collapsible content container must have role="region"')
   assert.ok(source.includes('aria-labelledby'), 'Collapsible content container must have aria-labelledby')
-  assert.ok(source.includes('aria-hidden={!isOpen}'), 'Collapsible content container must indicate aria-hidden when collapsed')
+  assert.ok(
+    source.includes('aria-hidden={!showGroupLinks}'),
+    'Collapsible content container must stay exposed in the desktop icon rail and hidden in a closed mobile accordion',
+  )
 
   // Keyboard navigation protection when collapsed
   assert.ok(source.includes('tabIndex={isInteractive ? 0 : -1}') || source.includes('tabIndex={isOpen ? 0 : -1}'), 'Links inside section must not receive keyboard tab focus when collapsed')

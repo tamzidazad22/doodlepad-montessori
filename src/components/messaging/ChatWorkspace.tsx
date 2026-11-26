@@ -17,6 +17,8 @@ import {
   Link as LinkIcon,
   X,
   Loader2,
+  Star,
+  CornerUpLeft,
 } from 'lucide-react'
 import type {
   ConversationWithMeta,
@@ -35,6 +37,10 @@ import { firstNameOf, fillPlaceholders } from '@/lib/message-templates'
 import TemplateTools from './TemplateTools'
 import EmojiPickerPopover from './EmojiPickerPopover'
 import MessageAttachmentBubble from './MessageAttachmentBubble'
+import MessageBubbleToolbar from './MessageBubbleToolbar'
+import MessageReactions from './MessageReactions'
+import StarredMessagesDrawer from './StarredMessagesDrawer'
+import DeleteConfirmModal from './DeleteConfirmModal'
 
 export { EMPTY_INBOX_HINTS, getEmptyInboxCopy, getNewConversationButtonTitle }
 
@@ -199,6 +205,30 @@ export default function ChatWorkspace({
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
 
+  // Interactive messaging state
+  const [replyingTo, setReplyingTo] = useState<{
+    id: string
+    sender_name: string
+    body: string
+    attachments?: MessageAttachment[]
+  } | null>(null)
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
+  const [editDraft, setEditDraft] = useState('')
+  const [savingEdit, setSavingEdit] = useState(false)
+  const [deleteModal, setDeleteModal] = useState<{
+    isOpen: boolean
+    messageId: string | null
+    canDeleteForEveryone: boolean
+  }>({ isOpen: false, messageId: null, canDeleteForEveryone: false })
+  const [showStarredDrawer, setShowStarredDrawer] = useState(false)
+  const [activeReactionPickerMessageId, setActiveReactionPickerMessageId] = useState<string | null>(
+    null,
+  )
+  const [activeMobileToolbarMessageId, setActiveMobileToolbarMessageId] = useState<string | null>(
+    null,
+  )
+  const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null)
+
   // Attachments and Formatting states
   const [pendingAttachments, setPendingAttachments] = useState<MessageAttachment[]>([])
   const [uploadingFiles, setUploadingFiles] = useState(false)
@@ -249,6 +279,11 @@ export default function ChatWorkspace({
     setError('')
     setLoadingThread(true)
     setPendingAttachments([])
+    setReplyingTo(null)
+    setEditingMessageId(null)
+    setActiveReactionPickerMessageId(null)
+    setActiveMobileToolbarMessageId(null)
+
     // Optimistically clear the unread badge for this thread.
     setConversations((prev) =>
       prev.map((c) => (c.id === id ? { ...c, unreadCount: 0 } : c)),
@@ -274,6 +309,31 @@ export default function ChatWorkspace({
     () => conversations.find((c) => c.id === activeId) ?? null,
     [conversations, activeId],
   )
+
+  const userNameMap = useMemo(() => {
+    const map: Record<string, string> = {}
+    if (me) {
+      map[me.id] = me.name
+    }
+    if (activeConversation?.otherParticipants) {
+      for (const p of activeConversation.otherParticipants) {
+        map[p.id] = p.name
+      }
+    }
+    for (const r of recipients) {
+      map[r.id] = r.name
+    }
+    for (const m of messages) {
+      if (m.sender_id && m.sender_name) {
+        map[m.sender_id] = m.sender_name
+      }
+    }
+    return map
+  }, [me, activeConversation, recipients, messages])
+
+  const starredMessages = useMemo(() => {
+    return messages.filter((m) => Boolean(m.is_starred && !m.deleted_at))
+  }, [messages])
 
   const handleFileUpload = useCallback(async (files: FileList | File[]) => {
     const fileArray = Array.from(files)
@@ -391,6 +451,9 @@ export default function ChatWorkspace({
     }
     setSending(true)
     setError('')
+
+    const currentReply = replyingTo
+
     try {
       const res = await fetch('/api/messages', {
         method: 'POST',
@@ -399,6 +462,14 @@ export default function ChatWorkspace({
           conversationId: activeId,
           body,
           attachments: pendingAttachments,
+          replyToId: currentReply?.id || undefined,
+          replyPreview: currentReply
+            ? {
+                id: currentReply.id,
+                sender_name: currentReply.sender_name,
+                body: currentReply.body.slice(0, 150),
+              }
+            : undefined,
         }),
       })
       const data = await res.json()
@@ -409,6 +480,7 @@ export default function ChatWorkspace({
       setMessages((prev) => [...prev, data.message as Message])
       setDraft('')
       setPendingAttachments([])
+      setReplyingTo(null)
       const preview =
         body.slice(0, 120) ||
         (pendingAttachments.length === 1 ? 'Sent an attachment' : 'Sent attachments')
@@ -433,7 +505,202 @@ export default function ChatWorkspace({
     } finally {
       setSending(false)
     }
-  }, [draft, pendingAttachments, activeId, me, conversations])
+  }, [draft, pendingAttachments, activeId, me, conversations, replyingTo])
+
+  // Reaction toggle handler
+  const handleToggleReaction = useCallback(
+    async (messageId: string, emoji: string) => {
+      if (!me) return
+
+      // Optimistic update
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (m.id !== messageId) return m
+          const reactions = { ...(m.reactions || {}) }
+          const currentList = Array.isArray(reactions[emoji]) ? [...reactions[emoji]] : []
+          const existingIdx = currentList.indexOf(me.id)
+
+          if (existingIdx >= 0) {
+            currentList.splice(existingIdx, 1)
+            if (currentList.length === 0) {
+              delete reactions[emoji]
+            } else {
+              reactions[emoji] = currentList
+            }
+          } else {
+            reactions[emoji] = [...currentList, me.id]
+          }
+
+          return { ...m, reactions }
+        }),
+      )
+
+      try {
+        const res = await fetch('/api/messages/reactions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messageId, emoji }),
+        })
+        const data = await res.json()
+        if (res.ok && data.reactions) {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === messageId ? { ...m, reactions: data.reactions } : m)),
+          )
+        }
+      } catch {
+        // Optimistic state remains smooth
+      }
+    },
+    [me],
+  )
+
+  // Star toggle handler
+  const handleToggleStar = useCallback(async (messageId: string) => {
+    // Optimistic toggle
+    setMessages((prev) =>
+      prev.map((m) => {
+        if (m.id !== messageId) return m
+        return { ...m, is_starred: !m.is_starred }
+      }),
+    )
+
+    try {
+      const res = await fetch('/api/messages/star', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messageId }),
+      })
+      const data = await res.json()
+      if (res.ok && typeof data.is_starred === 'boolean') {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === messageId ? { ...m, is_starred: data.is_starred } : m)),
+        )
+      }
+    } catch {
+      // Optimistic state remains
+    }
+  }, [])
+
+  // Start inline edit
+  const handleStartEdit = useCallback((message: Message) => {
+    setEditingMessageId(message.id)
+    setEditDraft(message.body)
+  }, [])
+
+  // Save inline edit
+  const handleSaveEdit = useCallback(
+    async (messageId: string) => {
+      const newBody = editDraft.trim()
+      if (!newBody) return
+
+      setSavingEdit(true)
+      const nowIso = new Date().toISOString()
+
+      // Optimistic update
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId ? { ...m, body: newBody, edited_at: nowIso } : m,
+        ),
+      )
+      setEditingMessageId(null)
+
+      try {
+        const res = await fetch('/api/messages', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messageId, body: newBody }),
+        })
+        const data = await res.json()
+        if (!res.ok) {
+          setError(data.error || 'Failed to edit message.')
+        } else if (data.message) {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === messageId ? { ...m, ...data.message } : m)),
+          )
+        }
+      } catch {
+        setError('Failed to edit message. Check your connection.')
+      } finally {
+        setSavingEdit(false)
+      }
+    },
+    [editDraft],
+  )
+
+  // Open delete dialog
+  const handleOpenDeleteModal = useCallback(
+    (message: Message) => {
+      const canDeleteForEveryone = Boolean((me && message.sender_id === me.id) || role === 'operator')
+      setDeleteModal({ isOpen: true, messageId: message.id, canDeleteForEveryone })
+    },
+    [me, role],
+  )
+
+  // Confirm delete message
+  const handleConfirmDelete = useCallback(
+    async (scope: 'all' | 'me') => {
+      const messageId = deleteModal.messageId
+      if (!messageId) return
+
+      setDeleteModal({ isOpen: false, messageId: null, canDeleteForEveryone: false })
+
+      // Optimistic update
+      if (scope === 'all') {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === messageId
+              ? {
+                  ...m,
+                  deleted_at: new Date().toISOString(),
+                  body: '',
+                  attachments: [],
+                  reactions: {},
+                }
+              : m,
+          ),
+        )
+      } else {
+        // Delete for me removes it from current viewer's view
+        setMessages((prev) => prev.filter((m) => m.id !== messageId))
+      }
+
+      try {
+        const res = await fetch(
+          `/api/messages?id=${encodeURIComponent(messageId)}&scope=${scope}`,
+          { method: 'DELETE' },
+        )
+        const data = await res.json()
+        if (!res.ok) {
+          setError(data.error || 'Failed to delete message.')
+        }
+      } catch {
+        setError('Failed to delete message. Check your connection.')
+      }
+    },
+    [deleteModal.messageId],
+  )
+
+  // Reply trigger
+  const handleReply = useCallback((message: Message) => {
+    setReplyingTo({
+      id: message.id,
+      sender_name: message.sender_name,
+      body: message.body,
+      attachments: message.attachments,
+    })
+    textareaRef.current?.focus()
+  }, [])
+
+  // Scroll to quoted or starred message
+  const handleScrollToMessage = useCallback((targetMessageId: string) => {
+    setShowStarredDrawer(false)
+    const el = document.getElementById(`message-${targetMessageId}`)
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      setHighlightedMessageId(targetMessageId)
+      setTimeout(() => setHighlightedMessageId(null), 2000)
+    }
+  }, [])
 
   const startConversation = useCallback(async () => {
     if (!newRecipient) return
@@ -666,30 +933,54 @@ export default function ChatWorkspace({
               )
             ) : (
               <>
-                <header className="flex items-center gap-3 border-b border-[var(--line)] px-4 py-3">
-                  <button
-                    onClick={() => setActiveId(null)}
-                    className="rounded-md p-1 text-[var(--slate)] hover:bg-[var(--bg-soft)] md:hidden"
-                    aria-label="Back to inbox"
-                  >
-                    <ArrowLeft className="h-5 w-5" />
-                  </button>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-bold text-[var(--navy)]">
-                      {activeConversation.displayTitle}
-                    </p>
-                    {activeConversation.otherParticipants[0] && (
-                      <span
-                        className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                          (ROLE_META[activeConversation.otherParticipants[0].role] ?? ROLE_META.operator).badge
+                <header className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <button
+                      onClick={() => setActiveId(null)}
+                      className="rounded-md p-1 text-[var(--slate)] hover:bg-[var(--bg-soft)] md:hidden"
+                      aria-label="Back to inbox"
+                    >
+                      <ArrowLeft className="h-5 w-5" />
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-[var(--navy)]">
+                        {activeConversation.displayTitle}
+                      </p>
+                      {activeConversation.otherParticipants[0] && (
+                        <span
+                          className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                            (ROLE_META[activeConversation.otherParticipants[0].role] ?? ROLE_META.operator).badge
+                          }`}
+                        >
+                          {(ROLE_META[activeConversation.otherParticipants[0].role] ?? ROLE_META.operator).label}
+                          {activeConversation.otherParticipants[0].subtitle
+                            ? ` · ${activeConversation.otherParticipants[0].subtitle}`
+                            : ''}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Header Actions: Starred messages button */}
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowStarredDrawer(true)}
+                      className="relative rounded-lg p-2 text-[var(--slate)] transition-colors hover:bg-[var(--bg-soft)] hover:text-[var(--navy)]"
+                      title="Starred messages"
+                      aria-label="View starred messages"
+                    >
+                      <Star
+                        className={`h-4 w-4 ${
+                          starredMessages.length > 0 ? 'fill-amber-400 text-amber-500' : ''
                         }`}
-                      >
-                        {(ROLE_META[activeConversation.otherParticipants[0].role] ?? ROLE_META.operator).label}
-                        {activeConversation.otherParticipants[0].subtitle
-                          ? ` · ${activeConversation.otherParticipants[0].subtitle}`
-                          : ''}
-                      </span>
-                    )}
+                      />
+                      {starredMessages.length > 0 && (
+                        <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-400 px-1 text-[10px] font-bold text-white">
+                          {starredMessages.length}
+                        </span>
+                      )}
+                    </button>
                   </div>
                 </header>
 
@@ -703,16 +994,37 @@ export default function ChatWorkspace({
                   ) : (
                     messages.map((m) => {
                       const outgoing = me ? m.sender_id === me.id : false
+                      const isDeleted = Boolean(m.deleted_at)
+                      const isEditing = editingMessageId === m.id
+                      const isHighlighted = highlightedMessageId === m.id
                       const meta =
                         ROLE_META[(m.sender_role as ParticipantRole) ?? 'operator'] ??
                         ROLE_META.operator
+
                       return (
                         <div
                           key={m.id}
-                          className={`flex ${outgoing ? 'justify-end' : 'justify-start'}`}
+                          id={`message-${m.id}`}
+                          className={`group relative flex transition-all duration-300 ${
+                            outgoing ? 'justify-end' : 'justify-start'
+                          } ${
+                            isHighlighted
+                              ? 'rounded-[14px] ring-2 ring-[var(--emerald)] ring-offset-2'
+                              : ''
+                          }`}
                         >
-                          <div className={`max-w-[78%] ${outgoing ? 'items-end' : 'items-start'}`}>
-                            {!outgoing && (
+                          <div
+                            className={`relative max-w-[78%] ${
+                              outgoing ? 'items-end' : 'items-start'
+                            }`}
+                            onClick={() => {
+                              // On touch screens, tap toggles toolbar visibility
+                              setActiveMobileToolbarMessageId((prev) =>
+                                prev === m.id ? null : m.id,
+                              )
+                            }}
+                          >
+                            {!outgoing && !isDeleted && (
                               <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[var(--navy)]">
                                 {m.sender_name}
                                 <span
@@ -722,33 +1034,195 @@ export default function ChatWorkspace({
                                 </span>
                               </p>
                             )}
+
+                            {/* Floating Action Toolbar on hover / tap */}
+                            {!isDeleted && (
+                              <div
+                                className={`transition-opacity duration-150 ${
+                                  activeMobileToolbarMessageId === m.id
+                                    ? 'opacity-100'
+                                    : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+                                }`}
+                              >
+                                <MessageBubbleToolbar
+                                  message={m}
+                                  outgoing={outgoing}
+                                  isMe={Boolean(me && m.sender_id === me.id)}
+                                  isStarred={Boolean(m.is_starred)}
+                                  onQuickReaction={(emoji) => handleToggleReaction(m.id, emoji)}
+                                  onOpenEmojiPicker={() =>
+                                    setActiveReactionPickerMessageId((prev) =>
+                                      prev === m.id ? null : m.id,
+                                    )
+                                  }
+                                  onReply={() => handleReply(m)}
+                                  onToggleStar={() => handleToggleStar(m.id)}
+                                  onCopy={() => {
+                                    if (m.body) {
+                                      navigator.clipboard?.writeText(m.body)
+                                    }
+                                  }}
+                                  onEdit={() => handleStartEdit(m)}
+                                  onDelete={() => handleOpenDeleteModal(m)}
+                                />
+                              </div>
+                            )}
+
+                            {/* Full Emoji Picker Popover for Reactions */}
+                            {activeReactionPickerMessageId === m.id && (
+                              <div
+                                className={`absolute z-30 ${
+                                  outgoing ? 'right-0' : 'left-0'
+                                } top-full mt-1`}
+                              >
+                                <EmojiPickerPopover
+                                  onSelect={(emoji) => {
+                                    handleToggleReaction(m.id, emoji)
+                                    setActiveReactionPickerMessageId(null)
+                                  }}
+                                  onClose={() => setActiveReactionPickerMessageId(null)}
+                                />
+                              </div>
+                            )}
+
+                            {/* Message Bubble Body */}
                             <div
-                              className={`rounded-[13px] px-3.5 py-2.5 text-sm leading-6 ${
-                                outgoing
-                                  ? 'bg-[var(--navy)] text-white'
-                                  : 'border border-[var(--line)] bg-white text-[var(--navy)]'
+                              className={`rounded-[13px] px-3.5 py-2.5 text-sm leading-6 shadow-xs ${
+                                isDeleted
+                                  ? 'border border-dashed border-[var(--line)] bg-[var(--bg-soft)]/60 text-[var(--slate)]'
+                                  : outgoing
+                                    ? 'bg-[var(--navy)] text-white'
+                                    : 'border border-[var(--line)] bg-white text-[var(--navy)]'
                               }`}
                             >
-                              {m.body && <FormattedMessageBody text={m.body} outgoing={outgoing} />}
-                              {m.attachments && m.attachments.length > 0 && (
-                                <div className={m.body ? 'mt-2 space-y-1.5' : 'space-y-1.5'}>
-                                  {m.attachments.map((att, idx) => (
-                                    <MessageAttachmentBubble
-                                      key={idx}
-                                      attachment={att}
-                                      outgoing={outgoing}
-                                    />
-                                  ))}
-                                </div>
+                              {/* Tombstone for deleted messages */}
+                              {isDeleted ? (
+                                <p className="flex items-center gap-1.5 text-xs italic text-[var(--slate)]">
+                                  <span className="font-mono text-sm not-italic opacity-70">⊘</span>
+                                  <span>This message was deleted</span>
+                                </p>
+                              ) : (
+                                <>
+                                  {/* Quoted / Replied reference */}
+                                  {(m.reply_preview || m.reply_to_id) && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        m.reply_to_id && handleScrollToMessage(m.reply_to_id)
+                                      }
+                                      className={`mb-2 flex w-full items-start gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-opacity hover:opacity-85 ${
+                                        outgoing
+                                          ? 'border-l-2 border-white/80 bg-white/15 text-white/90'
+                                          : 'border-l-2 border-[var(--navy)] bg-[var(--bg-soft)] text-[var(--navy)]'
+                                      }`}
+                                    >
+                                      <CornerUpLeft className="mt-0.5 h-3 w-3 shrink-0 opacity-80" />
+                                      <div className="min-w-0 flex-1">
+                                        <p className="font-semibold truncate">
+                                          {m.reply_preview?.sender_name || 'Replied message'}
+                                        </p>
+                                        <p
+                                          className={`truncate text-[11px] ${
+                                            outgoing ? 'text-white/80' : 'text-[var(--slate)]'
+                                          }`}
+                                        >
+                                          {m.reply_preview?.body || 'Click to view original message'}
+                                        </p>
+                                      </div>
+                                    </button>
+                                  )}
+
+                                  {/* Inline Edit Form */}
+                                  {isEditing ? (
+                                    <div className="space-y-2 py-0.5">
+                                      <textarea
+                                        value={editDraft}
+                                        onChange={(e) => setEditDraft(e.target.value)}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter' && !e.shiftKey) {
+                                            e.preventDefault()
+                                            handleSaveEdit(m.id)
+                                          } else if (e.key === 'Escape') {
+                                            setEditingMessageId(null)
+                                          }
+                                        }}
+                                        rows={3}
+                                        className="w-full rounded-lg border border-[var(--line)] bg-white p-2 text-xs text-[var(--navy)] outline-none focus:border-[var(--emerald)]"
+                                        autoFocus
+                                      />
+                                      <div className="flex justify-end gap-1.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => setEditingMessageId(null)}
+                                          className={`rounded px-2.5 py-1 text-xs font-semibold hover:bg-[var(--bg-soft)] ${
+                                            outgoing ? 'text-white/80' : 'text-[var(--slate)]'
+                                          }`}
+                                        >
+                                          Cancel
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={savingEdit || !editDraft.trim()}
+                                          onClick={() => handleSaveEdit(m.id)}
+                                          className="rounded bg-[var(--emerald)] px-3 py-1 text-xs font-semibold text-white hover:bg-[var(--emerald-dark)] disabled:opacity-50"
+                                        >
+                                          {savingEdit ? 'Saving…' : 'Save'}
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <>
+                                      {m.body && (
+                                        <FormattedMessageBody text={m.body} outgoing={outgoing} />
+                                      )}
+                                      {m.attachments && m.attachments.length > 0 && (
+                                        <div className={m.body ? 'mt-2 space-y-1.5' : 'space-y-1.5'}>
+                                          {m.attachments.map((att, idx) => (
+                                            <MessageAttachmentBubble
+                                              key={idx}
+                                              attachment={att}
+                                              outgoing={outgoing}
+                                            />
+                                          ))}
+                                        </div>
+                                      )}
+                                    </>
+                                  )}
+                                </>
                               )}
                             </div>
-                            <p
-                              className={`mt-1 text-[11px] text-[var(--slate-light)] ${
-                                outgoing ? 'text-right' : 'text-left'
-                              }`}
-                            >
-                              {formatMessageTimestamp(m.created_at)}
-                            </p>
+
+                            {/* Timestamp & (edited) indicator */}
+                            {!isDeleted && (
+                              <p
+                                className={`mt-1 text-[11px] text-[var(--slate-light)] ${
+                                  outgoing ? 'text-right' : 'text-left'
+                                }`}
+                              >
+                                {formatMessageTimestamp(m.created_at)}
+                                {m.edited_at && (
+                                  <span className="ml-1 italic text-[var(--slate-light)]">
+                                    (edited)
+                                  </span>
+                                )}
+                              </p>
+                            )}
+
+                            {/* Reaction Summary Pills */}
+                            {!isDeleted && (
+                              <MessageReactions
+                                reactions={m.reactions}
+                                currentUserId={me?.id}
+                                userNameMap={userNameMap}
+                                onToggleReaction={(emoji) => handleToggleReaction(m.id, emoji)}
+                                onOpenPicker={() =>
+                                  setActiveReactionPickerMessageId((prev) =>
+                                    prev === m.id ? null : m.id,
+                                  )
+                                }
+                                outgoing={outgoing}
+                              />
+                            )}
                           </div>
                         </div>
                       )
@@ -790,6 +1264,33 @@ export default function ChatWorkspace({
                         }}
                         onApply={(t) => setDraft(t.body)}
                       />
+                    </div>
+                  )}
+
+                  {/* Active Quote/Reply Banner above composer */}
+                  {replyingTo && (
+                    <div className="flex items-center justify-between border-b border-[var(--line)] bg-[var(--bg-soft)] px-3.5 py-2 text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="h-6 w-1 rounded-full bg-[var(--navy)] shrink-0" />
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[var(--navy)] truncate">
+                            Replying to {replyingTo.sender_name}
+                          </p>
+                          <p className="text-[var(--slate)] truncate text-[11px]">
+                            {replyingTo.body ||
+                              (replyingTo.attachments?.length ? 'Attachment' : '')}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setReplyingTo(null)}
+                        className="rounded p-1 text-[var(--slate)] hover:bg-gray-200 hover:text-[var(--navy)] transition-colors"
+                        title="Cancel reply"
+                        aria-label="Cancel reply"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   )}
 
@@ -1011,6 +1512,25 @@ export default function ChatWorkspace({
           {error}
         </p>
       )}
+
+      {/* Starred Messages Drawer */}
+      <StarredMessagesDrawer
+        isOpen={showStarredDrawer}
+        onClose={() => setShowStarredDrawer(false)}
+        starredMessages={starredMessages}
+        onJumpToMessage={handleScrollToMessage}
+        onUnstar={handleToggleStar}
+      />
+
+      {/* Delete Confirmation Modal */}
+      <DeleteConfirmModal
+        isOpen={deleteModal.isOpen}
+        canDeleteForEveryone={deleteModal.canDeleteForEveryone}
+        onClose={() =>
+          setDeleteModal({ isOpen: false, messageId: null, canDeleteForEveryone: false })
+        }
+        onConfirm={handleConfirmDelete}
+      />
 
       {/* Link Modal */}
       {showLinkModal && (

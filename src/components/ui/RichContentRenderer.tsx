@@ -9,7 +9,7 @@ import {
   Video,
   AlertTriangle,
   Info,
-  Sparkles,
+  PartyPopper,
 } from 'lucide-react'
 import {
   parseRichContent,
@@ -160,7 +160,7 @@ function renderBlock(block: RichBlock, index: number, compact?: boolean) {
         containerClass = 'border-l-4 border-l-amber-500 bg-amber-50/90 border border-amber-200 text-amber-950'
         defaultTitle = 'Important Notice'
       } else if (block.kind === 'celebrate') {
-        icon = <Sparkles className="h-5 w-5 text-[var(--emerald-dark)] shrink-0 mt-0.5" />
+        icon = <PartyPopper className="h-5 w-5 text-[var(--emerald-dark)] shrink-0 mt-0.5" />
         containerClass = 'border-l-4 border-l-[var(--emerald)] bg-emerald-50/80 border border-emerald-200 text-emerald-950'
         defaultTitle = 'Celebration'
       }

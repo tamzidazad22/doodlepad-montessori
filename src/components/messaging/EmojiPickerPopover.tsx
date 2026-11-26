@@ -20,7 +20,7 @@ const CATEGORIES: EmojiCategory[] = [
     id: 'smileys',
     label: 'Smileys & Emotions',
     icon: '😊',
-    emojis: ['😊', '😂', '🥰', '👍', '🙌', '👏', '🎉', '❤️', '💡', '⭐', '😃', '😍', '🔥', '✨', '🙏'],
+    emojis: ['😊', '😂', '🥰', '👍', '🙌', '👏', '🎉', '❤️', '💡', '⭐', '😃', '😍', '🔥', '🌟', '🙏'],
   },
   {
     id: 'hands',

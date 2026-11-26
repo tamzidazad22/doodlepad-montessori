@@ -28,6 +28,8 @@ import {
   Globe,
   Megaphone,
   Mail,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { createClient } from '@/lib/supabase/client'
@@ -36,6 +38,7 @@ import { DEFAULT_MODULE_VISIBILITY, detectArchetype, type ModuleVisibility } fro
 import { filterNavigationByModules, matchesPath, navigationSection, primaryNavigation, type NavGroup } from '@/lib/navigation'
 import { formatShortcut, useModifierKeyLabel } from '@/lib/use-modifier-key'
 import { areaForPath, badgeText, type Badges } from '@/lib/badges'
+import { useSidebar } from '@/components/layout/SidebarContext'
 
 type SchoolMembership = {
   id: string
@@ -135,7 +138,18 @@ export function Sidebar({
   const [activeMembership, setActiveMembership] = useState('')
   const [switchingMembership, setSwitchingMembership] = useState('')
   const [switchError, setSwitchError] = useState('')
+  const [isDesktop, setIsDesktop] = useState(false)
   const displaySchoolName = schoolName?.trim() || 'School portal'
+  const { isCollapsed, toggleSidebar } = useSidebar()
+
+  useEffect(() => {
+    const desktopQuery = window.matchMedia('(min-width: 768px)')
+    const syncDesktopState = () => setIsDesktop(desktopQuery.matches)
+
+    syncDesktopState()
+    desktopQuery.addEventListener('change', syncDesktopState)
+    return () => desktopQuery.removeEventListener('change', syncDesktopState)
+  }, [])
 
   useEffect(() => {
     let current = true
@@ -378,7 +392,7 @@ export function Sidebar({
       observer?.disconnect()
       clearTimeout(timer)
     }
-  }, [checkScroll, expandedSections, open, effectiveSelectedModule])
+  }, [checkScroll, expandedSections, open, effectiveSelectedModule, isCollapsed])
 
   const handleScrollDown = () => {
     const el = navRef.current
@@ -440,27 +454,43 @@ export function Sidebar({
       <Link
         key={l.href}
         href={l.href}
+        title={l.label}
+        aria-label={l.label}
         tabIndex={isInteractive ? 0 : -1}
         onClick={(e) => {
           setOpen(false)
           if (isActive) resetToDefault(e, l.section, l.href)
         }}
         aria-current={isActive ? 'page' : undefined}
-        className={`flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors ${
+        className={`flex items-center rounded-lg text-sm font-medium transition-colors ${
+          isCollapsed
+            ? 'relative gap-3 px-4 py-2.5 md:gap-0 md:justify-center md:px-0 md:py-2.5'
+            : 'relative gap-3 px-4 py-2.5'
+        } ${
           isActive
             ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]'
             : 'text-slate-400 hover:bg-white/5 hover:text-white'
         }`}
       >
         <Icon className="h-4 w-4 shrink-0" />
-        <span className="truncate">{l.label}</span>
+        <span className={`truncate ${isCollapsed ? 'md:hidden' : ''}`}>{l.label}</span>
         {badgeCount > 0 && (
-          <span
-            className="ml-auto min-w-5 rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-center text-[11px] font-bold leading-none text-white"
-            aria-label={`${badgeCount} ${role === 'operator' ? 'to review' : 'new'}`}
-          >
-            {badgeText(badgeCount)}
-          </span>
+          <>
+            <span
+              className={`ml-auto min-w-5 rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-center text-[11px] font-bold leading-none text-white ${
+                isCollapsed ? 'md:hidden' : ''
+              }`}
+              aria-label={`${badgeCount} ${role === 'operator' ? 'to review' : 'new'}`}
+            >
+              {badgeText(badgeCount)}
+            </span>
+            {isCollapsed && (
+              <span
+                className="absolute right-1.5 top-1.5 hidden h-2 w-2 rounded-full bg-[var(--emerald)] md:block"
+                aria-label={`${badgeCount} new`}
+              />
+            )}
+          </>
         )}
       </Link>
     )
@@ -494,20 +524,30 @@ export function Sidebar({
         onKeyDown={(event) => {
           if (event.key === 'Escape') setOpen(false)
         }}
-        className={`fixed left-0 top-0 z-50 h-dvh w-60 flex-col bg-[var(--navy)] ${open ? 'flex' : 'hidden md:flex'}`}
+        className={`fixed left-0 top-0 z-50 h-dvh flex-col bg-[var(--navy)] transition-[width] duration-200 ease-in-out ${
+          isCollapsed ? 'w-60 md:w-16' : 'w-60'
+        } ${open ? 'flex' : 'hidden md:flex'}`}
       >
-        <header className="border-b border-white/10 px-4 py-4">
-          <div className="flex items-center justify-between gap-2">
+        <header
+          className={`border-b border-white/10 px-4 py-4 ${isCollapsed ? 'md:px-2' : ''}`}
+        >
+          <div
+            className={`flex items-center justify-between gap-2 ${
+              isCollapsed ? 'md:flex-col md:justify-center' : ''
+            }`}
+          >
             <Link
               href={homeHref}
               onClick={(e) => {
                 setOpen(false)
                 if (path === homeHref) resetToDefault(e, groups[0]?.links[0]?.section ?? '', homeHref)
               }}
-              className="flex min-w-0 flex-1 items-center gap-3"
+              className={`flex min-w-0 flex-1 items-center gap-3 ${
+                isCollapsed ? 'md:flex-none md:justify-center' : ''
+              }`}
               title={displaySchoolName}
             >
-              {schoolLogoUrl && (
+              {schoolLogoUrl ? (
                 <Image
                   src={schoolLogoUrl}
                   alt=""
@@ -516,8 +556,19 @@ export function Sidebar({
                   unoptimized
                   className="h-9 w-9 shrink-0 rounded-md bg-white p-1 object-contain"
                 />
+              ) : (
+                <span
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white/10 text-sm font-bold text-white ring-1 ring-inset ring-white/15"
+                  aria-hidden="true"
+                >
+                  {displaySchoolName.charAt(0).toUpperCase()}
+                </span>
               )}
-              <span className="truncate text-sm font-semibold tracking-tight leading-snug text-white">
+              <span
+                className={`truncate text-sm font-semibold leading-snug tracking-tight text-white ${
+                  isCollapsed ? 'md:hidden' : ''
+                }`}
+              >
                 {displaySchoolName}
               </span>
             </Link>
@@ -528,7 +579,9 @@ export function Sidebar({
                     type="button"
                     aria-label="Switch school or role"
                     title="Switch school or role"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-400"
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-400 ${
+                      isCollapsed ? 'md:hidden' : ''
+                    }`}
                   >
                     <ChevronDown className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -582,16 +635,38 @@ export function Sidebar({
             >
               <X className="h-5 w-5" />
             </button>
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              title={isCollapsed ? 'Expand sidebar (⌘B)' : 'Collapse sidebar (⌘B)'}
+              className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-white/10 hover:text-white md:flex"
+            >
+              {isCollapsed ? (
+                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
           </div>
           {switchError && (
-            <p role="alert" className="mt-2 text-xs leading-relaxed text-red-300">
+            <p
+              role="alert"
+              className={`mt-2 text-xs leading-relaxed text-red-300 ${
+                isCollapsed ? 'md:hidden' : ''
+              }`}
+            >
               {switchError}
             </p>
           )}
         </header>
 
         {titledGroups.length > 1 && (
-          <div className="border-b border-white/10 px-3 py-2.5">
+          <div
+            className={`border-b border-white/10 px-3 py-2.5 ${
+              isCollapsed ? 'md:hidden' : ''
+            }`}
+          >
             <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
                 <button
@@ -685,61 +760,73 @@ export function Sidebar({
             const contentId = `nav-section-${sectionSlug}`
             const groupActive = isGroupActive(group)
             const groupBadgeCount = getGroupBadgeCount(group)
+            const showGroupLinks = isOpen || (isCollapsed && isDesktop)
 
             return (
               <div key={groupKey} className="space-y-1">
                 {group.groupTitle && (
-                  <button
-                    type="button"
-                    id={headerId}
-                    aria-controls={contentId}
-                    aria-expanded={isOpen}
-                    onClick={() => toggleSection(groupKey)}
-                    className={`group flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-400/50 ${
-                      groupActive
-                        ? 'text-slate-200 hover:bg-white/10'
-                        : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 truncate">
-                      <span className="truncate">{group.groupTitle}</span>
-                      {!isOpen && groupActive && (
-                        <span
-                          className="h-1.5 w-1.5 rounded-full bg-[var(--emerald)] shrink-0"
-                          aria-label="Active section"
+                  <>
+                    <button
+                      type="button"
+                      id={headerId}
+                      aria-controls={contentId}
+                      aria-expanded={isOpen}
+                      onClick={() => toggleSection(groupKey)}
+                      className={`group flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-400/50 ${
+                        isCollapsed ? 'md:hidden' : ''
+                      } ${
+                        groupActive
+                          ? 'text-slate-200 hover:bg-white/10'
+                          : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 truncate">
+                        <span className="truncate">{group.groupTitle}</span>
+                        {!isOpen && groupActive && (
+                          <span
+                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--emerald)]"
+                            aria-label="Active section"
+                          />
+                        )}
+                      </div>
+                      <div className="ml-2 flex shrink-0 items-center gap-1.5">
+                        {!isOpen && groupBadgeCount > 0 && (
+                          <span
+                            className="min-w-4 rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-center text-[10px] font-bold leading-none text-white shadow-xs"
+                            aria-label={`${groupBadgeCount} ${role === 'operator' ? 'to review' : 'unread'}`}
+                          >
+                            {badgeText(groupBadgeCount)}
+                          </span>
+                        )}
+                        <ChevronDown
+                          className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-200 ease-in-out group-hover:text-slate-200 ${
+                            isOpen ? 'rotate-0 text-slate-300' : '-rotate-90'
+                          }`}
+                          aria-hidden="true"
                         />
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                      {!isOpen && groupBadgeCount > 0 && (
-                        <span
-                          className="min-w-4 rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-center text-[10px] font-bold leading-none text-white shadow-xs"
-                          aria-label={`${groupBadgeCount} ${role === 'operator' ? 'to review' : 'unread'}`}
-                        >
-                          {badgeText(groupBadgeCount)}
-                        </span>
-                      )}
-                      <ChevronDown
-                        className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-200 ease-in-out group-hover:text-slate-200 ${
-                          isOpen ? 'rotate-0 text-slate-300' : '-rotate-90'
-                        }`}
-                        aria-hidden="true"
-                      />
-                    </div>
-                  </button>
+                      </div>
+                    </button>
+                    {isCollapsed && (
+                      <div className="mx-1 my-2 hidden h-px bg-white/10 md:block" />
+                    )}
+                  </>
                 )}
 
                 <div
                   id={contentId}
                   role="region"
                   aria-labelledby={group.groupTitle ? headerId : undefined}
-                  aria-hidden={!isOpen}
+                  aria-hidden={!showGroupLinks}
                   className={`grid transition-[grid-template-rows,opacity] duration-200 ease-in-out ${
                     isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                  } ${
+                    isCollapsed
+                      ? 'md:grid-rows-[1fr] md:opacity-100 md:pointer-events-auto'
+                      : ''
                   }`}
                 >
                   <div className="overflow-hidden space-y-1">
-                    {group.links.map((l) => renderNavLink(l, isOpen))}
+                    {group.links.map((l) => renderNavLink(l, showGroupLinks))}
                   </div>
                 </div>
               </div>
@@ -772,13 +859,20 @@ export function Sidebar({
                 window.dispatchEvent(new CustomEvent('open-copilot'))
               }}
               aria-label="Open Copilot"
-              className="flex w-full items-center justify-between rounded-lg px-4 py-2.5 text-sm font-medium text-slate-400 transition-colors hover:bg-white/5 hover:text-white"
+              title="Copilot (⌘J)"
+              className={`flex w-full items-center justify-between rounded-lg px-4 py-2.5 text-sm font-medium text-slate-400 transition-colors hover:bg-white/5 hover:text-white ${
+                isCollapsed ? 'md:justify-center md:px-0' : ''
+              }`}
             >
-              <div className="flex items-center gap-3">
+              <div className={`flex items-center gap-3 ${isCollapsed ? 'md:gap-0' : ''}`}>
                 <Bot className="h-4 w-4 shrink-0 text-[#10B981]" />
-                <span>Copilot</span>
+                <span className={isCollapsed ? 'md:hidden' : ''}>Copilot</span>
               </div>
-              <kbd className="hidden sm:inline-flex items-center rounded border border-white/15 bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400">
+              <kbd
+                className={`hidden items-center rounded border border-white/15 bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400 sm:inline-flex ${
+                  isCollapsed ? 'md:hidden' : ''
+                }`}
+              >
                 {formatShortcut(modifier, 'J')}
               </kbd>
             </button>
@@ -788,24 +882,49 @@ export function Sidebar({
               href={role === 'student' ? '/student-account' : '/teacher-account'}
               onClick={() => setOpen(false)}
               aria-current={section === 'account' ? 'page' : undefined}
+              title="Account"
+              aria-label="Account"
               className={`flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors ${
+                isCollapsed ? 'md:justify-center md:gap-0 md:px-0' : ''
+              } ${
                 section === 'account'
                   ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
               <Settings className="h-4 w-4 shrink-0" />
-              Account
+              <span className={isCollapsed ? 'md:hidden' : ''}>Account</span>
             </Link>
           )}
           <button
             onClick={signOut}
-            className="flex w-full items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium text-slate-400 transition-colors hover:text-white"
+            title="Sign out"
+            aria-label="Sign out"
+            className={`flex w-full items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium text-slate-400 transition-colors hover:text-white ${
+              isCollapsed ? 'md:justify-center md:gap-0 md:px-0' : ''
+            }`}
           >
             <LogOut className="h-4 w-4 shrink-0" />
-            Sign out
+            <span className={isCollapsed ? 'md:hidden' : ''}>Sign out</span>
           </button>
-          <p className="px-4 pt-2 text-xs text-slate-400">Powered by Doodlepad</p>
+          {isCollapsed && (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              aria-label="Expand sidebar"
+              title="Expand sidebar (⌘B)"
+              className="hidden w-full items-center justify-center rounded-lg py-2.5 text-slate-400 transition-colors hover:bg-white/5 hover:text-white md:flex"
+            >
+              <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+          <p
+            className={`px-4 pt-2 text-xs text-slate-400 ${
+              isCollapsed ? 'md:hidden' : ''
+            }`}
+          >
+            Powered by Doodlepad
+          </p>
         </footer>
       </aside>
     </>

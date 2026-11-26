@@ -16,7 +16,7 @@ import {
   SquarePlay,
   AlertTriangle,
   Info,
-  Sparkles,
+  PartyPopper,
   Minus,
   Eye,
   Edit3,
@@ -495,7 +495,7 @@ export function RichContentEditor({
                 title="Celebration Callout"
                 className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition-colors"
               >
-                <Sparkles className="h-3 w-3 text-[var(--emerald)]" />
+                <PartyPopper className="h-3 w-3 text-[var(--emerald)]" />
                 <span>Celebrate</span>
               </button>
             </div>

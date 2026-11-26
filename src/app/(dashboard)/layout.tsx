@@ -12,6 +12,8 @@ import { GlobalCommandPalette } from '@/components/layout/GlobalCommandPalette'
 import { KeyboardShortcutsModal } from '@/components/layout/KeyboardShortcutsModal'
 import { getSupportImpersonation } from '@/lib/support-impersonation'
 import { SupportImpersonationBanner } from '@/components/admin/SupportImpersonationBanner'
+import { SidebarProvider } from '@/components/layout/SidebarContext'
+import { DashboardMain } from '@/components/layout/DashboardMain'
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await getRequestUser()
@@ -27,28 +29,30 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   return (
     <ToastProvider>
-      <div className="flex h-full min-h-screen bg-[var(--bg)]">
-        <Suspense>
-          <Sidebar role={role} moduleVisibility={moduleVisibility} schoolName={schoolName} schoolLogoUrl={schoolLogoUrl} />
-        </Suspense>
-        <main className="min-w-0 flex-1 pt-14 md:ml-60 md:pt-0 min-h-screen flex flex-col">
-          {impersonation && <SupportImpersonationBanner impersonation={impersonation} />}
-          {role === 'parent' && (
-            <header className="border-b border-[var(--line)] bg-white px-4 py-4 sm:px-6">
-              <SchoolBrand name={schoolName} logoUrl={schoolLogoUrl} fallbackName="Family portal" />
-            </header>
-          )}
-          <div className="flex-1">{children}</div>
-          {role === 'parent' && (
-            <footer className="px-4 py-6 text-center">
-              <PoweredByDoodlepad />
-            </footer>
-          )}
-        </main>
-        {(isOperatorRole(role) || role === 'teacher_guide') && moduleVisibility?.['copilot.assistant'] !== false && <SchoolCopilot role={role} moduleVisibility={moduleVisibility} />}
-        <GlobalCommandPalette moduleVisibility={moduleVisibility} />
-        <KeyboardShortcutsModal />
-      </div>
+      <SidebarProvider>
+        <div className="flex h-full min-h-screen bg-[var(--bg)]">
+          <Suspense>
+            <Sidebar role={role} moduleVisibility={moduleVisibility} schoolName={schoolName} schoolLogoUrl={schoolLogoUrl} />
+          </Suspense>
+          <DashboardMain>
+            {impersonation && <SupportImpersonationBanner impersonation={impersonation} />}
+            {role === 'parent' && (
+              <header className="border-b border-[var(--line)] bg-white px-4 py-4 sm:px-6">
+                <SchoolBrand name={schoolName} logoUrl={schoolLogoUrl} fallbackName="Family portal" />
+              </header>
+            )}
+            <div className="flex-1">{children}</div>
+            {role === 'parent' && (
+              <footer className="px-4 py-6 text-center">
+                <PoweredByDoodlepad />
+              </footer>
+            )}
+          </DashboardMain>
+          {(isOperatorRole(role) || role === 'teacher_guide') && moduleVisibility?.['copilot.assistant'] !== false && <SchoolCopilot role={role} moduleVisibility={moduleVisibility} />}
+          <GlobalCommandPalette moduleVisibility={moduleVisibility} />
+          <KeyboardShortcutsModal />
+        </div>
+      </SidebarProvider>
     </ToastProvider>
   )
 }
