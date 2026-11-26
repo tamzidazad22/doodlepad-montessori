@@ -23,6 +23,7 @@ import {
 import { dayString } from '@/lib/billing'
 import { formatMoney } from '@/lib/grades'
 import { label } from '@/lib/learning-workflow'
+import { RichContentRenderer } from '@/components/ui/RichContentRenderer'
 
 const WEEK = 7 * 86_400_000
 
@@ -316,17 +317,20 @@ export default async function ParentHome() {
       )}
 
       {note && showCommunication && (
-        <p className="mt-8 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
-          <span>
-            <b>From the school:</b> <span className="text-[var(--slate)]">{note.title}</span>
-          </span>
-          <Link
-            href="/parents/messages"
-            className="text-[13px] font-semibold text-[var(--slate)] hover:text-[var(--navy)] hover:underline"
-          >
-            All messages
-          </Link>
-        </p>
+        <div className="mt-8 rounded-[13px] border border-[var(--line)] bg-white p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm mb-2">
+            <span>
+              <b>From the school:</b> <span className="font-semibold text-[var(--navy)]">{note.title}</span>
+            </span>
+            <Link
+              href="/parents/messages"
+              className="text-[13px] font-semibold text-[var(--slate)] hover:text-[var(--navy)] hover:underline"
+            >
+              All messages
+            </Link>
+          </div>
+          <RichContentRenderer content={note.body} compact />
+        </div>
       )}
     </PortalPage>
   )

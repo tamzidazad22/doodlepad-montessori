@@ -1,5 +1,7 @@
 // Plain, brand-consistent email bodies. Kept free of server-only imports so tests can load them.
 
+import { renderRichContentToEmailHtml } from '@/lib/rich-content'
+
 export const escapeHtml = (value: string) =>
   value
     .replace(/&/g, '&amp;')
@@ -61,7 +63,7 @@ export function announcementEmail(input: {
 <tr><td style="padding:32px">
 ${logoBlock(input.logoUrl, school)}<p style="margin:0 0 4px;font-size:13px;color:#64748b">${escapeHtml(school)}${input.className ? ` · ${escapeHtml(input.className)}` : ''}</p>
 <h1 style="margin:0 0 16px;font-size:20px;line-height:28px;color:#0b1f3a">${escapeHtml(input.title)}</h1>
-<p style="margin:0 0 24px;font-size:15px;line-height:24px;color:#334155;white-space:pre-line">${escapeHtml(input.body)}</p>
+<div style="margin:0 0 24px">${renderRichContentToEmailHtml(input.body)}</div>
 <p style="margin:0"><a href="${escapeHtml(input.url)}" style="display:inline-block;background:#0b1f3a;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:10px">Open Doodlepad</a></p>
 </td></tr></table>
 </td></tr></table>

@@ -5,6 +5,7 @@ import { pickChild } from '@/lib/parent-view'
 import { getParentBase, loadAnnouncements, loadUpdates } from '@/lib/parent-portal-server'
 import { label } from '@/lib/learning-workflow'
 import { visibleToClasses } from '@/lib/announcements'
+import { RichContentRenderer } from '@/components/ui/RichContentRenderer'
 
 export default async function ParentMessagesPage({
   searchParams,
@@ -63,9 +64,7 @@ export default async function ParentMessagesPage({
                     </span>
                   )}
                 </h3>
-                <p className="mt-1 whitespace-pre-line text-sm leading-6 text-[var(--slate)]">
-                  {a.body}
-                </p>
+                <RichContentRenderer content={a.body} />
                 <p className="mt-1.5 text-xs text-[var(--slate-light)]">
                   {new Date(a.created_at).toLocaleDateString('en-GB', {
                     day: 'numeric',

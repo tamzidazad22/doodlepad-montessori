@@ -4,6 +4,7 @@ import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getStudentProfile, loadStudentAnnouncements } from '@/lib/student-portal'
 import { getRequestUser } from '@/lib/auth/request-user'
 import ChatWorkspace from '@/components/messaging/ChatWorkspace'
+import { RichContentRenderer } from '@/components/ui/RichContentRenderer'
 
 export default async function StudentMessagesPage() {
   const user = await getRequestUser()
@@ -35,7 +36,7 @@ export default async function StudentMessagesPage() {
               </span>
             )}
           </h2>
-          <p className="mt-1 whitespace-pre-line text-sm leading-6 text-[var(--slate)]">{a.body}</p>
+          <RichContentRenderer content={a.body} />
           <p className="mt-1.5 text-xs text-[var(--slate-light)]">
             {new Date(a.created_at).toLocaleDateString('en-GB', {
               day: 'numeric',

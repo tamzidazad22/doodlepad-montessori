@@ -1,4 +1,5 @@
 import { escapeHtml } from '@/lib/email-templates'
+import { renderRichContentToEmailHtml } from '@/lib/rich-content'
 import { renderNewsletterText, type NewsletterSection } from '@/lib/newsletter'
 import { formatRange } from '@/lib/week-calendar'
 
@@ -50,7 +51,7 @@ export function newsletterEmail(input: {
         ? `<h2 style="margin:0 0 8px;font-size:16px;line-height:24px;color:#0b1f3a">${escapeHtml(s.heading.trim())}</h2>`
         : ''
       const body = s.body.trim()
-        ? `<p style="margin:0;font-size:15px;line-height:24px;color:#334155;white-space:pre-line">${escapeHtml(s.body.trim())}</p>`
+        ? `<div style="margin:0">${renderRichContentToEmailHtml(s.body.trim())}</div>`
         : ''
       return `<div style="margin:0 0 24px">${heading}${photo}${body}</div>`
     })

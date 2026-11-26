@@ -18,6 +18,8 @@ import { MessageSquare, Plus, Pin, Trash2 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { BODY_MAX, TITLE_MAX, isExpired } from '@/lib/announcements'
 import TemplateTools from '@/components/messaging/TemplateTools'
+import { RichContentEditor } from '@/components/ui/RichContentEditor'
+import { RichContentRenderer } from '@/components/ui/RichContentRenderer'
 
 interface Announcement {
   id: string
@@ -240,9 +242,7 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
                       )}
                       {isExpired(ann) && <Badge variant="secondary">Ended</Badge>}
                     </div>
-                    <p className="text-sm text-gray-600 leading-relaxed mb-2 whitespace-pre-line">
-                      {ann.body}
-                    </p>
+                    <RichContentRenderer content={ann.body} className="mb-3" />
                     <p className="text-xs text-gray-400">
                       {formatDistanceToNow(new Date(ann.created_at), {
                         addSuffix: true,
@@ -277,7 +277,7 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
       )}
 
       <Dialog open={showModal} onOpenChange={setShowModal}>
-        <DialogContent>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editingId ? 'Edit announcement' : 'New Announcement'}</DialogTitle>
           </DialogHeader>
@@ -309,13 +309,11 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Message *</label>
-              <Textarea
+              <RichContentEditor
                 value={form.body}
-                onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))}
-                placeholder="Write your announcement here..."
-                className="h-28"
+                onChange={(body) => setForm((f) => ({ ...f, body }))}
                 maxLength={BODY_MAX}
-                required
+                placeholder="Write your announcement here..."
               />
             </div>
             <div className="grid grid-cols-2 gap-3">

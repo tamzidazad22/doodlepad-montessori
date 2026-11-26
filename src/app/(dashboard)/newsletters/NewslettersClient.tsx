@@ -28,6 +28,8 @@ import {
 } from '@/lib/newsletter-schedule'
 import type { NewsletterSettings } from '@/lib/newsletter-settings'
 import NewsletterSectionSettings from './NewsletterSectionSettings'
+import { RichContentEditor } from '@/components/ui/RichContentEditor'
+import { RichContentRenderer } from '@/components/ui/RichContentRenderer'
 
 type ClassOption = { id: string; name: string }
 type Editing = {
@@ -209,6 +211,7 @@ export default function NewslettersClient({
   const [scheduling, setScheduling] = useState(false)
   const [schedDate, setSchedDate] = useState('')
   const [schedTime, setSchedTime] = useState('08:00')
+  const [editingRichId, setEditingRichId] = useState<string | null>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
 
@@ -1014,15 +1017,49 @@ export default function NewslettersClient({
                     />
                   </figure>
                 ) : null}
-                <InlineText
-                  label={`Section ${i + 1} text`}
-                  placeholder="Click to write..."
-                  className="mt-1 text-sm leading-relaxed text-slate-700"
-                  value={s.body}
-                  max={MAX_BODY_LENGTH}
-                  readOnly={readOnly}
-                  onChange={(body) => patch({ sections: sectionOps.updateSection(editing.sections, s.id, { body }) })}
-                />
+                {readOnly ? (
+                  <div className="mt-2">
+                    <RichContentRenderer content={s.body} />
+                  </div>
+                ) : editingRichId === s.id ? (
+                  <div className="mt-2 rounded-lg border border-[var(--emerald)]/40 p-2 bg-slate-50/50">
+                    <div className="flex items-center justify-between pb-2 mb-2 border-b border-[var(--line)]">
+                      <span className="text-xs font-semibold text-[var(--navy)]">Rich Editor &amp; Embeds</span>
+                      <button
+                        type="button"
+                        onClick={() => setEditingRichId(null)}
+                        className="text-xs font-medium text-slate-600 hover:text-[var(--navy)] px-2 py-0.5 rounded border border-[var(--line)] bg-white"
+                      >
+                        Done
+                      </button>
+                    </div>
+                    <RichContentEditor
+                      value={s.body}
+                      onChange={(body) => patch({ sections: sectionOps.updateSection(editing.sections, s.id, { body }) })}
+                      maxLength={MAX_BODY_LENGTH}
+                      minHeight="180px"
+                      placeholder="Add formatted text, callouts, links, YouTube videos, or attachments..."
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <InlineText
+                      label={`Section ${i + 1} text`}
+                      placeholder="Click to write..."
+                      className="mt-1 text-sm leading-relaxed text-slate-700"
+                      value={s.body}
+                      max={MAX_BODY_LENGTH}
+                      readOnly={readOnly}
+                      onChange={(body) => patch({ sections: sectionOps.updateSection(editing.sections, s.id, { body }) })}
+                    />
+                    {s.body && /\[(?:attachment|embed|link-preview):|>\s*\[!|https?:\/\/(?:www\.)?(?:youtube\.com|youtu\.be|loom\.com)/.test(s.body) && (
+                      <div className="mt-2 pt-2 border-t border-dashed border-slate-200">
+                        <div className="text-[11px] font-medium text-slate-400 mb-1">Preview of rich elements:</div>
+                        <RichContentRenderer content={s.body} compact />
+                      </div>
+                    )}
+                  </div>
+                )}
                 {s.body.length > MAX_BODY_LENGTH * 0.8 && (
                   <div className="px-2">
                     <Counter value={s.body.length} max={MAX_BODY_LENGTH} />
@@ -1030,6 +1067,14 @@ export default function NewslettersClient({
                 )}
                 {!readOnly && (
                   <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--line)] px-2 pt-3">
+                    <button
+                      type="button"
+                      className={`${btnSecondary} !px-3 !py-1.5`}
+                      onClick={() => setEditingRichId(editingRichId === s.id ? null : s.id)}
+                    >
+                      <PenLine className="h-4 w-4" aria-hidden="true" />
+                      {editingRichId === s.id ? 'Close Rich Editor' : 'Rich Editor'}
+                    </button>
                     <label className={`${btnSecondary} cursor-pointer !px-3 !py-1.5`}>
                       <ImagePlus className="h-4 w-4" aria-hidden="true" /> {s.imageUrl ? 'Replace photo' : 'Add photo'}
                       <input

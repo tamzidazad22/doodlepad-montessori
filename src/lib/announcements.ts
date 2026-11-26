@@ -2,7 +2,7 @@ export const AUDIENCES = ['all', 'parents', 'students'] as const
 export type Audience = (typeof AUDIENCES)[number]
 
 export const TITLE_MAX = 120
-export const BODY_MAX = 2000
+export const BODY_MAX = 50000
 
 export type AnnouncementInput = {
   title?: string
