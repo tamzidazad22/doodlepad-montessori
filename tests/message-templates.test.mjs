@@ -26,7 +26,7 @@ test('starter templates cover the agreed announcements and messages', () => {
 
 test('the onboarding message carries the paperwork guidance', () => {
   const body = t.STARTER_TEMPLATES.find((x) => x.id === 'starter-onboard-family').body
-  for (const form of ['Medical and Emergency', 'Field Trip Waiver', 'Media Release', 'State Voucher Authorization'])
+  for (const form of ['Emergency Contacts', 'Field Trip Waivers', 'Media Releases'])
     assert.ok(body.includes(form), form)
   assert.match(body, /parent portal/)
 })

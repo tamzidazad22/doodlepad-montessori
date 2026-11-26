@@ -29,57 +29,54 @@ export const bodyMaxFor = (kind: TemplateKind) =>
 const starter = (t: Omit<StarterTemplate, 'starter'>): StarterTemplate => ({ ...t, starter: true })
 
 /**
- * Starters every school gets. Placeholders look like {{first_name}}; ones we cannot fill in stay
- * visible so the sender edits them before sending.
+ * Starters every school gets. Ready to send out-of-the-box without requiring variable substitutions.
+ * Custom saved templates can still use {{first_name}}, {{school_name}}, etc.
  */
 export const STARTER_TEMPLATES: StarterTemplate[] = [
   starter({
     id: 'starter-welcome-family',
     kind: 'announcement',
     name: 'Welcome a new family',
-    title: 'Please welcome the {{family_name}} family',
+    title: 'Welcoming a new family to our community',
     audience: 'parents',
-    body: `We are so happy to welcome the {{family_name}} family to {{school_name}}!
+    body: `We are excited to welcome a new family to our school community!
 
-{{child_name}} will be joining us soon, and we cannot wait for everyone to meet them. If you see the {{family_name}} family at drop-off or pick-up, please say hello and help them feel at home.
+Please join us in saying hello and helping them feel right at home at drop-off and pick-up.
 
-Welcome to our community.`,
+Thank you for making our school such a warm and supportive community!`,
   }),
   starter({
     id: 'starter-new-staff',
     kind: 'announcement',
     name: 'Introducing new staff',
-    title: 'Meet {{staff_name}}, joining our team',
+    title: 'Welcoming a new team member',
     audience: 'parents',
-    body: `We are delighted to introduce {{staff_name}}, who is joining {{school_name}} as {{role}}.
+    body: `We are delighted to introduce a wonderful new educator joining our team.
 
-A little about them: {{short_bio}}
+Please stop by to say hello and give them a warm welcome when you see them around campus!
 
-{{staff_name}} starts on {{start_date}}. Please stop by and say hello, and help us give them a warm welcome.`,
+Thank you,
+The School Office`,
   }),
   starter({
     id: 'starter-conferences',
     kind: 'announcement',
     name: 'Parent-educator conferences',
-    title: 'Parent-educator conferences on {{date}}',
+    title: 'Upcoming Parent-Educator Conferences',
     audience: 'parents',
-    body: `It is time for our parent-educator conferences. Each one is a chance to talk about how your child is growing, celebrate their progress, and plan the next steps together.
+    body: `It is time for our upcoming parent-educator conferences. Each conference is a dedicated time to talk about your child's growth, celebrate accomplishments, and partner together on upcoming goals.
 
-Conferences take place on {{date}}, and each one lasts about {{minutes}} minutes. Please reply to this message or speak with us at pick-up to choose a time that works for you.
-
-We look forward to talking with you.`,
+Please check your messages or connect with us at pick-up to schedule your conference time. We look forward to meeting with you!`,
   }),
   starter({
     id: 'starter-no-school',
     kind: 'announcement',
     name: 'No school / schedule change',
-    title: 'No school on {{date}}',
+    title: 'Upcoming Schedule Change / School Closed',
     audience: 'all',
-    body: `A quick note about our schedule: {{school_name}} will not be in session on {{date}}.
+    body: `Please note an upcoming reminder about our school calendar: there will be no classes on our scheduled upcoming break.
 
-{{reason}}
-
-Regular days will start again on {{return_date}}. Thank you, and please reach out if you have any questions.`,
+Regular school hours will resume immediately following the break. Please check our school calendar or reach out if you have any questions. Have a wonderful break!`,
   }),
   starter({
     id: 'starter-onboard-family',
@@ -87,22 +84,16 @@ Regular days will start again on {{return_date}}. Thank you, and please reach ou
     name: 'Onboard a new family',
     title: null,
     audience: null,
-    body: `Hi {{first_name}},
+    body: `Hi,
 
-Welcome to {{school_name}}! We are so glad to have your family with us, and I would like to help you get everything ready.
+Welcome to our school community! We are thrilled to have your family with us and are here to help you get everything settled.
 
-Here are a few forms we need from you before the first day. You can find each one in your parent portal, under Forms:
-- Medical and Emergency Information, so we know how to reach you and care for your child
-- Field Trip Waiver, so your child can join our outings
-- Media Release, which tells us whether we may share photos of your child
-- State Voucher Authorization, if your family uses a state voucher
+Please take a few moments to review and complete the introductory forms available in your parent portal under Forms (such as Emergency Contacts, Field Trip Waivers, and Media Releases).
 
-You can fill them in on your phone or computer, and they save as you go. If something is unclear, just reply here and I will walk you through it.
-
-Is there anything about your child, their routines or their needs that you would like me to know before they start?
+If you have any questions or if there is anything special we should know about your child's routines or needs, please feel free to reply directly here.
 
 Warmly,
-{{sender_name}}`,
+The School Office`,
   }),
   starter({
     id: 'starter-conference-scheduling',
@@ -110,19 +101,14 @@ Warmly,
     name: 'Conference scheduling',
     title: null,
     audience: null,
-    body: `Hi {{first_name}},
+    body: `Hi,
 
-It is almost time for our parent-educator conferences. This is a relaxed chance to talk about how {{child_name}} is doing and what comes next.
+It is almost time for our parent-educator conferences. This is a wonderful opportunity to discuss your child's progress, celebrate their growth, and plan our next steps together.
 
-I have these times open on {{date}}:
-- {{time_option_1}}
-- {{time_option_2}}
-- {{time_option_3}}
-
-Each conversation takes about {{minutes}} minutes. Please reply with the time that suits you best, or let me know if none of them work and we will find another.
+Please let us know what days or times work best for your schedule over the coming week, and we will be happy to confirm a time that suits you.
 
 Thank you,
-{{sender_name}}`,
+The School Office`,
   }),
 ]
 

@@ -237,6 +237,13 @@ export default function ChatWorkspace({
     loadConversations()
   }, [loadConversations])
 
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 88), 384)}px`
+  }, [draft])
+
   const openConversation = useCallback(async (id: string) => {
     setActiveId(id)
     setError('')
@@ -900,13 +907,13 @@ export default function ChatWorkspace({
                           }
                         }
                       }}
-                      rows={2}
+                      rows={draft.length > 200 ? 8 : 4}
                       placeholder={
                         isDragging
                           ? 'Drop files to attach…'
                           : 'Write a message… (Shift+Enter for new line)'
                       }
-                      className="max-h-36 min-h-[2.75rem] w-full resize-none rounded-[11px] border border-[var(--line)] bg-white px-3.5 py-2.5 text-sm text-[var(--navy)] outline-none focus:border-[var(--emerald)]"
+                      className="max-h-96 min-h-[5.5rem] w-full resize-y rounded-[11px] border border-[var(--line)] bg-white px-3.5 py-2.5 text-sm text-[var(--navy)] outline-none focus:border-[var(--emerald)]"
                     />
 
                     {/* Toolbar + Send button */}

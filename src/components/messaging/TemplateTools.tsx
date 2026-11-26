@@ -177,6 +177,7 @@ export default function TemplateTools({ kind, current, values = {}, audience, on
           </Button>
         )}
       </div>
+      {/* Only shown for custom templates that contain unfilled curly-bracket placeholders */}
       {left.length > 0 && (
         <p className="text-xs text-amber-700">
           Fill in the parts in double curly brackets before sending: {left.map((p) => `{{${p}}}`).join(', ')}
