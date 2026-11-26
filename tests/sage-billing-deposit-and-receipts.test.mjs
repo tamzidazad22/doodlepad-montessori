@@ -248,3 +248,149 @@ test('formats explicit coverage on parent invoice and receipt summaries using ca
   assert.match(receipt, /Coverage Period: Nov 1, 2026 – Nov 30, 2026/)
   assert.match(source(`${parentBilling}/ParentBilling.tsx`), /invoiceCoverageLabel\(/)
 })
+
+test('operator billing receipt modal uses Radix UI Dialog and preserves paid amount', () => {
+  const opBillingSource = source('src/app/(dashboard)/billing/OperatorBilling.tsx')
+  const toReceiptFn = opBillingSource.match(/function toReceiptInvoice[\s\S]*?\n  \}/)?.[0]
+  assert.ok(toReceiptFn, 'toReceiptInvoice function must be defined')
+  assert.doesNotMatch(
+    toReceiptFn,
+    /invoiceBalanceDue/,
+    'toReceiptInvoice must not use invoiceBalanceDue which zeroes paid amount',
+  )
+  assert.match(
+    opBillingSource,
+    /<Dialog open=\{!!selectedReceipt\} onOpenChange=\{\(open\) => !open && setSelectedReceipt\(null\)\}>/,
+    'Receipt modal must be wrapped in standard Radix UI Dialog',
+  )
+  assert.match(
+    opBillingSource,
+    /<DialogContent className="max-w-lg max-h-\[90vh\] overflow-y-auto p-0">/,
+    'DialogContent must match specified classes and portal properly',
+  )
+  assert.match(
+    opBillingSource,
+    /window\.open\(url, '_blank', 'noopener,noreferrer'\)/,
+    'Open in new window must handle external and internal receipt URLs',
+  )
+})
+
+test('authorizes platform admins, school owners, co-operators, and staff for receipt viewing', async () => {
+  const notFoundError = new Error('NOT_FOUND')
+  const invoices = [
+    {
+      id: 'inv-rec-1',
+      school_id: schoolId,
+      status: 'paid',
+      amount: 950,
+      currency: 'USD',
+      parent_email: 'parent@example.com',
+      title: 'Tuition',
+      payment_method: 'stripe',
+      receipt_url: 'https://pay.stripe.com/receipts/test_123',
+    },
+  ]
+  const schools = [{ id: schoolId, operator_id: 'owner-operator-id', name: 'Sage Montessori' }]
+  const school_operators = [
+    { id: 'op-mem-1', school_id: schoolId, user_id: 'co-op-user-id', email: 'noop@example.com', status: 'active' },
+    { id: 'op-mem-2', school_id: schoolId, user_id: null, email: 'co-op-by-email@example.com', status: 'active' },
+  ]
+  const staff_members = [
+    { id: 'staff-1', school_id: schoolId, user_id: 'staff-user-id', email: 'staff@example.com', status: 'active' },
+    { id: 'staff-2', school_id: schoolId, user_id: null, email: 'guide@example.com', status: 'active' },
+  ]
+
+  const db = fakeDatabase({ invoices, schools, school_operators, staff_members })
+  const adminClient = {
+    ...db,
+    from(table) {
+      const q = db.from(table)
+      return Object.assign(q, { overrideTypes: () => q })
+    },
+  }
+
+  let currentUser = { id: 'owner-operator-id', email: 'owner@example.com', role: 'operator' }
+  const receiptPage = loadTypescript(file('src/app/(dashboard)/parents/billing/receipt/[id]/page.tsx'), {
+    'react/jsx-runtime': jsxRuntime,
+    'next/navigation': {
+      notFound: () => { throw notFoundError },
+      redirect: (url) => { throw new Error(`REDIRECT:${url}`) },
+    },
+    'next/link': {
+      default: ({ children, href, className }) => createElement('a', { href, className }, children),
+    },
+    '@/lib/admission-access': { isMissingColumn: () => false },
+    '@/lib/supabase/server': {
+      createClient: async () => ({
+        auth: { getUser: async () => ({ data: { user: currentUser } }) },
+      }),
+    },
+    '@/lib/supabase/admin': {
+      createAdminClient: () => adminClient,
+    },
+    '@/lib/auth/roles': {
+      getUserRole: (u) => u.role || 'operator',
+    },
+    '@/lib/school-context': {
+      getSchoolIdsForUser: async (u) => u?.schoolIds || [],
+    },
+    '@/lib/school-profile': {
+      getSchoolProfile: async () => ({ name: 'Sage Montessori', logoUrl: null }),
+    },
+    '@/lib/billing': loadTypescript(file('src/lib/billing.ts')),
+    '../../ReceiptSummary': {
+      ReceiptSummary: ({ invoice }) => createElement('div', { 'data-receipt-amount': invoice.amount }, `Receipt for ${invoice.amount}`),
+    },
+    './PrintReceiptButton': {
+      PrintReceiptButton: () => createElement('button', null, 'Print'),
+    },
+  })
+
+  const openReceipt = (id) => receiptPage.default({ params: Promise.resolve({ id }) })
+
+  // 1. School owner operator
+  currentUser = { id: 'owner-operator-id', email: 'owner@example.com', role: 'operator' }
+  const ownerPage = await openReceipt('inv-rec-1')
+  const ownerHtml = renderToStaticMarkup(ownerPage)
+  assert.match(ownerHtml, /Receipt for 950/, 'Receipt must show the full paid amount (950) instead of 0')
+  assert.match(ownerHtml, /Stripe receipt/, 'Receipt page should link to Stripe receipt when present')
+
+  // 2. Co-operator in school_operators by user_id
+  currentUser = { id: 'co-op-user-id', email: 'other@example.com', role: 'operator' }
+  const coOpUserPage = await openReceipt('inv-rec-1')
+  assert.match(renderToStaticMarkup(coOpUserPage), /Receipt for 950/)
+
+  // 3. Co-operator in school_operators by email
+  currentUser = { id: 'random-uuid-1', email: 'co-op-by-email@example.com', role: 'operator' }
+  const coOpEmailPage = await openReceipt('inv-rec-1')
+  assert.match(renderToStaticMarkup(coOpEmailPage), /Receipt for 950/)
+
+  // 4. Staff member by user_id
+  currentUser = { id: 'staff-user-id', email: 'other@example.com', role: 'teacher_guide' }
+  const staffUserPage = await openReceipt('inv-rec-1')
+  assert.match(renderToStaticMarkup(staffUserPage), /Receipt for 950/)
+
+  // 5. Staff member by email
+  currentUser = { id: 'random-uuid-2', email: 'guide@example.com', role: 'teacher_guide' }
+  const staffEmailPage = await openReceipt('inv-rec-1')
+  assert.match(renderToStaticMarkup(staffEmailPage), /Receipt for 950/)
+
+  // 6. Platform admin
+  currentUser = { id: 'admin-uuid', email: 'admin@doodlepad.ai', role: 'admin' }
+  const adminPage = await openReceipt('inv-rec-1')
+  assert.match(renderToStaticMarkup(adminPage), /Receipt for 950/)
+
+  // 7. Parent with matching email
+  currentUser = { id: 'parent-uuid', email: 'parent@example.com', role: 'parent' }
+  const parentPage = await openReceipt('inv-rec-1')
+  assert.match(renderToStaticMarkup(parentPage), /Receipt for 950/)
+
+  // 8. Unauthorized user (different school/unrelated operator) throws notFound
+  currentUser = { id: 'unrelated-id', email: 'stranger@example.com', role: 'operator' }
+  await assert.rejects(openReceipt('inv-rec-1'), (err) => err === notFoundError)
+
+  // 9. Unauthorized parent (different email) throws notFound
+  currentUser = { id: 'other-parent-id', email: 'impostor@example.com', role: 'parent' }
+  await assert.rejects(openReceipt('inv-rec-1'), (err) => err === notFoundError)
+})
+

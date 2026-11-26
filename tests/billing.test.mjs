@@ -314,3 +314,27 @@ test('calculateSplitPaySummary aggregates parent dues and parallel state claims'
   assert.match(csv, /"CLM-0001","inv-1","Massachusetts EEC State Childcare Voucher","EEC-44","Leo Stanford"/)
   assert.match(csv, /"650\.00","350\.00","USD"/)
 })
+
+test('getInvoiceReceiptUrl resolves external Stripe URLs and internal fallback paths for paid invoices', () => {
+  assert.equal(
+    b.getInvoiceReceiptUrl({ id: 'inv-1', status: 'paid', receipt_url: 'https://pay.stripe.com/receipts/acct_123/ch_123' }),
+    'https://pay.stripe.com/receipts/acct_123/ch_123',
+  )
+  assert.equal(
+    b.getInvoiceReceiptUrl({ id: 'inv-2', status: 'paid', receipt_url: null }),
+    '/parents/billing/receipt/inv-2',
+  )
+  assert.equal(
+    b.getInvoiceReceiptUrl({ id: 'inv-3', status: 'sent', receipt_url: 'https://pay.stripe.com/receipts/acct_123/ch_123' }),
+    null,
+  )
+  assert.equal(
+    b.getInvoiceReceiptUrl({ id: 'inv-4', status: 'draft', receipt_url: null }),
+    null,
+  )
+  assert.equal(
+    b.getInvoiceReceiptUrl({ id: 'inv-5', status: 'paid', receipt_url: 'javascript:alert(1)' }),
+    '/parents/billing/receipt/inv-5',
+  )
+})
+

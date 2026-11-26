@@ -504,10 +504,11 @@ export default function OperatorBilling({
       id: inv.id,
       title: inv.title,
       description: inv.description,
-      amount: inv.payment_method === 'stripe' ? invoiceBalanceDue(inv) : Number(inv.amount),
+      amount: (inv as { amount_paid?: number }).amount_paid != null ? Number((inv as { amount_paid?: number }).amount_paid) : Number(inv.amount || 0),
       currency: inv.currency || 'USD',
       paid_at: inv.paid_at,
       payment_method: inv.payment_method,
+      receipt_url: inv.receipt_url,
       students: inv.students ? { first_name: inv.students.first_name || '', last_name: inv.students.last_name || '' } : null,
       period_start: inv.period_start,
       period_end: inv.period_end,
@@ -3694,34 +3695,47 @@ export default function OperatorBilling({
         </DialogContent>
       </Dialog>
 
-      {selectedReceipt && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="receipt-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm print:static print:backdrop-blur-none"
-          onClick={(e) => { if (e.target === e.currentTarget) setSelectedReceipt(null) }}
-        >
-          <div className="relative mx-auto w-full max-w-lg overflow-y-auto max-h-[90vh] rounded-[13px] border border-[var(--line)] bg-white p-6 shadow-xl">
-            <ReceiptSummary invoice={selectedReceipt} school={schoolProfile} />
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
-              <div className="flex gap-2">
-                <Button size="sm" onClick={() => window.print()}>Print receipt</Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => window.open(`/billing/receipt/${encodeURIComponent(selectedReceipt.id)}`, '_blank')}
-                >
-                  Open in new window
+      <Dialog open={!!selectedReceipt} onOpenChange={(open) => !open && setSelectedReceipt(null)}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto p-0">
+          <DialogHeader className="sr-only">
+            <DialogTitle>Payment receipt</DialogTitle>
+          </DialogHeader>
+          {selectedReceipt && (
+            <div className="p-6">
+              <ReceiptSummary invoice={selectedReceipt} school={schoolProfile} />
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-3 print:hidden">
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" onClick={() => window.print()}>Print receipt</Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const url = selectedReceipt.receipt_url && /^https?:\/\//i.test(selectedReceipt.receipt_url)
+                        ? selectedReceipt.receipt_url
+                        : `/billing/receipt/${encodeURIComponent(selectedReceipt.id)}`
+                      window.open(url, '_blank', 'noopener,noreferrer')
+                    }}
+                  >
+                    Open in new window
+                  </Button>
+                  {selectedReceipt.receipt_url && /^https?:\/\//i.test(selectedReceipt.receipt_url) && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => window.open(`/billing/receipt/${encodeURIComponent(selectedReceipt.id)}`, '_blank', 'noopener,noreferrer')}
+                    >
+                      Doodlepad receipt
+                    </Button>
+                  )}
+                </div>
+                <Button size="sm" variant="outline" onClick={() => setSelectedReceipt(null)}>
+                  Close
                 </Button>
               </div>
-              <Button size="sm" variant="outline" onClick={() => setSelectedReceipt(null)}>
-                Close
-              </Button>
             </div>
-          </div>
-        </div>
-      )}
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

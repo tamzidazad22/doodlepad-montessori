@@ -8,7 +8,7 @@ export type ReceiptSchool = { name: string; logoUrl: string | null }
 
 export type ReceiptInvoice = Pick<
   ParentInvoice,
-  'id' | 'title' | 'description' | 'amount' | 'currency' | 'paid_at' | 'payment_method' | 'students' | 'period_start' | 'period_end' | 'credit_applied_amount'
+  'id' | 'title' | 'description' | 'amount' | 'currency' | 'paid_at' | 'payment_method' | 'students' | 'period_start' | 'period_end' | 'credit_applied_amount' | 'receipt_url'
 > & { check_number?: string | null; line_items?: InvoiceLineItem[] | null }
 
 export function ReceiptSummary({ invoice, school }: { invoice: ReceiptInvoice; school?: ReceiptSchool }) {
