@@ -1,10 +1,11 @@
-import { createHash } from 'node:crypto'
 import { after, NextRequest, NextResponse } from 'next/server'
 import { authorizeSend, parseSendRequest, sendPlan } from '@/lib/newsletter-access'
 import { getNewsletter, markNewsletterSent, resolveNewsletterRecipients } from '@/lib/newsletter-server'
 import { BAD_BODY, errorResponse, newsletterContext, readBody, serverError, type NewsletterRequestContext } from '@/lib/newsletter-route'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { newsletterEmail } from '@/lib/newsletter-email'
+import { buildNewsletterMessage, emailNewsletter, prepareClaimedDelivery } from '@/lib/newsletter-delivery-server'
+import { claimNewsletter, markClaimFailed } from '@/lib/newsletter-schedule-server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getSchoolProfile } from '@/lib/school-profile'
 import { siteOrigin } from '@/lib/site-origin'
@@ -17,7 +18,8 @@ import type { Newsletter } from '@/lib/newsletter'
 // mode 'all':  needs confirm === true and the current version. The draft -> sent transition is made
 //              atomically in the database FIRST (mark_newsletter_sent), so a second click or a second
 //              tab cannot send twice. Only then is email sent, after the response.
-const SEND_GAP_MS = 600
+//              A scheduled or failed newsletter ("Send now") is instead claimed with one guarded update
+//              (scheduled -> sending), the same claim the cron job uses, then sent the same way.
 const TEST_COOLDOWN_MS = 5000
 const lastTest = new Map<string, number>()
 
@@ -63,6 +65,28 @@ export async function POST(req: NextRequest) {
 
     if (plan.action === 'send_test') return await sendTestCopy({ ctx: c.ctx, saved, origin, school })
 
+    // "Send now" for a scheduled (or failed) newsletter: claim it first, so the cron job and this click cannot both send.
+    if (saved.status === 'scheduled' || saved.status === 'failed') {
+      const claimed = await claimNewsletter({
+        id,
+        fromStatus: saved.status,
+        attempts: saved.send_attempts ?? 0,
+        schoolId: c.ctx.schoolId,
+        version,
+      })
+      if (!claimed) return errorResponse({ status: 409, error: 'This newsletter is already being sent or has changed. Reopen it to see where it stands.' })
+      const prepared = await prepareClaimedDelivery({ newsletter: claimed, schoolName: c.ctx.schoolName, origin })
+      if (!prepared.ok) {
+        // An operator-driven send is not retried behind their back: it shows as failed with the reason.
+        await markClaimFailed({ id, attempts: (claimed.send_attempts ?? 1), retryable: false, error: prepared.error })
+        return errorResponse({ status: 502, error: prepared.error })
+      }
+      after(async () => {
+        await prepared.deliver()
+      })
+      return NextResponse.json({ newsletter: prepared.newsletter, recipients: prepared.recipients })
+    }
+
     // 1. Atomic draft -> sent. If this fails nothing is sent.
     const marked = await markNewsletterSent({
       schoolId: c.ctx.schoolId,
@@ -74,29 +98,15 @@ export async function POST(req: NextRequest) {
     if (!marked.ok) return errorResponse(marked)
 
     // 2. Send after the response, a little apart, to stay under the email service's rate limit.
-    const message = newsletterEmail({
-      schoolName: school.name || c.ctx.schoolName,
-      logoUrl: school.logoUrl,
-      className: className ?? undefined,
-      title: saved.title,
-      sections: saved.sections,
-      dateRange: { from: saved.date_from, to: saved.date_to },
-      url: `${origin}/parents/newsletters/${id}`,
+    const message = buildNewsletterMessage({
+      newsletter: saved,
+      school,
+      fallbackSchoolName: c.ctx.schoolName,
+      className,
+      origin,
     })
     after(async () => {
-      let failed = 0
-      for (const to of emails) {
-        const result = await sendEmail({
-          to,
-          replyTo: school.contactEmail,
-          idempotencyKey: `newsletter-${id}-${createHash('sha256').update(to).digest('hex').slice(0, 24)}`,
-          ...message,
-        })
-        if (!result.sent) failed += 1
-        await new Promise((resolve) => setTimeout(resolve, SEND_GAP_MS))
-      }
-      // Counts only: addresses are never logged.
-      if (failed) console.error(`Newsletter ${id}: ${failed} of ${emails.length} emails failed.`)
+      await emailNewsletter({ id, emails, replyTo: school.contactEmail, message })
     })
     return NextResponse.json({ newsletter: marked.newsletter, recipients: emails.length })
   } catch (e) {

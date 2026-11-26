@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowUp, ImagePlus, Loader2, Megaphone, Plus, Send, PenLine, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, CalendarClock, ImagePlus, Loader2, Megaphone, Plus, Send, PenLine, Trash2, X } from 'lucide-react'
 import {
   MAX_BODY_LENGTH,
   MAX_IMAGE_CAPTION_LENGTH,
@@ -18,6 +18,14 @@ import {
   type NewsletterSection,
 } from '@/lib/newsletter'
 import { formatRange } from '@/lib/week-calendar'
+import {
+  formatScheduledFor,
+  MAX_SCHEDULE_DAYS,
+  schedulePresets,
+  toDateAndTime,
+  validateSchedule,
+  zoneLabel,
+} from '@/lib/newsletter-schedule'
 import type { NewsletterSettings } from '@/lib/newsletter-settings'
 import NewsletterSectionSettings from './NewsletterSectionSettings'
 
@@ -25,7 +33,9 @@ type ClassOption = { id: string; name: string }
 type Editing = {
   id: string | null
   version: number
-  status: 'draft' | 'sent'
+  status: Newsletter['status']
+  scheduledFor?: string | null
+  lastError?: string | null
   title: string
   dateFrom: string
   dateTo: string
@@ -51,6 +61,13 @@ const field =
   'w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]'
 const card = 'rounded-[12px] border border-[var(--line)] bg-white p-4 sm:p-5'
 
+const STATUS_LABEL: Record<string, string> = {
+  draft: 'Draft',
+  scheduled: 'Scheduled',
+  sending: 'Sending',
+  failed: 'Needs attention',
+  sent: 'Sent',
+}
 const snapshot = (e: Editing) => JSON.stringify([e.title, e.dateFrom, e.dateTo, e.classId, e.sections])
 const families = (n: number) => `${n} ${n === 1 ? 'family' : 'families'}`
 const longDate = (iso: string | null) =>
@@ -166,11 +183,17 @@ export default function NewslettersClient({
   today,
   schoolName,
   initialSettings,
+  timeZone,
+  scheduleAvailable,
 }: {
   classes: ClassOption[]
   today: string
   schoolName: string
   initialSettings: NewsletterSettings
+  /** The school's time zone: scheduled times are read and shown in it. */
+  timeZone: string
+  /** False until the schedule migration is applied; the Schedule send option is then hidden. */
+  scheduleAvailable: boolean
 }) {
   const [sectionSettings, setSectionSettings] = useState(initialSettings)
   const uid = useId()
@@ -183,6 +206,9 @@ export default function NewslettersClient({
   const [savedSnapshot, setSavedSnapshot] = useState('')
   const [audienceInfo, setAudienceInfo] = useState<Audience | null>(null)
   const [confirming, setConfirming] = useState(false)
+  const [scheduling, setScheduling] = useState(false)
+  const [schedDate, setSchedDate] = useState('')
+  const [schedTime, setSchedTime] = useState('08:00')
   const dialogRef = useRef<HTMLDialogElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
 
@@ -217,7 +243,10 @@ export default function NewslettersClient({
   }, [loadList])
 
   // How many families a saved draft would reach. Only a count comes back, never an address.
-  const draftId = screen.kind === 'edit' && editing?.status === 'draft' ? (editing.id ?? null) : null
+  const draftId =
+    screen.kind === 'edit' && (editing?.status === 'draft' || editing?.status === 'scheduled' || editing?.status === 'failed')
+      ? (editing.id ?? null)
+      : null
   useEffect(() => {
     if (!draftId) return
     let cancelled = false
@@ -384,8 +413,11 @@ export default function NewslettersClient({
       notes: [],
       sentAt: n.sent_at,
       recipientCount: n.recipient_count,
+      scheduledFor: n.scheduled_for ?? null,
+      lastError: n.last_error ?? null,
     }
     setEditing(opened)
+    setScheduling(false)
     setSavedSnapshot(snapshot(opened))
     setScreen({ kind: 'edit' })
   }
@@ -448,7 +480,7 @@ export default function NewslettersClient({
   }
 
   async function sendToFamilies() {
-    if (!editing?.id || editing.status !== 'draft') return
+    if (!editing?.id || !(editing.status === 'draft' || editing.status === 'scheduled' || editing.status === 'failed')) return
     setBusy(true)
     setStatus(null)
     const res = await request<{ newsletter: Newsletter; recipients: number }>('/api/newsletters/send', {
@@ -459,13 +491,72 @@ export default function NewslettersClient({
     setConfirming(false)
     if (!res.ok) return setStatus({ tone: 'error', text: res.error })
     const n = res.data.newsletter
-    setEditing({ ...editing, status: 'sent', version: n.version, sentAt: n.sent_at, recipientCount: n.recipient_count ?? res.data.recipients })
+    setEditing({
+      ...editing,
+      status: 'sent',
+      version: n.version,
+      sentAt: n.sent_at,
+      recipientCount: n.recipient_count ?? res.data.recipients,
+      scheduledFor: null,
+      lastError: null,
+    })
     setStatus({ tone: 'ok', text: `Sending to ${families(res.data.recipients)} now. Delivery problems are logged.` })
     void loadList()
   }
 
+  const presetsNow = scheduleAvailable ? schedulePresets(timeZone) : []
+
+  function startScheduling() {
+    if (!editing) return
+    const existing = editing.scheduledFor ? toDateAndTime(editing.scheduledFor, timeZone) : null
+    const first = presetsNow[0]
+    setSchedDate(existing?.date ?? first?.date ?? today)
+    setSchedTime(existing?.time ?? first?.time ?? '08:00')
+    setStatus(null)
+    setScheduling(true)
+  }
+
+  const schedCheck = scheduling ? validateSchedule({ date: schedDate, time: schedTime, timeZone }) : null
+
+  async function submitSchedule() {
+    if (!editing?.id || !schedCheck?.ok) return
+    setBusy(true)
+    setStatus(null)
+    const res = await request<{ newsletter: Newsletter }>('/api/newsletters/schedule', {
+      method: 'POST',
+      body: JSON.stringify({ id: editing.id, version: editing.version, date: schedDate, time: schedTime }),
+    })
+    setBusy(false)
+    if (!res.ok) return setStatus({ tone: 'error', text: res.error })
+    const n = res.data.newsletter
+    setEditing({ ...editing, status: n.status, version: n.version, scheduledFor: n.scheduled_for ?? null, lastError: null })
+    setScheduling(false)
+    setStatus({ tone: 'ok', text: `Scheduled for ${formatScheduledFor(n.scheduled_for ?? '', timeZone)}. Families have not been emailed yet.` })
+    void loadList()
+  }
+
+  async function cancelScheduled() {
+    if (!editing?.id) return
+    setBusy(true)
+    setStatus(null)
+    const res = await request<{ newsletter: Newsletter }>('/api/newsletters/schedule/cancel', {
+      method: 'POST',
+      body: JSON.stringify({ id: editing.id, version: editing.version }),
+    })
+    setBusy(false)
+    if (!res.ok) return setStatus({ tone: 'error', text: res.error })
+    const n = res.data.newsletter
+    const back: Editing = { ...editing, status: 'draft', version: n.version, scheduledFor: null, lastError: null }
+    setEditing(back)
+    setSavedSnapshot(snapshot(back))
+    setScheduling(false)
+    setStatus({ tone: 'ok', text: 'Schedule cancelled. This is a draft again and has not been sent.' })
+    void loadList()
+  }
+
   const patch = (changes: Partial<Editing>) => setEditing((e) => (e ? { ...e, ...changes } : e))
-  const readOnly = editing?.status === 'sent'
+  const readOnly = editing !== null && editing.status !== 'draft'
+  const isScheduledState = editing?.status === 'scheduled' || editing?.status === 'failed' || editing?.status === 'sending'
   const dirty = editing ? editing.id === null || snapshot(editing) !== savedSnapshot : false
   const audienceNow = audienceInfo && editing?.id && audienceInfo.id === editing.id ? audienceInfo : null
   const known = audienceNow && !('failed' in audienceNow) ? audienceNow : null
@@ -551,14 +642,21 @@ export default function NewslettersClient({
                         {n.updated_at ? ` · Updated ${new Date(n.updated_at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
                       </span>
                     </span>
-                    <span
-                      className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-                        n.status === 'sent'
-                          ? 'border-emerald-200 bg-[var(--emerald-tint)] text-emerald-900'
-                          : 'border-[var(--line)] bg-[var(--bg-soft)] text-slate-700'
-                      }`}
-                    >
-                      {n.status === 'sent' ? 'Sent' : 'Draft'}
+                    <span className="flex flex-col items-end gap-1">
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                          n.status === 'sent'
+                            ? 'border-emerald-200 bg-[var(--emerald-tint)] text-emerald-900'
+                            : n.status === 'failed'
+                              ? 'border-red-200 bg-red-50 text-red-800'
+                              : 'border-[var(--line)] bg-[var(--bg-soft)] text-slate-700'
+                        }`}
+                      >
+                        {STATUS_LABEL[n.status] ?? 'Draft'}
+                      </span>
+                      {n.status === 'scheduled' && n.scheduled_for && (
+                        <span className="text-xs text-[var(--slate)]">{formatScheduledFor(n.scheduled_for, timeZone)}</span>
+                      )}
                     </span>
                   </button>
                 </li>
@@ -746,15 +844,48 @@ export default function NewslettersClient({
             </button>
             <span className="text-sm text-[var(--slate)]">
               {formatRange(editing.dateFrom, editing.dateTo)} · {className(editing.classId || null)} ·{' '}
-              <strong className="text-[var(--navy)]">{readOnly ? 'Sent (read only)' : editing.id ? 'Draft' : 'Unsaved draft'}</strong>
+              <strong className="text-[var(--navy)]">{editing.status === 'sent' ? 'Sent (read only)' : isScheduledState ? `${STATUS_LABEL[editing.status]} (locked)` : editing.id ? 'Draft' : 'Unsaved draft'}</strong>
             </span>
           </div>
 
-          {readOnly ? (
+          {editing.status === 'sent' ? (
             <p className="rounded-[12px] border border-emerald-200 bg-[var(--emerald-tint)] px-4 py-3 text-sm font-semibold text-emerald-900">
               Sent to {families(editing.recipientCount ?? 0)}
               {editing.sentAt ? ` on ${longDate(editing.sentAt)}` : ''}. It can no longer be edited.
             </p>
+          ) : isScheduledState ? (
+            <div className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-soft)] px-4 py-3 text-sm text-[var(--navy)]">
+              {editing.status === 'sending' ? (
+                <p className="font-semibold">Sending to families now. Reopen it from the list in a moment to see it as sent.</p>
+              ) : editing.status === 'failed' ? (
+                <>
+                  <p className="font-semibold text-red-800">This scheduled send did not go out.</p>
+                  <p className="mt-1 text-red-800">{editing.lastError || 'Something went wrong.'}</p>
+                </>
+              ) : (
+                <p className="font-semibold">
+                  Scheduled for {formatScheduledFor(editing.scheduledFor ?? '', timeZone)}. Families have not been emailed yet.
+                </p>
+              )}
+              {editing.status !== 'sending' && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" className={btnPrimary} onClick={() => setConfirming(true)} disabled={busy || sendBlocked !== ''}>
+                    <Send className="h-4 w-4" aria-hidden="true" /> {editing.status === 'failed' ? 'Try again now' : 'Send now'}
+                  </button>
+                  <button type="button" className={btnSecondary} onClick={startScheduling} disabled={busy}>
+                    <CalendarClock className="h-4 w-4" aria-hidden="true" /> Reschedule
+                  </button>
+                  <button type="button" className={btnSecondary} onClick={() => void cancelScheduled()} disabled={busy}>
+                    {editing.status === 'failed' ? 'Return to draft' : 'Cancel schedule'}
+                  </button>
+                </div>
+              )}
+              <p className="mt-2 text-xs text-[var(--slate)]">
+                {sendBlocked ||
+                  `This would reach about ${families(known?.count ?? 0)} today. Families are checked again when it is sent, so anyone who joins or leaves before then is included or left out.`}{' '}
+                It is locked while scheduled. Cancel the schedule to edit it.
+              </p>
+            </div>
           ) : (
             <div className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-soft)] px-4 py-3 text-sm text-[var(--navy)]">
               <p>This draft has not been sent to families.</p>
@@ -765,12 +896,69 @@ export default function NewslettersClient({
                 <button type="button" className={btnPrimary} onClick={() => setConfirming(true)} disabled={busy || sendBlocked !== ''}>
                   <Send className="h-4 w-4" aria-hidden="true" /> Send to families
                 </button>
+                {scheduleAvailable && (
+                  <button type="button" className={btnSecondary} onClick={startScheduling} disabled={busy || sendBlocked !== ''}>
+                    <CalendarClock className="h-4 w-4" aria-hidden="true" /> Schedule send
+                  </button>
+                )}
               </div>
               <p className="mt-2 text-xs text-[var(--slate)]">
                 {sendBlocked ||
-                  `This would reach ${families(known?.count ?? 0)}${known?.capped ? ' (the first 200; one newsletter reaches up to 200 families)' : ''}. A test goes only to your own email.`}
+                  `This would reach ${families(known?.count ?? 0)}${known?.capped ? ' (the first 200; one newsletter reaches up to 200 families)' : ''}.${scheduleAvailable ? ' If you schedule it, this is an estimate: families are checked again when it is sent. ' : ' '}A test goes only to your own email.`}
               </p>
             </div>
+          )}
+
+          {scheduling && editing.id && (
+            <section aria-label="Schedule send" className={`${card} space-y-3`}>
+              <h2 className="text-base font-bold text-[var(--navy)]">{editing.status === 'draft' ? 'Schedule send' : 'Reschedule'}</h2>
+              <p className="text-sm text-[var(--slate)]">
+                Pick when families should get it. Until then it stays private, so nobody sees it while you finish. Times are in {zoneLabel(timeZone)}.
+              </p>
+              {presetsNow.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {presetsNow.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className={btnSecondary}
+                      aria-pressed={schedDate === p.date && schedTime === p.time}
+                      onClick={() => {
+                        setSchedDate(p.date)
+                        setSchedTime(p.time)
+                      }}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="text-sm font-semibold text-[var(--navy)]">
+                  Date
+                  <input type="date" className={`${field} mt-1`} value={schedDate} min={today} onChange={(e) => setSchedDate(e.target.value)} />
+                </label>
+                <label className="text-sm font-semibold text-[var(--navy)]">
+                  Time
+                  <input type="time" className={`${field} mt-1`} value={schedTime} onChange={(e) => setSchedTime(e.target.value)} />
+                </label>
+              </div>
+              <p className={`text-sm ${schedCheck && !schedCheck.ok ? 'text-red-700' : 'text-[var(--slate)]'}`} aria-live="polite">
+                {schedCheck && !schedCheck.ok
+                  ? schedCheck.error
+                  : schedCheck?.ok
+                    ? `It will go out ${formatScheduledFor(schedCheck.scheduledFor, timeZone)}, within about 15 minutes of that time. You can schedule up to ${MAX_SCHEDULE_DAYS} days ahead.`
+                    : ''}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={btnPrimary} onClick={() => void submitSchedule()} disabled={busy || !schedCheck?.ok}>
+                  {busy ? 'Scheduling...' : editing.status === 'draft' ? 'Schedule send' : 'Save new time'}
+                </button>
+                <button type="button" className={btnSecondary} onClick={() => setScheduling(false)} disabled={busy}>
+                  Cancel
+                </button>
+              </div>
+            </section>
           )}
 
           {editing.notes.length > 0 && (
@@ -964,7 +1152,7 @@ export default function NewslettersClient({
               </div>
             </dl>
             <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-              Sending cannot be undone. Families will be emailed and can read it in their portal straight away.
+              Sending cannot be undone. Families will be emailed and can read it in their portal straight away.{editing.status === 'scheduled' ? ' This replaces the schedule.' : ''}
             </p>
             <div className="mt-4 flex flex-wrap justify-end gap-2">
               <button ref={cancelRef} type="button" className={btnSecondary} onClick={() => setConfirming(false)} disabled={busy}>

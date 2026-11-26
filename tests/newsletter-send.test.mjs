@@ -196,21 +196,24 @@ test('sendPlan: every success action other than send_all never marks the newslet
 // Source-text wiring
 
 const send = src('src/app/api/newsletters/send/route.ts')
+const delivery = src('src/lib/newsletter-delivery-server.ts')
 const recipientsRoute = src('src/app/api/newsletters/recipients/route.ts')
 const server = src('src/lib/newsletter-server.ts')
 const client = src('src/app/(dashboard)/newsletters/NewslettersClient.tsx')
 
 test('send route: marks sent BEFORE any sendEmail call and sends inside after()', () => {
   const mark = send.indexOf('markNewsletterSent(')
-  const firstSend = send.indexOf('sendEmail(')
+  const firstSend = send.indexOf('emailNewsletter(')
   assert.ok(mark > 0 && firstSend > 0)
-  assert.ok(mark < firstSend, 'markNewsletterSent must come before sendEmail')
+  assert.ok(mark < firstSend, 'markNewsletterSent must come before emailNewsletter')
   assert.match(send, /import \{ after, NextRequest, NextResponse \} from 'next\/server'/)
-  const afterBlock = send.slice(send.indexOf('after(async'))
-  assert.match(afterBlock.slice(0, afterBlock.indexOf('\n    })\n') + 8), /sendEmail\(/)
-  assert.match(send, /SEND_GAP_MS = 600/)
+  const afterBlock = send.slice(send.lastIndexOf('after(async'))
+  assert.match(afterBlock.slice(0, afterBlock.indexOf('\n    })\n') + 8), /emailNewsletter\(/)
+  // The shared sender (also used by the scheduled-send cron) owns pacing, reply-to and idempotency.
+  assert.match(delivery, /SEND_GAP_MS = 600/)
+  assert.match(delivery, /replyTo: params\.replyTo/)
+  assert.match(delivery, /idempotencyKey: `newsletter-\$\{params\.id\}-/)
   assert.match(send, /replyTo: school\.contactEmail/)
-  assert.match(send, /idempotencyKey: `newsletter-\$\{id\}-/)
   assert.match(send, /if \(!marked\.ok\) return errorResponse\(marked\)/)
 })
 
@@ -235,10 +238,10 @@ test('send route: test mode goes only to the signed-in operator with a [Test] su
 })
 
 test('send route: never logs an address', () => {
-  const logs = send.match(/console\.(error|log|warn|info)\([^\n]*\)/g) ?? []
+  const logs = (send + delivery).match(/console\.(error|log|warn|info)\([^\n]*\)/g) ?? []
   assert.ok(logs.length >= 1)
   for (const l of logs) assert.doesNotMatch(l, /\$\{to\}|actorEmail|emails\.join|emails\[/, l)
-  assert.match(send, /\$\{failed\} of \$\{emails\.length\} emails failed/)
+  assert.match(delivery, /\$\{failed\} of \$\{params\.emails\.length\} emails failed/)
 })
 
 test('recipients: school filter on every query, cap, dedupe, lowercase, count only to the client', () => {
@@ -442,4 +445,12 @@ test('migration: mark_newsletter_sent is operator only, atomic, and a second cal
 test('migration: still one newsletters migration file (amended in place, never applied)', () => {
   assert.ok(existsSync(file('supabase/migrations/20261207_newsletters.sql')))
   assert.match(sql, /amended this file in place/)
+})
+
+test('sendPlan: scheduled and failed newsletters can be sent now; sending and sent cannot', () => {
+  for (const status of ['draft', 'scheduled', 'failed'])
+    assert.deepEqual({ ...plan({ newsletter: { status, version: 4 } }) }, { ok: true, action: 'send_all' })
+  assert.equal(plan({ newsletter: { status: 'sending', version: 4 } }).status, 409)
+  assert.equal(plan({ newsletter: { status: 'sent', version: 4 } }).status, 422)
+  assert.equal(plan({ newsletter: { status: 'scheduled', version: 5 } }).status, 409)
 })

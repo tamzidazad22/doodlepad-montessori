@@ -59,16 +59,17 @@ export function friendlyNewsletterError(error: DbError): { error: string; status
 
 const SUMMARY_COLUMNS =
   'id,school_id,class_id,title,date_from,date_to,status,sent_at,recipient_count,created_by,created_at,updated_at,version'
+// Added by the schedule migration; the list falls back to SUMMARY_COLUMNS until it is applied.
+const SCHEDULE_SUMMARY_COLUMNS = `${SUMMARY_COLUMNS},scheduled_for,last_error`
 
 export async function listNewsletters(
   schoolId: string,
 ): Promise<{ ok: true; newsletters: NewsletterSummary[] } | NewsletterFailure> {
-  const { data, error } = await admin()
-    .from('newsletters')
-    .select(SUMMARY_COLUMNS)
-    .eq('school_id', schoolId)
-    .order('updated_at', { ascending: false })
-    .limit(LIST_LIMIT)
+  const query = (columns: string) =>
+    admin().from('newsletters').select(columns).eq('school_id', schoolId).order('updated_at', { ascending: false }).limit(LIST_LIMIT)
+  let { data, error } = await query(SCHEDULE_SUMMARY_COLUMNS)
+  // Schedule columns missing (migration not applied yet): list without them.
+  if (error && ['42703', 'PGRST204'].includes(error.code ?? '')) ({ data, error } = await query(SUMMARY_COLUMNS))
   if (error) {
     if (isMissingSchema(error)) {
       warnMissingOnce(error)
@@ -76,7 +77,7 @@ export async function listNewsletters(
     }
     return { ok: false, error: 'Newsletters could not be loaded.', status: 500 }
   }
-  return { ok: true, newsletters: (data ?? []) as NewsletterSummary[] }
+  return { ok: true, newsletters: (data ?? []) as unknown as NewsletterSummary[] }
 }
 
 export async function getNewsletter(
@@ -126,7 +127,7 @@ export async function saveNewsletter(params: {
 export async function deleteDraft(schoolId: string, id: string): Promise<{ ok: true } | NewsletterFailure> {
   const found = await getNewsletter(schoolId, id)
   if (!found.ok) return found
-  if (found.newsletter.status !== 'draft') return { ok: false, error: 'Sent newsletters cannot be deleted.', status: 422 }
+  if (found.newsletter.status !== 'draft') return { ok: false, error: 'Only drafts can be deleted. Cancel the schedule first to return it to a draft.', status: 422 }
   const { data, error } = await admin()
     .from('newsletters')
     .delete()

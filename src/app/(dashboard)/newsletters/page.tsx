@@ -5,6 +5,8 @@ import { parseNewsletterSettings } from '@/lib/newsletter-settings'
 import { newsletterContext } from '@/lib/newsletter-route'
 import { getSchoolTimeZone } from '@/lib/school-week'
 import { todayIn } from '@/lib/week-calendar'
+import { schedulingAvailable } from '@/lib/newsletter-schedule-server'
+import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
 import NewslettersClient from './NewslettersClient'
 
 function Notice({ title, body }: { title: string; body: string }) {
@@ -37,8 +39,10 @@ export default async function NewslettersPage() {
   if (!result.ok) return <Notice title="Newsletters" body={result.error} />
 
   let today = new Date().toISOString().slice(0, 10)
+  let timeZone: string = DEFAULT_TIME_ZONE
   try {
-    today = todayIn(await getSchoolTimeZone(result.ctx.db, result.ctx.schoolId))
+    timeZone = await getSchoolTimeZone(result.ctx.db, result.ctx.schoolId)
+    today = todayIn(timeZone)
   } catch {
     // Fall back to the server date; the operator can still pick a custom range.
   }
@@ -47,6 +51,8 @@ export default async function NewslettersPage() {
   return <NewslettersClient
       classes={classes}
       today={today}
+      timeZone={timeZone}
+      scheduleAvailable={await schedulingAvailable()}
       schoolName={result.ctx.schoolName}
       initialSettings={parseNewsletterSettings(result.ctx.moduleVisibility?.newsletter_settings)}
     />

@@ -136,7 +136,9 @@ export function sendPlan(input: {
   recipientCount: number
 }): SendPlan {
   const { mode, newsletter } = input
-  if (mode === 'all' && newsletter.status !== 'draft') return bad('This newsletter was already sent.', 422)
+  if (mode === 'all' && newsletter.status === 'sending') return bad('This newsletter is being sent right now.', 409)
+  if (mode === 'all' && newsletter.status === 'sent') return bad('This newsletter was already sent.', 422)
+  // draft sends now; scheduled and failed are "Send now" (the route claims them first).
   if (input.version !== newsletter.version)
     return bad('This newsletter changed. Reopen it, check it and save before sending.', 409)
   if (mode === 'all' && input.confirm !== true) return bad('Confirm before sending to families.', 400)

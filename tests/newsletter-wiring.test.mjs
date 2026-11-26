@@ -51,7 +51,7 @@ test('server module: server-only, admin client, every query school-filtered, row
 test('server module: only drafts are deleted, RPC used for saves, errors mapped', () => {
   assert.match(server, /rpc\('save_newsletter'/)
   assert.match(server, /\.delete\(\)/)
-  assert.match(server, /Sent newsletters cannot be deleted/)
+  assert.match(server, /Only drafts can be deleted/)
   assert.match(server, /code === '42501'[\s\S]*status: 403/)
   assert.match(server, /isVersionConflictCode\(code\)[\s\S]*status: 409/)
   assert.match(server, /code === '23505'[\s\S]*status: 409/)
