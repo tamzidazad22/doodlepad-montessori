@@ -5,7 +5,7 @@ export const STUDENT_LOGIN_DOMAIN = 'students.doodlepad.invalid'
 export const USERNAME_PATTERN = /^[a-z0-9][a-z0-9._-]{2,29}$/
 
 export function normalizeUsername(value: unknown) {
-  return typeof value === 'string' ? value.trim().toLowerCase() : ''
+  return typeof value === 'string' ? value.trim().toLowerCase().replace(/\s+/g, '') : ''
 }
 
 export function isValidUsername(value: string) {

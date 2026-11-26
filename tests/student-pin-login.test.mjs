@@ -57,3 +57,8 @@ test('studentSecretToPassword leaves standard passwords unchanged', () => {
   assert.equal(login.studentSecretToPassword('mySecret99'), 'mySecret99')
   assert.equal(login.studentSecretToPassword('longerpassword'), 'longerpassword')
 })
+
+test('loginIdentifierToEmail normalizes whitespace in student names without @', () => {
+  assert.equal(login.loginIdentifierToEmail('Michael Jordan'), 'michaeljordan@students.doodlepad.invalid')
+  assert.equal(login.loginIdentifierToEmail('  Sarah   Connor  '), 'sarahconnor@students.doodlepad.invalid')
+})
