@@ -133,6 +133,8 @@ export function normalizeAttachments(raw: unknown): MessageAttachment[] {
 }
 
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024 // 25 MB
+/** Signed-URL lifetime for message attachments stored in the private bucket (1 year). */
+export const MESSAGE_ATTACHMENT_URL_TTL_SECONDS = 60 * 60 * 24 * 365
 
 export const ALLOWED_ATTACHMENT_EXTENSIONS = [
   'pdf',
