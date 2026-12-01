@@ -35,7 +35,8 @@ export function SendFormDialog({
 }) {
   const [families, setFamilies] = useState<PickerFamily[]>([])
   const [tracking, setTracking] = useState(true)
-  const [loading, setLoading] = useState(false)
+  // Parent keys this dialog by form id, so each open starts with fresh state.
+  const [loading, setLoading] = useState(!!form)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [resend, setResend] = useState(false)
   const [sending, setSending] = useState(false)
@@ -46,10 +47,6 @@ export function SendFormDialog({
   useEffect(() => {
     if (!formId) return
     let cancelled = false
-    setLoading(true)
-    setError('')
-    setSummary(null)
-    setResend(false)
     fetch(`/api/forms/send?formId=${encodeURIComponent(formId)}`)
       .then(async (res) => {
         const data = await res.json().catch(() => ({}))

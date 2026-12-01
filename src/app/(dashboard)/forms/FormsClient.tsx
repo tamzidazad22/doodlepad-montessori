@@ -1935,7 +1935,7 @@ export default function FormsClient({
         </Dialog>
       )}
 
-      <SendFormDialog form={sendingForm} onClose={() => setSendingForm(null)} />
+      <SendFormDialog key={sendingForm?.id ?? 'none'} form={sendingForm} onClose={() => setSendingForm(null)} />
 
       {/* Expression of Interest Dialog */}
       {showEoi && (
