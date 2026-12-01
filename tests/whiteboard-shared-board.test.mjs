@@ -215,3 +215,79 @@ test('undo targets only the latest drawing of this person that is still on the b
   assert.equal(sh.lastOwnObjectId([theirs('b1')], ana), null)
   assert.equal(sh.lastOwnObjectId([], ana), null)
 })
+
+// ---- clear suppression ----
+const sup = (o) => sh.shouldIgnoreServerSnapshot({ clearPending: true, clearVersion: null, snapshotVersion: 5, clearedAt: 1000, now: 1500, ...o })
+test('no clear pending: snapshots are never ignored', () => {
+  assert.equal(sup({ clearPending: false }), false)
+})
+test('clear not yet acknowledged: old snapshots are ignored', () => {
+  assert.equal(sup({ clearVersion: null }), true)
+})
+test('acknowledged clear: older snapshot ignored, snapshot at or after the clear version accepted', () => {
+  assert.equal(sup({ clearVersion: 7, snapshotVersion: 6 }), true)
+  assert.equal(sup({ clearVersion: 7, snapshotVersion: 7 }), false)
+  assert.equal(sup({ clearVersion: 7, snapshotVersion: 9 }), false)
+})
+test('suppression always ends after the grace window', () => {
+  assert.equal(sup({ clearVersion: null, now: 1000 + sh.SHARED_PENDING_GRACE_MS + 1 }), false)
+  assert.equal(sup({ clearVersion: 7, snapshotVersion: 1, now: 1000 + sh.SHARED_PENDING_GRACE_MS + 1 }), false)
+  assert.equal(sup({ clearVersion: null, now: 1000 + sh.SHARED_PENDING_GRACE_MS - 1 }), true)
+})
+
+// ---- keepalive chunking ----
+const bytes = (c) => new TextEncoder().encode(JSON.stringify({ add: c.add, remove: c.remove, clear: c.clear || undefined })).length
+const bigStroke = (id, n) => stroke(id, { points: Array.from({ length: n }, (_, i) => i * 1.5) })
+test('a small queue is a single chunk', () => {
+  const chunks = sh.chunkSharedQueue({ clear: false, add: [stroke('a'), stroke('b')], remove: ['x'] })
+  assert.equal(chunks.length, 1)
+  assert.deepEqual(chunks[0].remove, ['x'])
+  assert.equal(chunks[0].add.length, 2)
+})
+test('an empty queue yields no chunks', () => {
+  assert.deepEqual(sh.chunkSharedQueue({ clear: false, add: [], remove: [] }), [])
+})
+test('a large stroke list splits into chunks under the limit, in order, losing nothing', () => {
+  const adds = Array.from({ length: 40 }, (_, i) => bigStroke(`s${i}`, 600))
+  const chunks = sh.chunkSharedQueue({ clear: false, add: adds, remove: [] }, 10_000)
+  assert.ok(chunks.length > 1)
+  for (const c of chunks) {
+    assert.ok(bytes(c) <= 10_000, `chunk is ${bytes(c)} bytes`)
+    assert.ok(c.add.length <= sh.SHARED_MAX_ADD)
+  }
+  assert.deepEqual(chunks.flatMap((c) => c.add.map((o) => o.id)), adds.map((o) => o.id))
+})
+test('server limits hold per chunk even for tiny objects', () => {
+  const adds = Array.from({ length: 120 }, (_, i) => stroke(`t${i}`))
+  const removes = Array.from({ length: 450 }, (_, i) => `r${i}`)
+  const chunks = sh.chunkSharedQueue({ clear: false, add: adds, remove: removes }, 1_000_000)
+  for (const c of chunks) {
+    assert.ok(c.add.length <= sh.SHARED_MAX_ADD)
+    assert.ok(c.remove.length <= sh.SHARED_MAX_REMOVE)
+  }
+  assert.equal(chunks.flatMap((c) => c.add).length, 120)
+  assert.equal(chunks.flatMap((c) => c.remove).length, 450)
+})
+test('an oversized single object is sent alone, not dropped', () => {
+  const huge = bigStroke('huge', 5000)
+  const chunks = sh.chunkSharedQueue({ clear: false, add: [stroke('a'), huge, stroke('b')], remove: [] }, 5_000)
+  const hugeChunk = chunks.find((c) => c.add.some((o) => o.id === 'huge'))
+  assert.ok(hugeChunk)
+  assert.deepEqual(hugeChunk.add.map((o) => o.id), ['huge'])
+  assert.deepEqual(chunks.flatMap((c) => c.add.map((o) => o.id)), ['a', 'huge', 'b'])
+})
+test('clear goes in the first chunk, then removes, then adds', () => {
+  const adds = Array.from({ length: 10 }, (_, i) => bigStroke(`s${i}`, 600))
+  const chunks = sh.chunkSharedQueue({ clear: true, add: adds, remove: ['r1', 'r2'] }, 6_000)
+  assert.equal(chunks[0].clear, true)
+  assert.ok(chunks.slice(1).every((c) => !c.clear))
+  assert.deepEqual(chunks[0].remove, ['r1', 'r2'])
+  const firstAddChunk = chunks.findIndex((c) => c.add.length)
+  const lastRemoveChunk = chunks.map((c) => c.remove.length > 0).lastIndexOf(true)
+  assert.ok(lastRemoveChunk <= firstAddChunk)
+})
+test('a clear-only queue still produces a chunk', () => {
+  const chunks = sh.chunkSharedQueue({ clear: true, add: [], remove: [] })
+  assert.equal(chunks.length, 1)
+  assert.equal(chunks[0].clear, true)
+})

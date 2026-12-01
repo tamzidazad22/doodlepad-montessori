@@ -207,3 +207,62 @@ export function lastOwnObjectId(present: readonly BoardObject[], actor: SharedAc
   for (let i = present.length - 1; i >= 0; i--) if (present[i].by === actor.by) return present[i].id
   return null
 }
+
+// ---- Client: clear suppression and keepalive chunking ------------------------------------------
+
+/**
+ * After staff press Clear, the old board can still come back from a poll that lands before the clear
+ * reaches the server. Ignore server snapshots until the clear is acknowledged (its POST returned the
+ * version it produced) and a snapshot at that version or later arrives, or the grace window passes.
+ * A snapshot AT the clear's version is exactly the cleared state, so it is safe to accept.
+ */
+export function shouldIgnoreServerSnapshot(args: {
+  clearPending: boolean
+  clearVersion: number | null
+  snapshotVersion: number
+  clearedAt: number
+  now: number
+  graceMs?: number
+}): boolean {
+  if (!args.clearPending) return false
+  if (args.now - args.clearedAt > (args.graceMs ?? SHARED_PENDING_GRACE_MS)) return false
+  if (args.clearVersion === null) return true // the server has not acknowledged the clear yet
+  return args.snapshotVersion < args.clearVersion
+}
+
+export type SharedQueue = { add: BoardObject[]; remove: string[]; clear: boolean }
+
+export const SHARED_KEEPALIVE_MAX_BYTES = 48_000 // browsers cap keepalive bodies at about 64KB in total
+
+const byteLength = (s: string): number => (typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(s).length : s.length)
+
+/**
+ * Split a leftover queue into requests whose JSON stays under maxBytes (including `overheadBytes` for the
+ * envelope the caller adds). Order is kept: clear first, then removes, then adds. A single object bigger
+ * than the limit still goes out alone (the server's own limits decide), never silently dropped.
+ */
+export function chunkSharedQueue(queue: SharedQueue, maxBytes: number = SHARED_KEEPALIVE_MAX_BYTES, overheadBytes = 0): SharedQueue[] {
+  const chunks: SharedQueue[] = []
+  const base = overheadBytes + 40 // keys, braces, clear flag
+  let cur: SharedQueue = { add: [], remove: [], clear: queue.clear }
+  let size = base
+  const flushCur = () => {
+    if (cur.clear || cur.add.length || cur.remove.length) chunks.push(cur)
+    cur = { add: [], remove: [], clear: false }
+    size = base
+  }
+  for (const id of queue.remove) {
+    const n = byteLength(JSON.stringify(id)) + 1
+    if (cur.remove.length >= SHARED_MAX_REMOVE || (size + n > maxBytes && (cur.remove.length || cur.add.length))) flushCur()
+    cur.remove.push(id)
+    size += n
+  }
+  for (const obj of queue.add) {
+    const n = byteLength(JSON.stringify(obj)) + 1
+    if (cur.add.length >= SHARED_MAX_ADD || (size + n > maxBytes && (cur.remove.length || cur.add.length))) flushCur()
+    cur.add.push(obj)
+    size += n
+  }
+  flushCur()
+  return chunks
+}

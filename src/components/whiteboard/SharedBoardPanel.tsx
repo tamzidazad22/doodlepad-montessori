@@ -10,12 +10,14 @@ import {
   SHARED_MAX_ADD,
   SHARED_MAX_REMOVE,
   SHARED_POLL_MS,
+  chunkSharedQueue,
   diffCanvasChange,
   emptyPending,
   lastOwnObjectId,
   reconcileShared,
   sharedAuthorColor,
   sharedParticipants,
+  shouldIgnoreServerSnapshot,
   type PendingChanges,
   type SharedActor,
 } from '@/lib/whiteboard-shared'
@@ -57,6 +59,9 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const version = useRef<number | null>(null)
   const alive = useRef(true)
+  // A staff Clear in progress: server snapshots are ignored until it is acknowledged (see shouldIgnoreServerSnapshot).
+  const clearState = useRef<{ pending: boolean; version: number | null; at: number }>({ pending: false, version: null, at: 0 })
+  const clearEpoch = useRef(0)
   // Staff learn their real id from the server (it is what the server stamps); students already know theirs.
   const [me, setMe] = useState<SharedActor>(actor)
   const actorRef = useRef(me)
@@ -91,7 +96,12 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
     const batch: Queue = { clear: q.clear, add: q.add.slice(0, SHARED_MAX_ADD), remove: q.remove.slice(0, SHARED_MAX_REMOVE) }
     queue.current = { clear: false, add: q.add.slice(batch.add.length), remove: q.remove.slice(batch.remove.length) }
     inflight.current = true
+    const epoch = clearEpoch.current
+    const liftClear = () => {
+      if (batch.clear && epoch === clearEpoch.current) clearState.current = { pending: false, version: null, at: 0 }
+    }
     const requeue = () => {
+      if (epoch !== clearEpoch.current) return // a newer Clear happened meanwhile: never resurrect older drawings
       queue.current = { clear: queue.current.clear || batch.clear, add: [...batch.add, ...queue.current.add], remove: [...batch.remove, ...queue.current.remove] }
     }
     const rollback = () => {
@@ -104,6 +114,11 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
       if (!alive.current) return
       if (res.ok) {
         failures.current = 0
+        if (batch.clear && epoch === clearEpoch.current) {
+          const ack = (await res.json().catch(() => ({}))) as { version?: number }
+          if (typeof ack.version === 'number') clearState.current.version = ack.version
+          else clearState.current = { pending: false, version: null, at: 0 }
+        }
         const at = Date.now()
         const addIds = new Set(batch.add.map((o) => o.id))
         const removeIds = new Set(batch.remove)
@@ -117,15 +132,18 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
         if (res.status === 503 || data.unavailable) {
           pending.current = emptyPending()
           queue.current = { add: [], remove: [], clear: false }
+          clearState.current = { pending: false, version: null, at: 0 }
           onUnavailable()
         } else if (res.status >= 500 || res.status === 409) {
           failures.current += 1
           if (failures.current > MAX_RETRIES) {
             failures.current = 0
+            liftClear()
             rollback()
             setNotice('Some drawings could not be shared. Try again.')
           } else requeue()
         } else {
+          liftClear()
           rollback()
           if (res.status === 403 && /off/i.test(data.error || '')) setCollab(false)
           setNotice(data.error || 'That could not be shared.')
@@ -135,6 +153,7 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
       failures.current += 1
       if (failures.current > MAX_RETRIES) {
         failures.current = 0
+        liftClear()
         rollback()
         setNotice('You seem to be offline. Some drawings were not shared.')
       } else requeue()
@@ -156,17 +175,42 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
     timer.current = setTimeout(() => void flush(), SHARED_FLUSH_MS)
   }, [flush])
 
-  // Leaving the tab sends whatever is still waiting.
+  // Leaving the tab (or hiding the page) sends whatever is still waiting, in keepalive-sized pieces.
   useEffect(() => {
     alive.current = true
     const q = queue
     const t = timer
     const send = post
-    return () => {
-      alive.current = false
+    const pend = pending
+    const drain = () => {
       clearTimeout(t.current)
       const left = q.current
-      if (left.clear || left.add.length || left.remove.length) void send({ add: left.add.slice(0, SHARED_MAX_ADD), remove: left.remove.slice(0, SHARED_MAX_REMOVE), clear: left.clear || undefined }, true).catch(() => undefined)
+      if (!left.clear && !left.add.length && !left.remove.length) return
+      q.current = { add: [], remove: [], clear: false }
+      const at = Date.now()
+      const sent = new Set(left.add.map((o) => o.id))
+      const gone = new Set(left.remove)
+      pend.current = {
+        adds: pend.current.adds.map((a) => (sent.has(a.obj.id) ? { ...a, sentAt: at } : a)),
+        removes: pend.current.removes.map((r) => (gone.has(r.id) ? { ...r, sentAt: at } : r)),
+      }
+      // post() adds a small envelope (class, session, student); reserve room for it.
+      const chunks = chunkSharedQueue(left, undefined, 400)
+      const go = (c: Queue) => send({ add: c.add, remove: c.remove, clear: c.clear || undefined }, true).catch(() => undefined)
+      // The chunk holding the clear goes first; the rest follow once it has been sent.
+      const [first, ...rest] = chunks
+      void go(first).then(() => rest.forEach((c) => void go(c)))
+    }
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') drain()
+    }
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('pagehide', drain)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      window.removeEventListener('pagehide', drain)
+      alive.current = false
+      drain()
     }
   }, [post])
 
@@ -195,6 +239,12 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
         const doc = data.board ? deserializeBoard(data.board.doc) : null
         setCollab(doc?.collaborative === true)
         const v = data.board?.version ?? 0
+        const cs = clearState.current
+        if (cs.pending && shouldIgnoreServerSnapshot({ clearPending: true, clearVersion: cs.version, snapshotVersion: v, clearedAt: cs.at, now: Date.now() })) {
+          setLoaded(true)
+          return
+        }
+        if (cs.pending) clearState.current = { pending: false, version: null, at: 0 }
         const idle = !pending.current.adds.length && !pending.current.removes.length
         if (v !== version.current || !idle) {
           version.current = v
@@ -255,6 +305,8 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
   const onClear = () => {
     if (me.staff) {
       if (!window.confirm('Clear the shared board for everyone?')) return
+      clearEpoch.current += 1
+      clearState.current = { pending: true, version: null, at: Date.now() }
       queue.current = { add: [], remove: [], clear: true }
       pending.current = emptyPending()
       server.current = []
