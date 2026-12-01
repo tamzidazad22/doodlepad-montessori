@@ -112,6 +112,7 @@ test('submission ignores excluded values and checks visible required questions',
     ack_program_details: true,
     ack_waiver: true,
     ack_terms: true,
+    ack_handbook: true,
     signed_name: 'Sara Hossain',
     children: [{
       first_name: 'Maya',

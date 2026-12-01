@@ -190,6 +190,7 @@ export const CORE_QUESTION_SECTIONS: CoreQuestionSection[] = [
       { id: 'ack_program_details', label: 'I have read the program details.', type: 'checkbox', required: true, locked: true },
       { id: 'ack_waiver', label: 'I accept the liability waiver.', type: 'checkbox', required: true, locked: true },
       { id: 'ack_terms', label: 'I accept the terms.', type: 'checkbox', required: true, locked: true },
+      { id: 'ack_handbook', label: 'I have read the school handbook.', type: 'checkbox', required: true, locked: true },
       {
         id: 'signed_name',
         label: 'Type your full name to sign',

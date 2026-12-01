@@ -26,6 +26,7 @@ const valid = (over = {}) => ({
   ack_program_details: true,
   ack_waiver: true,
   ack_terms: true,
+  ack_handbook: true,
   signed_name: 'Sara Hossain',
   ...over,
 })
@@ -60,6 +61,8 @@ test('required fields, consent and signature are enforced', () => {
   assert.match(parse(valid({ ack_waiver: false })).error, /waiver/)
   assert.match(parse(valid({ ack_terms: undefined })).error, /terms/)
   assert.match(parse(valid({ ack_program_details: false })).error, /program/)
+  assert.match(parse(valid({ ack_handbook: false })).error, /handbook/)
+  assert.match(parse(valid({ ack_handbook: undefined })).error, /handbook/)
   assert.match(parse(valid({ signed_name: '' })).error, /sign/)
 })
 
