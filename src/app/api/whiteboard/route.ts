@@ -26,8 +26,9 @@ export async function GET(req: NextRequest) {
       .eq('school_id', schoolId)
       .eq('class_id', classId)
     q = sessionId ? q.eq('session_id', sessionId) : q.is('session_id', null)
-    if (access.role === 'student') q = q.or(`kind.eq.teacher,student_id.eq.${access.student!.id}`)
-    if (access.role === 'parent') q = q.or(`kind.eq.teacher,student_id.in.(${parentChildIds.join(',')})`)
+    // Everyone in the scope may read the teacher board and the shared board; student boards stay private.
+    if (access.role === 'student') q = q.or(`kind.eq.teacher,kind.eq.shared,student_id.eq.${access.student!.id}`)
+    if (access.role === 'parent') q = q.or(`kind.eq.teacher,kind.eq.shared,student_id.in.(${parentChildIds.join(',')})`)
     const { data, error } = await q.limit(200)
     if (error) {
       if (isMissingBoardsTable(error)) return NextResponse.json({ boards: [], unavailable: true })

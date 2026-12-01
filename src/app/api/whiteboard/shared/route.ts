@@ -1,0 +1,141 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { authorizeParentWrite, boardKey, createEmptyBoard, deserializeBoard } from '@/lib/whiteboard'
+import {
+  SHARED_MAX_BODY_BYTES,
+  SHARED_MAX_RETRIES,
+  applySharedChange,
+  firstNameOf,
+  isSharedBoardUnavailable,
+  sharedUnavailableBody,
+  type SharedActor,
+} from '@/lib/whiteboard-shared'
+import { resolveWhiteboardScope, type ScopeResult } from '@/lib/whiteboard-server'
+import { normalizeModuleVisibility } from '@/lib/modules'
+
+type Scope = Extract<ScopeResult, { ok: true }>
+
+// Shared (collaborative) board. One row per class/session: kind 'shared', student_id NULL.
+// GET  /api/whiteboard/shared?class=&session=  -> { board: { doc, version, updated_at } | null }
+// POST /api/whiteboard/shared { classId, sessionId?, studentId?, add?, remove?, clear?, collaborative? }
+// Changes are merged by object id on the server (compare-and-swap on `version`), never a whole-board replace.
+
+async function moduleOff(scope: Scope): Promise<boolean> {
+  const { data } = await scope.access.db.from('schools').select('module_visibility').eq('id', scope.schoolId).maybeSingle()
+  const mv = normalizeModuleVisibility(data?.module_visibility)
+  return mv.curriculum === false || mv['curriculum.whiteboard_studio'] === false
+}
+
+const disabled = () =>
+  NextResponse.json({ error: 'Whiteboard live sharing is turned off in your school settings.', unavailable: true, reason: 'disabled_by_admin' }, { status: 403 })
+
+const unavailable = () => NextResponse.json(sharedUnavailableBody(), { status: 503 })
+
+export async function GET(req: NextRequest) {
+  try {
+    const p = req.nextUrl.searchParams
+    const scope = await resolveWhiteboardScope(p.get('class'), p.get('session'))
+    if (!scope.ok) return NextResponse.json({ error: scope.error }, { status: scope.status })
+    if (await moduleOff(scope)) return NextResponse.json({ board: null, unavailable: true, reason: 'disabled_by_admin' })
+    const { access, schoolId, classId, sessionId } = scope
+    const key = boardKey({ sessionId, classId, kind: 'shared' })
+    const { data, error } = await access.db
+      .from('whiteboard_boards')
+      .select('doc,version,updated_at')
+      .eq('school_id', schoolId)
+      .eq('board_key', key)
+      .maybeSingle()
+    if (error) {
+      if (isSharedBoardUnavailable(error)) return unavailable()
+      throw error
+    }
+    return NextResponse.json({ board: data ? { doc: deserializeBoard(data.doc), version: data.version, updated_at: data.updated_at } : null })
+  } catch {
+    return NextResponse.json({ error: 'The shared board could not be loaded. Try again.' }, { status: 500 })
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    if (Number(req.headers.get('content-length') || 0) > SHARED_MAX_BODY_BYTES)
+      return NextResponse.json({ error: 'That is too much to send at once.' }, { status: 413 })
+    let body: Record<string, unknown>
+    try {
+      body = (await req.json()) as Record<string, unknown>
+    } catch {
+      return NextResponse.json({ error: 'Send the change as JSON.' }, { status: 400 })
+    }
+    const scope = await resolveWhiteboardScope(body.classId, body.sessionId)
+    if (!scope.ok) return NextResponse.json({ error: scope.error }, { status: scope.status })
+    if (await moduleOff(scope)) return disabled()
+    const { access, schoolId, classId, sessionId, parentChildIds } = scope
+
+    // Who is acting. Authors are decided here from the signed-in user, never from the request body.
+    let actor: SharedActor
+    if (access.role === 'parent') {
+      const decision = authorizeParentWrite('student', body.studentId, parentChildIds)
+      if (!decision.ok) return NextResponse.json({ error: decision.error }, { status: decision.status })
+      const kids = ('children' in access ? access.children : []) as { id: string; first_name?: string | null }[]
+      actor = { staff: false, by: decision.studentId, byName: firstNameOf(kids.find((k) => k.id === decision.studentId)?.first_name, 'Student') }
+    } else if (access.role === 'student') {
+      actor = { staff: false, by: access.student!.id as string, byName: firstNameOf(access.student!.first_name, 'Student') }
+    } else {
+      const meta = access.user.user_metadata as Record<string, unknown> | undefined
+      actor = { staff: true, by: access.user.id, byName: firstNameOf(meta?.full_name ?? meta?.name, 'Teacher') }
+    }
+
+    const key = boardKey({ sessionId, classId, kind: 'shared' })
+    const change = { add: body.add, remove: body.remove, clear: body.clear, collaborative: body.collaborative }
+    for (let attempt = 0; attempt < SHARED_MAX_RETRIES; attempt++) {
+      const { data: row, error: readError } = await access.db
+        .from('whiteboard_boards')
+        .select('id,doc,version')
+        .eq('school_id', schoolId)
+        .eq('board_key', key)
+        .maybeSingle()
+      if (readError) {
+        if (isSharedBoardUnavailable(readError)) return unavailable()
+        throw readError
+      }
+      const result = applySharedChange(row ? deserializeBoard(row.doc) : createEmptyBoard(), change, actor)
+      if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
+      const now = new Date().toISOString()
+      if (!row) {
+        if (!result.changed) return NextResponse.json({ ok: true, version: 0, collaborative: false })
+        const { error } = await access.db.from('whiteboard_boards').insert({
+          school_id: schoolId,
+          class_id: classId,
+          session_id: sessionId,
+          student_id: null,
+          kind: 'shared',
+          board_key: key,
+          doc: result.doc,
+          ready: false,
+          version: 1,
+          updated_by: access.user.id,
+          updated_at: now,
+        })
+        if (!error) return NextResponse.json({ ok: true, version: 1, collaborative: result.doc.collaborative === true })
+        if (isSharedBoardUnavailable(error)) return unavailable()
+        if (error.code === '23505') continue // someone created it first: re-read and merge
+        throw error
+      }
+      const version = row.version as number
+      if (!result.changed) return NextResponse.json({ ok: true, version, collaborative: result.doc.collaborative === true })
+      const { data: updated, error } = await access.db
+        .from('whiteboard_boards')
+        .update({ doc: result.doc, version: version + 1, updated_by: access.user.id, updated_at: now })
+        .eq('id', row.id)
+        .eq('version', version)
+        .select('id')
+      if (error) {
+        if (isSharedBoardUnavailable(error)) return unavailable()
+        throw error
+      }
+      if (updated && updated.length) return NextResponse.json({ ok: true, version: version + 1, collaborative: result.doc.collaborative === true })
+      // The version moved under us: another person saved first. Re-read, re-merge, try again.
+    }
+    return NextResponse.json({ error: 'The board is busy. Try again.', retry: true }, { status: 409 })
+  } catch {
+    return NextResponse.json({ error: 'Your drawing could not be shared. Try again.' }, { status: 500 })
+  }
+}

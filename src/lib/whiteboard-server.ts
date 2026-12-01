@@ -1,6 +1,7 @@
 import 'server-only'
 import { workflowAccess } from '@/lib/workflow-access'
 import { isUuid, parentAllowedChildIds } from '@/lib/whiteboard'
+import { isMissingBoardsTableError } from '@/lib/whiteboard-shared'
 
 export type WhiteboardAccess = Exclude<Awaited<ReturnType<typeof workflowAccess>>, { error: string }>
 export type ScopeResult =
@@ -9,12 +10,7 @@ export type ScopeResult =
 
 /** True when the whiteboard_boards migration has not been applied yet. */
 export function isMissingBoardsTable(error: { code?: string; message?: string } | null | undefined): boolean {
-  if (!error) return false
-  return (
-    error.code === '42P01' ||
-    error.code === 'PGRST205' ||
-    /whiteboard_boards/.test(error.message || '') && /(does not exist|schema cache|not find)/i.test(error.message || '')
-  )
+  return isMissingBoardsTableError(error)
 }
 
 /**
