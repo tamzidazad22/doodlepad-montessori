@@ -194,3 +194,10 @@ test('attachment logic: size validation rejects files > 25MB and empty files', (
   assert.equal(emptyFile.valid, false)
   assert.equal(emptyFile.status, 400)
 })
+
+test('attachment logic: parent JPG/PNG uploads are allowed and signed URLs live long enough', () => {
+  assert.equal(m.isAllowedAttachmentFile('homework.JPG', 'image/jpeg'), true)
+  assert.equal(m.isAllowedAttachmentFile('note.png', 'image/png'), true)
+  assert.equal(m.isAllowedAttachmentFile('phone-photo.jpg', ''), true)
+  assert.ok(m.MESSAGE_ATTACHMENT_URL_TTL_SECONDS >= 60 * 60 * 24 * 30)
+})
