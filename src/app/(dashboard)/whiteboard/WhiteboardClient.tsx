@@ -47,6 +47,8 @@ type Props = {
   initialClassId: string
   initialSessionId: string
   self?: { id: string; name: string }
+  /** Parent view: the children (first names only) this parent may draw as in this class/session. */
+  drawAs?: { id: string; name: string }[]
   gradebookEnabled?: boolean
 }
 
@@ -80,6 +82,35 @@ export default function WhiteboardClient(props: Props) {
     window.history.replaceState(null, '', `${window.location.pathname}${q.toString() ? `?${q}` : ''}`)
   }, [session, klass])
 
+  // Parent view: who is drawing. Remembered per device, per class/session; every save is still verified by the server.
+  const drawAs = props.drawAs
+  const choiceKey = `doodlepad.whiteboard.child:${klass?.id ?? ''}:${session?.id ?? ''}`
+  const [childId, setChildId] = useState<string | null>(null)
+  const [choiceReady, setChoiceReady] = useState(!drawAs)
+  useEffect(() => {
+    if (!drawAs) return
+    let saved: string | null = null
+    try {
+      saved = window.localStorage.getItem(choiceKey)
+    } catch {
+      saved = null
+    }
+    // localStorage is only readable after hydration, so the remembered child is applied in an effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setChildId(drawAs.find((c) => c.id === saved)?.id ?? (drawAs.length === 1 ? drawAs[0].id : null))
+    setChoiceReady(true)
+  }, [drawAs, choiceKey])
+  const chooseChild = (id: string | null) => {
+    setChildId(id)
+    if (!id) return
+    try {
+      window.localStorage.setItem(choiceKey, id)
+    } catch {
+      // Private mode: the choice just is not remembered.
+    }
+  }
+  const child = drawAs?.find((c) => c.id === childId) ?? null
+
   const [themeQuestion, setThemeQuestion] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null
     return new URLSearchParams(window.location.search).get('themeQuestion')
@@ -104,7 +135,7 @@ export default function WhiteboardClient(props: Props) {
             {session ? sessionHeading(session, klass.name) : `Class board - ${klass.name}`}
           </h1>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className={`flex flex-wrap gap-2${drawAs ? ' hidden' : ''}`}>
           {classes.length > 1 && (
             <label className="text-xs font-semibold text-slate-600">
               <span className="sr-only">Class</span>
@@ -137,7 +168,33 @@ export default function WhiteboardClient(props: Props) {
           </label>
         </div>
       </header>
-      <Studio key={`${klass.id}:${session?.id ?? ''}`} {...props} klass={klass} session={session} themeQuestion={themeQuestion} onClearThemeQuestion={() => setThemeQuestion(null)} />
+      {drawAs && child && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3" data-testid="drawing-as-banner">
+          <p className="text-base font-bold text-[var(--navy)]">Drawing as {child.name}</p>
+          {drawAs.length > 1 && (
+            <button type="button" className={secondary} onClick={() => setChildId(null)}>
+              Switch
+            </button>
+          )}
+        </div>
+      )}
+      {drawAs && !child ? (
+        choiceReady && (
+          <div className="rounded-xl border border-[var(--line)] bg-white p-6" data-testid="who-is-drawing">
+            <h2 className="text-lg font-bold text-[var(--navy)]">Who&apos;s drawing?</h2>
+            <p className="mt-1 text-sm text-[var(--slate)]">Pick a child. You can switch any time.</p>
+            <div className="mt-4 flex flex-wrap gap-3">
+              {drawAs.map((c) => (
+                <button key={c.id} type="button" className={primary} onClick={() => chooseChild(c.id)}>
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )
+      ) : (
+      <Studio key={`${klass.id}:${session?.id ?? ''}:${child?.id ?? ''}`} {...props} self={child ?? props.self} klass={klass} session={session} themeQuestion={themeQuestion} onClearThemeQuestion={() => setThemeQuestion(null)} />
+      )}
     </div>
   )
 }
@@ -348,6 +405,27 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
     }, 1200)
     return () => clearTimeout(t)
   }, [hist.present, template, ready, broadcasting, isTeacher, self?.id, putBoard, unavailable])
+
+  // Leaving this board (switching child, class or session) saves pending edits to the board this Studio owned,
+  // using the ids captured here so they can never land on whichever board loads next.
+  const latest = useRef({ objects: hist.present, template, ready, broadcasting, isTeacher, selfId: self?.id ?? null, classId: klass.id, sessionId, unavailable })
+  useEffect(() => {
+    latest.current = { objects: hist.present, template, ready, broadcasting, isTeacher, selfId: self?.id ?? null, classId: klass.id, sessionId, unavailable }
+  })
+  useEffect(
+    () => () => {
+      const l = latest.current
+      if (!dirty.current || !loaded.current || l.unavailable) return
+      if (!l.isTeacher && !l.selfId) return
+      const doc: BoardDoc = { ...createEmptyBoard(l.template), objects: l.objects, ...(l.isTeacher ? { broadcasting: l.broadcasting } : {}) }
+      void fetch('/api/whiteboard', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ classId: l.classId, sessionId: l.sessionId, kind: l.isTeacher ? 'teacher' : 'student', studentId: l.isTeacher ? null : l.selfId, doc, ready: l.ready }),
+      }).catch(() => undefined)
+    },
+    [],
+  )
 
   // Polling seam: persisted API + bounded interval, cleaned up on unmount. Replace this effect with a
   // Supabase realtime subscription later; the PUT/GET contract in /api/whiteboard stays the same.

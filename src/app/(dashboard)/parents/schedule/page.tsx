@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { PortalPage, EmptyNote, childColor } from '@/components/portal/PortalPage'
 import { ChildFilter } from '@/components/portal/ChildFilter'
 import { getParentBase, loadSessions } from '@/lib/parent-portal-server'
@@ -25,6 +26,8 @@ export default async function ParentSchedulePage({
     const key = dayKey(session.starts_at, session.timezone)
     days.set(key, [...(days.get(key) ?? []), session])
   }
+  const boardOn =
+    base.moduleVisibility.curriculum !== false && base.moduleVisibility['curriculum.whiteboard_studio'] !== false
   const todayKey = new Intl.DateTimeFormat('en-CA').format(now)
 
   return (
@@ -81,6 +84,14 @@ export default async function ParentSchedulePage({
                                 {timeRange(session.starts_at, session.ends_at, session.timezone)}
                                 {session.class_name ? ` · ${session.class_name}` : ''}
                               </p>
+                              {boardOn && !cancelled && session.class_id && (
+                                <Link
+                                  href={`/parents/whiteboard?class=${session.class_id}&session=${session.id}`}
+                                  className="mt-2 inline-flex h-8 items-center rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-bold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                                >
+                                  Join whiteboard
+                                </Link>
+                              )}
                             </div>
                           </li>
                         )
