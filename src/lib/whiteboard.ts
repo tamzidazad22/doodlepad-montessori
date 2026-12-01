@@ -423,3 +423,35 @@ export const BOARD_BUTTON_NAVY = 'border-2 border-[var(--navy)] bg-[var(--navy)]
 
 /** Distinct border/badge colors for participant presence pills, cycled by student index. */
 export const PARTICIPANT_COLORS = ['#2563eb', '#059669', '#d97706', '#dc2626', '#7c3aed', '#0891b2'] as const
+
+// ---- Parent access (pure, server-verified on every request) -----------------------------------
+
+/**
+ * The children a parent may draw as in a class (and optional session): linked to their family, admitted,
+ * enrolled in the class and, when a session is chosen, in that session. Order follows `linkedChildIds`.
+ */
+export function parentAllowedChildIds(
+  linkedChildIds: readonly string[],
+  classStudentIds: readonly string[] | null | undefined,
+  sessionStudentIds?: readonly string[] | null,
+): string[] {
+  const inClass = new Set(classStudentIds ?? [])
+  const inSession = sessionStudentIds ? new Set(sessionStudentIds) : null
+  return [...new Set(linkedChildIds)].filter((id) => inClass.has(id) && (!inSession || inSession.has(id)))
+}
+
+export type ParentWriteDecision = { ok: true; studentId: string } | { ok: false; status: number; error: string }
+
+/** Parents can only write the 'student' board of a child they are currently allowed to act as. */
+export function authorizeParentWrite(kind: unknown, studentId: unknown, allowedChildIds: readonly string[]): ParentWriteDecision {
+  if (kind !== 'student') return { ok: false, status: 403, error: 'You can only change your child\u2019s board.' }
+  if (typeof studentId !== 'string' || !isUuid(studentId)) return { ok: false, status: 400, error: 'Choose who is drawing.' }
+  if (!allowedChildIds.includes(studentId)) return { ok: false, status: 403, error: 'That child is not in this class.' }
+  return { ok: true, studentId }
+}
+
+/** Whether a board row is visible to a parent: the teacher board, or any board of an allowed child. */
+export function parentCanSeeBoard(row: { kind: string; student_id: string | null }, allowedChildIds: readonly string[]): boolean {
+  if (row.kind === 'teacher') return true
+  return row.student_id !== null && allowedChildIds.includes(row.student_id)
+}

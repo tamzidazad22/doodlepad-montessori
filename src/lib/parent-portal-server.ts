@@ -196,6 +196,7 @@ export async function loadSessions(
   const className = new Map((classes || []).map((c) => [c.id as string, c.name as string]))
   return (data || []).map((s) => ({
     id: s.id as string,
+    class_id: s.class_id as string,
     student_ids: (s.student_ids as string[]).filter((id) => ids.includes(id)),
     starts_at: s.starts_at as string,
     ends_at: s.ends_at as string,
