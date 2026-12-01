@@ -358,7 +358,7 @@ export function EnrolmentForm({
   const [paymentSplit, setPaymentSplit] = useState(false)
   const [payment, setPayment] = useState<PaymentMethod | ''>('')
   const [subsidy, setSubsidy] = useState<YesNo>('no')
-  const [ack, setAck] = useState({ program: false, waiver: false, terms: false })
+  const [ack, setAck] = useState({ program: false, waiver: false, terms: false, handbook: false })
   const [customAnswers, setCustomAnswers] = useState<Record<string, unknown>>({})
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -454,6 +454,7 @@ export function EnrolmentForm({
       ack_program_details: ack.program,
       ack_waiver: ack.waiver,
       ack_terms: ack.terms,
+      ack_handbook: ack.handbook,
       signed_name: value('signed_name'),
     }
     const body = new FormData()
@@ -818,6 +819,13 @@ export function EnrolmentForm({
               {item.field.description && <p className={hintClass}>{item.field.description}</p>}
             </div>
           ))}
+          <div>
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <input type="checkbox" required={fields.ack_handbook.required} checked={ack.handbook}
+                onChange={(e) => setAck((prev) => ({ ...prev, handbook: e.target.checked }))} />
+              {fields.ack_handbook.label}
+            </label>
+          </div>
           <CoreInput field={fields.signed_name} id="signed_name" name="signed_name" maxLength={120} />
         </div>
         {renderCustomQuestions(questionsInSection('agreements'), 'mt-6 space-y-4')}
