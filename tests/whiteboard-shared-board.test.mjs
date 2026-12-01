@@ -208,9 +208,10 @@ test('canvas diff: new objects become adds stamped locally, own erases become re
   assert.deepEqual(sh.diffCanvasChange(current, [], teacher).remove, ['a1', 'b1'])
 })
 test('undo targets only the latest drawing of this person that is still on the board', () => {
-  const present = [stroke('a1'), stroke('a3')]
-  assert.equal(sh.lastOwnObjectId(['a1', 'a2', 'a3'], present), 'a3')
-  assert.equal(sh.lastOwnObjectId(['a1', 'a2', 'a3'], [stroke('a1')]), 'a1')
-  assert.equal(sh.lastOwnObjectId(['a2'], present), null)
-  assert.equal(sh.lastOwnObjectId([], present), null)
+  const mine = (id) => stroke(id, { by: 'stu-ana', byName: 'Ana' })
+  const theirs = (id) => stroke(id, { by: 'stu-ben', byName: 'Ben' })
+  assert.equal(sh.lastOwnObjectId([mine('a1'), theirs('b1'), mine('a2'), theirs('b2')], ana), 'a2')
+  assert.equal(sh.lastOwnObjectId([mine('a1'), theirs('b1')], ana), 'a1')
+  assert.equal(sh.lastOwnObjectId([theirs('b1')], ana), null)
+  assert.equal(sh.lastOwnObjectId([], ana), null)
 })

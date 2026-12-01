@@ -28,6 +28,11 @@ async function moduleOff(scope: Scope): Promise<boolean> {
 const disabled = () =>
   NextResponse.json({ error: 'Whiteboard live sharing is turned off in your school settings.', unavailable: true, reason: 'disabled_by_admin' }, { status: 403 })
 
+function staffActor(user: { id: string; user_metadata?: unknown }): SharedActor {
+  const meta = user.user_metadata as Record<string, unknown> | undefined
+  return { staff: true, by: user.id, byName: firstNameOf(meta?.full_name ?? meta?.name, 'Teacher') }
+}
+
 const unavailable = () => NextResponse.json(sharedUnavailableBody(), { status: 503 })
 
 export async function GET(req: NextRequest) {
@@ -48,7 +53,14 @@ export async function GET(req: NextRequest) {
       if (isSharedBoardUnavailable(error)) return unavailable()
       throw error
     }
-    return NextResponse.json({ board: data ? { doc: deserializeBoard(data.doc), version: data.version, updated_at: data.updated_at } : null })
+    // `you` lets teaching staff label and undo their own drawings (parents and students already know their child).
+    const you =
+      access.role === 'parent'
+        ? null
+        : access.role === 'student'
+          ? { staff: false, by: access.student!.id as string, byName: firstNameOf(access.student!.first_name, 'Student') }
+          : staffActor(access.user)
+    return NextResponse.json({ board: data ? { doc: deserializeBoard(data.doc), version: data.version, updated_at: data.updated_at } : null, you })
   } catch {
     return NextResponse.json({ error: 'The shared board could not be loaded. Try again.' }, { status: 500 })
   }
@@ -79,8 +91,7 @@ export async function POST(req: NextRequest) {
     } else if (access.role === 'student') {
       actor = { staff: false, by: access.student!.id as string, byName: firstNameOf(access.student!.first_name, 'Student') }
     } else {
-      const meta = access.user.user_metadata as Record<string, unknown> | undefined
-      actor = { staff: true, by: access.user.id, byName: firstNameOf(meta?.full_name ?? meta?.name, 'Teacher') }
+      actor = staffActor(access.user)
     }
 
     const key = boardKey({ sessionId, classId, kind: 'shared' })

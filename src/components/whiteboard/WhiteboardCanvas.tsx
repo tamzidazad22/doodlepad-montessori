@@ -10,6 +10,7 @@ import {
   type BoardTemplate,
   type ShapeKind,
 } from '@/lib/whiteboard'
+import { sharedAuthorColor } from '@/lib/whiteboard-shared'
 
 export type ToolId = 'pen' | 'highlighter' | ShapeKind | 'text' | 'sticky' | 'eraser'
 
@@ -167,16 +168,40 @@ export function drawObject(ctx: CanvasRenderingContext2D, o: BoardObject) {
   ctx.restore()
 }
 
-export type DrawOptions = { white?: boolean; template: BoardTemplate; layers: BoardObject[][] }
+/** Small name tag at the start of an object, in the author's color (shared board only). */
+function drawAuthorTag(ctx: CanvasRenderingContext2D, o: BoardObject) {
+  if (!o.byName) return
+  const ax = o.type === 'stroke' ? o.points[0] : o.type === 'shape' ? o.x1 : o.x
+  const ay = o.type === 'stroke' ? o.points[1] : o.type === 'shape' ? o.y1 : o.y
+  const color = sharedAuthorColor(o.by)
+  ctx.save()
+  ctx.font = '600 20px "Plus Jakarta Sans", system-ui, sans-serif'
+  ctx.textBaseline = 'middle'
+  const w = ctx.measureText(o.byName).width + 14
+  const x = Math.min(Math.max(ax, 0), BOARD_WIDTH - w)
+  const y = Math.min(Math.max(ay - 30, 0), BOARD_HEIGHT - 24)
+  ctx.globalAlpha = 0.9
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.roundRect(x, y, w, 24, 8)
+  ctx.fill()
+  ctx.globalAlpha = 1
+  ctx.fillStyle = '#ffffff'
+  ctx.fillText(o.byName, x + 7, y + 13)
+  ctx.restore()
+}
+
+export type DrawOptions = { white?: boolean; template: BoardTemplate; layers: BoardObject[][]; authors?: boolean }
 
 /** Paint a whole board onto a context already sized in board units (caller sets the transform). */
-export function paintBoard(ctx: CanvasRenderingContext2D, { white = true, template, layers }: DrawOptions) {
+export function paintBoard(ctx: CanvasRenderingContext2D, { white = true, template, layers, authors = false }: DrawOptions) {
   if (white) {
     ctx.fillStyle = '#ffffff'
     ctx.fillRect(0, 0, BOARD_WIDTH, BOARD_HEIGHT)
   }
   drawTemplate(ctx, template)
   for (const layer of layers) for (const o of layer) drawObject(ctx, o)
+  if (authors) for (const layer of layers) for (const o of layer) drawAuthorTag(ctx, o)
 }
 
 /** Full-resolution PNG data URL of a board (1600x900). Layers draw bottom to top. */
@@ -239,6 +264,8 @@ export type BoardCanvasProps = {
   width: number
   zoom: number
   readOnly?: boolean
+  /** Shared board: label each drawing with its author's first name in their color. */
+  showAuthors?: boolean
   onChange: (next: BoardObject[]) => void
   onActivity?: () => void
   className?: string
@@ -246,7 +273,7 @@ export type BoardCanvasProps = {
 
 const EMPTY_LAYERS: BoardObject[][] = []
 
-export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay = EMPTY_LAYERS, template, tool, color, width, zoom, readOnly, onChange, onActivity, className }: BoardCanvasProps) {
+export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay = EMPTY_LAYERS, template, tool, color, width, zoom, readOnly, showAuthors, onChange, onActivity, className }: BoardCanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const draft = useRef<Draft>(null)
@@ -285,8 +312,8 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
     const d = draft.current
     if (d?.kind === 'stroke') extra.push({ id: 'draft', type: 'stroke', tool: d.tool, color, width, points: d.points })
     if (d?.kind === 'shape') extra.push({ id: 'draft', type: 'shape', shape: d.shape, color, width, x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2 })
-    paintBoard(ctx, { template, layers: [...underlay, live, ...overlay, extra] })
-  }, [objects, underlay, overlay, template, color, width, scaledWidth, scaledHeight])
+    paintBoard(ctx, { template, layers: [...underlay, live, ...overlay, extra], authors: showAuthors })
+  }, [objects, underlay, overlay, template, color, width, showAuthors, scaledWidth, scaledHeight])
 
   useEffect(() => {
     paint()

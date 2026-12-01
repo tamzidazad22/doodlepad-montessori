@@ -203,8 +203,7 @@ export function diffCanvasChange(
 }
 
 /** Undo in shared mode: the id of this person's most recent drawing still on the board, if any. */
-export function lastOwnObjectId(ownAddedIds: readonly string[], present: readonly BoardObject[]): string | null {
-  const alive = new Set(present.map((o) => o.id))
-  for (let i = ownAddedIds.length - 1; i >= 0; i--) if (alive.has(ownAddedIds[i])) return ownAddedIds[i]
+export function lastOwnObjectId(present: readonly BoardObject[], actor: SharedActor): string | null {
+  for (let i = present.length - 1; i >= 0; i--) if (present[i].by === actor.by) return present[i].id
   return null
 }

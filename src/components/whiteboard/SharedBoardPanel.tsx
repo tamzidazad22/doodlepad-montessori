@@ -1,0 +1,345 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Users } from 'lucide-react'
+import BoardCanvas, { type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
+import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
+import { BOARD_COLORS, MAX_OBJECTS, deserializeBoard, type BoardObject } from '@/lib/whiteboard'
+import {
+  SHARED_FLUSH_MS,
+  SHARED_MAX_ADD,
+  SHARED_MAX_REMOVE,
+  SHARED_POLL_MS,
+  diffCanvasChange,
+  emptyPending,
+  lastOwnObjectId,
+  reconcileShared,
+  sharedAuthorColor,
+  sharedParticipants,
+  type PendingChanges,
+  type SharedActor,
+} from '@/lib/whiteboard-shared'
+
+type Props = {
+  classId: string
+  sessionId: string | null
+  /** Who is drawing. The server stamps the real author; this is only used to label and permit locally. */
+  actor: SharedActor
+  /** Parent view: the child being drawn as, sent so the server can verify it. */
+  studentId?: string | null
+  /** The server answered that shared drawing is not available (migration not applied). */
+  onUnavailable: () => void
+}
+
+type Queue = { add: BoardObject[]; remove: string[]; clear: boolean }
+const MAX_RETRIES = 3
+
+/**
+ * The collaborative board. Keeps a local optimistic list, sends only small change batches, polls the server
+ * about once a second while this tab is open, and merges the two so nothing flickers or disappears.
+ */
+export default function SharedBoardPanel({ classId, sessionId, actor, studentId, onUnavailable }: Props) {
+  const [tool, setTool] = useState<ToolId>('pen')
+  const [color, setColor] = useState<string>(BOARD_COLORS[0].value)
+  const [width, setWidth] = useState(4)
+  const [zoom, setZoom] = useState(1)
+  const [shown, setShown] = useState<BoardObject[]>([])
+  const [collab, setCollab] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  const server = useRef<BoardObject[]>([])
+  const pending = useRef<PendingChanges>(emptyPending())
+  const shownRef = useRef<BoardObject[]>([])
+  const queue = useRef<Queue>({ add: [], remove: [], clear: false })
+  const inflight = useRef(false)
+  const failures = useRef(0)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const version = useRef<number | null>(null)
+  const alive = useRef(true)
+  // Staff learn their real id from the server (it is what the server stamps); students already know theirs.
+  const [me, setMe] = useState<SharedActor>(actor)
+  const actorRef = useRef(me)
+  useEffect(() => {
+    actorRef.current = me
+  })
+
+  const scopeQs = `class=${classId}${sessionId ? `&session=${sessionId}` : ''}`
+
+  const recompute = useCallback(() => {
+    const r = reconcileShared(server.current, pending.current, Date.now())
+    pending.current = r.pending
+    shownRef.current = r.objects
+    setShown(r.objects)
+  }, [])
+
+  const post = useCallback(
+    (body: Record<string, unknown>, keepalive = false) =>
+      fetch('/api/whiteboard/shared', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ classId, sessionId, studentId: studentId ?? null, ...body }),
+        keepalive,
+      }),
+    [classId, sessionId, studentId],
+  )
+
+  const flush = useCallback(async () => {
+    if (inflight.current) return
+    const q = queue.current
+    if (!q.clear && !q.add.length && !q.remove.length) return
+    const batch: Queue = { clear: q.clear, add: q.add.slice(0, SHARED_MAX_ADD), remove: q.remove.slice(0, SHARED_MAX_REMOVE) }
+    queue.current = { clear: false, add: q.add.slice(batch.add.length), remove: q.remove.slice(batch.remove.length) }
+    inflight.current = true
+    const requeue = () => {
+      queue.current = { clear: queue.current.clear || batch.clear, add: [...batch.add, ...queue.current.add], remove: [...batch.remove, ...queue.current.remove] }
+    }
+    const rollback = () => {
+      const addIds = new Set(batch.add.map((o) => o.id))
+      const removeIds = new Set(batch.remove)
+      pending.current = { adds: pending.current.adds.filter((a) => !addIds.has(a.obj.id)), removes: pending.current.removes.filter((r) => !removeIds.has(r.id)) }
+    }
+    try {
+      const res = await post({ add: batch.add, remove: batch.remove, clear: batch.clear || undefined })
+      if (!alive.current) return
+      if (res.ok) {
+        failures.current = 0
+        const at = Date.now()
+        const addIds = new Set(batch.add.map((o) => o.id))
+        const removeIds = new Set(batch.remove)
+        pending.current = {
+          adds: pending.current.adds.map((a) => (addIds.has(a.obj.id) ? { ...a, sentAt: at } : a)),
+          removes: pending.current.removes.map((r) => (removeIds.has(r.id) ? { ...r, sentAt: at } : r)),
+        }
+        setNotice(null)
+      } else {
+        const data = (await res.json().catch(() => ({}))) as { unavailable?: boolean; error?: string }
+        if (res.status === 503 || data.unavailable) {
+          pending.current = emptyPending()
+          queue.current = { add: [], remove: [], clear: false }
+          onUnavailable()
+        } else if (res.status >= 500 || res.status === 409) {
+          failures.current += 1
+          if (failures.current > MAX_RETRIES) {
+            failures.current = 0
+            rollback()
+            setNotice('Some drawings could not be shared. Try again.')
+          } else requeue()
+        } else {
+          rollback()
+          if (res.status === 403 && /off/i.test(data.error || '')) setCollab(false)
+          setNotice(data.error || 'That could not be shared.')
+        }
+      }
+    } catch {
+      failures.current += 1
+      if (failures.current > MAX_RETRIES) {
+        failures.current = 0
+        rollback()
+        setNotice('You seem to be offline. Some drawings were not shared.')
+      } else requeue()
+    } finally {
+      inflight.current = false
+      if (alive.current) {
+        recompute()
+        const left = queue.current
+        if (left.clear || left.add.length || left.remove.length) {
+          clearTimeout(timer.current)
+          timer.current = setTimeout(() => void flush(), failures.current ? 800 : SHARED_FLUSH_MS)
+        }
+      }
+    }
+  }, [post, onUnavailable, recompute])
+
+  const schedule = useCallback(() => {
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => void flush(), SHARED_FLUSH_MS)
+  }, [flush])
+
+  // Leaving the tab sends whatever is still waiting.
+  useEffect(() => {
+    alive.current = true
+    const q = queue
+    const t = timer
+    const send = post
+    return () => {
+      alive.current = false
+      clearTimeout(t.current)
+      const left = q.current
+      if (left.clear || left.add.length || left.remove.length) void send({ add: left.add.slice(0, SHARED_MAX_ADD), remove: left.remove.slice(0, SHARED_MAX_REMOVE), clear: left.clear || undefined }, true).catch(() => undefined)
+    }
+  }, [post])
+
+  // Poll about once a second while this tab is mounted and the page is visible.
+  useEffect(() => {
+    let stopped = false
+    let busy = false
+    let t: ReturnType<typeof setTimeout> | undefined
+    const next = () => {
+      if (!stopped) t = setTimeout(tick, SHARED_POLL_MS)
+    }
+    async function tick() {
+      if (stopped || busy || document.hidden) return next()
+      busy = true
+      try {
+        const res = await fetch(`/api/whiteboard/shared?${scopeQs}`, { cache: 'no-store' })
+        if (stopped) return
+        if (res.status === 503) {
+          onUnavailable()
+          return
+        }
+        if (!res.ok) return
+        const data = (await res.json()) as { board?: { doc: unknown; version: number } | null; unavailable?: boolean; you?: SharedActor | null }
+        if (data.unavailable) return
+        if (data.you && actor.staff) setMe(data.you)
+        const doc = data.board ? deserializeBoard(data.board.doc) : null
+        setCollab(doc?.collaborative === true)
+        const v = data.board?.version ?? 0
+        const idle = !pending.current.adds.length && !pending.current.removes.length
+        if (v !== version.current || !idle) {
+          version.current = v
+          server.current = doc?.objects ?? []
+          recompute()
+        }
+        setLoaded(true)
+      } catch {
+        // Network blip: keep drawing locally, try again next tick.
+      } finally {
+        busy = false
+        next()
+      }
+    }
+    void tick()
+    return () => {
+      stopped = true
+      if (t) clearTimeout(t)
+    }
+  }, [scopeQs, onUnavailable, recompute, actor.staff])
+
+  const canDraw = me.staff || collab
+
+  const onCanvasChange = useCallback(
+    (next: BoardObject[]) => {
+      const d = diffCanvasChange(shownRef.current, next, actorRef.current)
+      if (!d.add.length && !d.remove.length) return
+      const room = Math.max(0, MAX_OBJECTS - (shownRef.current.length - d.remove.length))
+      const add = d.add.slice(0, room)
+      if (add.length < d.add.length) setNotice('The shared board is full. Ask your teacher to clear it.')
+      const q = queue.current
+      const p = pending.current
+      for (const o of add) {
+        p.adds.push({ obj: o, sentAt: null })
+        q.add.push(o)
+      }
+      for (const id of d.remove) {
+        const unsent = q.add.findIndex((o) => o.id === id)
+        if (unsent >= 0) {
+          q.add.splice(unsent, 1) // never reached the server: just forget it
+          p.adds = p.adds.filter((a) => a.obj.id !== id)
+        } else {
+          p.removes.push({ id, sentAt: null })
+          q.remove.push(id)
+        }
+      }
+      recompute()
+      schedule()
+    },
+    [recompute, schedule],
+  )
+
+  const mineLeft = lastOwnObjectId(shown, me)
+  const onUndo = () => {
+    const id = lastOwnObjectId(shownRef.current, actorRef.current)
+    if (id) onCanvasChange(shownRef.current.filter((o) => o.id !== id))
+  }
+  const onClear = () => {
+    if (me.staff) {
+      if (!window.confirm('Clear the shared board for everyone?')) return
+      queue.current = { add: [], remove: [], clear: true }
+      pending.current = emptyPending()
+      server.current = []
+      recompute()
+      schedule()
+    } else {
+      onCanvasChange(shownRef.current.filter((o) => o.by !== actorRef.current.by))
+    }
+  }
+
+  async function toggleCollab() {
+    const next = !collab
+    setCollab(next)
+    try {
+      const res = await post({ collaborative: next })
+      if (res.status === 503) return onUnavailable()
+      if (!res.ok) throw new Error('failed')
+      setNotice(null)
+    } catch {
+      setCollab(!next)
+      setNotice('That could not be changed. Try again.')
+    }
+  }
+
+  const participants = sharedParticipants(shown)
+  const status = collab ? 'Everyone can draw here' : 'Collaboration is off'
+
+  return (
+    <div className="space-y-2" data-testid="shared-board">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            role="status"
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${collab ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'bg-[var(--bg-soft)] text-slate-600'}`}
+          >
+            <Users className="h-3.5 w-3.5" />
+            {status}
+          </span>
+          {!collab && !me.staff && <span className="text-xs text-slate-500">Your teacher can turn it on.</span>}
+          {!collab && me.staff && <span className="text-xs text-slate-500">Turn it on so students and parents can draw with you.</span>}
+        </div>
+        {me.staff && (
+          <button
+            type="button"
+            aria-pressed={collab}
+            onClick={toggleCollab}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${collab ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)]'}`}
+          >
+            {collab ? 'Collaborative board on' : 'Collaborative board'}
+          </button>
+        )}
+      </div>
+      {participants.length > 0 && (
+        <ul className="flex flex-wrap items-center gap-1.5" aria-label="People drawing">
+          {participants.map((p) => (
+            <li key={p.by} className="flex items-center gap-1.5 rounded-full border bg-white px-2 py-0.5 text-xs font-medium text-[var(--navy)]" style={{ borderColor: p.color }}>
+              <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: sharedAuthorColor(p.by) }} />
+              {p.by === me.by ? `${p.name} (you)` : p.name}
+            </li>
+          ))}
+        </ul>
+      )}
+      {notice && (
+        <p role="alert" className="text-xs font-medium text-red-700">
+          {notice}
+        </p>
+      )}
+      <WhiteboardToolbar
+        tool={tool}
+        setTool={setTool}
+        color={color}
+        setColor={setColor}
+        width={width}
+        setWidth={setWidth}
+        zoom={zoom}
+        setZoom={setZoom}
+        canUndo={canDraw && mineLeft !== null}
+        canRedo={false}
+        onUndo={onUndo}
+        onRedo={() => undefined}
+        onClear={onClear}
+        disabled={!canDraw}
+      />
+      <BoardCanvas objects={shown} template="blank" tool={tool} color={color} width={width} zoom={zoom} readOnly={!canDraw} showAuthors onChange={onCanvasChange} />
+      {!loaded && <p className="text-xs text-slate-500">Loading the shared board...</p>}
+    </div>
+  )
+}

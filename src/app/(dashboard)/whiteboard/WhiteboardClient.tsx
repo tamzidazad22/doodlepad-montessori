@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Check, Columns2, Download, ExternalLink, Focus, LayoutGrid, MessageSquarePlus, Minimize2, Paperclip, Presentation, Save, X } from 'lucide-react'
+import { ArrowLeft, Check, Columns2, Download, ExternalLink, Focus, LayoutGrid, MessageSquarePlus, Minimize2, Paperclip, Presentation, Save, Users, X } from 'lucide-react'
 import BoardCanvas, { MiniBoard, exportBoardPng, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
+import SharedBoardPanel from '@/components/whiteboard/SharedBoardPanel'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
 import { LEVEL_LABELS } from '@/lib/gradebook-grid'
 import {
@@ -37,6 +38,7 @@ import {
   type SavedStudentFile,
   type StudentStatus,
 } from '@/lib/whiteboard'
+import { SHARED_UNAVAILABLE_MESSAGE, firstNameOf } from '@/lib/whiteboard-shared'
 
 export type WhiteboardClass = { id: string; name: string; students: { id: string; name: string }[] }
 export type WhiteboardSession = { id: string; class_id: string; title: string; starts_at: string }
@@ -52,7 +54,7 @@ type Props = {
   gradebookEnabled?: boolean
 }
 
-type View = 'board' | 'grid' | 'split'
+type View = 'board' | 'grid' | 'split' | 'shared'
 type StudentBoard = { doc: BoardDoc; ready: boolean; updatedAt: string | null; status: StudentStatus }
 type Skill = { id: string; name: string; subject?: string }
 
@@ -224,7 +226,15 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
   const [unavailable, setUnavailable] = useState(false)
   const [disabledReason, setDisabledReason] = useState<string | null>(null)
   const [saveState, setSaveState] = useState<'local' | 'saving' | 'saved'>('local')
-  const [studentTab, setStudentTab] = useState<'mine' | 'teacher'>('mine')
+  const [studentTab, setStudentTab] = useState<'mine' | 'teacher' | 'shared'>('mine')
+  // Collaborative board: on/off comes from the shared board; unavailable until the database is updated.
+  const [sharedCollab, setSharedCollab] = useState(false)
+  const [sharedUnavailable, setSharedUnavailable] = useState(false)
+  const onSharedUnavailable = useCallback(() => {
+    setSharedUnavailable(true)
+    setView((v) => (v === 'shared' ? 'board' : v))
+    setStudentTab((t) => (t === 'shared' ? 'mine' : t))
+  }, [])
   const [ready, setReady] = useState(false)
   const [broadcasting, setBroadcasting] = useState(false)
 
@@ -456,6 +466,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
         for (const row of data.boards ?? []) {
           const doc = deserializeBoard(row.doc)
           if (row.kind === 'teacher') teacher = doc
+          else if (row.kind === 'shared') setSharedCollab(doc.collaborative === true)
           else if (row.kind === 'feedback' && row.student_id) nextFeedback[row.student_id] = doc.objects
           else if (row.kind === 'student' && row.student_id) {
             nextStudents[row.student_id] = { doc, ready: row.ready, updatedAt: row.updated_at, status: deriveStudentStatus({ updatedAt: row.updated_at, ready: row.ready, now }) }
@@ -707,9 +718,9 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
         )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex rounded-lg border border-[var(--line)] bg-white p-0.5" role="tablist" aria-label="Board">
-            {(['mine', 'teacher'] as const).map((t) => (
+            {(['mine', 'teacher', 'shared'] as const).filter((t) => t !== 'shared' || (!sharedUnavailable && (sharedCollab || studentTab === 'shared'))).map((t) => (
               <button key={t} role="tab" aria-selected={studentTab === t} onClick={() => setStudentTab(t)} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${studentTab === t ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}>
-                {t === 'mine' ? 'My board' : 'Teacher board'}
+                {t === 'mine' ? 'My board' : t === 'teacher' ? 'Teacher board' : 'Shared board'}
               </button>
             ))}
           </div>
@@ -733,7 +744,10 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
             )}
           </div>
         </div>
-        {studentTab === 'mine' ? (
+        {sharedUnavailable && <p role="status" className="text-xs text-slate-500">{SHARED_UNAVAILABLE_MESSAGE}</p>}
+        {studentTab === 'shared' && self ? (
+          <SharedBoardPanel classId={klass.id} sessionId={sessionId} actor={{ staff: false, by: self.id, byName: firstNameOf(self.name, 'Student') }} studentId={self.id} onUnavailable={onSharedUnavailable} />
+        ) : studentTab === 'mine' ? (
           <div
             ref={canvasWrapperRef}
             className={
@@ -790,6 +804,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
     { id: 'board', label: 'Teacher Board', icon: Presentation },
     { id: 'grid', label: 'Student Grid View', icon: LayoutGrid },
     { id: 'split', label: 'Split screen', icon: Columns2 },
+    { id: 'shared', label: 'Shared board', icon: Users },
   ]
   const teacherCanvas = (
     <div
@@ -890,7 +905,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-lg border border-[var(--line)] bg-white p-0.5" role="tablist" aria-label="Board view">
             {tabs.map((t) => (
-              <button key={t.id} role="tab" aria-selected={view === t.id} onClick={() => setView(t.id)} className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${view === t.id ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}>
+              <button key={t.id} role="tab" aria-selected={view === t.id} disabled={t.id === 'shared' && sharedUnavailable} title={t.id === 'shared' && sharedUnavailable ? SHARED_UNAVAILABLE_MESSAGE : undefined} onClick={() => setView(t.id)} className={`disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${view === t.id ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}>
                 <t.icon className="h-3.5 w-3.5" />
                 {t.label}
               </button>
@@ -966,6 +981,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
           </button>
         </div>
       </div>
+      {sharedUnavailable && <p role="status" className="text-xs text-slate-500">{SHARED_UNAVAILABLE_MESSAGE}</p>}
       {!session && <p className="text-xs text-slate-500">Choose a session above to add this board to its materials.</p>}
       {message && (
         <div className="flex flex-wrap items-center gap-3">
@@ -1069,6 +1085,8 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
       )}
 
       {view === 'board' && teacherCanvas}
+
+      {view === 'shared' && <SharedBoardPanel classId={klass.id} sessionId={sessionId} actor={{ staff: true, by: '', byName: 'Teacher' }} onUnavailable={onSharedUnavailable} />}
 
       {view === 'grid' && (
         <div className="space-y-3">
