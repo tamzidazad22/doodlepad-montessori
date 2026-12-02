@@ -326,6 +326,7 @@ export function parseApplication(
   if (body.ack_program_details !== true) return { error: 'Please confirm you have read the program details.' }
   if (body.ack_waiver !== true) return { error: 'Please accept the liability waiver.' }
   if (body.ack_terms !== true) return { error: 'Please accept the terms.' }
+  if (body.ack_handbook !== true) return { error: 'Please confirm you have read the school handbook.' }
   const signedName = text(body.signed_name, 120)
   if (!signedName) return { error: 'Type your full name to sign the waiver and terms.' }
 

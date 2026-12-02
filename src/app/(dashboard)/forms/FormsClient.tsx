@@ -14,6 +14,7 @@ import {
   LayoutTemplate,
   Pencil,
   Plus,
+  Send,
   SlidersHorizontal,
   Trash2,
   Upload,
@@ -37,6 +38,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { SendFormDialog } from './SendFormDialog'
 import type { UserRole } from '@/lib/auth/roles'
 import {
   buildPublicFormLink,
@@ -205,6 +207,7 @@ export default function FormsClient({
   const [viewing, setViewing] = useState<SchoolForm | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [sendingForm, setSendingForm] = useState<SchoolForm | null>(null)
   const [remindingId, setRemindingId] = useState<string | null>(null)
   const [reminders, setReminders] = useState<Record<string, { tone: 'ok' | 'error'; text: string }>>({})
   const [importTemplateOpen, setImportTemplateOpen] = useState(false)
@@ -888,6 +891,15 @@ export default function FormsClient({
                                       >
                                         <Copy className="h-3.5 w-3.5 text-slate-500" />
                                         {copiedFormSpecificId === form.id ? 'Copied portal link!' : 'Copy portal link'}
+                                      </DropdownMenu.Item>
+                                    )}
+                                    {form.status === 'published' && !inquiry && (
+                                      <DropdownMenu.Item
+                                        onClick={() => setSendingForm(form)}
+                                        className="flex cursor-pointer select-none items-center gap-2 rounded px-2 py-1.5 outline-none hover:bg-slate-100 focus:bg-slate-100 text-slate-700"
+                                      >
+                                        <Send className="h-3.5 w-3.5 text-slate-500" />
+                                        Send to families
                                       </DropdownMenu.Item>
                                     )}
                                     {form.status === 'published' && !inquiry && waiting > 0 && (
@@ -1922,6 +1934,8 @@ export default function FormsClient({
           </DialogContent>
         </Dialog>
       )}
+
+      <SendFormDialog key={sendingForm?.id ?? 'none'} form={sendingForm} onClose={() => setSendingForm(null)} />
 
       {/* Expression of Interest Dialog */}
       {showEoi && (

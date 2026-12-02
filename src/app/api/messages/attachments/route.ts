@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { formatFileSize } from '@/lib/rich-content'
 import {
   MAX_ATTACHMENT_BYTES,
+  MESSAGE_ATTACHMENT_URL_TTL_SECONDS,
   isAllowedAttachmentFile,
 } from '@/lib/messaging'
 
@@ -73,8 +74,11 @@ export async function POST(req: NextRequest) {
         })
 
       if (!uploadError) {
-        const { data } = admin.storage.from(ATTACHMENT_BUCKET).getPublicUrl(storagePath)
-        publicUrl = data?.publicUrl || ''
+        // The learning-resources bucket is private, so a public URL would 400.
+        const { data } = await admin.storage
+          .from(ATTACHMENT_BUCKET)
+          .createSignedUrl(storagePath, MESSAGE_ATTACHMENT_URL_TTL_SECONDS)
+        publicUrl = data?.signedUrl || ''
       }
     } catch {
       // Storage fallback handled below
