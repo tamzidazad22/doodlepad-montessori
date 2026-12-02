@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Doodlepad × Sage Montessori — Comprehensive Alignment</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+:root{--navy:#1E293B;--slate:#64748B;--muted:#94A3B8;--line:#E2E8F0;--bg:#F8FAFC;--white:#fff;--emerald:#10B981;--emerald-dark:#0E9E72;--emerald-tint:#E8F8F2;--blue:#3B82F6;--blue-tint:#EFF6FF;--violet:#8B5CF6;--violet-tint:#F5F3FF;--amber:#F59E0B;--amber-tint:#FFFBEB}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#E7ECF2;color:var(--navy);font-family:'Plus Jakarta Sans',Arial,sans-serif}main{display:grid;gap:4vh;padding:4vh 0}
+.slide{position:relative;width:min(96vw,177.78vh);aspect-ratio:16/9;margin:auto;background:#fff;overflow:hidden;padding:4.9% 4.65% 3.8%;box-shadow:0 18px 60px rgba(15,23,42,.16)}
+header .kicker,.title-slide>.kicker{margin:0;color:var(--emerald-dark);font-size:clamp(8px,.63vw,12px);font-weight:800;letter-spacing:.08em}h1,h2,h3,p{margin-top:0}h2{font-size:clamp(19px,2vw,36px);line-height:1.1;margin:.9% 0 1.1%;letter-spacing:-.025em}.rule{height:1px;background:var(--line);margin-bottom:1.7%}footer{position:absolute;left:4.65%;right:4.65%;bottom:2.1%;display:flex;justify-content:space-between;color:var(--muted);font-size:clamp(7px,.55vw,10px);font-weight:700}
+.badge{display:inline-block;border-radius:999px;padding:.23em .65em;font-size:.68em;line-height:1.1;font-weight:800;letter-spacing:.03em;margin:0 .45em .38em 0;white-space:nowrap}.badge.emerald{background:var(--emerald-tint);color:var(--emerald-dark)}.badge.blue{background:var(--blue-tint);color:var(--blue)}.badge.violet{background:var(--violet-tint);color:var(--violet)}
+.title-slide{padding-left:5.7%}.title-accent{position:absolute;left:0;top:0;bottom:0;width:1.15%;background:var(--emerald)}h1{font-size:clamp(26px,3vw,54px);line-height:1.07;letter-spacing:-.04em;margin:4.4% 0 2.2%;max-width:88%}.subtitle{max-width:82%;color:var(--slate);font-size:clamp(11px,1.22vw,22px);line-height:1.5}dl{margin:3.4% 0 0;display:grid;gap:.65em}dl div{display:flex;gap:1.2em;align-items:baseline}dt{width:8em;color:var(--muted);font-size:clamp(7px,.58vw,10px);font-weight:800;letter-spacing:.06em}dd{margin:0;font-size:clamp(9px,.82vw,15px);font-weight:700}.timeline{position:absolute;right:7%;bottom:24%;width:21%;padding:1.4em;border:1px solid var(--line);border-radius:14px;background:var(--bg);font-size:clamp(7px,.64vw,12px);display:grid;gap:.8em}.timeline strong{color:var(--emerald-dark)}.legend{position:absolute;left:5.7%;bottom:7%}
+table{width:100%;height:69%;table-layout:fixed;border-collapse:collapse;font-size:clamp(7.2px,.69vw,12px)}th{background:var(--navy);color:#fff;text-align:left;padding:.8em 1em;font-size:1.02em}td{border:1px solid var(--line);padding:.72em 1em;vertical-align:top;line-height:1.27}td strong{display:block;margin-bottom:.35em}td span:not(.badge){display:block;color:var(--slate)}td.shipped{background:var(--emerald-tint)}td.next.blue{background:var(--blue-tint)}td.next.violet{background:var(--violet-tint)}tbody tr:nth-child(even) td:first-child{background:var(--bg)}.caveat{margin:.8% 0 0;padding:.55em 1em;border-radius:9px;background:var(--amber-tint);color:var(--slate);font-size:clamp(6.5px,.55vw,10px)}
+.summary-grid{display:grid;grid-template-columns:1fr 1fr;gap:4%;height:68%}.summary-card{position:relative;border:1px solid var(--line);border-radius:15px;padding:4.2% 5%;overflow:hidden}.summary-card:before{content:'';position:absolute;left:0;top:0;bottom:0;width:7px}.summary-card.emerald{background:var(--emerald-tint)}.summary-card.emerald:before{background:var(--emerald)}.summary-card.blue{background:var(--blue-tint)}.summary-card.blue:before{background:var(--blue)}.summary-card.violet{background:var(--violet-tint)}.summary-card.violet:before{background:var(--violet)}.summary-card.amber{background:var(--amber-tint)}.summary-card.amber:before{background:var(--amber)}.summary-card h3{font-size:clamp(11px,1.08vw,19px);margin-bottom:.75em}.summary-card p,.summary-card li{color:var(--slate);font-size:clamp(7.2px,.67vw,12px);line-height:1.35}.summary-card ul{padding-left:1.25em;margin:0;display:grid;gap:.35em}.summary-card small{display:block;color:var(--emerald-dark);font-size:clamp(6.5px,.55vw,10px);font-weight:700}
+.controls{position:fixed;z-index:5;right:16px;bottom:16px;display:flex;gap:8px;padding:8px;border-radius:999px;background:rgba(30,41,59,.9)}.controls button{border:0;border-radius:999px;background:#fff;color:var(--navy);font:700 13px 'Plus Jakarta Sans',sans-serif;padding:8px 12px;cursor:pointer}.controls button:focus-visible{outline:3px solid var(--emerald);outline-offset:2px}
+@media(max-width:800px){main{gap:16px;padding:16px 0}.slide{width:calc(100vw - 16px);box-shadow:0 6px 24px rgba(15,23,42,.12)}}
+@media print{@page{size:13.333333in 7.5in;margin:0}body{background:#fff}main{display:block;padding:0}.slide{width:13.333333in;height:7.5in;aspect-ratio:auto;margin:0;box-shadow:none;break-after:page;page-break-after:always}.slide:last-child{break-after:auto;page-break-after:auto}.controls{display:none}}
+</style>
+</head>
+<body><main id="deck">
+    <section class="slide title-slide" aria-labelledby="slide-1-title">
+      <div class="title-accent"></div>
+      <p class="kicker">SAGE MONTESSORI · ALIGNMENT REVIEW</p>
+      <h1 id="slide-1-title">Doodlepad x Sage Montessori:<br>Comprehensive Feedback &amp; Shipped Roadmap</h1>
+      <p class="subtitle">A detailed account of every observation, requirement, and critique from Ed Stanford (Nov 19 - Nov 26, 2026) mapped to working production software.</p>
+      <dl><div><dt>School</dt><dd>Sage Montessori School · Hyannis, MA</dd></div><div><dt>Lead Guide</dt><dd>Ed Stanford</dd></div><div><dt>Presenters</dt><dd>Tamzid Azad &amp; Abrar Mahmud Hasan</dd></div></dl>
+      <aside class="timeline"><b>NOV 19 DEMO</b><strong>→ NOV 26 RESPONSE</strong></aside>
+      <div class="legend"><span class="badge emerald">SHIPPED / IMPLEMENTED</span><span class="badge blue">NEXT UP</span></div>
+    </section>
+    <section class="slide table-slide" aria-labelledby="slide-2-title">
+      <header><p class="kicker">01 · SETUP CLARITY</p><h2 id="slide-2-title">Onboarding, Setup &amp; Platform Terminology</h2></header>
+      <div class="rule"></div>
+      <table>
+        <thead><tr><th>Feedback &amp; Origin</th><th>What Has Been Shipped</th><th>Next Up</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>School type definitions</strong><span>The setup flow did not explain what choosing Microschool, Hybrid, Childcare, Elementary, or Custom would change.</span></td>
+            <td class="shipped"><span class="badge emerald">SHIPPED</span><span>Each type now explains its starting feature set and notes that features remain editable later.</span></td>
+            <td class="next blue"><span class="badge blue">NEXT UP</span><span>Add a before/after feature preview before the school confirms its type.</span></td>
+          </tr>
+          <tr>
+            <td><strong>Operator jargon</strong><span>“Operator” did not match how founders and guides describe their roles.</span></td>
+            <td class="shipped"><span class="badge emerald">SHIPPED</span><span>Setup copy now uses “school owner,” “admin,” and “teacher,” with clearer visibility boundaries.</span></td>
+            <td class="next blue"><span class="badge blue">NEXT UP</span><span>Complete a product-wide terminology audit; some internal/admin surfaces still use “operator.”</span></td>
+          </tr>
+          <tr>
+            <td><strong>Class setup / “Step 0”</strong><span>Users needed to understand that class count comes before creating and configuring each class.</span></td>
+            <td class="shipped"><span class="badge emerald">SHIPPED</span><span>The flow now says: set the number, create each class, then choose same-age or mixed-age.</span></td>
+            <td class="next violet"><span class="badge violet">NEXT UP</span><span>Show progress such as “2 of 3 classes created” and add a first-class walkthrough.</span></td>
+          </tr>
+          <tr>
+            <td><strong>US English</strong><span>Sage expects “Enrollment,” not “Enrolment,” in user-facing copy.</span></td>
+            <td class="shipped"><span class="badge emerald">SHIPPED</span><span>Customer-facing labels now use Enrollment; routes, database fields, and internal identifiers remain unchanged.</span></td>
+            <td class="next blue"><span class="badge blue">NEXT UP</span><span>Add copy checks to prevent regional spelling regressions.</span></td>
+          </tr></tbody>
+      </table>
+      
+      <footer><span>Doodlepad × Sage Montessori</span><span>02</span></footer>
+    </section>
+    <section class="slide table-slide" aria-labelledby="slide-3-title">
+      <header><p class="kicker">02 · COMMUNICATION</p><h2 id="slide-3-title">Direct Messaging &amp; Gmail/Slack Parity</h2></header>
+      <div class="rule"></div>
+      <table>
+        <thead><tr><th>Feedback &amp; Origin</th><th>What Has Been Shipped</th><th>Next Up</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>Communication was difficult to scan</strong><span>Messages, announcements, and newsletters needed distinct destinations.</span></td>
+            <td class="shipped"><span class="badge emerald">SHIPPED</span><span>A dedicated Communication group now separates Messages, Announcements, and Newsletters.</span></td>
+            <td class="next blue"><span class="badge blue">NEXT UP</span><span>Add universal search, unread counts, and configurable notification preferences.</span></td>
+          </tr>
+          <tr>
+            <td><strong>Community welcome ≠ private paperwork</strong><span>Public announcements should not expose onboarding or family-specific tasks.</span></td>
+            <td class="shipped"><span class="badge emerald">SHIPPED</span><span>Welcome announcements are community-only; paperwork and private steps remain in direct/form workflows.</span></td>
+            <td class="next violet"><span class="badge violet">NEXT UP</span><span>Add an audience/privacy preview before publishing.</span></td>
+          </tr>
+          <tr>
+            <td><strong>Repeated outreach</strong><span>Guides need reusable wording for common family communications.</span></td>
+            <td class="shipped"><span class="badge emerald">SHIPPED</span><span>Save and reuse message and announcement templates, including starter templates and placeholders.*</span></td>
+            <td class="next blue"><span class="badge blue">NEXT UP</span><span>Shared template folders, version history, and school-approved templates.</span></td>
+          </tr>
+          <tr>
+            <td><strong>Gmail/Slack parity</strong><span>Rich formatting, links, attachments, emoji, and modern message bubbles were expected.</span></td>
+            <td class="shipped"><span class="badge emerald">SHIPPED</span><span>Bold, italic, underline, indentation, hyperlinks, PDF/MP3/MP4/image attachments, emoji picker, and rich bubbles.</span></td>
+            <td class="next violet"><span class="badge violet">NEXT UP</span><span>Thread search, reactions, read receipts, and attachment retention controls.</span></td>
+          </tr></tbody>
+      </table>
+      <p class="caveat">* Activation check: verify the message-template migration is applied in production before presenting templates as live.</p>
+      <footer><span>Doodlepad × Sage Montessori</span><span>03</span></footer>
+    </section>
+    <section class="slide table-slide" aria-labelledby="slide-4-title">
+      <header><p class="kicker">03 · FAMILY STORYTELLING</p><h2 id="slide-4-title">Newsletters &amp; Montessori Pedagogical Adaptations</h2></header>
+      <div class="rule"></div>
+      <table>
+        <thead><tr><th>Feedback &amp; Origin</th><th>What Has Been Shipped</th><th>Next Up</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>“Weekly Theme” is not universal</strong><span>Sage may organize communication around Cooking, Practical Life, or Field Trips.</span></td>
+            <td class="shipped"><span class="badge emerald">SHIPPED</span><span>Schools can hide the Weekly Theme section or give it a custom heading.</span></td>
+            <td class="next violet"><span class="badge violet">NEXT UP</span><span>Support multiple reusable named sections—not only one renamed theme section.</span></td>
+          </tr>
+          <tr>
+            <td><strong>“Skills Recorded” may not fit Sage</strong><span>The skills section should not be forced into the school’s family voice.</span></td>
+            <td class="shipped"><span class="badge emerald">SHIPPED</span><span>The skills section can be disabled per school without leaving empty-state copy.</span></td>
+            <td class="next blue"><span class="badge blue">NEXT UP</span><span>Add per-newsletter overrides and saved Montessori layouts.</span></td>
+          </tr>
+          <tr>
+            <td><strong>Deliberate delivery timing</strong><span>Newsletters need scheduling that respects the school’s local time.</span></td>
+            <td class="shipped"><span class="badge emerald">SHIPPED</span><span>Schedule, reschedule, cancel, or send now using the school’s time zone, with delivery-state handling.*</span></td>
+            <td class="next blue"><span class="badge blue">NEXT UP</span><span>Delivery history, recipient preview, bounce reporting, and approval workflow.</span></td>
+          </tr>
+          <tr>
+            <td><strong>Speak ideas instead of typing</strong><span>Guides wanted voice dictation into the assistant.</span></td>
+            <td class="shipped"><span class="badge emerald">SHIPPED</span><span>Continuous voice dictation now resumes through natural pauses and preserves the transcript.</span></td>
+            <td class="next violet"><span class="badge violet">NEXT UP</span><span>Browser-independent transcription, language selection, and direct dictation inside newsletter sections.</span></td>
+          </tr></tbody>
+      </table>
+      <p class="caveat">* Activation check: confirm the schedule migration and production job runner are active. Dictation depends on browser support and microphone permission.</p>
+      <footer><span>Doodlepad × Sage Montessori</span><span>04</span></footer>
+    </section>
+    <section class="slide table-slide" aria-labelledby="slide-5-title">
+      <header><p class="kicker">04 · FAMILY DATA</p><h2 id="slide-5-title">Family Profiles, Custody &amp; Admissions</h2></header>
+      <div class="rule"></div>
+      <table>
+        <thead><tr><th>Feedback &amp; Origin</th><th>What Has Been Shipped</th><th>Next Up</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>Modern households are complex</strong><span>Divorced, remarried, and multi-guardian families cannot be represented as one generic parent.</span></td>
+            <td class="shipped"><span class="badge emerald">PARTIAL</span><span>Secondary guardian identity, relationship, contact details, and split-payment notes are stored and surfaced.</span></td>
+            <td class="next violet"><span class="badge violet">NEXT UP</span><span>Model multiple households, custody schedules, legal restrictions, and more than two guardians.</span></td>
+          </tr>
+          <tr>
+            <td><strong>Pickup authority ≠ private access</strong><span>Ed requested separation between pickup authority and billing/medical access, with three permission tiers.</span></td>
+            <td class="shipped"><span class="badge emerald">PARTIAL</span><span>Guardians, emergency contacts, and authorized pickup people are stored as distinct record types.</span></td>
+            <td class="next violet"><span class="badge violet">NEXT UP</span><span>Implement full, limited billing/medical, and pickup-only access after Ed confirms exact tier semantics.</span></td>
+          </tr>
+          <tr>
+            <td><strong>Account-free first contact</strong><span>Prospective families should not create an account just to express interest.</span></td>
+            <td class="shipped"><span class="badge emerald">SHIPPED</span><span>Public, account-free EOI forms feed directly into the admissions pipeline.</span></td>
+            <td class="next blue"><span class="badge blue">NEXT UP</span><span>Configurable lead stages, reminders, source tracking, and conversion reporting.</span></td>
+          </tr>
+          <tr>
+            <td><strong>Enter information once</strong><span>Approved intake should populate records and future forms.</span></td>
+            <td class="shipped"><span class="badge emerald">SHIPPED</span><span>Approval creates or links family and student records; the Central Student Record pre-fills recognized fields in later forms.</span></td>
+            <td class="next blue"><span class="badge blue">NEXT UP</span><span>Show exactly which fields will be created, merged, or overwritten before approval.</span></td>
+          </tr></tbody>
+      </table>
+      <p class="caveat">Boundary: secondary-guardian records exist; a complete custody and guardian-specific permission model does not.</p>
+      <footer><span>Doodlepad × Sage Montessori</span><span>05</span></footer>
+    </section>
+    <section class="slide table-slide" aria-labelledby="slide-6-title">
+      <header><p class="kicker">05 · DAILY OPERATIONS</p><h2 id="slide-6-title">Compliance, Attendance &amp; Studio Operations</h2></header>
+      <div class="rule"></div>
+      <table>
+        <thead><tr><th>Feedback &amp; Origin</th><th>What Has Been Shipped</th><th>Next Up</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>MA EEC/DESE paperwork</strong><span>Compliance records must be printable and inspection-ready.</span></td>
+            <td class="shipped"><span class="badge emerald">SHIPPED</span><span>Age-routed EEC/DESE packets, emergency cards, guardian/pickup lists, medical alerts, and print views derive from one student record.*</span></td>
+            <td class="next violet"><span class="badge violet">NEXT UP</span><span>Match Sage’s exact binder order and obtain external review of every field and citation.</span></td>
+          </tr>
+          <tr>
+            <td><strong>$300 holding deposit + offline payments</strong><span>Sage needs auditable deposits, cash/check recording, and receipts.</span></td>
+            <td class="shipped"><span class="badge emerald">SHIPPED</span><span>Holding deposits, family credits, cash/check/offline payment recording, coverage periods, and receipts are implemented.</span></td>
+            <td class="next blue"><span class="badge blue">NEXT UP</span><span>Add approval thresholds and reconciliation exports tailored to Sage bookkeeping.</span></td>
+          </tr>
+          <tr>
+            <td><strong>Microschool attendance rhythms</strong><span>Academic studios should not be forced into a rigid daycare-kiosk workflow.</span></td>
+            <td class="shipped"><span class="badge emerald">SHIPPED</span><span>Academic models use calm arrival/departure roster actions; fast kiosk and batch check-in are reserved for care models.</span></td>
+            <td class="next violet"><span class="badge violet">NEXT UP</span><span>Configure attendance rhythm by studio, weekday, and program block.</span></td>
+          </tr>
+          <tr>
+            <td><strong>Parent education</strong><span>Family learning should live alongside school operations.</span></td>
+            <td class="shipped"><span class="badge emerald">SHIPPED</span><span>Parent Education supports courses, modules, articles/videos, quizzes, and progress tracking.</span></td>
+            <td class="next blue"><span class="badge blue">NEXT UP</span><span>Import Sage-authored orientation content and define completion expectations.</span></td>
+          </tr>
+          <tr>
+            <td><strong>Calm visual system</strong><span>The interface should feel grey, spacious, restrained, and free of decorative sparkle.</span></td>
+            <td class="shipped"><span class="badge emerald">SHIPPED</span><span>Slate neutrals, whitespace, simplified controls, restrained accents, and automated no-sparkle coverage are in place.</span></td>
+            <td class="next blue"><span class="badge blue">NEXT UP</span><span>Run a joint Sage design QA on high-frequency mobile and tablet workflows.</span></td>
+          </tr></tbody>
+      </table>
+      <p class="caveat">* Legal caveat: these are application-generated packet templates, not certification of regulatory compliance.</p>
+      <footer><span>Doodlepad × Sage Montessori</span><span>06</span></footer>
+    </section>
+    <section class="slide summary-slide" aria-labelledby="slide-7-title">
+      <header><p class="kicker">06 · PROPOSED PATH FORWARD</p><h2 id="slide-7-title">Fall 2027 Design Partnership</h2></header>
+      <div class="rule"></div><div class="summary-grid"><article class="summary-card emerald"><h3>Executive summary</h3><p>12 implementation groups completed in the Nov 19–26 response window—from setup and communication to family intake, MA operations, attendance, and Parent Education.</p><small>Boundary: complex custody permissions remain a design-partnership item, not a shipped claim.</small></article><article class="summary-card blue"><h3>Fall 2027 collaboration terms</h3><ul><li>One-school design partnership for Sage’s Fall 2027 launch</li><li>Joint workflow discovery and agreed success measures</li><li>Sage validates terminology; Doodlepad configures and iterates</li><li>Pricing, support, data terms, duration, and launch date require a written agreement</li></ul></article><article class="summary-card violet"><h3>White-glove onboarding</h3><ul><li>Clean, map, validate, and import the Sage roster</li><li>Preserve guardians, pickups, health fields, and tuition settings</li><li>Configure custom MA EEC/DESE binder and emergency-sheet layouts</li><li>Private data review and Sage sign-off before go-live</li></ul></article><article class="summary-card amber"><h3>Immediate next actions</h3><ul><li>Ed confirms permission tiers and the top three workflows</li><li>Sage shares a redacted roster and sample compliance sheets</li><li>Hold a 45-minute workflow and data-mapping session</li><li>Doodlepad returns scope, responsibility matrix, security review, and timeline</li><li>Joint go / no-go decision</li></ul></article></div>
+      <footer><span>Doodlepad × Sage Montessori</span><span>07</span></footer>
+    </section></main>
+<nav class="controls" aria-label="Slide navigation"><button id="prev" type="button" aria-label="Previous slide">←</button><button id="next" type="button" aria-label="Next slide">→</button></nav>
+<script>
+const slides=[...document.querySelectorAll('.slide')];let index=0;
+function go(next){index=Math.max(0,Math.min(slides.length-1,next));slides[index].scrollIntoView({behavior:'smooth',block:'center'})}
+document.getElementById('prev').addEventListener('click',()=>go(index-1));document.getElementById('next').addEventListener('click',()=>go(index+1));
+addEventListener('keydown',event=>{if(event.key==='ArrowRight'||event.key==='PageDown'){event.preventDefault();go(index+1)}else if(event.key==='ArrowLeft'||event.key==='PageUp'){event.preventDefault();go(index-1)}else if(event.key==='Home'){event.preventDefault();go(0)}else if(event.key==='End'){event.preventDefault();go(slides.length-1)}});
+const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting)index=slides.indexOf(entry.target)}),{threshold:.55});slides.forEach(slide=>observer.observe(slide));
+</script></body></html>
