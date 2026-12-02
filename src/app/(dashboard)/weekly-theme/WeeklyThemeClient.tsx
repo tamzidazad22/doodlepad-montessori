@@ -270,7 +270,7 @@ export default function WeeklyThemeClient({
     <div className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6 lg:p-8">
       <header className="space-y-3">
         <h1 className="text-2xl font-extrabold text-[var(--navy)]">Weekly theme</h1>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-3 sm:flex-nowrap">
           <button type="button" onClick={() => goTo(shiftWeek(weekStart, -1))} aria-label="Previous week" className={`${quietButton} flex h-10 w-10 items-center justify-center px-0`}>
             ‹
           </button>
@@ -286,7 +286,7 @@ export default function WeeklyThemeClient({
             </button>
           )}
           {options.length > 1 && (
-            <label className="ml-auto flex items-center gap-2 whitespace-nowrap text-sm font-semibold text-[var(--slate)]">
+            <label className="flex w-full flex-col gap-1 whitespace-nowrap text-sm font-semibold text-[var(--slate)] sm:ml-auto sm:w-auto sm:flex-row sm:items-center sm:gap-2">
               Who sees it
               <select
                 value={scope}
@@ -295,7 +295,7 @@ export default function WeeklyThemeClient({
                   setEditing(false)
                   setStatus(null)
                 }}
-                className={`${fieldBase} h-10 w-auto`}
+                className={`${fieldBase} h-10 w-full max-w-full truncate text-ellipsis sm:w-56`}
               >
                 {options.map((o) => (
                   <option key={o.value} value={o.value}>
