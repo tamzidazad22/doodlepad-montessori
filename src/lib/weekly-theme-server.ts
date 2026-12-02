@@ -4,6 +4,7 @@ import { isVersionConflictCode } from '@/lib/db-errors'
 import { getSchoolTimeZone } from '@/lib/school-week'
 import { todayIn } from '@/lib/week-calendar'
 import { canManageTheme, isThemeId, type ThemeContext } from '@/lib/weekly-theme-access'
+import { pathBelongsToSchool, THEME_FILE_BUCKET } from '@/lib/weekly-theme-files'
 import { themeForDate, weekStartFor, type ThemeInput, type WeeklyTheme } from '@/lib/weekly-theme'
 
 // Tenant-scoped weekly theme data access (WT-1). Callers must already have authorized the actor
@@ -32,7 +33,29 @@ let warned = false
 function warnMissingOnce(error: DbError) {
   if (warned) return
   warned = true
-  console.error('weekly_themes is not available yet (apply 20261206_weekly_themes.sql):', error?.message ?? error?.code)
+  console.error('weekly_themes is not available yet (apply 20261206_weekly_themes.sql and 20261216_weekly_theme_simple.sql):', error?.message ?? error?.code)
+}
+
+/** Adds short-lived signed links for the thumbnail and attachments. Failures leave the theme without links. */
+export async function withSignedFiles(schoolId: string, themes: WeeklyTheme[]): Promise<WeeklyTheme[]> {
+  const paths = new Set<string>()
+  for (const t of themes) {
+    if (t.thumbnail_path && pathBelongsToSchool(t.thumbnail_path, schoolId)) paths.add(t.thumbnail_path)
+    for (const f of t.attachments ?? []) if (pathBelongsToSchool(f.path, schoolId)) paths.add(f.path)
+  }
+  if (!paths.size) return themes
+  const urls = new Map<string, string>()
+  try {
+    const { data } = await admin().storage.from(THEME_FILE_BUCKET).createSignedUrls([...paths], 3600)
+    for (const row of data ?? []) if (row.path && row.signedUrl) urls.set(row.path, row.signedUrl)
+  } catch {
+    // Links are a convenience; the theme still shows without them.
+  }
+  return themes.map((t) => ({
+    ...t,
+    thumbnail_url: t.thumbnail_path ? (urls.get(t.thumbnail_path) ?? null) : null,
+    attachments: (t.attachments ?? []).map((f) => ({ ...f, url: urls.get(f.path) })),
+  }))
 }
 
 /** Maps database errors to messages a teacher can act on. */
@@ -74,7 +97,7 @@ export async function listThemes(
     }
     throw new Error('Weekly themes could not be loaded.')
   }
-  return (data ?? []) as WeeklyTheme[]
+  return withSignedFiles(schoolId, (data ?? []) as WeeklyTheme[])
 }
 
 export async function getTheme(schoolId: string, id: string): Promise<WeeklyTheme | null> {
@@ -98,10 +121,18 @@ export async function saveTheme(params: {
   input: ThemeInput
   version: number
 }): Promise<SaveThemeResult> {
+  const owned = [params.input.thumbnail_path, ...params.input.attachments.map((f) => f.path)].filter(
+    (p): p is string => Boolean(p),
+  )
+  if (!owned.every((p) => pathBelongsToSchool(p, params.schoolId)))
+    return { ok: false, error: 'One of the files is not valid. Upload it again.', status: 422 }
   const data: Record<string, unknown> = {
     week_start: params.input.week_start,
     question: params.input.question,
     summary: params.input.summary,
+    description_html: params.input.description_html,
+    thumbnail_path: params.input.thumbnail_path,
+    attachments: params.input.attachments.map(({ name, path, size, type }) => ({ name, path, size, type })),
     subject_focus: params.input.subject_focus,
   }
   if (params.classId) data.class_id = params.classId
@@ -112,7 +143,8 @@ export async function saveTheme(params: {
     p_version: params.version,
   })
   if (error) return { ok: false, ...friendlyThemeError(error) }
-  return { ok: true, theme: row as WeeklyTheme }
+  const [theme] = await withSignedFiles(params.schoolId, [row as WeeklyTheme])
+  return { ok: true, theme }
 }
 
 /**
@@ -165,7 +197,7 @@ export async function loadCurrentTheme(
       else console.error('Weekly theme could not be loaded:', error.message)
       return null
     }
-    const themes = (data ?? []) as WeeklyTheme[]
+    const themes = await withSignedFiles(schoolId, (data ?? []) as WeeklyTheme[])
     for (const classId of classIds) {
       const hit = themeForDate(themes, today, { classId })
       if (hit?.class_id === classId) return hit

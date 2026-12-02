@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-// POST /api/weekly-themes { classId?, weekStart, question, summary?, subjectFocus?, version? }
+// POST /api/weekly-themes { classId?, weekStart, question, descriptionHtml?, thumbnailPath?, attachments?, subjectFocus?, version? }
 // Omit classId for the school-wide theme (operators only). Omit version (or 0) to create; send the
 // current version to update.
 export async function POST(req: NextRequest) {

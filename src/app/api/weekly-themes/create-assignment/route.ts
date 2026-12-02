@@ -5,6 +5,7 @@ import { getTheme } from '@/lib/weekly-theme-server'
 import { createAssignment } from '@/lib/assignments-server'
 import { addDays } from '@/lib/week-calendar'
 import { isThemeId } from '@/lib/weekly-theme-access'
+import { themeDescriptionText } from '@/lib/weekly-theme'
 
 // POST /api/weekly-themes/create-assignment
 // { themeId, classId, title?, instructions?, dueDate? }
@@ -38,12 +39,14 @@ export async function POST(req: NextRequest) {
 
     const subjectLines =
       theme.subject_focus?.length
-        ? '\n\nSubject Connections:\n' + theme.subject_focus.map((s) => `• ${s.subject}: ${s.focus}`).join('\n')
+        ? '\n\nSubject Connections:\n' + theme.subject_focus.map((s) => s.focus ? `• ${s.subject}: ${s.focus}` : `• ${s.subject}`).join('\n')
         : ''
+
+    const contextText = themeDescriptionText(theme)
 
     const defaultInstructions = [
       `Theme Question: ${theme.question}`,
-      theme.summary ? `\nContext: ${theme.summary}` : '',
+      contextText ? `\nContext: ${contextText}` : '',
       subjectLines,
       "\n\nFriday Community Project:\nInvestigate this question in your local community. Document your findings with photos, field notes, or observations. Submit a 2-minute video reflection or written response describing what you discovered and how it connects to this week's theme question.",
     ].join('')

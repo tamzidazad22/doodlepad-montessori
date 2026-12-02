@@ -81,3 +81,36 @@ test('migration is one transaction and additive', () => {
   assert.match(sql, /COMMIT;\n$/)
   assert.doesNotMatch(sql, /DROP TABLE|ALTER TABLE public\.(?!weekly_themes)/i)
 })
+
+// ---- WT-3 simple weekly theme migration (not applied by the commit) ----------------------------
+const sql3 = readFileSync(file('supabase/migrations/20261216_weekly_theme_simple.sql'), 'utf8').replace(/\r\n/g, '\n')
+const fn3 = sql3.slice(sql3.indexOf('CREATE OR REPLACE FUNCTION public.save_weekly_theme'))
+
+test('simple theme migration adds the new columns with safe defaults', () => {
+  assert.match(sql3, /ADD COLUMN IF NOT EXISTS description_html text NOT NULL DEFAULT '' CHECK\(char_length\(description_html\)<=20000\)/)
+  assert.match(sql3, /ADD COLUMN IF NOT EXISTS thumbnail_path text;/)
+  assert.match(sql3, /ADD COLUMN IF NOT EXISTS attachments jsonb NOT NULL DEFAULT '\[\]' CHECK\(jsonb_typeof\(attachments\)='array' AND jsonb_array_length\(attachments\)<=10\)/)
+  assert.match(sql3, /\nBEGIN;\n/)
+  assert.match(sql3, /COMMIT;\n$/)
+  assert.doesNotMatch(sql3, /DROP TABLE|DROP COLUMN/i)
+})
+
+test('simple theme RPC keeps security, grants and PT409 and saves the new fields', () => {
+  assert.match(fn3, /SECURITY DEFINER SET search_path=''/)
+  assert.match(fn3, /REVOKE ALL ON FUNCTION public\.save_weekly_theme\(uuid,uuid,jsonb,integer\) FROM PUBLIC,anon,authenticated/)
+  assert.match(fn3, /GRANT EXECUTE ON FUNCTION public\.save_weekly_theme\(uuid,uuid,jsonb,integer\) TO service_role/)
+  assert.match(fn3, /prior\.version<>p_version THEN RAISE EXCEPTION[^;]*ERRCODE='PT409'/)
+  assert.match(fn3, /p_version<>0 THEN RAISE EXCEPTION[^;]*ERRCODE='PT409'/)
+  assert.doesNotMatch(sql3, /ERRCODE='40001'/)
+  assert.match(fn3, /description_html=descr,thumbnail_path=thumb,attachments=files/)
+  assert.match(fn3, /thumb NOT LIKE 'weekly-themes\/'\|\|p_school::text\|\|'\/%'/) // files must live in this school's folder
+  assert.match(fn3, /class_id IS NOT DISTINCT FROM class_ref FOR UPDATE/)
+})
+
+test('simple theme RPC makes only the question required and allows empty subject focus', () => {
+  assert.match(fn3, /char_length\(q\) NOT BETWEEN 1 AND 200/)
+  assert.match(fn3, /foc := btrim\(coalesce\(item->>'focus',''\)\)/)
+  assert.doesNotMatch(fn3, /jsonb_typeof\(item->'focus'\)<>'string'/)
+  assert.match(fn3, /char_length\(descr\)>20000/)
+  assert.match(fn3, /jsonb_array_length\(files\)>10/)
+})

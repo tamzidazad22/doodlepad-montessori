@@ -88,7 +88,8 @@ export type ParsedThemeRequest =
   | Denied
 
 /**
- * Validates a create/update body: { classId?, weekStart, question, summary?, subjectFocus?, version? }.
+ * Validates a create/update body: { classId?, weekStart, question, descriptionHtml?, thumbnailPath?, attachments?, subjectFocus?, version? }.
+ * Only the question is required.
  * A school_id (or any other key) in the body is ignored on purpose: the school comes from the session.
  * version is omitted (or 0) to create and the current version to update.
  */
@@ -109,6 +110,9 @@ export function parseThemeRequest(body: unknown): ParsedThemeRequest {
     week_start: b.weekStart,
     question: b.question,
     summary: b.summary,
+    description_html: b.descriptionHtml,
+    thumbnail_path: b.thumbnailPath,
+    attachments: b.attachments,
     subject_focus: b.subjectFocus,
   })
   if (!checked.ok) return bad(checked.errors[0])

@@ -1,5 +1,6 @@
 import type { ModuleVisibility } from '@/lib/modules'
 import type { WeeklyTheme } from '@/lib/weekly-theme'
+import { htmlToPlainText } from '@/lib/rich-text'
 import { addDays, formatRange, isDateString, mondayOf } from '@/lib/week-calendar'
 import { DEFAULT_WEEKLY_THEME_LABEL, type NewsletterSettings } from '@/lib/newsletter-settings'
 
@@ -203,7 +204,10 @@ export function presetRange(preset: 'this_week' | 'last_week' | 'this_month', to
 export type DraftSession = { date: string; className?: string; title: string }
 /** The only skill facts a draft may use: a skill or goal name and how often it was practised. */
 export type DraftSkill = { name: string; count: number }
-type ThemeFacts = Pick<WeeklyTheme, 'week_start' | 'question' | 'summary' | 'subject_focus'> & { class_id?: string | null }
+type ThemeFacts = Pick<WeeklyTheme, 'week_start' | 'question' | 'summary' | 'subject_focus'> & {
+  class_id?: string | null
+  description_html?: string
+}
 
 export type NewsletterDraft = {
   title: string
@@ -237,7 +241,7 @@ export function pickThemes<T extends ThemeFacts>(themes: readonly T[] | null | u
 
 function themeSection(theme: ThemeFacts, index: number, multiple: boolean, label: string): NewsletterSection {
   const lines: string[] = [oneLine(theme.question)]
-  const summary = typeof theme.summary === 'string' ? theme.summary.trim() : ''
+  const summary = htmlToPlainText(theme.description_html) || (typeof theme.summary === 'string' ? theme.summary.trim() : '')
   if (summary) lines.push('', summary)
   const focus = (Array.isArray(theme.subject_focus) ? theme.subject_focus : []).filter(
     (f) => f && typeof f.subject === 'string' && oneLine(f.subject),
