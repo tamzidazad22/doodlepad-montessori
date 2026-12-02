@@ -32,8 +32,9 @@ import { mondayOf } from '@/lib/week-calendar'
 type ClassOption = { id: string; name: string }
 type Status = { kind: 'ok' | 'error'; text: string } | null
 
-const field =
-  'w-full rounded-[10px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] focus-visible:border-[var(--emerald)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--emerald)] disabled:bg-[var(--bg-soft)]'
+const fieldBase =
+  'rounded-[10px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] focus-visible:border-[var(--emerald)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--emerald)] disabled:bg-[var(--bg-soft)]'
+const field = `w-full ${fieldBase}`
 const primaryButton =
   'rounded-[10px] bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--navy-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--emerald)] disabled:opacity-50'
 const quietButton =
@@ -269,23 +270,23 @@ export default function WeeklyThemeClient({
     <div className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6 lg:p-8">
       <header className="space-y-3">
         <h1 className="text-2xl font-extrabold text-[var(--navy)]">Weekly theme</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => goTo(shiftWeek(weekStart, -1))} aria-label="Previous week" className={quietButton}>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
+          <button type="button" onClick={() => goTo(shiftWeek(weekStart, -1))} aria-label="Previous week" className={`${quietButton} flex h-10 w-10 items-center justify-center px-0`}>
             ‹
           </button>
           <p aria-live="polite" className="min-w-[11rem] text-center text-sm font-semibold text-[var(--navy)]">
             {weekRangeLabel(weekStart)}
           </p>
-          <button type="button" onClick={() => goTo(shiftWeek(weekStart, 1))} aria-label="Next week" className={quietButton}>
+          <button type="button" onClick={() => goTo(shiftWeek(weekStart, 1))} aria-label="Next week" className={`${quietButton} flex h-10 w-10 items-center justify-center px-0`}>
             ›
           </button>
           {weekStart !== thisWeek && (
-            <button type="button" onClick={() => goTo(thisWeek)} className={quietButton}>
+            <button type="button" onClick={() => goTo(thisWeek)} className={`${quietButton} h-10`}>
               This week
             </button>
           )}
           {options.length > 1 && (
-            <label className="ml-auto flex items-center gap-2 text-sm font-semibold text-[var(--slate)]">
+            <label className="ml-auto flex items-center gap-2 whitespace-nowrap text-sm font-semibold text-[var(--slate)]">
               Who sees it
               <select
                 value={scope}
@@ -294,7 +295,7 @@ export default function WeeklyThemeClient({
                   setEditing(false)
                   setStatus(null)
                 }}
-                className={`${field} w-auto`}
+                className={`${fieldBase} h-10 w-auto`}
               >
                 {options.map((o) => (
                   <option key={o.value} value={o.value}>
@@ -454,7 +455,7 @@ export default function WeeklyThemeClient({
                 onBlur={addCustomSubject}
                 aria-label="Add another subject"
                 placeholder="Add another"
-                className={`${field} w-32 rounded-full py-1 text-xs`}
+                className={`${fieldBase} w-32 rounded-full py-1 text-xs`}
               />
             </div>
           </fieldset>
