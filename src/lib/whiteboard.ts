@@ -37,7 +37,13 @@ export type StrokeTool = 'pen' | 'highlighter'
 export type ShapeKind = 'rectangle' | 'circle' | 'line' | 'arrow'
 /** base = the author's own work; feedback = teacher markup layered over a student's board. */
 export type BoardLayer = 'base' | 'feedback'
-export type BoardKind = 'teacher' | 'student' | 'feedback'
+/** shared = one collaborative board per class/session that teacher, students and parents all draw on. */
+export type BoardKind = 'teacher' | 'student' | 'feedback' | 'shared'
+
+/** Author stamp on shared-board objects. Always set by the server, never trusted from the client. */
+export type ObjectAuthor = { by?: string; byName?: string }
+export const MAX_AUTHOR_ID_LENGTH = 64
+export const MAX_AUTHOR_NAME_LENGTH = 40
 
 export type StrokeObject = {
   id: string
@@ -47,7 +53,7 @@ export type StrokeObject = {
   width: number
   /** Flat [x0, y0, x1, y1, ...] in board coordinates. */
   points: number[]
-}
+} & ObjectAuthor
 export type ShapeObject = {
   id: string
   type: 'shape'
@@ -58,7 +64,7 @@ export type ShapeObject = {
   y1: number
   x2: number
   y2: number
-}
+} & ObjectAuthor
 export type TextObject = {
   id: string
   type: 'text'
@@ -68,7 +74,7 @@ export type TextObject = {
   y: number
   text: string
   size: number
-}
+} & ObjectAuthor
 export type BoardObject = StrokeObject | ShapeObject | TextObject
 
 export type BoardDoc = {
@@ -78,6 +84,8 @@ export type BoardDoc = {
   template: BoardTemplate
   objects: BoardObject[]
   broadcasting?: boolean
+  /** Shared board only: the teacher switched collaborative drawing on. */
+  collaborative?: boolean
 }
 
 const COLOR_VALUES: string[] = BOARD_COLORS.map((c) => c.value)
@@ -98,11 +106,25 @@ const round = (n: number) => Math.round(n * 10) / 10
 const clampX = (v: unknown) => num(v, -BOARD_WIDTH, BOARD_WIDTH * 2)
 const clampY = (v: unknown) => num(v, -BOARD_HEIGHT, BOARD_HEIGHT * 2)
 
-function cleanObject(raw: unknown, index: number): BoardObject | null {
+function cleanAuthor(o: Record<string, unknown>): ObjectAuthor {
+  const out: ObjectAuthor = {}
+  if (typeof o.by === 'string') {
+    const by = o.by.trim()
+    if (by && by.length <= MAX_AUTHOR_ID_LENGTH) out.by = by
+  }
+  if (typeof o.byName === 'string') {
+    const byName = o.byName.trim().slice(0, MAX_AUTHOR_NAME_LENGTH)
+    if (byName) out.byName = byName
+  }
+  return out
+}
+
+export function cleanObject(raw: unknown, index: number): BoardObject | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const o = raw as Record<string, unknown>
   const id = typeof o.id === 'string' && o.id && o.id.length <= 64 ? o.id : `o${index}`
   const color = typeof o.color === 'string' && COLOR_VALUES.includes(o.color) ? o.color : COLOR_VALUES[0]
+  const author = cleanAuthor(o)
   if (o.type === 'stroke') {
     if (!Array.isArray(o.points)) return null
     const pts: number[] = []
@@ -120,6 +142,7 @@ function cleanObject(raw: unknown, index: number): BoardObject | null {
       color,
       width: num(o.width, 1, 64) ?? 4,
       points: pts,
+      ...author,
     }
   }
   if (o.type === 'shape') {
@@ -129,7 +152,7 @@ function cleanObject(raw: unknown, index: number): BoardObject | null {
     const y2 = clampY(o.y2)
     if (x1 === null || y1 === null || x2 === null || y2 === null) return null
     if (!SHAPES.includes(o.shape as ShapeKind)) return null
-    return { id, type: 'shape', shape: o.shape as ShapeKind, color, width: num(o.width, 1, 64) ?? 4, x1: round(x1), y1: round(y1), x2: round(x2), y2: round(y2) }
+    return { id, type: 'shape', shape: o.shape as ShapeKind, color, width: num(o.width, 1, 64) ?? 4, x1: round(x1), y1: round(y1), x2: round(x2), y2: round(y2), ...author }
   }
   if (o.type === 'text') {
     const x = clampX(o.x)
@@ -137,7 +160,7 @@ function cleanObject(raw: unknown, index: number): BoardObject | null {
     if (x === null || y === null || typeof o.text !== 'string') return null
     const text = o.text.slice(0, MAX_TEXT_LENGTH)
     if (!text.trim()) return null
-    return { id, type: 'text', variant: o.variant === 'sticky' ? 'sticky' : 'text', color, x: round(x), y: round(y), text, size: num(o.size, 10, 120) ?? 32 }
+    return { id, type: 'text', variant: o.variant === 'sticky' ? 'sticky' : 'text', color, x: round(x), y: round(y), text, size: num(o.size, 10, 120) ?? 32, ...author }
   }
   return null
 }
@@ -162,7 +185,7 @@ export function deserializeBoard(input: unknown): BoardDoc {
       if (cleaned) objects.push(cleaned)
     }
   }
-  return { v: BOARD_VERSION, width: BOARD_WIDTH, height: BOARD_HEIGHT, template, objects, broadcasting: d.broadcasting === true ? true : undefined }
+  return { v: BOARD_VERSION, width: BOARD_WIDTH, height: BOARD_HEIGHT, template, objects, broadcasting: d.broadcasting === true ? true : undefined, ...(d.collaborative === true ? { collaborative: true } : {}) }
 }
 
 export function serializeBoard(doc: BoardDoc): string {
@@ -400,6 +423,7 @@ export function deriveStudentStatus(input: { updatedAt?: string | null; ready?: 
 /** Stable unique key for one board row: scope (session, else class) + student + kind. */
 export function boardKey(input: { sessionId?: string | null; classId: string; studentId?: string | null; kind: BoardKind }): string {
   const scope = input.sessionId ? `s:${input.sessionId}` : `c:${input.classId}`
+  if (input.kind === 'shared') return `${scope}|shared|shared`
   return `${scope}|${input.kind === 'teacher' ? 'teacher' : input.studentId || 'unknown'}|${input.kind}`
 }
 
@@ -423,3 +447,35 @@ export const BOARD_BUTTON_NAVY = 'border-2 border-[var(--navy)] bg-[var(--navy)]
 
 /** Distinct border/badge colors for participant presence pills, cycled by student index. */
 export const PARTICIPANT_COLORS = ['#2563eb', '#059669', '#d97706', '#dc2626', '#7c3aed', '#0891b2'] as const
+
+// ---- Parent access (pure, server-verified on every request) -----------------------------------
+
+/**
+ * The children a parent may draw as in a class (and optional session): linked to their family, admitted,
+ * enrolled in the class and, when a session is chosen, in that session. Order follows `linkedChildIds`.
+ */
+export function parentAllowedChildIds(
+  linkedChildIds: readonly string[],
+  classStudentIds: readonly string[] | null | undefined,
+  sessionStudentIds?: readonly string[] | null,
+): string[] {
+  const inClass = new Set(classStudentIds ?? [])
+  const inSession = sessionStudentIds ? new Set(sessionStudentIds) : null
+  return [...new Set(linkedChildIds)].filter((id) => inClass.has(id) && (!inSession || inSession.has(id)))
+}
+
+export type ParentWriteDecision = { ok: true; studentId: string } | { ok: false; status: number; error: string }
+
+/** Parents can only write the 'student' board of a child they are currently allowed to act as. */
+export function authorizeParentWrite(kind: unknown, studentId: unknown, allowedChildIds: readonly string[]): ParentWriteDecision {
+  if (kind !== 'student') return { ok: false, status: 403, error: 'You can only change your child\u2019s board.' }
+  if (typeof studentId !== 'string' || !isUuid(studentId)) return { ok: false, status: 400, error: 'Choose who is drawing.' }
+  if (!allowedChildIds.includes(studentId)) return { ok: false, status: 403, error: 'That child is not in this class.' }
+  return { ok: true, studentId }
+}
+
+/** Whether a board row is visible to a parent: the teacher board, or any board of an allowed child. */
+export function parentCanSeeBoard(row: { kind: string; student_id: string | null }, allowedChildIds: readonly string[]): boolean {
+  if (row.kind === 'teacher') return true
+  return row.student_id !== null && allowedChildIds.includes(row.student_id)
+}

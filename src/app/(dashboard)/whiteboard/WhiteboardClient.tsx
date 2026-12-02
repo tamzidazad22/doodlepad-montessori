@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Check, Columns2, Download, ExternalLink, Focus, LayoutGrid, MessageSquarePlus, Minimize2, Paperclip, Presentation, Save, X } from 'lucide-react'
+import { ArrowLeft, Check, Columns2, Download, ExternalLink, Focus, LayoutGrid, MessageSquarePlus, Minimize2, Paperclip, Presentation, Save, Users, X } from 'lucide-react'
 import BoardCanvas, { MiniBoard, exportBoardPng, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
+import SharedBoardPanel from '@/components/whiteboard/SharedBoardPanel'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
 import { LEVEL_LABELS } from '@/lib/gradebook-grid'
 import {
@@ -37,6 +38,7 @@ import {
   type SavedStudentFile,
   type StudentStatus,
 } from '@/lib/whiteboard'
+import { SHARED_UNAVAILABLE_MESSAGE, firstNameOf } from '@/lib/whiteboard-shared'
 
 export type WhiteboardClass = { id: string; name: string; students: { id: string; name: string }[] }
 export type WhiteboardSession = { id: string; class_id: string; title: string; starts_at: string }
@@ -47,10 +49,12 @@ type Props = {
   initialClassId: string
   initialSessionId: string
   self?: { id: string; name: string }
+  /** Parent view: the children (first names only) this parent may draw as in this class/session. */
+  drawAs?: { id: string; name: string }[]
   gradebookEnabled?: boolean
 }
 
-type View = 'board' | 'grid' | 'split'
+type View = 'board' | 'grid' | 'split' | 'shared'
 type StudentBoard = { doc: BoardDoc; ready: boolean; updatedAt: string | null; status: StudentStatus }
 type Skill = { id: string; name: string; subject?: string }
 
@@ -80,6 +84,35 @@ export default function WhiteboardClient(props: Props) {
     window.history.replaceState(null, '', `${window.location.pathname}${q.toString() ? `?${q}` : ''}`)
   }, [session, klass])
 
+  // Parent view: who is drawing. Remembered per device, per class/session; every save is still verified by the server.
+  const drawAs = props.drawAs
+  const choiceKey = `doodlepad.whiteboard.child:${klass?.id ?? ''}:${session?.id ?? ''}`
+  const [childId, setChildId] = useState<string | null>(null)
+  const [choiceReady, setChoiceReady] = useState(!drawAs)
+  useEffect(() => {
+    if (!drawAs) return
+    let saved: string | null = null
+    try {
+      saved = window.localStorage.getItem(choiceKey)
+    } catch {
+      saved = null
+    }
+    // localStorage is only readable after hydration, so the remembered child is applied in an effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setChildId(drawAs.find((c) => c.id === saved)?.id ?? (drawAs.length === 1 ? drawAs[0].id : null))
+    setChoiceReady(true)
+  }, [drawAs, choiceKey])
+  const chooseChild = (id: string | null) => {
+    setChildId(id)
+    if (!id) return
+    try {
+      window.localStorage.setItem(choiceKey, id)
+    } catch {
+      // Private mode: the choice just is not remembered.
+    }
+  }
+  const child = drawAs?.find((c) => c.id === childId) ?? null
+
   const [themeQuestion, setThemeQuestion] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null
     return new URLSearchParams(window.location.search).get('themeQuestion')
@@ -104,7 +137,7 @@ export default function WhiteboardClient(props: Props) {
             {session ? sessionHeading(session, klass.name) : `Class board - ${klass.name}`}
           </h1>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className={`flex flex-wrap gap-2${drawAs ? ' hidden' : ''}`}>
           {classes.length > 1 && (
             <label className="text-xs font-semibold text-slate-600">
               <span className="sr-only">Class</span>
@@ -137,7 +170,33 @@ export default function WhiteboardClient(props: Props) {
           </label>
         </div>
       </header>
-      <Studio key={`${klass.id}:${session?.id ?? ''}`} {...props} klass={klass} session={session} themeQuestion={themeQuestion} onClearThemeQuestion={() => setThemeQuestion(null)} />
+      {drawAs && child && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3" data-testid="drawing-as-banner">
+          <p className="text-base font-bold text-[var(--navy)]">Drawing as {child.name}</p>
+          {drawAs.length > 1 && (
+            <button type="button" className={secondary} onClick={() => setChildId(null)}>
+              Switch
+            </button>
+          )}
+        </div>
+      )}
+      {drawAs && !child ? (
+        choiceReady && (
+          <div className="rounded-xl border border-[var(--line)] bg-white p-6" data-testid="who-is-drawing">
+            <h2 className="text-lg font-bold text-[var(--navy)]">Who&apos;s drawing?</h2>
+            <p className="mt-1 text-sm text-[var(--slate)]">Pick a child. You can switch any time.</p>
+            <div className="mt-4 flex flex-wrap gap-3">
+              {drawAs.map((c) => (
+                <button key={c.id} type="button" className={primary} onClick={() => chooseChild(c.id)}>
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )
+      ) : (
+      <Studio key={`${klass.id}:${session?.id ?? ''}:${child?.id ?? ''}`} {...props} self={child ?? props.self} klass={klass} session={session} themeQuestion={themeQuestion} onClearThemeQuestion={() => setThemeQuestion(null)} />
+      )}
     </div>
   )
 }
@@ -167,7 +226,15 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
   const [unavailable, setUnavailable] = useState(false)
   const [disabledReason, setDisabledReason] = useState<string | null>(null)
   const [saveState, setSaveState] = useState<'local' | 'saving' | 'saved'>('local')
-  const [studentTab, setStudentTab] = useState<'mine' | 'teacher'>('mine')
+  const [studentTab, setStudentTab] = useState<'mine' | 'teacher' | 'shared'>('mine')
+  // Collaborative board: on/off comes from the shared board; unavailable until the database is updated.
+  const [sharedCollab, setSharedCollab] = useState(false)
+  const [sharedUnavailable, setSharedUnavailable] = useState(false)
+  const onSharedUnavailable = useCallback(() => {
+    setSharedUnavailable(true)
+    setView((v) => (v === 'shared' ? 'board' : v))
+    setStudentTab((t) => (t === 'shared' ? 'mine' : t))
+  }, [])
   const [ready, setReady] = useState(false)
   const [broadcasting, setBroadcasting] = useState(false)
 
@@ -349,6 +416,27 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
     return () => clearTimeout(t)
   }, [hist.present, template, ready, broadcasting, isTeacher, self?.id, putBoard, unavailable])
 
+  // Leaving this board (switching child, class or session) saves pending edits to the board this Studio owned,
+  // using the ids captured here so they can never land on whichever board loads next.
+  const latest = useRef({ objects: hist.present, template, ready, broadcasting, isTeacher, selfId: self?.id ?? null, classId: klass.id, sessionId, unavailable })
+  useEffect(() => {
+    latest.current = { objects: hist.present, template, ready, broadcasting, isTeacher, selfId: self?.id ?? null, classId: klass.id, sessionId, unavailable }
+  })
+  useEffect(
+    () => () => {
+      const l = latest.current
+      if (!dirty.current || !loaded.current || l.unavailable) return
+      if (!l.isTeacher && !l.selfId) return
+      const doc: BoardDoc = { ...createEmptyBoard(l.template), objects: l.objects, ...(l.isTeacher ? { broadcasting: l.broadcasting } : {}) }
+      void fetch('/api/whiteboard', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ classId: l.classId, sessionId: l.sessionId, kind: l.isTeacher ? 'teacher' : 'student', studentId: l.isTeacher ? null : l.selfId, doc, ready: l.ready }),
+      }).catch(() => undefined)
+    },
+    [],
+  )
+
   // Polling seam: persisted API + bounded interval, cleaned up on unmount. Replace this effect with a
   // Supabase realtime subscription later; the PUT/GET contract in /api/whiteboard stays the same.
   useEffect(() => {
@@ -378,6 +466,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
         for (const row of data.boards ?? []) {
           const doc = deserializeBoard(row.doc)
           if (row.kind === 'teacher') teacher = doc
+          else if (row.kind === 'shared') setSharedCollab(doc.collaborative === true)
           else if (row.kind === 'feedback' && row.student_id) nextFeedback[row.student_id] = doc.objects
           else if (row.kind === 'student' && row.student_id) {
             nextStudents[row.student_id] = { doc, ready: row.ready, updatedAt: row.updated_at, status: deriveStudentStatus({ updatedAt: row.updated_at, ready: row.ready, now }) }
@@ -629,9 +718,9 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
         )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex rounded-lg border border-[var(--line)] bg-white p-0.5" role="tablist" aria-label="Board">
-            {(['mine', 'teacher'] as const).map((t) => (
+            {(['mine', 'teacher', 'shared'] as const).filter((t) => t !== 'shared' || (!sharedUnavailable && (sharedCollab || studentTab === 'shared'))).map((t) => (
               <button key={t} role="tab" aria-selected={studentTab === t} onClick={() => setStudentTab(t)} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${studentTab === t ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}>
-                {t === 'mine' ? 'My board' : 'Teacher board'}
+                {t === 'mine' ? 'My board' : t === 'teacher' ? 'Teacher board' : 'Shared board'}
               </button>
             ))}
           </div>
@@ -655,7 +744,10 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
             )}
           </div>
         </div>
-        {studentTab === 'mine' ? (
+        {sharedUnavailable && <p role="status" className="text-xs text-slate-500">{SHARED_UNAVAILABLE_MESSAGE}</p>}
+        {studentTab === 'shared' && self ? (
+          <SharedBoardPanel classId={klass.id} sessionId={sessionId} actor={{ staff: false, by: self.id, byName: firstNameOf(self.name, 'Student') }} studentId={self.id} onUnavailable={onSharedUnavailable} />
+        ) : studentTab === 'mine' ? (
           <div
             ref={canvasWrapperRef}
             className={
@@ -712,6 +804,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
     { id: 'board', label: 'Teacher Board', icon: Presentation },
     { id: 'grid', label: 'Student Grid View', icon: LayoutGrid },
     { id: 'split', label: 'Split screen', icon: Columns2 },
+    { id: 'shared', label: 'Shared board', icon: Users },
   ]
   const teacherCanvas = (
     <div
@@ -812,7 +905,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-lg border border-[var(--line)] bg-white p-0.5" role="tablist" aria-label="Board view">
             {tabs.map((t) => (
-              <button key={t.id} role="tab" aria-selected={view === t.id} onClick={() => setView(t.id)} className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${view === t.id ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}>
+              <button key={t.id} role="tab" aria-selected={view === t.id} disabled={t.id === 'shared' && sharedUnavailable} title={t.id === 'shared' && sharedUnavailable ? SHARED_UNAVAILABLE_MESSAGE : undefined} onClick={() => setView(t.id)} className={`disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${view === t.id ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}>
                 <t.icon className="h-3.5 w-3.5" />
                 {t.label}
               </button>
@@ -888,6 +981,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
           </button>
         </div>
       </div>
+      {sharedUnavailable && <p role="status" className="text-xs text-slate-500">{SHARED_UNAVAILABLE_MESSAGE}</p>}
       {!session && <p className="text-xs text-slate-500">Choose a session above to add this board to its materials.</p>}
       {message && (
         <div className="flex flex-wrap items-center gap-3">
@@ -991,6 +1085,8 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
       )}
 
       {view === 'board' && teacherCanvas}
+
+      {view === 'shared' && <SharedBoardPanel classId={klass.id} sessionId={sessionId} actor={{ staff: true, by: '', byName: 'Teacher' }} onUnavailable={onSharedUnavailable} />}
 
       {view === 'grid' && (
         <div className="space-y-3">

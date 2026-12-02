@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { boardKey, deserializeBoard, isUuid, type BoardKind } from '@/lib/whiteboard'
+import { authorizeParentWrite, boardKey, deserializeBoard, isUuid, type BoardKind } from '@/lib/whiteboard'
 import { isMissingBoardsTable, resolveWhiteboardScope } from '@/lib/whiteboard-server'
 import { normalizeModuleVisibility } from '@/lib/modules'
 
@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
     const p = req.nextUrl.searchParams
     const scope = await resolveWhiteboardScope(p.get('class'), p.get('session'))
     if (!scope.ok) return NextResponse.json({ error: scope.error }, { status: scope.status })
-    const { access, schoolId, classId, sessionId } = scope
+    const { access, schoolId, classId, sessionId, parentChildIds } = scope
     const { data: schoolRow } = await access.db.from('schools').select('module_visibility').eq('id', schoolId).maybeSingle()
     const mv = normalizeModuleVisibility(schoolRow?.module_visibility)
     if (mv.curriculum === false || mv['curriculum.whiteboard_studio'] === false) {
@@ -26,7 +26,9 @@ export async function GET(req: NextRequest) {
       .eq('school_id', schoolId)
       .eq('class_id', classId)
     q = sessionId ? q.eq('session_id', sessionId) : q.is('session_id', null)
-    if (access.role === 'student') q = q.or(`kind.eq.teacher,student_id.eq.${access.student!.id}`)
+    // Everyone in the scope may read the teacher board and the shared board; student boards stay private.
+    if (access.role === 'student') q = q.or(`kind.eq.teacher,kind.eq.shared,student_id.eq.${access.student!.id}`)
+    if (access.role === 'parent') q = q.or(`kind.eq.teacher,kind.eq.shared,student_id.in.(${parentChildIds.join(',')})`)
     const { data, error } = await q.limit(200)
     if (error) {
       if (isMissingBoardsTable(error)) return NextResponse.json({ boards: [], unavailable: true })
@@ -51,7 +53,7 @@ export async function PUT(req: NextRequest) {
     }
     const scope = await resolveWhiteboardScope(body.classId, body.sessionId)
     if (!scope.ok) return NextResponse.json({ error: scope.error }, { status: scope.status })
-    const { access, schoolId, classId, sessionId } = scope
+    const { access, schoolId, classId, sessionId, parentChildIds } = scope
     const { data: schoolRow } = await access.db.from('schools').select('module_visibility').eq('id', schoolId).maybeSingle()
     const mv = normalizeModuleVisibility(schoolRow?.module_visibility)
     if (mv.curriculum === false || mv['curriculum.whiteboard_studio'] === false) {
@@ -64,7 +66,11 @@ export async function PUT(req: NextRequest) {
     if (!['teacher', 'student', 'feedback'].includes(kind))
       return NextResponse.json({ error: 'Choose a board.' }, { status: 400 })
     let studentId: string | null = null
-    if (access.role === 'student') {
+    if (access.role === 'parent') {
+      const decision = authorizeParentWrite(kind, body.studentId, parentChildIds)
+      if (!decision.ok) return NextResponse.json({ error: decision.error }, { status: decision.status })
+      studentId = decision.studentId
+    } else if (access.role === 'student') {
       if (kind !== 'student') return NextResponse.json({ error: 'You can only change your own board.' }, { status: 403 })
       studentId = access.student!.id
     } else if (kind !== 'teacher') {

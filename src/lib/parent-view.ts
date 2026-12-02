@@ -2,6 +2,7 @@
 
 export type PortalSession = {
   id: string
+  class_id: string
   student_ids: string[]
   starts_at: string
   ends_at: string
