@@ -462,6 +462,14 @@ function SchoolsContent() {
     setTimeout(() => setCopied(false), 2500)
   }
 
+  if (access === 'checking') {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="h-5 w-5 animate-spin rounded-full border-2 border-slate-200 border-t-slate-500" />
+      </div>
+    )
+  }
+
   if (access !== 'allowed') {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#0F172A] to-[#1B2A4A] p-4">
@@ -474,9 +482,6 @@ function SchoolsContent() {
             <p className="mt-1 text-sm text-white/50">Internal · company access only</p>
           </div>
           <div className="rounded-2xl bg-white p-8 shadow-2xl">
-            {access === 'checking' && (
-              <div className="flex justify-center py-4"><div className="h-5 w-5 animate-spin rounded-full border-2 border-slate-200 border-t-slate-500" /></div>
-            )}
             {access === 'signin' && (
               <form onSubmit={handleSignIn} className="space-y-4">
                 <div>

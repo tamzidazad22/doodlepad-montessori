@@ -402,6 +402,14 @@ function AdminContent() {
   }, [])
 
   // ── Access gate ──
+  if (access === 'checking') {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="h-5 w-5 animate-spin rounded-full border-2 border-slate-200 border-t-slate-500" />
+      </div>
+    )
+  }
+
   if (access !== 'allowed') {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#0F172A] to-[#1B2A4A] p-4">
@@ -414,11 +422,6 @@ function AdminContent() {
             <p className="mt-1 text-sm text-white/50">Internal · company access only</p>
           </div>
           <div className="rounded-2xl bg-white p-8 shadow-2xl">
-            {access === 'checking' && (
-              <p role="status" className="text-center text-sm text-[#64748B]">
-                Checking access…
-              </p>
-            )}
             {access === 'signin' && (
               <form onSubmit={handleSignIn} className="space-y-4">
                 <div>
