@@ -69,7 +69,7 @@ test('focus item rules: subject 1-60, focus <=300 (empty ok), strings only', () 
   assert.equal(ok({ subject: 'x', focus: 'y'.repeat(301) }), false)
   assert.equal(ok({ subject: '  ', focus: 'f' }), false)
   assert.equal(ok({ subject: 'Math', focus: '' }), true)
-  assert.equal(ok({ subject: 'Math' }), false)
+  assert.equal(ok({ subject: 'Math' }), true) // focus is optional
   assert.equal(ok({ subject: 4, focus: 'f' }), false)
   assert.equal(ok(null), false)
   assert.equal(ok('Math'), false)
@@ -354,7 +354,7 @@ test('parseThemeRequest: create, update, school-wide, and ignored school_id', ()
   assert.deepEqual(created.value, {
     classId: null,
     version: 0,
-    input: { week_start: '2026-11-16', question: 'How energy shapes power', summary: 's', subject_focus: [{ subject: 'Math', focus: 'rates' }] },
+    input: { week_start: '2026-11-16', question: 'How energy shapes power', summary: 's', description_html: '', thumbnail_path: null, attachments: [], subject_focus: [{ subject: 'Math', focus: 'rates' }] },
   })
   const forClass = access.parseThemeRequest({ ...body, classId: C1, version: 3, school_id: 'evil', schoolId: 'evil' })
   assert.equal(forClass.value.classId, C1)

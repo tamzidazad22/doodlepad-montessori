@@ -31,15 +31,12 @@ test('weekRangeLabel shows Monday to Sunday and handles month and year ends', ()
   assert.equal(view.weekRangeLabel(''), '')
 })
 
-test('upcomingWeeks and shiftWeek return Mondays', () => {
-  assert.deepEqual(view.upcomingWeeks('2026-11-21', 4), ['2026-11-16', '2026-11-23', '2026-11-30', '2026-12-07'])
-  assert.deepEqual(view.upcomingWeeks('2026-11-16', 1), ['2026-11-16'])
-  assert.deepEqual(view.upcomingWeeks('bad', 4), [])
-  assert.deepEqual(view.upcomingWeeks('2026-11-16', 0), [])
-  assert.deepEqual(view.upcomingWeeks('2026-11-16', 1.5), [])
+test('shiftWeek moves by whole weeks and returns Mondays', () => {
   assert.equal(view.shiftWeek('2026-11-18', -1), '2026-11-09')
   assert.equal(view.shiftWeek('2026-11-18', 1), '2026-11-23')
   assert.equal(view.shiftWeek('bad', 1), 'bad')
+  assert.equal(view.upcomingWeeks, undefined) // the upcoming weeks rail is gone
+  assert.equal(view.weekRows, undefined)
 })
 
 test('bannerModel is null without a usable question and cleans the rest', () => {
@@ -49,40 +46,58 @@ test('bannerModel is null without a usable question and cleans the rest', () => 
   assert.equal(m.title, "This week's theme")
   assert.deepEqual(m.items, [{ subject: 'Math', focus: 'x' }])
   assert.equal(m.summaryIsLong, false)
+  assert.equal(view.bannerModel(theme({ summary: 'Line <b>one</b>' })).descriptionHtml, '<p>Line &lt;b&gt;one&lt;/b&gt;</p>') // legacy plain text is escaped
+  assert.equal(view.bannerModel(theme({ description_html: '<p>Hi<script>x()</script></p>' })).descriptionHtml, '<p>Hi</p>')
   assert.equal(view.bannerModel(theme({ summary: 'x'.repeat(181) })).summaryIsLong, true)
   assert.equal(view.bannerModel(theme({ subject_focus: null })).items.length, 0)
 })
 
-test('form state round trips a theme and drops blank rows', () => {
-  assert.deepEqual(view.formStateFromTheme(null), { question: '', summary: '', rows: [] })
+test('form state round trips a theme: subjects are names only, a legacy summary becomes the description', () => {
+  assert.deepEqual(view.formStateFromTheme(null), { question: '', descriptionHtml: '', subjects: [], thumbnail: null, attachments: [] })
   const form = view.formStateFromTheme(theme())
-  assert.deepEqual(form.rows, [{ subject: 'Science', focus: 'Forms of energy' }])
-  const input = view.themeInputFromForm({ ...form, rows: [...form.rows, { subject: '', focus: ' ' }] }, '2026-11-16')
-  assert.deepEqual(input, { week_start: '2026-11-16', question: 'How energy shapes power', summary: 'We explore energy.', subject_focus: [{ subject: 'Science', focus: 'Forms of energy' }] })
+  assert.deepEqual(form.subjects, ['Science'])
+  assert.equal(form.descriptionHtml, '<p>We explore energy.</p>')
+  const rich = view.formStateFromTheme(theme({ description_html: '<p>Hi</p>', thumbnail_path: 'weekly-themes/s/a/t.png', attachments: [{ name: 'a.pdf', path: 'weekly-themes/s/a/a.pdf', size: 5, type: 'application/pdf' }] }))
+  assert.equal(rich.descriptionHtml, '<p>Hi</p>')
+  assert.equal(rich.thumbnail.path, 'weekly-themes/s/a/t.png')
+  assert.equal(rich.attachments.length, 1)
+  const input = view.themeInputFromForm(form, '2026-11-16', theme())
+  assert.deepEqual(input.subject_focus, [{ subject: 'Science', focus: 'Forms of energy' }]) // old focus kept
+  assert.equal(input.summary, '')
+  assert.deepEqual(view.themeInputFromForm({ ...form, subjects: ['Art'] }, '2026-11-16').subject_focus, [{ subject: 'Art', focus: '' }])
+})
+
+test('toggleSubject adds, removes case-insensitively, ignores blanks and caps the list', () => {
+  assert.deepEqual(view.toggleSubject([], ' Math '), ['Math'])
+  assert.deepEqual(view.toggleSubject(['Math'], 'math'), [])
+  assert.deepEqual(view.toggleSubject(['Math'], '  '), ['Math'])
+  const eight = Array.from({ length: 8 }, (_, i) => `S${i}`)
+  assert.deepEqual(view.toggleSubject(eight, 'More'), eight)
 })
 
 test('requestBodyFromForm uses the API shape: classId only for classes, version only when saved', () => {
-  const form = view.formStateFromTheme(theme())
+  const form = view.formStateFromTheme(theme({ description_html: '<p>Hi</p>', thumbnail_path: 'weekly-themes/s/a/t.png' }))
   const school = view.requestBodyFromForm(form, { weekStart: '2026-11-16', scope: 'school' })
   assert.equal('classId' in school, false)
   assert.equal('version' in school, false)
   assert.equal(school.weekStart, '2026-11-16')
-  assert.deepEqual(school.subjectFocus, [{ subject: 'Science', focus: 'Forms of energy' }])
+  assert.equal(school.descriptionHtml, '<p>Hi</p>')
+  assert.equal(school.thumbnailPath, 'weekly-themes/s/a/t.png')
+  assert.deepEqual(school.attachments, [])
+  assert.deepEqual(school.subjectFocus, [{ subject: 'Science', focus: '' }])
   const klass = view.requestBodyFromForm(form, { weekStart: '2026-11-16', scope: C1, version: 3 })
   assert.equal(klass.classId, C1)
   assert.equal(klass.version, 3)
 })
 
-test('formError mirrors the server rules', () => {
-  const ok = { question: 'Q?', summary: '', rows: [] }
-  assert.equal(view.formError(ok, '2026-11-16'), null)
+test('formError: only the question is required', () => {
+  const ok = view.emptyForm()
+  assert.match(view.formError(ok, '2026-11-16'), /question/i)
+  assert.equal(view.formError({ ...ok, question: 'Q?' }, '2026-11-16'), null)
   assert.match(view.formError({ ...ok, question: ' ' }, '2026-11-16'), /question/i)
   assert.match(view.formError({ ...ok, question: 'x'.repeat(201) }, '2026-11-16'), /200/)
-  assert.match(view.formError({ ...ok, summary: 'x'.repeat(1501) }, '2026-11-16'), /1500/)
-  assert.match(view.formError({ ...ok, rows: Array.from({ length: 9 }, (_, i) => ({ subject: `S${i}`, focus: '' })) }, '2026-11-16'), /8/)
-  assert.match(view.formError({ ...ok, rows: [{ subject: 'Math', focus: 'x'.repeat(301) }] }, '2026-11-16'), /300/)
-  assert.match(view.formError({ ...ok, rows: [{ subject: 'Math', focus: '' }, { subject: 'math', focus: '' }] }, '2026-11-16'), /once/)
-  assert.match(view.formError(ok, 'bad'), /week/i)
+  assert.match(view.formError({ ...ok, question: 'Q', descriptionHtml: '<p>' + 'x'.repeat(20001) + '</p>' }, '2026-11-16'), /20000/)
+  assert.match(view.formError({ ...ok, question: 'Q' }, 'bad'), /week/i)
 })
 
 test('canEditScope: operators everything, teachers only their classes, nobody else', () => {
@@ -111,15 +126,6 @@ test('themeForScope never substitutes the school-wide theme for a class', () => 
   assert.equal(view.themeForScope(list, '2026-11-18', C2), null)
   assert.equal(view.themeForScope(list, '2026-11-23', 'school'), null)
   assert.equal(view.themeForScope(null, '2026-11-16', 'school'), null)
-})
-
-test('weekRows groups by week with school-wide first', () => {
-  const list = [theme({ id: 'c', class_id: C1, question: 'Class Q' }), theme({ id: 'w' }), theme({ id: 'n', week_start: '2026-11-30', question: 'Next' })]
-  const rows = view.weekRows(list, ['2026-11-16', '2026-11-23', '2026-11-30'], { [C1]: 'Studio A' })
-  assert.deepEqual(rows[0].entries.map((e) => e.scopeLabel), ['Whole school', 'Studio A'])
-  assert.deepEqual(rows[1].entries, [])
-  assert.equal(rows[2].entries[0].question, 'Next')
-  assert.equal(rows[0].label, 'Mon 16 Nov – Sun 22 Nov')
 })
 
 test('themeErrorMessage is friendly for 503 and keeps real API messages', () => {
@@ -208,18 +214,21 @@ test('banner renders nothing without a theme, has a labelled region and no spark
   assert.doesNotMatch(text, /gradient|purple|violet/i)
 })
 
-test('editor posts to the API, announces results and handles 409 and 503 plainly', () => {
+test('editor is one card: posts to the API, announces results, no clutter', () => {
   const client = src('src/app/(dashboard)/weekly-theme/WeeklyThemeClient.tsx')
   assert.match(client, /fetch\('\/api\/weekly-themes', \{\s*method: 'POST'/)
   assert.match(client, /\/api\/weekly-themes\?id=/)
   assert.match(client, /method: 'DELETE'/)
+  assert.match(client, /\/api\/weekly-themes\/upload/)
   assert.match(client, /role="status" aria-live="polite"/)
   assert.match(client, /role="alert"/)
-  assert.match(client, /status === 409/)
-  assert.match(client, /Reload latest theme/)
+  assert.match(client, /res\.status === 409/)
   assert.match(client, /Copy last week/)
   assert.match(client, /htmlFor=/)
-  assert.doesNotMatch(client, /Sparkle|Wand|✨|gradient/)
+  assert.match(client, /options\.length > 1/) // scope select only when there is a choice
+  assert.match(client, /RichTextEditor/)
+  assert.doesNotMatch(client, /Upcoming|Quick actions|Counter|Sparkle|Wand|gradient/i)
+  assert.ok(client.split('\n').length < 540, 'client stays small (it was 803 lines)')
   assert.match(src('src/lib/weekly-theme-view.ts'), /aren't switched on for this school yet\. Ask your Doodlepad administrator\./)
 })
 

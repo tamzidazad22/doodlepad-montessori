@@ -1,18 +1,20 @@
 'use client'
 
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import RichTextEditor from '@/components/RichTextEditor'
+import WeeklyThemeBanner from '@/components/WeeklyThemeBanner'
+import { MAX_QUESTION_LENGTH, type WeeklyTheme } from '@/lib/weekly-theme'
 import {
-  MAX_FOCUS_ITEMS,
-  MAX_FOCUS_LENGTH,
-  MAX_QUESTION_LENGTH,
-  MAX_SUBJECT_LENGTH,
-  MAX_SUMMARY_LENGTH,
-  type WeeklyTheme,
-} from '@/lib/weekly-theme'
+  ATTACHMENT_TYPES,
+  MAX_ATTACHMENTS,
+  THUMBNAIL_TYPES,
+  formatBytes,
+} from '@/lib/weekly-theme-files'
 import {
   SCHOOL_SCOPE,
   SUGGESTED_SUBJECTS,
   canEditScope,
+  emptyForm,
   formError,
   formStateFromTheme,
   requestBodyFromForm,
@@ -20,784 +22,495 @@ import {
   shiftWeek,
   themeErrorMessage,
   themeForScope,
-  upcomingWeeks,
+  toggleSubject,
   weekRangeLabel,
-  weekRows,
   type ThemeFormState,
+  type UploadedFile,
 } from '@/lib/weekly-theme-view'
-import { addDays } from '@/lib/week-calendar'
+import { mondayOf } from '@/lib/week-calendar'
 
 type ClassOption = { id: string; name: string }
 type Status = { kind: 'ok' | 'error'; text: string } | null
 
-const MAX_WEEKS_AWAY = 40
-const field =
-  'w-full rounded-[10px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] focus-visible:border-[var(--emerald)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--emerald)] disabled:bg-[var(--bg-soft)]'
+const fieldBase =
+  'rounded-[10px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] focus-visible:border-[var(--emerald)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--emerald)] disabled:bg-[var(--bg-soft)]'
+const field = `w-full ${fieldBase}`
 const primaryButton =
   'rounded-[10px] bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--navy-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--emerald)] disabled:opacity-50'
 const quietButton =
   'rounded-[10px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--emerald)] disabled:opacity-50'
+const textLink =
+  'rounded-[8px] px-1 py-1 text-sm font-semibold text-[var(--slate)] underline-offset-2 hover:text-[var(--navy)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--emerald)] disabled:opacity-50'
 
 async function readError(res: Response) {
   const body = (await res.json().catch(() => null)) as { error?: string } | null
   return themeErrorMessage(res.status, body?.error)
 }
 
-function Counter({ id, value, max }: { id: string; value: string; max: number }) {
-  const over = value.length > max
-  return (
-    <span id={id} className={`text-xs ${over ? 'font-bold text-red-700' : 'text-[var(--slate)]'}`}>
-      {value.length}/{max}
-      {over ? ' (too long)' : ''}
-    </span>
-  )
-}
-
-function ThemeForm({
-  initial,
-  saved,
-  weekStart,
-  scope,
-  saving,
-  onSave,
-  onCancel,
-  onDelete,
-  onCopy,
-  canCopy,
-}: {
-  initial: ThemeFormState
-  saved: WeeklyTheme | null
-  weekStart: string
-  scope: string
-  saving: boolean
-  onSave: (form: ThemeFormState) => void
-  onCancel?: () => void
-  onDelete: () => void
-  onCopy: () => void
-  canCopy: boolean
-}) {
-  const [form, setForm] = useState<ThemeFormState>(initial)
-  const [localError, setLocalError] = useState<string | null>(null)
-  const ids = useId()
-  const used = new Set(form.rows.map((r) => r.subject.trim().toLowerCase()))
-  const full = form.rows.length >= MAX_FOCUS_ITEMS
-
-  const addRow = (subject = '') => {
-    if (full) return
-    setForm((f) => ({ ...f, rows: [...f.rows, { subject, focus: '' }] }))
-  }
-  const setRow = (i: number, patch: Partial<{ subject: string; focus: string }>) =>
-    setForm((f) => ({ ...f, rows: f.rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) }))
-
-  return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault()
-        const problem = formError(form, weekStart)
-        setLocalError(problem)
-        if (!problem) onSave(form)
-      }}
-      className="space-y-4"
-    >
-      <div className="space-y-1">
-        <label htmlFor={`${ids}-q`} className="block text-sm font-semibold text-[var(--navy)]">
-          Theme question
-        </label>
-        <input
-          id={`${ids}-q`}
-          className={field}
-          value={form.question}
-          onChange={(e) => setForm((f) => ({ ...f, question: e.target.value }))}
-          aria-describedby={`${ids}-qc`}
-          placeholder="How does energy shape power?"
-          maxLength={MAX_QUESTION_LENGTH + 50}
-        />
-        <Counter id={`${ids}-qc`} value={form.question} max={MAX_QUESTION_LENGTH} />
-      </div>
-
-      <div className="space-y-1">
-        <label htmlFor={`${ids}-s`} className="block text-sm font-semibold text-[var(--navy)]">
-          Summary
-        </label>
-        <textarea
-          id={`${ids}-s`}
-          className={`${field} min-h-24`}
-          value={form.summary}
-          onChange={(e) => setForm((f) => ({ ...f, summary: e.target.value }))}
-          aria-describedby={`${ids}-sc`}
-          placeholder="What will learners explore this week, and why?"
-        />
-        <Counter id={`${ids}-sc`} value={form.summary} max={MAX_SUMMARY_LENGTH} />
-      </div>
-
-      <fieldset className="space-y-3">
-        <legend className="text-sm font-semibold text-[var(--navy)]">Subject focus</legend>
-        <p className="text-xs text-[var(--slate)]">
-          Say what each subject adds to the question. Up to {MAX_FOCUS_ITEMS} subjects.
-        </p>
-        <div className="flex flex-wrap gap-1.5" aria-label="Quick add subjects" role="group">
-          {SUGGESTED_SUBJECTS.filter((s) => !used.has(s.toLowerCase())).map((s) => (
-            <button
-              key={s}
-              type="button"
-              disabled={full}
-              onClick={() => addRow(s)}
-              className="rounded-[8px] border border-[var(--line)] bg-white px-2.5 py-1 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--emerald)] disabled:opacity-50"
-            >
-              Add {s}
-            </button>
-          ))}
-          <button
-            type="button"
-            disabled={full}
-            onClick={() => addRow()}
-            className="rounded-[8px] border border-dashed border-[var(--slate-light)] bg-white px-2.5 py-1 text-xs font-semibold text-[var(--slate)] hover:bg-[var(--bg-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--emerald)] disabled:opacity-50"
-          >
-            Add another subject
-          </button>
-        </div>
-        {form.rows.length === 0 && <p className="text-xs text-[var(--slate)]">No subjects added yet.</p>}
-        <ul className="space-y-2.5">
-          {form.rows.map((row, i) => (
-            <li
-              key={i}
-              className="grid min-w-0 gap-2.5 rounded-[10px] border border-[var(--line)] bg-[var(--bg-soft)] p-3 sm:grid-cols-[160px_1fr_auto] sm:items-start"
-            >
-              <div className="space-y-1">
-                <label htmlFor={`${ids}-sub-${i}`} className="block text-xs font-bold text-[var(--slate)]">
-                  Subject {i + 1}
-                </label>
-                <input
-                  id={`${ids}-sub-${i}`}
-                  className={field}
-                  value={row.subject}
-                  maxLength={MAX_SUBJECT_LENGTH + 20}
-                  onChange={(e) => setRow(i, { subject: e.target.value })}
-                />
-              </div>
-              <div className="space-y-1">
-                <label htmlFor={`${ids}-foc-${i}`} className="block text-xs font-bold text-[var(--slate)]">
-                  Focus for subject {i + 1}
-                </label>
-                <textarea
-                  id={`${ids}-foc-${i}`}
-                  className={`${field} min-h-16`}
-                  value={row.focus}
-                  onChange={(e) => setRow(i, { focus: e.target.value })}
-                  aria-describedby={`${ids}-foc-${i}-c`}
-                />
-                <Counter id={`${ids}-foc-${i}-c`} value={row.focus} max={MAX_FOCUS_LENGTH} />
-              </div>
-              <button
-                type="button"
-                onClick={() => setForm((f) => ({ ...f, rows: f.rows.filter((_, j) => j !== i) }))}
-                className={`${quietButton} text-xs py-1.5 px-3 sm:mt-5 text-red-600 hover:text-red-700`}
-                aria-label={`Remove subject ${i + 1}${row.subject.trim() ? `, ${row.subject.trim()}` : ''}`}
-              >
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
-      </fieldset>
-
-      {localError && (
-        <p role="alert" className="text-sm font-medium text-red-700">
-          {localError}
-        </p>
-      )}
-
-      <div className="flex flex-wrap items-center gap-2 pt-2">
-        <button type="submit" disabled={saving} className={primaryButton}>
-          {saving ? 'Saving...' : saved ? 'Save changes' : 'Save theme'}
-        </button>
-        {saved && onCancel && (
-          <button type="button" onClick={onCancel} disabled={saving} className={quietButton}>
-            Done editing
-          </button>
-        )}
-        {canCopy && (
-          <button type="button" onClick={onCopy} disabled={saving} className={quietButton}>
-            Copy last week
-          </button>
-        )}
-        {saved && (
-          <button type="button" onClick={onDelete} disabled={saving} className={`${quietButton} text-red-700 sm:ml-auto`}>
-            Delete theme
-          </button>
-        )}
-      </div>
-      <p className="sr-only">{scope === SCHOOL_SCOPE ? 'Editing the whole-school theme' : 'Editing a class theme'}</p>
-    </form>
-  )
+async function uploadFile(file: File, kind: 'thumbnail' | 'attachment'): Promise<UploadedFile> {
+  const body = new FormData()
+  body.append('file', file)
+  body.append('kind', kind)
+  const res = await fetch('/api/weekly-themes/upload', { method: 'POST', body })
+  if (!res.ok) throw new Error(await readError(res))
+  const json = (await res.json()) as { file: UploadedFile & { url: string | null } }
+  return { ...json.file, url: json.file.url ?? undefined }
 }
 
 export default function WeeklyThemeClient({
   role,
   classes,
   today,
-  timeZone,
 }: {
-  role: string
+  role: 'operator' | 'teacher_guide'
   classes: ClassOption[]
-  /** Today's date in the school time zone (yyyy-mm-dd). */
   today: string
-  timeZone: string
+  timeZone?: string
 }) {
-  const thisWeek = useMemo(() => upcomingWeeks(today, 1)[0], [today])
-  const [weekStart, setWeekStart] = useState(thisWeek)
   const options = useMemo(() => scopeOptions(role, classes), [role, classes])
   const classIds = useMemo(() => classes.map((c) => c.id), [classes])
-  const classNames = useMemo(() => Object.fromEntries(classes.map((c) => [c.id, c.name])), [classes])
-  const [scope, setScope] = useState(options.find((o) => o.editable)?.value ?? SCHOOL_SCOPE)
-  const [themes, setThemes] = useState<WeeklyTheme[] | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [refresh, setRefresh] = useState(0)
-  const [nonce, setNonce] = useState(0)
-  const [seed, setSeed] = useState<ThemeFormState | null>(null)
-  const [saving, setSaving] = useState(false)
+  const thisWeek = mondayOf(today)
+  const [weekStart, setWeekStart] = useState(thisWeek)
+  const [scope, setScope] = useState(
+    role === 'operator' ? SCHOOL_SCOPE : (options.find((o) => o.editable)?.value ?? SCHOOL_SCOPE),
+  )
+  const [themes, setThemes] = useState<WeeklyTheme[]>([])
+  const [loading, setLoading] = useState(true)
+  const [editing, setEditing] = useState(false)
+  const [form, setForm] = useState<ThemeFormState>(emptyForm)
+  const [showError, setShowError] = useState(false)
   const [status, setStatus] = useState<Status>(null)
-  const [stale, setStale] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const [actionClass, setActionClass] = useState(classes[0]?.id ?? '')
-  const [creatingAssignment, setCreatingAssignment] = useState(false)
-  const [isEditing, setIsEditing] = useState(false)
+  const [busy, setBusy] = useState<null | 'saving' | 'deleting' | 'uploading' | 'project'>(null)
+  const [customSubject, setCustomSubject] = useState('')
+  const requestId = useRef(0)
+  const questionId = useId()
+  const errorId = useId()
+  const descriptionLabelId = useId()
+  const thumbId = useId()
+  const filesId = useId()
+
+  const saved = themeForScope(themes, weekStart, scope)
+  const editable = canEditScope(role, scope, classIds)
+  const isClass = scope !== SCHOOL_SCOPE
+  const previousTheme = saved
+  const missingQuestion = showError && formError(form, weekStart) !== null
+
+  const load = useCallback(async (week: string) => {
+    const id = ++requestId.current
+    setLoading(true)
+    try {
+      const res = await fetch(`/api/weekly-themes?from=${week}&to=${week}`)
+      if (id !== requestId.current) return
+      if (!res.ok) {
+        setThemes([])
+        setStatus({ kind: 'error', text: await readError(res) })
+        return
+      }
+      const body = (await res.json()) as { themes: WeeklyTheme[] }
+      if (id === requestId.current) setThemes(body.themes ?? [])
+    } catch {
+      if (id === requestId.current) setStatus({ kind: 'error', text: 'Weekly themes could not be loaded. Check your connection.' })
+    } finally {
+      if (id === requestId.current) setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
-    let cancelled = false
-    const from = [addDays(weekStart, -7), thisWeek].sort()[0]
-    const to = addDays([weekStart, addDays(thisWeek, 21)].sort().at(-1) as string, 6)
-    fetch(`/api/weekly-themes?from=${from}&to=${to}`)
-      .then(async (res) => {
-        if (!res.ok) throw new Error(await readError(res))
-        return ((await res.json()) as { themes: WeeklyTheme[] }).themes ?? []
-      })
-      .then((list) => {
-        if (cancelled) return
-        setThemes(list)
-        setLoadError(null)
-      })
-      .catch((e: unknown) => {
-        if (cancelled) return
-        setThemes((t) => t ?? [])
-        setLoadError(e instanceof Error ? e.message : 'Weekly themes could not be loaded. Refresh to try again.')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [weekStart, thisWeek, refresh])
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load shows its own loading state
+    void load(weekStart)
+  }, [load, weekStart])
 
-  const go = useCallback(
-    (next: string) => {
-      const limit = MAX_WEEKS_AWAY * 7
-      if (Math.abs((Date.parse(`${next}T00:00:00Z`) - Date.parse(`${thisWeek}T00:00:00Z`)) / 86400000) > limit) return
-      setWeekStart(next)
-      setSeed(null)
-      setStale(false)
-      setStatus(null)
-      setConfirmDelete(false)
-      setIsEditing(false)
-    },
-    [thisWeek],
-  )
-
-  const saved = themes ? themeForScope(themes, weekStart, scope) : null
-  const editable = canEditScope(role, scope, classIds)
-  const previous = themes ? themeForScope(themes, shiftWeek(weekStart, -1), scope) : null
-
-  const timelineWeeks = useMemo(() => {
-    const base = upcomingWeeks(thisWeek, 4)
-    if (!base.includes(weekStart)) {
-      return Array.from(new Set([...base, weekStart])).sort()
-    }
-    return base
-  }, [thisWeek, weekStart])
-
-  const rows = weekRows(themes ?? [], timelineWeeks, classNames)
-
-  const reload = () => {
-    setSeed(null)
-    setStale(false)
+  function goTo(week: string) {
+    setWeekStart(week)
+    setEditing(false)
     setStatus(null)
-    setRefresh((n) => n + 1)
-    setNonce((n) => n + 1)
   }
 
-  async function save(form: ThemeFormState) {
-    setSaving(true)
+  function startEdit(theme: WeeklyTheme | null) {
+    setForm(formStateFromTheme(theme))
+    setShowError(false)
+    setStatus(null)
+    setEditing(true)
+  }
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault()
+    if (formError(form, weekStart)) {
+      setShowError(true)
+      return
+    }
+    setBusy('saving')
     setStatus(null)
     try {
       const res = await fetch('/api/weekly-themes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestBodyFromForm(form, { weekStart, scope, version: saved?.version })),
+        body: JSON.stringify(
+          requestBodyFromForm(form, { weekStart, scope, version: saved?.version, previous: previousTheme }),
+        ),
       })
       if (!res.ok) {
-        if (res.status === 409) setStale(true)
         setStatus({ kind: 'error', text: await readError(res) })
+        if (res.status === 409) void load(weekStart)
         return
       }
-      setStale(false)
-      setSeed(null)
-      setIsEditing(false)
+      const body = (await res.json()) as { theme: WeeklyTheme }
+      setThemes((prev) => [...prev.filter((t) => t.id !== body.theme.id), body.theme])
+      setEditing(false)
       setStatus({ kind: 'ok', text: 'Theme saved.' })
-      setRefresh((n) => n + 1)
     } catch {
-      setStatus({ kind: 'error', text: 'Weekly themes could not be saved. Check your connection and try again.' })
+      setStatus({ kind: 'error', text: 'The theme could not be saved. Check your connection.' })
     } finally {
-      setSaving(false)
+      setBusy(null)
     }
   }
 
   async function remove() {
-    if (!saved) return
-    setSaving(true)
+    if (!saved || !window.confirm('Delete this week’s theme?')) return
+    setBusy('deleting')
     setStatus(null)
-    setConfirmDelete(false)
     try {
       const res = await fetch(`/api/weekly-themes?id=${saved.id}&version=${saved.version}`, { method: 'DELETE' })
       if (!res.ok) {
-        if (res.status === 409) setStale(true)
+        setStatus({ kind: 'error', text: await readError(res) })
+        if (res.status === 409) void load(weekStart)
+        return
+      }
+      setThemes((prev) => prev.filter((t) => t.id !== saved.id))
+      setEditing(false)
+      setStatus({ kind: 'ok', text: 'Theme deleted.' })
+    } catch {
+      setStatus({ kind: 'error', text: 'The theme could not be deleted. Check your connection.' })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function copyLastWeek() {
+    setStatus(null)
+    const last = shiftWeek(weekStart, -1)
+    try {
+      const res = await fetch(`/api/weekly-themes?from=${last}&to=${last}`)
+      if (!res.ok) {
         setStatus({ kind: 'error', text: await readError(res) })
         return
       }
-      setSeed(null)
-      setIsEditing(false)
-      setStatus({ kind: 'ok', text: 'Theme deleted.' })
-      setRefresh((n) => n + 1)
-      setNonce((n) => n + 1)
+      const body = (await res.json()) as { themes: WeeklyTheme[] }
+      const prior = themeForScope(body.themes ?? [], last, scope)
+      if (!prior) {
+        setStatus({ kind: 'error', text: 'There is no theme for last week to copy.' })
+        return
+      }
+      setForm(formStateFromTheme(prior))
+      setShowError(false)
+      setEditing(true)
     } catch {
-      setStatus({ kind: 'error', text: 'The theme could not be deleted. Check your connection and try again.' })
+      setStatus({ kind: 'error', text: 'Last week’s theme could not be loaded.' })
+    }
+  }
+
+  async function addFiles(kind: 'thumbnail' | 'attachment', list: FileList | null) {
+    const picked = Array.from(list ?? [])
+    if (!picked.length) return
+    setBusy('uploading')
+    setStatus(null)
+    try {
+      if (kind === 'thumbnail') {
+        const file = await uploadFile(picked[0], 'thumbnail')
+        setForm((f) => ({ ...f, thumbnail: file }))
+      } else {
+        const room = MAX_ATTACHMENTS - form.attachments.length
+        if (picked.length > room) setStatus({ kind: 'error', text: `You can attach up to ${MAX_ATTACHMENTS} files.` })
+        const added: UploadedFile[] = []
+        for (const file of picked.slice(0, Math.max(room, 0))) added.push(await uploadFile(file, 'attachment'))
+        setForm((f) => ({ ...f, attachments: [...f.attachments, ...added] }))
+      }
+    } catch (err) {
+      setStatus({ kind: 'error', text: err instanceof Error ? err.message : 'The file could not be uploaded.' })
     } finally {
-      setSaving(false)
+      setBusy(null)
     }
   }
 
-  function copyLast() {
-    if (!previous) {
-      setStatus({ kind: 'error', text: 'There is no theme for last week to copy.' })
-      return
+  async function createProject() {
+    if (!saved || !isClass) return
+    setBusy('project')
+    setStatus(null)
+    try {
+      const res = await fetch('/api/weekly-themes/create-assignment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ themeId: saved.id, classId: scope }),
+      })
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null
+        setStatus({ kind: 'error', text: body?.error ?? 'The assignment could not be created.' })
+        return
+      }
+      setStatus({ kind: 'ok', text: 'Friday project created. Find it in Assignments.' })
+    } catch {
+      setStatus({ kind: 'error', text: 'The assignment could not be created. Check your connection.' })
+    } finally {
+      setBusy(null)
     }
-    setSeed(formStateFromTheme(previous))
-    setNonce((n) => n + 1)
-    setIsEditing(true)
-    setStatus({ kind: 'ok', text: "Last week's theme is filled in. Save to keep it." })
   }
 
-  const scopeLabel = options.find((o) => o.value === scope)?.label ?? 'Whole school'
-  const formKey = `${scope}|${weekStart}|${saved?.id ?? 'new'}|${saved?.version ?? 0}|${nonce}`
-  const showForm = editable && (!saved || isEditing)
+  function addCustomSubject() {
+    if (!customSubject.trim()) return
+    setForm((f) => ({ ...f, subjects: toggleSubject(f.subjects.filter((s) => s.toLowerCase() !== customSubject.trim().toLowerCase()), customSubject) }))
+    setCustomSubject('')
+  }
+
+  const subjectChoices = [
+    ...SUGGESTED_SUBJECTS,
+    ...form.subjects.filter((s) => !SUGGESTED_SUBJECTS.some((x) => x.toLowerCase() === s.toLowerCase())),
+  ]
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:p-8">
-      {/* 1. Unified Top Bar */}
-      <header className="flex flex-col gap-4 rounded-[16px] border border-[var(--line)] bg-white p-4 shadow-sm sm:p-6 md:flex-row md:items-center md:justify-between">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold uppercase tracking-[0.08em] text-[var(--slate)]">Curriculum</span>
-            <span className="text-xs text-[var(--slate-light)]">•</span>
-            <span className="text-xs text-[var(--slate)]">School time zone: {timeZone}</span>
-          </div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--navy)] sm:text-3xl">Weekly theme</h1>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <label htmlFor="theme-scope" className="whitespace-nowrap text-xs font-bold text-[var(--slate)]">
-              Who sees it
-            </label>
-            <select
-              id="theme-scope"
-              className="rounded-[10px] border border-[var(--line)] bg-white px-3 py-1.5 text-sm font-medium text-[var(--navy)] focus-visible:border-[var(--emerald)] focus-visible:outline focus-visible:outline-2"
-              value={scope}
-              onChange={(e) => {
-                setScope(e.target.value)
-                setSeed(null)
-                setStale(false)
-                setStatus(null)
-                setConfirmDelete(false)
-                setIsEditing(false)
-              }}
-            >
-              {options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                  {o.editable ? '' : ' (view only)'}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <nav aria-label="Choose a week" className="flex flex-wrap items-center gap-1 rounded-[10px] border border-[var(--line)] bg-[var(--bg-soft)] p-1">
-            <button
-              type="button"
-              className="rounded-[8px] px-2.5 py-1 text-xs font-semibold text-[var(--navy)] hover:bg-white transition-colors"
-              onClick={() => go(shiftWeek(weekStart, -1))}
-              aria-label="Previous week"
-            >
-              ‹ Prev
-            </button>
-            <button
-              type="button"
-              className={`rounded-[8px] px-2.5 py-1 text-xs font-semibold transition-colors ${
-                weekStart === thisWeek
-                  ? 'bg-white text-[var(--navy)] shadow-xs'
-                  : 'text-[var(--slate)] hover:bg-white hover:text-[var(--navy)]'
-              }`}
-              onClick={() => go(thisWeek)}
-              aria-pressed={weekStart === thisWeek}
-            >
+    <div className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6 lg:p-8">
+      <header className="space-y-3">
+        <h1 className="text-2xl font-extrabold text-[var(--navy)]">Weekly theme</h1>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-3 sm:flex-nowrap">
+          <button type="button" onClick={() => goTo(shiftWeek(weekStart, -1))} aria-label="Previous week" className={`${quietButton} flex h-10 w-10 items-center justify-center px-0`}>
+            ‹
+          </button>
+          <p aria-live="polite" className="min-w-[11rem] text-center text-sm font-semibold text-[var(--navy)]">
+            {weekRangeLabel(weekStart)}
+          </p>
+          <button type="button" onClick={() => goTo(shiftWeek(weekStart, 1))} aria-label="Next week" className={`${quietButton} flex h-10 w-10 items-center justify-center px-0`}>
+            ›
+          </button>
+          {weekStart !== thisWeek && (
+            <button type="button" onClick={() => goTo(thisWeek)} className={`${quietButton} h-10`}>
               This week
             </button>
-            <button
-              type="button"
-              className="rounded-[8px] px-2.5 py-1 text-xs font-semibold text-[var(--navy)] hover:bg-white transition-colors"
-              onClick={() => go(shiftWeek(weekStart, 1))}
-              aria-label="Next week"
-            >
-              Next ›
-            </button>
-            <span className="border-l border-[var(--line)] pl-2 pr-1 text-xs font-semibold text-[var(--navy)] whitespace-nowrap">
-              {weekRangeLabel(weekStart, { includeYear: true })}
-            </span>
-          </nav>
+          )}
+          {options.length > 1 && (
+            <label className="flex w-full flex-col gap-1 whitespace-nowrap text-sm font-semibold text-[var(--slate)] sm:ml-auto sm:w-auto sm:flex-row sm:items-center sm:gap-2">
+              Who sees it
+              <select
+                value={scope}
+                onChange={(e) => {
+                  setScope(e.target.value)
+                  setEditing(false)
+                  setStatus(null)
+                }}
+                className={`${fieldBase} h-10 w-full max-w-full truncate text-ellipsis sm:w-56`}
+              >
+                {options.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
       </header>
 
-      {/* Status & Alerts */}
-      <div role="status" aria-live="polite" className="min-h-0">
+      <div role="status" aria-live="polite">
         {status && (
-          <p
-            role={status.kind === 'error' ? 'alert' : undefined}
-            className={`rounded-[10px] border px-3 py-2 text-sm font-medium ${
-              status.kind === 'error'
-                ? 'border-red-200 bg-red-50 text-red-800'
-                : 'border-emerald-200 bg-emerald-50 text-emerald-900'
-            }`}
-          >
+          <p className={`rounded-[10px] px-3 py-2 text-sm ${status.kind === 'ok' ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>
             {status.text}
           </p>
         )}
-        {loadError && !status && (
-          <p role="alert" className="rounded-[10px] border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-800">
-            {loadError}
-          </p>
-        )}
       </div>
 
-      {stale && (
-        <div className="flex flex-wrap items-center gap-3 rounded-[10px] border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          <span>Someone else changed this theme. Reload to see the latest version. Unsaved edits here will be replaced.</span>
-          <button type="button" onClick={reload} className={quietButton}>
-            Reload latest theme
-          </button>
-        </div>
-      )}
+      {loading ? (
+        <p className="rounded-[12px] border border-[var(--line)] bg-white p-6 text-sm text-[var(--slate)]">Loading…</p>
+      ) : editing && editable ? (
+        <form onSubmit={save} noValidate className="space-y-5 rounded-[12px] border border-[var(--line)] bg-white p-5">
+          <div>
+            <label htmlFor={questionId} className="block text-sm font-bold text-[var(--navy)]">
+              Theme question <span className="font-normal text-[var(--slate)]">(required)</span>
+            </label>
+            <input
+              id={questionId}
+              type="text"
+              value={form.question}
+              maxLength={MAX_QUESTION_LENGTH}
+              onChange={(e) => setForm((f) => ({ ...f, question: e.target.value }))}
+              aria-invalid={missingQuestion}
+              aria-describedby={missingQuestion ? errorId : undefined}
+              placeholder="What big question will we explore this week?"
+              className={`${field} mt-1`}
+              autoFocus
+            />
+            {missingQuestion && (
+              <p id={errorId} role="alert" className="mt-1 text-sm text-red-700">
+                Add the theme question.
+              </p>
+            )}
+          </div>
 
-      {/* 2-Column Responsive Layout */}
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_360px]">
-        {/* Left Column (Main Focus & Pedagogical Engine) */}
-        <main className="space-y-6">
-          {themes === null ? (
-            <section className="rounded-[16px] border border-[var(--line)] bg-white p-8 text-center text-sm text-[var(--slate)]">
-              Loading themes...
-            </section>
-          ) : showForm ? (
-            /* Edit / Create Form Mode */
-            <section aria-labelledby="theme-form-heading" className="space-y-4 rounded-[16px] border border-[var(--line)] bg-white p-5 shadow-sm sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-4">
-                <div>
-                  <h2 id="theme-form-heading" className="text-lg font-bold text-[var(--navy)]">
-                    {saved ? `Edit ${scopeLabel} Theme` : `New Theme for ${scopeLabel}`}
-                  </h2>
-                  <p className="text-xs text-[var(--slate)]">{weekRangeLabel(weekStart)}</p>
-                </div>
-                {saved && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsEditing(false)
-                      setSeed(null)
-                    }}
-                    className={quietButton}
-                  >
-                    View theme overview
-                  </button>
-                )}
-              </div>
-
-              <ThemeForm
-                key={formKey}
-                initial={seed ?? formStateFromTheme(saved)}
-                saved={saved}
-                weekStart={weekStart}
-                scope={scope}
-                saving={saving}
-                onSave={save}
-                onCancel={() => {
-                  setIsEditing(false)
-                  setSeed(null)
-                }}
-                onDelete={() => setConfirmDelete(true)}
-                onCopy={copyLast}
-                canCopy
+          <div>
+            <p id={descriptionLabelId} className="text-sm font-bold text-[var(--navy)]">
+              Description <span className="font-normal text-[var(--slate)]">(optional)</span>
+            </p>
+            <div className="mt-1">
+              <RichTextEditor
+                value={form.descriptionHtml}
+                onChange={(html) => setForm((f) => ({ ...f, descriptionHtml: html }))}
+                labelledBy={descriptionLabelId}
               />
+            </div>
+          </div>
 
-              {confirmDelete && saved && (
-                <div role="alertdialog" aria-labelledby="delete-heading" className="mt-4 space-y-3 rounded-[12px] border border-red-200 bg-red-50 p-4">
-                  <p id="delete-heading" className="text-sm font-semibold text-red-900">
-                    Delete this theme? Families and learners will stop seeing it.
-                  </p>
-                  <div className="flex flex-wrap gap-2">
+          <div>
+            <label htmlFor={filesId} className="block text-sm font-bold text-[var(--navy)]">
+              Attachments <span className="font-normal text-[var(--slate)]">(optional)</span>
+            </label>
+            <input
+              id={filesId}
+              type="file"
+              multiple
+              accept={ATTACHMENT_TYPES.join(',')}
+              disabled={busy === 'uploading' || form.attachments.length >= MAX_ATTACHMENTS}
+              onChange={(e) => {
+                void addFiles('attachment', e.target.files)
+                e.target.value = ''
+              }}
+              className="mt-1 block w-full text-sm text-[var(--slate)] file:mr-3 file:rounded-[8px] file:border file:border-[var(--line)] file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-[var(--navy)]"
+            />
+            {form.attachments.length > 0 && (
+              <ul className="mt-2 space-y-1">
+                {form.attachments.map((file) => (
+                  <li key={file.path} className="flex items-center justify-between gap-2 text-sm text-[var(--navy)]">
+                    <span className="truncate">
+                      {file.name} <span className="text-xs text-[var(--slate)]">{formatBytes(file.size)}</span>
+                    </span>
                     <button
                       type="button"
-                      onClick={remove}
-                      className="rounded-[10px] bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                      className={textLink}
+                      onClick={() => setForm((f) => ({ ...f, attachments: f.attachments.filter((x) => x.path !== file.path) }))}
                     >
-                      Delete theme
+                      Remove<span className="sr-only"> {file.name}</span>
                     </button>
-                    <button type="button" onClick={() => setConfirmDelete(false)} className={quietButton}>
-                      Keep theme
-                    </button>
-                  </div>
-                </div>
-              )}
-            </section>
-          ) : saved ? (
-            /* Active Theme Overview Mode */
-            <section aria-labelledby="theme-overview-heading" className="space-y-5 rounded-[16px] border border-[var(--line)] bg-white p-5 shadow-sm sm:p-6">
-              {/* Overview Header with Scope & Edit action */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-4">
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                    Active Theme
-                  </span>
-                  <span className="text-xs font-semibold text-[var(--slate)]">{scopeLabel}</span>
-                </div>
-                {editable ? (
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor={thumbId} className="block text-sm font-bold text-[var(--navy)]">
+              Thumbnail image <span className="font-normal text-[var(--slate)]">(optional)</span>
+            </label>
+            {form.thumbnail?.url && (
+              // eslint-disable-next-line @next/next/no-img-element -- short-lived signed storage URL
+              <img src={form.thumbnail.url} alt="Thumbnail preview" className="mt-2 max-h-32 rounded-[10px] border border-[var(--line)]" />
+            )}
+            <input
+              id={thumbId}
+              type="file"
+              accept={THUMBNAIL_TYPES.join(',')}
+              disabled={busy === 'uploading'}
+              onChange={(e) => {
+                void addFiles('thumbnail', e.target.files)
+                e.target.value = ''
+              }}
+              className="mt-1 block w-full text-sm text-[var(--slate)] file:mr-3 file:rounded-[8px] file:border file:border-[var(--line)] file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-[var(--navy)]"
+            />
+            {form.thumbnail && (
+              <button type="button" className={textLink} onClick={() => setForm((f) => ({ ...f, thumbnail: null }))}>
+                Remove thumbnail
+              </button>
+            )}
+          </div>
+
+          <fieldset>
+            <legend className="text-sm font-bold text-[var(--navy)]">
+              Subjects <span className="font-normal text-[var(--slate)]">(optional)</span>
+            </legend>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {subjectChoices.map((name) => {
+                const on = form.subjects.some((s) => s.toLowerCase() === name.toLowerCase())
+                return (
                   <button
+                    key={name}
                     type="button"
-                    onClick={() => setIsEditing(true)}
-                    className={quietButton}
+                    aria-pressed={on}
+                    onClick={() => setForm((f) => ({ ...f, subjects: toggleSubject(f.subjects, name) }))}
+                    className={`rounded-full border px-3 py-1 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--emerald)] ${
+                      on
+                        ? 'border-[var(--emerald)] bg-emerald-50 text-[var(--emerald-dark)]'
+                        : 'border-[var(--line)] bg-white text-[var(--navy)] hover:bg-[var(--bg-soft)]'
+                    }`}
                   >
-                    Edit theme
+                    {name}
                   </button>
-                ) : (
-                  <span className="text-xs font-medium text-[var(--slate)]">View only</span>
-                )}
-              </div>
-
-              {/* Inquiry Question & Context Hero */}
-              <div className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-soft)] p-5">
-                <p className="mb-1 text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
-                  Theme Question
-                </p>
-                <h2 id="theme-overview-heading" className="text-xl font-bold tracking-tight text-[var(--navy)] sm:text-2xl">
-                  {saved.question}
-                </h2>
-                {saved.summary && (
-                  <p className="mt-3 border-t border-[var(--line)] pt-3 text-sm leading-relaxed text-[var(--slate)]">
-                    {saved.summary}
-                  </p>
-                )}
-              </div>
-
-              {/* Quick Actions Bar embedded right in the overview hero */}
-              <div className="rounded-[12px] border border-[var(--line)] bg-white p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-[var(--navy)]">Quick Actions</h3>
-                    <p className="text-xs text-[var(--slate)]">
-                      Connect this theme to assignments, whiteboard, and classes.
-                    </p>
-                  </div>
-
-                  {classes.length > 0 && (
-                    <div className="flex items-center gap-2">
-                      <label htmlFor="action-class" className="whitespace-nowrap text-xs font-bold text-[var(--slate)]">
-                        Target class
-                      </label>
-                      <select
-                        id="action-class"
-                        className="rounded-[8px] border border-[var(--line)] bg-white px-2.5 py-1.5 text-xs text-[var(--navy)] focus-visible:border-[var(--emerald)] focus-visible:outline focus-visible:outline-2"
-                        value={actionClass}
-                        onChange={(e) => setActionClass(e.target.value)}
-                      >
-                        {classes.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    disabled={creatingAssignment || !actionClass}
-                    onClick={async () => {
-                      if (!actionClass || !saved) return
-                      setCreatingAssignment(true)
-                      setStatus(null)
-                      try {
-                        const res = await fetch('/api/weekly-themes/create-assignment', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ themeId: saved.id, classId: actionClass }),
-                        })
-                        if (!res.ok) {
-                          const body = (await res.json().catch(() => null)) as { error?: string } | null
-                          setStatus({ kind: 'error', text: body?.error ?? 'The assignment could not be created.' })
-                          return
-                        }
-                        setStatus({ kind: 'ok', text: 'Friday Community Project created! View it in Assignments.' })
-                      } catch {
-                        setStatus({ kind: 'error', text: 'The assignment could not be created. Check your connection.' })
-                      } finally {
-                        setCreatingAssignment(false)
-                      }
-                    }}
-                    className={primaryButton}
-                  >
-                    {creatingAssignment ? 'Creating...' : 'Create Friday Community Project'}
-                  </button>
-
-                  <a
-                    href={`/whiteboard?class=${actionClass}&themeQuestion=${encodeURIComponent(saved.question)}`}
-                    className={quietButton}
-                  >
-                    Open Theme Whiteboard
-                  </a>
-
-                  <a href="/classes" className={quietButton}>
-                    Frame Class Sessions
-                  </a>
-                </div>
-              </div>
-
-              {/* Subject Focus Grid */}
-              <div className="space-y-3 pt-1">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-[var(--navy)]">Subject Focus</h3>
-                  {saved.subject_focus?.length ? (
-                    <span className="text-xs font-medium text-[var(--slate)]">
-                      {saved.subject_focus.length} subject{saved.subject_focus.length === 1 ? '' : 's'}
-                    </span>
-                  ) : null}
-                </div>
-
-                {saved.subject_focus && saved.subject_focus.length > 0 ? (
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    {saved.subject_focus.map((item, idx) => (
-                      <div
-                        key={idx}
-                        className="rounded-[10px] border border-[var(--line)] bg-white p-3.5 space-y-1.5 transition-colors hover:border-[var(--slate-light)]"
-                      >
-                        <span className="inline-block rounded-md border border-[var(--line)] bg-[var(--bg-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--navy)]">
-                          {item.subject}
-                        </span>
-                        <p className="text-xs leading-relaxed text-[var(--slate)]">
-                          {item.focus || 'No specific focus details provided.'}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="rounded-[10px] border border-dashed border-[var(--line)] p-4 text-center text-xs text-[var(--slate)]">
-                    No subject focus items specified for this theme.
-                  </p>
-                )}
-              </div>
-            </section>
-          ) : (
-            /* No Theme Set for View-only Scope */
-            <section aria-labelledby="no-theme-heading" className="rounded-[16px] border border-[var(--line)] bg-white p-8 text-center shadow-sm space-y-2">
-              <h2 id="no-theme-heading" className="text-base font-semibold text-[var(--navy)]">
-                No theme has been set for this week.
-              </h2>
-              <p className="text-xs text-[var(--slate)]">
-                {scope === SCHOOL_SCOPE
-                  ? 'Only school leaders can change the whole-school theme. You can see it here once created.'
-                  : 'You can only change themes for classes you guide.'}
-              </p>
-            </section>
-          )}
-        </main>
-
-        {/* Right Column / Rail (Interactive Upcoming Weeks Timeline) */}
-        <aside aria-labelledby="upcoming-timeline-heading" className="space-y-3 rounded-[16px] border border-[var(--line)] bg-white p-4 shadow-sm sm:p-5">
-          <div className="flex items-center justify-between border-b border-[var(--line)] pb-3">
-            <div>
-              <h2 id="upcoming-timeline-heading" className="text-sm font-bold uppercase tracking-wider text-[var(--navy)]">
-                Upcoming Weeks
-              </h2>
-              <p className="text-xs text-[var(--slate)]">Click to plan or review</p>
+                )
+              })}
+              <input
+                type="text"
+                value={customSubject}
+                maxLength={60}
+                onChange={(e) => setCustomSubject(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    addCustomSubject()
+                  }
+                }}
+                onBlur={addCustomSubject}
+                aria-label="Add another subject"
+                placeholder="Add another"
+                className={`${fieldBase} w-32 rounded-full py-1 text-xs`}
+              />
             </div>
-            <span className="rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--slate)]">
-              {rows.length} weeks
-            </span>
+          </fieldset>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button type="submit" disabled={busy !== null} className={primaryButton}>
+              {busy === 'saving' ? 'Saving…' : busy === 'uploading' ? 'Uploading…' : 'Save theme'}
+            </button>
+            <button type="button" disabled={busy === 'saving'} onClick={() => setEditing(false)} className={quietButton}>
+              Cancel
+            </button>
+            {saved && (
+              <button type="button" disabled={busy !== null} onClick={remove} className={`${textLink} ml-auto`}>
+                Delete theme
+              </button>
+            )}
           </div>
-
-          <div className="space-y-2.5">
-            {rows.map((row) => {
-              const isSelected = row.weekStart === weekStart
-              const isThisWeek = row.weekStart === thisWeek
-              const hasTheme = row.entries.length > 0
-
-              return (
-                <button
-                  key={row.weekStart}
-                  type="button"
-                  onClick={() => go(row.weekStart)}
-                  aria-current={isSelected ? 'date' : undefined}
-                  className={`w-full text-left rounded-[12px] p-3 transition-all border ${
-                    isSelected
-                      ? 'border-[var(--navy)] bg-[var(--bg-soft)] ring-1 ring-[var(--navy)] shadow-xs'
-                      : 'border-[var(--line)] bg-white hover:border-[var(--slate-light)] hover:bg-[var(--bg-soft)]/50'
-                  }`}
-                >
-                  <div className="mb-1.5 flex items-center justify-between gap-1">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span className={`truncate text-xs font-bold ${isSelected ? 'text-[var(--navy)]' : 'text-slate-700'}`}>
-                        {row.label}
-                      </span>
-                      {isThisWeek && (
-                        <span className="shrink-0 rounded bg-[var(--navy)] px-1.5 py-0.5 text-[10px] font-bold text-white">
-                          This week
-                        </span>
-                      )}
-                    </div>
-                    {hasTheme ? (
-                      <span className="inline-flex shrink-0 items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
-                        Set
-                      </span>
-                    ) : (
-                      <span className="inline-flex shrink-0 items-center rounded-full border border-[var(--line)] bg-[var(--bg-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--slate)]">
-                        No theme
-                      </span>
-                    )}
-                  </div>
-
-                  {hasTheme ? (
-                    <div className="mt-1 space-y-1">
-                      {row.entries.map((e) => (
-                        <p key={e.id} className="text-xs text-[var(--slate)] line-clamp-2">
-                          <span className="font-semibold text-[var(--navy)]">{e.scopeLabel}:</span> {e.question}
-                        </p>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="mt-1 text-xs italic text-[var(--slate-light)]">No theme set yet</p>
-                  )}
-                </button>
-              )
-            })}
-          </div>
-        </aside>
-      </div>
+        </form>
+      ) : saved ? (
+        <WeeklyThemeBanner theme={saved}>
+          {editable && (
+            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-3">
+              <button type="button" onClick={() => startEdit(saved)} className={primaryButton}>
+                Edit
+              </button>
+              {isClass && (
+                <>
+                  <button type="button" disabled={busy !== null} onClick={createProject} className={textLink}>
+                    {busy === 'project' ? 'Creating…' : 'Create Friday project'}
+                  </button>
+                  <a href={`/whiteboard?class=${scope}&themeQuestion=${encodeURIComponent(saved.question)}`} className={textLink}>
+                    Open whiteboard
+                  </a>
+                </>
+              )}
+            </div>
+          )}
+        </WeeklyThemeBanner>
+      ) : (
+        <div className="rounded-[12px] border border-[var(--line)] bg-white p-6">
+          <p className="text-sm text-[var(--slate)]">
+            {editable ? 'No theme for this week yet.' : 'No theme has been set for this week.'}
+          </p>
+          {editable && (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <button type="button" onClick={() => startEdit(null)} className={primaryButton}>
+                Add theme
+              </button>
+              <button type="button" onClick={copyLastWeek} className={textLink}>
+                Copy last week
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

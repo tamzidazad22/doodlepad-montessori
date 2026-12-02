@@ -1,11 +1,14 @@
 import type { ModuleVisibility } from '@/lib/modules'
 import { addDays, isDateString, mondayOf, todayIn } from '@/lib/week-calendar'
+import { htmlToPlainText, isRichTextEmpty, sanitizeRichHtml } from '@/lib/rich-text'
+import { normalizeAttachments, type ThemeAttachment } from '@/lib/weekly-theme-files'
 
 // Pure weekly inquiry theme logic (WT-1). No server-only, no Supabase. A week is the school week
 // defined in week-calendar.ts (Monday to Sunday); this file reuses mondayOf and never re-defines it.
 
 export const MAX_QUESTION_LENGTH = 200
 export const MAX_SUMMARY_LENGTH = 1500
+export const MAX_DESCRIPTION_LENGTH = 20000
 export const MAX_SUBJECT_LENGTH = 60
 export const MAX_FOCUS_LENGTH = 300
 export const MAX_FOCUS_ITEMS = 8
@@ -22,7 +25,14 @@ export type WeeklyTheme = {
   /** Monday of the school week, yyyy-mm-dd. */
   week_start: string
   question: string
+  /** Legacy plain text. Shown only when there is no description. */
   summary: string
+  /** Sanitized rich text (see rich-text.ts). */
+  description_html?: string
+  thumbnail_path?: string | null
+  attachments?: ThemeAttachment[]
+  /** Added at read time by weekly-theme-server (short-lived signed link). Never stored. */
+  thumbnail_url?: string | null
   subject_focus: SubjectFocus[]
   created_by?: string | null
   created_at?: string
@@ -43,6 +53,9 @@ export type ThemeInput = {
   week_start: string
   question: string
   summary: string
+  description_html: string
+  thumbnail_path: string | null
+  attachments: ThemeAttachment[]
   subject_focus: SubjectFocus[]
 }
 
@@ -83,6 +96,25 @@ export function validateThemeInput(raw: unknown): ThemeValidation {
     }
   }
 
+  let descriptionHtml = ''
+  if (r.description_html !== undefined && r.description_html !== null) {
+    if (typeof r.description_html !== 'string') errors.push('The description must be text.')
+    else {
+      descriptionHtml = isRichTextEmpty(r.description_html) ? '' : sanitizeRichHtml(r.description_html)
+      if (descriptionHtml.length > MAX_DESCRIPTION_LENGTH)
+        errors.push(`The description can be up to ${MAX_DESCRIPTION_LENGTH} characters.`)
+    }
+  }
+
+  let thumbnailPath: string | null = null
+  if (r.thumbnail_path !== undefined && r.thumbnail_path !== null && r.thumbnail_path !== '') {
+    if (typeof r.thumbnail_path !== 'string' || r.thumbnail_path.length > 400) errors.push('The thumbnail is not valid.')
+    else thumbnailPath = r.thumbnail_path
+  }
+
+  const files = normalizeAttachments(r.attachments)
+  if (!files.ok) errors.push(files.error)
+
   const focusOut: SubjectFocus[] = []
   const rawFocus = r.subject_focus ?? []
   if (!Array.isArray(rawFocus)) errors.push('Subject focus must be a list.')
@@ -91,12 +123,12 @@ export function validateThemeInput(raw: unknown): ThemeValidation {
     const seen = new Set<string>()
     for (const item of rawFocus) {
       const it = item && typeof item === 'object' && !Array.isArray(item) ? (item as Record<string, unknown>) : null
-      if (!it || typeof it.subject !== 'string' || typeof it.focus !== 'string') {
-        errors.push('Each subject needs a name and a focus.')
+      if (!it || typeof it.subject !== 'string' || (it.focus !== undefined && typeof it.focus !== 'string')) {
+        errors.push('Each subject needs a name.')
         break
       }
       const subject = oneLine(it.subject)
-      const focus = it.focus.trim()
+      const focus = typeof it.focus === 'string' ? it.focus.trim() : ''
       if (!subject || subject.length > MAX_SUBJECT_LENGTH) {
         errors.push(`Subject names need 1 to ${MAX_SUBJECT_LENGTH} characters.`)
         break
@@ -115,7 +147,18 @@ export function validateThemeInput(raw: unknown): ThemeValidation {
   }
 
   if (errors.length) return { ok: false, errors }
-  return { ok: true, value: { week_start: weekStart, question, summary, subject_focus: focusOut } }
+  return {
+    ok: true,
+    value: {
+      week_start: weekStart,
+      question,
+      summary,
+      description_html: descriptionHtml,
+      thumbnail_path: thumbnailPath,
+      attachments: files.ok ? files.value : [],
+      subject_focus: focusOut,
+    },
+  }
 }
 
 function toDateString(date: string | Date, timeZone: string): string | null {
@@ -223,11 +266,23 @@ function firstSentence(text: string) {
   return sentence.length > SUMMARY_LINE_MAX ? `${sentence.slice(0, SUMMARY_LINE_MAX - 1).trimEnd()}…` : sentence
 }
 
+/** Plain text of the description, or of the legacy summary when there is no description. */
+export function themeDescriptionText(
+  theme: { summary?: string; description_html?: string } | null | undefined,
+): string {
+  const fromHtml = htmlToPlainText(theme?.description_html)
+  if (fromHtml) return fromHtml
+  return typeof theme?.summary === 'string' ? theme.summary.trim() : ''
+}
+
 /** Short text for banners and emails: the question, then the first sentence of the summary if there is one. */
-export function themeSummaryLine(theme: Pick<WeeklyTheme, 'question' | 'summary'> | null | undefined): string {
+export function themeSummaryLine(
+  theme: (Pick<WeeklyTheme, 'question' | 'summary'> & { description_html?: string }) | null | undefined,
+): string {
   const question = typeof theme?.question === 'string' ? oneLine(theme.question) : ''
   if (!question) return ''
-  const sentence = typeof theme?.summary === 'string' ? firstSentence(theme.summary) : ''
+  const text = themeDescriptionText(theme)
+  const sentence = text ? firstSentence(text) : ''
   if (!sentence) return question
   return /[?.!]$/.test(question) ? `${question} ${sentence}` : `${question}: ${sentence}`
 }

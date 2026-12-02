@@ -1,6 +1,9 @@
 import { addDays, isDateString, mondayOf } from '@/lib/week-calendar'
+import { formatBytes } from '@/lib/weekly-theme-files'
+import { htmlToPlainText, isRichTextEmpty, plainTextToHtml, sanitizeRichHtml } from '@/lib/rich-text'
 import {
   MAX_FOCUS_ITEMS,
+  MAX_SUBJECT_LENGTH,
   validateThemeInput,
   type SubjectFocus,
   type ThemeInput,
@@ -32,13 +35,6 @@ export function weekRangeLabel(weekStart: string, options: { includeYear?: boole
   return `${dayLabel(start, false)} – ${dayLabel(addDays(start, 6), Boolean(options.includeYear))}`
 }
 
-/** The Monday of each of the next `count` weeks, beginning with the week containing `from`. */
-export function upcomingWeeks(from: string, count: number): string[] {
-  if (!isDateString(from) || !Number.isInteger(count) || count <= 0) return []
-  const first = mondayOf(from)
-  return Array.from({ length: Math.min(count, 52) }, (_, i) => addDays(first, i * 7))
-}
-
 /** The week before / after the week containing `weekStart`. */
 export function shiftWeek(weekStart: string, weeks: number): string {
   if (!isDateString(weekStart) || !Number.isInteger(weeks)) return weekStart
@@ -48,72 +44,127 @@ export function shiftWeek(weekStart: string, weeks: number): string {
 export type BannerModel = {
   title: string
   question: string
-  summary: string
-  /** True when the summary is long enough to be clamped with a Read more control. */
+  /** Safe HTML: the description, or the legacy plain summary turned into paragraphs. */
+  descriptionHtml: string
+  /** Plain text length decides whether the banner clamps the description. */
   summaryIsLong: boolean
+  thumbnailUrl: string | null
+  attachments: { name: string; url: string; size: string }[]
   items: SubjectFocus[]
 }
 
-/** What the banner shows. Null (render nothing) when there is no theme or it has no question. */
+/** What the banner and the page show. Null (render nothing) when there is no theme or it has no question. */
 export function bannerModel(theme: Partial<WeeklyTheme> | null | undefined): BannerModel | null {
   if (!theme || typeof theme.question !== 'string') return null
   const question = theme.question.replace(/\s+/g, ' ').trim()
   if (!question) return null
-  const summary = typeof theme.summary === 'string' ? theme.summary.trim() : ''
+  const fromHtml = isRichTextEmpty(theme.description_html) ? '' : sanitizeRichHtml(theme.description_html)
+  const descriptionHtml = fromHtml || plainTextToHtml(theme.summary)
   const items = (Array.isArray(theme.subject_focus) ? theme.subject_focus : [])
     .filter((s) => s && typeof s.subject === 'string' && s.subject.trim())
     .map((s) => ({ subject: s.subject.trim(), focus: typeof s.focus === 'string' ? s.focus.trim() : '' }))
-  return { title: BANNER_TITLE, question, summary, summaryIsLong: summary.length > SUMMARY_CLAMP_CHARS, items }
-}
-
-export type FocusRow = { subject: string; focus: string }
-export type ThemeFormState = { question: string; summary: string; rows: FocusRow[] }
-
-export const emptyForm = (): ThemeFormState => ({ question: '', summary: '', rows: [] })
-
-export function formStateFromTheme(theme: Partial<WeeklyTheme> | null | undefined): ThemeFormState {
-  if (!theme) return emptyForm()
+  const attachments = (Array.isArray(theme.attachments) ? theme.attachments : [])
+    .filter((f) => f && typeof f.url === 'string' && /^https?:\/\//i.test(f.url))
+    .map((f) => ({ name: f.name, url: f.url as string, size: formatBytes(f.size) }))
+  const thumb = typeof theme.thumbnail_url === 'string' && /^https?:\/\//i.test(theme.thumbnail_url) ? theme.thumbnail_url : null
   return {
-    question: typeof theme.question === 'string' ? theme.question : '',
-    summary: typeof theme.summary === 'string' ? theme.summary : '',
-    rows: (Array.isArray(theme.subject_focus) ? theme.subject_focus : []).map((s) => ({
-      subject: s?.subject ?? '',
-      focus: s?.focus ?? '',
-    })),
+    title: BANNER_TITLE,
+    question,
+    descriptionHtml,
+    summaryIsLong: htmlToPlainText(descriptionHtml).length > SUMMARY_CLAMP_CHARS,
+    thumbnailUrl: thumb,
+    attachments,
+    items,
   }
 }
 
-/** Rows with neither a subject nor a focus are dropped; the server checks everything else. */
-export function themeInputFromForm(form: ThemeFormState, weekStart: string): ThemeInput {
+export type UploadedFile = { name: string; path: string; size: number; type: string; url?: string }
+export type ThemeFormState = {
+  question: string
+  descriptionHtml: string
+  /** Subject names only; focus text is no longer edited. */
+  subjects: string[]
+  thumbnail: UploadedFile | null
+  attachments: UploadedFile[]
+}
+
+export const emptyForm = (): ThemeFormState => ({
+  question: '',
+  descriptionHtml: '',
+  subjects: [],
+  thumbnail: null,
+  attachments: [],
+})
+
+export function formStateFromTheme(theme: Partial<WeeklyTheme> | null | undefined): ThemeFormState {
+  if (!theme) return emptyForm()
+  const description = isRichTextEmpty(theme.description_html) ? '' : (theme.description_html ?? '')
+  return {
+    question: typeof theme.question === 'string' ? theme.question : '',
+    // An old plain summary becomes the description the first time the theme is edited.
+    descriptionHtml: description || plainTextToHtml(theme.summary),
+    subjects: (Array.isArray(theme.subject_focus) ? theme.subject_focus : [])
+      .map((s) => (typeof s?.subject === 'string' ? s.subject : ''))
+      .filter(Boolean),
+    thumbnail:
+      typeof theme.thumbnail_path === 'string' && theme.thumbnail_path
+        ? { name: 'Thumbnail', path: theme.thumbnail_path, size: 0, type: 'image/*', url: theme.thumbnail_url ?? undefined }
+        : null,
+    attachments: Array.isArray(theme.attachments) ? theme.attachments.map((f) => ({ ...f })) : [],
+  }
+}
+
+/** Toggles a subject on or off (case-insensitive). Blank text is ignored and the list is capped. */
+export function toggleSubject(subjects: readonly string[], subject: string): string[] {
+  const name = subject.replace(/\s+/g, ' ').trim()
+  if (!name) return [...subjects]
+  const lower = name.toLowerCase()
+  if (subjects.some((s) => s.toLowerCase() === lower)) return subjects.filter((s) => s.toLowerCase() !== lower)
+  return subjects.length >= MAX_FOCUS_ITEMS ? [...subjects] : [...subjects, name.slice(0, MAX_SUBJECT_LENGTH)]
+}
+
+/** Only the question is needed. Subjects keep the stored {subject, focus} shape with focus left empty;
+ *  a focus saved earlier for the same subject is kept so old data is not lost. */
+export function themeInputFromForm(
+  form: ThemeFormState,
+  weekStart: string,
+  previous?: Partial<WeeklyTheme> | null,
+): ThemeInput {
+  const oldFocus = new Map(
+    (previous?.subject_focus ?? []).map((s) => [String(s.subject).toLowerCase(), String(s.focus ?? '')]),
+  )
   return {
     week_start: weekStart,
     question: form.question,
-    summary: form.summary,
-    subject_focus: form.rows
-      .filter((r) => r.subject.trim() || r.focus.trim())
-      .map((r) => ({ subject: r.subject, focus: r.focus })),
+    summary: '',
+    description_html: form.descriptionHtml,
+    thumbnail_path: form.thumbnail?.path ?? null,
+    attachments: form.attachments.map(({ name, path, size, type }) => ({ name, path, size, type })),
+    subject_focus: form.subjects.map((subject) => ({ subject, focus: oldFocus.get(subject.toLowerCase()) ?? '' })),
   }
 }
 
 /** The POST /api/weekly-themes body for this form. version is the saved theme's version, or omitted to create. */
 export function requestBodyFromForm(
   form: ThemeFormState,
-  options: { weekStart: string; scope: string; version?: number },
+  options: { weekStart: string; scope: string; version?: number; previous?: Partial<WeeklyTheme> | null },
 ) {
-  const input = themeInputFromForm(form, options.weekStart)
+  const input = themeInputFromForm(form, options.weekStart, options.previous)
   return {
     ...(options.scope !== SCHOOL_SCOPE ? { classId: options.scope } : {}),
     weekStart: input.week_start,
     question: input.question,
     summary: input.summary,
+    descriptionHtml: input.description_html,
+    thumbnailPath: input.thumbnail_path,
+    attachments: input.attachments,
     subjectFocus: input.subject_focus,
     ...(options.version ? { version: options.version } : {}),
   }
 }
 
-/** Client-side check with the same rules as the server. Returns the first message, or null when fine. */
+/** Client-side check with the same rules as the server. Only the question can be missing. */
 export function formError(form: ThemeFormState, weekStart: string): string | null {
-  if (form.rows.length > MAX_FOCUS_ITEMS) return `Add up to ${MAX_FOCUS_ITEMS} subjects.`
   const checked = validateThemeInput(themeInputFromForm(form, weekStart))
   return checked.ok ? null : checked.errors[0]
 }
@@ -151,33 +202,6 @@ export function themeForScope(
       (t) => t && isDateString(t.week_start) && mondayOf(t.week_start) === week && (t.class_id ?? null) === wantedClass,
     ) ?? null
   )
-}
-
-export type WeekRow = {
-  weekStart: string
-  label: string
-  entries: { id: string; scopeLabel: string; question: string }[]
-}
-
-/** One row per week for the at-a-glance list: school-wide first, then classes by name. */
-export function weekRows(
-  themes: readonly WeeklyTheme[] | null | undefined,
-  weeks: readonly string[],
-  classNames: Record<string, string>,
-): WeekRow[] {
-  return weeks.map((weekStart) => {
-    const entries = (themes ?? [])
-      .filter((t) => t && isDateString(t.week_start) && mondayOf(t.week_start) === weekStart)
-      .map((t) => ({
-        id: t.id,
-        scopeLabel: t.class_id ? (classNames[t.class_id] ?? 'Class') : 'Whole school',
-        question: t.question,
-        isClass: Boolean(t.class_id),
-      }))
-      .sort((a, b) => Number(a.isClass) - Number(b.isClass) || a.scopeLabel.localeCompare(b.scopeLabel))
-      .map(({ id, scopeLabel, question }) => ({ id, scopeLabel, question }))
-    return { weekStart, label: weekRangeLabel(weekStart), entries }
-  })
 }
 
 /** Friendly text for an API failure status; falls back to the server's own message. */
