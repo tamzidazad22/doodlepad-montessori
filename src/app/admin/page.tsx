@@ -25,7 +25,6 @@ import {
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { AdminHeader } from '@/components/admin/AdminHeader'
-import { BrandLoader } from '@/components/brand/BrandLoader'
 import {
   PlatformRole,
   RoleConfig,
@@ -1380,7 +1379,7 @@ function AdminContent() {
 
 export default function AdminPage() {
   return (
-    <Suspense fallback={<BrandLoader fullPage message="Loading platform admin…" submessage="Verifying credentials" />}>
+    <Suspense fallback={<div className="flex min-h-[40vh] items-center justify-center"><div className="h-5 w-5 animate-spin rounded-full border-2 border-slate-200 border-t-slate-500" /></div>}>
       <AdminContent />
     </Suspense>
   )

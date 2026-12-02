@@ -21,7 +21,6 @@ import {
   Trash2,
 } from 'lucide-react'
 import { AdminHeader } from '@/components/admin/AdminHeader'
-import { BrandLoader } from '@/components/brand/BrandLoader'
 import {
   ARCHETYPE_PRESETS,
   ARCHETYPE_LABELS,
@@ -476,7 +475,7 @@ function SchoolsContent() {
           </div>
           <div className="rounded-2xl bg-white p-8 shadow-2xl">
             {access === 'checking' && (
-              <BrandLoader size="sm" message="Checking admin access…" />
+              <div className="flex justify-center py-4"><div className="h-5 w-5 animate-spin rounded-full border-2 border-slate-200 border-t-slate-500" /></div>
             )}
             {access === 'signin' && (
               <form onSubmit={handleSignIn} className="space-y-4">
@@ -1031,7 +1030,7 @@ function SchoolsContent() {
 
 export default function SchoolsPage() {
   return (
-    <Suspense fallback={<BrandLoader fullPage message="Loading schools…" submessage="Syncing campus directory" />}>
+    <Suspense fallback={<div className="flex min-h-[40vh] items-center justify-center"><div className="h-5 w-5 animate-spin rounded-full border-2 border-slate-200 border-t-slate-500" /></div>}>
       <SchoolsContent />
     </Suspense>
   )

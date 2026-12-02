@@ -17,7 +17,6 @@ import {
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { AdminHeader } from '@/components/admin/AdminHeader'
-import { BrandLoader } from '@/components/brand/BrandLoader'
 
 interface PilotRequest {
   id: string
@@ -198,9 +197,7 @@ export default function PilotRequestsPage() {
           </div>
           <div className="rounded-2xl border border-slate-700/50 bg-white p-8 shadow-2xl">
             {access === 'checking' && (
-              <div className="py-4">
-                <BrandLoader size="sm" message="Checking admin access…" />
-              </div>
+              <div className="flex justify-center py-4"><div className="h-5 w-5 animate-spin rounded-full border-2 border-slate-200 border-t-slate-500" /></div>
             )}
             {access === 'signin' && (
               <form onSubmit={handleSignIn} className="space-y-4">
