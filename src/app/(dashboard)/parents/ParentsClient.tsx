@@ -14,47 +14,49 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { MessageSquare, Plus, Pin, Trash2 } from 'lucide-react'
+import { MessageSquare, Plus, Pin, Trash2, Check } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
-import { BODY_MAX, TITLE_MAX, isExpired } from '@/lib/announcements'
+import { BODY_MAX, TITLE_MAX, isExpired, type Audience } from '@/lib/announcements'
 import TemplateTools from '@/components/messaging/TemplateTools'
 import { RichContentEditor } from '@/components/ui/RichContentEditor'
 import { RichContentRenderer } from '@/components/ui/RichContentRenderer'
+import { cn } from '@/lib/utils'
 
 interface Announcement {
   id: string
   title: string
   body: string
-  audience: 'all' | 'parents' | 'students'
+  audience: Audience
   is_pinned: boolean
   expires_at?: string | null
   class_id?: string | null
   created_at: string
 }
-const AUDIENCE_OPTIONS = [
+const AUDIENCE_OPTIONS: { value: Audience; label: string }[] = [
   { value: 'all', label: 'Everyone' },
   { value: 'parents', label: 'Parents Only' },
   { value: 'students', label: 'Students Only' },
+  { value: 'staff', label: 'Staff & Teachers' },
 ]
-type AudienceType = 'all' | 'parents' | 'students'
+type AudienceType = Audience
 const WHOLE_SCHOOL = 'school'
 type FormState = {
   title: string
   body: string
   audience: AudienceType
-  /** 'school' for everyone, or the id of the one class this is for */
-  class_id: string
+  /** IDs of classes selected for class-targeted broadcasting */
+  selected_class_ids: string[]
   is_pinned: boolean
   /** yyyy-mm-dd, empty for no end date */
   ends_on: string
-  /** also email the families when this is first posted */
+  /** also email the families or staff when this is first posted */
   notify: boolean
 }
 const emptyForm: FormState = {
   title: '',
   body: '',
   audience: 'all',
-  class_id: WHOLE_SCHOOL,
+  selected_class_ids: [],
   is_pinned: false,
   ends_on: '',
   notify: false,
@@ -101,12 +103,15 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
             title: ann.title,
             body: ann.body,
             audience: ann.audience,
-            class_id: ann.class_id ?? WHOLE_SCHOOL,
+            selected_class_ids: ann.class_id ? [ann.class_id] : [],
             is_pinned: ann.is_pinned,
             ends_on: ann.expires_at ? localDate(ann.expires_at) : '',
             notify: false,
           }
-        : { ...emptyForm, class_id: classOnly ? (classes[0]?.id ?? WHOLE_SCHOOL) : WHOLE_SCHOOL },
+        : {
+            ...emptyForm,
+            selected_class_ids: classOnly ? (classes.length > 0 ? [classes[0].id] : []) : [],
+          },
     )
     setShowModal(true)
   }
@@ -123,7 +128,7 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
     if (data.emailNote) setSentNote(data.emailNote)
     else if (data.emailed)
       setSentNote(
-        `Announcement posted. Emailing ${data.emailed} ${data.emailed === 1 ? 'family' : 'families'}.`,
+        `Announcement posted. Emailing ${data.emailed} ${form.audience === 'staff' ? (data.emailed === 1 ? 'staff member' : 'staff members') : (data.emailed === 1 ? 'family' : 'families')}.`,
       )
     else setSentNote('')
     return ''
@@ -133,11 +138,29 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
     e.preventDefault()
     setSaving(true)
     setAnnouncementError('')
-    const { ends_on, notify, class_id, ...fields } = form
+    const { ends_on, notify, selected_class_ids, ...fields } = form
+
+    if (!editingId && classOnly && selected_class_ids.length === 0) {
+      setSaving(false)
+      return setAnnouncementError('Please select at least one class.')
+    }
+
     // Only send an end date when one is set or is being cleared, so the field stays optional.
     const body: Record<string, unknown> = { ...fields }
-    // The class is chosen when posting and cannot be changed afterwards.
-    if (!editingId && class_id !== WHOLE_SCHOOL) body.class_id = class_id
+    // Target classes are chosen when posting and cannot be changed afterwards.
+    if (!editingId) {
+      if (form.audience === 'staff') {
+        body.audience = 'staff'
+      } else if (selected_class_ids.length > 0) {
+        if (selected_class_ids.length === 1) {
+          body.class_id = selected_class_ids[0]
+        } else {
+          body.class_ids = selected_class_ids
+          body.class_id = selected_class_ids[0]
+        }
+        body.audience = 'parents'
+      }
+    }
     if (ends_on) body.expires_at = endOfDayIso(ends_on)
     else if (editingId) body.expires_at = null
     setSentNote('')
@@ -168,6 +191,7 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
     all: 'default',
     parents: 'secondary',
     students: 'outline',
+    staff: 'outline',
   }
   return (
     <div className="mx-auto max-w-6xl p-4 md:p-8">
@@ -233,7 +257,11 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
                       {ann.is_pinned && <Badge variant="warning">Important</Badge>}
                       {ann.class_id ? (
                         <Badge variant="secondary" className="text-xs">
-                          {classes.find((c) => c.id === ann.class_id)?.name ?? 'A class'} · parents
+                          {classes.find((c) => c.id === ann.class_id)?.name ?? 'A class'} · {ann.audience === 'staff' ? 'staff' : 'parents'}
+                        </Badge>
+                      ) : ann.audience === 'staff' ? (
+                        <Badge variant="outline" className="text-xs border-purple-300 bg-purple-50 text-purple-800 font-bold">
+                          Staff & Teachers
                         </Badge>
                       ) : (
                         <Badge variant={audienceColors[ann.audience]} className="text-xs">
@@ -286,13 +314,14 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
               <TemplateTools
                 kind="announcement"
                 current={{ title: form.title, body: form.body }}
-                audience={form.audience}
+                audience={form.audience === 'staff' ? undefined : form.audience}
                 onApply={(t) =>
                   setForm((f) => ({
                     ...f,
                     title: t.title.slice(0, TITLE_MAX),
                     body: t.body,
-                    audience: f.class_id === WHOLE_SCHOOL && t.audience ? t.audience : f.audience,
+                    audience:
+                      f.selected_class_ids.length === 0 && t.audience ? t.audience : f.audience,
                   }))
                 }
               />
@@ -319,10 +348,17 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Send To</label>
-                {form.class_id === WHOLE_SCHOOL ? (
+                {form.selected_class_ids.length === 0 ? (
                   <Select
                     value={form.audience}
-                    onValueChange={(v) => setForm((f) => ({ ...f, audience: v as AudienceType }))}
+                    onValueChange={(v) => {
+                      const aud = v as AudienceType
+                      setForm((f) => ({
+                        ...f,
+                        audience: aud,
+                        selected_class_ids: aud === 'staff' ? [] : f.selected_class_ids,
+                      }))
+                    }}
                   >
                     <SelectTrigger>
                       <SelectValue />
@@ -336,7 +372,9 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
                     </SelectContent>
                   </Select>
                 ) : (
-                  <p className="flex h-10 items-center text-sm text-gray-600">Parents of the class</p>
+                  <p className="flex h-10 items-center text-sm text-gray-600 font-medium">
+                    Parents of selected {form.selected_class_ids.length === 1 ? 'class' : 'classes'}
+                  </p>
                 )}
               </div>
               <div className="flex items-end pb-0.5">
@@ -351,36 +389,153 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
                 </label>
               </div>
             </div>
-            {(classes.length > 0 || form.class_id !== WHOLE_SCHOOL) && (
+
+            {/* Recipient / "For" Section */}
+            {editingId ? (
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">For</label>
-                {editingId ? (
-                  <p className="text-sm text-gray-600">
-                    {form.class_id === WHOLE_SCHOOL
+                <p className="text-sm text-gray-600">
+                  {form.audience === 'staff'
+                    ? 'School Staff & Teachers'
+                    : form.selected_class_ids.length === 0
                       ? 'The whole school'
-                      : (classes.find((c) => c.id === form.class_id)?.name ?? 'One class')}
-                    . Who it is for cannot be changed after posting.
+                      : (classes.find((c) => c.id === form.selected_class_ids[0])?.name ?? 'One class')}
+                  . Who it is for cannot be changed after posting.
+                </p>
+              </div>
+            ) : form.audience === 'staff' ? (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">For</label>
+                <div className="rounded-lg border border-purple-200 bg-purple-50/70 p-3 text-xs text-purple-900 flex items-start gap-2.5">
+                  <div className="w-2 h-2 rounded-full bg-purple-600 mt-1 shrink-0" />
+                  <div>
+                    <p className="font-semibold text-purple-950">School Staff & Teachers</p>
+                    <p className="text-purple-700 text-[11px] mt-0.5">
+                      Broadcast to active teachers and staff members across the school.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : (classes.length > 0 || form.selected_class_ids.length > 0) && (
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-sm font-medium text-gray-700">For</label>
+                  {!classOnly && (
+                    <div className="flex items-center rounded-lg bg-gray-100 p-0.5 text-xs font-semibold text-gray-600">
+                      <button
+                        type="button"
+                        onClick={() => setForm((f) => ({ ...f, selected_class_ids: [] }))}
+                        className={cn(
+                          'px-2.5 py-1 rounded-[6px] transition-all',
+                          form.selected_class_ids.length === 0
+                            ? 'bg-white text-gray-900 shadow-sm font-bold'
+                            : 'hover:text-gray-900',
+                        )}
+                      >
+                        The Whole School
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (form.selected_class_ids.length === 0 && classes.length > 0) {
+                            setForm((f) => ({ ...f, selected_class_ids: [classes[0].id] }))
+                          }
+                        }}
+                        className={cn(
+                          'px-2.5 py-1 rounded-[6px] transition-all',
+                          form.selected_class_ids.length > 0
+                            ? 'bg-white text-gray-900 shadow-sm font-bold'
+                            : 'hover:text-gray-900',
+                        )}
+                      >
+                        Specific Classes {form.selected_class_ids.length > 0 ? `(${form.selected_class_ids.length})` : ''}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {form.selected_class_ids.length === 0 && !classOnly ? (
+                  <p className="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-lg p-2.5">
+                    Broadcast to the entire school community.
                   </p>
                 ) : (
-                  <Select
-                    value={form.class_id}
-                    onValueChange={(v) => setForm((f) => ({ ...f, class_id: v }))}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {!classOnly && <SelectItem value={WHOLE_SCHOOL}>The whole school</SelectItem>}
-                      {classes.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <div className="space-y-2 rounded-lg border border-gray-200 bg-gray-50/50 p-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-gray-600">
+                        {classOnly
+                          ? 'Choose which of your classes receive this update:'
+                          : 'Select one or more classes to receive this announcement:'}
+                      </span>
+                      {classes.length > 1 && (
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setForm((f) => ({
+                                ...f,
+                                selected_class_ids: classes.map((c) => c.id),
+                              }))
+                            }
+                            className="text-[11px] font-semibold text-[var(--navy)] hover:underline"
+                          >
+                            Select all
+                          </button>
+                          {!classOnly && (
+                            <>
+                              <span className="text-gray-300">·</span>
+                              <button
+                                type="button"
+                                onClick={() => setForm((f) => ({ ...f, selected_class_ids: [] }))}
+                                className="text-[11px] font-semibold text-gray-500 hover:underline"
+                              >
+                                Clear
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {classes.map((c) => {
+                        const isSelected = form.selected_class_ids.includes(c.id)
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => {
+                              setForm((f) => {
+                                const exists = f.selected_class_ids.includes(c.id)
+                                const next = exists
+                                  ? f.selected_class_ids.filter((id) => id !== c.id)
+                                  : [...f.selected_class_ids, c.id]
+                                return { ...f, selected_class_ids: next }
+                              })
+                            }}
+                            className={cn(
+                              'px-3 py-1.5 rounded-full text-xs font-semibold border transition-all flex items-center gap-1.5',
+                              isSelected
+                                ? 'bg-[var(--navy)] text-white border-[var(--navy)] shadow-sm'
+                                : 'bg-white text-gray-700 border-gray-300 hover:border-gray-400',
+                            )}
+                          >
+                            {isSelected && <Check className="h-3.5 w-3.5" />}
+                            {c.name}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    {form.selected_class_ids.length === 0 && (
+                      <p className="text-xs text-amber-600 font-medium">
+                        {classOnly
+                          ? 'Please select at least one class.'
+                          : 'No classes selected. Reverting to the whole school unless a class is selected.'}
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
             )}
+
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Stop showing after (optional)
@@ -400,7 +555,13 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
                   onChange={(e) => setForm((f) => ({ ...f, notify: e.target.checked }))}
                   className="h-4 w-4 rounded accent-[var(--emerald)]"
                 />
-                <span className="text-sm font-medium text-gray-700">Also email families</span>
+                <span className="text-sm font-medium text-gray-700">
+                  {form.audience === 'staff'
+                    ? 'Also email all staff & teachers'
+                    : form.selected_class_ids.length > 0
+                      ? `Also email families of selected ${form.selected_class_ids.length === 1 ? 'class' : 'classes'}`
+                      : 'Also email families'}
+                </span>
               </label>
             )}
             {announcementError && (

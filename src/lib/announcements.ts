@@ -1,4 +1,4 @@
-export const AUDIENCES = ['all', 'parents', 'students'] as const
+export const AUDIENCES = ['all', 'parents', 'students', 'staff'] as const
 export type Audience = (typeof AUDIENCES)[number]
 
 export const TITLE_MAX = 120
@@ -13,6 +13,8 @@ export type AnnouncementInput = {
   expires_at?: string | null
   /** The one class this is for. Set when posting and never changed. Null or missing means the whole school. */
   class_id?: string | null
+  /** Multiple classes this announcement is broadcast to. */
+  class_ids?: string[]
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -45,14 +47,33 @@ export function parseAnnouncement(raw: unknown, { partial = false, now = new Dat
     if (!AUDIENCES.includes(audience as Audience)) return { ok: false, error: 'Choose who this is for.' }
     value.audience = audience as Audience
   }
-  // A class is chosen only when posting. A class announcement is for the families of its children.
+  // Classes chosen when posting. Class announcements go to the families of those children.
+  if (!partial && input.class_ids !== undefined && input.class_ids !== null) {
+    if (!Array.isArray(input.class_ids)) return { ok: false, error: 'Choose classes from the list.' }
+    const ids = (input.class_ids as unknown[]).filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+    for (const cid of ids) {
+      if (!UUID.test(cid)) return { ok: false, error: 'Choose valid classes from the list.' }
+    }
+    if (ids.length > 0) {
+      if (value.audience === 'students')
+        return { ok: false, error: 'Class announcements go to families, not to students alone.' }
+      value.class_ids = [...new Set(ids)]
+      if (!value.class_id) value.class_id = value.class_ids[0]
+      if (value.audience !== 'staff') value.audience = 'parents'
+    }
+  }
+
+  // A single class chosen when posting.
   if (!partial && input.class_id !== undefined && input.class_id !== null && input.class_id !== '') {
     if (typeof input.class_id !== 'string' || !UUID.test(input.class_id))
       return { ok: false, error: 'Choose a class from the list.' }
     if (value.audience === 'students')
       return { ok: false, error: 'Class announcements go to families, not to students alone.' }
     value.class_id = input.class_id
-    value.audience = 'parents'
+    if (!value.class_ids || value.class_ids.length === 0) {
+      value.class_ids = [input.class_id]
+    }
+    if (value.audience !== 'staff') value.audience = 'parents'
   }
   if ('is_pinned' in input) {
     if (typeof input.is_pinned !== 'boolean') return { ok: false, error: 'Important must be on or off.' }
@@ -93,5 +114,5 @@ export const classFilter = (classIds: string[]) =>
  */
 export const teacherFilter = (classIds: string[]) =>
   classIds.length
-    ? `and(class_id.is.null,audience.eq.all),class_id.in.(${classIds.join(',')})`
-    : 'and(class_id.is.null,audience.eq.all)'
+    ? `and(class_id.is.null,audience.in.(all,staff)),class_id.in.(${classIds.join(',')})`
+    : 'and(class_id.is.null,audience.in.(all,staff))'

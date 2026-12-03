@@ -52,49 +52,115 @@ export async function POST(req: NextRequest) {
   const raw = await req.json().catch(() => null)
   const parsed = parseAnnouncement(raw)
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 })
+
+  const targetClassIds = parsed.value.class_ids && parsed.value.class_ids.length > 0
+    ? parsed.value.class_ids
+    : (parsed.value.class_id ? [parsed.value.class_id] : [])
+
   // Teachers post only to one of their own classes, never to the whole school.
-  if (access.classIds && (!parsed.value.class_id || !access.classIds.includes(parsed.value.class_id)))
-    return NextResponse.json({ error: 'Choose one of your own classes.' }, { status: 403 })
+  if (access.classIds) {
+    if (!targetClassIds.length || targetClassIds.some((cid) => !access.classIds!.includes(cid))) {
+      return NextResponse.json({ error: 'Choose one of your own classes.' }, { status: 403 })
+    }
+  }
 
   const admin = createAdminClient()
-  // A class announcement needs a current class at this school, and goes only to its families.
-  let schoolClass: { name: string; student_ids: string[] } | null = null
-  if (parsed.value.class_id) {
+  let foundClasses: { id: string; name: string; student_ids: string[] }[] = []
+  if (targetClassIds.length > 0) {
     const { data: found } = await admin
       .from('school_classes')
-      .select('name,student_ids')
-      .eq('id', parsed.value.class_id)
+      .select('id,name,student_ids')
       .eq('school_id', access.schoolId)
       .eq('archived', false)
-      .maybeSingle()
-    if (!found) return NextResponse.json({ error: 'Choose a class from your school.' }, { status: 400 })
-    schoolClass = { name: found.name as string, student_ids: (found.student_ids as string[]) ?? [] }
+      .in('id', targetClassIds)
+    if (!found || found.length !== targetClassIds.length) {
+      return NextResponse.json({ error: 'Choose classes from your school.' }, { status: 400 })
+    }
+    foundClasses = found.map((c) => ({
+      id: c.id as string,
+      name: c.name as string,
+      student_ids: (c.student_ids as string[]) ?? [],
+    }))
   }
-  const { data, error } = await admin
-    .from('announcements')
-    .insert({ ...parsed.value, school_id: access.schoolId })
-    .select()
-    .single()
-  if (error) return NextResponse.json({ error: 'The announcement could not be saved.' }, { status: 500 })
 
-  // Optional email copy. Only for announcements parents can see; students have no email.
+  const { class_ids: _ignored, ...basePayload } = parsed.value
+  let primaryAnnouncement: unknown = null
+
+  if (targetClassIds.length > 1) {
+    const rows = targetClassIds.map((cid) => ({
+      ...basePayload,
+      class_id: cid,
+      school_id: access.schoolId,
+    }))
+    const { data: inserted, error } = await admin
+      .from('announcements')
+      .insert(rows)
+      .select()
+    if (error || !inserted?.length) {
+      return NextResponse.json({ error: 'The announcements could not be saved.' }, { status: 500 })
+    }
+    primaryAnnouncement = inserted[0]
+  } else {
+    const row = {
+      ...basePayload,
+      class_id: targetClassIds[0] ?? null,
+      school_id: access.schoolId,
+    }
+    const { data, error } = await admin
+      .from('announcements')
+      .insert(row)
+      .select()
+      .single()
+    if (error || !data) {
+      return NextResponse.json({ error: 'The announcement could not be saved.' }, { status: 500 })
+    }
+    primaryAnnouncement = data
+  }
+
+  // Optional email copy. Only for announcements parents or staff can see; students have no email.
   const wantsEmail = (raw as { notify?: unknown }).notify === true && parsed.value.audience !== 'students'
-  if (!wantsEmail) return NextResponse.json({ announcement: data })
-  if (!emailConfigured()) return NextResponse.json({ announcement: data, emailed: 0, emailNote: 'Email is not set up yet, so families were not emailed.' })
+  if (!wantsEmail) return NextResponse.json({ announcement: primaryAnnouncement })
+  if (!emailConfigured()) {
+    return NextResponse.json({
+      announcement: primaryAnnouncement,
+      emailed: 0,
+      emailNote: 'Email is not set up yet, so notification emails were not sent.',
+    })
+  }
 
-  const [{ data: families }, school] = await Promise.all([
-    schoolClass ? classFamilies(admin, access.schoolId, schoolClass.student_ids) : allFamilies(admin, access.schoolId),
-    getSchoolProfile(admin, access.schoolId),
-  ])
-  const recipients = [...new Set((families || []).map((f) => String(f.email).toLowerCase()))].slice(0, MAX_RECIPIENTS)
+  const school = await getSchoolProfile(admin, access.schoolId)
+  let recipientEmails: string[] = []
+  let classNameForEmail: string | undefined = undefined
+
+  if (parsed.value.audience === 'staff') {
+    const { data: staff } = await admin
+      .from('staff_members')
+      .select('email')
+      .eq('school_id', access.schoolId)
+      .eq('status', 'active')
+    recipientEmails = (staff || []).map((s) => String(s.email).toLowerCase()).filter(Boolean)
+  } else {
+    if (targetClassIds.length > 0) {
+      const allStudentIds = [...new Set(foundClasses.flatMap((c) => c.student_ids))]
+      const { data: families } = await classFamilies(admin, access.schoolId, allStudentIds)
+      recipientEmails = (families || []).map((f) => String(f.email).toLowerCase()).filter(Boolean)
+      classNameForEmail = foundClasses.map((c) => c.name).join(', ')
+    } else {
+      const { data: families } = await allFamilies(admin, access.schoolId)
+      recipientEmails = (families || []).map((f) => String(f.email).toLowerCase()).filter(Boolean)
+    }
+  }
+
+  const recipients = [...new Set(recipientEmails)].slice(0, MAX_RECIPIENTS)
   const message = announcementEmail({
     schoolName: school.name,
     logoUrl: school.logoUrl,
-    className: schoolClass?.name,
+    className: classNameForEmail,
     title: parsed.value.title ?? '',
     body: parsed.value.body ?? '',
-    url: `${siteOrigin(req)}/parents`,
+    url: parsed.value.audience === 'staff' ? `${siteOrigin(req)}/parents?tab=announcements` : `${siteOrigin(req)}/parents`,
   })
+
   // Sent after the response, a little apart, to stay under the email service's rate limit.
   after(async () => {
     let failed = 0
@@ -103,9 +169,10 @@ export async function POST(req: NextRequest) {
       if (!result.sent) failed += 1
       await new Promise((resolve) => setTimeout(resolve, SEND_GAP_MS))
     }
-    if (failed) console.error(`Announcement ${data.id}: ${failed} of ${recipients.length} emails failed.`)
+    if (failed) console.error(`Announcement emails: ${failed} of ${recipients.length} emails failed.`)
   })
-  return NextResponse.json({ announcement: data, emailed: recipients.length })
+
+  return NextResponse.json({ announcement: primaryAnnouncement, emailed: recipients.length })
 }
 
 /** Edit an announcement, pin or unpin it, or set or clear its end date. */
@@ -120,10 +187,11 @@ export async function PATCH(req: NextRequest) {
   if (Object.keys(parsed.value).length === 0)
     return NextResponse.json({ error: 'Nothing to change.' }, { status: 400 })
 
+  const { class_ids: _ignored, ...patchValue } = parsed.value
   // A teacher can change only announcements for their own classes.
   let update = createAdminClient()
     .from('announcements')
-    .update(parsed.value)
+    .update(patchValue)
     .eq('id', id)
     .eq('school_id', access.schoolId)
   if (access.classIds) update = update.in('class_id', access.classIds)
