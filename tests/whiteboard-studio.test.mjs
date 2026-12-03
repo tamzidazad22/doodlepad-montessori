@@ -35,6 +35,20 @@ test('students and parents do not get the teacher whiteboard link', () => {
   for (const role of ['student', 'parent']) assert.ok(!nav.flatPrimaryNavigation(role).some((l) => l.href === '/whiteboard'), role)
 })
 
+test('students have whiteboard link in primary navigation pointing to student-work/whiteboard', () => {
+  const links = nav.flatPrimaryNavigation('student')
+  const wbLink = links.find((l) => l.href === '/student-work/whiteboard')
+  assert.ok(wbLink, 'student must have whiteboard link')
+  assert.equal(wbLink.label, 'Whiteboard')
+  assert.equal(wbLink.section, 'work')
+  assert.equal(wbLink.submodule, 'curriculum.whiteboard_studio')
+  const workIdx = links.findIndex((l) => l.href === '/student-work')
+  const wbIdx = links.findIndex((l) => l.href === '/student-work/whiteboard')
+  const assignIdx = links.findIndex((l) => l.href === '/assignments')
+  assert.equal(wbIdx, workIdx + 1, 'Whiteboard link is directly after My Work')
+  assert.equal(assignIdx, wbIdx + 1, 'Assignments link is directly after Whiteboard')
+})
+
 test('the whiteboard link follows the curriculum module and submodule gates', () => {
   const groups = nav.primaryNavigation('operator', 'microschool')
   const has = (vis) => nav.filterNavigationByModules(groups, vis).flatMap((g) => g.links).some((l) => l.href === '/whiteboard')
@@ -58,6 +72,7 @@ test('whiteboard routes highlight their own section and only teaching staff can 
 
 test('the page redirects other roles home and the session link opens the studio', () => {
   const page = read('src/app/(dashboard)/whiteboard/page.tsx')
+  assert.match(page, /if \(role === 'student'\) \{[\s\S]*redirect\(`\/student-work\/whiteboard\$\{qs \? `\?\$\{qs\}` : ''\}`\)/)
   assert.match(page, /!isOperatorRole\(role\) && role !== 'teacher_guide'\) redirect\(getRoleHomePath\(role\)\)/)
   assert.match(page, /searchParams: Promise</)
   const workspace = read('src/components/LearningWorkspace.tsx')

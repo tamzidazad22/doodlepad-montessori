@@ -18,6 +18,14 @@ export default async function WhiteboardPage({
   const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
+  const params = await searchParams
+  if (role === 'student') {
+    const search = new URLSearchParams()
+    if (params.session) search.set('session', params.session)
+    if (params.class) search.set('class', params.class)
+    const qs = search.toString()
+    redirect(`/student-work/whiteboard${qs ? `?${qs}` : ''}`)
+  }
   if (!isOperatorRole(role) && role !== 'teacher_guide') redirect(getRoleHomePath(role))
 
   const { schoolId, moduleVisibility } = await getPrimarySchoolContextForUser(user, role)
@@ -32,7 +40,6 @@ export default async function WhiteboardPage({
       </div>
     )
 
-  const params = await searchParams
   const db = createAdminClient()
 
   let classRows: { id: string; name: string; student_ids: string[] | null }[] = []

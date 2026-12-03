@@ -218,6 +218,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
   const [showPromptModal, setShowPromptModal] = useState(false)
   const [hist, setHist] = useState<History>(() => createHistory())
   const [view, setView] = useState<View>('board')
+  const [lastIndividualView, setLastIndividualView] = useState<'board' | 'grid' | 'split'>('board')
   const [gridSize, setGridSize] = useState<2 | 3>(3)
   const [splitStudentId, setSplitStudentId] = useState(klass.students[0]?.id ?? '')
 
@@ -720,21 +721,42 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
             Teacher is broadcasting live board
           </div>
         )}
-        {sharedCollab && studentTab === 'mine' && !sharedUnavailable && (
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--emerald)] bg-[var(--emerald-tint)] px-3 py-2">
-            <span className="text-xs font-semibold text-[var(--emerald-dark)]">
-              📢 Teacher is on the Shared Class Canvas
-            </span>
-            <button type="button" onClick={() => setStudentTab('shared')} className="inline-flex h-7 items-center rounded-md bg-[var(--emerald)] px-3 text-xs font-bold text-white hover:opacity-90">
-              Join Class Canvas
+        {sharedCollab && studentTab !== 'shared' && !sharedUnavailable && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-[var(--emerald)] bg-[var(--emerald-tint)] p-3.5 shadow-2xs">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--emerald)] text-white text-base">
+                📢
+              </span>
+              <div>
+                <p className="text-xs sm:text-sm font-bold text-[var(--navy)]">
+                  📢 Teacher opened the Shared Class Canvas — all students collaborate together
+                </p>
+                <p className="text-xs text-slate-600">
+                  Switch from your private slate to the shared Miro-style group canvas.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStudentTab('shared')}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--emerald)] px-3.5 text-xs font-bold text-white shadow-2xs hover:opacity-90 transition-opacity"
+            >
+              <Users className="h-3.5 w-3.5" />
+              Join Shared Canvas
             </button>
           </div>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex rounded-lg border border-[var(--line)] bg-white p-0.5" role="tablist" aria-label="Board">
             {(['mine', 'teacher', 'shared'] as const).filter((t) => t !== 'shared' || (!sharedUnavailable && (sharedCollab || studentTab === 'shared'))).map((t) => (
-              <button key={t} role="tab" aria-selected={studentTab === t} onClick={() => setStudentTab(t)} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${studentTab === t ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}>
-                {t === 'mine' ? 'My board' : t === 'teacher' ? 'Teacher board' : 'Class Canvas'}
+              <button
+                key={t}
+                role="tab"
+                aria-selected={studentTab === t}
+                onClick={() => setStudentTab(t)}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold ${studentTab === t ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}
+              >
+                {t === 'mine' ? 'My Private Slate' : t === 'teacher' ? 'Teacher Board' : 'Shared Class Canvas (Miro)'}
               </button>
             ))}
           </div>
@@ -758,6 +780,17 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
             )}
           </div>
         </div>
+        {studentTab === 'shared' ? (
+          <div className="flex items-center gap-2 rounded-lg bg-indigo-50/80 px-3 py-1.5 text-xs text-indigo-900 border border-indigo-100">
+            <span className="font-semibold text-indigo-950">Mode:</span>
+            <span>Group workshop · Everyone is working together on one shared board with stickies, objects, images, and live cursors.</span>
+          </div>
+        ) : studentTab === 'mine' ? (
+          <div className="flex items-center gap-2 rounded-lg bg-[var(--bg-soft)] px-3 py-1.5 text-xs text-slate-600">
+            <span className="font-semibold text-[var(--navy)]">Mode:</span>
+            <span>Independent practice · Each student works on their own board while you monitor progress in real-time.</span>
+          </div>
+        ) : null}
         {sharedUnavailable && <p role="status" className="text-xs text-slate-500">{SHARED_UNAVAILABLE_MESSAGE}</p>}
         {studentTab === 'shared' && self ? (
           <SharedBoardPanel classId={klass.id} sessionId={sessionId} actor={{ staff: false, by: self.id, byName: firstNameOf(self.name, 'Student') }} studentId={self.id} onUnavailable={onSharedUnavailable} />
@@ -815,11 +848,13 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
 
   // ---- teacher surface --------------------------------------------------------------------------
 
-  const tabs: { id: View; label: string; icon: typeof Presentation }[] = [
+  type ClassroomMode = 'slates' | 'collaborative'
+  const classroomMode: ClassroomMode = view === 'shared' ? 'collaborative' : 'slates'
+
+  const individualSubViews: { id: 'board' | 'grid' | 'split'; label: string; icon: typeof Presentation }[] = [
     { id: 'board', label: 'Teacher Board', icon: Presentation },
     { id: 'grid', label: 'Student Grid View', icon: LayoutGrid },
-    { id: 'split', label: 'Split screen', icon: Columns2 },
-    { id: 'shared', label: 'Shared Class Canvas', icon: Users },
+    { id: 'split', label: 'Split Screen', icon: Columns2 },
   ]
   const teacherCanvas = (
     <div
@@ -917,134 +952,214 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
             : 'Live sharing is not switched on for this school yet. Your board works here and you can still save it to the session. Student boards will appear once sharing is on.'}
         </p>
       )}
-      {/* Tier 1: View tabs + primary actions */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-lg border border-[var(--line)] bg-white p-0.5" role="tablist" aria-label="Board view">
-          {tabs.map((t) => (
-            <button key={t.id} role="tab" aria-selected={view === t.id} disabled={t.id === 'shared' && sharedUnavailable} title={t.id === 'shared' && sharedUnavailable ? SHARED_UNAVAILABLE_MESSAGE : undefined} onClick={() => setView(t.id)} className={`disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${view === t.id ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}>
-              <t.icon className="h-3.5 w-3.5" />
-              {t.label}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            aria-pressed={broadcasting}
-            onClick={() => {
-              const next = !broadcasting
-              setBroadcasting(next)
-              dirty.current = true
-              void putBoard('teacher', null, hist.present, template, false, next)
-            }}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
-              broadcasting
-                ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
-                : 'border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)]'
-            }`}
-          >
-            <Presentation className="h-3.5 w-3.5" />
-            {broadcasting ? 'Broadcasting' : 'Broadcast Board'}
-          </button>
-          <button
-            type="button"
-            className={primary}
-            onClick={saveToSession}
-            disabled={busy || !session}
-            title={!session ? 'Select a session in the dropdown above to save' : undefined}
-          >
-            <Save className="h-4 w-4" />
-            {busy ? 'Saving...' : 'Save to Session'}
-          </button>
-        </div>
-      </div>
-      {/* Tier 2: Activity + utilities */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-3">
-          <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
-            Template:
-            <select className={field} value={template} onChange={(e) => { dirty.current = true; setTemplate(e.target.value as BoardTemplate) }}>
-              {BOARD_TEMPLATES.map((t) => (
-                <option key={t.id} value={t.id}>{t.label}</option>
-              ))}
-            </select>
-          </label>
-          {template === 'sentence_frame' && isTeacher && (
+      {/* Explicit Classroom Modes Header */}
+      <div className="rounded-xl border border-[var(--line)] bg-white p-2.5 shadow-2xs space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          {/* Primary Mode Switcher */}
+          <div className="inline-flex rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-0.5" role="tablist" aria-label="Classroom mode">
             <button
               type="button"
-              className={secondary}
-              onClick={() => setShowPromptModal(true)}
-              title="Customize sentence starters / prompts"
+              role="tab"
+              aria-selected={classroomMode === 'slates'}
+              onClick={() => {
+                if (view === 'shared') {
+                  setView(lastIndividualView)
+                }
+              }}
+              className={`inline-flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-bold transition-all ${
+                classroomMode === 'slates'
+                  ? 'bg-white text-[var(--navy)] shadow-xs border border-[var(--line)]'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
-              ✏️ Set prompts
+              <LayoutGrid className="h-4 w-4 text-[var(--emerald)]" />
+              <span>Individual Slates (Private Desks)</span>
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={classroomMode === 'collaborative'}
+              disabled={sharedUnavailable}
+              title={sharedUnavailable ? SHARED_UNAVAILABLE_MESSAGE : undefined}
+              onClick={() => {
+                if (view !== 'shared') {
+                  setView('shared')
+                }
+              }}
+              className={`disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-bold transition-all ${
+                classroomMode === 'collaborative'
+                  ? 'bg-white text-[var(--navy)] shadow-xs border border-[var(--line)]'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Users className="h-4 w-4 text-indigo-600" />
+              <span>Collaborative Canvas (Miro Board)</span>
+            </button>
+          </div>
+
+          {classroomMode === 'slates' && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={broadcasting}
+                onClick={() => {
+                  const next = !broadcasting
+                  setBroadcasting(next)
+                  dirty.current = true
+                  void putBoard('teacher', null, hist.present, template, false, next)
+                }}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
+                  broadcasting
+                    ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
+                    : 'border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)]'
+                }`}
+              >
+                <Presentation className="h-3.5 w-3.5" />
+                {broadcasting ? 'Broadcasting' : 'Broadcast Board'}
+              </button>
+              <button
+                type="button"
+                className={primary}
+                onClick={saveToSession}
+                disabled={busy || !session}
+                title={!session ? 'Select a session in the dropdown above to save' : undefined}
+              >
+                <Save className="h-4 w-4" />
+                {busy ? 'Saving...' : 'Save to Session'}
+              </button>
+            </div>
           )}
-          <button
-            type="button"
-            className={secondary}
-            onClick={() => {
-              const q = window.prompt('Enter the Weekly Theme Question for this board:')
-              if (!q?.trim()) return
-              const starterText = `💡 Weekly Theme Question:\n${q.trim()}\n\nBrainstorm & observe:`
-              const starterObj: BoardObject = {
-                id: uid(),
-                type: 'text',
-                variant: 'sticky',
-                color: '#fbbf24',
-                x: 120,
-                y: 80,
-                text: starterText,
-                size: 20,
-              }
-              onChange([...hist.present, starterObj])
-            }}
-          >
-            + Theme Prompt
-          </button>
         </div>
-        <div className="flex items-center gap-3">
-          <span className="text-xs text-slate-500">{saveLabel}</span>
-          <div className="relative">
+
+        {/* Clear, gentle guidance caption/pill */}
+        {classroomMode === 'slates' ? (
+          <div className="flex items-center gap-2 rounded-lg bg-[var(--bg-soft)] px-3 py-1.5 text-xs text-slate-600">
+            <span className="font-semibold text-[var(--navy)]">Mode:</span>
+            <span>Independent practice · Each student works on their own board while you monitor progress in real-time.</span>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 rounded-lg bg-indigo-50/80 px-3 py-1.5 text-xs text-indigo-900 border border-indigo-100">
+            <span className="font-semibold text-indigo-950">Mode:</span>
+            <span>Group workshop · Everyone is working together on one shared board with stickies, objects, images, and live cursors.</span>
+          </div>
+        )}
+
+        {/* Secondary sub-view pills for Individual Slates */}
+        {classroomMode === 'slates' && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2">
+            <div className="inline-flex rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-0.5" role="tablist" aria-label="Individual slate view">
+              {individualSubViews.map((t) => (
+                <button
+                  key={t.id}
+                  role="tab"
+                  aria-selected={view === t.id}
+                  onClick={() => {
+                    setView(t.id)
+                    setLastIndividualView(t.id)
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${
+                    view === t.id
+                      ? 'bg-white text-[var(--navy)] shadow-2xs font-bold'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <t.icon className="h-3.5 w-3.5" />
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+      {/* Tier 2: Activity + utilities (individual slates only) */}
+      {classroomMode === 'slates' && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-3">
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+              Template:
+              <select className={field} value={template} onChange={(e) => { dirty.current = true; setTemplate(e.target.value as BoardTemplate) }}>
+                {BOARD_TEMPLATES.map((t) => (
+                  <option key={t.id} value={t.id}>{t.label}</option>
+                ))}
+              </select>
+            </label>
+            {template === 'sentence_frame' && isTeacher && (
+              <button
+                type="button"
+                className={secondary}
+                onClick={() => setShowPromptModal(true)}
+                title="Customize sentence starters / prompts"
+              >
+                ✏️ Set prompts
+              </button>
+            )}
             <button
               type="button"
               className={secondary}
-              onClick={() => setExportOpen((o) => !o)}
-              aria-expanded={exportOpen}
+              onClick={() => {
+                const q = window.prompt('Enter the Weekly Theme Question for this board:')
+                if (!q?.trim()) return
+                const starterText = `💡 Weekly Theme Question:\n${q.trim()}\n\nBrainstorm & observe:`
+                const starterObj: BoardObject = {
+                  id: uid(),
+                  type: 'text',
+                  variant: 'sticky',
+                  color: '#fbbf24',
+                  x: 120,
+                  y: 80,
+                  text: starterText,
+                  size: 20,
+                }
+                onChange([...hist.present, starterObj])
+              }}
             >
-              <Download className="h-3.5 w-3.5" />
-              Export ▾
+              + Theme Prompt
             </button>
-            {exportOpen && (
-              <div className="absolute right-0 top-full z-10 mt-1 w-36 rounded-lg border border-[var(--line)] bg-white py-1 shadow-md">
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
-                  onClick={() => { handleOpenNewWindow(); setExportOpen(false) }}
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  New window
-                </button>
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
-                  onClick={() => { download('png'); setExportOpen(false) }}
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  PNG
-                </button>
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
-                  onClick={() => { download('json'); setExportOpen(false) }}
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  JSON
-                </button>
-              </div>
-            )}
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-slate-500">{saveLabel}</span>
+            <div className="relative">
+              <button
+                type="button"
+                className={secondary}
+                onClick={() => setExportOpen((o) => !o)}
+                aria-expanded={exportOpen}
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export ▾
+              </button>
+              {exportOpen && (
+                <div className="absolute right-0 top-full z-10 mt-1 w-36 rounded-lg border border-[var(--line)] bg-white py-1 shadow-md">
+                  <button
+                    type="button"
+                    className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                    onClick={() => { handleOpenNewWindow(); setExportOpen(false) }}
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    New window
+                  </button>
+                  <button
+                    type="button"
+                    className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                    onClick={() => { download('png'); setExportOpen(false) }}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    PNG
+                  </button>
+                  <button
+                    type="button"
+                    className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                    onClick={() => { download('json'); setExportOpen(false) }}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    JSON
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
       {sharedUnavailable && <p role="status" className="text-xs text-slate-500">{SHARED_UNAVAILABLE_MESSAGE}</p>}
       {message && (
         <div className="flex flex-wrap items-center gap-3">
@@ -1062,7 +1177,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
           )}
         </div>
       )}
-      {saved && gradebookEnabled && saved.students.length > 0 && (
+      {classroomMode === 'slates' && saved && gradebookEnabled && saved.students.length > 0 && (
         <div className="rounded-[13px] border border-[var(--line)] bg-white p-3">
           {!evidenceOpen ? (
             <button type="button" className={secondary} onClick={openEvidence}>
@@ -1122,7 +1237,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
         </div>
       )}
 
-      {view === 'board' && klass.students.length > 0 && (
+      {classroomMode === 'slates' && view === 'board' && klass.students.length > 0 && (
         <div className="flex items-center gap-3" aria-label="Participants">
           <div className="flex -space-x-1.5">
             {klass.students.slice(0, 5).map((s, i) => {
@@ -1156,18 +1271,32 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
           <button
             type="button"
             className="text-xs font-medium text-[var(--navy)] underline-offset-2 hover:underline"
-            onClick={() => setView('grid')}
+            onClick={() => {
+              setView('grid')
+              setLastIndividualView('grid')
+            }}
           >
             View grid →
           </button>
         </div>
       )}
 
-      {view === 'board' && teacherCanvas}
+      {classroomMode === 'slates' && view === 'board' && teacherCanvas}
 
-      {view === 'shared' && <SharedBoardPanel classId={klass.id} sessionId={sessionId} actor={{ staff: true, by: '', byName: 'Teacher' }} onUnavailable={onSharedUnavailable} onSwitchView={(v) => setView(v)} />}
+      {classroomMode === 'collaborative' && (
+        <SharedBoardPanel
+          classId={klass.id}
+          sessionId={sessionId}
+          actor={{ staff: true, by: '', byName: 'Teacher' }}
+          onUnavailable={onSharedUnavailable}
+          onSwitchView={(v) => {
+            setView(v)
+            setLastIndividualView(v)
+          }}
+        />
+      )}
 
-      {view === 'grid' && (
+      {classroomMode === 'slates' && view === 'grid' && (
         <div className="space-y-3">
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
             Grid
@@ -1186,7 +1315,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
         </div>
       )}
 
-      {view === 'split' && (
+      {classroomMode === 'slates' && view === 'split' && (
         <div className="grid gap-3 xl:grid-cols-2">
           {teacherCanvas}
           <div className="space-y-2">

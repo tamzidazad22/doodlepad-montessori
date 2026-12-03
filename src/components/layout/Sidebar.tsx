@@ -30,6 +30,7 @@ import {
   Mail,
   PanelLeftClose,
   PanelLeftOpen,
+  Presentation,
 } from 'lucide-react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { createClient } from '@/lib/supabase/client'
@@ -78,6 +79,7 @@ const icons = {
   today: LayoutDashboard,
   admissions: FileText,
   staff: Users,
+  whiteboard: Presentation,
 }
 
 function getModuleIcon(title: string) {
