@@ -203,7 +203,7 @@ export default function CurriculumStarter({
     }
   }
   useEffect(() => {
-    if (!mode) return
+    if (mode !== 'library') return
     const controller = new AbortController()
     fetch('/api/curriculum/catalog', { signal: controller.signal })
       .then(async (r) => {
@@ -217,7 +217,7 @@ export default function CurriculumStarter({
     return () => controller.abort()
   }, [mode])
   useEffect(() => {
-    if (!mode) return
+    if (mode !== 'library') return
     const controller = new AbortController()
     fetch(
       `/api/curriculum/catalog?jurisdiction=${encodeURIComponent(jurisdiction)}&grade=${grade}`,
@@ -246,8 +246,22 @@ export default function CurriculumStarter({
     setSelected({})
     setNames({})
     setSearch('')
-    setDraft(null)
     setError('')
+    if (next === 'custom') {
+      setDraft({
+        name: '',
+        title: '',
+        overview: '',
+        goals: [],
+        units: [{ title: '', goals: [], instructions: '' }],
+      })
+      setDraftSelected([0])
+      setRequestId(crypto.randomUUID())
+      setAiSubject('')
+      setAiGoals('')
+    } else {
+      setDraft(null)
+    }
   }
   function changeLevel(next: () => void) {
     if (
@@ -1212,6 +1226,16 @@ export default function CurriculumStarter({
                           })
                         }
                       />
+                      <button
+                        type="button"
+                        className="flex items-center gap-1 text-xs text-red-600 hover:text-red-800"
+                        onClick={() => {
+                          changeDraft({ units: draft.units.filter((_, n) => n !== i) })
+                          setDraftSelected((c) => c.filter((n) => n !== i).map((n) => (n > i ? n - 1 : n)))
+                        }}
+                      >
+                        Delete topic
+                      </button>
                     </div>
                   </details>
                 ))}
@@ -1253,18 +1277,58 @@ export default function CurriculumStarter({
                 >
                   Add all listed topics
                 </Button>
+                <Button
+                  variant="outline"
+                  disabled={draft.units.length >= 60}
+                  onClick={() => {
+                    const idx = draft.units.length
+                    changeDraft({
+                      units: [...draft.units, { title: '', goals: [], instructions: '' }],
+                    })
+                    setDraftSelected((c) => [...c, idx])
+                  }}
+                >
+                  + Add topic
+                </Button>
                 <div className="flex justify-between gap-3">
                   <Button
                     variant="ghost"
                     onClick={() => {
-                      if (window.confirm('Discard this custom draft and return to the library?'))
-                        setDraft(null)
+                      if (mode === 'custom') {
+                        if (window.confirm('Discard this custom draft?')) {
+                          setDraft(null)
+                          setMode(null)
+                          setError('')
+                        }
+                      } else {
+                        if (window.confirm('Discard this custom draft and return to the library?'))
+                          setDraft(null)
+                      }
                     }}
                   >
-                    ← Back to subjects
+                    {mode === 'custom' ? 'Cancel' : '← Back to subjects'}
                   </Button>
-                  <Button disabled={!draftSelected.length} onClick={save}>
-                    Save selected topics
+                  <Button
+                    disabled={!draftSelected.length}
+                    onClick={() => {
+                      if (!draft.name.trim()) {
+                        setError('Please enter a subject name before saving.')
+                        return
+                      }
+                      const titlesOk = draftSelected.every((i) => draft.units[i]?.title?.trim())
+                      if (!titlesOk) {
+                        setError('All selected topics need a title before saving.')
+                        return
+                      }
+                      const patchedUnits = draft.units.map((u) => ({
+                        ...u,
+                        instructions: u.instructions.trim() || `Explore ${u.title}. Lesson notes and activities.`,
+                      }))
+                      setDraft({ ...draft, units: patchedUnits })
+                      save()
+                    }}
+                  >
+                    Save custom curriculum
                   </Button>
                 </div>
               </>
