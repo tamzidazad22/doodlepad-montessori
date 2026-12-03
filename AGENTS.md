@@ -16,7 +16,9 @@
 
 ## Multi-Tenant Client Isolation & Human Approval Protocol (Blast Radius Check)
 
-Doodlepad serves multiple distinct school models and client archetypes (e.g., standard microschools, hybrid microschools, childcare centres, and elementary programs). A change requested by or optimized for one specific school (e.g., Everroot Academy, Giving Gardens) must NEVER degrade, disrupt, or unintentionally alter the workflow, navigation, schema, or permissions of other schools or shared modules.
+> **Product Scope Notice**: This protocol is strictly and exclusively applicable to the **Doodlepad Microschool** product codebase (`doodlepad-microschool`), which serves multiple school clients and operator archetypes (e.g., Everroot Academy, Giving Gardens, Sage, standard microschools, hybrid microschools, childcare centres, and elementary programs). It does not govern separate or unrelated standalone products.
+
+A change requested by or optimized for one specific school client (e.g., Everroot Academy, Giving Gardens) within Doodlepad Microschool must NEVER degrade, disrupt, or unintentionally alter the workflow, navigation, schema, or permissions of other schools or shared modules.
 
 ### When Blast Radius Assessment is Mandatory
 Any time a ticket, change, or PR:
