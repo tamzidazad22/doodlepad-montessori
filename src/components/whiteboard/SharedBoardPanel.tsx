@@ -358,11 +358,18 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
         <div className="flex flex-wrap items-center gap-2">
           <span
             role="status"
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${collab ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'bg-[var(--bg-soft)] text-slate-600'}`}
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold sm:px-3 sm:py-1 ${collab ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'bg-[var(--bg-soft)] text-slate-600'}`}
           >
-            <Users className="h-3.5 w-3.5" />
-            {status}
+            <Users aria-hidden className="hidden h-3.5 w-3.5 sm:block" />
+            <span className="sm:hidden">{collab ? 'Collaboration on' : 'Collaboration off'}</span>
+            <span className="hidden sm:inline">{status}</span>
           </span>
+          {participants.length > 1 && (
+            <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-xs font-medium text-slate-600 sm:hidden">
+              <Users aria-hidden className="h-3 w-3" />
+              {participants.length} contributors
+            </span>
+          )}
           {!collab && !me.staff && <span className="text-xs text-slate-500">Your teacher can turn it on.</span>}
           {!collab && me.staff && <span className="text-xs text-slate-500">Turn it on so students and parents can draw with you.</span>}
         </div>
@@ -386,7 +393,7 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
         )}
       </div>
       {participants.length > 0 && (
-        <ul className="flex flex-wrap items-center gap-1.5" aria-label="People drawing">
+        <ul className={`${participants.length > 1 ? 'hidden sm:flex' : 'flex'} flex-wrap items-center gap-1.5`} aria-label="People drawing">
           {participants.map((p) => (
             <li key={p.by} className="flex items-center gap-1.5 rounded-full border bg-white px-2 py-0.5 text-xs font-medium text-[var(--navy)]" style={{ borderColor: p.color }}>
               <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: sharedAuthorColor(p.by) }} />

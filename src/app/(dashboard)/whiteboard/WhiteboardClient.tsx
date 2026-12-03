@@ -7,6 +7,7 @@ import BoardCanvas, { MiniBoard, exportBoardPng, processImageFile, uid, type Too
 import SharedBoardPanel from '@/components/whiteboard/SharedBoardPanel'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
 import { LEVEL_LABELS } from '@/lib/gradebook-grid'
+import { cn } from '@/lib/utils'
 import {
   BOARD_BUTTON_NAVY,
   BOARD_COLORS,
@@ -61,6 +62,11 @@ type Skill = { id: string; name: string; subject?: string }
 const field = 'h-9 rounded-lg border border-[var(--line)] bg-white px-2 text-sm text-[var(--navy)]'
 const primary = `${BOARD_BUTTON_NAVY} inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-bold disabled:opacity-50`
 const secondary = 'inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] disabled:opacity-50'
+const studentTabs = [
+  { id: 'mine', label: 'My Private Slate', shortLabel: 'My Slate' },
+  { id: 'teacher', label: 'Teacher Board', shortLabel: 'Teacher Board' },
+  { id: 'shared', label: 'Shared Class Canvas', shortLabel: 'Shared Canvas' },
+] as const
 
 const dateLabel = (iso: string) => {
   const d = new Date(iso)
@@ -71,6 +77,8 @@ const dateLabel = (iso: string) => {
 
 export default function WhiteboardClient(props: Props) {
   const { classes, sessions, mode } = props
+  const isStudent = mode === 'student'
+  const scopeField = cn(field, isStudent && 'max-sm:h-8 max-sm:max-w-full max-sm:truncate max-sm:py-1 max-sm:text-xs')
   const [classId, setClassId] = useState(props.initialClassId)
   const [sessionId, setSessionId] = useState(props.initialSessionId)
   const klass = classes.find((c) => c.id === classId) ?? classes[0]
@@ -129,20 +137,23 @@ export default function WhiteboardClient(props: Props) {
     )
 
   return (
-    <div className="space-y-4">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wide text-[var(--slate)]">Whiteboard</p>
-          <h1 className="text-2xl font-bold text-[var(--navy)]" data-testid="whiteboard-heading">
+    <div className={cn('space-y-4', isStudent && 'max-sm:space-y-2')}>
+      <header className={cn('flex flex-wrap items-end justify-between gap-3', isStudent && 'max-sm:gap-1.5')}>
+        <div className={isStudent ? 'max-sm:min-w-0 max-sm:max-w-full' : undefined}>
+          <p className={cn('text-xs font-bold uppercase tracking-wide text-[var(--slate)]', isStudent && 'hidden sm:block')}>Whiteboard</p>
+          <h1
+            className={isStudent ? 'text-base sm:text-2xl font-bold text-[var(--navy)] truncate' : 'text-2xl font-bold text-[var(--navy)]'}
+            data-testid="whiteboard-heading"
+          >
             {session ? sessionHeading(session, klass.name) : `Class board - ${klass.name}`}
           </h1>
         </div>
-        <div className={`flex flex-wrap gap-2${drawAs ? ' hidden' : ''}`}>
+        <div className={drawAs ? 'hidden' : cn('flex flex-wrap gap-2', isStudent && 'max-sm:max-w-full max-sm:flex-nowrap')}>
           {classes.length > 1 && (
-            <label className="text-xs font-semibold text-slate-600">
+            <label className={cn('text-xs font-semibold text-slate-600', isStudent && 'max-sm:min-w-0')}>
               <span className="sr-only">Class</span>
               <select
-                className={field}
+                className={scopeField}
                 value={klass.id}
                 onChange={(e) => {
                   setClassId(e.target.value)
@@ -157,9 +168,9 @@ export default function WhiteboardClient(props: Props) {
               </select>
             </label>
           )}
-          <label className="text-xs font-semibold text-slate-600">
+          <label className={cn('text-xs font-semibold text-slate-600', isStudent && 'max-sm:min-w-0')}>
             <span className="sr-only">Session</span>
-            <select className={field} value={session?.id ?? ''} onChange={(e) => setSessionId(e.target.value)}>
+            <select className={scopeField} value={session?.id ?? ''} onChange={(e) => setSessionId(e.target.value)}>
               <option value="">No session (class board)</option>
               {classSessions.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -714,7 +725,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
   if (!isTeacher) {
     const mineFeedback = self ? [feedback[self.id] ?? []] : []
     return (
-      <div className="space-y-3">
+      <div className="space-y-2 sm:space-y-3">
         {unavailable && <p className="rounded-lg bg-[var(--bg-soft)] p-3 text-xs text-slate-600">Sharing with your teacher is not switched on yet. You can still draw here.</p>}
         {teacherDoc?.broadcasting && (
           <div className="flex items-center gap-2 rounded-lg bg-[var(--emerald-tint)] px-3 py-2 text-xs font-semibold text-[var(--emerald-dark)]">
@@ -747,47 +758,49 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
             </button>
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex rounded-lg border border-[var(--line)] bg-white p-0.5" role="tablist" aria-label="Board">
-            {(['mine', 'teacher', 'shared'] as const).filter((t) => t !== 'shared' || (!sharedUnavailable && (sharedCollab || studentTab === 'shared'))).map((t) => (
+        <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+          <div className="inline-flex max-w-full flex-nowrap overflow-x-auto whitespace-nowrap rounded-lg border border-[var(--line)] bg-white p-0.5" role="tablist" aria-label="Board">
+            {studentTabs.filter(({ id }) => id !== 'shared' || (!sharedUnavailable && (sharedCollab || studentTab === 'shared'))).map(({ id, label, shortLabel }) => (
               <button
-                key={t}
+                key={id}
+                type="button"
                 role="tab"
-                aria-selected={studentTab === t}
-                onClick={() => setStudentTab(t)}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold ${studentTab === t ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}
+                aria-selected={studentTab === id}
+                onClick={() => setStudentTab(id)}
+                className={`shrink-0 rounded-md px-2 py-1.5 text-xs font-semibold sm:px-3 ${studentTab === id ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}
               >
-                {t === 'mine' ? 'My Private Slate' : t === 'teacher' ? 'Teacher Board' : 'Shared Class Canvas'}
+                <span className="sm:hidden">{shortLabel}</span>
+                <span className="hidden sm:inline">{label}</span>
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-500">{saveLabel}</span>
+          <div className="flex items-center gap-1.5 whitespace-nowrap sm:gap-3">
+            <span className="text-[11px] text-slate-500 sm:text-xs">{saveLabel}</span>
             <button
               type="button"
-              className={secondary}
+              className={cn(secondary, 'max-sm:h-8 max-sm:px-2')}
               onClick={handleOpenNewWindow}
               title="Open in new window"
               aria-label="Open in new window"
             >
               <ExternalLink className="h-3.5 w-3.5" />
-              New window
+              <span className="hidden sm:inline">New window</span>
             </button>
             {studentTab === 'mine' && (
-              <button type="button" className={ready ? secondary : primary} onClick={() => { dirty.current = true; setReady((r) => !r) }} aria-pressed={ready}>
+              <button type="button" className={cn(ready ? secondary : primary, 'max-sm:h-8 max-sm:gap-1 max-sm:px-2 max-sm:text-xs')} onClick={() => { dirty.current = true; setReady((r) => !r) }} aria-pressed={ready}>
                 <Check className="h-4 w-4" />
-                {ready ? 'Ready for review' : 'Mark ready for review'}
+                <span>{ready ? 'Ready' : 'Mark ready'} <span className="sr-only sm:not-sr-only">for review</span></span>
               </button>
             )}
           </div>
         </div>
         {studentTab === 'shared' ? (
-          <div className="flex items-center gap-2 rounded-lg bg-indigo-50/80 px-3 py-1.5 text-xs text-indigo-900 border border-indigo-100">
+          <div className="hidden items-center gap-2 rounded-lg bg-indigo-50/80 px-3 py-1.5 text-xs text-indigo-900 border border-indigo-100 sm:flex">
             <span className="font-semibold text-indigo-950">Mode:</span>
             <span>Group workshop · Everyone is working together on one shared board with stickies, objects, images, and live cursors.</span>
           </div>
         ) : studentTab === 'mine' ? (
-          <div className="flex items-center gap-2 rounded-lg bg-[var(--bg-soft)] px-3 py-1.5 text-xs text-slate-600">
+          <div className="hidden items-center gap-2 rounded-lg bg-[var(--bg-soft)] px-3 py-1.5 text-xs text-slate-600 sm:flex">
             <span className="font-semibold text-[var(--navy)]">Mode:</span>
             <span>Independent practice · Each student works on their own board while you monitor progress in real-time.</span>
           </div>
