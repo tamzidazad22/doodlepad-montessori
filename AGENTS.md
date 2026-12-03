@@ -14,6 +14,50 @@
   2. Never execute prolonged, silent diagnostics while the user is actively blocked.
 - **Pre-Demo Credential & Fallback Verification**: Always guarantee that tested, static credentials and one-click bypass links are in the user's hands prior to any demonstration.
 
+## Multi-Tenant Client Isolation & Human Approval Protocol (Blast Radius Check)
+
+Doodlepad serves multiple distinct school models and client archetypes (e.g., standard microschools, hybrid microschools, childcare centres, and elementary programs). A change requested by or optimized for one specific school (e.g., Everroot Academy, Giving Gardens) must NEVER degrade, disrupt, or unintentionally alter the workflow, navigation, schema, or permissions of other schools or shared modules.
+
+### When Blast Radius Assessment is Mandatory
+Any time a ticket, change, or PR:
+1. Originates from a specific client or school request (e.g. Everroot Academy, Giving Gardens, Sage, or a customer-specific feature ticket).
+2. Touches shared platform modules or surfaces (e.g. `layout.tsx`, navigation routes, `src/lib/modules.ts`, database schemas/migrations, core APIs, or auth/role checks).
+3. Modifies features consumed by multiple school archetypes (`microschool`, `hybrid_microschool`, `childcare`, `elementary`).
+
+The agent **MUST** perform a Multi-Tenant Blast Radius Assessment before implementation or merging.
+
+### Required Output: Tenant Impact & Blast Radius Briefing
+Before landing or proposing changes affecting shared modules, the agent MUST produce and present a structured briefing containing:
+
+1. **Client Origin & Target Scope**:
+   - Originating school/client (e.g. Everroot Academy, Giving Gardens, general platform ticket).
+   - Scope classification: **Tenant-Isolated** (scoped via `school_id`, `module_visibility`, or archetype toggle) vs. **Universal Platform-Wide** (affects all tenants).
+
+2. **Touched Modules & Submodules**:
+   - Exact mapping against the `src/lib/modules.ts` capability taxonomy (Domain, Module, Submodule, and legacy ModuleKey).
+   - Direct file inventory indicating whether files are shared surfaces (e.g. global layouts, navigation config, base database tables) or isolated screens.
+
+3. **Cross-Client Impact & Risk Assessment**:
+   - Explicit breakdown of how schools with differing archetypes are impacted:
+     - `childcare` (e.g. care routines, diaper/nap logs, no grading)
+     - `elementary` (e.g. traditional gradebooks, standards, report cards)
+     - `hybrid_microschool` (e.g. flexible schedules, mixed ages)
+     - `microschool` (e.g. mastery portfolios, studio sessions)
+   - Risk rating: **LOW** (tenant-scoped flag), **MEDIUM** (additive module feature with fallback), or **HIGH** (shared component/schema/route alteration).
+
+4. **Backward Compatibility & Isolation Strategy**:
+   - Tenant isolation mechanism: `module_visibility` flag, feature gating, or `school_id` boundary.
+   - Fallback behavior when a tenant has the feature disabled or unconfigured.
+   - Database/schema safety (additive nullable columns, non-breaking migrations, RLS tenant isolation).
+
+### Mandatory Human Approval Gate
+- **PAUSE AND REQUEST APPROVAL**: The agent MUST explicitly pause and present the `Tenant Impact & Blast Radius Briefing` to the human operator/user and obtain explicit sign-off before landing, merging, or deploying changes that alter:
+  - Shared cross-tenant interfaces (navigation menus, layouts, global headers/footers).
+  - Default workflow behaviors or archetype defaults in `src/lib/modules.ts`.
+  - Database schema tables shared across schools.
+  - Core authentication, permission, or role authorization logic.
+- **Verification Tool**: Agents should run `node scripts/check-tenant-blast-radius.mjs` to systematically identify modified files, detect touched shared surfaces, and generate the blast radius report.
+
 <!-- BEGIN:nextjs-agent-rules -->
 # This is NOT the Next.js you know
 
