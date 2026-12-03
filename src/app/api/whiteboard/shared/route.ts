@@ -5,14 +5,19 @@ import {
   SHARED_MAX_RETRIES,
   applySharedChange,
   firstNameOf,
+  isCursorFresh,
   isSharedBoardUnavailable,
+  sharedAuthorColor,
   sharedUnavailableBody,
+  type ClientCursor,
   type SharedActor,
 } from '@/lib/whiteboard-shared'
 import { resolveWhiteboardScope, type ScopeResult } from '@/lib/whiteboard-server'
 import { normalizeModuleVisibility } from '@/lib/modules'
 
 type Scope = Extract<ScopeResult, { ok: true }>
+
+const cursorPresence = new Map<string, Map<string, ClientCursor>>()
 
 // Shared (collaborative) board. One row per class/session: kind 'shared', student_id NULL.
 // GET  /api/whiteboard/shared?class=&session=  -> { board: { doc, version, updated_at } | null }
@@ -60,7 +65,27 @@ export async function GET(req: NextRequest) {
         : access.role === 'student'
           ? { staff: false, by: access.student!.id as string, byName: firstNameOf(access.student!.first_name, 'Student') }
           : staffActor(access.user)
-    return NextResponse.json({ board: data ? { doc: deserializeBoard(data.doc), version: data.version, updated_at: data.updated_at } : null, you })
+    // Cursor presence: read cx/cy from query params
+    const cxRaw = p.get('cx')
+    const cyRaw = p.get('cy')
+    const cx = cxRaw !== null ? parseFloat(cxRaw) : NaN
+    const cy = cyRaw !== null ? parseFloat(cyRaw) : NaN
+    const now = Date.now()
+    if (you && Number.isFinite(cx) && Number.isFinite(cy) && cx >= 0 && cx <= 1200 && cy >= 0 && cy <= 800) {
+      let boardCursors = cursorPresence.get(key)
+      if (!boardCursors) { boardCursors = new Map(); cursorPresence.set(key, boardCursors) }
+      boardCursors.set(you.by, { by: you.by, byName: you.byName, x: cx, y: cy, color: sharedAuthorColor(you.by), updatedAt: now })
+    }
+    // Clean up stale cursors
+    const boardCursors2 = cursorPresence.get(key)
+    const cursors: ClientCursor[] = []
+    if (boardCursors2) {
+      for (const [id, cursor] of boardCursors2) {
+        if (!isCursorFresh(cursor, now)) { boardCursors2.delete(id) }
+        else if (!you || id !== you.by) { cursors.push(cursor) }
+      }
+    }
+    return NextResponse.json({ board: data ? { doc: deserializeBoard(data.doc), version: data.version, updated_at: data.updated_at } : null, you, cursors })
   } catch {
     return NextResponse.json({ error: 'The shared board could not be loaded. Try again.' }, { status: 500 })
   }
@@ -95,6 +120,15 @@ export async function POST(req: NextRequest) {
     }
 
     const key = boardKey({ sessionId, classId, kind: 'shared' })
+    // Optional live cursor update
+    const cursorBody = body.cursor as { x?: unknown; y?: unknown } | undefined
+    if (cursorBody && typeof cursorBody.x === 'number' && typeof cursorBody.y === 'number' &&
+        Number.isFinite(cursorBody.x) && Number.isFinite(cursorBody.y) &&
+        cursorBody.x >= 0 && cursorBody.x <= 1200 && cursorBody.y >= 0 && cursorBody.y <= 800) {
+      let boardCursors = cursorPresence.get(key)
+      if (!boardCursors) { boardCursors = new Map(); cursorPresence.set(key, boardCursors) }
+      boardCursors.set(actor.by, { by: actor.by, byName: actor.byName, x: cursorBody.x, y: cursorBody.y, color: sharedAuthorColor(actor.by), updatedAt: Date.now() })
+    }
     const change = { add: body.add, remove: body.remove, clear: body.clear, collaborative: body.collaborative }
     for (let attempt = 0; attempt < SHARED_MAX_RETRIES; attempt++) {
       const { data: row, error: readError } = await access.db

@@ -10,7 +10,7 @@ import {
   type BoardTemplate,
   type ShapeKind,
 } from '@/lib/whiteboard'
-import { sharedAuthorColor } from '@/lib/whiteboard-shared'
+import { isCursorFresh, sharedAuthorColor, type ClientCursor } from '@/lib/whiteboard-shared'
 
 export type ToolId = 'pen' | 'highlighter' | ShapeKind | 'text' | 'sticky' | 'eraser'
 
@@ -266,6 +266,8 @@ export type BoardCanvasProps = {
   readOnly?: boolean
   /** Shared board: label each drawing with its author's first name in their color. */
   showAuthors?: boolean
+  cursors?: ClientCursor[]
+  onCursorMove?: (x: number, y: number) => void
   onChange: (next: BoardObject[]) => void
   onActivity?: () => void
   className?: string
@@ -273,7 +275,7 @@ export type BoardCanvasProps = {
 
 const EMPTY_LAYERS: BoardObject[][] = []
 
-export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay = EMPTY_LAYERS, template, tool, color, width, zoom, readOnly, showAuthors, onChange, onActivity, className }: BoardCanvasProps) {
+export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay = EMPTY_LAYERS, template, tool, color, width, zoom, readOnly, showAuthors, cursors, onCursorMove, onChange, onActivity, className }: BoardCanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const draft = useRef<Draft>(null)
@@ -347,10 +349,11 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
   }
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const { x, y } = toBoard(e)
+    onCursorMove?.(x, y)
     if (readOnly) return
     const d = draft.current
     if (!d && !erasing.current) return
-    const { x, y } = toBoard(e)
     if (erasing.current) erasing.current = eraseAt(erasing.current, x, y, 14)
     else if (d?.kind === 'stroke') {
       const last = d.points.length
@@ -409,6 +412,49 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
           onPointerUp={finish}
           onPointerCancel={finish}
         />
+        {cursors && cursors.length > 0 && (() => {
+          const now = Date.now()
+          const fresh = cursors.filter((c) => isCursorFresh(c, now))
+          if (!fresh.length) return null
+          return (
+            <svg
+              className="pointer-events-none absolute inset-0"
+              style={{ width: scaledWidth, height: scaledHeight }}
+              viewBox={`0 0 ${scaledWidth} ${scaledHeight}`}
+            >
+              {fresh.map((cursor) => {
+                const cx = (cursor.x / 1200) * scaledWidth
+                const cy = (cursor.y / 800) * scaledHeight
+                return (
+                  <g key={cursor.by} style={{ transform: `translate(${cx}px, ${cy}px)`, transition: 'transform 120ms ease-out, opacity 200ms ease-in-out' }}>
+                    <path d="M0 0 L0 16 L4 12 L8 20 L10 19 L6 11 L12 11 Z" fill={cursor.color} stroke="white" strokeWidth="1" />
+                    <foreignObject x={4} y={16} width={80} height={22}>
+                      <div
+                        style={{
+                          background: cursor.color,
+                          color: '#fff',
+                          fontSize: 11,
+                          fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif',
+                          fontWeight: 600,
+                          padding: '2px 6px',
+                          borderRadius: 6,
+                          whiteSpace: 'nowrap',
+                          boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                          display: 'inline-block',
+                          maxWidth: 80,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                        }}
+                      >
+                        {cursor.byName}
+                      </div>
+                    </foreignObject>
+                  </g>
+                )
+              })}
+            </svg>
+          )
+        })()}
         {textEdit && (
           <textarea
             autoFocus

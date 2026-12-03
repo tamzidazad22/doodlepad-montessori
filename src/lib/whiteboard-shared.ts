@@ -266,3 +266,18 @@ export function chunkSharedQueue(queue: SharedQueue, maxBytes: number = SHARED_K
   flushCur()
   return chunks
 }
+
+// ---- Live cursor presence -------------------------------------------------------------------
+
+export type ClientCursor = {
+  by: string
+  byName: string
+  x: number // canvas coordinates 0..1200
+  y: number // canvas coordinates 0..800
+  color: string
+  updatedAt: number
+}
+
+export function isCursorFresh(cursor: ClientCursor, now: number, maxAgeMs = 4000): boolean {
+  return now - cursor.updatedAt <= maxAgeMs
+}

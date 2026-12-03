@@ -226,6 +226,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
   const [unavailable, setUnavailable] = useState(false)
   const [disabledReason, setDisabledReason] = useState<string | null>(null)
   const [saveState, setSaveState] = useState<'local' | 'saving' | 'saved'>('local')
+  const [exportOpen, setExportOpen] = useState(false)
   const [studentTab, setStudentTab] = useState<'mine' | 'teacher' | 'shared'>('mine')
   // Collaborative board: on/off comes from the shared board; unavailable until the database is updated.
   const [sharedCollab, setSharedCollab] = useState(false)
@@ -690,19 +691,6 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
   const focusStudent = klass.students.find((s) => s.id === focusId)
   const saveLabel = saveState === 'saving' ? 'Saving...' : saveState === 'saved' ? 'Shared' : 'On this device'
 
-  const templatePicker = (
-    <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
-      Activity template
-      <select className={field} value={template} onChange={(e) => { dirty.current = true; setTemplate(e.target.value as BoardTemplate) }}>
-        {BOARD_TEMPLATES.map((t) => (
-          <option key={t.id} value={t.id}>
-            {t.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  )
-
   // ---- student surface --------------------------------------------------------------------------
 
   if (!isTeacher) {
@@ -716,11 +704,21 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
             Teacher is broadcasting live board
           </div>
         )}
+        {sharedCollab && studentTab === 'mine' && !sharedUnavailable && (
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--emerald)] bg-[var(--emerald-tint)] px-3 py-2">
+            <span className="text-xs font-semibold text-[var(--emerald-dark)]">
+              📢 Teacher is on the Shared Class Canvas
+            </span>
+            <button type="button" onClick={() => setStudentTab('shared')} className="inline-flex h-7 items-center rounded-md bg-[var(--emerald)] px-3 text-xs font-bold text-white hover:opacity-90">
+              Join Class Canvas
+            </button>
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex rounded-lg border border-[var(--line)] bg-white p-0.5" role="tablist" aria-label="Board">
             {(['mine', 'teacher', 'shared'] as const).filter((t) => t !== 'shared' || (!sharedUnavailable && (sharedCollab || studentTab === 'shared'))).map((t) => (
               <button key={t} role="tab" aria-selected={studentTab === t} onClick={() => setStudentTab(t)} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${studentTab === t ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}>
-                {t === 'mine' ? 'My board' : t === 'teacher' ? 'Teacher board' : 'Shared board'}
+                {t === 'mine' ? 'My board' : t === 'teacher' ? 'Teacher board' : 'Class Canvas'}
               </button>
             ))}
           </div>
@@ -804,7 +802,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
     { id: 'board', label: 'Teacher Board', icon: Presentation },
     { id: 'grid', label: 'Student Grid View', icon: LayoutGrid },
     { id: 'split', label: 'Split screen', icon: Columns2 },
-    { id: 'shared', label: 'Shared board', icon: Users },
+    { id: 'shared', label: 'Shared Class Canvas', icon: Users },
   ]
   const teacherCanvas = (
     <div
@@ -901,16 +899,17 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
             : 'Live sharing is not switched on for this school yet. Your board works here and you can still save it to the session. Student boards will appear once sharing is on.'}
         </p>
       )}
+      {/* Tier 1: View tabs + primary actions */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-[var(--line)] bg-white p-0.5" role="tablist" aria-label="Board view">
-            {tabs.map((t) => (
-              <button key={t.id} role="tab" aria-selected={view === t.id} disabled={t.id === 'shared' && sharedUnavailable} title={t.id === 'shared' && sharedUnavailable ? SHARED_UNAVAILABLE_MESSAGE : undefined} onClick={() => setView(t.id)} className={`disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${view === t.id ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}>
-                <t.icon className="h-3.5 w-3.5" />
-                {t.label}
-              </button>
-            ))}
-          </div>
+        <div className="inline-flex rounded-lg border border-[var(--line)] bg-white p-0.5" role="tablist" aria-label="Board view">
+          {tabs.map((t) => (
+            <button key={t.id} role="tab" aria-selected={view === t.id} disabled={t.id === 'shared' && sharedUnavailable} title={t.id === 'shared' && sharedUnavailable ? SHARED_UNAVAILABLE_MESSAGE : undefined} onClick={() => setView(t.id)} className={`disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${view === t.id ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}>
+              <t.icon className="h-3.5 w-3.5" />
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-2">
           <button
             type="button"
             aria-pressed={broadcasting}
@@ -929,60 +928,96 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
             <Presentation className="h-3.5 w-3.5" />
             {broadcasting ? 'Broadcasting' : 'Broadcast Board'}
           </button>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {templatePicker}
-          <span className="text-xs text-slate-500">{saveLabel}</span>
           <button
             type="button"
-            className={secondary}
-            onClick={handleOpenNewWindow}
-            title="Open in new window"
-            aria-label="Open in new window"
+            className={primary}
+            onClick={saveToSession}
+            disabled={busy || !session}
+            title={!session ? 'Select a session in the dropdown above to save' : undefined}
           >
-            <ExternalLink className="h-3.5 w-3.5" />
-            New window
-          </button>
-          <button type="button" className={secondary} onClick={() => download('png')}>
-            <Download className="h-3.5 w-3.5" />
-            PNG
-          </button>
-          <button type="button" className={secondary} onClick={() => download('json')}>
-            <Download className="h-3.5 w-3.5" />
-            JSON
-          </button>
-          {isTeacher && (
-            <button
-              type="button"
-              className={secondary}
-              onClick={() => {
-                const q = window.prompt('Enter the Weekly Theme Question for this board:')
-                if (!q?.trim()) return
-                const starterText = `💡 Weekly Theme Question:\n${q.trim()}\n\nBrainstorm & observe:`
-                const starterObj: BoardObject = {
-                  id: uid(),
-                  type: 'text',
-                  variant: 'sticky',
-                  color: '#fbbf24',
-                  x: 120,
-                  y: 80,
-                  text: starterText,
-                  size: 20,
-                }
-                onChange([...hist.present, starterObj])
-              }}
-            >
-              Weekly Theme Starter
-            </button>
-          )}
-          <button type="button" className={primary} onClick={saveToSession} disabled={busy || !session} title={session ? undefined : 'Open the whiteboard from a session to add it to that session.'}>
             <Save className="h-4 w-4" />
-            {busy ? 'Saving...' : 'Save & Add to Session Materials'}
+            {busy ? 'Saving...' : 'Save to Session'}
           </button>
         </div>
       </div>
+      {/* Tier 2: Activity + utilities */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-3">
+          <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+            Template:
+            <select className={field} value={template} onChange={(e) => { dirty.current = true; setTemplate(e.target.value as BoardTemplate) }}>
+              {BOARD_TEMPLATES.map((t) => (
+                <option key={t.id} value={t.id}>{t.label}</option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className={secondary}
+            onClick={() => {
+              const q = window.prompt('Enter the Weekly Theme Question for this board:')
+              if (!q?.trim()) return
+              const starterText = `💡 Weekly Theme Question:\n${q.trim()}\n\nBrainstorm & observe:`
+              const starterObj: BoardObject = {
+                id: uid(),
+                type: 'text',
+                variant: 'sticky',
+                color: '#fbbf24',
+                x: 120,
+                y: 80,
+                text: starterText,
+                size: 20,
+              }
+              onChange([...hist.present, starterObj])
+            }}
+          >
+            + Theme Prompt
+          </button>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-slate-500">{saveLabel}</span>
+          <div className="relative">
+            <button
+              type="button"
+              className={secondary}
+              onClick={() => setExportOpen((o) => !o)}
+              aria-expanded={exportOpen}
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export ▾
+            </button>
+            {exportOpen && (
+              <div className="absolute right-0 top-full z-10 mt-1 w-36 rounded-lg border border-[var(--line)] bg-white py-1 shadow-md">
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                  onClick={() => { handleOpenNewWindow(); setExportOpen(false) }}
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  New window
+                </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                  onClick={() => { download('png'); setExportOpen(false) }}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  PNG
+                </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                  onClick={() => { download('json'); setExportOpen(false) }}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  JSON
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
       {sharedUnavailable && <p role="status" className="text-xs text-slate-500">{SHARED_UNAVAILABLE_MESSAGE}</p>}
-      {!session && <p className="text-xs text-slate-500">Choose a session above to add this board to its materials.</p>}
       {message && (
         <div className="flex flex-wrap items-center gap-3">
           <p role={message.tone === 'error' ? 'alert' : 'status'} className={`text-sm font-medium ${message.tone === 'error' ? 'text-red-700' : 'text-[var(--emerald-dark)]'}`}>
@@ -1060,33 +1095,49 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
       )}
 
       {view === 'board' && klass.students.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2" aria-label="Participants">
-          {klass.students.map((s, i) => {
-            const sb = studentBoards[s.id]
-            const status = sb?.status ?? 'active'
-            const color = PARTICIPANT_COLORS[i % PARTICIPANT_COLORS.length]
-            return (
-              <div key={s.id} className="flex items-center gap-1.5 rounded-full border bg-white px-2 py-0.5" style={{ borderColor: color }}>
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white" style={{ background: color }}>
+        <div className="flex items-center gap-3" aria-label="Participants">
+          <div className="flex -space-x-1.5">
+            {klass.students.slice(0, 5).map((s, i) => {
+              const avatarColor = PARTICIPANT_COLORS[i % PARTICIPANT_COLORS.length]
+              return (
+                <span
+                  key={s.id}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-white text-[9px] font-bold text-white"
+                  style={{ background: avatarColor }}
+                  title={s.name}
+                >
                   {studentInitials(s.name)}
                 </span>
-                <span className="max-w-[80px] truncate text-xs font-medium text-[var(--navy)]">{s.name.split(' ')[0]}</span>
-                {status === 'drawing' && (
-                  <span className="flex items-center gap-1 text-[10px] text-[var(--emerald-dark)]">
-                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--emerald)]" />
-                    drawing
-                  </span>
-                )}
-                {status === 'ready' && <span className="text-[10px] text-blue-600">&#10003;</span>}
-              </div>
-            )
-          })}
+              )
+            })}
+            {klass.students.length > 5 && (
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-white bg-slate-200 text-[9px] font-bold text-slate-600">
+                +{klass.students.length - 5}
+              </span>
+            )}
+          </div>
+          <span className="text-xs font-medium text-[var(--navy)]">
+            👥 {klass.students.length} student{klass.students.length !== 1 ? 's' : ''}
+          </span>
+          {klass.students.filter((s) => studentBoards[s.id]?.status === 'drawing').length > 0 && (
+            <span className="flex items-center gap-1 text-xs text-[var(--emerald-dark)]">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--emerald)]" />
+              {klass.students.filter((s) => studentBoards[s.id]?.status === 'drawing').length} drawing
+            </span>
+          )}
+          <button
+            type="button"
+            className="text-xs font-medium text-[var(--navy)] underline-offset-2 hover:underline"
+            onClick={() => setView('grid')}
+          >
+            View grid →
+          </button>
         </div>
       )}
 
       {view === 'board' && teacherCanvas}
 
-      {view === 'shared' && <SharedBoardPanel classId={klass.id} sessionId={sessionId} actor={{ staff: true, by: '', byName: 'Teacher' }} onUnavailable={onSharedUnavailable} />}
+      {view === 'shared' && <SharedBoardPanel classId={klass.id} sessionId={sessionId} actor={{ staff: true, by: '', byName: 'Teacher' }} onUnavailable={onSharedUnavailable} onSwitchView={(v) => setView(v)} />}
 
       {view === 'grid' && (
         <div className="space-y-3">

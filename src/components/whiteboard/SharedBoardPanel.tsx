@@ -18,6 +18,7 @@ import {
   sharedAuthorColor,
   sharedParticipants,
   shouldIgnoreServerSnapshot,
+  type ClientCursor,
   type PendingChanges,
   type SharedActor,
 } from '@/lib/whiteboard-shared'
@@ -31,6 +32,8 @@ type Props = {
   studentId?: string | null
   /** The server answered that shared drawing is not available (migration not applied). */
   onUnavailable: () => void
+  /** Teacher only: callback to switch to a different board view. */
+  onSwitchView?: (view: 'grid' | 'board') => void
 }
 
 type Queue = { add: BoardObject[]; remove: string[]; clear: boolean }
@@ -40,7 +43,7 @@ const MAX_RETRIES = 3
  * The collaborative board. Keeps a local optimistic list, sends only small change batches, polls the server
  * about once a second while this tab is open, and merges the two so nothing flickers or disappears.
  */
-export default function SharedBoardPanel({ classId, sessionId, actor, studentId, onUnavailable }: Props) {
+export default function SharedBoardPanel({ classId, sessionId, actor, studentId, onUnavailable, onSwitchView }: Props) {
   const [tool, setTool] = useState<ToolId>('pen')
   const [color, setColor] = useState<string>(BOARD_COLORS[0].value)
   const [width, setWidth] = useState(4)
@@ -50,6 +53,8 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
   const [loaded, setLoaded] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
 
+  const [cursors, setCursors] = useState<ClientCursor[]>([])
+  const lastCursor = useRef<{ x: number; y: number } | null>(null)
   const server = useRef<BoardObject[]>([])
   const pending = useRef<PendingChanges>(emptyPending())
   const shownRef = useRef<BoardObject[]>([])
@@ -226,16 +231,18 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
       if (stopped || busy || document.hidden) return next()
       busy = true
       try {
-        const res = await fetch(`/api/whiteboard/shared?${scopeQs}`, { cache: 'no-store' })
+        const cursorParam = lastCursor.current ? `&cx=${lastCursor.current.x}&cy=${lastCursor.current.y}` : ''
+        const res = await fetch(`/api/whiteboard/shared?${scopeQs}${cursorParam}`, { cache: 'no-store' })
         if (stopped) return
         if (res.status === 503) {
           onUnavailable()
           return
         }
         if (!res.ok) return
-        const data = (await res.json()) as { board?: { doc: unknown; version: number } | null; unavailable?: boolean; you?: SharedActor | null }
+        const data = (await res.json()) as { board?: { doc: unknown; version: number } | null; unavailable?: boolean; you?: SharedActor | null; cursors?: ClientCursor[] }
         if (data.unavailable) return
         if (data.you && actor.staff) setMe(data.you)
+        if (data.cursors) setCursors(data.cursors)
         const doc = data.board ? deserializeBoard(data.board.doc) : null
         setCollab(doc?.collaborative === true)
         const v = data.board?.version ?? 0
@@ -349,14 +356,22 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
           {!collab && me.staff && <span className="text-xs text-slate-500">Turn it on so students and parents can draw with you.</span>}
         </div>
         {me.staff && (
-          <button
-            type="button"
-            aria-pressed={collab}
-            onClick={toggleCollab}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${collab ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)]'}`}
-          >
-            {collab ? 'Collaborative board on' : 'Collaborative board'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              aria-pressed={collab}
+              onClick={toggleCollab}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors ${collab ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100'}`}
+            >
+              {collab ? '🔓 Student Drawing: Allowed' : '🔒 Drawing Frozen (Teacher Only)'}
+            </button>
+            <span className="text-xs text-slate-500">Click to freeze/unfreeze student drawing while presenting.</span>
+            {onSwitchView && (
+              <button type="button" onClick={() => onSwitchView('grid')} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-[var(--bg-soft)]">
+                Student Grid View →
+              </button>
+            )}
+          </div>
         )}
       </div>
       {participants.length > 0 && (
@@ -368,6 +383,11 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
             </li>
           ))}
         </ul>
+      )}
+      {!me.staff && !collab && loaded && (
+        <div role="status" className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+          🔒 Teacher is presenting — student drawing is paused.
+        </div>
       )}
       {notice && (
         <p role="alert" className="text-xs font-medium text-red-700">
@@ -390,7 +410,19 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
         onClear={onClear}
         disabled={!canDraw}
       />
-      <BoardCanvas objects={shown} template="blank" tool={tool} color={color} width={width} zoom={zoom} readOnly={!canDraw} showAuthors onChange={onCanvasChange} />
+      <BoardCanvas
+        objects={shown}
+        template="blank"
+        tool={tool}
+        color={color}
+        width={width}
+        zoom={zoom}
+        readOnly={!canDraw}
+        showAuthors
+        cursors={cursors}
+        onCursorMove={(x, y) => { lastCursor.current = { x, y } }}
+        onChange={onCanvasChange}
+      />
       {!loaded && <p className="text-xs text-slate-500">Loading the shared board...</p>}
     </div>
   )

@@ -431,7 +431,7 @@ export default function CurriculumStarter({
               </p>
               <Link
                 className="mt-3 inline-block rounded-lg bg-[var(--navy)] px-3 py-1.5 text-xs font-medium text-white"
-                href="/getting-started?step=class"
+                href="/classes"
               >
                 Go to class setup →
               </Link>

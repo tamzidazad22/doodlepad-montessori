@@ -291,3 +291,20 @@ test('a clear-only queue still produces a chunk', () => {
   assert.equal(chunks.length, 1)
   assert.equal(chunks[0].clear, true)
 })
+
+test('isCursorFresh returns true when cursor is within maxAgeMs', () => {
+  const now = Date.now()
+  const cursor = { by: 'u1', byName: 'Alice', x: 100, y: 100, color: '#2563eb', updatedAt: now - 1000 }
+  assert.equal(sh.isCursorFresh(cursor, now), true)
+})
+test('isCursorFresh returns false when cursor is older than maxAgeMs', () => {
+  const now = Date.now()
+  const cursor = { by: 'u1', byName: 'Alice', x: 100, y: 100, color: '#2563eb', updatedAt: now - 5000 }
+  assert.equal(sh.isCursorFresh(cursor, now), false)
+})
+test('isCursorFresh respects custom maxAgeMs', () => {
+  const now = Date.now()
+  const cursor = { by: 'u1', byName: 'Alice', x: 100, y: 100, color: '#2563eb', updatedAt: now - 500 }
+  assert.equal(sh.isCursorFresh(cursor, now, 300), false)
+  assert.equal(sh.isCursorFresh(cursor, now, 1000), true)
+})

@@ -5,6 +5,7 @@ import type { Subject, CurriculumPlan } from '@/lib/curriculum'
 import type { SchoolClass } from '@/lib/classes'
 import CurriculumClient from './CurriculumClient'
 import { getRequestUser } from '@/lib/auth/request-user'
+import { createAdminClient } from '@/lib/supabase/admin'
 
 export async function CurriculumContent({ compact = false }: { compact?: boolean }) {
   const context = await getCurriculumContext()
@@ -23,20 +24,21 @@ export async function CurriculumContent({ compact = false }: { compact?: boolean
       />
     )
   }
+  const admin = createAdminClient()
   const [subjects, plans, classes] = await Promise.all([
-    context.db
+    admin
       .from('curriculum_subjects')
       .select('id, name')
       .eq('school_id', context.schoolId)
       .order('name'),
-    context.db
+    admin
       .from('curriculum_plans')
       .select(
         'id, subject_id, title, source_type, source_name, source_url, overview, goals, units, version, updated_at',
       )
       .eq('school_id', context.schoolId)
       .order('updated_at', { ascending: false }),
-    context.db
+    admin
       .from('school_classes')
       .select('id,name,grouping,grade_notes,archived,student_ids,guide_ids,assignments,version,updated_at')
       .eq('school_id', context.schoolId)
@@ -47,12 +49,7 @@ export async function CurriculumContent({ compact = false }: { compact?: boolean
   return (
     <CurriculumClient
       compact={compact}
-      classes={((classes.data || []) as SchoolClass[]).filter(
-        (schoolClass) =>
-          schoolClass.grouping !== 'unspecified' &&
-          (compact || schoolClass.student_ids.length > 0) &&
-          schoolClass.guide_ids.length > 0,
-      )}
+      classes={((classes.data || []) as SchoolClass[]).filter((c) => !c.archived)}
       initialSubjects={(subjects.data || []) as Subject[]}
       initialPlans={(plans.data || []) as CurriculumPlan[]}
       loadError={
