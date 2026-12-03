@@ -242,6 +242,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
   const [saveState, setSaveState] = useState<'local' | 'saving' | 'saved'>('local')
   const [exportOpen, setExportOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(true)
+  const [studentControlsOpen, setStudentControlsOpen] = useState(true)
   const [studentTab, setStudentTab] = useState<'mine' | 'teacher' | 'shared'>('mine')
   // Collaborative board: on/off comes from the shared board; unavailable until the database is updated.
   const [sharedCollab, setSharedCollab] = useState(false)
@@ -727,73 +728,115 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
     return (
       <div className="space-y-2 sm:space-y-3">
         {unavailable && <p className="rounded-lg bg-[var(--bg-soft)] p-3 text-xs text-slate-600">Sharing with your teacher is not switched on yet. You can still draw here.</p>}
-        {teacherDoc?.broadcasting && (
-          <div className="flex items-center gap-2 rounded-lg bg-[var(--emerald-tint)] px-3 py-2 text-xs font-semibold text-[var(--emerald-dark)]">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--emerald)]" />
-            Teacher is broadcasting live board
-          </div>
-        )}
-        {sharedCollab && studentTab !== 'shared' && !sharedUnavailable && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-[var(--emerald)] bg-[var(--emerald-tint)] p-3.5 shadow-2xs">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--emerald)] text-white text-base">
-                📢
-              </span>
-              <div>
-                <p className="text-xs sm:text-sm font-bold text-[var(--navy)]">
-                  📢 Teacher opened the Shared Class Canvas — all students collaborate together
-                </p>
-                <p className="text-xs text-slate-600">
-                  Switch from your private slate to the shared class canvas.
-                </p>
+
+        <div className="flex items-center justify-between sm:hidden">
+          <button
+            type="button"
+            onClick={() => setStudentControlsOpen((o) => !o)}
+            aria-expanded={studentControlsOpen}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-2.5 py-1 text-xs font-semibold text-[var(--navy)] shadow-2xs hover:bg-[var(--bg-soft)] transition-colors"
+          >
+            {studentControlsOpen ? (
+              <>
+                <ChevronUp className="h-3.5 w-3.5 text-slate-500" />
+                <span>Hide Controls</span>
+              </>
+            ) : (
+              <>
+                <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
+                <span>Show Controls</span>
+              </>
+            )}
+          </button>
+          {!studentControlsOpen && (
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-slate-500">{saveLabel}</span>
+              {studentTab === 'mine' && (
+                <button
+                  type="button"
+                  className={cn(ready ? secondary : primary, 'h-7 gap-1 px-2 text-[11px]')}
+                  onClick={() => { dirty.current = true; setReady((r) => !r) }}
+                  aria-pressed={ready}
+                >
+                  <Check className="h-3 w-3" />
+                  <span>{ready ? 'Ready' : 'Mark ready'}</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {studentControlsOpen && (
+          <>
+            {teacherDoc?.broadcasting && (
+              <div className="flex items-center gap-2 rounded-lg bg-[var(--emerald-tint)] px-3 py-1.5 sm:py-2 text-xs font-semibold text-[var(--emerald-dark)]">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--emerald)] shrink-0" />
+                <span className="truncate">Teacher is broadcasting live board</span>
+              </div>
+            )}
+            {sharedCollab && studentTab !== 'shared' && !sharedUnavailable && (
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 rounded-xl border border-[var(--emerald)] bg-[var(--emerald-tint)] p-2 sm:p-3.5 shadow-2xs">
+                <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+                  <span className="flex h-6 w-6 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full bg-[var(--emerald)] text-white text-xs sm:text-base">
+                    📢
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-bold text-[var(--navy)] truncate sm:whitespace-normal">
+                      📢 Teacher opened the Shared Class Canvas — all students collaborate together
+                    </p>
+                    <p className="text-xs text-slate-600 hidden sm:block">
+                      Switch from your private slate to the shared class canvas.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStudentTab('shared')}
+                  className="inline-flex h-7 sm:h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--emerald)] px-2.5 sm:px-3.5 text-xs font-bold text-white shadow-2xs hover:opacity-90 transition-opacity"
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  <span>Join Shared Canvas</span>
+                </button>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+              <div className="inline-flex max-w-full flex-nowrap overflow-x-auto whitespace-nowrap rounded-lg border border-[var(--line)] bg-white p-0.5" role="tablist" aria-label="Board">
+                {studentTabs.filter(({ id }) => id !== 'shared' || (!sharedUnavailable && (sharedCollab || studentTab === 'shared'))).map(({ id, label, shortLabel }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={studentTab === id}
+                    onClick={() => setStudentTab(id)}
+                    className={`shrink-0 rounded-md px-2 py-1.5 text-xs font-semibold sm:px-3 ${studentTab === id ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}
+                  >
+                    <span className="sm:hidden">{shortLabel}</span>
+                    <span className="hidden sm:inline">{label}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5 whitespace-nowrap sm:gap-3">
+                <span className="text-[11px] text-slate-500 sm:text-xs">{saveLabel}</span>
+                <button
+                  type="button"
+                  className={cn(secondary, 'max-sm:h-8 max-sm:px-2')}
+                  onClick={handleOpenNewWindow}
+                  title="Open in new window"
+                  aria-label="Open in new window"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">New window</span>
+                </button>
+                {studentTab === 'mine' && (
+                  <button type="button" className={cn(ready ? secondary : primary, 'max-sm:h-8 max-sm:gap-1 max-sm:px-2 max-sm:text-xs')} onClick={() => { dirty.current = true; setReady((r) => !r) }} aria-pressed={ready}>
+                    <Check className="h-4 w-4" />
+                    <span>{ready ? 'Ready' : 'Mark ready'} <span className="sr-only sm:not-sr-only">for review</span></span>
+                  </button>
+                )}
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setStudentTab('shared')}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--emerald)] px-3.5 text-xs font-bold text-white shadow-2xs hover:opacity-90 transition-opacity"
-            >
-              <Users className="h-3.5 w-3.5" />
-              Join Shared Canvas
-            </button>
-          </div>
+          </>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
-          <div className="inline-flex max-w-full flex-nowrap overflow-x-auto whitespace-nowrap rounded-lg border border-[var(--line)] bg-white p-0.5" role="tablist" aria-label="Board">
-            {studentTabs.filter(({ id }) => id !== 'shared' || (!sharedUnavailable && (sharedCollab || studentTab === 'shared'))).map(({ id, label, shortLabel }) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={studentTab === id}
-                onClick={() => setStudentTab(id)}
-                className={`shrink-0 rounded-md px-2 py-1.5 text-xs font-semibold sm:px-3 ${studentTab === id ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}
-              >
-                <span className="sm:hidden">{shortLabel}</span>
-                <span className="hidden sm:inline">{label}</span>
-              </button>
-            ))}
-          </div>
-          <div className="flex items-center gap-1.5 whitespace-nowrap sm:gap-3">
-            <span className="text-[11px] text-slate-500 sm:text-xs">{saveLabel}</span>
-            <button
-              type="button"
-              className={cn(secondary, 'max-sm:h-8 max-sm:px-2')}
-              onClick={handleOpenNewWindow}
-              title="Open in new window"
-              aria-label="Open in new window"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">New window</span>
-            </button>
-            {studentTab === 'mine' && (
-              <button type="button" className={cn(ready ? secondary : primary, 'max-sm:h-8 max-sm:gap-1 max-sm:px-2 max-sm:text-xs')} onClick={() => { dirty.current = true; setReady((r) => !r) }} aria-pressed={ready}>
-                <Check className="h-4 w-4" />
-                <span>{ready ? 'Ready' : 'Mark ready'} <span className="sr-only sm:not-sr-only">for review</span></span>
-              </button>
-            )}
-          </div>
-        </div>
         {studentTab === 'shared' ? (
           <div className="hidden items-center gap-2 rounded-lg bg-indigo-50/80 px-3 py-1.5 text-xs text-indigo-900 border border-indigo-100 sm:flex">
             <span className="font-semibold text-indigo-950">Mode:</span>

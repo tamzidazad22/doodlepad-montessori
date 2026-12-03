@@ -17,7 +17,7 @@ const TOOLS: { id: ToolId; label: string; icon: typeof Pen }[] = [
   { id: 'eraser', label: 'Eraser', icon: Eraser },
 ]
 
-const btn = 'inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg border px-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40'
+const btn = 'inline-flex h-8 min-w-8 sm:h-9 sm:min-w-9 items-center justify-center gap-1.5 rounded-lg border p-1.5 sm:px-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40'
 const idle = 'border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)]'
 const active = 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
 
@@ -46,8 +46,8 @@ export default function WhiteboardToolbar(p: ToolbarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const zoomBy = (d: number) => p.setZoom(Math.min(3, Math.max(0.5, Math.round((p.zoom + d) * 100) / 100)))
   return (
-    <div role="toolbar" aria-label="Drawing tools" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[var(--line)] bg-white p-2">
-      <div className="flex flex-wrap gap-1" role="group" aria-label="Tools">
+    <div role="toolbar" aria-label="Drawing tools" className="flex flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-x-1.5 sm:gap-x-3 gap-y-1.5 sm:gap-y-2 rounded-xl border border-[var(--line)] bg-white p-1.5 sm:p-2 shrink-0 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+      <div className="flex flex-nowrap sm:flex-wrap gap-1 shrink-0" role="group" aria-label="Tools">
         {TOOLS.map((t) => (
           <button key={t.id} type="button" disabled={p.disabled} aria-pressed={p.tool === t.id} title={t.label} aria-label={t.label} onClick={() => p.setTool(t.id)} className={`${btn} ${p.tool === t.id ? active : idle}`}>
             <t.icon className="h-4 w-4" />
@@ -79,7 +79,7 @@ export default function WhiteboardToolbar(p: ToolbarProps) {
           <ImageIcon className="h-4 w-4" />
         </button>
       </div>
-      <div className="flex items-center gap-1" role="group" aria-label="Colors">
+      <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Colors">
         {BOARD_COLORS.map((c) => (
           <button
             key={c.id}
@@ -89,19 +89,19 @@ export default function WhiteboardToolbar(p: ToolbarProps) {
             aria-pressed={p.color === c.value}
             title={c.label}
             onClick={() => p.setColor(c.value)}
-            className={`h-6 w-6 rounded-full border-2 transition-transform ${p.color === c.value ? 'scale-110 border-[var(--navy)] ring-2 ring-[var(--emerald)] ring-offset-1' : 'border-white shadow-[0_0_0_1px_var(--line)]'}`}
+            className={`h-5 w-5 sm:h-6 sm:w-6 rounded-full border-2 transition-transform shrink-0 ${p.color === c.value ? 'scale-110 border-[var(--navy)] ring-2 ring-[var(--emerald)] ring-offset-1' : 'border-white shadow-[0_0_0_1px_var(--line)]'}`}
             style={{ background: c.value }}
           />
         ))}
       </div>
-      <div className="flex items-center gap-1" role="group" aria-label="Stroke width">
+      <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Stroke width">
         {STROKE_WIDTHS.map((w) => (
-          <button key={w} type="button" disabled={p.disabled} aria-pressed={p.width === w} aria-label={`${w} pixel stroke`} title={`${w}px`} onClick={() => p.setWidth(w)} className={`${btn} w-9 ${p.width === w ? active : idle}`}>
+          <button key={w} type="button" disabled={p.disabled} aria-pressed={p.width === w} aria-label={`${w} pixel stroke`} title={`${w}px`} onClick={() => p.setWidth(w)} className={`${btn} h-8 w-8 min-w-8 sm:h-9 sm:w-9 ${p.width === w ? active : idle}`}>
             <span className="rounded-full bg-current" style={{ width: Math.min(w, 14) + 2, height: Math.min(w, 14) + 2 }} />
           </button>
         ))}
       </div>
-      <div className="flex items-center gap-1" role="group" aria-label="History">
+      <div className="flex items-center gap-1 shrink-0" role="group" aria-label="History">
         <button type="button" onClick={p.onUndo} disabled={p.disabled || !p.canUndo} aria-label="Undo" title="Undo" className={`${btn} ${idle}`}>
           <Undo2 className="h-4 w-4" />
         </button>
@@ -113,7 +113,7 @@ export default function WhiteboardToolbar(p: ToolbarProps) {
           <span className="hidden sm:inline">Clear canvas</span>
         </button>
       </div>
-      <div className="flex items-center gap-1" role="group" aria-label="Zoom">
+      <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Zoom">
         <button type="button" onClick={() => zoomBy(-0.25)} disabled={p.zoom <= 0.5} aria-label="Zoom out" title="Zoom out" className={`${btn} ${idle}`}>
           <ZoomOut className="h-4 w-4" />
         </button>
@@ -123,7 +123,7 @@ export default function WhiteboardToolbar(p: ToolbarProps) {
           disabled={p.disabled}
           aria-label="Reset zoom to 100%"
           title="Reset zoom to 100%"
-          className="min-w-10 rounded px-1.5 py-1 text-center text-xs font-semibold text-slate-600 hover:bg-[var(--bg-soft)] transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+          className="min-w-8 sm:min-w-10 rounded px-1 sm:px-1.5 py-1 text-center text-xs font-semibold text-slate-600 hover:bg-[var(--bg-soft)] transition-colors disabled:cursor-not-allowed disabled:opacity-40 shrink-0"
         >
           {Math.round(p.zoom * 100)}%
         </button>
@@ -132,7 +132,7 @@ export default function WhiteboardToolbar(p: ToolbarProps) {
         </button>
       </div>
       {(p.onToggleFullscreen || p.isFullscreen !== undefined || p.onOpenNewWindow) && (
-        <div className="flex items-center gap-1" role="group" aria-label="Display">
+        <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Display">
           {(p.onToggleFullscreen || p.isFullscreen !== undefined) && (
             <button
               type="button"
