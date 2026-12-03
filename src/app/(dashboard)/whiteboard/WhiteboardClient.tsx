@@ -214,6 +214,8 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
   const [width, setWidth] = useState(4)
   const [zoom, setZoom] = useState(1)
   const [template, setTemplate] = useState<BoardTemplate>('blank')
+  const [templatePrompts, setTemplatePrompts] = useState<string[]>(['I notice', 'I wonder', 'Because'])
+  const [showPromptModal, setShowPromptModal] = useState(false)
   const [hist, setHist] = useState<History>(() => createHistory())
   const [view, setView] = useState<View>('board')
   const [gridSize, setGridSize] = useState<2 | 3>(3)
@@ -373,10 +375,10 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
   // ---- persistence ------------------------------------------------------------------------------
 
   const putBoard = useCallback(
-    async (kind: BoardKind, studentId: string | null, objects: BoardObject[], tpl: BoardTemplate, isReady = false, isBroadcasting?: boolean) => {
+    async (kind: BoardKind, studentId: string | null, objects: BoardObject[], tpl: BoardTemplate, isReady = false, isBroadcasting?: boolean, prompts?: string[]) => {
       setSaveState('saving')
       try {
-        const doc: BoardDoc = { ...createEmptyBoard(tpl), objects, ...(isBroadcasting !== undefined ? { broadcasting: isBroadcasting } : {}) }
+        const doc: BoardDoc = { ...createEmptyBoard(tpl, prompts ?? templatePrompts), objects, ...(isBroadcasting !== undefined ? { broadcasting: isBroadcasting } : {}) }
         const res = await fetch('/api/whiteboard', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
@@ -404,31 +406,31 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
         return false
       }
     },
-    [klass.id, sessionId],
+    [klass.id, sessionId, templatePrompts],
   )
 
   // Debounced autosave of the board this person owns (teacher board, or the student's own board).
   useEffect(() => {
     if (!dirty.current || !loaded.current || unavailable) return
     const t = setTimeout(() => {
-      void putBoard(isTeacher ? 'teacher' : 'student', isTeacher ? null : (self?.id ?? null), hist.present, template, ready, isTeacher ? broadcasting : undefined)
+      void putBoard(isTeacher ? 'teacher' : 'student', isTeacher ? null : (self?.id ?? null), hist.present, template, ready, isTeacher ? broadcasting : undefined, templatePrompts)
       dirty.current = false
     }, 1200)
     return () => clearTimeout(t)
-  }, [hist.present, template, ready, broadcasting, isTeacher, self?.id, putBoard, unavailable])
+  }, [hist.present, template, templatePrompts, ready, broadcasting, isTeacher, self?.id, putBoard, unavailable])
 
   // Leaving this board (switching child, class or session) saves pending edits to the board this Studio owned,
   // using the ids captured here so they can never land on whichever board loads next.
-  const latest = useRef({ objects: hist.present, template, ready, broadcasting, isTeacher, selfId: self?.id ?? null, classId: klass.id, sessionId, unavailable })
+  const latest = useRef({ objects: hist.present, template, templatePrompts, ready, broadcasting, isTeacher, selfId: self?.id ?? null, classId: klass.id, sessionId, unavailable })
   useEffect(() => {
-    latest.current = { objects: hist.present, template, ready, broadcasting, isTeacher, selfId: self?.id ?? null, classId: klass.id, sessionId, unavailable }
+    latest.current = { objects: hist.present, template, templatePrompts, ready, broadcasting, isTeacher, selfId: self?.id ?? null, classId: klass.id, sessionId, unavailable }
   })
   useEffect(
     () => () => {
       const l = latest.current
       if (!dirty.current || !loaded.current || l.unavailable) return
       if (!l.isTeacher && !l.selfId) return
-      const doc: BoardDoc = { ...createEmptyBoard(l.template), objects: l.objects, ...(l.isTeacher ? { broadcasting: l.broadcasting } : {}) }
+      const doc: BoardDoc = { ...createEmptyBoard(l.template, l.templatePrompts), objects: l.objects, ...(l.isTeacher ? { broadcasting: l.broadcasting } : {}) }
       void fetch('/api/whiteboard', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -490,9 +492,13 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
           if (saved && !dirty.current) {
             setHist(createHistory(saved.objects))
             setTemplate(saved.template)
+            if (saved.templatePrompts && saved.templatePrompts.length > 0) setTemplatePrompts(saved.templatePrompts)
             if (!isTeacher) setReady(mineReady)
             if (isTeacher && saved.broadcasting) setBroadcasting(true)
-          } else if (!isTeacher && teacher && !dirty.current) setTemplate(teacher.template)
+          } else if (!isTeacher && teacher && !dirty.current) {
+            setTemplate(teacher.template)
+            if (teacher.templatePrompts && teacher.templatePrompts.length > 0) setTemplatePrompts(teacher.templatePrompts)
+          }
           loaded.current = true
         }
       } catch {
@@ -578,13 +584,13 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
     setBusy(true)
     setMessage(null)
     try {
-      const board = buildSnapshotExport({ title: `${title} - board`, doc: { ...createEmptyBoard(template), objects: hist.present }, pngDataUrl: exportBoardPng(template, [hist.present]) })
+      const board = buildSnapshotExport({ title: `${title} - board`, doc: { ...createEmptyBoard(template, templatePrompts), objects: hist.present }, pngDataUrl: exportBoardPng(template, [hist.present], templatePrompts) })
       const teacher = board.empty ? null : { file_id: await upload(board.png_data_url, board.filename), title: board.title }
       const students: SavedStudentFile[] = []
       for (const s of klass.students) {
         const sb = studentBoards[s.id]
         if (!sb || sb.doc.objects.length === 0) continue
-        const snap = buildSnapshotExport({ title: `${s.name} - ${title}`, doc: sb.doc, pngDataUrl: exportBoardPng(sb.doc.template, [sb.doc.objects, feedback[s.id] ?? []]) })
+        const snap = buildSnapshotExport({ title: `${s.name} - ${title}`, doc: sb.doc, pngDataUrl: exportBoardPng(sb.doc.template, [sb.doc.objects, feedback[s.id] ?? []], sb.doc.templatePrompts) })
         students.push({ student_id: s.id, file_id: await upload(snap.png_data_url, snap.filename), title: snap.title })
       }
       const payload = buildSessionMaterialsPayload({ sessionId: session.id, classId: klass.id, teacher, students })
@@ -605,13 +611,13 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
   }
 
   function download(kind: 'png' | 'json') {
-    const snap = buildSnapshotExport({ title, doc: { ...createEmptyBoard(template), objects: hist.present }, pngDataUrl: exportBoardPng(template, [hist.present]) })
+    const snap = buildSnapshotExport({ title, doc: { ...createEmptyBoard(template, templatePrompts), objects: hist.present }, pngDataUrl: exportBoardPng(template, [hist.present], templatePrompts) })
     const a = document.createElement('a')
     if (kind === 'png') {
       a.href = snap.png_data_url
       a.download = snap.filename
     } else {
-      a.href = URL.createObjectURL(new Blob([serializeBoard({ ...createEmptyBoard(template), objects: hist.present })], { type: 'application/json' }))
+      a.href = URL.createObjectURL(new Blob([serializeBoard({ ...createEmptyBoard(template, templatePrompts), objects: hist.present })], { type: 'application/json' }))
       a.download = snap.filename.replace(/\.png$/, '.json')
     }
     a.click()
@@ -780,6 +786,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
               objects={hist.present}
               overlay={mineFeedback}
               template={template}
+              templatePrompts={templatePrompts}
               tool={tool}
               color={color}
               width={width}
@@ -790,7 +797,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
             {(feedback[self?.id ?? '']?.length ?? 0) > 0 && <p className="text-xs font-semibold text-[var(--emerald-dark)]">Your teacher left feedback on your board.</p>}
           </div>
         ) : (
-          <BoardCanvas objects={teacherDoc?.objects ?? []} template={teacherDoc?.template ?? 'blank'} tool="pen" color={color} width={width} zoom={zoom} readOnly onChange={() => {}} />
+          <BoardCanvas objects={teacherDoc?.objects ?? []} template={teacherDoc?.template ?? 'blank'} templatePrompts={teacherDoc?.templatePrompts} tool="pen" color={color} width={width} zoom={zoom} readOnly onChange={() => {}} />
         )}
       </div>
     )
@@ -838,6 +845,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
       <BoardCanvas
         objects={hist.present}
         template={template}
+        templatePrompts={templatePrompts}
         tool={tool}
         color={color}
         width={width}
@@ -859,7 +867,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
           <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--navy)]">{s.name}</span>
           <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusTone[status]}`}>{STATUS_LABEL[status]}</span>
         </div>
-        <MiniBoard template={sb?.doc.template ?? 'blank'} layers={layersFor(s.id)} label={`${s.name}'s board`} />
+        <MiniBoard template={sb?.doc.template ?? 'blank'} templatePrompts={sb?.doc.templatePrompts} layers={layersFor(s.id)} label={`${s.name}'s board`} />
         <div className="flex flex-wrap gap-2">
           <button type="button" className={secondary} onClick={() => openFocus(s.id)}>
             <Focus className="h-3.5 w-3.5" />
@@ -951,6 +959,16 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
               ))}
             </select>
           </label>
+          {template === 'sentence_frame' && isTeacher && (
+            <button
+              type="button"
+              className={secondary}
+              onClick={() => setShowPromptModal(true)}
+              title="Customize sentence starters / prompts"
+            >
+              ✏️ Set prompts
+            </button>
+          )}
           <button
             type="button"
             className={secondary}
@@ -1177,6 +1195,17 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
         </div>
       )}
 
+      {showPromptModal && (
+        <CustomizePromptsModal
+          prompts={templatePrompts}
+          onApply={(next) => {
+            setTemplatePrompts(next)
+            dirty.current = true
+            void putBoard(isTeacher ? 'teacher' : 'student', isTeacher ? null : (self?.id ?? null), hist.present, template, ready, isTeacher ? broadcasting : undefined, next)
+          }}
+          onClose={() => setShowPromptModal(false)}
+        />
+      )}
       {focusStudent && (
         <div
           role="region"
@@ -1230,6 +1259,76 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
           />
         </div>
       )}
+    </div>
+  )
+}
+
+const PROMPT_PRESETS = [
+  { label: 'Notice & Wonder', prompts: ['I notice', 'I wonder', 'Because'] },
+  { label: 'Claim & Evidence', prompts: ['Claim:', 'Evidence:', 'Reasoning:'] },
+  { label: 'Math Reflection', prompts: ['Strategy I used:', 'My solution is:', 'I know because:'] },
+  { label: 'Story & Reading', prompts: ['In the text:', 'This reveals:', 'My connection:'] },
+  { label: 'KWL', prompts: ['What I Know:', 'What I Wonder:', 'What I Learned:'] },
+]
+
+function CustomizePromptsModal({ prompts, onApply, onClose }: { prompts: string[]; onApply: (next: string[]) => void; onClose: () => void }) {
+  const [rows, setRows] = useState<string[]>(prompts.length > 0 ? [...prompts] : ['I notice', 'I wonder', 'Because'])
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Customize sentence prompts">
+      <div className="w-full max-w-md rounded-2xl border border-[var(--line)] bg-white p-5 shadow-xl space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-bold text-[var(--navy)]">Customize Sentence Prompts</h2>
+          <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-500 hover:bg-[var(--bg-soft)]" aria-label="Close">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {PROMPT_PRESETS.map((p) => (
+            <button key={p.label} type="button" onClick={() => setRows([...p.prompts])} className="rounded-full border border-[var(--line)] bg-[var(--bg-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--navy)] hover:border-[var(--emerald)] hover:bg-[var(--emerald-tint)]">
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <div className="space-y-2">
+          {rows.map((r, i) => (
+            <div key={i} className="flex items-center gap-2">
+              <input
+                className="h-9 flex-1 rounded-lg border border-[var(--line)] bg-white px-2 text-sm text-[var(--navy)] focus:outline-none focus:border-[var(--emerald)]"
+                value={r}
+                maxLength={80}
+                onChange={(e) => setRows(rows.map((x, j) => j === i ? e.target.value : x))}
+                placeholder={`Prompt ${i + 1}`}
+              />
+              {rows.length > 1 && (
+                <button type="button" onClick={() => setRows(rows.filter((_, j) => j !== i))} className="rounded-md p-1 text-slate-400 hover:bg-[var(--bg-soft)] hover:text-red-500" aria-label="Remove">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+        {rows.length < 5 && (
+          <button type="button" onClick={() => setRows([...rows, ''])} className={secondary}>
+            + Add prompt line
+          </button>
+        )}
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" onClick={onClose} className={secondary}>Cancel</button>
+          <button
+            type="button"
+            className={primary}
+            onClick={() => {
+              const cleaned = rows.map((r) => r.trim()).filter(Boolean)
+              if (cleaned.length === 0) return
+              onApply(cleaned)
+              onClose()
+            }}
+            disabled={rows.every((r) => !r.trim())}
+          >
+            Apply Prompts
+          </button>
+        </div>
+      </div>
     </div>
   )
 }

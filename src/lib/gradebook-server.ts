@@ -115,6 +115,157 @@ export async function listGoalCandidates(schoolId: string, planIds: string[]) {
   return skillsFromActivityGoals(activities ?? [])
 }
 
+/** Unit-title candidates from curriculum plans assigned to a class (read only, school scoped). */
+export async function listCurriculumTopicCandidates(schoolId: string, planIds: string[]) {
+  if (!planIds.length) return []
+  const { data: plans, error } = await admin()
+    .from('curriculum_plans')
+    .select('id,title,subject_id,units')
+    .eq('school_id', schoolId)
+    .in('id', planIds)
+  if (error) throw new Error('Curriculum plans could not be loaded.')
+  const subjectIds = [...new Set((plans ?? []).map((p: { subject_id?: string }) => p.subject_id).filter(Boolean))] as string[]
+  const subjectMap = new Map<string, string>()
+  if (subjectIds.length) {
+    const { data: subjects } = await admin()
+      .from('curriculum_subjects')
+      .select('id,name')
+      .eq('school_id', schoolId)
+      .in('id', subjectIds)
+    for (const s of subjects ?? []) subjectMap.set(s.id as string, s.name as string)
+  }
+  const candidates: { name: string; subject: string; description: string; source_goal: string }[] = []
+  for (const plan of plans ?? []) {
+    const p = plan as { id: string; title: string; subject_id?: string; units?: unknown }
+    const subject = (p.subject_id ? subjectMap.get(p.subject_id) : null) ?? p.title ?? ''
+    const units: { title?: string; goals?: string[] }[] = Array.isArray(p.units) ? p.units : []
+    for (const unit of units) {
+      const name = (unit.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 160)
+      if (!name) continue
+      const description = Array.isArray(unit.goals) ? unit.goals.join(' ').slice(0, 2000) : ''
+      candidates.push({ name, subject: subject.slice(0, 120), description, source_goal: name })
+    }
+  }
+  const seen = new Set<string>()
+  return candidates.filter((c) => {
+    const key = c.name.toLowerCase()
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+/** Weekly-theme candidates for a class (school-wide plus class-specific, read only). */
+export async function listWeeklyThemeCandidates(schoolId: string, classId: string) {
+  const { data: themes, error } = await admin()
+    .from('weekly_themes')
+    .select('*')
+    .eq('school_id', schoolId)
+    .or(`class_id.is.null,class_id.eq.${classId}`)
+    .order('created_at')
+    .limit(500)
+  if (error) throw new Error('Weekly themes could not be loaded.')
+  const candidates: { name: string; subject: string; description: string; source_goal: string }[] = []
+  const seen = new Set<string>()
+  for (const t of themes ?? []) {
+    const th = t as { theme?: string; title?: string; question?: string; description?: string }
+    const raw = ((th.theme ?? th.title ?? '') as string).replace(/\s+/g, ' ').trim()
+    const name = raw.slice(0, 160)
+    if (!name) continue
+    const key = name.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    const question = th.question ?? ''
+    const description = (question ? `Theme Question: ${question}` : (th.description ?? '')).slice(0, 2000)
+    candidates.push({ name, subject: 'Weekly Theme', description, source_goal: name })
+  }
+  return candidates
+}
+
+/** Syncs skills from curriculum plan unit titles (never duplicates, never deletes). */
+export async function syncSkillsFromCurriculumTopics(
+  schoolId: string,
+  classId: string,
+  actorId: string,
+): Promise<SyncSkillsResult & { source: 'curriculum_topics' }> {
+  const db = admin()
+  const empty = { created: 0, alreadyPresent: 0, archivedSkipped: 0, goalsFound: 0, hasPlans: false, source: 'curriculum_topics' as const }
+  const { data: klass, error: classError } = await db
+    .from('school_classes')
+    .select('id,assignments')
+    .eq('school_id', schoolId)
+    .eq('id', classId)
+    .maybeSingle()
+  if (classError) throw new Error('Class could not be loaded.')
+  if (!klass) return empty
+  const planIds = planIdsFromAssignments(klass.assignments)
+  if (!planIds.length) return empty
+
+  const candidates = await listCurriculumTopicCandidates(schoolId, planIds)
+  const existing = await listSkills(schoolId, { classId, includeArchived: true })
+  const scoped = existing.filter((s) => s.class_id === classId || s.class_id === null)
+  const activeNames = new Set(scoped.filter((s) => !s.archived).map((s) => normalizeSkillName(s.name)))
+  const archivedNames = new Set(scoped.filter((s) => s.archived).map((s) => normalizeSkillName(s.name)))
+  const fresh = candidates.filter((c) => !activeNames.has(c.name.toLowerCase()) && !archivedNames.has(c.name.toLowerCase()))
+  const archivedSkipped = candidates.filter((c) => !activeNames.has(c.name.toLowerCase()) && archivedNames.has(c.name.toLowerCase())).length
+  const base = { goalsFound: candidates.length, archivedSkipped, hasPlans: true }
+  if (!fresh.length) return { ...base, created: 0, alreadyPresent: candidates.length - archivedSkipped, source: 'curriculum_topics' as const }
+
+  let created = 0
+  for (const [i, c] of fresh.entries()) {
+    const { error } = await db.from('gradebook_skills').insert({
+      school_id: schoolId,
+      class_id: classId,
+      subject: c.subject,
+      name: c.name,
+      description: c.description,
+      source: 'custom',
+      source_goal: c.source_goal,
+      sort_order: existing.length + i,
+      created_by: actorId,
+    })
+    if (!error) created += 1
+    else if (error.code !== '23505') throw new Error('Skills could not be created from curriculum topics.')
+  }
+  return { ...base, created, alreadyPresent: candidates.length - archivedSkipped - created, source: 'curriculum_topics' as const }
+}
+
+/** Syncs skills from weekly themes (never duplicates, never deletes). */
+export async function syncSkillsFromWeeklyThemes(
+  schoolId: string,
+  classId: string,
+  actorId: string,
+): Promise<SyncSkillsResult & { source: 'weekly_themes' }> {
+  const db = admin()
+  const candidates = await listWeeklyThemeCandidates(schoolId, classId)
+  const existing = await listSkills(schoolId, { classId, includeArchived: true })
+  const scoped = existing.filter((s) => s.class_id === classId || s.class_id === null)
+  const activeNames = new Set(scoped.filter((s) => !s.archived).map((s) => normalizeSkillName(s.name)))
+  const archivedNames = new Set(scoped.filter((s) => s.archived).map((s) => normalizeSkillName(s.name)))
+  const fresh = candidates.filter((c) => !activeNames.has(c.name.toLowerCase()) && !archivedNames.has(c.name.toLowerCase()))
+  const archivedSkipped = candidates.filter((c) => !activeNames.has(c.name.toLowerCase()) && archivedNames.has(c.name.toLowerCase())).length
+  const base = { goalsFound: candidates.length, archivedSkipped, hasPlans: true }
+  if (!fresh.length) return { ...base, created: 0, alreadyPresent: candidates.length - archivedSkipped, source: 'weekly_themes' as const }
+
+  let created = 0
+  for (const [i, c] of fresh.entries()) {
+    const { error } = await db.from('gradebook_skills').insert({
+      school_id: schoolId,
+      class_id: classId,
+      subject: c.subject,
+      name: c.name,
+      description: c.description,
+      source: 'custom',
+      source_goal: c.source_goal,
+      sort_order: existing.length + i,
+      created_by: actorId,
+    })
+    if (!error) created += 1
+    else if (error.code !== '23505') throw new Error('Skills could not be created from weekly themes.')
+  }
+  return { ...base, created, alreadyPresent: candidates.length - archivedSkipped - created, source: 'weekly_themes' as const }
+}
+
 /**
  * Inserts a goal-sourced skill for every distinct goal of the activities in the class's assigned
  * plans that does not already exist (active or archived, case-insensitive). Never deletes, and

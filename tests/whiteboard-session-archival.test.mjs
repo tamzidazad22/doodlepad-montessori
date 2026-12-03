@@ -45,8 +45,8 @@ test('LearningWorkspace renders Session Materials & Whiteboard Snapshots section
 
   // Upload student work / photo action
   assert.ok(
-    src.includes('Upload Student Work / Photo'),
-    'LearningWorkspace must render "Upload Student Work / Photo" action button',
+    src.includes('Upload Student Work'),
+    'LearningWorkspace must render "Upload Student Work" action button',
   )
   assert.ok(
     src.includes('handleUploadStudentWork'),

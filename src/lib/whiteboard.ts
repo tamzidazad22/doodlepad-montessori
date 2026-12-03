@@ -86,14 +86,16 @@ export type BoardDoc = {
   broadcasting?: boolean
   /** Shared board only: the teacher switched collaborative drawing on. */
   collaborative?: boolean
+  /** Custom sentence starters for the sentence_frame template. */
+  templatePrompts?: string[]
 }
 
 const COLOR_VALUES: string[] = BOARD_COLORS.map((c) => c.value)
 const TEMPLATE_IDS: string[] = BOARD_TEMPLATES.map((t) => t.id)
 const SHAPES: ShapeKind[] = ['rectangle', 'circle', 'line', 'arrow']
 
-export function createEmptyBoard(template: BoardTemplate = 'blank'): BoardDoc {
-  return { v: BOARD_VERSION, width: BOARD_WIDTH, height: BOARD_HEIGHT, template, objects: [] }
+export function createEmptyBoard(template: BoardTemplate = 'blank', templatePrompts?: string[]): BoardDoc {
+  return { v: BOARD_VERSION, width: BOARD_WIDTH, height: BOARD_HEIGHT, template, ...(templatePrompts && templatePrompts.length > 0 ? { templatePrompts } : {}), objects: [] }
 }
 
 export function isBoardEmpty(doc: BoardDoc | null | undefined): boolean {
@@ -185,7 +187,15 @@ export function deserializeBoard(input: unknown): BoardDoc {
       if (cleaned) objects.push(cleaned)
     }
   }
-  return { v: BOARD_VERSION, width: BOARD_WIDTH, height: BOARD_HEIGHT, template, objects, broadcasting: d.broadcasting === true ? true : undefined, ...(d.collaborative === true ? { collaborative: true } : {}) }
+  const templatePrompts: string[] = []
+  if (Array.isArray(d.templatePrompts)) {
+    for (const p of d.templatePrompts) {
+      if (typeof p === 'string' && p.trim()) {
+        templatePrompts.push(p.trim().slice(0, 100))
+      }
+    }
+  }
+  return { v: BOARD_VERSION, width: BOARD_WIDTH, height: BOARD_HEIGHT, template, objects, broadcasting: d.broadcasting === true ? true : undefined, ...(d.collaborative === true ? { collaborative: true } : {}), ...(templatePrompts.length > 0 ? { templatePrompts } : {}) }
 }
 
 export function serializeBoard(doc: BoardDoc): string {

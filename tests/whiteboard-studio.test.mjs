@@ -229,3 +229,23 @@ test('the client polls on a bounded timer and cleans up on unmount', () => {
   assert.match(canvas, /devicePixelRatio/)
   assert.match(canvas, /touchAction: 'none'/)
 })
+
+test('templatePrompts survives serializeBoard / deserializeBoard round-trip', () => {
+  const prompts = ['Claim:', 'Evidence:', 'Reasoning:']
+  const doc = wb.createEmptyBoard('sentence_frame', prompts)
+  assert.deepEqual(doc.templatePrompts, prompts)
+
+  const json = wb.serializeBoard(doc)
+  const restored = wb.deserializeBoard(json)
+  assert.deepEqual(restored.templatePrompts, prompts)
+
+  // strips blank and over-length entries
+  const messy = wb.createEmptyBoard('sentence_frame', ['  Good  ', '', 'x'.repeat(200), 'Last'])
+  const r2 = wb.deserializeBoard(wb.serializeBoard(messy))
+  assert.deepEqual(r2.templatePrompts, ['Good', 'x'.repeat(100), 'Last'])
+
+  // absent when no prompts
+  const blank = wb.createEmptyBoard('blank')
+  const r3 = wb.deserializeBoard(wb.serializeBoard(blank))
+  assert.equal(r3.templatePrompts, undefined)
+})

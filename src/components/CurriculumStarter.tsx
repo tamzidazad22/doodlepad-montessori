@@ -326,7 +326,9 @@ export default function CurriculumStarter({
             requestId,
             draft: {
               ...draft,
-              units: draft.units.filter((_, i) => draftSelected.includes(i)),
+              units: draft.units
+                .filter((u, i) => (draftSelected.length ? draftSelected.includes(i) : true))
+                .filter((u) => u.title.trim()),
             },
           }
         : {
@@ -1169,127 +1171,152 @@ export default function CurriculumStarter({
                     onChange={(e) => changeDraft({ overview: e.target.value })}
                   />
                 </label>
-                <div className="flex flex-wrap gap-3">
+                <div className="flex items-center justify-between border-t border-[var(--line)] pt-5">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[var(--navy)]">
+                      Curriculum Topics ({draft.units.length})
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Add the topics or units covered in this curriculum.
+                    </p>
+                  </div>
                   <Button
-                    size="sm"
+                    type="button"
                     variant="outline"
-                    onClick={() => setDraftSelected(draft.units.map((_, i) => i))}
+                    size="sm"
+                    disabled={draft.units.length >= 60}
+                    onClick={() => {
+                      const nextUnits = [...draft.units, { title: '', goals: [], instructions: '' }]
+                      changeDraft({ units: nextUnits })
+                      setDraftSelected(nextUnits.map((_, i) => i))
+                    }}
                   >
-                    Select all topics
+                    + Add topic
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setDraftSelected([])}>
-                    Clear topics
-                  </Button>
-                  <span className="text-sm text-slate-500">{draftSelected.length} selected</span>
                 </div>
-                {draft.units.map((u, i) => (
-                  <details key={i} className="rounded-lg border border-[var(--line)] p-4">
-                    <summary className="cursor-pointer">
-                      <label className="inline-flex items-center gap-3">
-                        <input
-                          type="checkbox"
-                          className="accent-emerald-600"
-                          checked={draftSelected.includes(i)}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={(e) =>
-                            setDraftSelected((c) =>
-                              e.target.checked ? [...c, i] : c.filter((n) => n !== i),
-                            )
-                          }
-                        />
-                        {u.title}
-                      </label>
-                    </summary>
-                    <div className="mt-4 space-y-3">
-                      <Input
-                        aria-label={`Topic ${i + 1} title`}
-                        maxLength={160}
-                        value={u.title}
-                        onChange={(e) =>
-                          changeDraft({
-                            units: draft.units.map((x, n) =>
-                              n === i ? { ...x, title: e.target.value } : x,
-                            ),
-                          })
+                {draft.units.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
+                    No topics added yet. Click <strong>+ Add topic</strong> above or paste topics in bulk below.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {draft.units.map((u, i) => (
+                      <div key={i} className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                            Topic {i + 1}
+                          </span>
+                          <button
+                            type="button"
+                            className="text-xs text-red-600 hover:text-red-800 transition-colors font-medium"
+                            onClick={() => {
+                              const nextUnits = draft.units.filter((_, n) => n !== i)
+                              changeDraft({ units: nextUnits })
+                              setDraftSelected(nextUnits.map((_, n) => n))
+                            }}
+                          >
+                            Delete topic
+                          </button>
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-slate-700">
+                            Topic Title <span className="text-red-500">*</span>
+                          </label>
+                          <Input
+                            aria-label={`Topic ${i + 1} title`}
+                            placeholder="e.g. Plants in our neighbourhood"
+                            maxLength={160}
+                            value={u.title}
+                            onChange={(e) =>
+                              changeDraft({
+                                units: draft.units.map((x, n) => (n === i ? { ...x, title: e.target.value } : x)),
+                              })
+                            }
+                            className="font-medium"
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-slate-700">
+                            Lesson Instructions & Notes{' '}
+                            <span className="text-xs font-normal text-slate-400">(optional)</span>
+                          </label>
+                          <Textarea
+                            aria-label={`Topic ${i + 1} lesson instructions`}
+                            placeholder="Describe activities, key learning goals, or materials needed..."
+                            maxLength={100000}
+                            rows={3}
+                            value={u.instructions}
+                            onChange={(e) =>
+                              changeDraft({
+                                units: draft.units.map((x, n) => (n === i ? { ...x, instructions: e.target.value } : x)),
+                              })
+                            }
+                            className="text-sm"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {draft.units.length > 0 && draft.units.length < 60 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const nextUnits = [...draft.units, { title: '', goals: [], instructions: '' }]
+                      changeDraft({ units: nextUnits })
+                      setDraftSelected(nextUnits.map((_, i) => i))
+                    }}
+                  >
+                    + Add another topic
+                  </Button>
+                )}
+                <details className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                  <summary className="cursor-pointer text-sm font-semibold text-slate-700 hover:text-slate-900 select-none">
+                    Paste topics in bulk (one per line)
+                  </summary>
+                  <div className="mt-3 space-y-3">
+                    <p className="text-xs text-slate-500">
+                      Paste a list of unit titles from an existing syllabus or document. Each line will become a topic.
+                    </p>
+                    <Textarea
+                      maxLength={2000}
+                      value={bulk}
+                      onChange={(e) => setBulk(e.target.value)}
+                      placeholder={'Plants in our neighbourhood\nHabitats and ecosystems\nProtecting local wildlife'}
+                      rows={4}
+                      className="bg-white text-sm"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!bulk.trim() || draft.units.length >= 60}
+                      onClick={() => {
+                        const titles = bulk
+                          .split('\n')
+                          .map((t) => t.trim())
+                          .filter(Boolean)
+                        if (titles.some((t) => t.length > 160) || draft.units.length + titles.length > 60) {
+                          setError('Use up to 60 topics, with titles under 160 characters.')
+                          return
                         }
-                      />
-                      <Textarea
-                        aria-label={`Topic ${i + 1} lesson instructions`}
-                        maxLength={100000}
-                        rows={8}
-                        value={u.instructions}
-                        onChange={(e) =>
-                          changeDraft({
-                            units: draft.units.map((x, n) =>
-                              n === i ? { ...x, instructions: e.target.value } : x,
-                            ),
-                          })
-                        }
-                      />
-                      <button
-                        type="button"
-                        className="flex items-center gap-1 text-xs text-red-600 hover:text-red-800"
-                        onClick={() => {
-                          changeDraft({ units: draft.units.filter((_, n) => n !== i) })
-                          setDraftSelected((c) => c.filter((n) => n !== i).map((n) => (n > i ? n - 1 : n)))
-                        }}
-                      >
-                        Delete topic
-                      </button>
-                    </div>
-                  </details>
-                ))}
-                <label className="grid gap-2 text-sm">
-                  Add topics in bulk, one per line
-                  <Textarea
-                    maxLength={2000}
-                    value={bulk}
-                    onChange={(e) => setBulk(e.target.value)}
-                    placeholder={
-                      'Plants in our neighbourhood\nHabitats and ecosystems\nProtecting local wildlife'
-                    }
-                  />
-                </label>
-                <Button
-                  variant="outline"
-                  disabled={!bulk.trim() || draft.units.length >= 60}
-                  onClick={() => {
-                    const titles = bulk
-                      .split('\n')
-                      .map((t) => t.trim())
-                      .filter(Boolean)
-                    if (
-                      titles.some((t) => t.length > 160) ||
-                      draft.units.length + titles.length > 60
-                    ) {
-                      setError('Use up to 60 topics, with titles under 160 characters.')
-                      return
-                    }
-                    const units = titles.map((title) => ({
-                      title,
-                      goals: [],
-                      instructions: `Explore ${title}. Add lesson instructions and materials before scheduling.`,
-                    }))
-                    setDraftSelected((c) => [...c, ...units.map((_, i) => draft.units.length + i)])
-                    changeDraft({ units: [...draft.units, ...units] })
-                    setBulk('')
-                  }}
-                >
-                  Add all listed topics
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={draft.units.length >= 60}
-                  onClick={() => {
-                    const idx = draft.units.length
-                    changeDraft({
-                      units: [...draft.units, { title: '', goals: [], instructions: '' }],
-                    })
-                    setDraftSelected((c) => [...c, idx])
-                  }}
-                >
-                  + Add topic
-                </Button>
+                        const newUnits = titles.map((title) => ({
+                          title,
+                          goals: [],
+                          instructions: `Explore ${title}. Add lesson instructions and materials before scheduling.`,
+                        }))
+                        const nextUnits = [...draft.units, ...newUnits]
+                        changeDraft({ units: nextUnits })
+                        setDraftSelected(nextUnits.map((_, i) => i))
+                        setBulk('')
+                      }}
+                    >
+                      Add listed topics
+                    </Button>
+                  </div>
+                </details>
                 <div className="flex justify-between gap-3">
                   <Button
                     variant="ghost"
@@ -1309,22 +1336,28 @@ export default function CurriculumStarter({
                     {mode === 'custom' ? 'Cancel' : '← Back to subjects'}
                   </Button>
                   <Button
-                    disabled={!draftSelected.length}
+                    disabled={!draft.units.length}
                     onClick={() => {
                       if (!draft.name.trim()) {
                         setError('Please enter a subject name before saving.')
                         return
                       }
-                      const titlesOk = draftSelected.every((i) => draft.units[i]?.title?.trim())
-                      if (!titlesOk) {
-                        setError('All selected topics need a title before saving.')
+                      const validUnits = draft.units.filter((u) => u.title.trim())
+                      if (!validUnits.length) {
+                        setError('Please provide a title for at least one topic.')
+                        return
+                      }
+                      if (draft.units.some((u) => !u.title.trim())) {
+                        setError('All topics need a title before saving. Remove or name any empty topics.')
                         return
                       }
                       const patchedUnits = draft.units.map((u) => ({
                         ...u,
-                        instructions: u.instructions.trim() || `Explore ${u.title}. Lesson notes and activities.`,
+                        title: u.title.trim(),
+                        instructions: u.instructions.trim() || `Explore ${u.title.trim()}. Lesson notes and activities.`,
                       }))
                       setDraft({ ...draft, units: patchedUnits })
+                      setDraftSelected(patchedUnits.map((_, i) => i))
                       save()
                     }}
                   >

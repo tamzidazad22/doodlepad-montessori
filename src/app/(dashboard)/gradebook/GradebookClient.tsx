@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Archive, Plus, RefreshCw, RotateCcw, X } from 'lucide-react'
+import { Archive, ChevronDown, Plus, RefreshCw, RotateCcw, X } from 'lucide-react'
 import { MAX_NOTE_LENGTH, type GradebookScore, type GradebookSkill, type MasteryLevel } from '@/lib/gradebook'
 import { EvidencePicker, type DraftEvidence } from './EvidencePicker'
 import {
@@ -16,6 +16,8 @@ import {
 import { RevisitQueue } from './RevisitQueue'
 import { StudentReportCard } from './StudentReportCard'
 import { gradebookEmptyState, syncResultMessage, type SyncCounts, type SyncMessage } from '@/lib/gradebook-empty-state'
+
+type SyncSource = 'goals' | 'curriculum_topics' | 'weekly_themes'
 
 type ClassOption = { id: string; name: string; studentCount: number }
 type ClassData = {
@@ -467,6 +469,7 @@ export default function GradebookClient({
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const [syncResult, setSyncResult] = useState<(SyncCounts & { message: SyncMessage }) | null>(null)
+  const [syncMenuOpen, setSyncMenuOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [now] = useState(() => Date.now())
   const [open, setOpen] = useState<{ studentId: string; skillId: string; preset: MasteryLevel | null } | null>(null)
@@ -480,6 +483,7 @@ export default function GradebookClient({
   const queueRefs = useRef(new Map<string, HTMLButtonElement>())
   const tabRefs = useRef(new Map<string, HTMLButtonElement>())
   const cellRefs = useRef(new Map<string, HTMLButtonElement>())
+  const syncMenuRef = useRef<HTMLDivElement>(null)
   const returnFocus = useRef<string | null>(null)
   const loadSeq = useRef(0)
   const classSelectId = useId()
@@ -518,6 +522,15 @@ export default function GradebookClient({
       cancelled = true
     }
   }, [initialClassId])
+
+  useEffect(() => {
+    if (!syncMenuOpen) return
+    function handleClick(e: MouseEvent) {
+      if (syncMenuRef.current && !syncMenuRef.current.contains(e.target as Node)) setSyncMenuOpen(false)
+    }
+    document.addEventListener('mousedown', handleClick)
+    return () => document.removeEventListener('mousedown', handleClick)
+  }, [syncMenuOpen])
 
   const grid = useMemo(
     () => (data ? buildGradebookGrid({ students: data.students, skills: data.skills, scores: data.scores, now, afterDays, belowLevel }) : null),
@@ -603,15 +616,16 @@ export default function GradebookClient({
     setStatus(`Saved attempt ${score.attempt}: level ${score.level}, ${LEVEL_LABELS[score.level]}.`)
   }
 
-  async function syncSkills() {
+  async function syncSkills(source: SyncSource = 'goals') {
     setBusy(true)
+    setSyncMenuOpen(false)
     setError('')
     setStatus('')
     setSyncResult(null)
     try {
       const counts = await request<SyncCounts>('/api/gradebook/skills/sync', {
         method: 'POST',
-        body: JSON.stringify({ classId }),
+        body: JSON.stringify({ classId, source }),
       })
       setSyncResult({ ...counts, message: syncResultMessage(counts) })
       await load(classId)
@@ -688,10 +702,63 @@ export default function GradebookClient({
                 ))}
               </select>
             </div>
-            <button type="button" onClick={syncSkills} disabled={busy || loading} className={btnSecondary}>
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              Sync skills from class goals
-            </button>
+            <div ref={syncMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setSyncMenuOpen((o) => !o)}
+                disabled={busy || loading}
+                className={btnSecondary}
+                aria-haspopup="menu"
+                aria-expanded={syncMenuOpen}
+              >
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                Sync skills
+                <ChevronDown className="h-3 w-3" aria-hidden="true" />
+              </button>
+              {syncMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute left-0 top-full z-20 mt-1 min-w-[14rem] rounded-lg border border-[var(--line)] bg-white py-1 shadow-md"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => syncSkills('curriculum_topics')}
+                    className="flex w-full items-start gap-3 px-4 py-2 text-left text-sm hover:bg-[var(--bg-soft)]"
+                  >
+                    <span className="mt-0.5 text-base">📚</span>
+                    <span>
+                      <span className="block font-semibold text-[var(--navy)]">From Curriculum Topics</span>
+                      <span className="block text-xs text-[var(--slate)]">Track progress by curriculum topics</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => syncSkills('weekly_themes')}
+                    className="flex w-full items-start gap-3 px-4 py-2 text-left text-sm hover:bg-[var(--bg-soft)]"
+                  >
+                    <span className="mt-0.5 text-base">🗓️</span>
+                    <span>
+                      <span className="block font-semibold text-[var(--navy)]">From Weekly Themes</span>
+                      <span className="block text-xs text-[var(--slate)]">Track progress by weekly themes</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => syncSkills('goals')}
+                    className="flex w-full items-start gap-3 px-4 py-2 text-left text-sm hover:bg-[var(--bg-soft)]"
+                  >
+                    <span className="mt-0.5 text-base">🎯</span>
+                    <span>
+                      <span className="block font-semibold text-[var(--navy)]">From Class Goals</span>
+                      <span className="block text-xs text-[var(--slate)]">Track progress by activity goals</span>
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
             <button type="button" onClick={() => setAdding(true)} disabled={busy || loading} className={btnPrimary}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               Add skill

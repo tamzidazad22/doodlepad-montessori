@@ -19,7 +19,7 @@ export const uid = () =>
 
 // ---- Rendering (shared by the live board, mini tiles and PNG export) --------------------------
 
-function drawTemplate(ctx: CanvasRenderingContext2D, template: BoardTemplate) {
+function drawTemplate(ctx: CanvasRenderingContext2D, template: BoardTemplate, templatePrompts?: string[]) {
   const W = BOARD_WIDTH
   const H = BOARD_HEIGHT
   ctx.save()
@@ -81,9 +81,12 @@ function drawTemplate(ctx: CanvasRenderingContext2D, template: BoardTemplate) {
     ctx.lineWidth = 3
     ctx.font = '600 40px sans-serif'
     ctx.textAlign = 'left'
-    const rows = ['I notice', 'I wonder', 'Because']
+    const rows = (templatePrompts && templatePrompts.length > 0) ? templatePrompts : ['I notice', 'I wonder', 'Because']
+    const count = rows.length
+    const spacing = count > 4 ? Math.floor(620 / count) : (count === 2 ? 260 : 200)
+    const startY = count > 4 ? 180 : (count === 2 ? 300 : 240)
     rows.forEach((label, i) => {
-      const y = 260 + i * 200
+      const y = startY + i * spacing
       ctx.fillText(label, 120, y)
       ctx.beginPath()
       ctx.moveTo(120 + ctx.measureText(label).width + 24, y + 8)
@@ -191,33 +194,33 @@ function drawAuthorTag(ctx: CanvasRenderingContext2D, o: BoardObject) {
   ctx.restore()
 }
 
-export type DrawOptions = { white?: boolean; template: BoardTemplate; layers: BoardObject[][]; authors?: boolean }
+export type DrawOptions = { white?: boolean; template: BoardTemplate; templatePrompts?: string[]; layers: BoardObject[][]; authors?: boolean }
 
 /** Paint a whole board onto a context already sized in board units (caller sets the transform). */
-export function paintBoard(ctx: CanvasRenderingContext2D, { white = true, template, layers, authors = false }: DrawOptions) {
+export function paintBoard(ctx: CanvasRenderingContext2D, { white = true, template, templatePrompts, layers, authors = false }: DrawOptions) {
   if (white) {
     ctx.fillStyle = '#ffffff'
     ctx.fillRect(0, 0, BOARD_WIDTH, BOARD_HEIGHT)
   }
-  drawTemplate(ctx, template)
+  drawTemplate(ctx, template, templatePrompts)
   for (const layer of layers) for (const o of layer) drawObject(ctx, o)
   if (authors) for (const layer of layers) for (const o of layer) drawAuthorTag(ctx, o)
 }
 
 /** Full-resolution PNG data URL of a board (1600x900). Layers draw bottom to top. */
-export function exportBoardPng(template: BoardTemplate, layers: BoardObject[][]): string {
+export function exportBoardPng(template: BoardTemplate, layers: BoardObject[][], templatePrompts?: string[]): string {
   const canvas = document.createElement('canvas')
   canvas.width = BOARD_WIDTH
   canvas.height = BOARD_HEIGHT
   const ctx = canvas.getContext('2d')
   if (!ctx) return ''
-  paintBoard(ctx, { template, layers })
+  paintBoard(ctx, { template, templatePrompts, layers })
   return canvas.toDataURL('image/png')
 }
 
 // ---- Mini preview ----------------------------------------------------------------------------
 
-export function MiniBoard({ template, layers, label }: { template: BoardTemplate; layers: BoardObject[][]; label: string }) {
+export function MiniBoard({ template, templatePrompts, layers, label }: { template: BoardTemplate; templatePrompts?: string[]; layers: BoardObject[][]; label: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [width, setWidth] = useState(240)
   const wrap = useRef<HTMLDivElement>(null)
@@ -239,8 +242,8 @@ export function MiniBoard({ template, layers, label }: { template: BoardTemplate
     canvas.height = Math.round(height * dpr)
     const s = (width * dpr) / BOARD_WIDTH
     ctx.setTransform(s, 0, 0, s, 0, 0)
-    paintBoard(ctx, { template, layers })
-  }, [template, layers, width])
+    paintBoard(ctx, { template, templatePrompts, layers })
+  }, [template, templatePrompts, layers, width])
   return (
     <div ref={wrap} className="w-full overflow-hidden rounded-lg border border-[var(--line)] bg-white">
       <canvas ref={ref} role="img" aria-label={label} style={{ width, height: Math.round((width * BOARD_HEIGHT) / BOARD_WIDTH), display: 'block' }} />
@@ -259,6 +262,7 @@ export type BoardCanvasProps = {
   /** Read-only layers painted above the editable layer (e.g. teacher feedback over a student's board). */
   overlay?: BoardObject[][]
   template: BoardTemplate
+  templatePrompts?: string[]
   tool: ToolId
   color: string
   width: number
@@ -275,7 +279,7 @@ export type BoardCanvasProps = {
 
 const EMPTY_LAYERS: BoardObject[][] = []
 
-export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay = EMPTY_LAYERS, template, tool, color, width, zoom, readOnly, showAuthors, cursors, onCursorMove, onChange, onActivity, className }: BoardCanvasProps) {
+export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay = EMPTY_LAYERS, template, templatePrompts, tool, color, width, zoom, readOnly, showAuthors, cursors, onCursorMove, onChange, onActivity, className }: BoardCanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const draft = useRef<Draft>(null)
@@ -314,8 +318,8 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
     const d = draft.current
     if (d?.kind === 'stroke') extra.push({ id: 'draft', type: 'stroke', tool: d.tool, color, width, points: d.points })
     if (d?.kind === 'shape') extra.push({ id: 'draft', type: 'shape', shape: d.shape, color, width, x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2 })
-    paintBoard(ctx, { template, layers: [...underlay, live, ...overlay, extra], authors: showAuthors })
-  }, [objects, underlay, overlay, template, color, width, showAuthors, scaledWidth, scaledHeight])
+    paintBoard(ctx, { template, templatePrompts, layers: [...underlay, live, ...overlay, extra], authors: showAuthors })
+  }, [objects, underlay, overlay, template, templatePrompts, color, width, showAuthors, scaledWidth, scaledHeight])
 
   useEffect(() => {
     paint()

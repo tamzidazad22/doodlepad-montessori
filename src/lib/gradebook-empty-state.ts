@@ -12,6 +12,8 @@ export type SyncCounts = {
   goalsFound?: number | null
   /** Whether the class has any curriculum plan assigned. */
   hasPlans?: boolean | null
+  /** Which sync source produced this result. */
+  source?: 'curriculum_topics' | 'weekly_themes' | 'goals' | null
 }
 
 export type EmptyStateInput = {
@@ -58,9 +60,14 @@ export function syncResultMessage(result: SyncCounts | null | undefined): SyncMe
   const archived = count(result?.archivedSkipped) ?? 0
   const found = count(result?.goalsFound) ?? created + present + archived
   const archivedNote = archived > 0 ? `${plural(archived, 'archived skill was', 'archived skills were')} left as ${archived === 1 ? 'it is' : 'they are'}.` : ''
+  const src = result?.source
 
   if (created > 0) {
-    const text = `Added ${plural(created, 'skill', 'skills')} from class goals.`
+    const label =
+      src === 'curriculum_topics' ? 'curriculum topics' :
+      src === 'weekly_themes' ? 'weekly themes' :
+      'class goals'
+    const text = `Added ${plural(created, 'skill', 'skills')} from ${label}.`
     return { tone: 'success', text: archivedNote ? `${text} ${archivedNote}` : text }
   }
   if (found === 0) {
@@ -73,6 +80,12 @@ export function syncResultMessage(result: SyncCounts | null | undefined): SyncMe
       tone: 'info',
       text: `Nothing new to add. ${found === 1 ? 'The 1 goal from this class matches' : `All ${found} goals from this class match`} skills you archived, so ${found === 1 ? 'it was' : 'they were'} left as ${found === 1 ? 'it is' : 'they are'}.`,
     }
+  }
+  if (src === 'curriculum_topics') {
+    return { tone: 'info', text: `Curriculum topics already up to date. ${found === 1 ? 'The 1 topic is' : `All ${found} topics are`} already skills.${archivedNote ? ` ${archivedNote}` : ''}` }
+  }
+  if (src === 'weekly_themes') {
+    return { tone: 'info', text: `Weekly themes already up to date. ${found === 1 ? 'The 1 theme is' : `All ${found} themes are`} already skills.${archivedNote ? ` ${archivedNote}` : ''}` }
   }
   const all = found === 1 ? 'The 1 goal from this class is already a skill.' : `All ${found} goals from this class are skills.`
   return { tone: 'info', text: `Already up to date. ${all}${archivedNote ? ` ${archivedNote}` : ''}` }
