@@ -67,12 +67,12 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     if (matchesPath(path, '/assignments')) return 'assignments'
     if (matchesPath(path, '/weekly-theme')) return 'weekly-theme'
     if (matchesPath(path, '/newsletters')) return 'newsletters'
+    if (matchesPath(path, '/courses')) return 'parent-education'
     if (
       matchesPath(path, '/curriculum') ||
       matchesPath(path, '/activities') ||
       matchesPath(path, '/teaching') ||
-      matchesPath(path, '/lesson-planning') ||
-      matchesPath(path, '/courses')
+      matchesPath(path, '/lesson-planning')
     ) {
       return 'curriculum'
     }
@@ -275,7 +275,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           isHybrid
             ? { href: '/gradebook', label: 'Gradebook', section: 'gradebook', icon: 'progress', module: 'gradebook', submodule: 'gradebook.academic_grading', alternateSubmodule: 'gradebook.report_cards' }
             : { href: '/learning-progress', label: 'Progress Reports', section: 'progress', icon: 'portfolio', module: 'portfolios', submodule: 'portfolios.milestones_evidence' },
-          { href: '/courses', label: 'Parent Education', section: 'curriculum', icon: 'learning', module: 'curriculum', submodule: 'curriculum.parent_education' },
+          { href: '/courses', label: 'Parent Education', section: 'parent-education', icon: 'learning', module: 'curriculum', submodule: 'curriculum.parent_education' },
         ],
       },
       {
