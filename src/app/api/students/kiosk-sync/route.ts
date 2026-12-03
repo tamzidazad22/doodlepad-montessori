@@ -51,9 +51,11 @@ export async function POST() {
       .maybeSingle()
     if (taken) continue
 
+    const pin = deriveLearnerPinHint(student, access.schoolId)
+
     const created = await admin.auth.admin.createUser({
       email: usernameToEmail(username),
-      password: studentSecretToPassword(deriveLearnerPinHint(student)),
+      password: studentSecretToPassword(pin),
       email_confirm: true,
       app_metadata: { role: 'student' },
     })
@@ -64,7 +66,7 @@ export async function POST() {
       user_id: created.data.user.id,
       school_id: access.schoolId,
       username,
-      pin: deriveLearnerPinHint(student),
+      pin,
       created_by: access.user.id,
     })
     if (error) {

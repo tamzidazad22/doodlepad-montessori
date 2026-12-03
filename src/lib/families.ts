@@ -150,6 +150,7 @@ export function buildFamilyViews(input: {
   usernames: Record<string, string>
   invitedFamilyIds: Set<string>
 }): FamilyView[] {
+  const famSchoolMap = new Map(input.families.map((f) => [f.id, f.school_id]))
   const kids = new Map<string, FamilyChild[]>()
   for (const c of input.children) {
     if (!c.family_id) continue
@@ -164,7 +165,10 @@ export function buildFamilyViews(input: {
       admission: c.admission_status === 'pending_payment' ? 'pending_payment' : 'admitted',
       username: input.usernames[c.id] ?? null,
       pinHint: input.usernames[c.id]
-        ? deriveLearnerPinHint({ id: c.id, first_name: c.first_name, last_name: c.last_name, username: input.usernames[c.id] })
+        ? deriveLearnerPinHint(
+            { id: c.id, first_name: c.first_name, last_name: c.last_name, username: input.usernames[c.id] },
+            c.family_id ? famSchoolMap.get(c.family_id) : null,
+          )
         : null,
       tuition_plan_id: c.tuition_plan_id ?? null,
       state_voucher_program: c.state_voucher_program ?? 'none',

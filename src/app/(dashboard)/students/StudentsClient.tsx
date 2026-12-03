@@ -63,6 +63,7 @@ interface Student {
   notes: string
   /** 'pending_payment' until the admission fee is paid or the school admits the child. */
   admission_status?: string | null
+  school_id?: string | null
 }
 
 type FormState = {
@@ -414,6 +415,7 @@ interface Props {
   emergencySheets?: EmergencySheetData[]
   emergencySchool?: EmergencySheetSchool
   schoolName?: string
+  schoolId?: string
   schoolModel?: SchoolArchetype
   linkedRecordId?: string
 }
@@ -430,6 +432,7 @@ export default function StudentsClient({
   emergencySheets = [],
   emergencySchool = { name: '', logoUrl: null, phone: null, email: null, address: null, website: null },
   schoolName,
+  schoolId,
   schoolModel = 'custom',
   linkedRecordId,
 }: Props) {
@@ -739,8 +742,10 @@ export default function StudentsClient({
                   first_name: s.first_name,
                   last_name: s.last_name,
                   grade_level: s.grade_level,
+                  school_id: s.school_id,
                 }))}
                 schoolName={schoolName}
+                schoolId={schoolId || activeStudents[0]?.school_id || undefined}
               />
               <Button onClick={openAdd}>
                 <Plus className="mr-2 h-4 w-4" />

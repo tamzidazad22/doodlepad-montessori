@@ -53,7 +53,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
     hasLogin: Boolean(data),
     username: data?.username ?? null,
     suggestion: suggestUsername(access.firstName),
-    pinHint: deriveLearnerPinHint({ id, first_name: access.firstName }),
+    pinHint: deriveLearnerPinHint({ id, first_name: access.firstName }, access.schoolId),
   })
 }
 

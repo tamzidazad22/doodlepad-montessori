@@ -27,11 +27,11 @@ export function isStudentLoginEmail(email: string | null | undefined) {
 }
 
 /**
- * A student secret is either a 4-digit classroom code (for tablet sign-in) or a password of at
+ * A student secret is either a 4- to 6-digit classroom code (for tablet sign-in) or a password of at
  * least 8 characters. Shared by the login route and the young-learner kiosk so both agree.
  */
 export function isValidStudentSecret(password: string) {
-  return /^\d{4}$/.test(password) || password.length >= 8
+  return /^\d{4,6}$/.test(password) || password.length >= 8
 }
 
 export function suggestUsername(firstName: string, random: () => number = Math.random) {
@@ -45,10 +45,10 @@ export function suggestUsername(firstName: string, random: () => number = Math.r
 }
 
 /**
- * Supabase Auth enforces a 6-character minimum for user passwords. For 4-digit student PINs,
- * we expand them with a 'pin:' prefix (8 chars) so it satisfies Supabase Auth without leaking.
+ * Supabase Auth enforces a 6-character minimum for user passwords. For 4- to 6-digit student PINs,
+ * we expand them with a 'pin:' prefix (8–10 chars) so it satisfies Supabase Auth without leaking.
  */
 export function studentSecretToPassword(secret: string): string {
   const trimmed = secret.trim()
-  return /^\d{4}$/.test(trimmed) ? `pin:${trimmed}` : trimmed
+  return /^\d{4,6}$/.test(trimmed) ? `pin:${trimmed}` : trimmed
 }

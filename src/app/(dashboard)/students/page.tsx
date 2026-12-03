@@ -36,6 +36,7 @@ export default async function StudentsPage({
   let emergencyRoster: FieldTripStudent[] = []
   let emergencySheets: EmergencySheetData[] = []
   let schoolName = ''
+  let activeSchoolId: string | undefined = undefined
   let emergencySchool: EmergencySheetSchool = {
     name: '',
     logoUrl: null,
@@ -50,10 +51,10 @@ export default async function StudentsPage({
 
   if (user) {
     const admin = createAdminClient()
-    const { schoolId } = await getPrimarySchoolContextForUser(user, role)
+    const context = await getPrimarySchoolContextForUser(user, role)
     let school: { id: string; currency?: string | null; name?: string | null; module_visibility?: unknown } | null = null
-    if (schoolId) {
-      const { data: s } = await admin.from('schools').select('id,currency,name,module_visibility').eq('id', schoolId).maybeSingle()
+    if (context.schoolId) {
+      const { data: s } = await admin.from('schools').select('id,currency,name,module_visibility').eq('id', context.schoolId).maybeSingle()
       school = s
     }
     if (!school) {
@@ -61,6 +62,7 @@ export default async function StudentsPage({
       school = s
     }
     if (school) {
+      activeSchoolId = school.id
       schoolModel = detectArchetype(normalizeModuleVisibility(school.module_visibility))
       grades = await loadGradeOptions(admin, school.id)
       currency = String(school.currency || 'USD').toUpperCase()
@@ -123,6 +125,7 @@ export default async function StudentsPage({
       emergencySheets={emergencySheets}
       emergencySchool={emergencySchool}
       schoolName={schoolName}
+      schoolId={activeSchoolId}
       schoolModel={schoolModel}
       linkedRecordId={linkedRecordId}
     />

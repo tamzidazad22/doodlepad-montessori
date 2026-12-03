@@ -19,6 +19,41 @@ export type KioskStudent = {
   /** Username the learner signs in with, when the school has set one. */
   username?: string | null
   grade_level?: string | null
+  school_id?: string | null
+  schoolId?: string | null
+}
+
+export const KNOWN_SCHOOL_PREFIXES: Record<string, string> = {
+  'ebf28897-84dc-5184-b951-21147220f3bd': '21', // Everroot Academy
+  'dbe2b722-28d9-4591-b948-93badc967287': '10', // Sage Montessori Test
+  'd8457f50-a9c3-5e6c-ac1d-dbb0ae68b838': '12', // Giving Gardens
+  '654815ad-1788-5370-8bfd-51bec5214b83': '14', // Sunflower Microschool
+  '7128131a-5a4a-422a-b07f-0aca6b7b92fe': '16', // Test Childcare
+}
+
+export function getSchoolNumericCode(schoolId?: string | null): string {
+  if (schoolId && KNOWN_SCHOOL_PREFIXES[schoolId]) {
+    return KNOWN_SCHOOL_PREFIXES[schoolId]
+  }
+  if (schoolId) {
+    return String(10 + (hashString(schoolId) % 90))
+  }
+  return '21'
+}
+
+export function getSchoolIdFromNumericCode(prefix: string): string | null {
+  for (const [id, code] of Object.entries(KNOWN_SCHOOL_PREFIXES)) {
+    if (code === prefix) return id
+  }
+  return null
+}
+
+export function formatStudentCode(code: string): string {
+  const clean = (code || '').trim().replace(/\s+/g, '')
+  if (/^\d{6}$/.test(clean)) {
+    return `${clean.slice(0, 2)} - ${clean.slice(2)}`
+  }
+  return code
 }
 
 /** Deterministic 32-bit FNV-1a hash, so the same input always yields the same picture/code. */
@@ -46,14 +81,16 @@ export function assignAvatar(student: KioskStudent): string {
 }
 
 /**
- * A suggested 4-digit code for the card. PINs are stored as secret passwords and can never be read
- * back, so this is a deterministic starter the operator can set or write by hand — the same learner
- * always gets the same suggestion, so a reprinted card matches the one before it.
+ * A suggested code for the card. In Option 1, this is a 6-digit code prefixed by the school's
+ * 2-digit numeric code (e.g. 21-3864). The 4-digit student part is deterministic from the
+ * learner's seed so reprinting always matches.
  */
-export function deriveLearnerPinHint(student: KioskStudent): string {
+export function deriveLearnerPinHint(student: KioskStudent, schoolId?: string | null): string {
   // Avoid 0000 so the printed code never reads as "blank".
   const code = hashString(`pin:${seedOf(student)}`) % 10000
-  return String(code === 0 ? 1234 : code).padStart(4, '0')
+  const pin4 = String(code === 0 ? 1234 : code).padStart(4, '0')
+  const effectiveSchoolId = schoolId ?? student.school_id ?? student.schoolId
+  return `${getSchoolNumericCode(effectiveSchoolId)}${pin4}`
 }
 
 /** The sign-in identifier for the learner: their username if set, otherwise a slug of their name. */
@@ -168,7 +205,12 @@ export type KioskBadge = {
 }
 
 /** Builds the full printable badge for a learner. */
-export function buildKioskBadge(origin: string, student: KioskStudent): KioskBadge {
+export function buildKioskBadge(
+  origin: string,
+  student: KioskStudent,
+  schoolId?: string | null,
+): KioskBadge {
+  const effectiveSchoolId = schoolId ?? student.school_id ?? student.schoolId
   const loginUrl = buildKioskLoginUrl(origin, student)
   return {
     id: student.id,
@@ -176,7 +218,7 @@ export function buildKioskBadge(origin: string, student: KioskStudent): KioskBad
     grade: (student.grade_level || '').trim(),
     avatar: assignAvatar(student),
     identifier: kioskLoginIdentifier(student),
-    pinHint: deriveLearnerPinHint(student),
+    pinHint: deriveLearnerPinHint(student, effectiveSchoolId),
     loginUrl,
     qrDataUri: qrDataUri(loginUrl),
   }

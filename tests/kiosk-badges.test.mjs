@@ -16,12 +16,12 @@ test('assignAvatar is deterministic and always one of the sign-in avatars', () =
   assert.deepEqual([...kb.KIOSK_AVATARS], ['🦊', '🐸', '🐥', '🦋', '🐙', '🦕', '🌟', '🌈'])
 })
 
-test('deriveLearnerPinHint returns a stable 4-digit code and never 0000', () => {
+test('deriveLearnerPinHint returns a stable 6-digit code prefixed by school code', () => {
   const student = { id: 's-leo', first_name: 'Leo' }
   const pin = kb.deriveLearnerPinHint(student)
-  assert.match(pin, /^\d{4}$/)
+  assert.match(pin, /^\d{6}$/)
   assert.equal(pin, kb.deriveLearnerPinHint(student))
-  assert.notEqual(pin, '0000')
+  assert.notEqual(pin.slice(2), '0000')
   // Different learners should generally differ.
   assert.notEqual(pin, kb.deriveLearnerPinHint({ id: 's-sam', first_name: 'Sam' }))
 })
@@ -53,7 +53,7 @@ test('a kiosk URL round-trips to the learner identifier it was built from', () =
   assert.equal(identifier, 'mayakhan')
 })
 
-test('deriveLearnerPinHint is a deterministic 4-digit code that is never 0000', () => {
+test('deriveLearnerPinHint is a deterministic 6-digit code that is never 0000', () => {
   for (const student of [
     { id: 'a', first_name: 'Ada' },
     { id: 'b', username: 'leo.k' },
@@ -61,8 +61,8 @@ test('deriveLearnerPinHint is a deterministic 4-digit code that is never 0000', 
     { id: 'd', first_name: 'Zoe', last_name: 'Ng' },
   ]) {
     const pin = kb.deriveLearnerPinHint(student)
-    assert.match(pin, /^\d{4}$/)
-    assert.notEqual(pin, '0000')
+    assert.match(pin, /^\d{6}$/)
+    assert.notEqual(pin.slice(2), '0000')
     assert.equal(pin, kb.deriveLearnerPinHint(student))
   }
 })
@@ -100,8 +100,24 @@ test('buildKioskBadge assembles every printable field', () => {
   assert.equal(badge.name, 'Maya Khan')
   assert.equal(badge.grade, 'Grade 2')
   assert.equal(badge.identifier, 'mayak')
-  assert.match(badge.pinHint, /^\d{4}$/)
+  assert.match(badge.pinHint, /^\d{6}$/)
   assert.ok(badge.loginUrl.includes('learner=mayak'))
   assert.ok(badge.qrDataUri.startsWith('data:image/svg+xml'))
   assert.ok(kb.KIOSK_AVATARS.includes(badge.avatar))
+})
+
+test('school numeric code and student code formatting works as expected', () => {
+  assert.equal(kb.getSchoolNumericCode('ebf28897-84dc-5184-b951-21147220f3bd'), '21')
+  assert.equal(kb.getSchoolNumericCode('dbe2b722-28d9-4591-b948-93badc967287'), '10')
+  assert.equal(kb.getSchoolNumericCode('d8457f50-a9c3-5e6c-ac1d-dbb0ae68b838'), '12')
+  assert.equal(kb.getSchoolNumericCode('654815ad-1788-5370-8bfd-51bec5214b83'), '14')
+  assert.equal(kb.getSchoolNumericCode('7128131a-5a4a-422a-b07f-0aca6b7b92fe'), '16')
+  assert.equal(kb.getSchoolNumericCode(null), '21')
+
+  assert.equal(kb.getSchoolIdFromNumericCode('21'), 'ebf28897-84dc-5184-b951-21147220f3bd')
+  assert.equal(kb.getSchoolIdFromNumericCode('10'), 'dbe2b722-28d9-4591-b948-93badc967287')
+  assert.equal(kb.getSchoolIdFromNumericCode('99'), null)
+
+  assert.equal(kb.formatStudentCode('213864'), '21 - 3864')
+  assert.equal(kb.formatStudentCode('1234'), '1234')
 })

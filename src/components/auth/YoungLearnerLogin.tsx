@@ -6,7 +6,7 @@ import { Backpack, Delete, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { getRoleHomePath } from '@/lib/auth/roles'
 
-const PIN_LENGTH = 4
+const PIN_LENGTH = 6
 
 export default function YoungLearnerLogin({
   initialOpen = false,
@@ -48,7 +48,7 @@ export default function YoungLearnerLogin({
       })
       const data = await res.json()
       if (!res.ok || !data.ok) {
-        setError(data.error ?? "That code didn't work. Try your 4 numbers again.")
+        setError(data.error ?? "That code didn't work. Try your 6 numbers again.")
         setPin('')
         setLoading(false)
         return
@@ -59,7 +59,7 @@ export default function YoungLearnerLogin({
         password: data.password,
       })
       if (authError || !session?.user) {
-        setError("That code didn't work. Try your 4 numbers again.")
+        setError("That code didn't work. Try your 6 numbers again.")
         setPin('')
         setLoading(false)
         return
@@ -84,7 +84,7 @@ export default function YoungLearnerLogin({
         password: studentSecretToPassword(code),
       })
       if (authError || !session?.user) {
-        setError("That code didn't work. Try your 4 numbers again.")
+        setError("That code didn't work. Try your 6 numbers again.")
         setPin('')
         setLoading(false)
         return
@@ -150,7 +150,7 @@ export default function YoungLearnerLogin({
                   🎒
                 </div>
                 <h2 className="text-lg font-bold text-[var(--navy)]">Enter your secret code</h2>
-                <p className="text-sm text-[var(--slate)]">Tap your 4 numbers to open your work.</p>
+                <p className="text-sm text-[var(--slate)]">Tap your 6 numbers to open your work.</p>
               </div>
 
               {showManual && (
@@ -170,17 +170,35 @@ export default function YoungLearnerLogin({
               )}
 
               {/* PIN progress dots */}
-              <div className="flex justify-center gap-3" aria-hidden="true">
-                {Array.from({ length: PIN_LENGTH }).map((_, i) => (
-                  <span
-                    key={i}
-                    className={`h-4 w-4 rounded-full border-2 ${
-                      i < pin.length
-                        ? 'border-[var(--emerald)] bg-[var(--emerald)]'
-                        : 'border-[var(--slate-light)]'
-                    }`}
-                  />
-                ))}
+              <div className="flex items-center justify-center gap-3" aria-hidden="true">
+                <div className="flex gap-2">
+                  {Array.from({ length: 2 }).map((_, i) => (
+                    <span
+                      key={i}
+                      className={`h-4 w-4 rounded-full border-2 ${
+                        i < pin.length
+                          ? 'border-[var(--emerald)] bg-[var(--emerald)]'
+                          : 'border-[var(--slate-light)]'
+                      }`}
+                    />
+                  ))}
+                </div>
+                <span className="text-sm font-bold text-[var(--slate-light)]">-</span>
+                <div className="flex gap-2">
+                  {Array.from({ length: 4 }).map((_, i) => {
+                    const idx = i + 2
+                    return (
+                      <span
+                        key={idx}
+                        className={`h-4 w-4 rounded-full border-2 ${
+                          idx < pin.length
+                            ? 'border-[var(--emerald)] bg-[var(--emerald)]'
+                            : 'border-[var(--slate-light)]'
+                        }`}
+                      />
+                    )
+                  })}
+                </div>
               </div>
               <p className="sr-only" aria-live="polite">
                 {pin.length} of {PIN_LENGTH} numbers entered

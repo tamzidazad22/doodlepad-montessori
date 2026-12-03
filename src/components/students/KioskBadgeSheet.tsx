@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { Printer, QrCode, RefreshCw, X } from 'lucide-react'
-import { buildKioskBadge, type KioskStudent } from '@/lib/kiosk-badges'
+import { buildKioskBadge, formatStudentCode, type KioskStudent } from '@/lib/kiosk-badges'
 
 // Prints cut-out classroom-tablet login cards for young learners (ages 3–8): each card shows the
 // child's picture, a scannable code that opens the kiosk sign-in with their name pre-filled, and a
@@ -20,9 +20,11 @@ const PRINT_CSS = `
 export default function KioskBadgeSheet({
   students,
   schoolName,
+  schoolId,
 }: {
   students: KioskStudent[]
   schoolName?: string
+  schoolId?: string
 }) {
   const [open, setOpen] = useState(false)
   const [syncing, setSyncing] = useState(false)
@@ -56,8 +58,8 @@ export default function KioskBadgeSheet({
   // Origin is only known in the browser; fall back to a relative link for server render safety.
   const origin = typeof window !== 'undefined' ? window.location.origin : ''
   const badges = useMemo(
-    () => students.map((student) => buildKioskBadge(origin, student)),
-    [students, origin],
+    () => students.map((student) => buildKioskBadge(origin, student, schoolId)),
+    [students, origin, schoolId],
   )
 
   const printedOn = new Date().toLocaleDateString('en-US', {
@@ -96,7 +98,7 @@ export default function KioskBadgeSheet({
                 <h2 className="text-lg font-bold text-[var(--navy)]">Kiosk sign-in cards</h2>
                 <p className="text-sm text-[var(--slate)]">
                   Cut-out tablet login cards for young learners. Scan the code or tap the picture,
-                  then enter the 4-digit code.
+                  then enter the 6-digit code.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -179,8 +181,8 @@ export default function KioskBadgeSheet({
                         <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--slate)]">
                           Secret code
                         </p>
-                        <p className="font-mono text-lg font-bold tracking-[0.3em] text-[var(--navy)]">
-                          {badge.pinHint}
+                        <p className="font-mono text-lg font-bold tracking-[0.2em] text-[var(--navy)]">
+                          {formatStudentCode(badge.pinHint)}
                         </p>
                       </div>
                     </div>

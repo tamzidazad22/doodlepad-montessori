@@ -26,12 +26,15 @@ export async function autoProvisionStudentAccount(
     if (attempt === 4) return { ok: false, reason: 'username_taken' }
   }
 
-  const pin = deriveLearnerPinHint({
-    id: input.studentId,
-    first_name: input.firstName,
-    last_name: input.lastName,
-    username,
-  })
+  const pin = deriveLearnerPinHint(
+    {
+      id: input.studentId,
+      first_name: input.firstName,
+      last_name: input.lastName,
+      username,
+    },
+    input.schoolId,
+  )
 
   const created = await admin.auth.admin.createUser({
     email: usernameToEmail(username),

@@ -147,3 +147,43 @@ test('returns 404 when derived pin does not match submitted code', async () => {
     assert.equal(res.status, 404)
   }
 })
+
+test('migrates 4-digit PIN on the fly when 6-digit code with school prefix is submitted', async () => {
+  const everrootId = 'ebf28897-84dc-5184-b951-21147220f3bd'
+  const account = {
+    student_id: 's-chloe',
+    username: 'chloeb',
+    school_id: everrootId,
+    pin: '3864',
+    user_id: 'u-chloe',
+  }
+  const tables = {
+    student_accounts: [account],
+    students: [],
+  }
+  const { POST } = makeRoute(tables)
+  const res = await POST(mockRequest({ code: '213864' }))
+  assert.equal(res.status, 200)
+  const json = await res.json()
+  assert.equal(json.ok, true)
+  assert.equal(json.username, 'chloeb')
+  assert.equal(json.email, 'chloeb@students.doodlepad.invalid')
+  assert.equal(json.password, 'pin:213864')
+  // Verify account was updated
+  assert.equal(account.pin, '213864')
+})
+
+test('returns ok:true for a 6-digit pin found directly in student_accounts', async () => {
+  const { POST } = makeRoute({
+    student_accounts: [
+      { student_id: 's-001', username: 'kai306', school_id: 'ebf28897-84dc-5184-b951-21147220f3bd', pin: '210306' },
+    ],
+    students: [],
+  })
+  const res = await POST(mockRequest({ code: '210306' }))
+  assert.equal(res.status, 200)
+  const json = await res.json()
+  assert.equal(json.ok, true)
+  assert.equal(json.username, 'kai306')
+  assert.equal(json.password, 'pin:210306')
+})
