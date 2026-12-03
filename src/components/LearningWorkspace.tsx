@@ -12,7 +12,8 @@ import { summarizeObjectives } from '@/lib/activity-summary'
 import { ResourceEditor, ResourceLinks, isImageResource } from '@/components/LearningResources'
 import MasteryRubricView from '@/components/mastery/MasteryRubricView'
 import { buildMasteryByStudent } from '@/lib/mastery-progress'
-import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download } from 'lucide-react'
+import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download, Paperclip } from 'lucide-react'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { STARTER_ACTIVITY_PRESETS, extractActivityTags } from '@/lib/starter-activities'
 import { detectMeetingProvider, detectInteractiveResource } from '@/lib/virtual-classroom'
 import { whiteboardHref } from '@/lib/whiteboard'
@@ -224,6 +225,16 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     downloadUrl?: string
   } | null>(null)
   const [uploadingStudentWork, setUploadingStudentWork] = useState<string | null>(null)
+  const [uploadWorkModal, setUploadWorkModal] = useState<LearningSession | null>(null)
+  const [uploadWorkStudentId, setUploadWorkStudentId] = useState('')
+  const [uploadWorkFile, setUploadWorkFile] = useState<File | null>(null)
+  const [uploadWorkBusy, setUploadWorkBusy] = useState(false)
+  const [attachMaterialModal, setAttachMaterialModal] = useState<LearningSession | null>(null)
+  const [attachMaterialFile, setAttachMaterialFile] = useState<File | null>(null)
+  const [attachMaterialTitle, setAttachMaterialTitle] = useState('')
+  const [attachMaterialUrl, setAttachMaterialUrl] = useState('')
+  const [attachMaterialTab, setAttachMaterialTab] = useState<'file' | 'link'>('file')
+  const [attachMaterialBusy, setAttachMaterialBusy] = useState(false)
   // Course / subject series scheduling (multiple sessions created in one batch).
   const [seriesMode, setSeriesMode] = useState(false)
   const [series, setSeries] = useState<{
@@ -397,6 +408,34 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     } finally {
       setUploadingStudentWork(null)
     }
+  }
+  async function handleAttachSessionMaterial(sessionId: string, file: File | null, title: string, url: string) {
+    setError('')
+    setNotice('')
+    let fileId: string | undefined
+    const finalTitle = title || file?.name || url
+    if (file) {
+      const form = new FormData()
+      form.append('file', file)
+      form.append('session_id', sessionId)
+      const res = await fetch('/api/learning-files', { method: 'POST', body: form })
+      const body = await res.json()
+      if (!res.ok || !body.resource?.file_id) throw new Error(body.error || 'File upload failed.')
+      fileId = body.resource.file_id
+    }
+    const res = await fetch('/api/learning-workspace', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'session_material',
+        session_id: sessionId,
+        resource: { title: finalTitle, ...(fileId ? { file_id: fileId } : {}), ...(url ? { url } : {}) },
+      }),
+    })
+    const body = await res.json()
+    if (!res.ok) throw new Error(body.error || 'Could not attach material.')
+    await refresh()
+    setNotice(`Material "${finalTitle}" attached to session.`)
   }
   useEffect(() => {
     let cancelled = false
@@ -2636,6 +2675,9 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                         const teacherSnapshots = (s.activity_snapshot?.resources || []).filter(
                           (r) => r.file_id && (isImageResource(r) || r.title?.toLowerCase().includes('board') || r.title?.toLowerCase().includes('snapshot'))
                         )
+                        const sessionDocs = (s.activity_snapshot?.resources || []).filter(
+                          (r) => !r.file_id || (!isImageResource(r) && !r.title?.toLowerCase().includes('board') && !r.title?.toLowerCase().includes('snapshot'))
+                        )
                         return (
                           <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4 space-y-3.5">
                             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-100/80 pb-2.5">
@@ -2645,13 +2687,24 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                                   Session Materials & Whiteboard Snapshots
                                 </h4>
                               </div>
-                              <Link
-                                href={whiteboardHref(s.id, s.class_id)}
-                                className="inline-flex items-center gap-1.5 rounded-lg border-2 border-[var(--navy)] bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-[var(--navy-hover)] transition-colors"
-                              >
-                                <Presentation className="h-3.5 w-3.5" />
-                                Launch Live Whiteboard
-                              </Link>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="text-xs bg-white"
+                                  onClick={() => setAttachMaterialModal(s)}
+                                >
+                                  <Paperclip className="h-3.5 w-3.5 mr-1" />
+                                  Attach Material / PDF
+                                </Button>
+                                <Link
+                                  href={whiteboardHref(s.id, s.class_id)}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border-2 border-[var(--navy)] bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-[var(--navy-hover)] transition-colors"
+                                >
+                                  <Presentation className="h-3.5 w-3.5" />
+                                  Launch Live Whiteboard
+                                </Link>
+                              </div>
                             </div>
 
                             {/* Teacher Saved Snapshots */}
@@ -2786,15 +2839,31 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                               </div>
                             )}
 
-                            {teacherSnapshots.length === 0 && whiteboardWork.length === 0 && (
+                            {sessionDocs.length > 0 && (
+                              <div className="space-y-1.5">
+                                <p className="text-xs font-semibold text-slate-700">Session Materials</p>
+                                <ResourceLinks items={sessionDocs} />
+                              </div>
+                            )}
+
+                            {teacherSnapshots.length === 0 && whiteboardWork.length === 0 && sessionDocs.length === 0 && (
                               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 py-1">
                                 <p>No whiteboard snapshots or student drawings archived for this session yet.</p>
-                                <Link
-                                  href={whiteboardHref(s.id, s.class_id)}
-                                  className="font-semibold text-indigo-600 hover:text-indigo-800 underline underline-offset-2"
-                                >
-                                  Open live whiteboard to capture work →
-                                </Link>
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <button
+                                    type="button"
+                                    className="font-semibold text-indigo-600 hover:text-indigo-800 underline underline-offset-2 text-xs"
+                                    onClick={() => setAttachMaterialModal(s)}
+                                  >
+                                    + Attach a PDF, handout, or link
+                                  </button>
+                                  <Link
+                                    href={whiteboardHref(s.id, s.class_id)}
+                                    className="font-semibold text-indigo-600 hover:text-indigo-800 underline underline-offset-2"
+                                  >
+                                    Open live whiteboard to capture work →
+                                  </Link>
+                                </div>
                               </div>
                             )}
                           </div>
@@ -2805,59 +2874,41 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                         <p className="text-sm text-slate-500">Private preparation: {s.private_notes}</p>
                       )}
                       {s.student_ids.length > 0 && (
-                        <p className="text-xs font-medium text-slate-500">Attendance and progress</p>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-medium text-slate-500">Attendance and progress</p>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs bg-white"
+                            disabled={s.status === 'cancelled' || busy}
+                            onClick={() => setUploadWorkModal(s)}
+                          >
+                            <Upload className="h-3.5 w-3.5 mr-1" />
+                            Upload Student Work
+                          </Button>
+                        </div>
                       )}
                       <div className="flex flex-wrap gap-2">
                         {s.student_ids.map((id) => {
                           const r = data.records.find((r) => r.session_id === s.id && r.student_id === id)
-                          const st = data.students.find((p) => p.id === id)
-                          const studentName = st ? name(st) : 'Student'
-                          const isUploading = uploadingStudentWork === `${s.id}-${id}`
                           return (
-                            <div
+                            <Button
                               key={id}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white p-1 shadow-2xs text-xs"
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 px-2 text-xs font-medium border border-[var(--line)] bg-white shadow-2xs rounded-lg"
+                              disabled={s.status === 'cancelled' || busy}
+                              onClick={() => {
+                                if (dirty && !window.confirm('Discard unsaved changes?')) return
+                                setRecord(r || blankRecord(s.id, id))
+                                setSession(null)
+                                setActivity(null)
+                                setDirty(false)
+                              }}
                             >
-                              <Button
-                                key={id}
-                                variant="ghost"
-                                size="sm"
-                                className="h-7 px-2 text-xs font-medium"
-                                disabled={s.status === 'cancelled' || busy}
-                                onClick={() => {
-                                  if (dirty && !window.confirm('Discard unsaved changes?')) return
-                                  setRecord(r || blankRecord(s.id, id))
-                                  setSession(null)
-                                  setActivity(null)
-                                  setDirty(false)
-                                }}
-                              >
-                                {name(data.students.find((p) => p.id === id))} ·{' '}
-                                {r ? label(r.attendance) : 'Not recorded'}
-                              </Button>
-                              <label
-                                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                                  isUploading
-                                    ? 'bg-slate-100 text-slate-400 pointer-events-none'
-                                    : 'bg-slate-50 text-[var(--navy)] hover:bg-slate-100 border border-slate-200'
-                                }`}
-                                title={`Upload work or physical project photo for ${studentName}`}
-                              >
-                                <Upload className="h-3 w-3 text-indigo-600" />
-                                <span>{isUploading ? 'Uploading…' : 'Upload Student Work / Photo'}</span>
-                                <input
-                                  type="file"
-                                  className="sr-only"
-                                  accept="image/*,.pdf,.png,.jpg,.jpeg,.webp"
-                                  disabled={isUploading || busy}
-                                  onChange={(e) => {
-                                    const file = e.target.files?.[0]
-                                    if (file) void handleUploadStudentWork(s.id, id, file)
-                                    e.target.value = ''
-                                  }}
-                                />
-                              </label>
-                            </div>
+                              {name(data.students.find((p) => p.id === id))} ·{' '}
+                              {r ? label(r.attendance) : 'Not recorded'}
+                            </Button>
                           )
                         })}
                       </div>
@@ -3291,6 +3342,165 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
             </div>
           </div>
         </div>
+      )}
+
+      {/* Upload Student Work Modal */}
+      {uploadWorkModal && (
+        <Dialog open onOpenChange={() => { setUploadWorkModal(null); setUploadWorkFile(null); setUploadWorkStudentId('') }}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle className="text-sm font-bold">Upload Student Work</DialogTitle>
+              <DialogDescription className="text-xs text-slate-500">
+                {uploadWorkModal.activity_snapshot?.title || 'Session'} · {uploadWorkModal.starts_at ? new Date(uploadWorkModal.starts_at).toLocaleDateString() : ''}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3 py-2">
+              <div>
+                <label className="text-xs font-semibold text-slate-700 block mb-1">Select Student</label>
+                <select
+                  className="w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  value={uploadWorkStudentId}
+                  onChange={(e) => setUploadWorkStudentId(e.target.value)}
+                >
+                  <option value="">— choose student —</option>
+                  {uploadWorkModal.student_ids.map((id) => {
+                    const st = data?.students.find((p) => p.id === id)
+                    return <option key={id} value={id}>{st ? name(st) : id}</option>
+                  })}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-700 block mb-1">Choose File</label>
+                <input
+                  type="file"
+                  accept="image/*,.pdf,.png,.jpg,.jpeg,.webp"
+                  className="text-sm"
+                  onChange={(e) => setUploadWorkFile(e.target.files?.[0] || null)}
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => { setUploadWorkModal(null); setUploadWorkFile(null); setUploadWorkStudentId('') }}
+              >Cancel</Button>
+              <Button
+                size="sm"
+                disabled={!uploadWorkStudentId || !uploadWorkFile || uploadWorkBusy}
+                onClick={async () => {
+                  if (!uploadWorkStudentId || !uploadWorkFile) return
+                  setUploadWorkBusy(true)
+                  try {
+                    await handleUploadStudentWork(uploadWorkModal.id, uploadWorkStudentId, uploadWorkFile)
+                    setUploadWorkModal(null)
+                    setUploadWorkFile(null)
+                    setUploadWorkStudentId('')
+                  } finally {
+                    setUploadWorkBusy(false)
+                  }
+                }}
+              >
+                {uploadWorkBusy ? 'Uploading…' : 'Upload'}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* Attach Session Material Modal */}
+      {attachMaterialModal && (
+        <Dialog open onOpenChange={() => { setAttachMaterialModal(null); setAttachMaterialFile(null); setAttachMaterialTitle(''); setAttachMaterialUrl(''); setAttachMaterialTab('file') }}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle className="text-sm font-bold">Attach Material / PDF</DialogTitle>
+              <DialogDescription className="text-xs text-slate-500">
+                Attach a document, worksheet, or link to this session.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3 py-2">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAttachMaterialTab('file')}
+                  className={`flex-1 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${attachMaterialTab === 'file' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                >Upload File</button>
+                <button
+                  type="button"
+                  onClick={() => setAttachMaterialTab('link')}
+                  className={`flex-1 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${attachMaterialTab === 'link' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                >Add Link</button>
+              </div>
+              {attachMaterialTab === 'file' ? (
+                <div className="space-y-2">
+                  <input
+                    type="file"
+                    accept="image/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
+                    className="text-sm w-full"
+                    onChange={(e) => setAttachMaterialFile(e.target.files?.[0] || null)}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Title (optional)"
+                    className="w-full rounded-md border border-[var(--line)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    value={attachMaterialTitle}
+                    onChange={(e) => setAttachMaterialTitle(e.target.value)}
+                  />
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <input
+                    type="url"
+                    placeholder="https://..."
+                    className="w-full rounded-md border border-[var(--line)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    value={attachMaterialUrl}
+                    onChange={(e) => setAttachMaterialUrl(e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Title"
+                    className="w-full rounded-md border border-[var(--line)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    value={attachMaterialTitle}
+                    onChange={(e) => setAttachMaterialTitle(e.target.value)}
+                  />
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => { setAttachMaterialModal(null); setAttachMaterialFile(null); setAttachMaterialTitle(''); setAttachMaterialUrl(''); setAttachMaterialTab('file') }}
+              >Cancel</Button>
+              <Button
+                size="sm"
+                disabled={attachMaterialBusy || (attachMaterialTab === 'file' ? !attachMaterialFile : !attachMaterialUrl)}
+                onClick={async () => {
+                  setAttachMaterialBusy(true)
+                  try {
+                    await handleAttachSessionMaterial(
+                      attachMaterialModal.id,
+                      attachMaterialTab === 'file' ? attachMaterialFile : null,
+                      attachMaterialTitle,
+                      attachMaterialTab === 'link' ? attachMaterialUrl : ''
+                    )
+                    setAttachMaterialModal(null)
+                    setAttachMaterialFile(null)
+                    setAttachMaterialTitle('')
+                    setAttachMaterialUrl('')
+                    setAttachMaterialTab('file')
+                  } catch (e) {
+                    setError(e instanceof Error ? e.message : 'Could not attach material.')
+                  } finally {
+                    setAttachMaterialBusy(false)
+                  }
+                }}
+              >
+                {attachMaterialBusy ? 'Attaching…' : 'Attach to Session'}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
     </section>
   )
