@@ -3,12 +3,34 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { setupProgress, type SetupData } from './onboarding'
 export async function loadSetup(operatorId: string) {
   const db = createAdminClient()
-  const { data: school, error } = await db
+  let { data: school, error } = await db
     .from('schools')
     .select('id,name,time_zone,setup_class_count,module_visibility')
     .eq('operator_id', operatorId)
     .maybeSingle()
   if (error) throw new Error('Setup progress could not be loaded.')
+
+  // Also check school_operators for invited operators
+  if (!school) {
+    const { data: membership, error: membershipError } = await db
+      .from('school_operators')
+      .select('school_id')
+      .eq('user_id', operatorId)
+      .eq('status', 'active')
+      .order('created_at', { ascending: true })
+      .limit(1)
+      .maybeSingle()
+    if (membershipError) throw new Error('Setup progress could not be loaded.')
+    if (membership?.school_id) {
+      const { data: memberSchool, error: schoolError } = await db
+        .from('schools')
+        .select('id,name,time_zone,setup_class_count,module_visibility')
+        .eq('id', membership.school_id)
+        .maybeSingle()
+      if (schoolError) throw new Error('Setup progress could not be loaded.')
+      school = memberSchool
+    }
+  }
   const empty: SetupData = {
     school: null,
     families: [],

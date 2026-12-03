@@ -23,7 +23,8 @@ export default async function OnboardingPrompt({
       </p>
     )
   const progress = state.guidedProgress || state.progress
-  if (progress.ready || normalizeModuleVisibility(state.school?.module_visibility).onboarding_completed_at) return null
+  if (!state.school) return null
+  if (progress.ready || normalizeModuleVisibility(state.school.module_visibility).onboarding_completed_at) return null
   const next = progress.steps.find((s) => s.id === progress.next)
   return (
     <section className="rounded-xl border border-[var(--line)] bg-white p-6 shadow-xs">

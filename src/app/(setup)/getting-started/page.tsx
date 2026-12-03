@@ -11,6 +11,8 @@ import StaffPage from '@/app/(dashboard)/staff/page'
 import { CurriculumContent } from '@/app/(dashboard)/curriculum/page'
 import { ClassesContent } from '@/app/(dashboard)/classes/page'
 import { getRequestUser } from '@/lib/auth/request-user'
+import { normalizeModuleVisibility } from '@/lib/modules'
+import { SetupSignOut } from '@/components/SetupSignOut'
 export default async function GettingStarted({
   searchParams,
 }: {
@@ -38,6 +40,25 @@ export default async function GettingStarted({
     )
   }
   const { school, guidedProgress: progress } = state
+
+  if (!school) {
+    return (
+      <div className="mx-auto max-w-2xl p-8">
+        <div className="rounded-[13px] border border-[var(--line)] bg-white p-8 text-center space-y-4">
+          <h1 className="text-xl font-semibold text-[var(--navy)]">No school provisioned</h1>
+          <p className="text-sm text-slate-600">
+            School profiles are created directly by Doodlepad administrators. Please contact your administrator to get your school set up.
+          </p>
+          <SetupSignOut />
+        </div>
+      </div>
+    )
+  }
+
+  if (progress.ready || normalizeModuleVisibility(school.module_visibility).onboarding_completed_at) {
+    redirect('/dashboard')
+  }
+
   const stepId = params.step || (progress.ready ? undefined : progress.next)
   const step = progress.steps.find((s) => s.id === stepId)
   if (params.step && !step && params.step !== 'enrolment') {

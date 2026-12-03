@@ -27,17 +27,47 @@ export async function POST(req: NextRequest) {
       )
     if (body.time_zone !== undefined && !isValidTimeZone(body.time_zone)) return NextResponse.json({ error: 'Choose a valid time zone.' }, { status: 400 })
     const db = createAdminClient()
-    const { data: school, error: readError } = await db
+    let { data: school, error: readError } = await db
       .from('schools')
       .select('id,module_visibility')
       .eq('operator_id', user.id)
       .maybeSingle()
     if (readError) throw readError
+
+    // Fall back to school_operators membership
+    if (!school) {
+      const { data: membership, error: membershipError } = await db
+        .from('school_operators')
+        .select('school_id')
+        .eq('user_id', user.id)
+        .eq('status', 'active')
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle()
+      if (membershipError) throw membershipError
+      if (membership?.school_id) {
+        const { data: memberSchool, error: schoolError } = await db
+          .from('schools')
+          .select('id,module_visibility')
+          .eq('id', membership.school_id)
+          .maybeSingle()
+        if (schoolError) throw schoolError
+        school = memberSchool
+      }
+    }
+
+    if (!school) {
+      return NextResponse.json(
+        { error: 'Schools can only be provisioned by a Doodlepad administrator. Please contact support or your administrator.' },
+        { status: 403 },
+      )
+    }
+
     const requestedModel: unknown = body.archetype
     const archetype = isSchoolArchetype(requestedModel) ? requestedModel : undefined
     const rawVisibility = body.module_visibility ?? body.moduleVisibility
-    const currentVisibility = normalizeModuleVisibility(school?.module_visibility)
-    const retainCurrentFeatures = school && archetype === detectArchetype(currentVisibility)
+    const currentVisibility = normalizeModuleVisibility(school.module_visibility)
+    const retainCurrentFeatures = archetype === detectArchetype(currentVisibility)
     const initialFlags = rawVisibility !== undefined
       ? normalizeModuleVisibility(rawVisibility)
       : retainCurrentFeatures
@@ -46,22 +76,16 @@ export async function POST(req: NextRequest) {
     const initialVisibility = archetype ? { ...initialFlags, school_model: archetype } : initialFlags
     delete initialVisibility.onboarding_completed_at
 
-    const details = { name, ...(body.time_zone ? { time_zone: body.time_zone } : {}), ...(archetype ? { module_visibility: { ...initialVisibility, ...(normalizeModuleVisibility(school?.module_visibility).onboarding_completed_at ? { onboarding_completed_at: normalizeModuleVisibility(school?.module_visibility).onboarding_completed_at } : {}) } } : {}) }
-    let query = school
-      ? db.from('schools').update(details).eq('id', school.id).eq('operator_id', user.id)
-      : db.from('schools').insert({
-          ...details,
-          operator_id: user.id,
-          module_visibility: initialVisibility,
-        })
-    if (school && archetype) {
+    const details = { name, ...(body.time_zone ? { time_zone: body.time_zone } : {}), ...(archetype ? { module_visibility: { ...initialVisibility, ...(normalizeModuleVisibility(school.module_visibility).onboarding_completed_at ? { onboarding_completed_at: normalizeModuleVisibility(school.module_visibility).onboarding_completed_at } : {}) } } : {}) }
+    let query = db.from('schools').update(details).eq('id', school.id)
+    if (archetype) {
       query = school.module_visibility === null || school.module_visibility === undefined
         ? query.is('module_visibility', null)
         : query.filter('module_visibility', 'eq', JSON.stringify(school.module_visibility))
     }
     const result = query.select('id,name')
-    const { data, error } = school ? await result.maybeSingle() : await result.single()
-    if (school && !error && !data) {
+    const { data, error } = await result.maybeSingle()
+    if (!error && !data) {
       return NextResponse.json({ error: 'School settings changed. Refresh and save again.' }, { status: 409 })
     }
     if (error) throw error

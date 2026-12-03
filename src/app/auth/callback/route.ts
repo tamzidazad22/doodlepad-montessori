@@ -21,13 +21,26 @@ export async function GET(req: NextRequest) {
 
       // Operators: check if they already have a school before sending to /getting-started
       if (role === 'operator') {
+        let hasSchool = false
         const { data: school } = await db
           .from('schools')
           .select('id')
           .eq('operator_id', data.user.id)
           .maybeSingle()
+        if (school) {
+          hasSchool = true
+        } else {
+          const { data: membership } = await db
+            .from('school_operators')
+            .select('id')
+            .eq('user_id', data.user.id)
+            .eq('status', 'active')
+            .limit(1)
+            .maybeSingle()
+          if (membership) hasSchool = true
+        }
         return NextResponse.redirect(
-          new URL(school ? '/dashboard' : '/getting-started', req.url),
+          new URL(hasSchool ? '/dashboard' : '/getting-started', req.url),
         )
       }
 
