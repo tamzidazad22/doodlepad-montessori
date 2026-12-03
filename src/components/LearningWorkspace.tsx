@@ -90,6 +90,7 @@ type SessionForm = {
   title?: string
   custom_topic?: string
   materials?: string
+  resources: LearningResource[]
   student_ids: string[]
   guide_ids: string[]
   starts_at: string
@@ -213,6 +214,9 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     [legacy, setLegacy] = useState('')
   const [sessionActivitySearch, setSessionActivitySearch] = useState('')
   const [showSwapActivityPicker, setShowSwapActivityPicker] = useState(false)
+  const [showActivityPicker, setShowActivityPicker] = useState(false)
+  const [showMaterialsSection, setShowMaterialsSection] = useState(false)
+  const [showRosterSection, setShowRosterSection] = useState(false)
   const [fullPreview, setFullPreview] = useState<{
     src: string
     title: string
@@ -598,6 +602,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
             title: initialTitle,
             custom_topic: initialTitle,
             materials: (s as any).materials || s.activity_snapshot?.materials || '',
+            resources: s.activity_snapshot?.resources || [],
             starts_at: zonedInput(s.starts_at, s.timezone),
             ends_at: zonedInput(s.ends_at, s.timezone),
           }
@@ -608,6 +613,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
             title: '',
             custom_topic: '',
             materials: '',
+            resources: [],
             student_ids: activeRosterIds(c?.student_ids, data?.students),
             guide_ids: activeRosterIds(c?.guide_ids, data?.teachers),
             starts_at: '',
@@ -620,6 +626,9 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     )
     setSessionActivitySearch('')
     setShowSwapActivityPicker(openPicker === true)
+    setShowActivityPicker(openPicker === true)
+    setShowMaterialsSection(false)
+    setShowRosterSection(false)
     setSeriesMode(false)
     const defaultStart = addDays(mondayOf(todayIn(data?.timeZone || DEFAULT_TIME_ZONE)), 7)
     setSeries({
@@ -1535,236 +1544,229 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
 
           {!seriesMode && (
             <>
-          {/* Activity / Curriculum Attachment Section */}
-          <div className="space-y-3 rounded-xl border border-[var(--line)] bg-slate-50/50 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h4 className="text-sm font-bold text-[var(--navy)] flex items-center gap-1.5">
-                  <BookOpen className="h-4 w-4 text-emerald-600" />
-                  Attach Activity from Curriculum Library
-                </h4>
-                <p className="text-xs text-slate-500">
-                  Reusable pedagogical templates containing lesson instructions, materials required, and learning objectives.
-                </p>
-              </div>
-
-              {session.activity_id && !showSwapActivityPicker && (
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setShowSwapActivityPicker(true)}
-                    className="text-xs"
-                  >
-                    Swap Activity
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      updateSession({
-                        activity_id: null,
-                      })
-                      setShowSwapActivityPicker(false)
-                    }}
-                    className="text-xs text-slate-600 hover:text-red-600"
-                  >
-                    Detach Activity
-                  </Button>
-                </div>
-              )}
-            </div>
-
-            {/* Attached Activity Card */}
-            {session.activity_id && (() => {
-              const attached = data.activities.find((a) => a.id === session.activity_id)
-              if (!attached) return null
-              return (
-                <div className="rounded-lg border border-emerald-200 bg-white p-3.5 space-y-2 shadow-2xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-emerald-700 uppercase tracking-wide">
-                      {attached.unit_title || 'Curriculum Unit'}
-                    </span>
-                    <span className="rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800 border border-emerald-200">
-                      Attached
-                    </span>
-                  </div>
-                  <h5 className="font-bold text-sm text-[var(--navy)]">{attached.title}</h5>
-                  {attached.goals?.length ? (
-                    <div className="text-xs text-slate-600">
-                      <span className="font-semibold text-slate-700">Learning Objectives: </span>
-                      {attached.goals.join('; ')}
+              {/* ── Curriculum Activity (collapsed by default) ── */}
+              {session.activity_id ? (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <BookOpen className="h-4 w-4 text-emerald-600 shrink-0" />
+                    <div className="min-w-0">
+                      <span className="text-xs font-semibold text-emerald-800 block">Curriculum Activity Attached</span>
+                      <span className="text-sm font-bold text-[var(--navy)] truncate block">
+                        {data.activities.find((a) => a.id === session.activity_id)?.title || 'Activity'}
+                      </span>
                     </div>
-                  ) : null}
-                  {attached.instructions && (
-                    <p className="text-xs text-slate-600 whitespace-pre-wrap">
-                      <span className="font-semibold text-slate-700">Instructions: </span>
-                      {attached.instructions}
-                    </p>
-                  )}
-                  {attached.materials && (
-                    <p className="text-xs text-slate-600 whitespace-pre-wrap">
-                      <span className="font-semibold text-slate-700">Materials: </span>
-                      {attached.materials}
-                    </p>
-                  )}
-                </div>
-              )
-            })()}
-
-            {/* Show search/picker if no activity attached OR teacher clicked "Swap Activity" */}
-            {(!session.activity_id || showSwapActivityPicker) && (
-              <div className="space-y-2.5 pt-1">
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1">
-                    <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-                    <Input
-                      placeholder="Search curriculum activities (title, unit, objectives)..."
-                      value={sessionActivitySearch}
-                      onChange={(e) => setSessionActivitySearch(e.target.value)}
-                      className="pl-8 text-xs bg-white"
-                    />
                   </div>
-                  {showSwapActivityPicker && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => { setShowActivityPicker(true); setShowSwapActivityPicker(true) }}
+                      className="text-xs"
+                    >
+                      Swap
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => { updateSession({ activity_id: null }); setShowActivityPicker(false); setShowSwapActivityPicker(false) }}
+                      className="text-xs text-slate-600 hover:text-red-600"
+                    >
+                      <X className="h-3 w-3" />
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowActivityPicker((v) => !v)}
+                  className={`flex w-full items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors ${
+                    showActivityPicker
+                      ? 'border-[var(--navy)] bg-[var(--bg-soft)] text-[var(--navy)]'
+                      : 'border-[var(--line)] bg-white text-slate-600 hover:text-[var(--navy)] hover:border-slate-300'
+                  }`}
+                >
+                  <BookOpen className="h-4 w-4" />
+                  {showActivityPicker ? 'Hide Activity Picker' : '+ Attach Curriculum Activity'}
+                </button>
+              )}
+
+              {/* Activity search picker */}
+              {((showActivityPicker && !session.activity_id) || showSwapActivityPicker) ? (
+                <div className="space-y-2.5 rounded-xl border border-[var(--line)] bg-slate-50/50 p-4">
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1">
+                      <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+                      <Input
+                        placeholder="Search curriculum activities (title, unit, objectives)..."
+                        value={sessionActivitySearch}
+                        onChange={(e) => setSessionActivitySearch(e.target.value)}
+                        className="pl-8 text-xs bg-white"
+                      />
+                    </div>
                     <Button
                       type="button"
                       size="sm"
                       variant="ghost"
-                      onClick={() => setShowSwapActivityPicker(false)}
+                      onClick={() => { setShowActivityPicker(false); setShowSwapActivityPicker(false) }}
                       className="text-xs"
                     >
-                      Cancel Swap
+                      <X className="h-3 w-3 mr-1" />Close
                     </Button>
-                  )}
-                </div>
-
-                {/* Filtered Activities List */}
-                <div className="max-h-56 overflow-y-auto space-y-2 rounded-lg border border-[var(--line)] bg-white p-2">
-                  {(() => {
-                    const q = sessionActivitySearch.trim().toLowerCase()
-                    const allUnarchived = data.activities.filter((a) => !a.archived)
-                    const classActs = available(cls)
-                    const filtered = allUnarchived.filter((act) => {
-                      if (!q) return true
-                      return (
-                        act.title.toLowerCase().includes(q) ||
-                        (act.unit_title && act.unit_title.toLowerCase().includes(q)) ||
-                        (act.instructions && act.instructions.toLowerCase().includes(q)) ||
-                        (act.materials && act.materials.toLowerCase().includes(q)) ||
-                        (act.goals && act.goals.some((g) => g.toLowerCase().includes(q)))
-                      )
-                    })
-
-                    if (filtered.length === 0) {
-                      return (
-                        <div className="p-3 space-y-2 text-center">
-                          <p className="text-xs text-slate-500">
-                            {q ? 'No curriculum activities match your search.' : 'No curriculum activities in library yet.'}
-                          </p>
-                          {!q && (
-                            <div className="flex flex-wrap items-center justify-center gap-2">
-                              <button
-                                type="button"
-                                disabled={startingStarterActivities}
-                                onClick={() => void handleGenerateStarterActivities()}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-800 disabled:pointer-events-none disabled:opacity-60"
-                              >
-                                {startingStarterActivities ? 'Adding…' : 'Add Starter Activity Pack (4)'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => editActivity()}
-                                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
-                              >
-                                <Plus className="h-3 w-3" /> Create new activity
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      )
-                    }
-
-                    return filtered.map((act) => {
-                      const isAttached = session.activity_id === act.id
-                      const isAssignedToClass = classActs.some((ca) => ca.id === act.id)
-                      return (
-                        <div
-                          key={act.id}
-                          className={`flex items-center justify-between gap-3 rounded-lg border p-2.5 transition-colors ${
-                            isAttached
-                              ? 'border-emerald-300 bg-emerald-50/70'
-                              : 'border-slate-200 bg-white hover:bg-slate-50'
-                          }`}
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-[11px] font-medium text-slate-500 truncate">
-                                {act.unit_title || 'General'}
-                              </span>
-                              {isAssignedToClass && (
-                                <span className="rounded bg-blue-50 px-1.5 py-0.2 text-[10px] font-medium text-blue-700 border border-blue-200">
-                                  Class Unit
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-xs font-bold text-slate-800 truncate">{act.title}</p>
-                            {act.goals?.length ? (
-                              <p className="text-[11px] text-slate-500 truncate">
-                                {act.goals[0]}
-                              </p>
-                            ) : null}
+                  </div>
+                  <div className="max-h-56 overflow-y-auto space-y-2 rounded-lg border border-[var(--line)] bg-white p-2">
+                    {(() => {
+                      const q = sessionActivitySearch.trim().toLowerCase()
+                      const allUnarchived = data.activities.filter((a) => !a.archived)
+                      const classActs = available(cls)
+                      const filtered = allUnarchived.filter((act) => {
+                        if (!q) return true
+                        return (
+                          act.title.toLowerCase().includes(q) ||
+                          (act.unit_title && act.unit_title.toLowerCase().includes(q)) ||
+                          (act.instructions && act.instructions.toLowerCase().includes(q)) ||
+                          (act.materials && act.materials.toLowerCase().includes(q)) ||
+                          (act.goals && act.goals.some((g) => g.toLowerCase().includes(q)))
+                        )
+                      })
+                      if (filtered.length === 0) {
+                        return (
+                          <div className="p-3 space-y-2 text-center">
+                            <p className="text-xs text-slate-500">
+                              {q ? 'No curriculum activities match your search.' : 'No curriculum activities in library yet.'}
+                            </p>
+                            {!q && (
+                              <div className="flex flex-wrap items-center justify-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={startingStarterActivities}
+                                  onClick={() => void handleGenerateStarterActivities()}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-800 disabled:pointer-events-none disabled:opacity-60"
+                                >
+                                  {startingStarterActivities ? 'Adding…' : 'Add Starter Activity Pack (4)'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => editActivity()}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+                                >
+                                  <Plus className="h-3 w-3" /> Create new activity
+                                </button>
+                              </div>
+                            )}
                           </div>
-
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={isAttached ? 'outline' : 'default'}
-                            onClick={() => {
-                              updateSession({
-                                activity_id: act.id,
-                                title: session.title || act.title,
-                                custom_topic: session.custom_topic || act.title,
-                              })
-                              setShowSwapActivityPicker(false)
-                            }}
-                            className={`text-xs shrink-0 ${
+                        )
+                      }
+                      return filtered.map((act) => {
+                        const isAttached = session.activity_id === act.id
+                        const isAssignedToClass = classActs.some((ca) => ca.id === act.id)
+                        return (
+                          <div
+                            key={act.id}
+                            className={`flex items-center justify-between gap-3 rounded-lg border p-2.5 transition-colors ${
                               isAttached
-                                ? 'border-emerald-400 text-emerald-800'
-                                : 'bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]'
+                                ? 'border-emerald-300 bg-emerald-50/70'
+                                : 'border-slate-200 bg-white hover:bg-slate-50'
                             }`}
                           >
-                            {isAttached ? (
-                              <>
-                                <Check className="h-3 w-3 mr-1 text-emerald-600" />
-                                Attached
-                              </>
-                            ) : (
-                              'Attach'
-                            )}
-                          </Button>
-                        </div>
-                      )
-                    })
-                  })()}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[11px] font-medium text-slate-500 truncate">
+                                  {act.unit_title || 'General'}
+                                </span>
+                                {isAssignedToClass && (
+                                  <span className="rounded bg-blue-50 px-1.5 py-0.2 text-[10px] font-medium text-blue-700 border border-blue-200">
+                                    Class Unit
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs font-bold text-slate-800 truncate">{act.title}</p>
+                              {act.goals?.length ? (
+                                <p className="text-[11px] text-slate-500 truncate">{act.goals[0]}</p>
+                              ) : null}
+                            </div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={isAttached ? 'outline' : 'default'}
+                              onClick={() => {
+                                updateSession({
+                                  activity_id: act.id,
+                                  title: session.title || act.title,
+                                  custom_topic: session.custom_topic || act.title,
+                                })
+                                setShowActivityPicker(false)
+                                setShowSwapActivityPicker(false)
+                              }}
+                              className={`text-xs shrink-0 ${
+                                isAttached
+                                  ? 'border-emerald-300 text-emerald-700'
+                                  : 'bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]'
+                              }`}
+                            >
+                              {isAttached ? (
+                                <><Check className="h-3 w-3 mr-1 text-emerald-600" />Attached</>
+                              ) : (
+                                'Attach'
+                              )}
+                            </Button>
+                          </div>
+                        )
+                      })
+                    })()}
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
+              ) : null}
 
-          {!session.activity_id && (
-            <label className="block text-sm">
-              Session Materials & Resources (optional)
-              <Textarea
-                rows={2}
-                maxLength={5000}
-                placeholder="Attach reading links, documents, video URLs, or notes for this session..."
-                value={session.materials || ''}
-                onChange={(e) => updateSession({ materials: e.target.value })}
-              />
-            </label>
-          )}
+              {/* ── Materials & Resources (collapsed by default) ── */}
+              <button
+                type="button"
+                onClick={() => setShowMaterialsSection((v) => !v)}
+                className={`flex w-full items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors ${
+                  showMaterialsSection
+                    ? 'border-[var(--navy)] bg-[var(--bg-soft)] text-[var(--navy)]'
+                    : 'border-[var(--line)] bg-white text-slate-600 hover:text-[var(--navy)] hover:border-slate-300'
+                }`}
+              >
+                <Presentation className="h-4 w-4" />
+                {showMaterialsSection ? 'Hide Materials & Resources' : '+ Add Materials & Resources'}
+                {(session.resources?.length > 0 || session.materials?.trim()) && (
+                  <span className="ml-auto rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                    {(session.resources?.length || 0) + (session.materials?.trim() ? 1 : 0)}
+                  </span>
+                )}
+              </button>
+
+              {showMaterialsSection && (
+                <div className="space-y-3 rounded-xl border border-[var(--line)] bg-slate-50/50 p-4">
+                  <div>
+                    <h4 className="text-sm font-bold text-[var(--navy)] flex items-center gap-1.5">
+                      <Presentation className="h-4 w-4 text-slate-500" />
+                      Session Materials & Resources
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      Attach PDFs, slides, images or video/web links shared with students for this session.
+                    </p>
+                  </div>
+                  <ResourceEditor
+                    items={session.resources || []}
+                    onChange={(res) => updateSession({ resources: res })}
+                    files={data.files}
+                  />
+                  <label className="block text-sm">
+                    Prep notes (text / links)
+                    <Textarea
+                      rows={2}
+                      maxLength={5000}
+                      placeholder="Reading links, documents, video URLs, or notes..."
+                      value={session.materials || ''}
+                      onChange={(e) => updateSession({ materials: e.target.value })}
+                      className="mt-1"
+                    />
+                  </label>
+                </div>
+              )}
             </>
           )}
           {cls && available(cls).length === 0 && (
@@ -1856,51 +1858,74 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
               onChange={(e) => updateSession({ timezone: e.target.value })}
             />
           </label>
-          <fieldset>
-            <legend className="mb-2 text-sm font-semibold">Students in this session</legend>
-            <div className="flex flex-wrap gap-4">
-              {eligibleStudents.map((p) => (
-                  <label className="flex items-center gap-2 text-sm" key={p.id}>
-                    <input
-                      type="checkbox"
-                      checked={session.student_ids.includes(p.id)}
-                      onChange={(e) =>
-                        updateSession({
-                          student_ids: e.target.checked
-                            ? [...new Set([...session.student_ids, p.id])]
-                            : session.student_ids.filter((id) => id !== p.id),
-                          adaptations: Object.fromEntries(
-                            Object.entries(session.adaptations).filter(([id]) => id !== p.id),
-                          ),
-                        })
-                      }
-                    />
-                    {name(p)}
-                  </label>
-                ))}
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend className="mb-2 text-sm font-semibold">Teachers</legend>
-            <div className="flex flex-wrap gap-4">
-              {eligibleTeachers.map((p) => (
-                  <label className="flex items-center gap-2 text-sm" key={p.id}>
-                    <input
-                      type="checkbox"
-                      checked={session.guide_ids.includes(p.id)}
-                      onChange={(e) =>
-                        updateSession({
-                          guide_ids: e.target.checked
-                            ? [...new Set([...session.guide_ids, p.id])]
-                            : session.guide_ids.filter((id) => id !== p.id),
-                        })
-                      }
-                    />
-                    {name(p)}
-                  </label>
-                ))}
-            </div>
-          </fieldset>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => setShowRosterSection((v) => !v)}
+              className={`flex w-full items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors ${
+                showRosterSection
+                  ? 'border-[var(--navy)] bg-[var(--bg-soft)] text-[var(--navy)]'
+                  : 'border-[var(--line)] bg-white text-slate-600 hover:text-[var(--navy)] hover:border-slate-300'
+              }`}
+            >
+              <span className="flex-1 text-left">
+                {showRosterSection
+                  ? 'Hide Roster & Guides'
+                  : `${session.student_ids.length} student${session.student_ids.length === 1 ? '' : 's'} & ${session.guide_ids.length} guide${session.guide_ids.length === 1 ? '' : 's'} assigned`}
+              </span>
+              <span className="text-xs text-slate-400">{showRosterSection ? 'Collapse' : 'Customize'}</span>
+            </button>
+
+            {showRosterSection && (
+              <div className="space-y-4 rounded-xl border border-[var(--line)] bg-slate-50/50 p-4">
+                <fieldset>
+                  <legend className="mb-2 text-sm font-semibold">Students in this session</legend>
+                  <div className="flex flex-wrap gap-4">
+                    {eligibleStudents.map((p) => (
+                      <label className="flex items-center gap-2 text-sm" key={p.id}>
+                        <input
+                          type="checkbox"
+                          checked={session.student_ids.includes(p.id)}
+                          onChange={(e) =>
+                            updateSession({
+                              student_ids: e.target.checked
+                                ? [...new Set([...session.student_ids, p.id])]
+                                : session.student_ids.filter((id) => id !== p.id),
+                              adaptations: Object.fromEntries(
+                                Object.entries(session.adaptations).filter(([id]) => id !== p.id),
+                              ),
+                            })
+                          }
+                        />
+                        {name(p)}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <fieldset>
+                  <legend className="mb-2 text-sm font-semibold">Teachers</legend>
+                  <div className="flex flex-wrap gap-4">
+                    {eligibleTeachers.map((p) => (
+                      <label className="flex items-center gap-2 text-sm" key={p.id}>
+                        <input
+                          type="checkbox"
+                          checked={session.guide_ids.includes(p.id)}
+                          onChange={(e) =>
+                            updateSession({
+                              guide_ids: e.target.checked
+                                ? [...new Set([...session.guide_ids, p.id])]
+                                : session.guide_ids.filter((id) => id !== p.id),
+                            })
+                          }
+                        />
+                        {name(p)}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              </div>
+            )}
+          </div>
           <details>
             <summary className="cursor-pointer text-sm font-semibold">
               Private adaptations and preparation

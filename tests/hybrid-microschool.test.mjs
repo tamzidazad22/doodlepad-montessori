@@ -44,12 +44,12 @@ test('hybrid taxonomy vocabulary', () => {
   assert.equal(v.educatorPlural, 'Teachers')
   assert.equal(v.classGroupSingular, 'Class')
   assert.equal(v.classGroupPlural, 'Classes')
-  assert.equal(v.calendarUnit, 'Weekly Schedule')
+  assert.equal(v.calendarUnit, 'Schedule')
   assert.equal(v.assessment, 'Mastery & Gradebook')
   assert.ok(v.pillLabel && v.badgeLabel && v.badgeDescription)
   const t = tax.getArchetypeTaxonomy('hybrid_microschool')
   assert.equal(t.assessmentLabel, 'Mastery & Gradebook')
-  assert.equal(t.scheduleLabel, 'Weekly Schedule')
+  assert.equal(t.scheduleLabel, 'Schedule')
   assert.equal(tax.getArchetypeTelemetryCards('hybrid_microschool').length, 4)
   assert.ok(tax.getArchetypeQuickActions('hybrid_microschool').length > 0)
 })
@@ -61,7 +61,7 @@ test('hybrid navigation reaches gradebook and gates modules', () => {
   assert.ok(gradebook, 'hybrid has /gradebook link')
   assert.equal(gradebook.label, 'Gradebook')
   assert.ok(!links.some((l) => l.href === '/learning-progress'), '/learning-progress must not appear for hybrid')
-  assert.ok(links.some((l) => l.label === 'Weekly Schedule'))
+  assert.ok(links.some((l) => l.label === 'Schedule'))
 
   const portfoliosOff = { ...m.ARCHETYPE_PRESETS.hybrid_microschool, portfolios: false }
   const kept = nav.filterNavigationByModules(groups, portfoliosOff).flatMap((g) => g.links)

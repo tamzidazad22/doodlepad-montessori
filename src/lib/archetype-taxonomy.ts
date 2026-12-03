@@ -41,7 +41,7 @@ export const ARCHETYPE_VOCABULARIES: Record<SchoolArchetype, ArchetypeVocabulary
     educatorPlural: 'Teachers',
     classGroupSingular: 'Class',
     classGroupPlural: 'Classes',
-    calendarUnit: 'Weekly Schedule',
+    calendarUnit: 'Schedule',
     assessment: 'Mastery & Gradebook',
     badgeLabel: '🌐 Hybrid Microschool',
     badgeDescription: 'Online multi-age classes, community projects, mastery reporting & gradebook',
@@ -315,7 +315,7 @@ export const ARCHETYPE_QUICK_ACTIONS: Record<SchoolArchetype, ArchetypeQuickActi
     { id: 'kiosk', label: 'Attendance', href: '/attendance', module: 'attendance', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
     { id: 'roster', label: 'Student Roster', href: '/students' },
     { id: 'portfolios', label: 'Mastery & Gradebook', href: '/learning-progress', module: 'portfolios', alternateModule: 'gradebook', submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
-    { id: 'calendar', label: 'Weekly Schedule', href: '/sessions', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
+    { id: 'calendar', label: 'Schedule', href: '/sessions', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
     { id: 'guides', label: 'Teachers & Staff', href: '/staff', submodule: 'staff.directory_roles', alternateSubmodule: 'staff.timeclock_timesheets' },
   ],
   childcare: [
@@ -457,7 +457,7 @@ export const ARCHETYPE_TAXONOMIES: Record<SchoolArchetype, ArchetypeTaxonomy> = 
     teachersLabel: 'Teachers',
     learnerLabel: 'Student',
     learnersLabel: 'Students',
-    scheduleLabel: 'Weekly Schedule',
+    scheduleLabel: 'Schedule',
     assessmentLabel: 'Mastery & Gradebook',
     telemetry: {
       card1: {

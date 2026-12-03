@@ -205,6 +205,7 @@ export function validateSession(value: unknown) {
     status: b.status,
     private_notes: typeof b.private_notes === 'string' ? text(b.private_notes, 5000) : '',
     adaptations: clean,
+    resources: Array.isArray(b.resources) ? resources(b.resources) : [],
   }
 }
 export function validateRecord(value: unknown) {

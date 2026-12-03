@@ -716,7 +716,7 @@ export async function POST(req: NextRequest) {
             instructions: '',
             goals: [],
             materials: payload.materials || '',
-            resources: [],
+            resources: payload.resources || [],
             archived: false,
             version: 1,
           },
@@ -783,7 +783,7 @@ export async function POST(req: NextRequest) {
             instructions: '',
             goals: [],
             materials: payload.materials || '',
-            resources: [],
+            resources: payload.resources || [],
             archived: false,
             version: 1,
           }

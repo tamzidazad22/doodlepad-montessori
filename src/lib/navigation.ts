@@ -266,7 +266,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         groupTitle: 'Learning & Studios',
         links: [
           { href: '/classes', label: 'Classes', section: 'classes', icon: 'classes', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
-          { href: '/sessions', label: isHybrid ? 'Weekly Schedule' : 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
+          { href: '/sessions', label: 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
           { href: '/curriculum', label: 'Curriculum', section: 'curriculum', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
           { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.weekly_themes' },
           { href: '/whiteboard', label: 'Whiteboard', section: 'whiteboard', icon: 'classes', module: 'curriculum', submodule: 'curriculum.whiteboard_studio' },

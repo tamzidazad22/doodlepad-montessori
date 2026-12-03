@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { Download, ExternalLink, File, FileSpreadsheet, FileText, Image as ImageIcon, Maximize2, X } from 'lucide-react'
+import { Download, ExternalLink, Eye, File, FileSpreadsheet, FileText, Image as ImageIcon, Maximize2, Play, Video, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { LearningResource } from '@/lib/learning-workflow'
@@ -20,6 +20,26 @@ export function isImageResource(r: LearningResource): boolean {
   )
 }
 
+export function isVideoResource(r: LearningResource): boolean {
+  const url = r.url || ''
+  return (
+    /youtube\.com\/watch\?v=/.test(url) ||
+    /youtu\.be\//.test(url) ||
+    /vimeo\.com\/\d+/.test(url)
+  )
+}
+
+function getVideoEmbedUrl(r: LearningResource): string {
+  const url = r.url || ''
+  const ytWatch = url.match(/youtube\.com\/watch\?v=([\w-]+)/)
+  if (ytWatch) return `https://www.youtube-nocookie.com/embed/${ytWatch[1]}`
+  const ytShort = url.match(/youtu\.be\/([\w-]+)/)
+  if (ytShort) return `https://www.youtube-nocookie.com/embed/${ytShort[1]}`
+  const vimeo = url.match(/vimeo\.com\/(\d+)/)
+  if (vimeo) return `https://player.vimeo.com/video/${vimeo[1]}`
+  return url
+}
+
 function getDocType(r: LearningResource): 'pdf' | 'sheet' | 'doc' | 'other' {
   const target = (r.title || r.url || '').toLowerCase()
   if (target.endsWith('.pdf')) return 'pdf'
@@ -36,6 +56,8 @@ export function ResourceLinks({
   emptyMessage?: string
 }) {
   const [lightbox, setLightbox] = useState<{ src: string; title: string; downloadUrl: string } | null>(null)
+  const [videoModal, setVideoModal] = useState<{ embedUrl: string; title: string } | null>(null)
+  const [pdfPreview, setPdfPreview] = useState<{ src: string; title: string } | null>(null)
 
   if (!items || items.length === 0) {
     if (emptyMessage) {
@@ -52,6 +74,35 @@ export function ResourceLinks({
           const previewUrl = r.file_id ? `/api/learning-files/${r.file_id}?preview=1` : r.url || ''
           const isImage = isImageResource(r)
           const docType = getDocType(r)
+
+          if (isVideoResource(r)) {
+            return (
+              <div
+                key={i}
+                className="flex items-center justify-between gap-3 rounded-[11px] border border-[var(--line)] bg-white p-2.5 shadow-sm transition hover:shadow"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-soft)] text-red-500">
+                    <Video size={18} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-[var(--navy)]" title={r.title}>
+                      {r.title}
+                    </p>
+                    <span className="truncate block text-[10px] text-[var(--slate)]">Video</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setVideoModal({ embedUrl: getVideoEmbedUrl(r), title: r.title })}
+                  className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)] shrink-0"
+                >
+                  <Play size={12} />
+                  Watch
+                </button>
+              </div>
+            )
+          }
 
           if (isImage) {
             return (
@@ -133,14 +184,26 @@ export function ResourceLinks({
                     <span className="text-[10px] text-[var(--slate)]">Attached file</span>
                   </div>
                 </div>
-                <a
-                  href={downloadUrl}
-                  download={r.title}
-                  className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)] shrink-0"
-                >
-                  <Download size={12} />
-                  Download
-                </a>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {docType === 'pdf' && (
+                    <button
+                      type="button"
+                      onClick={() => setPdfPreview({ src: previewUrl, title: r.title })}
+                      className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)]"
+                    >
+                      <Eye size={12} />
+                      Preview
+                    </button>
+                  )}
+                  <a
+                    href={downloadUrl}
+                    download={r.title}
+                    className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)]"
+                  >
+                    <Download size={12} />
+                    Download
+                  </a>
+                </div>
               </div>
             )
           }
@@ -173,6 +236,74 @@ export function ResourceLinks({
           )
         })}
       </div>
+
+      {videoModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={videoModal.title}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
+          onClick={() => setVideoModal(null)}
+        >
+          <div
+            className="relative flex w-full max-w-3xl flex-col overflow-hidden rounded-[13px] bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
+              <p className="truncate text-sm font-semibold text-[var(--navy)]">{videoModal.title}</p>
+              <button
+                type="button"
+                onClick={() => setVideoModal(null)}
+                className="rounded-md p-1 text-[var(--slate)] hover:bg-[var(--bg-soft)] hover:text-[var(--navy)]"
+                aria-label="Close video"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="relative w-full" style={{ paddingBottom: '56.25%' }}>
+              <iframe
+                src={videoModal.embedUrl}
+                title={videoModal.title}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                className="absolute inset-0 h-full w-full border-0"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pdfPreview && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={pdfPreview.title}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
+          onClick={() => setPdfPreview(null)}
+        >
+          <div
+            className="relative flex w-full max-w-4xl flex-col overflow-hidden rounded-[13px] bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
+              <p className="truncate text-sm font-semibold text-[var(--navy)]">{pdfPreview.title}</p>
+              <button
+                type="button"
+                onClick={() => setPdfPreview(null)}
+                className="rounded-md p-1 text-[var(--slate)] hover:bg-[var(--bg-soft)] hover:text-[var(--navy)]"
+                aria-label="Close PDF preview"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <iframe
+              src={pdfPreview.src}
+              title={pdfPreview.title}
+              className="w-full h-[75vh] rounded-md border-0"
+            />
+          </div>
+        </div>
+      )}
 
       {lightbox && (
         <div

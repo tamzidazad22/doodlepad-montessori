@@ -41,6 +41,7 @@ test('operator has grouped navigation sections', () => {
       'Assignments',
       'Daily Log & Attendance',
       'Progress Reports',
+      'Parent Education',
       'Tuition & Invoices',
       'Staff',
       'Payroll',
@@ -55,7 +56,7 @@ test('operator routes map accurately to active section indicators', () => {
   assert.equal(n.navigationSection('operator', '/curriculum'), 'curriculum')
   assert.equal(n.navigationSection('operator', '/teaching'), 'curriculum')
   assert.equal(n.navigationSection('operator', '/lesson-planning'), 'curriculum')
-  assert.equal(n.navigationSection('operator', '/courses'), 'curriculum')
+  assert.equal(n.navigationSection('operator', '/courses'), 'parent-education')
   assert.equal(n.navigationSection('operator', '/activities'), 'curriculum')
   assert.equal(n.navigationSection('operator', '/sessions'), 'schedule')
   assert.equal(n.navigationSection('operator', '/scheduling'), 'schedule')

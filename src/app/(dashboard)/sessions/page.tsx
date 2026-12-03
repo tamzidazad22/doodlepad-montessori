@@ -45,9 +45,9 @@ export default async function SessionsPage({
     const teacherWorkspace = role === 'teacher_guide' ? await getTeacherWorkspace(user).catch(() => null) : null
     const assignedClasses = teacherWorkspace && teacherWorkspace.schoolId === schoolId ? teacherWorkspace.classes : []
     const schoolClasses = isOperatorRole(role)
-      ? await admin.from('school_classes').select('id, name, grade_level').eq('school_id', schoolId).eq('archived', false).order('name')
+      ? await admin.from('school_classes').select('id, name, grade_notes').eq('school_id', schoolId).eq('archived', false).order('name')
       : null
-    const classrooms: { id: string; name: string; grade_level?: string | null }[] = isOperatorRole(role) ? schoolClasses?.data ?? [] : assignedClasses
+    const classrooms: { id: string; name: string; grade_notes?: string | null }[] = isOperatorRole(role) ? schoolClasses?.data ?? [] : assignedClasses
     classroomId = classrooms.find((classroom) => classroom.id === params.class)?.id ?? ''
     const staffMembersResult = isOperatorRole(role)
       ? await admin.from('staff_members').select('id, name, role').eq('school_id', schoolId).eq('status', 'active').order('name')
@@ -123,7 +123,7 @@ export default async function SessionsPage({
               <option value="">All classrooms</option>
               {classrooms.map((classroom) => (
                 <option key={classroom.id} value={classroom.id}>
-                  {classroom.name}{classroom.grade_level ? ` (${classroom.grade_level})` : ''}
+                  {classroom.name}{classroom.grade_notes ? ` (${classroom.grade_notes})` : ''}
                 </option>
               ))}
             </select>
