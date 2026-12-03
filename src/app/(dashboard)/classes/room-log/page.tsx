@@ -4,7 +4,7 @@ import { getRequestUser } from '@/lib/auth/request-user'
 import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { normalizeModuleVisibility } from '@/lib/modules'
+import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 
 export default async function RoomLogPage() {
   const user = await getRequestUser()
@@ -12,25 +12,17 @@ export default async function RoomLogPage() {
   const role = getUserRole(user)
   if (!isOperatorRole(role) && role !== 'teacher_guide') redirect(getRoleHomePath(role))
 
+  const { schoolId, moduleVisibility } = await getPrimarySchoolContextForUser(user, role)
+  if (!schoolId || !moduleVisibility.daily_care) redirect(getRoleHomePath(role))
+
   const admin = createAdminClient()
   const workspace = role === 'teacher_guide' ? await getTeacherWorkspace(user) : null
-  if (workspace && !workspace.schoolId) redirect(getRoleHomePath(role))
-  const schoolQuery = admin.from('schools').select('id,module_visibility')
-  const { data: school, error: schoolError } = await (workspace
-    ? schoolQuery.eq('id', workspace.schoolId ?? '')
-    : schoolQuery.eq('operator_id', user.id)
-  ).maybeSingle()
-
-  if (schoolError) throw new Error('We could not load your school. Try again.')
-  if (!school || !normalizeModuleVisibility(school.module_visibility).daily_care) {
-    redirect(getRoleHomePath(role))
-  }
 
   const { data: operatorRooms, error: roomsError } = workspace
     ? { data: null, error: null }
     : await admin.from('school_classes')
         .select('id,name')
-        .eq('school_id', school.id)
+        .eq('school_id', schoolId)
         .eq('archived', false)
         .order('name')
 

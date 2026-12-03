@@ -23,7 +23,9 @@ export async function getClassesContext() {
   if (error)
     return { error: 'We could not load your school. Try again.', status: 503 } as const
   return {
-    db,
+    db: admin,
+    admin,
+    userClient: db,
     schoolId,
     setupClassCount: Number(school?.setup_class_count) || 1,
   } as const

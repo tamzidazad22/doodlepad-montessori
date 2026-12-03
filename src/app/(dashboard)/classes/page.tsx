@@ -3,7 +3,6 @@ import { getClassesContext } from '@/lib/classes-server'
 import type { SchoolClass } from '@/lib/classes'
 import type { CurriculumPlan, Subject } from '@/lib/curriculum'
 import ClassesClient from './ClassesClient'
-import { createAdminClient } from '@/lib/supabase/admin'
 import { isAdmitted, isMissingColumn } from '@/lib/admission-access'
 import { detectArchetype, normalizeModuleVisibility } from '@/lib/modules'
 import { loadGrades } from '@/lib/grades-server'
@@ -24,10 +23,10 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
       />
     )
   }
-  const { db, schoolId, setupClassCount } = context
+  const { admin, schoolId, setupClassCount } = context
   const [classes, students, teachers, plans, subjects, upcoming, activitiesRes, gradesRes, school] = await Promise.all([
     (async () => {
-      let res: any = await db
+      let res: any = await admin
         .from('school_classes')
         .select(
           'id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, custom_subjects, materials, version, updated_at',
@@ -35,7 +34,7 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
         .eq('school_id', schoolId)
         .order('name')
       if (isMissingColumn(res.error)) {
-        res = await db
+        res = await admin
           .from('school_classes')
           .select(
             'id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, version, updated_at',
@@ -48,7 +47,7 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
     // Children still waiting on their admission fee cannot be placed in a class yet.
     (async () => {
       const query = (columns: string) =>
-        db.from('students').select(columns).eq('school_id', schoolId).order('first_name')
+        admin.from('students').select(columns).eq('school_id', schoolId).order('first_name')
       let result = await query('id, first_name, last_name, status, grade_level, admission_status')
       if (isMissingColumn(result.error)) result = await query('id, first_name, last_name, status, grade_level')
       return {
@@ -63,21 +62,21 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
         }>).filter(isAdmitted),
       }
     })(),
-    db
+    admin
       .from('staff_members')
       .select('id, name, email, status')
       .eq('school_id', schoolId)
       .eq('role', 'teacher_guide')
       .order('name'),
-    db
+    admin
       .from('curriculum_plans')
       .select(
         'id, subject_id, title, source_type, source_name, source_url, overview, goals, units, version, updated_at',
       )
       .eq('school_id', schoolId)
       .order('title'),
-    db.from('curriculum_subjects').select('id, name').eq('school_id', schoolId).order('name'),
-    createAdminClient()
+    admin.from('curriculum_subjects').select('id, name').eq('school_id', schoolId).order('name'),
+    admin
       .from('learning_sessions')
       .select('class_id,activity_snapshot,starts_at,timezone')
       .eq('school_id', schoolId)
@@ -85,14 +84,14 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
       .gte('ends_at', new Date().toISOString())
       .order('starts_at')
       .limit(200),
-    createAdminClient()
+    admin
       .from('learning_activities')
       .select('id, plan_id, unit_index, unit_title, title')
       .eq('school_id', schoolId)
       .eq('archived', false)
       .order('title'),
-    loadGrades(createAdminClient(), schoolId).catch(() => ({ grades: [] })),
-    db.from('schools').select('module_visibility').eq('id', schoolId).maybeSingle(),
+    loadGrades(admin, schoolId).catch(() => ({ grades: [] })),
+    admin.from('schools').select('module_visibility').eq('id', schoolId).maybeSingle(),
   ])
   const failed = [classes, students, teachers, plans, subjects].some((r) => r.error)
   // The earliest upcoming planned session for each class. This is a convenience, so a failed

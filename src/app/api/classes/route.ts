@@ -17,9 +17,10 @@ async function save(req: NextRequest, editing: boolean) {
   catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : 'Check the class form.' }, { status: 400 }) }
   // Children still waiting on their admission fee cannot be placed in a class.
   if (payload.student_ids.length) {
-    const { data: waiting } = await context.db
+    const { data: waiting } = await context.admin
       .from('students')
       .select('id')
+      .eq('school_id', context.schoolId)
       .in('id', payload.student_ids)
       .eq('admission_status', 'pending_payment')
     if (waiting?.length)
@@ -28,7 +29,7 @@ async function save(req: NextRequest, editing: boolean) {
   if (editing && (!isUuid(body.id) || !Number.isSafeInteger(body.version) || body.version < 1)) return NextResponse.json({ error: 'Refresh this class before editing.' }, { status: 400 })
 
   let result = await (editing
-    ? context.db
+    ? context.admin
         .from('school_classes')
         .update(payload)
         .eq('school_id', context.schoolId)
@@ -36,7 +37,7 @@ async function save(req: NextRequest, editing: boolean) {
         .eq('version', body.version)
         .select(FULL_COLUMNS)
         .maybeSingle()
-    : context.db
+    : context.admin
         .from('school_classes')
         .insert({ ...payload, school_id: context.schoolId })
         .select(FULL_COLUMNS)
@@ -45,7 +46,7 @@ async function save(req: NextRequest, editing: boolean) {
   if (result.error && isMissingColumn(result.error)) {
     const { custom_subjects, materials, ...fallbackPayload } = payload
     result = await (editing
-      ? context.db
+      ? context.admin
           .from('school_classes')
           .update(fallbackPayload)
           .eq('school_id', context.schoolId)
@@ -53,7 +54,7 @@ async function save(req: NextRequest, editing: boolean) {
           .eq('version', body.version)
           .select(FALLBACK_COLUMNS)
           .maybeSingle()
-      : context.db
+      : context.admin
           .from('school_classes')
           .insert({ ...fallbackPayload, school_id: context.schoolId })
           .select(FALLBACK_COLUMNS)

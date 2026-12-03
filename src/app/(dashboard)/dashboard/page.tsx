@@ -1,6 +1,5 @@
 import OnboardingPrompt from '@/components/OnboardingPrompt'
 import { isUuid } from '@/lib/curriculum'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ArrowRight } from 'lucide-react'
 import Link from 'next/link'
@@ -21,7 +20,6 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<{ week?: string; class?: string; teacher?: string }>
 }) {
-  const db = await createClient()
   const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
@@ -43,18 +41,18 @@ export default async function DashboardPage({
   const archetype = detectArchetype(v)
   const isChildcare = archetype === 'childcare'
   const [school, schoolWeek, students, setup, invoices, curriculumPlans] = await Promise.all([
-    db.from('schools').select('name,time_zone').eq('id', schoolId).single(),
+    admin.from('schools').select('name,time_zone').eq('id', schoolId).single(),
     !isChildcare && v.scheduling ? loadSchoolWeek(admin, schoolId, weekParam, undefined, {
       classId: classFilter || undefined,
       teacherId: teacherFilter || undefined,
     }) : null,
-    db
+    admin
       .from('students')
       .select('id', { count: 'exact', head: true })
       .eq('school_id', schoolId)
       .eq('status', 'active'),
     loadSetup(user.id).catch(() => null),
-    db
+    admin
       .from('invoices')
       .select('amount,currency,due_date')
       .eq('school_id', schoolId)
@@ -90,7 +88,7 @@ export default async function DashboardPage({
       .in('status', ['planned', 'completed'])
       .gte('starts_at', `${addDays(today, -1)}T00:00:00Z`)
       .lt('starts_at', `${addDays(today, 2)}T00:00:00Z`) : { data: [] },
-    db
+    admin
       .from('attendance')
       .select('student_id,status,check_in_at,check_out_at')
       .eq('school_id', schoolId)

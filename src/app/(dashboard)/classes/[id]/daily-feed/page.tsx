@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { normalizeModuleVisibility } from '@/lib/modules'
 import TeacherDailyFeedClient from './TeacherDailyFeedClient'
@@ -36,14 +37,8 @@ export default async function ClassDailyFeedPage({
 
   // Authorization check
   if (isOperatorRole(role)) {
-    const { data: school } = await admin
-      .from('schools')
-      .select('id')
-      .eq('id', schoolClass.school_id)
-      .eq('operator_id', user.id)
-      .maybeSingle()
-
-    if (!school) {
+    const { schoolId } = await getPrimarySchoolContextForUser(user, role)
+    if (schoolId !== schoolClass.school_id) {
       redirect(getRoleHomePath(role))
     }
   } else if (role === 'teacher_guide') {
