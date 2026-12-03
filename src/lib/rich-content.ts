@@ -65,15 +65,60 @@ export type InlineToken =
 /**
  * Extracts 11-character YouTube video ID from various YouTube URL formats:
  * - youtube.com/watch?v=...
+ * - m.youtube.com/watch?v=...
  * - youtu.be/...
  * - youtube.com/shorts/...
  * - youtube.com/embed/...
+ * - youtube.com/live/...
+ * - query parameters (?feature=shared, ?si=..., &t=..., ?v=... in any order)
  */
 export function extractYouTubeId(url: string): string | null {
   if (!url || typeof url !== 'string') return null
   const trimmed = url.trim()
+
+  // 1. URL-based robust parsing
+  try {
+    const withProto = trimmed.startsWith('http://') || trimmed.startsWith('https://') ? trimmed : `https://${trimmed}`
+    const parsed = new URL(withProto)
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
+
+    // youtu.be/<id>
+    if (host === 'youtu.be') {
+      const id = parsed.pathname.slice(1).split('/')[0]?.split('?')[0]
+      if (id && /^[a-zA-Z0-9_-]{11}$/.test(id)) {
+        return id
+      }
+    }
+
+    // youtube.com, m.youtube.com, youtube-nocookie.com, etc.
+    if (
+      host === 'youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'youtube-nocookie.com' ||
+      host.endsWith('.youtube.com')
+    ) {
+      // /watch?v=...
+      const vParam = parsed.searchParams.get('v')
+      if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) {
+        return vParam
+      }
+
+      // /embed/<id>, /shorts/<id>, /live/<id>, /v/<id>
+      const pathParts = parsed.pathname.split('/').filter(Boolean)
+      if (pathParts.length >= 2 && ['embed', 'shorts', 'live', 'v'].includes(pathParts[0].toLowerCase())) {
+        const id = pathParts[1].split('?')[0]
+        if (id && /^[a-zA-Z0-9_-]{11}$/.test(id)) {
+          return id
+        }
+      }
+    }
+  } catch {
+    // Fall back to regex
+  }
+
+  // 2. Regex fallback
   const match = trimmed.match(
-    /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|v\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i,
+    /(?:(?:m\.|www\.)?youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|v\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i,
   )
   return match ? match[1] : null
 }
@@ -86,6 +131,24 @@ export function extractYouTubeId(url: string): string | null {
 export function extractLoomId(url: string): string | null {
   if (!url || typeof url !== 'string') return null
   const trimmed = url.trim()
+
+  try {
+    const withProto = trimmed.startsWith('http://') || trimmed.startsWith('https://') ? trimmed : `https://${trimmed}`
+    const parsed = new URL(withProto)
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
+    if (host === 'loom.com' || host.endsWith('.loom.com')) {
+      const parts = parsed.pathname.split('/').filter(Boolean)
+      if (parts.length >= 2 && ['share', 'embed'].includes(parts[0].toLowerCase())) {
+        const id = parts[1].split('?')[0]
+        if (id && /^[a-zA-Z0-9_-]+$/.test(id)) {
+          return id
+        }
+      }
+    }
+  } catch {
+    // Fall back to regex
+  }
+
   const match = trimmed.match(/loom\.com\/(?:share|embed)\/([a-zA-Z0-9_-]+)/i)
   return match ? match[1] : null
 }
@@ -519,7 +582,10 @@ export function parseRichContent(markdown: string): RichBlock[] {
 
     // Bare YouTube URL on its own line
     const ytBareId = extractYouTubeId(trimmed)
-    if (ytBareId && /^https?:\/\/(?:www\.)?(?:youtube\.com|youtu\.be)\/[^\s]+$/.test(trimmed)) {
+    if (
+      ytBareId &&
+      /^https?:\/\/(?:[a-zA-Z0-9_-]+\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be)\/[^\s]+$/i.test(trimmed)
+    ) {
       blocks.push({ type: 'youtube', videoId: ytBareId, url: trimmed })
       i++
       continue
@@ -537,7 +603,10 @@ export function parseRichContent(markdown: string): RichBlock[] {
     }
 
     const loomBareId = extractLoomId(trimmed)
-    if (loomBareId && /^https?:\/\/(?:www\.)?loom\.com\/[^\s]+$/.test(trimmed)) {
+    if (
+      loomBareId &&
+      /^https?:\/\/(?:[a-zA-Z0-9_-]+\.)?loom\.com\/[^\s]+$/i.test(trimmed)
+    ) {
       blocks.push({ type: 'loom', videoId: loomBareId, url: trimmed })
       i++
       continue
@@ -627,7 +696,8 @@ export function parseRichContent(markdown: string): RichBlock[] {
         /^\[attachment:/i.test(nextTrim) ||
         /^\[link-preview:/i.test(nextTrim) ||
         /^!\[/.test(nextTrim) ||
-        (extractYouTubeId(nextTrim) && /^https?:\/\/(?:www\.)?(?:youtube\.com|youtu\.be)\/[^\s]+$/.test(nextTrim))
+        (extractYouTubeId(nextTrim) && /^https?:\/\/(?:[a-zA-Z0-9_-]+\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be)\/[^\s]+$/i.test(nextTrim)) ||
+        (extractLoomId(nextTrim) && /^https?:\/\/(?:[a-zA-Z0-9_-]+\.)?loom\.com\/[^\s]+$/i.test(nextTrim))
       ) {
         break
       }
@@ -861,4 +931,119 @@ export function renderRichContentToEmailHtml(content: string): string {
 
   return renderedBlocks.join('\n')
 }
+
+// ---------------------------------------------------------------------------
+// 8. Embedded Media Helpers & Extraction for Live Preview Fields
+// ---------------------------------------------------------------------------
+
+export interface EmbeddedMediaItem {
+  type: 'youtube' | 'loom' | 'link-preview'
+  url: string
+  videoId?: string
+  title: string
+  description?: string
+  thumbnail?: string
+  badge: string
+}
+
+export function escapeRegex(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&')
+}
+
+export function extractEmbeddedMedia(content: string): EmbeddedMediaItem[] {
+  if (!content) return []
+  const blocks = parseRichContent(content)
+  const items: EmbeddedMediaItem[] = []
+
+  for (const block of blocks) {
+    if (block.type === 'youtube') {
+      items.push({
+        type: 'youtube',
+        url: block.url,
+        videoId: block.videoId,
+        title: 'YouTube Video',
+        description: 'Watch video trailer on YouTube',
+        thumbnail: getYouTubeThumbnailUrl(block.videoId),
+        badge: 'YouTube',
+      })
+    } else if (block.type === 'loom') {
+      items.push({
+        type: 'loom',
+        url: block.url,
+        videoId: block.videoId,
+        title: 'Loom Video',
+        description: 'Watch video recording on Loom',
+        thumbnail: '',
+        badge: 'Loom',
+      })
+    } else if (block.type === 'link-preview') {
+      items.push({
+        type: 'link-preview',
+        url: block.data.url,
+        title: block.data.title || block.data.url,
+        description: block.data.description,
+        thumbnail: block.data.image,
+        badge: block.data.domain || 'Link',
+      })
+    }
+  }
+
+  return items
+}
+
+export function removeEmbeddedItem(
+  content: string,
+  item: { type: 'youtube' | 'loom' | 'link-preview'; url: string; videoId?: string },
+): string {
+  if (!content) return ''
+  const lines = content.replace(/\r\n/g, '\n').split('\n')
+  const newLines: string[] = []
+  let removed = false
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const trimmed = line.trim()
+
+    if (!removed) {
+      if (item.type === 'youtube') {
+        const isEmbedDirective = new RegExp(
+          `^\\[(?:embed:)?youtube\\]\\(${escapeRegex(item.url)}\\)$`,
+          'i',
+        ).test(trimmed)
+        const isBareYt =
+          (item.videoId && extractYouTubeId(trimmed) === item.videoId) ||
+          trimmed === item.url
+        if (isEmbedDirective || isBareYt) {
+          removed = true
+          continue
+        }
+      } else if (item.type === 'loom') {
+        const isEmbedDirective = new RegExp(
+          `^\\[(?:embed:)?loom\\]\\(${escapeRegex(item.url)}\\)$`,
+          'i',
+        ).test(trimmed)
+        const isBareLoom =
+          (item.videoId && extractLoomId(trimmed) === item.videoId) ||
+          trimmed === item.url
+        if (isEmbedDirective || isBareLoom) {
+          removed = true
+          continue
+        }
+      } else if (item.type === 'link-preview') {
+        const isPreviewDirective =
+          trimmed.startsWith('[link-preview:') &&
+          trimmed.endsWith(`(${item.url})`)
+        if (isPreviewDirective || trimmed === item.url) {
+          removed = true
+          continue
+        }
+      }
+    }
+
+    newLines.push(line)
+  }
+
+  return newLines.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
 
