@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { Backpack, Delete, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
@@ -23,6 +23,16 @@ export default function YoungLearnerLogin({
   // Fallback: manual username + PIN for edge cases; kiosk card pre-fills the username
   const [showManual, setShowManual] = useState(false)
   const [manualUsername, setManualUsername] = useState(initialLearner)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const pinRef = useRef(pin)
+  pinRef.current = pin
+  const loadingRef = useRef(loading)
+  loadingRef.current = loading
+  const showManualRef = useRef(showManual)
+  showManualRef.current = showManual
+  const manualUsernameRef = useRef(manualUsername)
+  manualUsernameRef.current = manualUsername
 
   function reset() {
     setPin('')
@@ -51,6 +61,7 @@ export default function YoungLearnerLogin({
         setError(data.error ?? "That code didn't work. Try your 6 numbers again.")
         setPin('')
         setLoading(false)
+        setTimeout(() => inputRef.current?.focus(), 50)
         return
       }
       const supabase = createClient()
@@ -62,6 +73,7 @@ export default function YoungLearnerLogin({
         setError("That code didn't work. Try your 6 numbers again.")
         setPin('')
         setLoading(false)
+        setTimeout(() => inputRef.current?.focus(), 50)
         return
       }
       router.push(getRoleHomePath('student'))
@@ -70,6 +82,7 @@ export default function YoungLearnerLogin({
       setError('Something went wrong. Ask your teacher for help.')
       setPin('')
       setLoading(false)
+      setTimeout(() => inputRef.current?.focus(), 50)
     }
   }
 
@@ -87,6 +100,7 @@ export default function YoungLearnerLogin({
         setError("That code didn't work. Try your 6 numbers again.")
         setPin('')
         setLoading(false)
+        setTimeout(() => inputRef.current?.focus(), 50)
         return
       }
       router.push(getRoleHomePath('student'))
@@ -95,22 +109,92 @@ export default function YoungLearnerLogin({
       setError('Something went wrong. Ask your teacher for help.')
       setPin('')
       setLoading(false)
+      setTimeout(() => inputRef.current?.focus(), 50)
+    }
+  }
+
+  function submitCode(code: string) {
+    if (loadingRef.current) return
+    if (showManualRef.current && manualUsernameRef.current.trim()) {
+      void signInManual(manualUsernameRef.current, code)
+    } else {
+      void signInByCode(code)
     }
   }
 
   function press(digit: string) {
-    if (loading || pin.length >= PIN_LENGTH) return
-    const next = pin + digit
+    if (loadingRef.current || pinRef.current.length >= PIN_LENGTH) return
+    const next = (pinRef.current + digit).slice(0, PIN_LENGTH)
     setPin(next)
     setError('')
     if (next.length === PIN_LENGTH) {
-      if (showManual && manualUsername.trim()) {
-        void signInManual(manualUsername, next)
-      } else {
-        void signInByCode(next)
-      }
+      submitCode(next)
     }
   }
+
+  function handleInputChange(e: React.ChangeEvent<HTMLInputElement>) {
+    if (loading) return
+    const cleaned = e.target.value.replace(/\D/g, '').slice(0, PIN_LENGTH)
+    setPin(cleaned)
+    setError('')
+    if (cleaned.length === PIN_LENGTH) {
+      submitCode(cleaned)
+    }
+  }
+
+  function handleInputKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      if (pin.length >= 4 && !loading) {
+        submitCode(pin)
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      close()
+    }
+  }
+
+  useEffect(() => {
+    if (!open) return
+
+    const timer = setTimeout(() => {
+      inputRef.current?.focus()
+    }, 50)
+
+    function handleGlobalKeyDown(e: KeyboardEvent) {
+      if (loadingRef.current) return
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        close()
+        return
+      }
+
+      const target = e.target as HTMLElement | null
+      if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') {
+        return
+      }
+
+      if (e.key >= '0' && e.key <= '9') {
+        e.preventDefault()
+        press(e.key)
+      } else if (e.key === 'Backspace') {
+        e.preventDefault()
+        setPin((p) => p.slice(0, -1))
+        setError('')
+      } else if (e.key === 'Enter') {
+        e.preventDefault()
+        if (pinRef.current.length >= 4) {
+          submitCode(pinRef.current)
+        }
+      }
+    }
+
+    window.addEventListener('keydown', handleGlobalKeyDown)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('keydown', handleGlobalKeyDown)
+    }
+  }, [open])
 
   return (
     <>
@@ -150,7 +234,7 @@ export default function YoungLearnerLogin({
                   🎒
                 </div>
                 <h2 className="text-lg font-bold text-[var(--navy)]">Enter your secret code</h2>
-                <p className="text-sm text-[var(--slate)]">Tap your 6 numbers to open your work.</p>
+                <p className="text-sm text-[var(--slate)]">Type or tap your 6 numbers to open your work.</p>
               </div>
 
               {showManual && (
@@ -161,6 +245,12 @@ export default function YoungLearnerLogin({
                   <input
                     value={manualUsername}
                     onChange={(e) => setManualUsername(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        inputRef.current?.focus()
+                      }
+                    }}
                     autoCapitalize="none"
                     autoComplete="username"
                     placeholder="username"
@@ -168,6 +258,29 @@ export default function YoungLearnerLogin({
                   />
                 </label>
               )}
+
+              {/* Direct Code Input Field */}
+              <div>
+                <label className="block">
+                  <span className="mb-1.5 block text-center text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
+                    Enter your 6-digit code
+                  </span>
+                  <input
+                    ref={inputRef}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    value={pin}
+                    onChange={handleInputChange}
+                    onKeyDown={handleInputKeyDown}
+                    placeholder="e.g. 21 - 3864"
+                    aria-label="Secret code"
+                    disabled={loading}
+                    className="w-full rounded-2xl border-2 border-[var(--line)] bg-[var(--bg-soft)]/50 px-4 py-3 text-center text-2xl font-bold tracking-widest text-[var(--navy)] placeholder:text-base placeholder:font-normal placeholder:tracking-normal placeholder:text-[var(--slate-light)] outline-none transition-colors focus:border-[var(--emerald)] focus:bg-white disabled:opacity-50"
+                  />
+                </label>
+              </div>
 
               {/* PIN progress dots */}
               <div className="flex items-center justify-center gap-3" aria-hidden="true">
