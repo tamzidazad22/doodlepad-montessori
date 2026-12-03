@@ -2634,28 +2634,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                             </p>
                           )}
                         </div>
-                      ) : (
-                        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 flex flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <span className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                              <Layers className="h-3.5 w-3.5 text-slate-500" />
-                              Standalone Learning Block
-                            </span>
-                            <p className="text-xs text-slate-500 mt-0.5">
-                              Subject session running independently without pre-bound curriculum. Attendance and notes fully supported.
-                            </p>
-                          </div>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => editSession(s, undefined, true)}
-                            className="text-xs shrink-0 bg-white"
-                          >
-                            <BookOpen className="h-3.5 w-3.5 text-slate-600 mr-1" />
-                            Attach Activity
-                          </Button>
-                        </div>
-                      )}
+                      ) : null}
 
                       {!s.activity_id && (s.activity_snapshot?.materials || (s as any).materials) && (
                         <p className="whitespace-pre-wrap text-sm text-slate-500">
@@ -2697,6 +2676,17 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                                   <Paperclip className="h-3.5 w-3.5 mr-1" />
                                   Attach Material / PDF
                                 </Button>
+                                {!s.activity_id && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="text-xs bg-white"
+                                    onClick={() => editSession(s, undefined, true)}
+                                  >
+                                    <BookOpen className="h-3.5 w-3.5 mr-1 text-slate-600" />
+                                    Attach Activity
+                                  </Button>
+                                )}
                                 <Link
                                   href={whiteboardHref(s.id, s.class_id)}
                                   className="inline-flex items-center gap-1.5 rounded-lg border-2 border-[var(--navy)] bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-[var(--navy-hover)] transition-colors"
@@ -2857,6 +2847,15 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                                   >
                                     + Attach a PDF, handout, or link
                                   </button>
+                                  {!s.activity_id && (
+                                    <button
+                                      type="button"
+                                      className="font-semibold text-slate-600 hover:text-slate-800 underline underline-offset-2 text-xs"
+                                      onClick={() => editSession(s, undefined, true)}
+                                    >
+                                      + Attach an activity
+                                    </button>
+                                  )}
                                   <Link
                                     href={whiteboardHref(s.id, s.class_id)}
                                     className="font-semibold text-indigo-600 hover:text-indigo-800 underline underline-offset-2"

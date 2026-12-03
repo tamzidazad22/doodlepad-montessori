@@ -82,25 +82,29 @@ test('session form activity picker shows Add Starter Activity Pack inline when l
 
 // ── 4. Scheduled sessions without activity show Attach Activity CTA ──────────
 
-test('session cards with null activity_id display the Attach Activity button', () => {
-  // Use the unique description text that only appears in the session card standalone block
-  const anchor = 'Subject session running independently without pre-bound curriculum'
-  const idx = workspaceSrc.indexOf(anchor)
-  assert.ok(idx !== -1, 'Standalone session description text must exist in session card')
-  const standaloneBlock = workspaceSrc.slice(idx, idx + 600)
+test('session cards with null activity_id display the Attach Activity button in materials toolbar', () => {
+  // The Attach Activity button must be in the Session Materials section, guarded by !s.activity_id
+  const materialsAnchor = 'Session Materials & Whiteboard Snapshots'
+  const idx = workspaceSrc.indexOf(materialsAnchor)
+  assert.ok(idx !== -1, 'Session Materials & Whiteboard Snapshots section must exist')
+  const materialsBlock = workspaceSrc.slice(idx, idx + 3000)
   assert.ok(
-    standaloneBlock.includes('Attach Activity'),
-    'Attach Activity button must be inside the standalone (no activity_id) block',
+    materialsBlock.includes('!s.activity_id'),
+    'Attach Activity guard (!s.activity_id) must be inside the Session Materials section',
+  )
+  assert.ok(
+    materialsBlock.includes('Attach Activity'),
+    'Attach Activity button must be inside the Session Materials section',
   )
 })
 
 test('Attach Activity button opens session form with activity picker', () => {
-  // The button near the standalone session description must call editSession with openPicker=true
-  const anchor = 'Subject session running independently without pre-bound curriculum'
-  const idx = workspaceSrc.indexOf(anchor)
-  const standaloneBlock = workspaceSrc.slice(idx, idx + 600)
+  // The Attach Activity button in the materials toolbar must call editSession with openPicker=true
+  const materialsAnchor = 'Session Materials & Whiteboard Snapshots'
+  const idx = workspaceSrc.indexOf(materialsAnchor)
+  const materialsBlock = workspaceSrc.slice(idx, idx + 3000)
   assert.ok(
-    standaloneBlock.includes('editSession(s, undefined, true)'),
+    materialsBlock.includes('editSession(s, undefined, true)'),
     'Attach Activity must call editSession with openPicker=true',
   )
 })
