@@ -73,7 +73,7 @@ function timeToMinutes(t: string) {
 
 function isMeetingUrl(loc?: string | null): boolean {
   if (!loc) return false
-  return /(?:meet\.google\.com|zoom\.us\/j|teams\.microsoft\.com\/l|whiteboard\.chat|miro\.com|canva\.com|https?:\/\/)/i.test(loc)
+  return /(?:meet\.google\.com|zoom\.us\/j|teams\.microsoft\.com\/l|whiteboard\.chat|canva\.com|https?:\/\/)/i.test(loc)
 }
 
 function normalizeMeetingUrl(loc: string): string {

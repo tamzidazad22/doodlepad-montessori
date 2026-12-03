@@ -2390,7 +2390,7 @@ export default function ClassWorkspace({
                 className="text-xs font-mono"
               />
               <p className="text-[11px] text-slate-400 mt-1">
-                YouTube, Vimeo, Loom, Figma, Miro, or any web resource.
+                YouTube, Vimeo, Loom, Figma, or any web resource.
               </p>
             </div>
 

@@ -252,7 +252,7 @@ export function drawObject(ctx: CanvasRenderingContext2D, o: BoardObject) {
       const w = Math.max(minW, contentW)
       const h = Math.max(minH, contentH)
 
-      // Miro-style sticky note: soft drop shadow, warm pale yellow tint, subtle amber border
+      // Sticky note: soft drop shadow, warm pale yellow tint, subtle amber border
       ctx.save()
       ctx.shadowColor = 'rgba(15, 23, 42, 0.12)'
       ctx.shadowBlur = 10

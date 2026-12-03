@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Check, Columns2, Download, ExternalLink, Focus, LayoutGrid, MessageSquarePlus, Minimize2, Paperclip, Presentation, Save, Users, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, ChevronUp, Columns2, Download, ExternalLink, Focus, LayoutGrid, MessageSquarePlus, Minimize2, Paperclip, Presentation, Save, Users, X } from 'lucide-react'
 import BoardCanvas, { MiniBoard, exportBoardPng, processImageFile, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import SharedBoardPanel from '@/components/whiteboard/SharedBoardPanel'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
@@ -230,6 +230,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
   const [disabledReason, setDisabledReason] = useState<string | null>(null)
   const [saveState, setSaveState] = useState<'local' | 'saving' | 'saved'>('local')
   const [exportOpen, setExportOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(true)
   const [studentTab, setStudentTab] = useState<'mine' | 'teacher' | 'shared'>('mine')
   // Collaborative board: on/off comes from the shared board; unavailable until the database is updated.
   const [sharedCollab, setSharedCollab] = useState(false)
@@ -732,7 +733,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
                   📢 Teacher opened the Shared Class Canvas — all students collaborate together
                 </p>
                 <p className="text-xs text-slate-600">
-                  Switch from your private slate to the shared Miro-style group canvas.
+                  Switch from your private slate to the shared class canvas.
                 </p>
               </div>
             </div>
@@ -756,7 +757,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
                 onClick={() => setStudentTab(t)}
                 className={`rounded-md px-3 py-1.5 text-xs font-semibold ${studentTab === t ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-slate-600'}`}
               >
-                {t === 'mine' ? 'My Private Slate' : t === 'teacher' ? 'Teacher Board' : 'Shared Class Canvas (Miro)'}
+                {t === 'mine' ? 'My Private Slate' : t === 'teacher' ? 'Teacher Board' : 'Shared Class Canvas'}
               </button>
             ))}
           </div>
@@ -993,46 +994,58 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
               }`}
             >
               <Users className="h-4 w-4 text-indigo-600" />
-              <span>Collaborative Canvas (Miro Board)</span>
+              <span>Collaborative Canvas</span>
             </button>
           </div>
 
-          {classroomMode === 'slates' && (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                aria-pressed={broadcasting}
-                onClick={() => {
-                  const next = !broadcasting
-                  setBroadcasting(next)
-                  dirty.current = true
-                  void putBoard('teacher', null, hist.present, template, false, next)
-                }}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
-                  broadcasting
-                    ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
-                    : 'border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)]'
-                }`}
-              >
-                <Presentation className="h-3.5 w-3.5" />
-                {broadcasting ? 'Broadcasting' : 'Broadcast Board'}
-              </button>
-              <button
-                type="button"
-                className={primary}
-                onClick={saveToSession}
-                disabled={busy || !session}
-                title={!session ? 'Select a session in the dropdown above to save' : undefined}
-              >
-                <Save className="h-4 w-4" />
-                {busy ? 'Saving...' : 'Save to Session'}
-              </button>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {classroomMode === 'slates' && (
+              <>
+                <button
+                  type="button"
+                  aria-pressed={broadcasting}
+                  onClick={() => {
+                    const next = !broadcasting
+                    setBroadcasting(next)
+                    dirty.current = true
+                    void putBoard('teacher', null, hist.present, template, false, next)
+                  }}
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
+                    broadcasting
+                      ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
+                      : 'border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)]'
+                  }`}
+                >
+                  <Presentation className="h-3.5 w-3.5" />
+                  {broadcasting ? 'Broadcasting' : 'Broadcast Board'}
+                </button>
+                <button
+                  type="button"
+                  className={primary}
+                  onClick={saveToSession}
+                  disabled={busy || !session}
+                  title={!session ? 'Select a session in the dropdown above to save' : undefined}
+                >
+                  <Save className="h-4 w-4" />
+                  {busy ? 'Saving...' : 'Save to Session'}
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => setSettingsOpen((open) => !open)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-[var(--bg-soft)] transition-colors shadow-2xs"
+              aria-expanded={settingsOpen}
+              title={settingsOpen ? 'Collapse settings toolbar' : 'Expand settings toolbar'}
+            >
+              {settingsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              <span>{settingsOpen ? 'Hide Settings' : 'Show Settings'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Clear, gentle guidance caption/pill */}
-        {classroomMode === 'slates' ? (
+        {settingsOpen && (classroomMode === 'slates' ? (
           <div className="flex items-center gap-2 rounded-lg bg-[var(--bg-soft)] px-3 py-1.5 text-xs text-slate-600">
             <span className="font-semibold text-[var(--navy)]">Mode:</span>
             <span>Independent practice · Each student works on their own board while you monitor progress in real-time.</span>
@@ -1042,10 +1055,10 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
             <span className="font-semibold text-indigo-950">Mode:</span>
             <span>Group workshop · Everyone is working together on one shared board with stickies, objects, images, and live cursors.</span>
           </div>
-        )}
+        ))}
 
         {/* Secondary sub-view pills for Individual Slates */}
-        {classroomMode === 'slates' && (
+        {settingsOpen && classroomMode === 'slates' && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2">
             <div className="inline-flex rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-0.5" role="tablist" aria-label="Individual slate view">
               {individualSubViews.map((t) => (
@@ -1072,7 +1085,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
         )}
       </div>
       {/* Tier 2: Activity + utilities (individual slates only) */}
-      {classroomMode === 'slates' && (
+      {settingsOpen && classroomMode === 'slates' && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
@@ -1237,7 +1250,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
         </div>
       )}
 
-      {classroomMode === 'slates' && view === 'board' && klass.students.length > 0 && (
+      {settingsOpen && classroomMode === 'slates' && view === 'board' && klass.students.length > 0 && (
         <div className="flex items-center gap-3" aria-label="Participants">
           <div className="flex -space-x-1.5">
             {klass.students.slice(0, 5).map((s, i) => {

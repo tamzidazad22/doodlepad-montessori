@@ -17,8 +17,12 @@ test('WhiteboardClient implements Primary Classroom Mode Switcher for teacher', 
     'Must render Individual Slates (Private Desks) primary mode option',
   )
   assert.ok(
-    clientSource.includes('Collaborative Canvas (Miro Board)'),
-    'Must render Collaborative Canvas (Miro Board) primary mode option',
+    clientSource.includes('Collaborative Canvas'),
+    'Must render Collaborative Canvas primary mode option',
+  )
+  assert.ok(
+    !clientSource.toLowerCase().includes('miro'),
+    'WhiteboardClient must not contain any Miro branding or mentions',
   )
   assert.ok(
     clientSource.includes('aria-label="Classroom mode"'),
@@ -107,7 +111,19 @@ test('WhiteboardClient implements Student View invitation banner and clear tab l
     'Must label student personal slate as "My Private Slate"',
   )
   assert.ok(
-    clientSource.includes('Shared Class Canvas (Miro)'),
-    'Must label collaborative board as "Shared Class Canvas (Miro)"',
+    clientSource.includes('Shared Class Canvas'),
+    'Must label collaborative board as "Shared Class Canvas"',
+  )
+})
+
+test('WhiteboardClient implements accessible collapsible settings', () => {
+  const clientSource = readSource('src/app/(dashboard)/whiteboard/WhiteboardClient.tsx')
+
+  assert.ok(
+    clientSource.includes('settingsOpen') &&
+      clientSource.includes('Hide Settings') &&
+      clientSource.includes('Show Settings') &&
+      clientSource.includes('aria-expanded'),
+    'WhiteboardClient must implement collapsible settings with accessible aria-expanded button',
   )
 })

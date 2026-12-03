@@ -34,10 +34,6 @@ test('detectInteractiveResource classifies boards and builds embeds', () => {
   assert.equal(wb.kind, 'whiteboard_chat')
   assert.equal(wb.iframeSafe, true)
 
-  const miro = detectInteractiveResource('https://miro.com/app/board/uXjVk=/')
-  assert.equal(miro.kind, 'miro')
-  assert.match(miro.embedUrl, /live-embed/)
-
   const canva = detectInteractiveResource('https://www.canva.com/design/DAF123/view')
   assert.equal(canva.kind, 'canva')
   assert.match(canva.embedUrl, /embed/)
@@ -49,7 +45,7 @@ test('detectInteractiveResource classifies boards and builds embeds', () => {
 
 test('extractSessionLinksFromNotes pulls meeting and board URLs out of notes', () => {
   const notes = `Tue hybrid block. Join: https://meet.google.com/abc-defg-hij
-Work on the board at https://miro.com/app/board/uXjVk=/ and sketch at https://whiteboard.chat/board/9.
+Work on the design at https://www.canva.com/design/DAF123/view and sketch at https://whiteboard.chat/board/9.
 Reference: https://example.com/reading (ignore this plain link).`
 
   const result = extractSessionLinksFromNotes(notes)
@@ -58,7 +54,7 @@ Reference: https://example.com/reading (ignore this plain link).`
   assert.equal(result.resources.length, 2)
   assert.deepEqual(
     result.resources.map((r) => r.kind).sort(),
-    ['miro', 'whiteboard_chat'],
+    ['canva', 'whiteboard_chat'],
   )
 })
 

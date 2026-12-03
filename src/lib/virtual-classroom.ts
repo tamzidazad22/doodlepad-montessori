@@ -17,7 +17,6 @@ export type MeetingProviderInfo = {
 
 export type InteractiveResourceKind =
   | 'whiteboard_chat'
-  | 'miro'
   | 'canva'
   | 'google_docs'
   | 'link'
@@ -110,15 +109,6 @@ export function detectInteractiveResource(url: string): InteractiveResourceInfo 
 
   if (host === 'whiteboard.chat' || host.endsWith('.whiteboard.chat')) {
     return { kind: 'whiteboard_chat', label: 'Whiteboard.chat', iframeSafe: true, embedUrl: href, url: href }
-  }
-
-  if (host === 'miro.com' || host.endsWith('.miro.com')) {
-    // Miro live-embed uses /app/live-embed/<boardId>/.
-    const match = parsed.pathname.match(/\/app\/board\/([^/]+)/)
-    const embedUrl = match
-      ? `https://miro.com/app/live-embed/${match[1]}/`
-      : href
-    return { kind: 'miro', label: 'Miro', iframeSafe: true, embedUrl, url: href }
   }
 
   if (host === 'canva.com' || host.endsWith('.canva.com')) {

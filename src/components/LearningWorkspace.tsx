@@ -2230,7 +2230,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-slate-600">Interactive board (Whiteboard.chat, Miro, Canva)</label>
+                  <label className="text-xs font-medium text-slate-600">Interactive board (Whiteboard.chat or Canva)</label>
                   <div className="flex gap-2">
                     <Input
                       value={boardUrl}
