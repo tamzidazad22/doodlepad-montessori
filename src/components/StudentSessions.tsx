@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { Pencil, Mic, Type as TypeIcon, RotateCcw, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -158,6 +158,84 @@ export default function StudentSessions({
     setRestored(false)
     setSelfReflection({})
   }
+  function openSessionEditor(s: Session) {
+    if (photoBusy) {
+      setError('Wait for your photo to finish attaching before switching sessions.')
+      return
+    }
+    if (
+      editor &&
+      editor.session !== s.id &&
+      !window.confirm('Switch to another session? Your draft stays saved on this device.')
+    ) {
+      return
+    }
+    const sessionWork = data.work.find((w) => w.session_id === s.id)
+    const draft = readDraft(s.id)
+    setRestored(Boolean(draft))
+    setEditor({
+      session: s.id,
+      response: draft?.response ?? (sessionWork?.response || ''),
+      resources: draft?.resources ?? (sessionWork?.resources || []),
+      version: sessionWork?.version || 0,
+    })
+    if (sessionWork?.self_reflection) {
+      setSelfReflection(sessionWork.self_reflection)
+    }
+
+    setTimeout(() => {
+      const el = document.getElementById(`session-${s.id}`)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        const ta = el.querySelector('textarea')
+        if (ta) ta.focus()
+      }
+    }, 60)
+  }
+
+  useEffect(() => {
+    function activateSession(sessionId: string) {
+      const session = data.sessions.find((s) => s.id === sessionId)
+      if (session) {
+        openSessionEditor(session)
+      } else {
+        const el = document.getElementById(`session-${sessionId}`)
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }
+      }
+    }
+
+    function checkHash() {
+      const hash = typeof window !== 'undefined' ? window.location.hash : ''
+      if (hash && hash.startsWith('#session-')) {
+        activateSession(hash.replace('#session-', ''))
+      }
+    }
+
+    checkHash()
+
+    const onHashChange = () => checkHash()
+    window.addEventListener('hashchange', onHashChange)
+
+    const handleAnchorClick = (e: MouseEvent) => {
+      const target = (e.target as HTMLElement)?.closest('a')
+      if (!target) return
+      const href = target.getAttribute('href')
+      if (href && href.startsWith('#session-')) {
+        const sessionId = href.replace('#session-', '')
+        e.preventDefault()
+        window.history.pushState(null, '', href)
+        activateSession(sessionId)
+      }
+    }
+    document.addEventListener('click', handleAnchorClick, true)
+
+    return () => {
+      window.removeEventListener('hashchange', onHashChange)
+      document.removeEventListener('click', handleAnchorClick, true)
+    }
+  }, [data.sessions, data.work])
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     if (!editor || photoBusy) return
@@ -419,29 +497,7 @@ export default function StudentSessions({
                     : ''
                 }`}
                 disabled={busy || photoBusy}
-                onClick={() => {
-                  if (photoBusy) {
-                    setError('Wait for your photo to finish attaching before switching sessions.')
-                    return
-                  }
-                  if (
-                    editor &&
-                    editor.session !== s.id &&
-                    !window.confirm('Switch to another session? Your draft stays saved on this device.')
-                  )
-                    return
-                  const draft = readDraft(s.id)
-                  setRestored(Boolean(draft))
-                  setEditor({
-                    session: s.id,
-                    response: draft?.response ?? (work?.response || ''),
-                    resources: draft?.resources ?? (work?.resources || []),
-                    version: work?.version || 0,
-                  })
-                  if (work?.self_reflection) {
-                    setSelfReflection(work.self_reflection)
-                  }
-                }}
+                onClick={() => openSessionEditor(s)}
               >
                 {work?.status === 'revision_requested'
                   ? 'Revise & Resubmit'
@@ -462,29 +518,7 @@ export default function StudentSessions({
                       : 'text-xs'
                   }`}
                   disabled={busy || photoBusy}
-                  onClick={() => {
-                    if (photoBusy) {
-                      setError('Wait for your photo to finish attaching before switching sessions.')
-                      return
-                    }
-                    if (
-                      editor &&
-                      editor.session !== s.id &&
-                      !window.confirm('Switch to another session? Your draft stays saved on this device.')
-                    )
-                      return
-                    const draft = readDraft(s.id)
-                    setRestored(Boolean(draft))
-                    setEditor({
-                      session: s.id,
-                      response: draft?.response ?? (work?.response || ''),
-                      resources: draft?.resources ?? (work?.resources || []),
-                      version: work?.version || 0,
-                    })
-                    if (work?.self_reflection) {
-                      setSelfReflection(work.self_reflection)
-                    }
-                  }}
+                  onClick={() => openSessionEditor(s)}
                 >
                   {work?.status === 'revision_requested'
                     ? 'Revise & Resubmit'

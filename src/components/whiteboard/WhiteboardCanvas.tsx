@@ -8,6 +8,7 @@ import {
   eraseAt,
   type BoardObject,
   type BoardTemplate,
+  type ImageObject,
   type ShapeKind,
 } from '@/lib/whiteboard'
 import { isCursorFresh, sharedAuthorColor, type ClientCursor } from '@/lib/whiteboard-shared'
@@ -16,6 +17,98 @@ export type ToolId = 'pen' | 'highlighter' | ShapeKind | 'text' | 'sticky' | 'er
 
 export const uid = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `o${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+
+// ---- Global Image Cache for Canvas Drawing --------------------------------------------------
+const imageCache = new Map<string, HTMLImageElement>()
+const imageListeners = new Set<() => void>()
+
+export function registerImageRepaintListener(cb: () => void): () => void {
+  imageListeners.add(cb)
+  return () => imageListeners.delete(cb)
+}
+
+function notifyImageLoaded() {
+  imageListeners.forEach((cb) => {
+    try {
+      cb()
+    } catch {
+      // ignore
+    }
+  })
+}
+
+function getImage(url: string): HTMLImageElement | null {
+  if (typeof window === 'undefined') return null
+  const cached = imageCache.get(url)
+  if (cached) {
+    return cached.complete && cached.naturalWidth > 0 ? cached : null
+  }
+  const img = new Image()
+  img.crossOrigin = 'anonymous'
+  img.onload = () => notifyImageLoaded()
+  img.onerror = () => {
+    // Keep placeholder or handle gracefully
+  }
+  img.src = url
+  imageCache.set(url, img)
+  return img.complete && img.naturalWidth > 0 ? img : null
+}
+
+/** Resize and encode an image File to a compact data URL and return an ImageObject */
+export async function processImageFile(file: File, targetX = 200, targetY = 150): Promise<ImageObject> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('Failed to read image file'))
+    reader.onload = () => {
+      const dataUrl = reader.result as string
+      const img = new Image()
+      img.onerror = () => reject(new Error('Failed to load image'))
+      img.onload = () => {
+        // Downscale large images to keep board payload under size limit
+        const maxW = 500
+        const maxH = 400
+        let w = img.naturalWidth || 400
+        let h = img.naturalHeight || 300
+        if (w > maxW || h > maxH) {
+          const ratio = Math.min(maxW / w, maxH / h)
+          w = Math.round(w * ratio)
+          h = Math.round(h * ratio)
+        }
+        const canvas = document.createElement('canvas')
+        canvas.width = w
+        canvas.height = h
+        const ctx = canvas.getContext('2d')
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, w, h)
+          const optimizedUrl = canvas.toDataURL('image/jpeg', 0.85)
+          // Pre-seed image cache
+          imageCache.set(optimizedUrl, img)
+          resolve({
+            id: uid(),
+            type: 'image',
+            url: optimizedUrl,
+            x: Math.min(Math.max(targetX, 0), BOARD_WIDTH - w),
+            y: Math.min(Math.max(targetY, 0), BOARD_HEIGHT - h),
+            width: w,
+            height: h,
+          })
+        } else {
+          resolve({
+            id: uid(),
+            type: 'image',
+            url: dataUrl,
+            x: Math.min(Math.max(targetX, 0), BOARD_WIDTH - w),
+            y: Math.min(Math.max(targetY, 0), BOARD_HEIGHT - h),
+            width: w,
+            height: h,
+          })
+        }
+      }
+      img.src = dataUrl
+    }
+    reader.readAsDataURL(file)
+  })
+}
 
 // ---- Rendering (shared by the live board, mini tiles and PNG export) --------------------------
 
@@ -147,25 +240,67 @@ export function drawObject(ctx: CanvasRenderingContext2D, o: BoardObject) {
       ctx.stroke()
       if (o.shape === 'arrow') drawArrowHead(ctx, o.x1, o.y1, o.x2, o.y2, 14 + o.width * 2)
     }
-  } else {
+  } else if (o.type === 'text') {
     const lines = o.text.split('\n')
     ctx.font = `600 ${o.size}px "Plus Jakarta Sans", system-ui, sans-serif`
     ctx.textBaseline = 'top'
     if (o.variant === 'sticky') {
-      const w = Math.max(...lines.map((l) => ctx.measureText(l).width), 60) + 32
-      const h = lines.length * o.size * 1.3 + 28
-      ctx.fillStyle = '#fef3c7'
-      ctx.strokeStyle = '#d97706'
-      ctx.lineWidth = 2
+      const minW = 160
+      const minH = 120
+      const contentW = Math.max(...lines.map((l: string) => ctx.measureText(l).width), 60) + 36
+      const contentH = lines.length * o.size * 1.35 + 32
+      const w = Math.max(minW, contentW)
+      const h = Math.max(minH, contentH)
+
+      // Miro-style sticky note: soft drop shadow, warm pale yellow tint, subtle amber border
+      ctx.save()
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.12)'
+      ctx.shadowBlur = 10
+      ctx.shadowOffsetX = 2
+      ctx.shadowOffsetY = 4
+
+      ctx.fillStyle = '#fef9c3' // yellow-100 sticky note paper
+      ctx.strokeStyle = '#fde047' // yellow-300 border
+      ctx.lineWidth = 1.5
       ctx.beginPath()
-      ctx.roundRect(o.x, o.y, w, h, 10)
+      ctx.roundRect(o.x, o.y, w, h, 8)
       ctx.fill()
       ctx.stroke()
-      ctx.fillStyle = o.color
-      lines.forEach((l, i) => ctx.fillText(l, o.x + 16, o.y + 14 + i * o.size * 1.3))
+      ctx.restore()
+
+      ctx.fillStyle = o.color || '#1e293b'
+      lines.forEach((l: string, i: number) => ctx.fillText(l, o.x + 18, o.y + 16 + i * o.size * 1.35))
     } else {
       ctx.fillStyle = o.color
-      lines.forEach((l, i) => ctx.fillText(l, o.x, o.y + i * o.size * 1.3))
+      lines.forEach((l: string, i: number) => ctx.fillText(l, o.x, o.y + i * o.size * 1.3))
+    }
+  } else if (o.type === 'image') {
+    const img = getImage(o.url)
+    if (img) {
+      ctx.save()
+      // Subtle shadow for placed images
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.1)'
+      ctx.shadowBlur = 8
+      ctx.shadowOffsetX = 1
+      ctx.shadowOffsetY = 3
+      ctx.drawImage(img, o.x, o.y, o.width, o.height)
+      ctx.restore()
+    } else {
+      // Placeholder while loading
+      ctx.save()
+      ctx.fillStyle = '#f1f5f9'
+      ctx.strokeStyle = '#cbd5e1'
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.roundRect(o.x, o.y, o.width, o.height, 6)
+      ctx.fill()
+      ctx.stroke()
+      ctx.fillStyle = '#64748b'
+      ctx.font = '500 18px "Plus Jakarta Sans", system-ui, sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText('Loading image...', o.x + o.width / 2, o.y + o.height / 2)
+      ctx.restore()
     }
   }
   ctx.restore()
@@ -325,12 +460,81 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
     paint()
   }, [paint])
 
+  // Repaint canvas when cached images finish loading
+  useEffect(() => {
+    return registerImageRepaintListener(() => {
+      paint()
+    })
+  }, [paint])
+
   const toBoard = (e: React.PointerEvent) => {
     const rect = canvasRef.current!.getBoundingClientRect()
     return {
       x: Math.round(((e.clientX - rect.left) / rect.width) * BOARD_WIDTH * 10) / 10,
       y: Math.round(((e.clientY - rect.top) / rect.height) * BOARD_HEIGHT * 10) / 10,
     }
+  }
+
+  const handleInsertImageAt = useCallback(
+    async (file: File, bx: number, by: number) => {
+      if (readOnly || objects.length >= MAX_OBJECTS) return
+      try {
+        const imageObj = await processImageFile(file, bx, by)
+        onChange([...objects, imageObj])
+        onActivity?.()
+      } catch (err) {
+        console.error('Failed to insert image:', err)
+      }
+    },
+    [readOnly, objects, onChange, onActivity]
+  )
+
+  // Clipboard paste listener: paste image files onto board
+  useEffect(() => {
+    if (readOnly) return
+    const handlePaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items
+      if (!items) return
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i]
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile()
+          if (file) {
+            e.preventDefault()
+            // Place near center if no specific cursor target
+            handleInsertImageAt(file, 400, 250)
+            break
+          }
+        }
+      }
+    }
+    window.addEventListener('paste', handlePaste)
+    return () => window.removeEventListener('paste', handlePaste)
+  }, [readOnly, handleInsertImageAt])
+
+  const onDragOver = (e: React.DragEvent) => {
+    if (readOnly) return
+    if (e.dataTransfer.types.includes('Files')) {
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'copy'
+    }
+  }
+
+  const onDrop = (e: React.DragEvent) => {
+    if (readOnly) return
+    e.preventDefault()
+    const files = e.dataTransfer.files
+    if (!files || files.length === 0) return
+    const file = files[0]
+    if (!file.type.startsWith('image/')) return
+    const rect = canvasRef.current?.getBoundingClientRect()
+    let bx = 300
+    let by = 200
+    if (rect) {
+      bx = Math.round(((e.clientX - rect.left) / rect.width) * BOARD_WIDTH)
+      by = Math.round(((e.clientY - rect.top) / rect.height) * BOARD_HEIGHT)
+    }
+    handleInsertImageAt(file, bx, by)
   }
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -415,6 +619,8 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
           onPointerMove={onPointerMove}
           onPointerUp={finish}
           onPointerCancel={finish}
+          onDragOver={onDragOver}
+          onDrop={onDrop}
         />
         {cursors && cursors.length > 0 && (() => {
           const now = Date.now()
@@ -427,8 +633,8 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
               viewBox={`0 0 ${scaledWidth} ${scaledHeight}`}
             >
               {fresh.map((cursor) => {
-                const cx = (cursor.x / 1200) * scaledWidth
-                const cy = (cursor.y / 800) * scaledHeight
+                const cx = (cursor.x / BOARD_WIDTH) * scaledWidth
+                const cy = (cursor.y / BOARD_HEIGHT) * scaledHeight
                 return (
                   <g key={cursor.by} style={{ transform: `translate(${cx}px, ${cy}px)`, transition: 'transform 120ms ease-out, opacity 200ms ease-in-out' }}>
                     <path d="M0 0 L0 16 L4 12 L8 20 L10 19 L6 11 L12 11 Z" fill={cursor.color} stroke="white" strokeWidth="1" />
@@ -470,10 +676,19 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
               if (e.key === 'Escape') setTextEdit(null)
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) commitText()
             }}
-            placeholder="Type, then click away"
-            rows={2}
-            className="absolute rounded-md border border-[var(--emerald-dark)] bg-white/90 p-1 text-slate-900 shadow outline-none"
-            style={{ left: textEdit.x * scale, top: textEdit.y * scale, width: 220, fontSize: Math.max(12, 32 * scale) }}
+            placeholder={tool === 'sticky' ? 'Write sticky note...' : 'Type text...'}
+            rows={tool === 'sticky' ? 3 : 2}
+            className={`absolute rounded-lg p-2.5 text-slate-900 shadow-md outline-none transition-all ${
+              tool === 'sticky'
+                ? 'border border-amber-300 bg-amber-50/95 font-medium shadow-amber-900/10'
+                : 'border border-[var(--emerald-dark)] bg-white/95 font-normal'
+            }`}
+            style={{
+              left: textEdit.x * scale,
+              top: textEdit.y * scale,
+              width: tool === 'sticky' ? 240 : 220,
+              fontSize: Math.max(13, 28 * scale),
+            }}
           />
         )}
       </div>

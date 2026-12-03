@@ -172,3 +172,24 @@ test('editSession function signature accepts openPicker parameter', () => {
     'editSession must set showSwapActivityPicker from openPicker flag',
   )
 })
+
+// ── 8. Consolidated Attendance Dropdown Popover ─────────────────────────────
+
+test('LearningWorkspace renders consolidated Record Attendance popover dropdown button instead of raw pills', () => {
+  assert.ok(
+    workspaceSrc.includes('Record Attendance ('),
+    'Consolidated Record Attendance button must be present in LearningWorkspace toolbar',
+  )
+  assert.ok(
+    workspaceSrc.includes('recorded)'),
+    'Record Attendance button must display recorded/total counts',
+  )
+  assert.ok(
+    workspaceSrc.includes('setAttendancePopoverSessionId'),
+    'Popover toggle state handler must be present',
+  )
+  assert.ok(
+    workspaceSrc.includes('blankRecord(s.id, id)'),
+    'Student selection in popover must open record modal with blankRecord fallback',
+  )
+})

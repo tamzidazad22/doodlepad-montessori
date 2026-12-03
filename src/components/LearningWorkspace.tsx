@@ -1,7 +1,7 @@
 'use client'
 import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
 import { addDays, isDateString, localDateTime, todayIn } from '@/lib/week-calendar'
-import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
@@ -12,7 +12,7 @@ import { summarizeObjectives } from '@/lib/activity-summary'
 import { ResourceEditor, ResourceLinks, isImageResource } from '@/components/LearningResources'
 import MasteryRubricView from '@/components/mastery/MasteryRubricView'
 import { buildMasteryByStudent } from '@/lib/mastery-progress'
-import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download, Paperclip } from 'lucide-react'
+import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download, Paperclip, ChevronDown } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { STARTER_ACTIVITY_PRESETS, extractActivityTags } from '@/lib/starter-activities'
 import { detectMeetingProvider, detectInteractiveResource } from '@/lib/virtual-classroom'
@@ -308,6 +308,28 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     note: string
     busy: boolean
   } | null>(null)
+  const [attendancePopoverSessionId, setAttendancePopoverSessionId] = useState<string | null>(null)
+  const attendancePopoverRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!attendancePopoverSessionId) return
+    const handleClickOutside = (e: MouseEvent) => {
+      if (attendancePopoverRef.current && !attendancePopoverRef.current.contains(e.target as Node)) {
+        setAttendancePopoverSessionId(null)
+      }
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAttendancePopoverSessionId(null)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [attendancePopoverSessionId])
 
   async function handleRequestRevision(sessionId: string, studentId: string, revisionNote: string) {
     if (!revisionNote.trim()) return
@@ -2872,45 +2894,99 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                       {s.private_notes && (
                         <p className="text-sm text-slate-500">Private preparation: {s.private_notes}</p>
                       )}
-                      {s.student_ids.length > 0 && (
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-medium text-slate-500">Attendance and progress</p>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 text-xs bg-white"
-                            disabled={s.status === 'cancelled' || busy}
-                            onClick={() => setUploadWorkModal(s)}
-                          >
-                            <Upload className="h-3.5 w-3.5 mr-1" />
-                            Upload Student Work
-                          </Button>
-                        </div>
-                      )}
-                      <div className="flex flex-wrap gap-2">
-                        {s.student_ids.map((id) => {
-                          const r = data.records.find((r) => r.session_id === s.id && r.student_id === id)
-                          return (
-                            <Button
-                              key={id}
-                              variant="ghost"
-                              size="sm"
-                              className="h-7 px-2 text-xs font-medium border border-[var(--line)] bg-white shadow-2xs rounded-lg"
-                              disabled={s.status === 'cancelled' || busy}
-                              onClick={() => {
-                                if (dirty && !window.confirm('Discard unsaved changes?')) return
-                                setRecord(r || blankRecord(s.id, id))
-                                setSession(null)
-                                setActivity(null)
-                                setDirty(false)
-                              }}
-                            >
-                              {name(data.students.find((p) => p.id === id))} ·{' '}
-                              {r ? label(r.attendance) : 'Not recorded'}
-                            </Button>
-                          )
-                        })}
-                      </div>
+                      {s.student_ids.length > 0 && (() => {
+                        const recordedCount = s.student_ids.filter((id) =>
+                          data.records.some((r) => r.session_id === s.id && r.student_id === id),
+                        ).length
+                        const isPopoverOpen = attendancePopoverSessionId === s.id
+
+                        return (
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs font-medium text-slate-500">Attendance and progress</p>
+                            <div className="flex items-center gap-2">
+                              <div
+                                className="relative"
+                                ref={isPopoverOpen ? attendancePopoverRef : undefined}
+                              >
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 text-xs bg-white font-medium inline-flex items-center gap-1 shadow-2xs"
+                                  disabled={s.status === 'cancelled' || busy}
+                                  aria-expanded={isPopoverOpen}
+                                  aria-haspopup="true"
+                                  onClick={() =>
+                                    setAttendancePopoverSessionId((prev) => (prev === s.id ? null : s.id))
+                                  }
+                                >
+                                  Record Attendance ({recordedCount}/{s.student_ids.length} recorded)
+                                  <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-150 ${isPopoverOpen ? 'rotate-180' : ''}`} />
+                                </Button>
+
+                                {isPopoverOpen && (
+                                  <div
+                                    role="menu"
+                                    aria-label="Enrolled students attendance"
+                                    className="absolute right-0 top-full mt-1.5 z-30 w-72 rounded-xl border border-[var(--line)] bg-white p-1.5 shadow-lg space-y-0.5"
+                                  >
+                                    <div className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-100 mb-1">
+                                      Enrolled Students ({s.student_ids.length})
+                                    </div>
+                                    <div className="max-h-60 overflow-y-auto space-y-0.5">
+                                      {s.student_ids.map((id) => {
+                                        const r = data.records.find((rec) => rec.session_id === s.id && rec.student_id === id)
+                                        const student = data.students.find((p) => p.id === id)
+                                        const studentName = name(student)
+                                        return (
+                                          <button
+                                            key={id}
+                                            type="button"
+                                            role="menuitem"
+                                            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs text-slate-700 hover:bg-slate-100 transition-colors text-left font-medium"
+                                            disabled={s.status === 'cancelled' || busy}
+                                            onClick={() => {
+                                              if (dirty && !window.confirm('Discard unsaved changes?')) return
+                                              setRecord(r || blankRecord(s.id, id))
+                                              setSession(null)
+                                              setActivity(null)
+                                              setDirty(false)
+                                              setAttendancePopoverSessionId(null)
+                                            }}
+                                          >
+                                            <span className="truncate">{studentName}</span>
+                                            {r ? (
+                                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-1.5 py-0.5 shrink-0">
+                                                <Check className="h-3 w-3 text-emerald-600" />
+                                                {label(r.attendance)}
+                                              </span>
+                                            ) : (
+                                              <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 shrink-0">
+                                                <span className="h-1.5 w-1.5 rounded-full bg-slate-300" />
+                                                Not recorded
+                                              </span>
+                                            )}
+                                          </button>
+                                        )
+                                      })}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs bg-white"
+                                disabled={s.status === 'cancelled' || busy}
+                                onClick={() => setUploadWorkModal(s)}
+                              >
+                                <Upload className="h-3.5 w-3.5 mr-1" />
+                                Upload Student Work
+                              </Button>
+                            </div>
+                          </div>
+                        )
+                      })()}
                       {data.work
                         .filter((w) => w.session_id === s.id)
                         .map((w) => {

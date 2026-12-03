@@ -87,6 +87,34 @@ test('only staff switch collaboration on or off, and students are blocked while 
   const off = sh.applySharedChange(on.doc, { collaborative: false }, teacher)
   assert.equal(off.doc.collaborative, undefined)
 })
+test('permission lock freezes student drawing and staff can toggle lock', () => {
+  // Staff toggles locked: true
+  const lockedDoc = sh.applySharedChange(board([], true), { locked: true }, teacher)
+  assert.equal(lockedDoc.ok, true)
+  assert.equal(lockedDoc.doc.locked, true)
+  assert.equal(lockedDoc.doc.collaborative, undefined)
+
+  // Non-staff submission is rejected when board is locked
+  const studentAdd = sh.applySharedChange(lockedDoc.doc, { add: [stroke('s1')] }, ana)
+  assert.equal(studentAdd.ok, false)
+  assert.equal(studentAdd.status, 403)
+
+  // Staff can still draw when board is locked (teacher presenting)
+  const teacherAdd = sh.applySharedChange(lockedDoc.doc, { add: [stroke('t1')] }, teacher)
+  assert.equal(teacherAdd.ok, true)
+  assert.deepEqual(ids(teacherAdd.doc), ['t1'])
+
+  // Staff unlocks board
+  const unlockedDoc = sh.applySharedChange(teacherAdd.doc, { locked: false, collaborative: true }, teacher)
+  assert.equal(unlockedDoc.ok, true)
+  assert.equal(unlockedDoc.doc.locked, undefined)
+  assert.equal(unlockedDoc.doc.collaborative, true)
+
+  // Student can draw again after unlock
+  const studentAddAfter = sh.applySharedChange(unlockedDoc.doc, { add: [stroke('s2')] }, ana)
+  assert.equal(studentAddAfter.ok, true)
+  assert.deepEqual(ids(studentAddAfter.doc), ['t1', 's2'])
+})
 test('limits: adds per request, removes per request, board size', () => {
   const many = Array.from({ length: sh.SHARED_MAX_ADD + 1 }, (_, i) => stroke(`s${i}`))
   assert.equal(sh.applySharedChange(board(), { add: many }, ana).status, 413)

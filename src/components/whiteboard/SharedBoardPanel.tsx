@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Users } from 'lucide-react'
-import BoardCanvas, { type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
+import BoardCanvas, { processImageFile, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
 import { BOARD_COLORS, MAX_OBJECTS, deserializeBoard, type BoardObject } from '@/lib/whiteboard'
 import {
@@ -328,13 +328,24 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
     const next = !collab
     setCollab(next)
     try {
-      const res = await post({ collaborative: next })
+      const res = await post({ collaborative: next, locked: !next })
       if (res.status === 503) return onUnavailable()
       if (!res.ok) throw new Error('failed')
       setNotice(null)
     } catch {
       setCollab(!next)
       setNotice('That could not be changed. Try again.')
+    }
+  }
+
+  const handleInsertImage = async (file: File) => {
+    if (!canDraw) return
+    try {
+      const imageObj = await processImageFile(file, 300, 200)
+      onCanvasChange([...shownRef.current, imageObj])
+    } catch (err) {
+      console.error('Failed to insert image:', err)
+      setNotice('Failed to load image. Please try another image file.')
     }
   }
 
@@ -386,7 +397,7 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
       )}
       {!me.staff && !collab && loaded && (
         <div role="status" className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
-          🔒 Teacher is presenting — student drawing is paused.
+          🔒 Teacher is presenting — student drawing is paused
         </div>
       )}
       {notice && (
@@ -408,6 +419,7 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
         onUndo={onUndo}
         onRedo={() => undefined}
         onClear={onClear}
+        onInsertImage={handleInsertImage}
         disabled={!canDraw}
       />
       <BoardCanvas

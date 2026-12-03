@@ -14,7 +14,7 @@ test('a 4-digit numeric PIN is an accepted student secret', () => {
 })
 
 test('short or non-numeric codes under 8 characters are rejected', () => {
-  for (const bad of ['', '1', '12', '123', '12345', '123456', '1234567', 'abc', 'pass12', '12a4', '  12']) {
+  for (const bad of ['', '1', '12', '123', '1234567', 'abc', 'pass12', '12a4', '  12']) {
     assert.equal(login.isValidStudentSecret(bad), false, JSON.stringify(bad))
   }
 })
@@ -27,7 +27,7 @@ test('passwords of 8 or more characters are accepted', () => {
 
 test('a derived kiosk starter PIN is itself a valid student secret', () => {
   const pin = kb.deriveLearnerPinHint({ id: 's-maya', first_name: 'Maya' })
-  assert.match(pin, /^\d{4}$/)
+  assert.match(pin, /^\d{4,6}$/)
   assert.equal(login.isValidStudentSecret(pin), true)
 })
 

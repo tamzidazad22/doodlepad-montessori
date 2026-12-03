@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { authorizeParentWrite, boardKey, createEmptyBoard, deserializeBoard } from '@/lib/whiteboard'
+import { BOARD_HEIGHT, BOARD_WIDTH, authorizeParentWrite, boardKey, createEmptyBoard, deserializeBoard } from '@/lib/whiteboard'
 import {
   SHARED_MAX_BODY_BYTES,
   SHARED_MAX_RETRIES,
@@ -59,19 +59,26 @@ export async function GET(req: NextRequest) {
       throw error
     }
     // `you` lets teaching staff label and undo their own drawings (parents and students already know their child).
-    const you =
+    let you =
       access.role === 'parent'
         ? null
         : access.role === 'student'
           ? { staff: false, by: access.student!.id as string, byName: firstNameOf(access.student!.first_name, 'Student') }
           : staffActor(access.user)
+    if (access.role === 'parent') {
+      const studentId = p.get('studentId') || p.get('student')
+      if (studentId && scope.parentChildIds.includes(studentId)) {
+        const kids = ('children' in access ? access.children : []) as { id: string; first_name?: string | null }[]
+        you = { staff: false, by: studentId, byName: firstNameOf(kids.find((k) => k.id === studentId)?.first_name, 'Student') }
+      }
+    }
     // Cursor presence: read cx/cy from query params
     const cxRaw = p.get('cx')
     const cyRaw = p.get('cy')
     const cx = cxRaw !== null ? parseFloat(cxRaw) : NaN
     const cy = cyRaw !== null ? parseFloat(cyRaw) : NaN
     const now = Date.now()
-    if (you && Number.isFinite(cx) && Number.isFinite(cy) && cx >= 0 && cx <= 1200 && cy >= 0 && cy <= 800) {
+    if (you && Number.isFinite(cx) && Number.isFinite(cy) && cx >= 0 && cx <= BOARD_WIDTH && cy >= 0 && cy <= BOARD_HEIGHT) {
       let boardCursors = cursorPresence.get(key)
       if (!boardCursors) { boardCursors = new Map(); cursorPresence.set(key, boardCursors) }
       boardCursors.set(you.by, { by: you.by, byName: you.byName, x: cx, y: cy, color: sharedAuthorColor(you.by), updatedAt: now })
@@ -124,12 +131,12 @@ export async function POST(req: NextRequest) {
     const cursorBody = body.cursor as { x?: unknown; y?: unknown } | undefined
     if (cursorBody && typeof cursorBody.x === 'number' && typeof cursorBody.y === 'number' &&
         Number.isFinite(cursorBody.x) && Number.isFinite(cursorBody.y) &&
-        cursorBody.x >= 0 && cursorBody.x <= 1200 && cursorBody.y >= 0 && cursorBody.y <= 800) {
+        cursorBody.x >= 0 && cursorBody.x <= BOARD_WIDTH && cursorBody.y >= 0 && cursorBody.y <= BOARD_HEIGHT) {
       let boardCursors = cursorPresence.get(key)
       if (!boardCursors) { boardCursors = new Map(); cursorPresence.set(key, boardCursors) }
       boardCursors.set(actor.by, { by: actor.by, byName: actor.byName, x: cursorBody.x, y: cursorBody.y, color: sharedAuthorColor(actor.by), updatedAt: Date.now() })
     }
-    const change = { add: body.add, remove: body.remove, clear: body.clear, collaborative: body.collaborative }
+    const change = { add: body.add, remove: body.remove, clear: body.clear, collaborative: body.collaborative, locked: body.locked }
     for (let attempt = 0; attempt < SHARED_MAX_RETRIES; attempt++) {
       const { data: row, error: readError } = await access.db
         .from('whiteboard_boards')

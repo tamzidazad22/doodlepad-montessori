@@ -212,6 +212,10 @@ test('StudentSessions.tsx renders the reassuring tactile completion badge with C
 
   // Check reassuring feedback notice on submit
   assert.match(content, /Work submitted · Sent to guide\. Your guide will review your work\./)
+
+  // Check smooth scroll and auto-activation of work editor
+  assert.match(content, /openSessionEditor/)
+  assert.match(content, /scrollIntoView\(\{ behavior: 'smooth'/)
 })
 
 test('student-home/page.tsx renders Next Up priority card and progressive hierarchy', () => {

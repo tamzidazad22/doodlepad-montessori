@@ -75,7 +75,16 @@ export type TextObject = {
   text: string
   size: number
 } & ObjectAuthor
-export type BoardObject = StrokeObject | ShapeObject | TextObject
+export type ImageObject = {
+  id: string
+  type: 'image'
+  url: string // data URL or media URL
+  x: number
+  y: number
+  width: number
+  height: number
+} & ObjectAuthor
+export type BoardObject = StrokeObject | ShapeObject | TextObject | ImageObject
 
 export type BoardDoc = {
   v: number
@@ -86,6 +95,8 @@ export type BoardDoc = {
   broadcasting?: boolean
   /** Shared board only: the teacher switched collaborative drawing on. */
   collaborative?: boolean
+  /** Shared board only: whether student drawing is frozen/locked */
+  locked?: boolean
   /** Custom sentence starters for the sentence_frame template. */
   templatePrompts?: string[]
 }
@@ -164,6 +175,19 @@ export function cleanObject(raw: unknown, index: number): BoardObject | null {
     if (!text.trim()) return null
     return { id, type: 'text', variant: o.variant === 'sticky' ? 'sticky' : 'text', color, x: round(x), y: round(y), text, size: num(o.size, 10, 120) ?? 32, ...author }
   }
+  if (o.type === 'image') {
+    const x = clampX(o.x)
+    const y = clampY(o.y)
+    const width = num(o.width, 10, BOARD_WIDTH * 2)
+    const height = num(o.height, 10, BOARD_HEIGHT * 2)
+    if (x === null || y === null || width === null || height === null) return null
+    if (typeof o.url !== 'string' || !o.url.trim()) return null
+    const url = o.url.trim()
+    if (!url.startsWith('data:image/') && !url.startsWith('http://') && !url.startsWith('https://') && !url.startsWith('/') && !url.startsWith('blob:')) {
+      return null
+    }
+    return { id, type: 'image', url, x: round(x), y: round(y), width: round(width), height: round(height), ...author }
+  }
   return null
 }
 
@@ -195,7 +219,7 @@ export function deserializeBoard(input: unknown): BoardDoc {
       }
     }
   }
-  return { v: BOARD_VERSION, width: BOARD_WIDTH, height: BOARD_HEIGHT, template, objects, broadcasting: d.broadcasting === true ? true : undefined, ...(d.collaborative === true ? { collaborative: true } : {}), ...(templatePrompts.length > 0 ? { templatePrompts } : {}) }
+  return { v: BOARD_VERSION, width: BOARD_WIDTH, height: BOARD_HEIGHT, template, objects, broadcasting: d.broadcasting === true ? true : undefined, ...(d.collaborative === true ? { collaborative: true } : {}), ...(d.locked === true ? { locked: true } : {}), ...(templatePrompts.length > 0 ? { templatePrompts } : {}) }
 }
 
 export function serializeBoard(doc: BoardDoc): string {
@@ -264,6 +288,9 @@ export function objectHit(o: BoardObject, x: number, y: number, radius: number):
     const ry = Math.abs(o.y2 - o.y1) / 2 || 1
     const norm = Math.hypot((x - cx) / rx, (y - cy) / ry)
     return Math.abs(norm - 1) * Math.min(rx, ry) <= reach
+  }
+  if (o.type === 'image') {
+    return x >= o.x - radius && x <= o.x + o.width + radius && y >= o.y - radius && y <= o.y + o.height + radius
   }
   const w = Math.max(40, o.text.length * o.size * 0.55)
   const h = o.size * 1.4 * (o.text.split('\n').length || 1)

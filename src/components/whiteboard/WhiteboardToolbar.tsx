@@ -1,6 +1,7 @@
 'use client'
 
-import { ArrowUpRight, Circle, Eraser, ExternalLink, Highlighter, Maximize2, Minimize2, Minus, Pen, Redo2, Square, StickyNote, Trash2, Type, Undo2, ZoomIn, ZoomOut } from 'lucide-react'
+import { useRef } from 'react'
+import { ArrowUpRight, Circle, Eraser, ExternalLink, Highlighter, Image as ImageIcon, Maximize2, Minimize2, Minus, Pen, Redo2, Square, StickyNote, Trash2, Type, Undo2, ZoomIn, ZoomOut } from 'lucide-react'
 import { BOARD_COLORS, STROKE_WIDTHS } from '@/lib/whiteboard'
 import type { ToolId } from './WhiteboardCanvas'
 
@@ -38,9 +39,11 @@ export type ToolbarProps = {
   isFullscreen?: boolean
   onToggleFullscreen?: () => void
   onOpenNewWindow?: () => void
+  onInsertImage?: (file: File) => void
 }
 
 export default function WhiteboardToolbar(p: ToolbarProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const zoomBy = (d: number) => p.setZoom(Math.min(3, Math.max(0.5, Math.round((p.zoom + d) * 100) / 100)))
   return (
     <div role="toolbar" aria-label="Drawing tools" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[var(--line)] bg-white p-2">
@@ -50,6 +53,31 @@ export default function WhiteboardToolbar(p: ToolbarProps) {
             <t.icon className="h-4 w-4" />
           </button>
         ))}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          aria-hidden="true"
+          tabIndex={-1}
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            if (file) {
+              p.onInsertImage?.(file)
+              e.target.value = ''
+            }
+          }}
+        />
+        <button
+          type="button"
+          disabled={p.disabled || !p.onInsertImage}
+          aria-label="Upload image"
+          title="Upload image"
+          onClick={() => fileInputRef.current?.click()}
+          className={`${btn} ${idle}`}
+        >
+          <ImageIcon className="h-4 w-4" />
+        </button>
       </div>
       <div className="flex items-center gap-1" role="group" aria-label="Colors">
         {BOARD_COLORS.map((c) => (

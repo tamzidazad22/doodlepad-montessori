@@ -6,7 +6,7 @@ import { MAX_AUTHOR_ID_LENGTH, MAX_AUTHOR_NAME_LENGTH, MAX_OBJECTS, PARTICIPANT_
 
 export const SHARED_MAX_ADD = 50 // objects per request
 export const SHARED_MAX_REMOVE = 200 // ids per request
-export const SHARED_MAX_BODY_BYTES = 300_000
+export const SHARED_MAX_BODY_BYTES = 2_000_000
 export const SHARED_MAX_RETRIES = 4 // compare-and-swap attempts on the board version
 export const SHARED_POLL_MS = 1000 // only while the shared tab is open and the page is visible
 export const SHARED_FLUSH_MS = 250 // client batches new objects for this long before sending
@@ -22,6 +22,7 @@ export type SharedChange = {
   remove?: unknown
   clear?: unknown
   collaborative?: unknown
+  locked?: unknown
 }
 
 export type SharedResult = { ok: true; doc: BoardDoc; changed: boolean } | { ok: false; status: number; error: string }
@@ -58,10 +59,20 @@ export function applySharedChange(doc: BoardDoc, change: SharedChange, actor: Sh
   if (removes.length > SHARED_MAX_REMOVE) return fail(413, 'Too many drawings at once.')
 
   if (change.collaborative !== undefined && !actor.staff) return fail(403, 'Only your teacher can turn collaboration on or off.')
+  if (change.locked !== undefined && !actor.staff) return fail(403, 'Only your teacher can lock or unlock drawing.')
   if (change.clear === true && !actor.staff) return fail(403, 'Only your teacher can clear the shared board.')
-  const collaborative = change.collaborative === undefined ? doc.collaborative === true : change.collaborative === true
+
+  let collaborative: boolean
+  if (change.locked !== undefined) {
+    collaborative = !change.locked
+  } else if (change.collaborative !== undefined) {
+    collaborative = change.collaborative === true
+  } else {
+    collaborative = doc.collaborative === true && doc.locked !== true
+  }
+
   const touchesDrawings = change.clear === true || adds.length > 0 || removes.length > 0
-  if (!actor.staff && touchesDrawings && doc.collaborative !== true) return fail(403, 'Collaboration is off.')
+  if (!actor.staff && touchesDrawings && (!collaborative || doc.collaborative !== true || doc.locked === true)) return fail(403, 'Collaboration is off.')
 
   let objects = doc.objects.slice()
   if (change.clear === true) objects = []
@@ -102,8 +113,18 @@ export function applySharedChange(doc: BoardDoc, change: SharedChange, actor: Sh
   if (objects.length > MAX_OBJECTS) return fail(413, 'The shared board is full. Ask your teacher to clear it.')
   const changed = objects.length !== doc.objects.length || collaborative !== (doc.collaborative === true) || change.clear === true || adds.length > 0 || removes.length > 0
   const next: BoardDoc = { ...doc, objects }
-  if (collaborative) next.collaborative = true
-  else delete next.collaborative
+  const isLocked = change.locked !== undefined ? change.locked === true : doc.locked === true
+  if (collaborative && !isLocked) {
+    next.collaborative = true
+    delete next.locked
+  } else {
+    delete next.collaborative
+    if (isLocked) {
+      next.locked = true
+    } else {
+      delete next.locked
+    }
+  }
   return { ok: true, doc: next, changed }
 }
 

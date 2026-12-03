@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Check, Columns2, Download, ExternalLink, Focus, LayoutGrid, MessageSquarePlus, Minimize2, Paperclip, Presentation, Save, Users, X } from 'lucide-react'
-import BoardCanvas, { MiniBoard, exportBoardPng, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
+import BoardCanvas, { MiniBoard, exportBoardPng, processImageFile, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import SharedBoardPanel from '@/components/whiteboard/SharedBoardPanel'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
 import { LEVEL_LABELS } from '@/lib/gradebook-grid'
@@ -668,6 +668,15 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
     () => (id: string): BoardObject[][] => [studentBoards[id]?.doc.objects ?? [], feedback[id] ?? []],
     [studentBoards, feedback],
   )
+  const handleInsertMainImage = useCallback(async (file: File) => {
+    try {
+      const imgObj = await processImageFile(file, 300, 200)
+      apply((x) => commit(x, [...x.present, imgObj]))
+    } catch (e) {
+      console.error('Failed to insert image:', e)
+    }
+  }, [apply])
+
   const toolbarBase = { tool, setTool, color, setColor, width, setWidth, zoom, setZoom }
   const mainTools = {
     ...toolbarBase,
@@ -676,6 +685,7 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
     onUndo: () => apply(undo),
     onRedo: () => apply(redo),
     onClear: () => apply((x) => commit(x, [])),
+    onInsertImage: handleInsertMainImage,
     isFullscreen,
     onToggleFullscreen: toggleFullscreen,
     onOpenNewWindow: handleOpenNewWindow,

@@ -75,12 +75,53 @@ test('a board round-trips through serialize and deserialize', () => {
       stroke(),
       { id: 'b', type: 'shape', shape: 'arrow', color: '#dc2626', width: 8, x1: 10, y1: 20, x2: 300, y2: 400 },
       { id: 'c', type: 'text', variant: 'sticky', color: '#2563eb', x: 50, y: 60, text: 'Why 7?', size: 30 },
+      { id: 'img-1', type: 'image', url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', x: 100, y: 150, width: 200, height: 180 },
     ],
   }
   const back = wb.deserializeBoard(wb.serializeBoard(doc))
   assert.equal(back.template, 'graph_grid')
   assert.deepEqual(back.objects, doc.objects)
   assert.equal(wb.serializeBoard(back), wb.serializeBoard(doc))
+})
+
+test('image objects: deserialize, validation, and eraser hit testing', () => {
+  const validImg = {
+    id: 'valid-img',
+    type: 'image',
+    url: 'https://example.com/drawing.png',
+    x: 200,
+    y: 100,
+    width: 300,
+    height: 200,
+    by: 'usr-1',
+    byName: 'Teacher',
+  }
+  const boardWithImg = wb.deserializeBoard({ objects: [validImg] })
+  assert.equal(boardWithImg.objects.length, 1)
+  assert.equal(boardWithImg.objects[0].type, 'image')
+  assert.equal(boardWithImg.objects[0].width, 300)
+  assert.equal(boardWithImg.objects[0].height, 200)
+
+  // Erasing within image bounds removes it
+  const erased = wb.eraseAt(boardWithImg.objects, 250, 150, 10)
+  assert.equal(erased.length, 0)
+
+  // Erasing outside image bounds leaves it
+  const notErased = wb.eraseAt(boardWithImg.objects, 50, 50, 10)
+  assert.equal(notErased.length, 1)
+
+  // Invalid image objects (e.g. invalid url scheme) are filtered out
+  const invalidImg = {
+    id: 'bad-img',
+    type: 'image',
+    url: 'javascript:alert(1)',
+    x: 100,
+    y: 100,
+    width: 200,
+    height: 150,
+  }
+  const cleaned = wb.deserializeBoard({ objects: [invalidImg] })
+  assert.equal(cleaned.objects.length, 0)
 })
 
 test('an empty or damaged canvas becomes an empty board, never an error', () => {
