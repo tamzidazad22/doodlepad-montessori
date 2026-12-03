@@ -1,4 +1,3 @@
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import StudentsClient from './StudentsClient'
 import { loadGradeOptions } from '@/lib/grades-server'
@@ -14,13 +13,13 @@ import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
 import { detectArchetype, normalizeModuleVisibility, type SchoolArchetype } from '@/lib/modules'
 import { redirect } from 'next/navigation'
 import { getRequestUser } from '@/lib/auth/request-user'
+import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 
 export default async function StudentsPage({
   searchParams,
 }: {
   searchParams?: Promise<{ record?: string }> | { record?: string }
 } = {}) {
-  const supabase = await createClient()
   const user = await getRequestUser()
   const role = getUserRole(user)
 
@@ -50,17 +49,27 @@ export default async function StudentsPage({
   let today = todayIn(DEFAULT_TIME_ZONE)
 
   if (user) {
-    const { data: school } = await supabase.from('schools').select('id,currency,name,module_visibility').eq('operator_id', user.id).single()
+    const admin = createAdminClient()
+    const { schoolId } = await getPrimarySchoolContextForUser(user, role)
+    let school: { id: string; currency?: string | null; name?: string | null; module_visibility?: unknown } | null = null
+    if (schoolId) {
+      const { data: s } = await admin.from('schools').select('id,currency,name,module_visibility').eq('id', schoolId).maybeSingle()
+      school = s
+    }
+    if (!school) {
+      const { data: s } = await admin.from('schools').select('id,currency,name,module_visibility').eq('operator_id', user.id).maybeSingle()
+      school = s
+    }
     if (school) {
       schoolModel = detectArchetype(normalizeModuleVisibility(school.module_visibility))
-      grades = await loadGradeOptions(createAdminClient(), school.id)
+      grades = await loadGradeOptions(admin, school.id)
       currency = String(school.currency || 'USD').toUpperCase()
       schoolName = String(school.name || '')
-      today = todayIn(await getSchoolTimeZone(createAdminClient(), school.id))
-      emergencyRoster = await loadFieldTripRoster(createAdminClient(), school.id)
+      today = todayIn(await getSchoolTimeZone(admin, school.id))
+      emergencyRoster = await loadFieldTripRoster(admin, school.id)
       const [emergencySources, schoolProfile] = await Promise.all([
-        loadEmergencySheetRoster(createAdminClient(), school.id),
-        getSchoolProfile(createAdminClient(), school.id),
+        loadEmergencySheetRoster(admin, school.id),
+        getSchoolProfile(admin, school.id),
       ])
       emergencySheets = buildEmergencyBinder(emergencySources, today)
       emergencySchool = {
@@ -72,19 +81,19 @@ export default async function StudentsPage({
         website: schoolProfile.website,
       }
       const [studentData, classData, attData, familyData] = await Promise.all([
-        supabase.from('students').select('*').eq('school_id', school.id).order('last_name'),
-        supabase
+        admin.from('students').select('*').eq('school_id', school.id).order('last_name'),
+        admin
           .from('school_classes')
           .select('id,name,student_ids')
           .eq('school_id', school.id)
           .eq('archived', false)
           .order('name'),
-        supabase
+        admin
           .from('attendance')
           .select('student_id, status')
           .eq('school_id', school.id)
           .eq('date', today),
-        supabase
+        admin
           .from('families')
           .select('id,name')
           .eq('school_id', school.id)

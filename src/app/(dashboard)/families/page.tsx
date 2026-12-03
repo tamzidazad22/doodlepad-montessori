@@ -6,6 +6,7 @@ import { loadGradeOptions } from '@/lib/grades-server'
 import { DEFAULT_CURRENCY } from '@/lib/school-settings'
 import FamiliesClient from '@/components/FamiliesClient'
 import { getRequestUser } from '@/lib/auth/request-user'
+import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 
 export default async function FamiliesPage({
   compact = false,
@@ -22,7 +23,16 @@ export default async function FamiliesPage({
   if (!isOperatorRole(role)) redirect(getRoleHomePath(role))
 
   const admin = createAdminClient()
-  const { data: school } = await admin.from('schools').select('id,currency').eq('operator_id', user.id).maybeSingle()
+  const { schoolId } = await getPrimarySchoolContextForUser(user, role)
+  let school: { id: string; currency?: string | null } | null = null
+  if (schoolId) {
+    const { data } = await admin.from('schools').select('id,currency').eq('id', schoolId).maybeSingle()
+    school = data
+  }
+  if (!school) {
+    const { data } = await admin.from('schools').select('id,currency').eq('operator_id', user.id).maybeSingle()
+    school = data
+  }
   const grades = school ? await loadGradeOptions(admin, school.id as string) : []
   let families: Awaited<ReturnType<typeof loadFamilyViews>> = []
   let unassignedStudents: Awaited<ReturnType<typeof loadUnassignedStudents>> = []

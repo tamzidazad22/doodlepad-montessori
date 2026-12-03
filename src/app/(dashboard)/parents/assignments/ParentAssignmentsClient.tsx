@@ -83,12 +83,12 @@ function AssignmentRow({ entry }: { entry: AssignmentEntry }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-start justify-between gap-4 p-4 text-left"
+        className="flex min-h-11 w-full items-start justify-between gap-3 p-4 text-left sm:gap-4"
         aria-expanded={open}
       >
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-[var(--navy)]">{entry.title}</span>
+            <span className="min-w-0 break-words font-semibold text-[var(--navy)]">{entry.title}</span>
             <StatusBadge status={sub?.status ?? null} />
           </div>
           <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--slate-light)]">

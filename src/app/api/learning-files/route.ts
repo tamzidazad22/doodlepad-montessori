@@ -13,7 +13,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Use a file under 10 MB.' }, { status: 413 })
     const form = await req.formData(),
       file = form.get('file'),
-      sessionId = form.get('session_id')
+      sessionId = form.get('session_id'),
+      assignmentId = form.get('assignment_id')
     if (!(file instanceof File) || file.size <= 0 || file.size > 10485760)
       return NextResponse.json(
         { error: 'Choose a file between 1 byte and 10 MB.' },
@@ -22,17 +23,45 @@ export async function POST(req: NextRequest) {
     if (!isAllowedLearningFileType(file.type))
       return NextResponse.json({ error: LEARNING_FILE_TYPE_ERROR }, { status: 400 })
     if (a.role === 'student') {
-      if (!isUuid(sessionId))
-        return NextResponse.json({ error: 'Choose your learning session first.' }, { status: 400 })
-      const { data: session } = await a.db
-        .from('learning_sessions')
-        .select('id')
-        .eq('id', sessionId)
-        .eq('school_id', a.schoolIds[0])
-        .contains('student_ids', [a.student!.id])
-        .neq('status', 'cancelled')
-        .maybeSingle()
-      if (!session) return NextResponse.json({ error: 'Session access denied.' }, { status: 403 })
+      if (isUuid(sessionId)) {
+        const { data: session } = await a.db
+          .from('learning_sessions')
+          .select('id')
+          .eq('id', sessionId)
+          .eq('school_id', a.schoolIds[0])
+          .contains('student_ids', [a.student!.id])
+          .neq('status', 'cancelled')
+          .maybeSingle()
+        if (!session) return NextResponse.json({ error: 'Session access denied.' }, { status: 403 })
+      } else if (isUuid(assignmentId)) {
+        const { data: assignment } = await a.db
+          .from('assignments')
+          .select('id,class_id,status')
+          .eq('id', assignmentId)
+          .eq('school_id', a.schoolIds[0])
+          .eq('status', 'published')
+          .maybeSingle()
+        if (!assignment) {
+          return NextResponse.json({ error: 'Assignment access denied.' }, { status: 403 })
+        }
+        if (assignment.class_id) {
+          const { data: schoolClass } = await a.db
+            .from('school_classes')
+            .select('id')
+            .eq('id', assignment.class_id)
+            .eq('school_id', a.schoolIds[0])
+            .contains('student_ids', [a.student!.id])
+            .maybeSingle()
+          if (!schoolClass) {
+            return NextResponse.json({ error: 'Assignment access denied.' }, { status: 403 })
+          }
+        }
+      } else {
+        return NextResponse.json(
+          { error: 'Choose your learning session or assignment first.' },
+          { status: 400 },
+        )
+      }
     }
     const id = randomUUID(),
       name = file.name.replace(/[\x00-\x1f/\\]/g, '').slice(0, 200) || 'Resource',
@@ -51,7 +80,7 @@ export async function POST(req: NextRequest) {
         media_type: file.type,
         bytes: file.size,
         uploaded_by: a.user.id,
-        session_id: a.role === 'student' ? sessionId : null,
+        session_id: a.role === 'student' && isUuid(sessionId) ? sessionId : null,
       })
     if (error) {
       await a.db.storage.from('learning-resources').remove([path])

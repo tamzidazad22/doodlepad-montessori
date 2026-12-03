@@ -107,10 +107,10 @@ export default function ParentFeedClient({
   return (
     <div className="space-y-6">
       {/* Selector Toolbar: Child Dropdown & Date Dropdown — STRICT NO PILL FILTERS */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[var(--line)] bg-white p-4 shadow-xs">
+      <div className="grid grid-cols-1 gap-3 rounded-[12px] border border-[var(--line)] bg-white p-4 shadow-xs sm:flex sm:flex-wrap sm:items-center sm:justify-between">
         {/* Child Selector */}
         {childrenList.length > 1 ? (
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <label htmlFor="parent-feed-child" className="text-xs font-bold uppercase tracking-wider text-[var(--navy)]">
               Child:
             </label>
@@ -119,7 +119,7 @@ export default function ParentFeedClient({
               aria-label="Filter by child"
               value={activeChildId}
               onChange={(e) => handleChildChange(e.target.value)}
-              className="h-9 rounded-lg border border-[var(--line)] bg-white px-3 text-sm font-semibold text-[var(--navy)] shadow-xs transition hover:border-[var(--navy)] focus:border-[var(--navy)] focus:outline-hidden"
+              className="h-11 min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-white px-3 text-base font-semibold sm:h-9 sm:flex-none sm:text-sm text-[var(--navy)] shadow-xs transition hover:border-[var(--navy)] focus:border-[var(--navy)] focus:outline-hidden"
             >
               <option value="">All Children</option>
               {childrenList.map((c) => (
@@ -130,7 +130,7 @@ export default function ParentFeedClient({
             </select>
           </div>
         ) : childrenList.length === 1 ? (
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
               Learner:
             </span>
@@ -143,7 +143,7 @@ export default function ParentFeedClient({
         )}
 
         {/* Date Selector Dropdown */}
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <label htmlFor="parent-feed-date" className="text-xs font-bold uppercase tracking-wider text-[var(--navy)]">
             Date:
           </label>
@@ -152,7 +152,7 @@ export default function ParentFeedClient({
             aria-label="Filter by date"
             value={selectedDate}
             onChange={(e) => handleDateChange(e.target.value)}
-            className="h-9 rounded-lg border border-[var(--line)] bg-white px-3 text-sm font-semibold text-[var(--navy)] shadow-xs transition hover:border-[var(--navy)] focus:border-[var(--navy)] focus:outline-hidden"
+            className="h-11 min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-white px-3 text-base font-semibold sm:h-9 sm:flex-none sm:text-sm text-[var(--navy)] shadow-xs transition hover:border-[var(--navy)] focus:border-[var(--navy)] focus:outline-hidden"
           >
             <option value={new Date().toISOString().slice(0, 10)}>Today</option>
             <option value={new Date(Date.now() - 86400000).toISOString().slice(0, 10)}>
@@ -252,7 +252,7 @@ export default function ParentFeedClient({
                           {authorMonogram}
                         </div>
                         <div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
                             <span className="text-xs font-bold text-[var(--navy)]">
                               {authorName}
                             </span>
@@ -386,14 +386,14 @@ export default function ParentFeedClient({
           onClick={() => setSelectedPhoto(null)}
         >
           <div
-            className="relative max-h-[90vh] max-w-3xl overflow-hidden rounded-2xl bg-white p-2 shadow-2xl"
+            className="relative max-h-[90dvh] max-w-3xl overflow-hidden rounded-2xl bg-white p-2 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               type="button"
               aria-label="Close photo"
               onClick={() => setSelectedPhoto(null)}
-              className="absolute right-4 top-4 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-slate-900/60 text-white backdrop-blur-xs hover:bg-slate-900"
+              className="absolute right-4 top-4 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-slate-900/60 text-white backdrop-blur-xs hover:bg-slate-900"
             >
               <X className="h-5 w-5" />
             </button>

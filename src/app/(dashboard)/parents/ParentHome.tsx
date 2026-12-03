@@ -45,7 +45,7 @@ function Fact({ name, children }: { name: string; children: React.ReactNode }) {
       <dt className="text-xs font-bold uppercase tracking-[0.08em] text-[var(--slate-light)] sm:pt-0.5">
         {name}
       </dt>
-      <dd>{children}</dd>
+      <dd className="min-w-0 break-words">{children}</dd>
     </div>
   )
 }
@@ -213,7 +213,7 @@ export default async function ParentHome() {
             return (
               <article
                 key={child.id}
-                className="rounded-[13px] border border-[var(--line)] bg-white px-5 py-5 shadow-sm md:px-6"
+                className="rounded-[13px] border border-[var(--line)] bg-white px-4 py-5 shadow-sm sm:px-5 md:px-6"
               >
                 <div className="flex items-center gap-3.5">
                   <ChildAvatar first={child.first_name} last={child.last_name} index={index} />

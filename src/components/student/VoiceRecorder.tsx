@@ -155,10 +155,8 @@ export default function VoiceRecorder({
     }
   }
 
-  const recording = phase === 'recording' || phase === 'paused'
-
   return (
-    <div className="space-y-3 rounded-xl border border-[var(--line)] bg-white p-4">
+    <div className="min-w-0 space-y-3 overflow-hidden rounded-xl border border-[var(--line)] bg-white p-3 sm:p-4">
       <div className="flex flex-wrap items-center gap-3">
         <span
           className={`flex h-11 w-11 items-center justify-center rounded-full ${
@@ -184,13 +182,13 @@ export default function VoiceRecorder({
           </p>
         </div>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
           {phase === 'idle' && (
             <button
               type="button"
               onClick={() => void begin()}
               disabled={disabled}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[var(--navy-hover)] disabled:opacity-50"
+              className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--navy)] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[var(--navy-hover)] disabled:opacity-50 sm:flex-none"
             >
               <Mic className="h-4 w-4" /> Record
             </button>
@@ -200,14 +198,14 @@ export default function VoiceRecorder({
               <button
                 type="button"
                 onClick={pause}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] sm:flex-none"
               >
                 <Pause className="h-4 w-4" /> Pause
               </button>
               <button
                 type="button"
                 onClick={stop}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-red-500 px-3.5 py-2 text-sm font-semibold text-white hover:bg-red-600"
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-red-500 px-3.5 py-2 text-sm font-semibold text-white hover:bg-red-600 sm:flex-none"
               >
                 <Square className="h-4 w-4" /> Stop
               </button>
@@ -218,14 +216,14 @@ export default function VoiceRecorder({
               <button
                 type="button"
                 onClick={resume}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] sm:flex-none"
               >
                 <Play className="h-4 w-4" /> Resume
               </button>
               <button
                 type="button"
                 onClick={stop}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-red-500 px-3.5 py-2 text-sm font-semibold text-white hover:bg-red-600"
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-red-500 px-3.5 py-2 text-sm font-semibold text-white hover:bg-red-600 sm:flex-none"
               >
                 <Square className="h-4 w-4" /> Stop
               </button>
@@ -246,14 +244,13 @@ export default function VoiceRecorder({
             <Volume2 className="h-4 w-4 text-[var(--emerald-dark)]" />
             Listen back before attaching:
           </div>
-          {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
           <audio src={audioUrl} controls className="w-full" />
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <button
               type="button"
               onClick={() => void attach()}
               disabled={disabled || attaching}
-              className="inline-flex items-center gap-2 rounded-lg bg-[var(--emerald)] px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--emerald-dark)] disabled:opacity-50"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--emerald)] px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--emerald-dark)] disabled:opacity-50 sm:w-auto"
             >
               <Mic className="h-4 w-4" />
               {attaching ? 'Attaching…' : 'Attach voice reflection'}
@@ -262,7 +259,7 @@ export default function VoiceRecorder({
               type="button"
               onClick={discard}
               disabled={attaching}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] sm:w-auto"
             >
               <Trash2 className="h-4 w-4" /> Record again
             </button>

@@ -256,10 +256,10 @@ export function ResourceEditor({
     <fieldset className="space-y-3">
       <legend className="mb-2 text-sm font-semibold">Resources and files</legend>
       {items.map((r, i) => (
-        <div key={i} className="flex flex-wrap gap-2">
+        <div key={i} className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
           <Input
             aria-label={`Resource ${i + 1} title`}
-            className="flex-1"
+            className="min-h-11 min-w-0 flex-1"
             value={r.title}
             onChange={(e) =>
               onChange(items.map((x, n) => (n === i ? { ...x, title: e.target.value } : x)))
@@ -270,7 +270,7 @@ export function ResourceEditor({
           ) : (
             <Input
               aria-label={`Resource ${i + 1} link`}
-              className="flex-1"
+              className="min-h-11 min-w-0 flex-1"
               type="url"
               value={r.url || ''}
               onChange={(e) =>
@@ -281,22 +281,24 @@ export function ResourceEditor({
           <Button
             type="button"
             variant="outline"
+            className="min-h-11 w-full sm:w-auto"
             onClick={() => onChange(items.filter((_, n) => n !== i))}
           >
             Remove
           </Button>
         </div>
       ))}
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
         <Button
           type="button"
           variant="outline"
+          className="min-h-11 w-full sm:w-auto"
           disabled={items.length >= 30 || busy}
           onClick={() => onChange([...items, { title: '', url: '' }])}
         >
           Add resource link
         </Button>
-        <label className="rounded-lg border border-[var(--line)] px-3 py-2 text-sm font-medium">
+        <label className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-lg border border-[var(--line)] px-3 py-2 text-sm font-medium sm:w-auto">
           {busy ? 'Uploading…' : 'Upload file'}
           <input
             className="sr-only"
@@ -312,7 +314,7 @@ export function ResourceEditor({
         {files.length > 0 && (
           <select
             aria-label="Reuse a school file"
-            className="rounded-lg border border-[var(--line)] p-2 text-sm"
+            className="min-h-11 w-full rounded-lg border border-[var(--line)] px-3 py-2 text-sm sm:w-auto"
             value=""
             onChange={(e) => {
               const file = files.find((f) => f.id === e.target.value)

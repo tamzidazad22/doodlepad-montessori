@@ -44,7 +44,7 @@ export default async function ParentSchedulePage({
           {[...days.entries()].map(([key, items]) => {
             const date = new Date(`${key}T12:00:00`)
             return (
-              <section key={key} className="flex gap-4 px-5 py-4">
+              <section key={key} className="flex gap-3 px-4 py-4 sm:gap-4 sm:px-5">
                 <div className="w-12 shrink-0 text-center">
                   <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--slate-light)]">
                     {date.toLocaleDateString('en-GB', { weekday: 'short' })}
@@ -70,7 +70,7 @@ export default async function ParentSchedulePage({
                               className="w-1 shrink-0 self-stretch rounded"
                               style={{ background: childColor(index) }}
                             />
-                            <div className={cancelled ? 'opacity-60' : ''}>
+                            <div className={`min-w-0 flex-1 break-words ${cancelled ? 'opacity-60' : ''}`}>
                               <p className="text-sm font-semibold text-[var(--navy)]">
                                 {session.title}
                                 {cancelled && (
@@ -87,7 +87,7 @@ export default async function ParentSchedulePage({
                               {boardOn && !cancelled && session.class_id && (
                                 <Link
                                   href={`/parents/whiteboard?class=${session.class_id}&session=${session.id}`}
-                                  className="mt-2 inline-flex h-8 items-center rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-bold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                                  className="mt-2 inline-flex h-11 items-center sm:h-8 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-bold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
                                 >
                                   Join whiteboard
                                 </Link>

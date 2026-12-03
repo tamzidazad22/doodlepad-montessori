@@ -462,7 +462,7 @@ export function Sidebar({
           if (isActive) resetToDefault(e, l.section, l.href)
         }}
         aria-current={isActive ? 'page' : undefined}
-        className={`flex items-center rounded-lg text-sm font-medium transition-colors ${
+        className={`flex min-h-11 items-center rounded-lg text-sm font-medium transition-colors ${
           isCollapsed
             ? 'relative gap-3 px-4 py-2.5 md:gap-0 md:justify-center md:px-0 md:py-2.5'
             : 'relative gap-3 px-4 py-2.5'
@@ -498,8 +498,10 @@ export function Sidebar({
 
   return (
     <>
-      <div className="fixed inset-x-0 top-0 z-40 flex h-14 items-center gap-3 border-b border-[var(--line)] bg-white px-4 md:hidden">
+      <div className="fixed inset-x-0 top-0 z-40 flex h-14 items-center gap-1 border-b border-[var(--line)] bg-white pl-2 pr-4 pt-[env(safe-area-inset-top)] md:hidden">
         <button
+          type="button"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[var(--navy)] active:bg-[var(--bg-soft)]"
           aria-label="Open navigation"
           aria-controls="school-navigation"
           aria-expanded={open}
@@ -524,7 +526,7 @@ export function Sidebar({
         onKeyDown={(event) => {
           if (event.key === 'Escape') setOpen(false)
         }}
-        className={`fixed left-0 top-0 z-50 h-dvh flex-col bg-[var(--navy)] transition-[width] duration-200 ease-in-out ${
+        className={`fixed left-0 top-0 z-50 h-dvh max-w-[85vw] flex-col overscroll-contain bg-[var(--navy)] transition-[width] duration-200 ease-in-out ${
           isCollapsed ? 'w-60 md:w-16' : 'w-60'
         } ${open ? 'flex' : 'hidden md:flex'}`}
       >
@@ -630,7 +632,8 @@ export function Sidebar({
             )}
             <button
               aria-label="Close navigation"
-              className="shrink-0 p-1 text-white md:hidden"
+              type="button"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-white active:bg-white/10 md:hidden"
               onClick={() => setOpen(false)}
             >
               <X className="h-5 w-5" />

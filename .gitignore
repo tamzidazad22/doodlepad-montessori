@@ -13,3 +13,5 @@ supabase/.temp/
 
 # Logo source package (kept locally, not in repo)
 *.zip
+
+.claude/

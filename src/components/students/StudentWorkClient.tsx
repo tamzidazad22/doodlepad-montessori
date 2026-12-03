@@ -81,12 +81,12 @@ function PeerShowcaseSection({ studentId }: { studentId?: string }) {
   return (
     <div className="space-y-6">
       {assignments.length > 1 && (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <label className="text-xs font-semibold text-slate-600">Select Project:</label>
           <select
             value={selectedAssignmentId || ''}
             onChange={(e) => setSelectedAssignmentId(e.target.value)}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800"
+            className="min-h-11 min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
           >
             {assignments.map((a) => (
               <option key={a.id} value={a.id}>
@@ -148,13 +148,13 @@ export default function StudentWorkClient({
     <div className="space-y-6">
       <nav
         aria-label="Student work sections"
-        className="flex border-b border-[var(--line)]"
+        className="grid grid-cols-1 gap-2 sm:flex sm:gap-0 sm:border-b sm:border-[var(--line)]"
       >
         <button
           type="button"
           onClick={() => setActiveTab('assignments')}
           aria-pressed={activeTab === 'assignments'}
-          className={`-mb-px border-b-2 px-5 py-2.5 text-sm font-bold transition-colors ${
+          className={`min-h-11 w-full rounded-lg border-2 px-4 py-2.5 text-left text-sm font-bold transition-colors sm:-mb-px sm:w-auto sm:rounded-none sm:border-x-0 sm:border-t-0 sm:px-5 sm:text-center ${
             activeTab === 'assignments'
               ? 'border-[var(--emerald)] text-[var(--emerald-dark)]'
               : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
@@ -167,7 +167,7 @@ export default function StudentWorkClient({
             type="button"
             onClick={() => setActiveTab('portfolio')}
             aria-pressed={activeTab === 'portfolio'}
-            className={`-mb-px border-b-2 px-5 py-2.5 text-sm font-bold transition-colors ${
+            className={`min-h-11 w-full rounded-lg border-2 px-4 py-2.5 text-left text-sm font-bold transition-colors sm:-mb-px sm:w-auto sm:rounded-none sm:border-x-0 sm:border-t-0 sm:px-5 sm:text-center ${
               activeTab === 'portfolio'
                 ? 'border-[var(--emerald)] text-[var(--emerald-dark)]'
                 : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
@@ -180,7 +180,7 @@ export default function StudentWorkClient({
           type="button"
           onClick={() => setActiveTab('showcase')}
           aria-pressed={activeTab === 'showcase'}
-          className={`-mb-px border-b-2 px-5 py-2.5 text-sm font-bold transition-colors ${
+          className={`min-h-11 w-full rounded-lg border-2 px-4 py-2.5 text-left text-sm font-bold transition-colors sm:-mb-px sm:w-auto sm:rounded-none sm:border-x-0 sm:border-t-0 sm:px-5 sm:text-center ${
             activeTab === 'showcase'
               ? 'border-[var(--emerald)] text-[var(--emerald-dark)]'
               : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'

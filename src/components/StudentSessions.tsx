@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ResourceEditor, ResourceLinks } from '@/components/LearningResources'
 import StudentCanvas from '@/components/student/StudentCanvas'
 import VoiceRecorder from '@/components/student/VoiceRecorder'
+import CameraSnapshot from '@/components/student/CameraSnapshot'
 import { label, type LearningResource, type LearningWork } from '@/lib/learning-workflow'
 import { classifyWork, dueBadge } from '@/lib/assignment-tracking'
 import {
@@ -78,6 +79,7 @@ export default function StudentSessions({
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false),
+    [photoBusy, setPhotoBusy] = useState(false),
     [restored, setRestored] = useState(false),
     [mode, setMode] = useState<WorkMode>('type'),
     [selfReflection, setSelfReflection] = useState<SelfReflectionData>({}),
@@ -104,21 +106,42 @@ export default function StudentSessions({
     }
   }
 
+  async function uploadAttachment(file: File) {
+    if (!editor) throw new Error('Open your work before adding a photo.')
+    const targetSession = editor.session
+    const form = new FormData()
+    form.set('file', file)
+    form.set('session_id', targetSession)
+    const res = await fetch('/api/learning-files', { method: 'POST', body: form })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error || 'Your attachment could not be added.')
+    setEditor((current) => {
+      if (!current || current.session !== targetSession) return current
+      const next = { ...current, resources: [...current.resources, data.resource] }
+      writeDraft(next.session, { response: next.response, resources: next.resources })
+      return next
+    })
+    setNotice('Attached to your work. Add more or submit when you’re ready.')
+  }
+
   // Uploads a drawing or voice memo as a work attachment, reusing the learning-files endpoint.
   async function attach(file: File) {
-    if (!editor) return
     setError('')
     try {
-      const form = new FormData()
-      form.set('file', file)
-      form.set('session_id', editor.session)
-      const res = await fetch('/api/learning-files', { method: 'POST', body: form })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Your attachment could not be added.')
-      update({ ...editor, resources: [...editor.resources, data.resource] })
-      setNotice('Attached to your work. Add more or submit when you’re ready.')
+      await uploadAttachment(file)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Your attachment could not be added.')
+    }
+  }
+
+  async function attachPhoto(file: File) {
+    setError('')
+    try {
+      await uploadAttachment(file)
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'Your photo could not be added.'
+      setError(message)
+      throw new Error(message)
     }
   }
   function update(next: NonNullable<typeof editor>) {
@@ -126,6 +149,10 @@ export default function StudentSessions({
     writeDraft(next.session, { response: next.response, resources: next.resources })
   }
   function closeEditor(sessionId: string) {
+    if (photoBusy) {
+      setError('Wait for your photo to finish attaching before closing this work.')
+      return
+    }
     writeDraft(sessionId, null)
     setEditor(null)
     setRestored(false)
@@ -133,7 +160,7 @@ export default function StudentSessions({
   }
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (!editor) return
+    if (!editor || photoBusy) return
     // Kids who draw or record instead of typing still need a response, so fall back to a note
     // pointing to their attachment when the text box is empty.
     const typed = editor.response.trim()
@@ -204,9 +231,9 @@ export default function StudentSessions({
       ]
   const shown = sections.reduce((n, g) => n + g.items.length, 0)
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
+    <section className="min-w-0 space-y-4 overflow-x-hidden">
+      <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
+        <div className="min-w-0">
           <h2 className="font-semibold text-lg text-[var(--navy)]">
             {compact ? 'Your learning sessions' : 'Session work and feedback'}
           </h2>
@@ -216,12 +243,12 @@ export default function StudentSessions({
             </p>
           )}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           {!compact && (
-            <label className="flex items-center gap-2 text-sm text-slate-600">
+            <label className="flex w-full flex-col gap-1.5 text-sm text-slate-600 sm:w-auto sm:flex-row sm:items-center sm:gap-2">
               <span className="text-xs font-medium text-slate-500">View mode:</span>
               <select
-                className="rounded-lg border border-[var(--line)] bg-white px-2.5 py-1 text-sm font-medium text-[var(--navy)] focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+                className="min-h-11 w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy)] focus:outline-none focus:ring-2 focus:ring-[var(--emerald)] sm:w-auto"
                 value={interfaceMode}
                 onChange={(e) => handleModeChange(e.target.value as StudentInterfaceMode)}
               >
@@ -231,7 +258,7 @@ export default function StudentSessions({
             </label>
           )}
           {compact && (
-            <Link href="/student-work" className="text-sm underline">
+            <Link href="/student-work" className="inline-flex min-h-11 items-center text-sm underline">
               All my work →
             </Link>
           )}
@@ -270,16 +297,16 @@ export default function StudentSessions({
           <article
             key={s.id}
             id={`session-${s.id}`}
-            className={`space-y-4 rounded-2xl bg-white p-6 transition-all ${
+            className={`min-w-0 space-y-4 overflow-hidden rounded-[13px] bg-white p-4 transition-all sm:p-6 ${
               interfaceMode === 'young_learner'
                 ? 'border-2 border-emerald-300 shadow-sm'
                 : 'border border-[var(--line)]'
             }`}
           >
-            <h3 className={interfaceMode === 'young_learner' ? 'text-lg font-bold text-[var(--navy)]' : 'font-semibold'}>
+            <h3 className={`break-words ${interfaceMode === 'young_learner' ? 'text-lg font-bold text-[var(--navy)]' : 'font-semibold'}`}>
               {s.activity.title}
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="break-words text-sm leading-5 text-slate-500 sm:text-xs">
               {new Intl.DateTimeFormat('en-CA', {
                 timeZone: s.timezone,
                 dateStyle: 'medium',
@@ -341,7 +368,7 @@ export default function StudentSessions({
                 <div
                   role="status"
                   aria-label="Work submitted · Sent to guide"
-                  className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-[var(--emerald-tint)] px-3 py-1 text-xs font-semibold text-[var(--emerald-dark)] shadow-sm"
+                  className="inline-flex min-w-0 flex-wrap items-center gap-2 rounded-[13px] border border-emerald-200 bg-[var(--emerald-tint)] px-3 py-2 text-xs font-semibold text-[var(--emerald-dark)] shadow-sm"
                 >
                   <CheckCircle2 className="h-4 w-4 text-[var(--emerald)] shrink-0" aria-hidden="true" />
                   <span>Work submitted · Sent to guide</span>
@@ -351,7 +378,7 @@ export default function StudentSessions({
 
             {work && (
               <details>
-                <summary className="cursor-pointer text-sm font-medium">
+                <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
                   Your submitted work
                 </summary>
                 <p className="my-2 whitespace-pre-wrap text-sm">{work.response}</p>
@@ -361,7 +388,7 @@ export default function StudentSessions({
 
             {work?.revision_history && work.revision_history.length > 0 && (
               <details className="rounded-lg border border-[var(--line)] bg-slate-50 p-3 text-sm">
-                <summary className="cursor-pointer font-medium text-slate-700">
+                <summary className="min-h-11 cursor-pointer py-3 font-medium text-slate-700">
                   Previous Submissions ({work.revision_history.length})
                 </summary>
                 <div className="mt-3 space-y-3">
@@ -386,13 +413,17 @@ export default function StudentSessions({
             {!compact && (
               <Button
                 variant={work?.status === 'revision_requested' ? 'default' : 'outline'}
-                className={
+                className={`min-h-11 w-full sm:w-auto ${
                   work?.status === 'revision_requested'
                     ? 'bg-amber-600 hover:bg-amber-700 text-white font-medium'
                     : ''
-                }
-                disabled={busy}
+                }`}
+                disabled={busy || photoBusy}
                 onClick={() => {
+                  if (photoBusy) {
+                    setError('Wait for your photo to finish attaching before switching sessions.')
+                    return
+                  }
                   if (
                     editor &&
                     editor.session !== s.id &&
@@ -421,17 +452,21 @@ export default function StudentSessions({
             )}
 
             {compact && (
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              <div className="flex flex-col items-stretch gap-2 pt-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 <Button
                   size="sm"
                   variant={work?.status === 'revision_requested' ? 'default' : 'outline'}
-                  className={
+                  className={`min-h-11 w-full sm:w-auto ${
                     work?.status === 'revision_requested'
                       ? 'bg-amber-600 hover:bg-amber-700 text-white font-medium text-xs'
                       : 'text-xs'
-                  }
-                  disabled={busy}
+                  }`}
+                  disabled={busy || photoBusy}
                   onClick={() => {
+                    if (photoBusy) {
+                      setError('Wait for your photo to finish attaching before switching sessions.')
+                      return
+                    }
                     if (
                       editor &&
                       editor.session !== s.id &&
@@ -457,12 +492,18 @@ export default function StudentSessions({
                     ? 'Revise your work'
                     : 'Start session'}
                 </Button>
-                <Link
-                  href="/student-work"
-                  className="text-xs text-slate-500 hover:text-slate-900 underline"
-                >
-                  Open in studio →
-                </Link>
+                {photoBusy ? (
+                  <span className="inline-flex min-h-11 items-center justify-center text-sm text-slate-400 sm:justify-start sm:text-xs">
+                    Attaching photo…
+                  </span>
+                ) : (
+                  <Link
+                    href="/student-work"
+                    className="inline-flex min-h-11 items-center justify-center text-sm text-slate-500 underline hover:text-slate-900 sm:justify-start sm:text-xs"
+                  >
+                    Open in studio →
+                  </Link>
+                )}
               </div>
             )}
             {editor?.session === s.id && (
@@ -497,8 +538,8 @@ export default function StudentSessions({
                           onClick={() => setMode(m.key)}
                           className={`inline-flex items-center gap-2 rounded-xl border font-semibold transition-all ${
                             interfaceMode === 'young_learner'
-                              ? 'px-5 py-3 text-base shadow-sm'
-                              : 'px-3.5 py-2 text-sm'
+                              ? 'min-h-11 px-5 py-3 text-base shadow-sm'
+                              : 'min-h-11 px-3.5 py-2 text-sm'
                           } ${
                             on
                               ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
@@ -524,6 +565,11 @@ export default function StudentSessions({
                 )}
                 {mode === 'draw' && <StudentCanvas onAttach={attach} disabled={busy} />}
                 {mode === 'voice' && <VoiceRecorder onAttach={attach} disabled={busy} />}
+                <CameraSnapshot
+                  onUsePhoto={attachPhoto}
+                  onBusyChange={setPhotoBusy}
+                  disabled={busy}
+                />
                 <ResourceEditor
                   items={editor.resources}
                   onChange={(resources) => update({ ...editor, resources })}
@@ -531,7 +577,7 @@ export default function StudentSessions({
                 />
 
                 <details className="rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-3.5">
-                  <summary className="cursor-pointer text-sm font-semibold text-[var(--navy)]">
+                  <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-[var(--navy)]">
                     Montessori Reflection: What challenged you? What are you proud of? What&apos;s your next goal?
                   </summary>
                   <div className="mt-3 space-y-3">
@@ -539,7 +585,7 @@ export default function StudentSessions({
                       What challenged you?
                       <input
                         type="text"
-                        className="mt-1 block w-full rounded-md border border-[var(--line)] bg-white px-3 py-1.5 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+                        className="mt-1 block min-h-11 w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
                         placeholder="e.g. Measuring the water carefully or writing new vocabulary"
                         value={selfReflection.challenged_by || ''}
                         onChange={(e) =>
@@ -551,7 +597,7 @@ export default function StudentSessions({
                       What are you proud of?
                       <input
                         type="text"
-                        className="mt-1 block w-full rounded-md border border-[var(--line)] bg-white px-3 py-1.5 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+                        className="mt-1 block min-h-11 w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
                         placeholder="e.g. I worked through the whole exercise independently"
                         value={selfReflection.proud_of || ''}
                         onChange={(e) =>
@@ -563,7 +609,7 @@ export default function StudentSessions({
                       What&apos;s your next goal?
                       <input
                         type="text"
-                        className="mt-1 block w-full rounded-md border border-[var(--line)] bg-white px-3 py-1.5 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+                        className="mt-1 block min-h-11 w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
                         placeholder="e.g. Try the extended exploration tomorrow"
                         value={selfReflection.next_goal || ''}
                         onChange={(e) =>
@@ -574,12 +620,15 @@ export default function StudentSessions({
                   </div>
                 </details>
 
-                <div className="flex gap-3">
-                  <Button disabled={busy}>{busy ? 'Submitting…' : 'Submit to teacher'}</Button>
+                <div className="flex flex-col gap-3 sm:flex-row">
+                  <Button className="min-h-11 w-full sm:w-auto" disabled={busy || photoBusy}>
+                    {photoBusy ? 'Attaching photo…' : busy ? 'Submitting…' : 'Submit work'}
+                  </Button>
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={busy}
+                    className="min-h-11 w-full sm:w-auto"
+                    disabled={busy || photoBusy}
                     onClick={() => {
                       if (window.confirm('Discard this draft?')) closeEditor(editor.session)
                     }}

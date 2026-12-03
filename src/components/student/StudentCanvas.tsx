@@ -171,15 +171,15 @@ export default function StudentCanvas({
   }
 
   const toolBtn = (active: boolean) =>
-    `inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${
+    `inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${
       active
         ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
         : 'border-[var(--line)] bg-white text-[var(--navy)] hover:bg-[var(--bg-soft)]'
     }`
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Drawing tools">
+    <div className="min-w-0 space-y-3 overflow-x-hidden">
+      <div className="flex min-w-0 flex-wrap items-center gap-2" role="toolbar" aria-label="Drawing tools">
         <button type="button" className={toolBtn(tool === 'pen')} onClick={() => setTool('pen')} aria-pressed={tool === 'pen'}>
           <Pencil className="h-4 w-4" /> Pen
         </button>
@@ -190,7 +190,7 @@ export default function StudentCanvas({
           <Eraser className="h-4 w-4" /> Eraser
         </button>
 
-        <div className="mx-1 flex items-center gap-1.5" role="radiogroup" aria-label="Pen color">
+        <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label="Pen color">
           {COLORS.map((c) => (
             <button
               key={c}
@@ -202,15 +202,20 @@ export default function StudentCanvas({
                 setColor(c)
                 if (tool === 'eraser') setTool('pen')
               }}
-              className={`h-7 w-7 rounded-full border-2 transition-transform hover:scale-110 ${
-                color === c ? 'border-[var(--navy)] ring-2 ring-[var(--emerald)]' : 'border-white shadow-sm'
+              className={`flex h-11 w-11 items-center justify-center rounded-full transition-transform hover:scale-105 ${
+                color === c ? 'ring-2 ring-[var(--emerald)] ring-offset-1' : ''
               }`}
-              style={{ backgroundColor: c }}
-            />
+            >
+              <span
+                aria-hidden="true"
+                className={`h-7 w-7 rounded-full border-2 ${color === c ? 'border-[var(--navy)]' : 'border-white shadow-sm'}`}
+                style={{ backgroundColor: c }}
+              />
+            </button>
           ))}
         </div>
 
-        <label className="flex items-center gap-1.5 text-sm text-[var(--slate)]">
+        <div className="flex flex-wrap items-center gap-1.5 text-sm text-[var(--slate)]" role="group" aria-label="Stroke width">
           <span className="sr-only">Stroke width</span>
           {WIDTHS.map((w) => (
             <button
@@ -223,21 +228,21 @@ export default function StudentCanvas({
               {w.label}
             </button>
           ))}
-        </label>
+        </div>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
           <button
             type="button"
             onClick={undo}
             disabled={!canUndo}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] disabled:opacity-40"
+            className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] disabled:opacity-40 sm:flex-none"
           >
             <Undo2 className="h-4 w-4" /> Undo
           </button>
           <button
             type="button"
             onClick={clear}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+            className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] sm:flex-none"
           >
             <Trash2 className="h-4 w-4" /> Clear
           </button>
@@ -262,7 +267,7 @@ export default function StudentCanvas({
         type="button"
         onClick={() => void attach()}
         disabled={disabled || attaching || !dirty}
-        className="inline-flex items-center gap-2 rounded-lg bg-[var(--emerald)] px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--emerald-dark)] disabled:pointer-events-none disabled:opacity-50"
+        className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--emerald)] px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--emerald-dark)] disabled:pointer-events-none disabled:opacity-50 sm:w-auto"
       >
         <ImagePlus className="h-4 w-4" />
         {attaching ? 'Attaching…' : 'Attach drawing to work'}

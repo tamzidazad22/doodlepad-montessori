@@ -37,13 +37,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <DashboardMain>
             {impersonation && <SupportImpersonationBanner impersonation={impersonation} />}
             {role === 'parent' && (
-              <header className="border-b border-[var(--line)] bg-white px-4 py-4 sm:px-6">
+              <header className="min-w-0 border-b border-[var(--line)] bg-white px-4 py-3 sm:px-6 sm:py-4">
                 <SchoolBrand name={schoolName} logoUrl={schoolLogoUrl} fallbackName="Family portal" />
               </header>
             )}
             <div className="flex-1">{children}</div>
             {role === 'parent' && (
-              <footer className="px-4 py-6 text-center">
+              <footer className="px-4 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center">
                 <PoweredByDoodlepad />
               </footer>
             )}

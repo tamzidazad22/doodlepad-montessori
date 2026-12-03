@@ -753,13 +753,13 @@ export default function ChatWorkspace({
         <div
           role="tablist"
           aria-label="Messages and announcements"
-          className="mb-6 inline-flex rounded-[11px] border border-[var(--line)] bg-[var(--bg-soft)] p-1"
+          className="mb-6 flex w-full rounded-[11px] md:inline-flex md:w-auto border border-[var(--line)] bg-[var(--bg-soft)] p-1"
         >
           <button
             role="tab"
             aria-selected={tab === 'messages'}
             onClick={() => setTab('messages')}
-            className={`flex items-center gap-2 rounded-[8px] px-4 py-2 text-sm font-semibold transition-colors ${
+            className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[8px] px-3 py-2 text-sm font-semibold transition-colors md:flex-none md:px-4 ${
               tab === 'messages'
                 ? 'bg-white text-[var(--navy)] shadow-sm'
                 : 'text-[var(--slate)] hover:text-[var(--navy)]'
@@ -777,7 +777,7 @@ export default function ChatWorkspace({
             role="tab"
             aria-selected={tab === 'announcements'}
             onClick={() => setTab('announcements')}
-            className={`flex items-center gap-2 rounded-[8px] px-4 py-2 text-sm font-semibold transition-colors ${
+            className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[8px] px-3 py-2 text-sm font-semibold transition-colors md:flex-none md:px-4 ${
               tab === 'announcements'
                 ? 'bg-white text-[var(--navy)] shadow-sm'
                 : 'text-[var(--slate)] hover:text-[var(--navy)]'
@@ -792,7 +792,11 @@ export default function ChatWorkspace({
       {tab === 'announcements' ? (
         <div>{announcementsSlot}</div>
       ) : (
-        <div className="grid min-h-[32rem] grid-cols-1 overflow-hidden rounded-[13px] border border-[var(--line)] bg-white md:grid-cols-[20rem_1fr]">
+        <div
+          className={`grid grid-cols-1 overflow-hidden rounded-[13px] border border-[var(--line)] bg-white md:h-auto md:min-h-[32rem] md:grid-cols-[20rem_1fr] ${
+            activeId ? 'h-[calc(100dvh-8.5rem)] grid-rows-[minmax(0,1fr)]' : 'min-h-[32rem]'
+          }`}
+        >
           {/* Conversation list */}
           <aside
             className={`flex flex-col border-[var(--line)] md:border-r ${
@@ -880,7 +884,7 @@ export default function ChatWorkspace({
           </aside>
 
           {/* Active thread */}
-          <section className={`flex flex-col ${activeId ? 'flex' : 'hidden md:flex'}`}>
+          <section className={`min-h-0 flex-col ${activeId ? 'flex' : 'hidden md:flex'}`}>
             {!activeConversation ? (
               conversations.length === 0 && recipients.length === 0 && role === 'operator' ? (
                 <div className="flex flex-1 items-center justify-center p-8 text-center">
@@ -937,7 +941,7 @@ export default function ChatWorkspace({
                   <div className="flex items-center gap-3 min-w-0">
                     <button
                       onClick={() => setActiveId(null)}
-                      className="rounded-md p-1 text-[var(--slate)] hover:bg-[var(--bg-soft)] md:hidden"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[var(--slate)] hover:bg-[var(--bg-soft)] md:hidden"
                       aria-label="Back to inbox"
                     >
                       <ArrowLeft className="h-5 w-5" />
@@ -966,7 +970,7 @@ export default function ChatWorkspace({
                     <button
                       type="button"
                       onClick={() => setShowStarredDrawer(true)}
-                      className="relative rounded-lg p-2 text-[var(--slate)] transition-colors hover:bg-[var(--bg-soft)] hover:text-[var(--navy)]"
+                      className="relative flex h-11 w-11 items-center justify-center rounded-lg text-[var(--slate)] transition-colors hover:bg-[var(--bg-soft)] hover:text-[var(--navy)] md:h-auto md:w-auto md:p-2"
                       title="Starred messages"
                       aria-label="View starred messages"
                     >
@@ -984,7 +988,7 @@ export default function ChatWorkspace({
                   </div>
                 </header>
 
-                <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto bg-[var(--bg)] px-4 py-5">
+                <div ref={scrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-[var(--bg)] px-4 py-5">
                   {loadingThread ? (
                     <p className="text-center text-sm text-[var(--slate)]">Loading messages…</p>
                   ) : messages.length === 0 ? (
@@ -1358,7 +1362,7 @@ export default function ChatWorkspace({
                       e.preventDefault()
                       sendMessage()
                     }}
-                    className="p-3 space-y-2"
+                    className="shrink-0 space-y-2 bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
                   >
                     <textarea
                       ref={textareaRef}
@@ -1408,13 +1412,13 @@ export default function ChatWorkspace({
                           }
                         }
                       }}
-                      rows={draft.length > 200 ? 8 : 4}
+                      rows={draft.length > 200 ? 8 : 3}
                       placeholder={
                         isDragging
                           ? 'Drop files to attach…'
                           : 'Write a message… (Shift+Enter for new line)'
                       }
-                      className="max-h-96 min-h-[5.5rem] w-full resize-y rounded-[11px] border border-[var(--line)] bg-white px-3.5 py-2.5 text-sm text-[var(--navy)] outline-none focus:border-[var(--emerald)]"
+                      className="max-h-40 min-h-[4.5rem] w-full resize-y rounded-[11px] border border-[var(--line)] bg-white px-3.5 py-2.5 text-base text-[var(--navy)] md:max-h-96 md:min-h-[5.5rem] md:text-sm outline-none focus:border-[var(--emerald)]"
                     />
 
                     {/* Toolbar + Send button */}
@@ -1424,7 +1428,7 @@ export default function ChatWorkspace({
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
                           title="Attach files"
-                          className="rounded-lg p-1.5 hover:bg-[var(--bg-soft)] hover:text-[var(--navy)] transition-colors"
+                          className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-[var(--bg-soft)] hover:text-[var(--navy)] transition-colors md:h-auto md:w-auto md:p-1.5"
                         >
                           <Paperclip className="h-4 w-4" />
                         </button>
@@ -1432,7 +1436,7 @@ export default function ChatWorkspace({
                           type="button"
                           onClick={() => insertFormat('**', '**', 'bold text')}
                           title="Bold (Cmd/Ctrl+B)"
-                          className="rounded-lg p-1.5 hover:bg-[var(--bg-soft)] hover:text-[var(--navy)] transition-colors"
+                          className="hidden rounded-lg hover:bg-[var(--bg-soft)] hover:text-[var(--navy)] transition-colors md:h-auto md:w-auto md:p-1.5 md:flex md:items-center md:justify-center"
                         >
                           <Bold className="h-4 w-4" />
                         </button>
@@ -1440,7 +1444,7 @@ export default function ChatWorkspace({
                           type="button"
                           onClick={() => insertFormat('*', '*', 'italic text')}
                           title="Italic (Cmd/Ctrl+I)"
-                          className="rounded-lg p-1.5 hover:bg-[var(--bg-soft)] hover:text-[var(--navy)] transition-colors"
+                          className="hidden rounded-lg hover:bg-[var(--bg-soft)] hover:text-[var(--navy)] transition-colors md:h-auto md:w-auto md:p-1.5 md:flex md:items-center md:justify-center"
                         >
                           <Italic className="h-4 w-4" />
                         </button>
@@ -1448,7 +1452,7 @@ export default function ChatWorkspace({
                           type="button"
                           onClick={insertList}
                           title="Bulleted list"
-                          className="rounded-lg p-1.5 hover:bg-[var(--bg-soft)] hover:text-[var(--navy)] transition-colors"
+                          className="hidden rounded-lg hover:bg-[var(--bg-soft)] hover:text-[var(--navy)] transition-colors md:h-auto md:w-auto md:p-1.5 md:flex md:items-center md:justify-center"
                         >
                           <List className="h-4 w-4" />
                         </button>
@@ -1467,7 +1471,7 @@ export default function ChatWorkspace({
                             setShowLinkModal(true)
                           }}
                           title="Link (Cmd/Ctrl+K)"
-                          className="rounded-lg p-1.5 hover:bg-[var(--bg-soft)] hover:text-[var(--navy)] transition-colors"
+                          className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-[var(--bg-soft)] hover:text-[var(--navy)] transition-colors md:h-auto md:w-auto md:p-1.5"
                         >
                           <LinkIcon className="h-4 w-4" />
                         </button>
@@ -1475,7 +1479,7 @@ export default function ChatWorkspace({
                           type="button"
                           onClick={() => setShowEmojiPicker((v) => !v)}
                           title="Emoji"
-                          className="rounded-lg p-1.5 hover:bg-[var(--bg-soft)] hover:text-[var(--navy)] transition-colors"
+                          className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-[var(--bg-soft)] hover:text-[var(--navy)] transition-colors md:h-auto md:w-auto md:p-1.5"
                         >
                           <Smile className="h-4 w-4" />
                         </button>
@@ -1484,7 +1488,7 @@ export default function ChatWorkspace({
                       <button
                         type="submit"
                         disabled={sending || (!draft.trim() && pendingAttachments.length === 0)}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-[11px] bg-[var(--navy)] px-4 text-xs font-semibold text-white transition-colors hover:bg-[var(--navy-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                        className="inline-flex h-11 items-center gap-1.5 md:h-9 rounded-[11px] bg-[var(--navy)] px-4 text-xs font-semibold text-white transition-colors hover:bg-[var(--navy-hover)] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {sending ? (
                           <>

@@ -62,7 +62,7 @@ export default async function StudentHomePage() {
   const nextUp = sessions && showSessions ? determineNextUpActivity(sessions) : null
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8 p-6 md:p-8">
+    <div className="mx-auto min-w-0 max-w-4xl space-y-6 overflow-x-hidden p-4 sm:space-y-8 sm:p-6 md:p-8">
       <header>
         <h1 className="text-2xl font-semibold text-[var(--navy)]">
           {student ? `Hello, ${student.first_name}` : 'Today'}
@@ -82,10 +82,10 @@ export default async function StudentHomePage() {
       {nextUp && (
         <section
           aria-labelledby="next-up-heading"
-          className="relative overflow-hidden rounded-[13px] border border-[var(--line)] bg-white p-6 shadow-sm"
+          className="relative min-w-0 overflow-hidden rounded-[13px] border border-[var(--line)] bg-white p-4 shadow-sm sm:p-6"
         >
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-1.5 max-w-xl">
+            <div className="min-w-0 max-w-xl space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-[var(--role-student-text)] border border-violet-100">
                   {nextUp.status === 'needs_revision'
@@ -100,7 +100,7 @@ export default async function StudentHomePage() {
                   </span>
                 )}
               </div>
-              <h2 id="next-up-heading" className="text-xl font-bold text-[var(--navy)]">
+              <h2 id="next-up-heading" className="break-words text-lg font-bold text-[var(--navy)] sm:text-xl">
                 {nextUp.title}
               </h2>
               {nextUp.instructions && (
@@ -114,10 +114,10 @@ export default async function StudentHomePage() {
                 </p>
               )}
             </div>
-            <div className="shrink-0">
+            <div className="w-full shrink-0 sm:w-auto">
               <Link
                 href={nextUp.ctaHref}
-                className="inline-flex items-center justify-center rounded-lg bg-[var(--navy)] px-5 py-2.5 text-sm font-semibold text-white shadow hover:bg-[var(--navy-hover)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--navy)] focus:ring-offset-2"
+                className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-[var(--navy)] px-5 py-2.5 text-sm font-semibold text-white shadow transition-colors hover:bg-[var(--navy-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--navy)] focus:ring-offset-2 sm:w-auto"
               >
                 {nextUp.ctaLabel}
               </Link>
@@ -129,8 +129,8 @@ export default async function StudentHomePage() {
       {/* Progressive Hierarchy: 1. Today's Focus */}
       {showSessions && (
         <section className="space-y-4" aria-labelledby="todays-focus-heading">
-          <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
-            <div>
+          <div className="flex flex-col gap-2 border-b border-[var(--line)] pb-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                 Today&apos;s Focus
               </span>
@@ -140,7 +140,7 @@ export default async function StudentHomePage() {
             </div>
             <Link
               href="/student-work"
-              className="text-xs font-medium text-slate-500 hover:text-slate-900 underline"
+              className="inline-flex min-h-11 items-center self-start text-sm font-medium text-slate-500 underline hover:text-slate-900 sm:self-auto"
             >
               All my work →
             </Link>
@@ -164,12 +164,12 @@ export default async function StudentHomePage() {
               Subjects &amp; Portfolio
             </h2>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
             {/* Subjects Card */}
             {showSubjects && (
               <Link
                 href="/student-learning"
-                className="group flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 transition-all hover:border-slate-300 hover:shadow-sm"
+                className="group min-w-0 flex min-h-11 flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 transition-all hover:border-slate-300 hover:shadow-sm"
               >
                 <div>
                   <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
@@ -194,7 +194,7 @@ export default async function StudentHomePage() {
             {showPortfolio && (
               <Link
                 href="/student-work"
-                className="group flex flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 transition-all hover:border-slate-300 hover:shadow-sm"
+                className="group min-w-0 flex min-h-11 flex-col justify-between rounded-[13px] border border-[var(--line)] bg-white p-5 transition-all hover:border-slate-300 hover:shadow-sm"
               >
                 <div>
                   <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">

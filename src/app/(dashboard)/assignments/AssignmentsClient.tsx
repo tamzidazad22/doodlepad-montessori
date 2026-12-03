@@ -35,6 +35,7 @@ import {
   Volume2,
 } from 'lucide-react'
 import CommunityPinboard from '@/components/students/CommunityPinboard'
+import CameraSnapshot from '@/components/student/CameraSnapshot'
 import { formatGalleryCard, extractAuditChecklist } from '@/types/assignments'
 
 export type SubmissionMethodType =
@@ -283,8 +284,10 @@ export default function AssignmentsClient({
   const [studentSensoryFriendly, setStudentSensoryFriendly] = useState(false)
   const [studentMultilingualSigns, setStudentMultilingualSigns] = useState(false)
   const [studentFreePublicAccess, setStudentFreePublicAccess] = useState(false)
+  const [studentPhotoUploading, setStudentPhotoUploading] = useState(false)
   const [studentSubmitting, setStudentSubmitting] = useState(false)
   const [studentSubmitSuccess, setStudentSubmitSuccess] = useState(false)
+  const [studentSubmitError, setStudentSubmitError] = useState<string | null>(null)
 
   // Derived filtered assignments
   const filteredAssignments = useMemo(() => {
@@ -713,15 +716,25 @@ export default function AssignmentsClient({
       setStudentFreePublicAccess(false)
     }
     setStudentSubmitSuccess(false)
+    setStudentSubmitError(null)
   }
 
   const handleStudentSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!studentActiveAssignment || !studentProfile) return
+    if (!studentActiveAssignment || !studentProfile || studentPhotoUploading) return
+    if (studentSelectedMethod === 'photo_evidence' && !studentAttachmentUrl.trim()) {
+      setStudentSubmitError('Take or choose a photo before you submit your work.')
+      return
+    }
+    setStudentSubmitError(null)
     setStudentSubmitting(true)
 
     const attachments = studentAttachmentUrl
-      ? [{ name: studentAttachmentName || 'Submission File', url: studentAttachmentUrl }]
+      ? [{
+          name: studentAttachmentName || 'Submission File',
+          url: studentAttachmentUrl,
+          ...(studentSelectedMethod === 'photo_evidence' ? { type: 'image/jpeg' } : {}),
+        }]
       : []
 
     const audit_checklist =
@@ -773,11 +786,36 @@ export default function AssignmentsClient({
       }, 1200)
     } catch (err) {
       console.error('Error submitting:', err)
-      alert(err instanceof Error ? err.message : 'Error submitting assignment')
+      setStudentSubmitError(
+        err instanceof Error ? err.message : 'Your work could not be submitted. Try again.',
+      )
     } finally {
       setStudentSubmitting(false)
     }
   }
+
+  const handleAssignmentPhoto = async (file: File) => {
+    if (!studentActiveAssignment) throw new Error('Open the assignment before taking a photo.')
+    setStudentSubmitError(null)
+    setStudentPhotoUploading(true)
+    try {
+      const form = new FormData()
+      form.set('file', file)
+      form.set('assignment_id', studentActiveAssignment.id)
+      const res = await fetch('/api/learning-files', { method: 'POST', body: form })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'The photo could not be uploaded.')
+      const fileId = typeof data.file?.id === 'string' ? data.file.id : ''
+      if (!fileId) throw new Error('The uploaded photo could not be attached.')
+      setStudentAttachmentName('Photo Evidence')
+      setStudentAttachmentUrl(`/api/learning-files/${fileId}?preview=1`)
+    } finally {
+      setStudentPhotoUploading(false)
+    }
+  }
+
+  const studentPhotoMissing =
+    studentSelectedMethod === 'photo_evidence' && !studentAttachmentUrl.trim()
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
@@ -865,7 +903,7 @@ export default function AssignmentsClient({
         )}
 
         {/* Search & Class Dropdown */}
-        <div className="flex items-center gap-2">
+        <div className={isStudent ? 'flex w-full items-center gap-2 sm:w-auto' : 'flex items-center gap-2'}>
           {!isStudent && classes.length > 0 && (
             <select
               value={selectedClassId}
@@ -881,14 +919,14 @@ export default function AssignmentsClient({
             </select>
           )}
 
-          <div className="relative">
-            <Search className="absolute top-2.5 left-2.5 h-3.5 w-3.5 text-slate-400" />
+          <div className={isStudent ? 'relative w-full sm:w-auto' : 'relative'}>
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               placeholder="Search assignments..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-44 rounded-[9px] border border-slate-200 bg-slate-50 py-1.5 pr-2.5 pl-8 text-xs text-slate-800 placeholder-slate-400 focus:border-slate-400 focus:bg-white focus:outline-hidden sm:w-56"
+              className={`${isStudent ? 'min-h-11 w-full text-base sm:w-56 sm:text-xs' : 'w-44 py-1.5 text-xs sm:w-56'} rounded-[9px] border border-slate-200 bg-slate-50 pr-2.5 pl-9 text-slate-800 placeholder-slate-400 focus:border-slate-400 focus:bg-white focus:outline-hidden`}
             />
           </div>
         </div>
@@ -936,7 +974,7 @@ export default function AssignmentsClient({
             return (
               <div
                 key={assignment.id}
-                className="group rounded-[13px] border border-slate-200 bg-white p-5 shadow-xs transition-all hover:border-slate-300 hover:shadow-sm"
+                className={`group min-w-0 rounded-[13px] border border-slate-200 bg-white shadow-xs transition-all hover:border-slate-300 hover:shadow-sm ${isStudent ? 'p-4 sm:p-5' : 'p-5'}`}
               >
                 {/* Top Row: Meta badges and status */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -954,7 +992,7 @@ export default function AssignmentsClient({
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className={`flex items-center gap-2 ${isStudent ? 'w-full flex-col sm:w-auto sm:flex-row' : ''}`}>
                     {/* Teacher Status Pills */}
                     {!isStudent && (
                       <>
@@ -1124,7 +1162,7 @@ export default function AssignmentsClient({
                       <button
                         type="button"
                         onClick={() => setShowcaseAssignment(assignment)}
-                        className="inline-flex items-center gap-1.5 rounded-[11px] border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors"
+                        className={`inline-flex items-center justify-center gap-1.5 rounded-[11px] border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 ${isStudent ? 'min-h-11 w-full sm:w-auto' : ''}`}
                         title="Peer Showcase Gallery"
                       >
                         <Globe className="h-3.5 w-3.5 text-emerald-600" />
@@ -1160,7 +1198,7 @@ export default function AssignmentsClient({
                     ) : (
                       <button
                         onClick={() => openStudentStation(assignment)}
-                        className={`inline-flex items-center gap-1.5 rounded-[11px] px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs ${
+                        className={`inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-[11px] px-3.5 py-2 text-sm font-semibold text-white shadow-2xs sm:w-auto sm:text-xs ${
                           studentSub?.status === 'revision_requested'
                             ? 'bg-amber-600 hover:bg-amber-700'
                             : studentSub
@@ -1883,32 +1921,40 @@ export default function AssignmentsClient({
       {/* Student Focused Submission Station */}
       {/* ------------------------------------------------------------- */}
       {studentActiveAssignment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-          <div className="relative flex max-h-[90vh] w-full max-w-2xl flex-col rounded-[13px] border border-slate-200 bg-white shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-0 backdrop-blur-xs sm:p-4">
+          <div className="relative flex h-[100dvh] w-full max-w-2xl flex-col border border-slate-200 bg-white shadow-2xl sm:h-auto sm:max-h-[90vh] sm:rounded-[13px]">
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-              <div>
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-6 sm:py-4">
+              <div className="min-w-0">
                 <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
                   {studentActiveAssignment.className || 'Class Assignment'} •{' '}
                   {formatDue(studentActiveAssignment.due_date)}
                 </span>
-                <h2 className="text-base font-bold text-slate-900">
+                <h2 className="break-words text-base font-bold text-slate-900">
                   {studentActiveAssignment.title}
                 </h2>
               </div>
               <button
+                type="button"
+                aria-label="Close assignment"
                 onClick={() => setStudentActiveAssignment(null)}
-                className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                disabled={studentPhotoUploading || studentSubmitting}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {/* Submission Body */}
-            <form onSubmit={handleStudentSubmit} className="flex-1 space-y-5 overflow-y-auto p-6">
+            <form onSubmit={handleStudentSubmit} className="flex-1 space-y-5 overflow-x-hidden overflow-y-auto p-4 sm:p-6">
               {studentSubmitSuccess && (
                 <div className="rounded-[11px] border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">
                   Assignment submitted successfully!
+                </div>
+              )}
+              {studentSubmitError && (
+                <div role="alert" className="rounded-[11px] border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-800">
+                  {studentSubmitError}
                 </div>
               )}
 
@@ -1946,8 +1992,12 @@ export default function AssignmentsClient({
                       <button
                         key={mId}
                         type="button"
-                        onClick={() => setStudentSelectedMethod(mId)}
-                        className={`inline-flex items-center gap-1.5 rounded-[11px] border px-3 py-2 text-xs transition-all ${
+                        disabled={studentPhotoUploading || studentSubmitting}
+                        onClick={() => {
+                          setStudentSelectedMethod(mId)
+                          setStudentSubmitError(null)
+                        }}
+                        className={`inline-flex min-h-11 items-center gap-1.5 rounded-[11px] border px-3 py-2 text-xs transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                           isSelected
                             ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900 shadow-2xs'
                             : 'border-slate-200 text-slate-600 hover:border-slate-300'
@@ -1983,19 +2033,35 @@ export default function AssignmentsClient({
 
                 {studentSelectedMethod === 'photo_evidence' && (
                   <div className="space-y-3">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Photo Evidence Link or URL
-                    </label>
-                    <input
-                      type="url"
-                      placeholder="Paste image URL (e.g. Google Photos, Cloudinary)..."
-                      value={studentAttachmentUrl}
-                      onChange={(e) => {
-                        setStudentAttachmentUrl(e.target.value)
-                        setStudentAttachmentName('Photo Evidence')
-                      }}
-                      className="w-full rounded-[9px] border border-slate-200 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                    <CameraSnapshot
+                      onUsePhoto={handleAssignmentPhoto}
+                      onBusyChange={setStudentPhotoUploading}
+                      disabled={studentSubmitting}
                     />
+                    <details className="rounded-[11px] border border-slate-200 bg-slate-50 p-3">
+                      <summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-slate-700">
+                        Or paste a photo link
+                      </summary>
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Photo evidence URL
+                      </label>
+                      <input
+                        type="url"
+                        placeholder="https://..."
+                        value={studentAttachmentUrl}
+                        onChange={(e) => {
+                          setStudentAttachmentUrl(e.target.value)
+                          setStudentAttachmentName('Photo Evidence')
+                          setStudentSubmitError(null)
+                        }}
+                        className="mt-1 min-h-11 w-full rounded-[9px] border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                      />
+                    </details>
+                    {studentPhotoMissing && (
+                      <p className="text-sm font-medium text-slate-600">
+                        Take or choose a photo to turn on Submit work.
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -2133,20 +2199,25 @@ export default function AssignmentsClient({
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:items-center sm:justify-end">
                 <button
                   type="button"
                   onClick={() => setStudentActiveAssignment(null)}
-                  className="rounded-[11px] border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  disabled={studentPhotoUploading || studentSubmitting}
+                  className="min-h-11 rounded-[11px] border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={studentSubmitting}
-                  className="rounded-[11px] bg-[var(--navy)] px-6 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)] disabled:opacity-50"
+                  disabled={studentSubmitting || studentPhotoUploading || studentPhotoMissing}
+                  className="min-h-11 rounded-[11px] bg-[var(--navy)] px-6 py-2 text-sm font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)] disabled:opacity-50"
                 >
-                  {studentSubmitting ? 'Submitting...' : 'Submit Assignment'}
+                  {studentPhotoUploading
+                    ? 'Attaching photo…'
+                    : studentSubmitting
+                      ? 'Submitting…'
+                      : 'Submit work'}
                 </button>
               </div>
             </form>

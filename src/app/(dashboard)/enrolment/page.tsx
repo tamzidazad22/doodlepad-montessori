@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getRequestUser } from '@/lib/auth/request-user'
+import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { getOrCreateForm } from '@/lib/enrolment-server'
 import { listApplications } from '@/lib/enrolment-review-server'
 import { getSchoolEnrolmentSettings } from '@/lib/enrolment-settings-server'
@@ -16,7 +17,16 @@ export default async function EnrolmentPage() {
   if (!isOperatorRole(role)) redirect(getRoleHomePath(role))
 
   const admin = createAdminClient()
-  const { data: school } = await admin.from('schools').select('id,currency').eq('operator_id', user.id).maybeSingle()
+  const { schoolId } = await getPrimarySchoolContextForUser(user, role)
+  let school: { id: string; currency?: string | null } | null = null
+  if (schoolId) {
+    const { data } = await admin.from('schools').select('id,currency').eq('id', schoolId).maybeSingle()
+    school = data
+  }
+  if (!school) {
+    const { data } = await admin.from('schools').select('id,currency').eq('operator_id', user.id).maybeSingle()
+    school = data
+  }
   if (!school)
     return <p className="p-6 text-sm text-[var(--slate)]">Set up your school first, then come back to open enrollment.</p>
 

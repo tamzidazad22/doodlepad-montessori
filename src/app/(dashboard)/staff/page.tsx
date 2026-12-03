@@ -4,6 +4,7 @@ import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import StaffTimesheetsClient from './StaffTimesheetsClient'
 import type { StaffMember } from '@/lib/staff'
 import { getRequestUser } from '@/lib/auth/request-user'
+import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { detectArchetype, normalizeModuleVisibility, type SchoolArchetype } from '@/lib/modules'
 import type { SessionRecord } from '@/lib/timesheets'
 
@@ -28,7 +29,16 @@ export default async function StaffPage(props: {
 
   if (user) {
     const admin = createAdminClient()
-    const { data: school } = await admin.from('schools').select('id,module_visibility,time_zone').eq('operator_id', user.id).maybeSingle()
+    const { schoolId } = await getPrimarySchoolContextForUser(user, role)
+    let school: { id: string; module_visibility?: unknown; time_zone?: string | null } | null = null
+    if (schoolId) {
+      const { data } = await admin.from('schools').select('id,module_visibility,time_zone').eq('id', schoolId).maybeSingle()
+      school = data
+    }
+    if (!school) {
+      const { data } = await admin.from('schools').select('id,module_visibility,time_zone').eq('operator_id', user.id).maybeSingle()
+      school = data
+    }
     if (school) {
       schoolTimeZone = (school.time_zone as string | null) || schoolTimeZone
       schoolModel = detectArchetype(normalizeModuleVisibility(school.module_visibility))

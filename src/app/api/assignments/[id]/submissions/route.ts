@@ -99,19 +99,61 @@ export async function POST(
     if (!studentId || typeof studentId !== 'string') return fail('studentId is required.', 400)
 
     const admin = createAdminClient()
-    // Verify the studentId belongs to the calling user (or the user is an operator)
     const role = getUserRole(user)
     if (role !== 'student' && !['operator', 'admin'].includes(role)) {
       return fail('Only students may submit work.', 403)
     }
 
-    // Look up the assignment to get school_id
+    let resolvedStudentId: string
+    let resolvedSchoolId: string
+
+    if (role === 'student') {
+      const { data: student, error: studentError } = await admin
+        .from('students')
+        .select('id,school_id,status')
+        .eq('user_id', user.id)
+        .maybeSingle()
+      if (studentError || !student || student.status !== 'active') {
+        return fail('Student record not found.', 403)
+      }
+      if (studentId !== student.id) return fail('You can only submit your own work.', 403)
+      resolvedStudentId = student.id as string
+      resolvedSchoolId = student.school_id as string
+    } else {
+      const access = await requireOperatorSchool()
+      if ('error' in access) return fail(access.error, access.status)
+      const { data: student, error: studentError } = await admin
+        .from('students')
+        .select('id,school_id')
+        .eq('id', studentId)
+        .eq('school_id', access.schoolId)
+        .maybeSingle()
+      if (studentError || !student) return fail('Student not found.', 404)
+      resolvedStudentId = student.id as string
+      resolvedSchoolId = access.schoolId
+    }
+
     const { data: assignment, error: assignmentError } = await admin
       .from('assignments')
-      .select('school_id')
+      .select('school_id,class_id,status')
       .eq('id', assignmentId)
+      .eq('school_id', resolvedSchoolId)
       .maybeSingle()
     if (assignmentError || !assignment) return fail('Assignment not found.', 404)
+
+    if (role === 'student') {
+      if (assignment.status !== 'published') return fail('This assignment is not open.', 403)
+      if (assignment.class_id) {
+        const { data: schoolClass } = await admin
+          .from('school_classes')
+          .select('id')
+          .eq('id', assignment.class_id)
+          .eq('school_id', resolvedSchoolId)
+          .contains('student_ids', [resolvedStudentId])
+          .maybeSingle()
+        if (!schoolClass) return fail('This assignment is not available to you.', 403)
+      }
+    }
 
     const finalQuizAnswers: Record<string, unknown> =
       quizAnswers && typeof quizAnswers === 'object' && !Array.isArray(quizAnswers)
@@ -125,8 +167,8 @@ export async function POST(
 
     const submission = await createSubmission(admin, {
       assignment_id: assignmentId,
-      student_id: studentId,
-      school_id: assignment.school_id as string,
+      student_id: resolvedStudentId,
+      school_id: resolvedSchoolId,
       submission_type: typeof submissionType === 'string' ? submissionType : 'text',
       response: typeof response === 'string' ? response : '',
       attachments: Array.isArray(attachments) ? attachments : [],
@@ -140,10 +182,7 @@ export async function POST(
 
 // PATCH /api/assignments/[id]/submissions — teacher grades a submission
 // Body: { submissionId, status: 'reviewed'|'revision_requested', score?, masteryRating?, feedback?, revisionNote? }
-export async function PATCH(
-  req: NextRequest,
-  { params: _params }: { params: Promise<{ id: string }> },
-) {
+export async function PATCH(req: NextRequest) {
   try {
     const access = await requireOperatorSchool()
     if ('error' in access) return fail(access.error, access.status)
