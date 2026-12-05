@@ -84,7 +84,10 @@ const icons = {
 
 function getModuleIcon(title: string) {
   const lower = title.toLowerCase()
-  if (lower.includes('overview') || lower.includes('communication')) {
+  if (lower.includes('communication') || lower.includes('message') || lower.includes('announcement')) {
+    return MessageSquare
+  }
+  if (lower.includes('overview') || lower.includes('dashboard') || lower.includes('home')) {
     return LayoutDashboard
   }
   if (
