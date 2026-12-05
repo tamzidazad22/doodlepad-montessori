@@ -206,7 +206,17 @@ export default function WhiteboardClient(props: Props) {
           </div>
         )
       ) : (
-      <Studio key={`${klass.id}:${session?.id ?? ''}:${child?.id ?? ''}`} {...props} self={child ?? props.self} klass={klass} session={session} themeQuestion={themeQuestion} onClearThemeQuestion={() => setThemeQuestion(null)} />
+      <Studio
+        key={`${klass.id}:${session?.id ?? ''}:${child?.id ?? ''}`}
+        {...props}
+        self={child ?? props.self}
+        klass={klass}
+        session={session}
+        classSessions={classSessions}
+        onSelectSession={(id: string) => setSessionId(id)}
+        themeQuestion={themeQuestion}
+        onClearThemeQuestion={() => setThemeQuestion(null)}
+      />
       )}
     </div>
   )
@@ -214,7 +224,24 @@ export default function WhiteboardClient(props: Props) {
 
 // ---- Studio: one board scope (class + optional session) ----------------------------------------------
 
-function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, onClearThemeQuestion }: Props & { klass: WhiteboardClass; session: WhiteboardSession | null; themeQuestion?: string | null; onClearThemeQuestion?: () => void }) {
+function Studio({
+  mode,
+  klass,
+  session,
+  classSessions = [],
+  onSelectSession,
+  self,
+  gradebookEnabled,
+  themeQuestion,
+  onClearThemeQuestion,
+}: Props & {
+  klass: WhiteboardClass
+  session: WhiteboardSession | null
+  classSessions?: WhiteboardSession[]
+  onSelectSession?: (id: string) => void
+  themeQuestion?: string | null
+  onClearThemeQuestion?: () => void
+}) {
   const isTeacher = mode === 'teacher'
   const sessionId = session?.id ?? null
   const scopeQs = `class=${klass.id}${session ? `&session=${session.id}` : ''}`
@@ -534,15 +561,29 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
     }
   }, [scopeQs, isTeacher, self?.id])
 
+  // When no session is explicitly selected, resolve the closest upcoming (or first) session for this class
+  const targetSession = useMemo(() => {
+    if (session) return session
+    if (!classSessions || classSessions.length === 0) return null
+    const now = Date.now()
+    const sorted = [...classSessions].sort(
+      (a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime()
+    )
+    const upcomingOrCurrent = sorted.find((s) => new Date(s.starts_at).getTime() >= now - 45 * 60 * 1000)
+    return upcomingOrCurrent ?? sorted[0]
+  }, [session, classSessions])
+
+  const effectiveSessionId = sessionId ?? (isTeacher ? targetSession?.id ?? null : null)
+
   // Online session polling — students auto-refresh every 10 s; teachers load once on session change
   useEffect(() => {
-    if (!sessionId) return
+    if (!effectiveSessionId) return
     let stopped = false
     let timer: ReturnType<typeof setTimeout> | undefined
 
     async function fetchMeeting() {
       try {
-        const res = await fetch(`/api/sessions/${sessionId}/meeting`, { cache: 'no-store' })
+        const res = await fetch(`/api/sessions/${effectiveSessionId}/meeting`, { cache: 'no-store' })
         if (!res.ok || stopped) return
         const data = await res.json() as { active: boolean; meet_url: string | null }
         if (!stopped) setMeeting(data)
@@ -560,13 +601,14 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
       stopped = true
       if (timer) clearTimeout(timer)
     }
-  }, [sessionId, isTeacher])
+  }, [effectiveSessionId, isTeacher])
 
-  async function handleMeetingAction(action: 'start' | 'end', url?: string) {
-    if (!sessionId) return
+  async function handleMeetingAction(action: 'start' | 'end', url?: string, targetId?: string) {
+    const sid = targetId ?? effectiveSessionId
+    if (!sid) return
     setMeetingLoading(true)
     try {
-      const res = await fetch(`/api/sessions/${sessionId}/meeting`, {
+      const res = await fetch(`/api/sessions/${sid}/meeting`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, meet_url: url }),
@@ -576,6 +618,9 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
         setMeeting({ active: data.active, meet_url: data.meet_url ?? null })
         if (action === 'start' && data.meet_url) {
           window.open(data.meet_url, '_blank', 'noopener,noreferrer')
+        }
+        if (action === 'start' && !sessionId && sid && onSelectSession) {
+          onSelectSession(sid)
         }
       }
     } catch {
@@ -1128,6 +1173,54 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {isTeacher && (
+              !meeting?.active ? (
+                <button
+                  type="button"
+                  disabled={meetingLoading || (!session && !targetSession)}
+                  onClick={() => handleMeetingAction('start')}
+                  title={
+                    !session && targetSession
+                      ? `Start online session for ${targetSession.title}`
+                      : !session
+                      ? 'No sessions scheduled for this class'
+                      : undefined
+                  }
+                  className={cn(
+                    'inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors disabled:opacity-50 shadow-2xs',
+                    !session && targetSession
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                      : 'border-[var(--line)] bg-white text-slate-700 hover:bg-[var(--bg-soft)]'
+                  )}
+                >
+                  📹 Start Online Session
+                </button>
+              ) : (
+                <>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 border border-emerald-200">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                    Online Session Live
+                  </span>
+                  {meeting.meet_url && (
+                    <button
+                      type="button"
+                      onClick={() => window.open(meeting.meet_url!, '_blank', 'noopener,noreferrer')}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] shadow-2xs"
+                    >
+                      Join / Open Window
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={meetingLoading}
+                    onClick={() => handleMeetingAction('end')}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 shadow-2xs"
+                  >
+                    End Online Session
+                  </button>
+                </>
+              )
+            )}
             {classroomMode === 'slates' && (
               <>
                 <button
@@ -1213,45 +1306,6 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
           </div>
         )}
       </div>
-      {/* Online Session strip — teacher only, only when a session is selected */}
-      {session && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-white px-3 py-2 shadow-2xs">
-          {!meeting?.active ? (
-            <button
-              type="button"
-              disabled={meetingLoading}
-              onClick={() => handleMeetingAction('start')}
-              className="inline-flex h-9 items-center gap-2 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-[var(--bg-soft)] disabled:opacity-50"
-            >
-              📹 Start Online Session
-            </button>
-          ) : (
-            <>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 border border-emerald-200">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                Online Session Live
-              </span>
-              {meeting.meet_url && (
-                <button
-                  type="button"
-                  onClick={() => window.open(meeting.meet_url!, '_blank', 'noopener,noreferrer')}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
-                >
-                  Join / Open Window
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={meetingLoading}
-                onClick={() => handleMeetingAction('end')}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
-              >
-                End Online Session
-              </button>
-            </>
-          )}
-        </div>
-      )}
       {/* Tier 2: Activity + utilities (individual slates only) */}
       {settingsOpen && classroomMode === 'slates' && (
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -144,3 +144,15 @@ test('student whiteboard polls meeting status', () => {
     'Student whiteboard must poll meeting status every 10 seconds'
   )
 })
+
+test('teacher whiteboard provides online session launcher on class boards without explicit session', () => {
+  const src = readSource(WHITEBOARD_CLIENT)
+  assert.ok(
+    src.includes('targetSession') && src.includes('effectiveSessionId'),
+    'WhiteboardClient must resolve targetSession and effectiveSessionId on class boards'
+  )
+  assert.ok(
+    src.includes('classSessions={classSessions}') && src.includes('onSelectSession='),
+    'WhiteboardClient must pass classSessions and session selector to Studio'
+  )
+})
