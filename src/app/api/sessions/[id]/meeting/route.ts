@@ -31,12 +31,16 @@ async function fetchSession(sessionId: string): Promise<SessionRow | null> {
   return data as SessionRow | null
 }
 
-export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
   try {
+    const { id: sessionId } = await context.params
     const a = await workflowAccess()
     if ('error' in a) return NextResponse.json({ error: a.error }, { status: a.status as number })
 
-    const session = await fetchSession(params.id)
+    const session = await fetchSession(sessionId)
     if (!session) return NextResponse.json({ error: 'Session not found.' }, { status: 404 })
 
     const snap = (session.activity_snapshot ?? {}) as Record<string, unknown>
@@ -77,8 +81,12 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   }
 }
 
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
   try {
+    const { id: sessionId } = await context.params
     const a = await workflowAccess()
     if ('error' in a) return NextResponse.json({ error: a.error }, { status: a.status as number })
 
@@ -86,7 +94,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       return NextResponse.json({ error: 'Only teachers can manage online sessions.' }, { status: 403 })
     }
 
-    const session = await fetchSession(params.id)
+    const session = await fetchSession(sessionId)
     if (!session) return NextResponse.json({ error: 'Session not found.' }, { status: 404 })
 
     if (!a.schoolIds.includes(session.school_id)) {
@@ -133,7 +141,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       const { error } = await admin
         .from('learning_sessions')
         .update({ activity_snapshot: newSnap })
-        .eq('id', params.id)
+        .eq('id', sessionId)
         .eq('school_id', session.school_id)
       if (error) throw error
       return NextResponse.json({ ok: true, active: true, meet_url: effectiveUrl })
@@ -148,7 +156,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       const { error } = await admin
         .from('learning_sessions')
         .update({ activity_snapshot: newSnap })
-        .eq('id', params.id)
+        .eq('id', sessionId)
         .eq('school_id', session.school_id)
       if (error) throw error
       return NextResponse.json({ ok: true, active: false })
