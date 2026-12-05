@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getUserRole } from '@/lib/auth/roles'
+import { getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getRequestUser } from '@/lib/auth/request-user'
+import { getPrimarySchoolContextForUser, getSchoolIdsForUser } from '@/lib/school-context'
 import {
   type PayCycleType,
   type PayrollCycleStatus,
@@ -22,22 +23,38 @@ export async function GET(req: NextRequest) {
   }
 
   const role = getUserRole(user)
-  if (role !== 'operator') {
+  if (!isOperatorRole(role)) {
     return NextResponse.json({ error: 'Forbidden: Operator access required' }, { status: 403 })
   }
 
   const admin = createAdminClient()
-  const { data: school } = await admin
-    .from('schools')
-    .select('id, name, time_zone')
-    .eq('operator_id', user.id)
-    .maybeSingle()
+  const { searchParams } = new URL(req.url)
+  const requestedSchoolId = searchParams.get('school_id')
+
+  let schoolId: string | null = null
+  if (requestedSchoolId) {
+    const accessibleIds = await getSchoolIdsForUser(user, role)
+    if (accessibleIds.includes(requestedSchoolId)) schoolId = requestedSchoolId
+  }
+  if (!schoolId) {
+    const ctx = await getPrimarySchoolContextForUser(user, role)
+    schoolId = ctx.schoolId
+  }
+
+  let school: { id: string; name: string | null; time_zone: string | null } | null = null
+  if (schoolId) {
+    const { data } = await admin.from('schools').select('id, name, time_zone').eq('id', schoolId).maybeSingle()
+    school = data
+  }
+  if (!school) {
+    const { data } = await admin.from('schools').select('id, name, time_zone').eq('operator_id', user.id).maybeSingle()
+    school = data
+  }
 
   if (!school) {
     return NextResponse.json({ error: 'School not found' }, { status: 404 })
   }
 
-  const { searchParams } = new URL(req.url)
   const cycleType = (searchParams.get('cycle_type') || 'biweekly') as PayCycleType
   const defaultPeriod = generatePayPeriod(cycleType)
   const startDate = searchParams.get('start_date') || defaultPeriod.startDate
@@ -214,16 +231,22 @@ export async function POST(req: NextRequest) {
   }
 
   const role = getUserRole(user)
-  if (role !== 'operator') {
+  if (!isOperatorRole(role)) {
     return NextResponse.json({ error: 'Forbidden: Operator access required' }, { status: 403 })
   }
 
   const admin = createAdminClient()
-  const { data: school } = await admin
-    .from('schools')
-    .select('id, name')
-    .eq('operator_id', user.id)
-    .maybeSingle()
+  const { schoolId: ctxSchoolId } = await getPrimarySchoolContextForUser(user, role)
+
+  let school: { id: string; name: string | null } | null = null
+  if (ctxSchoolId) {
+    const { data } = await admin.from('schools').select('id, name').eq('id', ctxSchoolId).maybeSingle()
+    school = data
+  }
+  if (!school) {
+    const { data } = await admin.from('schools').select('id, name').eq('operator_id', user.id).maybeSingle()
+    school = data
+  }
 
   if (!school) {
     return NextResponse.json({ error: 'School not found' }, { status: 404 })

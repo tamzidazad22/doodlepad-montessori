@@ -487,6 +487,47 @@ test('transmitAdpPayDataInput returns deterministic batch ID and completed inges
   assert.equal(syncResult.total_gross_pay, 40 * 40 + 5 * 60) // 1900
 })
 
+test('payroll auth guard isOperatorRole accepts operator, admin, and super_admin but rejects other roles', () => {
+  const roles = loadTypescript(file('src/lib/auth/roles.ts'))
+
+  assert.equal(roles.isOperatorRole('operator'), true, 'operator must be allowed')
+  assert.equal(roles.isOperatorRole('admin'), true, 'admin must be allowed')
+  assert.equal(roles.isOperatorRole('super_admin'), true, 'super_admin must be allowed')
+  assert.equal(roles.isOperatorRole('teacher_guide'), false, 'teacher_guide must be rejected')
+  assert.equal(roles.isOperatorRole('parent'), false, 'parent must be rejected')
+  assert.equal(roles.isOperatorRole('student'), false, 'student must be rejected')
+})
+
+test('payroll surfaces use isOperatorRole guard and getPrimarySchoolContextForUser for multi-operator school resolution', () => {
+  const surfaces = [
+    'src/app/api/payroll/route.ts',
+    'src/app/api/payroll/compensation/route.ts',
+    'src/app/api/payroll/sync-adp/route.ts',
+    'src/app/(dashboard)/payroll/page.tsx',
+  ]
+
+  for (const rel of surfaces) {
+    const content = fs.readFileSync(file(rel), 'utf8')
+
+    assert.ok(
+      content.includes('isOperatorRole'),
+      `${rel} must use isOperatorRole (not strict role === 'operator')`
+    )
+    assert.ok(
+      !content.includes("role !== 'operator'"),
+      `${rel} must not use strict role !== 'operator' guard`
+    )
+    assert.ok(
+      content.includes("from '@/lib/school-context'"),
+      `${rel} must import from @/lib/school-context for co-operator and admin school resolution`
+    )
+    assert.ok(
+      content.includes('getPrimarySchoolContextForUser'),
+      `${rel} must call getPrimarySchoolContextForUser for school lookup`
+    )
+  }
+})
+
 test('API routes for payroll exist and export expected HTTP methods', () => {
   const payrollRoute = fs.readFileSync(file('src/app/api/payroll/route.ts'), 'utf8')
   assert.ok(payrollRoute.includes('export async function GET'), 'payroll route must export GET')

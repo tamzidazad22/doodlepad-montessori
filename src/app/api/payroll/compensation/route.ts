@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getUserRole } from '@/lib/auth/roles'
+import { getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getRequestUser } from '@/lib/auth/request-user'
+import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import type {
   StaffCompensationProfile,
   CompensationType,
@@ -18,16 +19,22 @@ async function handleCompensationUpdate(req: NextRequest) {
   }
 
   const role = getUserRole(user)
-  if (role !== 'operator') {
+  if (!isOperatorRole(role)) {
     return NextResponse.json({ error: 'Forbidden: Operator access required' }, { status: 403 })
   }
 
   const admin = createAdminClient()
-  const { data: school } = await admin
-    .from('schools')
-    .select('id')
-    .eq('operator_id', user.id)
-    .maybeSingle()
+  const { schoolId: ctxSchoolId } = await getPrimarySchoolContextForUser(user, role)
+
+  let school: { id: string } | null = null
+  if (ctxSchoolId) {
+    const { data } = await admin.from('schools').select('id').eq('id', ctxSchoolId).maybeSingle()
+    school = data
+  }
+  if (!school) {
+    const { data } = await admin.from('schools').select('id').eq('operator_id', user.id).maybeSingle()
+    school = data
+  }
 
   if (!school) {
     return NextResponse.json({ error: 'School not found' }, { status: 404 })
@@ -348,16 +355,22 @@ export async function GET(req: NextRequest) {
   }
 
   const role = getUserRole(user)
-  if (role !== 'operator') {
+  if (!isOperatorRole(role)) {
     return NextResponse.json({ error: 'Forbidden: Operator access required' }, { status: 403 })
   }
 
   const admin = createAdminClient()
-  const { data: school } = await admin
-    .from('schools')
-    .select('id')
-    .eq('operator_id', user.id)
-    .maybeSingle()
+  const { schoolId: ctxSchoolId } = await getPrimarySchoolContextForUser(user, role)
+
+  let school: { id: string } | null = null
+  if (ctxSchoolId) {
+    const { data } = await admin.from('schools').select('id').eq('id', ctxSchoolId).maybeSingle()
+    school = data
+  }
+  if (!school) {
+    const { data } = await admin.from('schools').select('id').eq('operator_id', user.id).maybeSingle()
+    school = data
+  }
 
   if (!school) {
     return NextResponse.json({ error: 'School not found' }, { status: 404 })

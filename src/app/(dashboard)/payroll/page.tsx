@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getRequestUser } from '@/lib/auth/request-user'
+import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import PayrollClient from './PayrollClient'
 import { resolvePayrollScreenCapabilities } from '@/lib/screen-capabilities'
 import {
@@ -46,11 +47,25 @@ export default async function PayrollPage(props: {
   const endIso = `${endDate}T23:59:59.999Z`
 
   const admin = createAdminClient()
-  const { data: school } = await admin
-    .from('schools')
-    .select('id, name, currency, time_zone, module_visibility')
-    .eq('operator_id', user.id)
-    .maybeSingle()
+  const { schoolId } = await getPrimarySchoolContextForUser(user, role)
+
+  let school: { id: string; name: string | null; currency: string | null; time_zone: string | null; module_visibility: unknown } | null = null
+  if (schoolId) {
+    const { data } = await admin
+      .from('schools')
+      .select('id, name, currency, time_zone, module_visibility')
+      .eq('id', schoolId)
+      .maybeSingle()
+    school = data
+  }
+  if (!school) {
+    const { data } = await admin
+      .from('schools')
+      .select('id, name, currency, time_zone, module_visibility')
+      .eq('operator_id', user.id)
+      .maybeSingle()
+    school = data
+  }
 
   if (!school) {
     redirect('/dashboard')
