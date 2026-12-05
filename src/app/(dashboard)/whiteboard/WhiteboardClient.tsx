@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Check, ChevronDown, ChevronUp, Columns2, Download, ExternalLink, Focus, LayoutGrid, MessageSquarePlus, Minimize2, Paperclip, Presentation, Save, Users, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, ChevronUp, Columns2, Download, ExternalLink, Focus, LayoutGrid, Link2, MessageSquarePlus, Minimize2, Paperclip, Presentation, Save, Users, X } from 'lucide-react'
 import BoardCanvas, { MiniBoard, exportBoardPng, processImageFile, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import SharedBoardPanel from '@/components/whiteboard/SharedBoardPanel'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
@@ -955,17 +955,6 @@ function Studio({
             </div>
           </>
         )}
-        {studentTab === 'shared' ? (
-          <div className="hidden items-center gap-2 rounded-lg bg-indigo-50/80 px-3 py-1.5 text-xs text-indigo-900 border border-indigo-100 sm:flex">
-            <span className="font-semibold text-indigo-950">Mode:</span>
-            <span>Group workshop · Everyone is working together on one shared board with stickies, objects, images, and live cursors.</span>
-          </div>
-        ) : studentTab === 'mine' ? (
-          <div className="hidden items-center gap-2 rounded-lg bg-[var(--bg-soft)] px-3 py-1.5 text-xs text-slate-600 sm:flex">
-            <span className="font-semibold text-[var(--navy)]">Mode:</span>
-            <span>Independent practice · Each student works on their own board while you monitor progress in real-time.</span>
-          </div>
-        ) : null}
         {sharedUnavailable && <p role="status" className="text-xs text-slate-500">{SHARED_UNAVAILABLE_MESSAGE}</p>}
         {studentTab === 'shared' && self ? (
           <SharedBoardPanel classId={klass.id} sessionId={sessionId} actor={{ staff: false, by: self.id, byName: firstNameOf(self.name, 'Student') }} studentId={self.id} onUnavailable={onSharedUnavailable} />
@@ -1026,10 +1015,43 @@ function Studio({
   type ClassroomMode = 'slates' | 'collaborative'
   const classroomMode: ClassroomMode = view === 'shared' ? 'collaborative' : 'slates'
 
-  const individualSubViews: { id: 'board' | 'grid' | 'split'; label: string; icon: typeof Presentation }[] = [
-    { id: 'board', label: 'Teacher Board', icon: Presentation },
-    { id: 'grid', label: 'Student Grid View', icon: LayoutGrid },
-    { id: 'split', label: 'Split Screen', icon: Columns2 },
+  const classroomTabs: {
+    id: View
+    label: string
+    title: string
+    icon: typeof Presentation
+    iconColor?: string
+    disabled?: boolean
+  }[] = [
+    {
+      id: 'board',
+      label: 'Teacher Board',
+      title: 'Teacher Board · Individual Slates (Private Desks)',
+      icon: Presentation,
+      iconColor: 'text-[var(--emerald)]',
+    },
+    {
+      id: 'grid',
+      label: 'Student Grid View',
+      title: 'Student Grid View · Individual Slates',
+      icon: LayoutGrid,
+      iconColor: 'text-[var(--emerald)]',
+    },
+    {
+      id: 'split',
+      label: 'Split Screen',
+      title: 'Split Screen · Teacher & Student',
+      icon: Columns2,
+      iconColor: 'text-[var(--emerald)]',
+    },
+    {
+      id: 'shared',
+      label: 'Collaborative Canvas',
+      title: sharedUnavailable ? SHARED_UNAVAILABLE_MESSAGE : 'Collaborative Canvas · Everyone works together',
+      icon: Users,
+      iconColor: 'text-indigo-600',
+      disabled: sharedUnavailable,
+    },
   ]
   const teacherCanvas = (
     <div
@@ -1130,95 +1152,111 @@ function Studio({
       {/* Explicit Classroom Modes Header */}
       <div className="rounded-xl border border-[var(--line)] bg-white p-2.5 shadow-2xs space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          {/* Primary Mode Switcher */}
+          {/* Unified Classroom Tabs */}
           <div className="inline-flex rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-0.5" role="tablist" aria-label="Classroom mode">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={classroomMode === 'slates'}
-              onClick={() => {
-                if (view === 'shared') {
-                  setView(lastIndividualView)
-                }
-              }}
-              className={`inline-flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-bold transition-all ${
-                classroomMode === 'slates'
-                  ? 'bg-white text-[var(--navy)] shadow-xs border border-[var(--line)]'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <LayoutGrid className="h-4 w-4 text-[var(--emerald)]" />
-              <span>Individual Slates (Private Desks)</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={classroomMode === 'collaborative'}
-              disabled={sharedUnavailable}
-              title={sharedUnavailable ? SHARED_UNAVAILABLE_MESSAGE : undefined}
-              onClick={() => {
-                if (view !== 'shared') {
-                  setView('shared')
-                }
-              }}
-              className={`disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-bold transition-all ${
-                classroomMode === 'collaborative'
-                  ? 'bg-white text-[var(--navy)] shadow-xs border border-[var(--line)]'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Users className="h-4 w-4 text-indigo-600" />
-              <span>Collaborative Canvas</span>
-            </button>
+            {classroomTabs.map((t) => {
+              const active = t.id === 'shared' ? view === 'shared' : view === t.id
+              const Icon = t.icon
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  disabled={t.disabled}
+                  title={t.title}
+                  onClick={() => {
+                    if (t.id === 'shared') {
+                      if (view !== 'shared') setView('shared')
+                    } else {
+                      setView(t.id)
+                      setLastIndividualView(t.id)
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
+                    active
+                      ? 'bg-white text-[var(--navy)] shadow-2xs font-bold border border-[var(--line)]'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Icon className={`h-3.5 w-3.5 ${t.iconColor ?? ''}`} />
+                  <span>{t.label}</span>
+                </button>
+              )
+            })}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {isTeacher && (
               !meeting?.active ? (
-                <button
-                  type="button"
-                  disabled={meetingLoading || (!session && !targetSession)}
-                  onClick={() => handleMeetingAction('start')}
-                  title={
-                    !session && targetSession
-                      ? `Start online session for ${targetSession.title}`
-                      : !session
-                      ? 'No sessions scheduled for this class'
-                      : undefined
-                  }
-                  className={cn(
-                    'inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors disabled:opacity-50 shadow-2xs',
-                    !session && targetSession
-                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                      : 'border-[var(--line)] bg-white text-slate-700 hover:bg-[var(--bg-soft)]'
-                  )}
-                >
-                  📹 Start Online Session
-                </button>
+                <div className="inline-flex items-center rounded-lg border border-[var(--line)] bg-white shadow-2xs overflow-hidden">
+                  <button
+                    type="button"
+                    disabled={meetingLoading || (!session && !targetSession)}
+                    onClick={() => {
+                      if (!meeting?.meet_url) {
+                        const url = window.prompt('Enter meeting URL (Zoom, Teams, etc.) or leave blank for instant room:')
+                        if (url === null) return
+                        void handleMeetingAction('start', url.trim() || undefined)
+                      } else {
+                        void handleMeetingAction('start')
+                      }
+                    }}
+                    title={
+                      !session && targetSession
+                        ? `Start online session for ${targetSession.title}`
+                        : !session
+                        ? 'No sessions scheduled for this class'
+                        : 'Start Online Session'
+                    }
+                    className="inline-flex h-9 items-center gap-1.5 px-3 text-xs font-semibold text-slate-700 hover:bg-[var(--bg-soft)] transition-colors disabled:opacity-50"
+                  >
+                    📹 Start Online Session
+                  </button>
+                  <button
+                    type="button"
+                    disabled={meetingLoading || (!session && !targetSession)}
+                    onClick={() => {
+                      const current = meeting?.meet_url || ''
+                      const url = window.prompt('Set custom meeting URL for this session (Zoom, Teams, etc.):', current)
+                      if (url !== null && url.trim() !== current) {
+                        void handleMeetingAction('start', url.trim())
+                      }
+                    }}
+                    title="Set custom meeting URL"
+                    aria-label="Set custom meeting URL"
+                    className="inline-flex h-9 w-8 items-center justify-center border-l border-[var(--line)] text-slate-500 hover:text-slate-800 hover:bg-[var(--bg-soft)] transition-colors disabled:opacity-50"
+                  >
+                    <Link2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               ) : (
-                <>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 border border-emerald-200">
+                <div className="inline-flex items-center rounded-lg border border-emerald-200 bg-emerald-50 shadow-2xs overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (meeting.meet_url) {
+                        window.open(meeting.meet_url, '_blank', 'noopener,noreferrer')
+                      }
+                    }}
+                    title="Join Online Session (opens in new window)"
+                    className="inline-flex h-9 items-center gap-1.5 px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors"
+                  >
                     <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                    Online Session Live
-                  </span>
-                  {meeting.meet_url && (
-                    <button
-                      type="button"
-                      onClick={() => window.open(meeting.meet_url!, '_blank', 'noopener,noreferrer')}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] shadow-2xs"
-                    >
-                      Join / Open Window
-                    </button>
-                  )}
+                    📹 Live: Join
+                  </button>
                   <button
                     type="button"
                     disabled={meetingLoading}
                     onClick={() => handleMeetingAction('end')}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 shadow-2xs"
+                    title="End Online Session"
+                    aria-label="End Online Session"
+                    className="inline-flex h-9 items-center gap-1 border-l border-emerald-200 px-2.5 text-xs font-medium text-emerald-700 hover:bg-red-50 hover:text-red-700 transition-colors disabled:opacity-50"
                   >
-                    End Online Session
+                    <X className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">End</span>
                   </button>
-                </>
+                </div>
               )
             )}
             {classroomMode === 'slates' && (
@@ -1266,45 +1304,6 @@ function Studio({
           </div>
         </div>
 
-        {/* Clear, gentle guidance caption/pill */}
-        {settingsOpen && (classroomMode === 'slates' ? (
-          <div className="flex items-center gap-2 rounded-lg bg-[var(--bg-soft)] px-3 py-1.5 text-xs text-slate-600">
-            <span className="font-semibold text-[var(--navy)]">Mode:</span>
-            <span>Independent practice · Each student works on their own board while you monitor progress in real-time.</span>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 rounded-lg bg-indigo-50/80 px-3 py-1.5 text-xs text-indigo-900 border border-indigo-100">
-            <span className="font-semibold text-indigo-950">Mode:</span>
-            <span>Group workshop · Everyone is working together on one shared board with stickies, objects, images, and live cursors.</span>
-          </div>
-        ))}
-
-        {/* Secondary sub-view pills for Individual Slates */}
-        {settingsOpen && classroomMode === 'slates' && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2">
-            <div className="inline-flex rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-0.5" role="tablist" aria-label="Individual slate view">
-              {individualSubViews.map((t) => (
-                <button
-                  key={t.id}
-                  role="tab"
-                  aria-selected={view === t.id}
-                  onClick={() => {
-                    setView(t.id)
-                    setLastIndividualView(t.id)
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${
-                    view === t.id
-                      ? 'bg-white text-[var(--navy)] shadow-2xs font-bold'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <t.icon className="h-3.5 w-3.5" />
-                  {t.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
       {/* Tier 2: Activity + utilities (individual slates only) */}
       {settingsOpen && classroomMode === 'slates' && (

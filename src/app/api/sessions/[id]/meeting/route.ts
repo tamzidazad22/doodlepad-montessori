@@ -12,12 +12,8 @@ type SessionRow = {
   activity_snapshot: Record<string, unknown> | null
 }
 
-function randLetters(n: number): string {
-  return Math.random().toString(36).substring(2, 2 + n).padEnd(n, 'a')
-}
-
-function generateMeetUrl(): string {
-  return `https://meet.google.com/${randLetters(3)}-${randLetters(4)}-${randLetters(3)}`
+function generateMeetUrl(sessionId: string): string {
+  return `https://meet.jit.si/doodlepad-session-${sessionId}`
 }
 
 async function fetchSession(sessionId: string): Promise<SessionRow | null> {
@@ -130,7 +126,7 @@ export async function POST(
           ? meet_url.trim()
           : (typeof snap.meeting_url === 'string' && snap.meeting_url)
             ? snap.meeting_url
-            : generateMeetUrl()
+            : generateMeetUrl(sessionId)
 
       const newSnap = {
         ...snap,
