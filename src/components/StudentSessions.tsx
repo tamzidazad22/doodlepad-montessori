@@ -88,7 +88,24 @@ export default function StudentSessions({
       response: string
       resources: LearningResource[]
       version: number
-    } | null>(null)
+    } | null>(null),
+    [liveMeetings, setLiveMeetings] = useState<Record<string, { meet_url: string }>>({})
+
+  useEffect(() => {
+    const today = new Date().toDateString()
+    const todaySessions = initial.sessions.filter(s => new Date(s.starts_at).toDateString() === today)
+    for (const s of todaySessions) {
+      fetch(`/api/sessions/${s.id}/meeting`, { cache: 'no-store' })
+        .then(r => r.ok ? r.json() : null)
+        .then((d: { active: boolean; meet_url: string | null } | null) => {
+          if (d?.active && d.meet_url) {
+            setLiveMeetings(prev => ({ ...prev, [s.id]: { meet_url: d.meet_url! } }))
+          }
+        })
+        .catch(() => undefined)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   async function handleModeChange(nextMode: StudentInterfaceMode) {
     setInterfaceMode(nextMode)
@@ -384,6 +401,17 @@ export default function StudentSessions({
             <h3 className={`break-words ${interfaceMode === 'young_learner' ? 'text-lg font-bold text-[var(--navy)]' : 'font-semibold'}`}>
               {s.activity.title}
             </h3>
+            {liveMeetings[s.id] && (
+              <a
+                href={liveMeetings[s.id].meet_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-bold text-white shadow hover:bg-emerald-600 transition-colors"
+              >
+                <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
+                Online Session is Live — Join Now
+              </a>
+            )}
             <p className="break-words text-sm leading-5 text-slate-500 sm:text-xs">
               {new Intl.DateTimeFormat('en-CA', {
                 timeZone: s.timezone,

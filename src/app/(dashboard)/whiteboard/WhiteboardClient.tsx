@@ -255,6 +255,11 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
   const [ready, setReady] = useState(false)
   const [broadcasting, setBroadcasting] = useState(false)
 
+  // Online session state
+  type MeetingState = { active: boolean; meet_url: string | null } | null
+  const [meeting, setMeeting] = useState<MeetingState>(null)
+  const [meetingLoading, setMeetingLoading] = useState(false)
+
   // Fullscreen state & container ref
   const canvasWrapperRef = useRef<HTMLDivElement>(null)
   const [isFullscreen, setIsFullscreen] = useState(() => {
@@ -529,6 +534,57 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
     }
   }, [scopeQs, isTeacher, self?.id])
 
+  // Online session polling — students auto-refresh every 10 s; teachers load once on session change
+  useEffect(() => {
+    if (!sessionId) return
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    async function fetchMeeting() {
+      try {
+        const res = await fetch(`/api/sessions/${sessionId}/meeting`, { cache: 'no-store' })
+        if (!res.ok || stopped) return
+        const data = await res.json() as { active: boolean; meet_url: string | null }
+        if (!stopped) setMeeting(data)
+      } catch {
+        // Network blip — keep existing state
+      } finally {
+        if (!stopped && !isTeacher) {
+          timer = setTimeout(fetchMeeting, 10_000)
+        }
+      }
+    }
+
+    void fetchMeeting()
+    return () => {
+      stopped = true
+      if (timer) clearTimeout(timer)
+    }
+  }, [sessionId, isTeacher])
+
+  async function handleMeetingAction(action: 'start' | 'end', url?: string) {
+    if (!sessionId) return
+    setMeetingLoading(true)
+    try {
+      const res = await fetch(`/api/sessions/${sessionId}/meeting`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, meet_url: url }),
+      })
+      const data = await res.json() as { ok: boolean; active: boolean; meet_url?: string | null }
+      if (res.ok) {
+        setMeeting({ active: data.active, meet_url: data.meet_url ?? null })
+        if (action === 'start' && data.meet_url) {
+          window.open(data.meet_url, '_blank', 'noopener,noreferrer')
+        }
+      }
+    } catch {
+      // ignore
+    } finally {
+      setMeetingLoading(false)
+    }
+  }
+
   // ---- teacher: feedback layer on a student's canvas ----------------------------------------------
 
   const [focusId, setFocusId] = useState<string | null>(null)
@@ -773,6 +829,23 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
                 <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--emerald)] shrink-0" />
                 <span className="truncate">Teacher is broadcasting live board</span>
               </div>
+            )}
+            {session && (
+              meeting?.active && meeting.meet_url ? (
+                <button
+                  type="button"
+                  onClick={() => window.open(meeting.meet_url!, '_blank', 'noopener,noreferrer')}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-bold text-white shadow hover:bg-emerald-600 transition-colors"
+                >
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
+                  Join Online Session
+                </button>
+              ) : (
+                <div className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] px-3 py-2 cursor-not-allowed">
+                  <span className="text-slate-400">📹</span>
+                  <span className="text-xs text-slate-500">Online Session: Waiting for teacher to start...</span>
+                </div>
+              )
             )}
             {sharedCollab && studentTab !== 'shared' && !sharedUnavailable && (
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 rounded-xl border border-[var(--emerald)] bg-[var(--emerald-tint)] p-2 sm:p-3.5 shadow-2xs">
@@ -1140,6 +1213,45 @@ function Studio({ mode, klass, session, self, gradebookEnabled, themeQuestion, o
           </div>
         )}
       </div>
+      {/* Online Session strip — teacher only, only when a session is selected */}
+      {session && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-white px-3 py-2 shadow-2xs">
+          {!meeting?.active ? (
+            <button
+              type="button"
+              disabled={meetingLoading}
+              onClick={() => handleMeetingAction('start')}
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-[var(--bg-soft)] disabled:opacity-50"
+            >
+              📹 Start Online Session
+            </button>
+          ) : (
+            <>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 border border-emerald-200">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                Online Session Live
+              </span>
+              {meeting.meet_url && (
+                <button
+                  type="button"
+                  onClick={() => window.open(meeting.meet_url!, '_blank', 'noopener,noreferrer')}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                >
+                  Join / Open Window
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={meetingLoading}
+                onClick={() => handleMeetingAction('end')}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+              >
+                End Online Session
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {/* Tier 2: Activity + utilities (individual slates only) */}
       {settingsOpen && classroomMode === 'slates' && (
         <div className="flex flex-wrap items-center justify-between gap-2">
