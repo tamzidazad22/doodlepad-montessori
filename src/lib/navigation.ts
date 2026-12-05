@@ -78,7 +78,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     }
     if (matchesPath(path, '/parents')) return tab === 'announcements' ? 'announcements' : 'messages'
     if (matchesPath(path, '/billing')) return 'billing'
-    if (matchesPath(path, '/staff')) return 'staff'
+    if (matchesPath(path, '/staff')) return tab === 'timesheets' ? 'timesheets' : 'staff'
     if (matchesPath(path, '/payroll')) return 'payroll'
     if (matchesPath(path, '/settings')) return 'settings'
     if (matchesPath(path, '/roles')) return 'roles'
@@ -163,16 +163,17 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           ],
         },
         {
-          groupTitle: 'Finance & Staff',
+          groupTitle: 'Finance',
           links: [
-            { href: '/billing', label: 'Tuition & Billing', section: 'billing', icon: 'billing', module: 'billing', submodule: 'billing.tuition_invoicing' },
-            { href: '/staff', label: 'Caregivers', section: 'staff', icon: 'staff', submodule: 'staff.directory_roles', alternateSubmodule: 'staff.timeclock_timesheets' },
+            { href: '/billing', label: 'Tuition & Invoices', section: 'billing', icon: 'billing', module: 'billing', submodule: 'billing.tuition_invoicing' },
+            { href: '/staff?tab=timesheets', label: 'Timesheets', section: 'timesheets', icon: 'schedule', submodule: 'staff.timeclock_timesheets' },
             { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll', submodule: 'payroll.wages_compensation' },
           ],
         },
         {
           groupTitle: 'Administration',
           links: [
+            { href: '/staff', label: 'Staff Directory', section: 'staff', icon: 'staff', submodule: 'staff.directory_roles' },
             { href: '/settings', label: 'Settings', section: 'settings', icon: 'settings' },
             { href: '/roles', label: 'Roles', section: 'roles', icon: 'roles' },
           ],
@@ -219,16 +220,17 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           ],
         },
         {
-          groupTitle: 'Finance & Staff',
+          groupTitle: 'Finance',
           links: [
             { href: '/billing', label: 'Tuition & Invoices', section: 'billing', icon: 'billing', module: 'billing', submodule: 'billing.tuition_invoicing' },
-            { href: '/staff', label: 'Teachers', section: 'staff', icon: 'staff', submodule: 'staff.directory_roles', alternateSubmodule: 'staff.timeclock_timesheets' },
+            { href: '/staff?tab=timesheets', label: 'Timesheets', section: 'timesheets', icon: 'schedule', submodule: 'staff.timeclock_timesheets' },
             { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll', submodule: 'payroll.wages_compensation' },
           ],
         },
         {
           groupTitle: 'Administration',
           links: [
+            { href: '/staff', label: 'Staff Directory', section: 'staff', icon: 'staff', submodule: 'staff.directory_roles' },
             { href: '/settings', label: 'Settings', section: 'settings', icon: 'settings' },
             { href: '/roles', label: 'Roles', section: 'roles', icon: 'roles' },
           ],
@@ -274,21 +276,22 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
           isHybrid
             ? { href: '/gradebook', label: 'Gradebook', section: 'gradebook', icon: 'progress', module: 'gradebook', submodule: 'gradebook.academic_grading', alternateSubmodule: 'gradebook.report_cards' }
-            : { href: '/learning-progress', label: 'Progress Reports', section: 'progress', icon: 'portfolio', module: 'portfolios', submodule: 'portfolios.milestones_evidence' },
+            : { href: '/learning-progress', label: 'Progress Reports', section: 'progress', icon: 'portfolio', module: 'portfolios', submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
           { href: '/courses', label: 'Parent Education', section: 'parent-education', icon: 'learning', module: 'curriculum', submodule: 'curriculum.parent_education' },
         ],
       },
       {
-        groupTitle: 'Finance & Staff',
+        groupTitle: 'Finance',
         links: [
           { href: '/billing', label: 'Tuition & Invoices', section: 'billing', icon: 'billing', module: 'billing', submodule: 'billing.tuition_invoicing' },
-          { href: '/staff', label: isHybrid ? 'Teachers' : 'Staff', section: 'staff', icon: 'staff', submodule: 'staff.directory_roles', alternateSubmodule: 'staff.timeclock_timesheets' },
+          { href: '/staff?tab=timesheets', label: 'Timesheets', section: 'timesheets', icon: 'schedule', submodule: 'staff.timeclock_timesheets' },
           { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll', submodule: 'payroll.wages_compensation' },
         ],
       },
       {
         groupTitle: 'Administration',
         links: [
+          { href: '/staff', label: 'Staff Directory', section: 'staff', icon: 'staff', submodule: 'staff.directory_roles' },
           { href: '/settings', label: 'Settings', section: 'settings', icon: 'settings' },
           { href: '/roles', label: 'Roles', section: 'roles', icon: 'roles' },
         ],

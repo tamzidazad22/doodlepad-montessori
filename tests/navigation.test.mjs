@@ -20,7 +20,7 @@ test('operator has grouped navigation sections', () => {
   const groups = n.primaryNavigation('operator')
   assert.deepEqual(
     groups.map((g) => g.groupTitle),
-    ['Overview', 'Communication', 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
+    ['Overview', 'Communication', 'Students & Admissions', 'Learning & Studios', 'Finance', 'Administration'],
   )
   assert.deepEqual(
     groups.flatMap((g) => g.links).map((l) => l.label),
@@ -43,8 +43,9 @@ test('operator has grouped navigation sections', () => {
       'Progress Reports',
       'Parent Education',
       'Tuition & Invoices',
-      'Staff',
+      'Timesheets',
       'Payroll',
+      'Staff Directory',
       'Settings',
       'Roles',
     ],
@@ -68,6 +69,7 @@ test('operator routes map accurately to active section indicators', () => {
   assert.equal(n.navigationSection('operator', '/families'), 'families')
   assert.equal(n.navigationSection('operator', '/students'), 'students')
   assert.equal(n.navigationSection('operator', '/staff'), 'staff')
+  assert.equal(n.navigationSection('operator', '/staff', 'timesheets'), 'timesheets')
   assert.equal(n.navigationSection('operator', '/forms'), 'forms')
 
   assert.equal(n.navigationSection('operator', '/parents'), 'messages')
@@ -127,7 +129,7 @@ test('student work belongs under My Learning', () => {
   )
   assert.deepEqual(
     groups.flatMap((g) => g.links).map((l) => l.label),
-    ['Today', 'My Learning', 'My Work', 'Assignments', 'Messages'],
+    ['Today', 'My Learning', 'My Work', 'Whiteboard', 'Assignments', 'Messages'],
   )
   assert.equal(n.navigationSection('student', '/student-work'), 'work')
   assert.equal(n.navigationSection('student', '/student-routine'), 'today')

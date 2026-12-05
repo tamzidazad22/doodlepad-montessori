@@ -80,6 +80,7 @@ const icons = {
   admissions: FileText,
   staff: Users,
   whiteboard: Presentation,
+  timesheets: Calendar,
 }
 
 function getModuleIcon(title: string) {
@@ -244,7 +245,10 @@ export function Sidebar({
 
   // Helper to determine if a group contains the current active route
   const isGroupActive = (group: NavGroup) =>
-    group.links.some((l) => section === l.section || path === l.href || matchesPath(path, l.href))
+    group.links.some((l) => {
+      if (path === '/staff' && section === 'timesheets' && l.section === 'staff') return false
+      return section === l.section || path === l.href || matchesPath(path, l.href)
+    })
 
   const titledGroups = groups.filter((g) => Boolean(g.groupTitle))
   const activeTitledGroup = titledGroups.find((g) => isGroupActive(g))?.groupTitle

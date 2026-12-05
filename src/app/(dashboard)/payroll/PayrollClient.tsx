@@ -57,6 +57,7 @@ import {
 import {
   exportGustoPayrollCsv,
   exportWavePayrollCsv,
+  exportAdpPayrollCsv,
 } from '@/lib/payroll-export'
 import { PayStubModal } from '@/components/payroll/PayStubModal'
 import { generatePayStubFromPayrollItem, type PayStub } from '@/lib/paystubs'
@@ -198,6 +199,7 @@ export default function PayrollClient({
   const [showPaymentModal, setShowPaymentModal] = useState(false)
   const [paymentTarget, setPaymentTarget] = useState<'all' | string>('all')
   const [isRecordingPayment, setIsRecordingPayment] = useState(false)
+  const [unconfiguredGuardDialogOpen, setUnconfiguredGuardDialogOpen] = useState(false)
   const [paymentForm, setPaymentForm] = useState<{
     payment_date: string
     payment_method: string
@@ -455,6 +457,26 @@ export default function PayrollClient({
     triggerCsvDownload(`wave-payroll-${cycle.start_date}-${cycle.end_date}.csv`, csv)
   }
 
+  const handleExportAdp = () => {
+    const timesheets: StaffTimesheet[] = cycle.items.map((it) => ({
+      staffId: it.staff_id,
+      staffName: it.staff_name,
+      role: it.role || 'Teacher Guide',
+      payPeriodStart: cycle.start_date,
+      payPeriodEnd: cycle.end_date,
+      regularHours: it.regular_hours,
+      overtimeHours: it.overtime_hours,
+      prepHours: it.prep_hours,
+      totalHours: it.total_hours,
+      grossPay: it.gross_pay,
+      status: 'approved',
+      hourlyRate: it.hourly_rate,
+      overtimeRate: it.overtime_rate,
+    }))
+    const csv = exportAdpPayrollCsv(timesheets)
+    triggerCsvDownload(`adp-payroll-${cycle.start_date}-${cycle.end_date}.csv`, csv)
+  }
+
   const handleOpenPaymentModal = (target: 'all' | string) => {
     setPaymentTarget(target)
     if (target !== 'all') {
@@ -705,6 +727,13 @@ export default function PayrollClient({
                         <Download className="h-3.5 w-3.5 text-slate-500" />
                         Export Wave CSV
                       </DropdownMenu.Item>
+                      <DropdownMenu.Item
+                        className="flex items-center gap-2 cursor-pointer rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)]"
+                        onSelect={handleExportAdp}
+                      >
+                        <Download className="h-3.5 w-3.5 text-slate-500" />
+                        Export ADP/QuickBooks CSV
+                      </DropdownMenu.Item>
                     </DropdownMenu.Group>
                     <DropdownMenu.Separator className="h-px bg-slate-200 my-1" />
                   </>
@@ -727,8 +756,15 @@ export default function PayrollClient({
 
           {/* Mark All as Paid */}
           <Button
-            onClick={() => handleOpenPaymentModal('all')}
+            onClick={() => {
+              if (cycle.items.some((it) => !it.is_configured)) {
+                setUnconfiguredGuardDialogOpen(true)
+              } else {
+                handleOpenPaymentModal('all')
+              }
+            }}
             disabled={cycle.items.length === 0}
+            title={cycle.items.some((it) => !it.is_configured) ? 'Some staff have unconfigured compensation rates' : undefined}
             className="h-9 gap-1.5 bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)] shadow-2xs text-xs font-semibold px-3.5"
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
@@ -906,9 +942,9 @@ export default function PayrollClient({
                       {/* Compensation Structure */}
                       <td className="px-6 py-4">
                         {!isConfigured ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-semibold">
-                            <AlertCircle className="h-3 w-3" />
-                            Needs Setup
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-semibold">
+                            <AlertCircle className="h-3 w-3 text-amber-700" />
+                            Unassigned Rate
                           </span>
                         ) : (
                           <div>
@@ -965,13 +1001,22 @@ export default function PayrollClient({
 
                       {/* Calculated Gross */}
                       <td className="px-6 py-4 text-right">
-                        <div className="font-bold text-slate-900 text-base">
-                          ${item.gross_pay.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </div>
-                        {item.stipend_pay > 0 && (
-                          <div className="text-[10px] text-slate-400">
-                            Includes ${item.stipend_pay.toFixed(2)} stipend
-                          </div>
+                        {!isConfigured ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-semibold">
+                            <AlertCircle className="h-3 w-3 text-amber-700" />
+                            Rate Required
+                          </span>
+                        ) : (
+                          <>
+                            <div className="font-bold text-slate-900 text-base">
+                              ${item.gross_pay.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </div>
+                            {item.stipend_pay > 0 && (
+                              <div className="text-[10px] text-slate-400">
+                                Includes ${item.stipend_pay.toFixed(2)} stipend
+                              </div>
+                            )}
+                          </>
                         )}
                       </td>
 
@@ -983,8 +1028,8 @@ export default function PayrollClient({
                             {formatPaymentBadgeLabel(item.payment_date, item.payment_method)}
                           </Badge>
                         ) : !isConfigured ? (
-                          <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-800 text-xs">
-                            Needs Setup
+                          <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700 text-xs font-medium">
+                            Pending Setup
                           </Badge>
                         ) : cycle.status === 'synced' ? (
                           <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700 text-xs">
@@ -1737,6 +1782,57 @@ export default function PayrollClient({
           </div>
         </div>
       )}
+
+      {/* Unconfigured Compensation Guard Dialog */}
+      <Dialog open={unconfiguredGuardDialogOpen} onOpenChange={setUnconfiguredGuardDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-amber-800">
+              <AlertCircle className="h-5 w-5 text-amber-600" />
+              Staff Rates Required Before Payment
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 text-sm text-slate-700">
+            <p>
+              The following staff members do not have compensation rates configured. Marking payroll as paid without configured rates may result in inaccurate financial records.
+            </p>
+            <ul className="space-y-1 rounded-lg bg-amber-50 border border-amber-200 p-3">
+              {cycle.items
+                .filter((it) => !it.is_configured)
+                .map((it) => (
+                  <li key={it.staff_id} className="flex items-center gap-2 text-xs text-amber-800 font-medium">
+                    <AlertCircle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                    {it.staff_name}
+                  </li>
+                ))}
+            </ul>
+            <p className="text-xs text-slate-500">
+              Please configure compensation rates for all staff members before recording payments.
+            </p>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setUnconfiguredGuardDialogOpen(false)}
+              className="text-xs"
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                setUnconfiguredGuardDialogOpen(false)
+                const firstUnconfigured = cycle.items.find((it) => !it.is_configured)
+                if (firstUnconfigured) handleOpenEditComp(firstUnconfigured)
+              }}
+              className="text-xs bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]"
+            >
+              Configure Rates
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal: ADP Direct Sync */}
       <Dialog open={showAdpModal} onOpenChange={(open) => !open && setShowAdpModal(false)}>

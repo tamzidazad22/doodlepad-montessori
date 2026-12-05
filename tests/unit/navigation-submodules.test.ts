@@ -15,13 +15,14 @@ type Link = { href: string; label: string }
 type Group = { groupTitle?: string; links: Link[] }
 
 const hrefs = (groups: Group[]) => groups.flatMap((g) => g.links.map((l) => l.href))
-const finance = (groups: Group[]) => groups.find((g) => g.groupTitle === 'Finance & Staff')
+const finance = (groups: Group[]) => groups.find((g) => g.groupTitle === 'Finance')
 const visible = (arch: string, vis: unknown): Group[] =>
   filterNavigationByModules(primaryNavigation('operator', arch), vis, arch)
 
 const FINANCE = {
   '/billing': ['billing.tuition_invoicing'],
-  '/staff': ['staff.directory_roles', 'staff.timeclock_timesheets'],
+  '/staff?tab=timesheets': ['staff.timeclock_timesheets'],
+  '/staff': ['staff.directory_roles'],
   '/payroll': ['payroll.wages_compensation'],
 } as const
 
@@ -113,9 +114,16 @@ test('legacy billing=false still hides billing; staff and payroll stay visible',
   assert.ok(normalized.includes('/staff') && normalized.includes('/payroll'))
 })
 
-test('staff link stays visible if either staff submodule is on', () => {
+test('staff directory and timesheets links are independently controlled by their submodules', () => {
   const v = { ...ARCHETYPE_PRESETS.microschool, 'staff.directory_roles': false, 'staff.timeclock_timesheets': true }
-  assert.ok(hrefs(visible('microschool', v)).includes('/staff'))
+  const out = hrefs(visible('microschool', v))
+  assert.ok(!out.includes('/staff'), '/staff hidden when directory_roles false')
+  assert.ok(out.includes('/staff?tab=timesheets'), '/staff?tab=timesheets visible when timeclock_timesheets true')
+
+  const v2 = { ...ARCHETYPE_PRESETS.microschool, 'staff.directory_roles': true, 'staff.timeclock_timesheets': false }
+  const out2 = hrefs(visible('microschool', v2))
+  assert.ok(out2.includes('/staff'), '/staff visible when directory_roles true')
+  assert.ok(!out2.includes('/staff?tab=timesheets'), '/staff?tab=timesheets hidden when timeclock_timesheets false')
 })
 
 test('submodule beats module when both are on a link; unknown keys fall back to module', () => {

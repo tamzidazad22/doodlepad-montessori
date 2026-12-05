@@ -64,7 +64,9 @@ export async function POST(req: NextRequest) {
     }
 
     const requestedModel: unknown = body.archetype
-    const archetype = isSchoolArchetype(requestedModel) ? requestedModel : undefined
+    const archetype = isSchoolArchetype(requestedModel)
+      ? requestedModel
+      : (school.module_visibility ? undefined : 'microschool')
     const rawVisibility = body.module_visibility ?? body.moduleVisibility
     const currentVisibility = normalizeModuleVisibility(school.module_visibility)
     const retainCurrentFeatures = archetype === detectArchetype(currentVisibility)

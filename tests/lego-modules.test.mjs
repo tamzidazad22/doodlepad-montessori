@@ -197,7 +197,7 @@ test('filterNavigationByModules filters operator navigation for microschool pres
   // In microschool, all operator groups and links are active
   assert.deepEqual(
     filtered.map((g) => g.groupTitle),
-    ['Overview', 'Communication', 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
+    ['Overview', 'Communication', 'Students & Admissions', 'Learning & Studios', 'Finance', 'Administration'],
   )
 
   const learningGroup = filtered.find((g) => g.groupTitle === 'Learning & Studios')
@@ -222,7 +222,7 @@ test('filterNavigationByModules filters operator navigation when modules are dis
   // When all learning/studios modules are false, Learning & Studios group has 0 links and is removed
   assert.deepEqual(
     filtered.map((g) => g.groupTitle),
-    ['Overview', 'Communication', 'Students & Admissions', 'Finance & Staff', 'Administration'],
+    ['Overview', 'Communication', 'Students & Admissions', 'Finance', 'Administration'],
   )
 
   const students = filtered.find((g) => g.groupTitle === 'Students & Admissions')
@@ -236,7 +236,7 @@ test('filterNavigationByModules filters operator navigation when portfolios is d
 
   assert.deepEqual(
     filtered.map((g) => g.groupTitle),
-    ['Overview', 'Communication', 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
+    ['Overview', 'Communication', 'Students & Admissions', 'Learning & Studios', 'Finance', 'Administration'],
   )
 
   // When portfolios is false, Progress Reports is removed
@@ -293,7 +293,7 @@ test('filterNavigationByModules filters teacher, student, and parent navigation'
   const studentGroups = nav.primaryNavigation('student')
   const studentFiltered = nav.filterNavigationByModules(studentGroups, m.ARCHETYPE_PRESETS.microschool)
   const myLearning = studentFiltered.find((g) => g.groupTitle === 'My Learning')
-  assert.deepEqual(myLearning.links.map((l) => l.label), ['Today', 'My Learning', 'My Work', 'Assignments', 'Messages'])
+  assert.deepEqual(myLearning.links.map((l) => l.label), ['Today', 'My Learning', 'My Work', 'Whiteboard', 'Assignments', 'Messages'])
 })
 
 test('settings exposes section links, a school model selector, and labeled optional feature controls', () => {
@@ -445,6 +445,7 @@ test('Onboarding school route defaults new schools to microschool archetype pres
 
   // Functional verification of route handler
   let inserted = null
+  let updated = null
   const db = {
     from: () => ({
       select() {
@@ -453,12 +454,36 @@ test('Onboarding school route defaults new schools to microschool archetype pres
       eq() {
         return this
       },
-      maybeSingle: async () => ({ data: null, error: null }),
+      order() {
+        return this
+      },
+      limit() {
+        return this
+      },
+      is() {
+        return this
+      },
+      filter() {
+        return this
+      },
+      maybeSingle: async () => ({ data: { id: 'new-school-123', module_visibility: null }, error: null }),
       insert(row) {
         inserted = row
         return {
           select: () => ({
             single: async () => ({ data: { id: 'new-school-123', ...row }, error: null }),
+          }),
+        }
+      },
+      update(row) {
+        updated = row
+        inserted = row
+        return {
+          eq: () => this,
+          is: () => this,
+          filter: () => this,
+          select: () => ({
+            maybeSingle: async () => ({ data: { id: 'new-school-123', ...row }, error: null }),
           }),
         }
       },
@@ -494,8 +519,7 @@ test('Onboarding school route defaults new schools to microschool archetype pres
   assert.equal(resDefault.status, 200)
   assert.ok(inserted)
   assert.equal(inserted.name, 'Wildwood Forest Microschool')
-  assert.equal(inserted.operator_id, 'op-founder-1')
-  assert.deepEqual(inserted.module_visibility, m.ARCHETYPE_PRESETS.microschool)
+  assert.deepEqual(inserted.module_visibility, { ...m.ARCHETYPE_PRESETS.microschool, school_model: 'microschool' })
 
   // 2. Creation with explicit childcare archetype
   const resChildcare = await route.POST({

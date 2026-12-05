@@ -98,7 +98,7 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
       'Communication',
       'Children & Admissions',
       'Learning & Studios',
-      'Finance & Staff',
+      'Finance',
       'Administration',
     ],
   )
@@ -146,12 +146,12 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
   )
 
   const group3 = groups[4]
-  assert.equal(group3.groupTitle, 'Finance & Staff')
+  assert.equal(group3.groupTitle, 'Finance')
   assert.deepEqual(
     group3.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
     [
-      { label: 'Tuition & Billing', href: '/billing', module: 'billing' },
-      { label: 'Caregivers', href: '/staff', module: undefined },
+      { label: 'Tuition & Invoices', href: '/billing', module: 'billing' },
+      { label: 'Timesheets', href: '/staff?tab=timesheets', module: undefined },
       { label: 'Payroll', href: '/payroll', module: undefined },
     ],
   )
@@ -161,6 +161,7 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
   assert.deepEqual(
     group4.links.map((l) => ({ label: l.label, href: l.href })),
     [
+      { label: 'Staff Directory', href: '/staff' },
       { label: 'Settings', href: '/settings' },
       { label: 'Roles', href: '/roles' },
     ],
@@ -176,7 +177,7 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
       'Communication',
       'Students & Admissions',
       'Learning & Studios',
-      'Finance & Staff',
+      'Finance',
       'Administration',
     ],
   )
@@ -221,16 +222,17 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
       { label: 'Assignments', href: '/assignments', module: 'curriculum' },
       { label: 'Daily Log & Attendance', href: '/attendance', module: 'attendance' },
       { label: 'Progress Reports', href: '/learning-progress', module: 'portfolios' },
+      { label: 'Parent Education', href: '/courses', module: 'curriculum' },
     ],
   )
 
   const group3 = groups[4]
-  assert.equal(group3.groupTitle, 'Finance & Staff')
+  assert.equal(group3.groupTitle, 'Finance')
   assert.deepEqual(
     group3.links.map((l) => ({ label: l.label, href: l.href })),
     [
       { label: 'Tuition & Invoices', href: '/billing' },
-      { label: 'Staff', href: '/staff' },
+      { label: 'Timesheets', href: '/staff?tab=timesheets' },
       { label: 'Payroll', href: '/payroll' },
     ],
   )
@@ -240,6 +242,7 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
   assert.deepEqual(
     group4.links.map((l) => ({ label: l.label, href: l.href })),
     [
+      { label: 'Staff Directory', href: '/staff' },
       { label: 'Settings', href: '/settings' },
       { label: 'Roles', href: '/roles' },
     ],
@@ -255,7 +258,7 @@ test('operator primaryNavigation adapts structure and labels for elementary arch
       'Communication',
       'Students & Admissions',
       'Learning & Studios',
-      'Finance & Staff',
+      'Finance',
       'Administration',
     ],
   )
@@ -304,12 +307,12 @@ test('operator primaryNavigation adapts structure and labels for elementary arch
   )
 
   const group3 = groups[4]
-  assert.equal(group3.groupTitle, 'Finance & Staff')
+  assert.equal(group3.groupTitle, 'Finance')
   assert.deepEqual(
     group3.links.map((l) => ({ label: l.label, href: l.href })),
     [
       { label: 'Tuition & Invoices', href: '/billing' },
-      { label: 'Teachers', href: '/staff' },
+      { label: 'Timesheets', href: '/staff?tab=timesheets' },
       { label: 'Payroll', href: '/payroll' },
     ],
   )
@@ -319,6 +322,7 @@ test('operator primaryNavigation adapts structure and labels for elementary arch
   assert.deepEqual(
     group4.links.map((l) => ({ label: l.label, href: l.href })),
     [
+      { label: 'Staff Directory', href: '/staff' },
       { label: 'Settings', href: '/settings' },
       { label: 'Roles', href: '/roles' },
     ],
@@ -331,11 +335,11 @@ test('primaryNavigation fallback maintains default 5 groups when archetype is om
 
   assert.deepEqual(
     groupsWithoutArch.map((g) => g.groupTitle),
-    ['Overview', 'Communication', 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
+    ['Overview', 'Communication', 'Students & Admissions', 'Learning & Studios', 'Finance', 'Administration'],
   )
   assert.deepEqual(
     groupsWithCustom.map((g) => g.groupTitle),
-    ['Overview', 'Communication', 'Students & Admissions', 'Learning & Studios', 'Finance & Staff', 'Administration'],
+    ['Overview', 'Communication', 'Students & Admissions', 'Learning & Studios', 'Finance', 'Administration'],
   )
 })
 
@@ -366,7 +370,7 @@ test('filterNavigationByModules respects archetype preset module toggles', () =>
     .flatMap((group) => group.links)
   assert.ok(caregiverLinks.some((link) => link.href === '/classes/room-log'))
   assert.ok(!caregiverLinks.some((link) => link.href === '/sessions'))
-  assert.ok(childLabels.includes('Caregivers'))
+  assert.ok(childLabels.includes('Staff Directory'))
   assert.ok(!childLabels.includes('Progress Reports'))
   assert.ok(!childLabels.includes('Curriculum'))
 })
