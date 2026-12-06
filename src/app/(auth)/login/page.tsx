@@ -342,6 +342,16 @@ function LoginContent() {
               Request a pilot
             </Link>
           </p>
+
+          <div className="mt-4 flex items-center justify-center gap-4 text-xs text-slate-400">
+            <Link href="/privacy" className="hover:text-slate-600 transition">
+              Privacy Policy
+            </Link>
+            <span>•</span>
+            <Link href="/terms" className="hover:text-slate-600 transition">
+              Terms of Service
+            </Link>
+          </div>
         </div>
       </div>
     </div>

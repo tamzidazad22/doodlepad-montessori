@@ -25,7 +25,11 @@ export function PublicFooter() {
     <footer className={styles.footer}>
       <div className={styles.footerInner}>
         <Link href="/" aria-label="Doodlepad Microschools home"><Logo variant="reversed" height={28} /></Link>
-        <div className={styles.footerLinks}><Link href="/pilot">Request a quote</Link></div>
+        <div className={styles.footerLinks}>
+          <Link href="/pilot">Request a quote</Link>
+          <Link href="/privacy">Privacy Policy</Link>
+          <Link href="/terms">Terms of Service</Link>
+        </div>
         <p>© {new Date().getFullYear()} Doodlepad Microschools</p>
       </div>
     </footer>
