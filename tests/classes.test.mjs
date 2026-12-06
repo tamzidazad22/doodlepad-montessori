@@ -382,3 +382,6 @@ test('cleanClassRoster clears guide_id if educator is no longer in school', () =
   assert.equal(cleaned.custom_subjects[0].guide_id, teacher)
   assert.equal(cleaned.custom_subjects[1].guide_id, undefined)
 })
+
+await import('./classes-delete.test.mjs')
+

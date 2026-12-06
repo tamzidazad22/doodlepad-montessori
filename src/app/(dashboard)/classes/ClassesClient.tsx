@@ -17,6 +17,8 @@ import {
   ShieldAlert,
   FolderPlus,
   ChevronDown,
+  MoreVertical,
+  Trash2,
 } from 'lucide-react'
 import {
   cleanClassRoster,
@@ -35,6 +37,7 @@ import type { CurriculumPlan, Subject } from '@/lib/curriculum'
 import ClassWorkspace from './ClassWorkspace'
 import CreateGradeDialog from './CreateGradeDialog'
 import AddSectionDialog from './AddSectionDialog'
+import DeleteClassDialog from './DeleteClassDialog'
 
 const blank = (): ClassDraft => ({
   name: '',
@@ -100,6 +103,8 @@ export default function ClassesClient({
   const [createGradeOpen, setCreateGradeOpen] = useState(false)
   const [addClassOpen, setAddClassOpen] = useState(false)
   const [selectedGradeForClass, setSelectedGradeForClass] = useState('')
+  const [classToDelete, setClassToDelete] = useState<SchoolClass | null>(null)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
 
   // Onboarding target count state (used in compact mode)
   const [targetCount, setTargetCount] = useState(initialTargetCount)
@@ -187,6 +192,35 @@ export default function ClassesClient({
     })
     if (newClasses.length === 1) {
       openEdit(newClasses[0])
+    }
+  }
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(''), 4000)
+    return () => clearTimeout(timer)
+  }, [notice])
+
+  const handleArchiveToggle = async (target: SchoolClass) => {
+    try {
+      const nextArchived = !target.archived
+      const payload = validateClass({ ...target, archived: nextArchived })
+      const res = await fetch('/api/classes', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...payload,
+          id: target.id,
+          version: target.version,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Failed to update class archive status.')
+      const updated = data.schoolClass as SchoolClass
+      setClasses((prev) => prev.map((c) => (c.id === updated.id ? updated : c)))
+      setNotice(nextArchived ? 'Class archived.' : 'Class restored.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update class archive status.')
     }
   }
 
@@ -334,6 +368,11 @@ export default function ClassesClient({
         onUpdate={update}
         onSave={save}
         onClose={close}
+        onDeleteClass={(deletedClass) => {
+          setClasses((prev) => prev.filter((item) => item.id !== deletedClass.id))
+          setNotice('Class deleted successfully.')
+          close()
+        }}
       />
     )
   }
@@ -382,11 +421,63 @@ export default function ClassesClient({
               )}
             </div>
 
-            {c.archived && (
-              <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
-                Archived
-              </span>
-            )}
+            <div className="relative z-10 flex items-center gap-1.5 shrink-0">
+              {c.archived && (
+                <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
+                  Archived
+                </span>
+              )}
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                  <button
+                    type="button"
+                    aria-label={`Options for ${c.name}`}
+                    className="rounded-md p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--navy)]"
+                  >
+                    <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content
+                    align="end"
+                    sideOffset={4}
+                    className="z-50 min-w-44 rounded-xl border border-[var(--line)] bg-white p-1.5 shadow-lg text-xs"
+                  >
+                    <DropdownMenu.Item
+                      onSelect={() => openEdit(c)}
+                      className="flex items-center gap-2 cursor-pointer rounded-md px-2.5 py-1.5 font-medium text-slate-700 outline-none data-[highlighted]:bg-[var(--bg-soft)] data-[highlighted]:text-[var(--navy)]"
+                    >
+                      Edit class
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item asChild>
+                      <Link
+                        href={`/sessions?class=${c.id}`}
+                        className="flex items-center gap-2 cursor-pointer rounded-md px-2.5 py-1.5 font-medium text-slate-700 outline-none data-[highlighted]:bg-[var(--bg-soft)] data-[highlighted]:text-[var(--navy)]"
+                      >
+                        View schedule
+                      </Link>
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Separator className="my-1 h-px bg-[var(--line)]" />
+                    <DropdownMenu.Item
+                      onSelect={() => handleArchiveToggle(c)}
+                      className="flex items-center gap-2 cursor-pointer rounded-md px-2.5 py-1.5 font-medium text-slate-700 outline-none data-[highlighted]:bg-[var(--bg-soft)] data-[highlighted]:text-[var(--navy)]"
+                    >
+                      {c.archived ? 'Restore class' : 'Archive class'}
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item
+                      onSelect={() => {
+                        setClassToDelete(c)
+                        setDeleteDialogOpen(true)
+                      }}
+                      className="flex items-center gap-2 cursor-pointer rounded-md px-2.5 py-1.5 font-medium text-red-600 outline-none data-[highlighted]:bg-red-50 data-[highlighted]:text-red-700"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Delete class
+                    </DropdownMenu.Item>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            </div>
           </div>
 
           {/* Quick Stats */}
@@ -507,6 +598,38 @@ export default function ClassesClient({
       )}
 
       {/* Global Load Error */}
+      {notice && !editor && (
+        <div
+          role="status"
+          className="flex items-center justify-between rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs font-medium text-emerald-800"
+        >
+          <span>{notice}</span>
+          <button
+            type="button"
+            onClick={() => setNotice('')}
+            className="text-emerald-600 hover:text-emerald-900 ml-2"
+          >
+            &times;
+          </button>
+        </div>
+      )}
+
+      {error && !editor && (
+        <div
+          role="alert"
+          className="flex items-center justify-between rounded-lg bg-red-50 border border-red-200 px-4 py-2.5 text-xs font-medium text-red-800"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setError('')}
+            className="text-red-600 hover:text-red-900 ml-2"
+          >
+            &times;
+          </button>
+        </div>
+      )}
+
       {loadError && (
         <div
           role="alert"
@@ -828,6 +951,23 @@ export default function ClassesClient({
       )}
 
       {/* Dialogs */}
+      <DeleteClassDialog
+        open={deleteDialogOpen}
+        onOpenChange={(open) => {
+          setDeleteDialogOpen(open)
+          if (!open) setClassToDelete(null)
+        }}
+        schoolClass={classToDelete}
+        onDeleted={(deletedId) => {
+          setClasses((prev) => prev.filter((item) => item.id !== deletedId))
+          setNotice('Class deleted successfully.')
+        }}
+        onArchiveInstead={(classId) => {
+          const target = classes.find((c) => c.id === classId)
+          if (target) handleArchiveToggle(target)
+        }}
+      />
+
       <CreateGradeDialog
         open={createGradeOpen}
         onOpenChange={setCreateGradeOpen}

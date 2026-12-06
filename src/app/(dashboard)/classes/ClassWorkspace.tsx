@@ -62,6 +62,7 @@ import {
 import type { CurriculumPlan, Subject } from '@/lib/curriculum'
 import AddPeopleDialog from './AddPeopleDialog'
 import ManageSubjectsDialog from './ManageSubjectsDialog'
+import DeleteClassDialog from './DeleteClassDialog'
 
 interface ClassWorkspaceProps {
   editor: {
@@ -85,6 +86,7 @@ interface ClassWorkspaceProps {
   onUpdate: (patch: Partial<ClassDraft>) => void
   onSave: (e: React.FormEvent) => void
   onClose: () => void
+  onDeleteClass?: (schoolClass: SchoolClass) => void
 }
 
 type TabKey = 'people' | 'plan_materials' | 'sessions' | 'settings'
@@ -129,12 +131,14 @@ export default function ClassWorkspace({
   onUpdate,
   onSave,
   onClose,
+  onDeleteClass,
 }: ClassWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<TabKey>('people')
   const [peopleSearch, setPeopleSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState<'all' | 'teachers' | 'students'>('all')
   const [addPeopleOpen, setAddPeopleOpen] = useState(false)
   const [manageSubjectsOpen, setManageSubjectsOpen] = useState(false)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [expandedPlans, setExpandedPlans] = useState<Set<string>>(new Set())
 
   // Material creation modals
@@ -2124,7 +2128,73 @@ export default function ClassWorkspace({
               Archiving hides this class from active schedules and rosters, but retains all student records.
             </p>
           </div>
+
+          {editor.id && (
+            <div className="rounded-xl border border-red-200 bg-red-50/40 p-4 space-y-3">
+              <div>
+                <h3 className="text-xs font-bold text-red-900">Danger Zone</h3>
+                <p className="text-xs text-red-700 mt-0.5">
+                  Permanently delete this class cohort and all associated scheduled sessions.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={() => setDeleteDialogOpen(true)}
+                className="text-xs"
+              >
+                <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                Delete class
+              </Button>
+            </div>
+          )}
         </div>
+      )}
+
+      {editor.id && (
+        <DeleteClassDialog
+          open={deleteDialogOpen}
+          onOpenChange={setDeleteDialogOpen}
+          schoolClass={
+            allClasses.find((c) => c.id === editor.id) || {
+              id: editor.id,
+              name: d.name,
+              grouping: d.grouping,
+              grade_notes: d.grade_notes,
+              archived: d.archived,
+              student_ids: d.student_ids,
+              guide_ids: d.guide_ids,
+              assignments: d.assignments,
+              custom_subjects: d.custom_subjects,
+              materials: d.materials,
+              version: editor.version ?? 1,
+              updated_at: '',
+            }
+          }
+          onDeleted={(deletedId) => {
+            const target = allClasses.find((c) => c.id === deletedId) || {
+              id: deletedId,
+              name: d.name,
+              grouping: d.grouping,
+              grade_notes: d.grade_notes,
+              archived: d.archived,
+              student_ids: d.student_ids,
+              guide_ids: d.guide_ids,
+              assignments: d.assignments,
+              custom_subjects: d.custom_subjects,
+              materials: d.materials,
+              version: editor.version ?? 1,
+              updated_at: '',
+            }
+            onDeleteClass?.(target)
+            onClose()
+          }}
+          onArchiveInstead={() => {
+            onUpdate({ archived: true })
+            setDeleteDialogOpen(false)
+          }}
+        />
       )}
 
       {/* Dialogs */}

@@ -78,3 +78,82 @@ async function save(req: NextRequest, editing: boolean) {
 }
 export const POST = (req: NextRequest) => save(req, false)
 export const PATCH = (req: NextRequest) => save(req, true)
+
+export async function DELETE(req: NextRequest) {
+  const context = await getClassesContext()
+  if ('error' in context) return NextResponse.json({ error: context.error }, { status: context.status })
+
+  let id = req.nextUrl.searchParams.get('id')
+  if (!id) {
+    try {
+      const body = await req.json()
+      if (body && typeof body.id === 'string') id = body.id
+    } catch {
+      // Body empty or not JSON
+    }
+  }
+
+  if (!id || !isUuid(id)) {
+    return NextResponse.json({ error: 'Valid class ID is required.' }, { status: 400 })
+  }
+
+  const { data: targetClass, error: findError } = await context.admin
+    .from('school_classes')
+    .select('id, name')
+    .eq('school_id', context.schoolId)
+    .eq('id', id)
+    .maybeSingle()
+
+  if (findError) {
+    return NextResponse.json({ error: 'Failed to find class.' }, { status: 500 })
+  }
+  if (!targetClass) {
+    return NextResponse.json({ error: 'Class not found' }, { status: 404 })
+  }
+
+  // 1. learning_sessions and dependents
+  const { data: sessions } = await context.admin
+    .from('learning_sessions')
+    .select('id')
+    .eq('school_id', context.schoolId)
+    .eq('class_id', id)
+
+  const sessionIds = (sessions || []).map((s: { id: string }) => s.id)
+  if (sessionIds.length > 0) {
+    try { await context.admin.from('learning_session_history').delete().in('session_id', sessionIds) } catch {}
+    try { await context.admin.from('learning_work').delete().in('session_id', sessionIds) } catch {}
+    try { await context.admin.from('learning_records').delete().in('session_id', sessionIds) } catch {}
+    try { await context.admin.from('family_learning_updates').delete().in('session_id', sessionIds) } catch {}
+    try { await context.admin.from('learning_files').delete().in('session_id', sessionIds) } catch {}
+    try { await context.admin.from('gradebook_scores').delete().in('session_id', sessionIds) } catch {}
+    try { await context.admin.from('learning_sessions').delete().in('id', sessionIds) } catch {}
+  }
+
+  // 2. Other dependent rows
+  try { await context.admin.from('school_class_history').delete().eq('school_id', context.schoolId).eq('class_id', id) } catch {}
+  try { await context.admin.from('class_materials').delete().eq('class_id', id) } catch {}
+  try { await context.admin.from('weekly_themes').delete().eq('school_id', context.schoolId).eq('class_id', id) } catch {}
+  try { await context.admin.from('whiteboard_boards').delete().eq('school_id', context.schoolId).eq('class_id', id) } catch {}
+  try { await context.admin.from('newsletters').delete().eq('school_id', context.schoolId).eq('class_id', id) } catch {}
+  try { await context.admin.from('gradebook_skills').delete().eq('school_id', context.schoolId).eq('class_id', id) } catch {}
+  try { await context.admin.from('announcements').delete().eq('class_id', id) } catch {}
+  try { await context.admin.from('daily_feed').delete().eq('class_id', id) } catch {}
+  try { await context.admin.from('assignments').update({ class_id: null }).eq('class_id', id) } catch {}
+  try { await context.admin.from('messages').update({ class_id: null }).eq('class_id', id) } catch {}
+
+  // 3. Delete from school_classes
+  const { error: deleteError } = await context.admin
+    .from('school_classes')
+    .delete()
+    .eq('school_id', context.schoolId)
+    .eq('id', id)
+
+  if (deleteError) {
+    return NextResponse.json(
+      { error: deleteError.message || 'Failed to delete class.' },
+      { status: 500 }
+    )
+  }
+
+  return NextResponse.json({ success: true, deletedId: id }, { status: 200 })
+}
