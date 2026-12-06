@@ -16,6 +16,9 @@ const PUBLIC_PATHS = [
   // Admin has its own internal sign-in gate and the /api/admin/* routes
   // enforce platform-admin, so let the page render instead of bouncing to /login.
   '/admin',
+  '/privacy',
+  '/terms',
+  '/eoi',
 ]
 
 export function isPublicPath(pathname: string) {
