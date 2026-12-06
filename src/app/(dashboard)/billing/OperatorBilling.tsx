@@ -1689,12 +1689,14 @@ export default function OperatorBilling({
             const busy = busyId === invoice.id
             return (
               <Card key={invoice.id}>
-                <CardContent className="p-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0">
+                <CardContent className="p-2.5 sm:px-4 sm:py-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                    {/* Left: Details */}
+                    <div className="min-w-0 flex-1">
+                      {/* Line 1: Badge + Title */}
                       <div className="flex flex-wrap items-center gap-2">
                         {late ? (
-                          <Badge variant="destructive">Overdue</Badge>
+                          <Badge variant="destructive" className="text-[11px] px-2 py-0.5">Overdue</Badge>
                         ) : (
                           <Badge
                             variant={
@@ -1704,218 +1706,165 @@ export default function OperatorBilling({
                                   ? 'warning'
                                   : 'secondary'
                             }
+                            className="text-[11px] px-2 py-0.5"
                           >
-                            {invoice.status === 'sent' ? 'open' : invoice.status}
+                            {invoice.status === 'sent' ? 'Open' : invoice.status === 'paid' ? 'Paid' : invoice.status === 'draft' ? 'Draft' : invoice.status}
                           </Badge>
                         )}
-                        {invoice.due_date &&
-                          invoice.status !== 'paid' &&
-                          invoice.status !== 'void' && (
-                            <span className="text-xs font-semibold text-[var(--slate-light)]">
-                              Due {new Date(`${invoice.due_date}T12:00:00`).toLocaleDateString()}
-                            </span>
-                          )}
+                        <span className="font-semibold text-sm text-[var(--navy)]">{invoice.title}</span>
                       </div>
-                      <h3 className="mt-2 font-bold text-[var(--navy)]">{invoice.title}</h3>
-                      {coverage && <p className="mt-1 text-sm font-medium text-[var(--navy)]">{coverage}</p>}
-                      {Number(invoice.credit_applied_amount) > 0 && (
-                        <p className="mt-1 text-xs text-[var(--slate)]">
-                          Family credit applied {money(Number(invoice.credit_applied_amount), invoice.currency || 'USD')}
+                      {/* Line 2: Compact metadata subline */}
+                      <div className="text-xs text-[var(--slate)] flex flex-wrap items-center gap-1.5 mt-0.5">
+                        <span>{familyName ?? invoice.parent_email}</span>
+                        {invoice.status === 'paid' && invoice.paid_at && (
+                          <span>· Paid {new Date(invoice.paid_at).toLocaleDateString()}</span>
+                        )}
+                        {invoice.status !== 'paid' && invoice.due_date && (
+                          <span>· Due {new Date(`${invoice.due_date}T12:00:00`).toLocaleDateString()}</span>
+                        )}
+                        {coverage && (
+                          <span>· {coverage.replace(/^Coverage Period:\s*/i, '')}</span>
+                        )}
+                        {Number(invoice.credit_applied_amount) > 0 && (
+                          <span>· Credit {money(Number(invoice.credit_applied_amount), invoice.currency || 'USD')}</span>
+                        )}
+                      </div>
+                      {/* Offline payment note */}
+                      {invoice.status === 'sent' && Number(invoice.offline_paid_amount || 0) > 0 && (
+                        <p className="text-xs text-[var(--slate)] mt-0.5">
+                          {money(invoice.offline_paid_amount ?? 0, invoice.currency || 'USD')} received offline
+                          {invoice.payment_reference ? ` · ${invoice.payment_reference}` : ''}
                         </p>
                       )}
-                      <p className="mt-1 text-sm text-[var(--slate)]">
-                        {familyName ?? invoice.parent_email}
-                        {invoice.students
-                          ? ` · ${invoice.students.first_name} ${invoice.students.last_name}`
-                          : ''}
-                      </p>
-                      {invoice.description && (
-                        <p className="mt-1 truncate text-sm text-[var(--slate)]">
-                          {cleanInvoiceDescription(invoice.description).split('\n')[0]}
-                        </p>
-                      )}
-                      {(() => {
-                        const items = parseInvoiceLineItems(invoice)
-                        if (!items || items.length === 0) return null
-                        return (
-                          <div className="mt-2 flex flex-wrap gap-1.5">
-                            {items.map((it) => (
-                              <span
-                                key={it.id}
-                                className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                                  it.amount < 0
-                                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                                    : 'bg-slate-100 text-[var(--navy)] border border-slate-200'
-                                }`}
-                              >
-                                {it.description}: {it.amount < 0 ? '-' : '+'}${Math.abs(it.amount).toFixed(2)}
-                              </span>
-                            ))}
-                          </div>
-                        )
-                      })()}
-                    </div>
-                    <div className="text-right">
-                      <p className="text-xl font-black text-[var(--navy)]">
-                        {money(invoice.status === 'sent' ? invoiceBalanceDue(invoice) : invoice.amount, invoice.currency || 'USD')}
-                      </p>
-                      {invoice.status === 'draft' && !(Number(invoice.amount) > 0) && (
-                        <p className="mt-1 text-xs font-semibold text-amber-800">Amount needed</p>
-                      )}
-                    </div>
-                  </div>
-
-                  {invoice.status === 'paid' && (
-                    <p className="mt-3 text-xs text-[var(--slate)]">
-                      Paid {invoice.paid_at ? new Date(invoice.paid_at).toLocaleDateString() : ''}
-                      {invoice.payment_method?.startsWith('offline_')
-                        ? ` · ${paymentMethodLabel(invoice.payment_method)}`
-                        : invoice.payment_method === 'stripe'
-                          ? ' · Stripe'
-                          : ''}
-                      {invoice.payment_reference ? ` · ${invoice.payment_reference}` : ''}
-                      {invoice.payment_note ? ` · ${invoice.payment_note}` : ''}
-                      {(() => {
-                        const receiptUrl = getInvoiceReceiptUrl(invoice)
-                        if (!receiptUrl) return null
-                        return (
-                          <>
-                            {' · '}
-                            <a
-                              href={receiptUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="font-semibold underline text-[var(--navy)]"
-                            >
-                              Receipt
-                            </a>
-                          </>
-                        )
-                      })()}
-                    </p>
-                  )}
-
-                  {invoice.status === 'sent' && Number(invoice.offline_paid_amount || 0) > 0 && (
-                    <p className="mt-3 text-xs text-[var(--slate)]">
-                      {money(invoice.offline_paid_amount ?? 0, invoice.currency || 'USD')} received offline
-                      {invoice.payment_reference ? ` · ${invoice.payment_reference}` : ''}
-                    </p>
-                  )}
-                  {offlinePaymentsByInvoice.get(invoice.id)?.filter((payment) => payment.has_check_photo).map((payment) => (
-                    <a
-                      key={payment.id}
-                      href={`/api/invoices/${invoice.id}/offline-payment?photo=${payment.id}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-2 mr-3 inline-block text-sm font-semibold text-[var(--navy)] underline"
-                    >
-                      View check {payment.check_number} photo
-                    </a>
-                  ))}
-
-                  {(invoice.status === 'draft' || invoice.status === 'sent' || invoice.status === 'paid') && (
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      {invoice.status === 'paid' && (
-                        <Button size="sm" variant="outline" onClick={() => setSelectedReceipt(toReceiptInvoice(invoice))}>
-                          <Receipt className="mr-1.5 h-3.5 w-3.5" />
-                          View receipt
-                        </Button>
-                      )}
-                      {invoice.status === 'draft' && (
-                        <Button
-                          size="sm"
-                          disabled={busy || !(Number(invoice.amount) > 0)}
-                          onClick={() => changeStatus(invoice, 'sent')}
+                      {/* Check photo links */}
+                      {offlinePaymentsByInvoice.get(invoice.id)?.filter((payment) => payment.has_check_photo).map((payment) => (
+                        <a
+                          key={payment.id}
+                          href={`/api/invoices/${invoice.id}/offline-payment?photo=${payment.id}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-0.5 mr-2 inline-block text-xs font-semibold text-[var(--navy)] underline"
                         >
-                          Send to family
-                        </Button>
-                      )}
-                      {invoice.status === 'draft' && !checkoutStarted && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() => {
-                            setEditError('')
-                            const parsedItems = parseInvoiceLineItems(invoice)
-                            setEditLineItems(parsedItems)
-                            setEdit({
-                              title: invoice.title,
-                              description: cleanInvoiceDescription(invoice.description ?? ''),
-                              amount: String(Number(invoice.amount)),
-                              due_date: invoice.due_date ?? '',
-                              period_start: invoice.period_start ?? '',
-                              period_end: invoice.period_end ?? '',
-                            })
-                            setEditing(invoice)
-                          }}
-                        >
-                          Edit
-                        </Button>
-                      )}
-                      {invoice.status === 'sent' && (
-                        <Button
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => {
-                            setOfflineError('')
-                            setCheckPhoto(null)
-                            setOffline({
-                              ...emptyOffline(),
-                              request_id: crypto.randomUUID(),
-                              amount: invoiceBalanceDue(invoice).toFixed(2),
-                            })
-                            setOfflineInvoice(invoice)
-                          }}
-                        >
-                          Record payment
-                        </Button>
-                      )}
-                      {invoice.status === 'sent' && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy || copyingInvoiceId === invoice.id}
-                          onClick={() => copyPaymentLink(invoice)}
-                          className="gap-1.5"
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                          {copyingInvoiceId === invoice.id ? 'Copying…' : 'Copy payment link'}
-                        </Button>
-                      )}
-                      {invoice.status === 'sent' && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() => remind(invoice)}
-                        >
-                          Send reminder
-                        </Button>
-                      )}
-                      {!Number(invoice.offline_paid_amount || 0) && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() => changeStatus(invoice, 'void')}
-                        >
-                          {checkoutStarted ? 'Cancel checkout and void' : 'Void'}
-                        </Button>
-                      )}
+                          View check {payment.check_number} photo
+                        </a>
+                      ))}
+                      {/* Reminder / checkout warning */}
                       {invoice.status === 'sent' && invoice.last_reminder_at && (
-                        <p className="w-full text-xs text-[var(--slate)]">
+                        <p className="text-xs text-[var(--slate)] mt-0.5">
                           Last reminded {new Date(invoice.last_reminder_at).toLocaleDateString()}
                         </p>
                       )}
                       {checkoutStarted && (
-                        <p className="w-full text-xs text-[var(--slate)]">
-                          The family started paying online. Voiding or recording a payment first
-                          ends that checkout, unless they have already paid.
+                        <p className="text-xs text-[var(--slate)] mt-0.5">
+                          Family started paying online. Void or record payment to end that checkout.
                         </p>
                       )}
                     </div>
-                  )}
+                    {/* Right: Amount + Actions */}
+                    <div className="flex items-center gap-3 shrink-0">
+                      <div className="text-right">
+                        <p className="font-bold text-base sm:text-lg text-[var(--navy)]">
+                          {money(invoice.status === 'sent' ? invoiceBalanceDue(invoice) : invoice.amount, invoice.currency || 'USD')}
+                        </p>
+                        {invoice.status === 'draft' && !(Number(invoice.amount) > 0) && (
+                          <p className="text-xs font-semibold text-amber-800">Amount needed</p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {invoice.status === 'paid' && (
+                          <Button
+                            variant="outline"
+                            className="h-7 text-xs px-2.5"
+                            onClick={() => setSelectedReceipt(toReceiptInvoice(invoice))}
+                          >
+                            <Receipt className="mr-1 h-3 w-3" />
+                            View receipt
+                          </Button>
+                        )}
+                        {invoice.status === 'draft' && (
+                          <Button
+                            className="h-7 text-xs px-2.5"
+                            disabled={busy || !(Number(invoice.amount) > 0)}
+                            onClick={() => changeStatus(invoice, 'sent')}
+                          >
+                            Send
+                          </Button>
+                        )}
+                        {invoice.status === 'draft' && !checkoutStarted && (
+                          <Button
+                            variant="outline"
+                            className="h-7 text-xs px-2.5"
+                            disabled={busy}
+                            onClick={() => {
+                              setEditError('')
+                              const parsedItems = parseInvoiceLineItems(invoice)
+                              setEditLineItems(parsedItems)
+                              setEdit({
+                                title: invoice.title,
+                                description: cleanInvoiceDescription(invoice.description ?? ''),
+                                amount: String(Number(invoice.amount)),
+                                due_date: invoice.due_date ?? '',
+                                period_start: invoice.period_start ?? '',
+                                period_end: invoice.period_end ?? '',
+                              })
+                              setEditing(invoice)
+                            }}
+                          >
+                            Edit
+                          </Button>
+                        )}
+                        {invoice.status === 'sent' && (
+                          <Button
+                            className="h-7 text-xs px-2.5"
+                            disabled={busy}
+                            onClick={() => {
+                              setOfflineError('')
+                              setCheckPhoto(null)
+                              setOffline({
+                                ...emptyOffline(),
+                                request_id: crypto.randomUUID(),
+                                amount: invoiceBalanceDue(invoice).toFixed(2),
+                              })
+                              setOfflineInvoice(invoice)
+                            }}
+                          >
+                            Record payment
+                          </Button>
+                        )}
+                        {invoice.status === 'sent' && (
+                          <Button
+                            variant="outline"
+                            className="h-7 text-xs px-2.5 gap-1"
+                            disabled={busy || copyingInvoiceId === invoice.id}
+                            onClick={() => copyPaymentLink(invoice)}
+                          >
+                            <Copy className="h-3 w-3" />
+                            {copyingInvoiceId === invoice.id ? 'Copying…' : 'Copy link'}
+                          </Button>
+                        )}
+                        {invoice.status === 'sent' && (
+                          <Button
+                            variant="outline"
+                            className="h-7 text-xs px-2.5"
+                            disabled={busy}
+                            onClick={() => remind(invoice)}
+                          >
+                            Remind
+                          </Button>
+                        )}
+                        {invoice.status !== 'paid' && !Number(invoice.offline_paid_amount || 0) && (
+                          <Button
+                            variant="ghost"
+                            className="h-7 text-xs px-2.5 text-slate-500 hover:text-red-600"
+                            disabled={busy}
+                            onClick={() => changeStatus(invoice, 'void')}
+                          >
+                            {checkoutStarted ? 'Cancel & void' : 'Void'}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
                 </CardContent>
               </Card>
             )
