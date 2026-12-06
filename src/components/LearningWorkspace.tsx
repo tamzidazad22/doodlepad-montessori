@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { DisclosureChevron } from '@/components/ui/disclosure-chevron'
 import { summarizeObjectives } from '@/lib/activity-summary'
 import { ResourceEditor, ResourceLinks, isImageResource } from '@/components/LearningResources'
+import { GoogleIcon } from '@/components/icons/GoogleIcon'
 import MasteryRubricView from '@/components/mastery/MasteryRubricView'
 import { buildMasteryByStudent } from '@/lib/mastery-progress'
 import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download, Paperclip, ChevronDown } from 'lucide-react'
@@ -299,6 +300,12 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
   // Hybrid virtual-classroom helper bar (Everroot Tue–Thu online blocks).
   const [roomUrl, setRoomUrl] = useState('')
   const [generatingMeet, setGeneratingMeet] = useState(false)
+  const [googleStatus, setGoogleStatus] = useState<{
+    connected: boolean
+    email?: string
+    hasCredentials?: boolean
+  } | null>(null)
+  const [disconnectingGoogle, setDisconnectingGoogle] = useState(false)
   const [boardUrl, setBoardUrl] = useState('')
   const [boardPreview, setBoardPreview] = useState(false)
   const [artifactGrid, setArtifactGrid] = useState(false)
@@ -379,6 +386,25 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
       if (data.meetUrl) setRoomUrl(data.meetUrl)
     } finally {
       setGeneratingMeet(false)
+    }
+  }
+
+  useEffect(() => {
+    fetch('/api/integrations/google/status')
+      .then((r) => r.json())
+      .then((data) => setGoogleStatus(data))
+      .catch(() => setGoogleStatus({ connected: false }))
+  }, [])
+
+  async function disconnectGoogle() {
+    setDisconnectingGoogle(true)
+    try {
+      await fetch('/api/integrations/google/disconnect', { method: 'DELETE' })
+      setGoogleStatus((prev) => (prev ? { ...prev, connected: false, email: undefined } : { connected: false }))
+    } catch {
+      // ignore
+    } finally {
+      setDisconnectingGoogle(false)
     }
   }
 
@@ -1096,7 +1122,42 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                   : 'Plan sessions, then open one to take attendance and record progress.'}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {mode !== 'progress' && mode !== 'activities' && (
+            googleStatus === null ? (
+              <div className="h-9 w-44 rounded-lg bg-slate-100/70 animate-pulse border border-slate-200/60" />
+            ) : googleStatus.connected ? (
+              <div className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/90 px-3 py-1.5 text-xs font-medium text-emerald-900 shadow-2xs">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
+                  <span className="truncate max-w-[200px]" title={googleStatus.email}>
+                    Google: <span className="font-semibold">{googleStatus.email || 'Connected'}</span>
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  disabled={disconnectingGoogle}
+                  onClick={disconnectGoogle}
+                  className="ml-0.5 text-[11px] font-medium text-slate-500 underline transition-colors hover:text-red-600 disabled:opacity-50"
+                  title="Disconnect Google account"
+                >
+                  {disconnectingGoogle ? '…' : 'Disconnect'}
+                </button>
+              </div>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  window.location.href = '/api/integrations/google/auth?returnTo=/sessions'
+                }}
+                className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 hover:border-slate-300 hover:text-slate-900 shadow-2xs"
+              >
+                <GoogleIcon className="h-4 w-4 shrink-0" />
+                Connect Google Calendar
+              </Button>
+            )
+          )}
           {mode === 'activities' ? (
             <Button
               variant={activity ? 'outline' : undefined}
@@ -2182,7 +2243,32 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-slate-600">Meeting link (Google Meet, Zoom, Teams)</label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-medium text-slate-600">Meeting link (Google Meet, Zoom, Teams)</label>
+                    {googleStatus?.connected ? (
+                      <span className="text-[11px] font-medium text-emerald-700 flex items-center gap-1">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 inline-block" />
+                        Google: {googleStatus.email}
+                        <button
+                          type="button"
+                          className="ml-1 text-slate-400 hover:text-red-500 underline text-[10px]"
+                          disabled={disconnectingGoogle}
+                          onClick={disconnectGoogle}
+                        >
+                          {disconnectingGoogle ? '…' : 'disconnect'}
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="text-[11px] font-medium text-blue-600 hover:text-blue-700 hover:underline flex items-center gap-1"
+                        onClick={() => { window.location.href = '/api/integrations/google/auth?returnTo=/sessions' }}
+                      >
+                        <GoogleIcon className="h-3 w-3" />
+                        Connect Google Account
+                      </button>
+                    )}
+                  </div>
                   <div className="flex gap-2">
                     <Input
                       value={roomUrl}

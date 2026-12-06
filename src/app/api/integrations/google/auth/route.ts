@@ -8,6 +8,7 @@ export async function GET(request: NextRequest) {
 
   const origin = request.headers.get('origin') || request.nextUrl.origin
   const redirectUri = `${origin}/api/integrations/google/callback`
+  const returnTo = request.nextUrl.searchParams.get('returnTo') || '/sessions'
 
   const params = new URLSearchParams({
     client_id: clientId,
@@ -16,6 +17,7 @@ export async function GET(request: NextRequest) {
     scope: 'openid email https://www.googleapis.com/auth/calendar.events',
     access_type: 'offline',
     prompt: 'consent',
+    state: returnTo,
   })
 
   const url = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`

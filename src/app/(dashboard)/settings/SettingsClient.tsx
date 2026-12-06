@@ -4,6 +4,7 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import { CheckCircle2 } from 'lucide-react'
 import AccountSettings from '@/components/AccountSettings'
+import IntegrationsSettings from '@/components/IntegrationsSettings'
 import SchoolGrades from '@/components/SchoolGrades'
 import SchoolPayments from '@/components/SchoolPayments'
 import { Button } from '@/components/ui/button'
@@ -67,6 +68,7 @@ const SETTINGS_SECTIONS = [
   { id: 'payments', label: 'Payments' },
   { id: 'grades', label: 'Grades and admission fees' },
   { id: 'school-model', label: 'School model' },
+  { id: 'integrations', label: 'Integrations' },
   { id: 'account', label: 'Account' },
 ]
 
@@ -640,6 +642,16 @@ export default function SettingsClient({
         <Button onClick={save} disabled={saving || !name.trim()}>
           {saving ? 'Saving…' : 'Save settings'}
         </Button>
+      </div>
+
+      <div className="mt-10">
+        <Section
+          id="integrations"
+          title="Connected Integrations"
+          description="Connect external tools and calendar providers to your Doodlepad workspace."
+        >
+          <IntegrationsSettings />
+        </Section>
       </div>
 
       <div className="mt-10">

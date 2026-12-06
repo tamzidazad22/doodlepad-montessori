@@ -2,9 +2,13 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 
 export async function GET(request: NextRequest) {
+  const rawState = request.nextUrl.searchParams.get('state')
+  const returnTo = rawState && rawState.startsWith('/') && !rawState.startsWith('//') ? rawState : '/sessions'
+  const sep = returnTo.includes('?') ? '&' : '?'
+
   const code = request.nextUrl.searchParams.get('code')
   if (!code) {
-    return NextResponse.redirect(new URL('/scheduling?google=error', request.nextUrl.origin))
+    return NextResponse.redirect(new URL(`${returnTo}${sep}google=error`, request.nextUrl.origin))
   }
 
   const clientId = process.env.GOOGLE_CLIENT_ID
@@ -26,7 +30,7 @@ export async function GET(request: NextRequest) {
     })
     const tokens = await tokenRes.json()
     if (!tokens.access_token) {
-      return NextResponse.redirect(new URL('/scheduling?google=error', request.nextUrl.origin))
+      return NextResponse.redirect(new URL(`${returnTo}${sep}google=error`, request.nextUrl.origin))
     }
 
     const userInfoRes = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
@@ -53,8 +57,8 @@ export async function GET(request: NextRequest) {
       { onConflict: 'user_id' },
     )
 
-    return NextResponse.redirect(new URL('/scheduling?google=connected', request.nextUrl.origin))
+    return NextResponse.redirect(new URL(`${returnTo}${sep}google=connected`, request.nextUrl.origin))
   } catch {
-    return NextResponse.redirect(new URL('/scheduling?google=error', request.nextUrl.origin))
+    return NextResponse.redirect(new URL(`${returnTo}${sep}google=error`, request.nextUrl.origin))
   }
 }
