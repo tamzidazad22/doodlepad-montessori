@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { BookOpen, ChevronRight, Plus, Trash2, X } from 'lucide-react'
+import { BookOpen, ChevronRight, Loader2, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -52,6 +52,11 @@ export default function ParentCoursesClient({ initialCourses }: { initialCourses
   const [moduleForm, setModuleForm] = useState<ModuleFormState>(emptyModuleForm)
   const [moduleError, setModuleError] = useState('')
   const [savingModule, setSavingModule] = useState(false)
+  const [aiDialogOpen, setAiDialogOpen] = useState(false)
+  const [aiPrompt, setAiPrompt] = useState('')
+  const [aiStatus, setAiStatus] = useState<'draft' | 'published'>('published')
+  const [generating, setGenerating] = useState(false)
+  const [aiError, setAiError] = useState('')
 
   const toggleTopic = (topic: string) => {
     setCourseForm((f) => ({
@@ -142,6 +147,31 @@ export default function ParentCoursesClient({ initialCourses }: { initialCourses
       }
       setSelectedCourse(updatedCourse)
       setCourses((cs) => cs.map((c) => (c.id === selectedCourse.id ? updatedCourse : c)))
+    }
+  }
+
+  const handleGenerateCourse = async () => {
+    setAiError('')
+    if (!aiPrompt.trim()) { setAiError('Please enter a topic or description.'); return }
+    setGenerating(true)
+    try {
+      const res = await fetch('/api/parent-courses/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: aiPrompt, status: aiStatus }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Could not generate course.')
+      const newCourse: CourseWithModules = { ...data.course, modules: undefined }
+      setCourses((cs) => [newCourse, ...cs])
+      setAiDialogOpen(false)
+      setAiPrompt('')
+      setAiError('')
+      openCourseDetail(newCourse)
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Could not generate course.')
+    } finally {
+      setGenerating(false)
     }
   }
 
@@ -282,6 +312,9 @@ export default function ParentCoursesClient({ initialCourses }: { initialCourses
             articles and videos, and checkpoint quizzes for parents to complete.
           </p>
         </div>
+        <Button onClick={() => setAiDialogOpen(true)} variant="outline" className="gap-2 shrink-0 self-start">
+          <Sparkles className="h-4 w-4" /> Generate with AI
+        </Button>
       </div>
 
       <div className="mb-6 flex border-b border-[var(--line)]">
@@ -334,6 +367,9 @@ export default function ParentCoursesClient({ initialCourses }: { initialCourses
                 </p>
                 <Button onClick={() => setActiveTab('new')} className="mt-5 gap-2">
                   <Plus className="h-4 w-4" /> Create first course
+                </Button>
+                <Button onClick={() => setAiDialogOpen(true)} variant="outline" className="mt-2 gap-2">
+                  <Sparkles className="h-4 w-4" /> Generate with AI
                 </Button>
               </CardContent>
             </Card>
@@ -389,6 +425,15 @@ export default function ParentCoursesClient({ initialCourses }: { initialCourses
       )}
 
       {activeTab === 'new' && (
+        <>
+        <div className="mb-4 flex items-center justify-between gap-4 rounded-lg border border-[var(--emerald-tint)] bg-[var(--emerald-tint)] px-4 py-3">
+          <p className="text-sm font-medium text-[var(--emerald-dark)]">
+            Want a headstart? Generate a complete course with AI — modules, articles, and quizzes included.
+          </p>
+          <Button onClick={() => setAiDialogOpen(true)} size="sm" variant="outline" className="gap-1.5 shrink-0 border-[var(--emerald)] text-[var(--emerald-dark)] hover:bg-white">
+            <Sparkles className="h-3.5 w-3.5" /> Generate with AI
+          </Button>
+        </div>
         <div className="max-w-2xl space-y-6 rounded-[13px] border border-[var(--line)] bg-white p-6 shadow-sm">
           <div>
             <h2 className="text-xl font-bold text-[var(--navy)]">Create parent course</h2>
@@ -478,7 +523,93 @@ export default function ParentCoursesClient({ initialCourses }: { initialCourses
             </Button>
           </div>
         </div>
+        </>
       )}
+
+      <Dialog open={aiDialogOpen} onOpenChange={(open) => { if (!generating) { setAiDialogOpen(open); if (!open) { setAiError(''); setAiPrompt('') } } }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-[var(--emerald)]" />
+              Generate Parent Course with AI
+            </DialogTitle>
+            <p className="mt-1 text-sm text-[var(--slate)]">
+              Enter a topic or describe what you want parents to learn. AI will draft a complete course with modules, articles, and checkpoint quizzes that you can customize.
+            </p>
+          </DialogHeader>
+          <div className="space-y-4">
+            {aiError && (
+              <p className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
+                {aiError}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {[
+                'Setting up a Montessori Home for Toddlers',
+                'Grace & Courtesy: Respect & Conflict Resolution',
+                'Understanding Normalization & Fostering Independence',
+                'Practical Life: Daily Kitchen & Cleaning Routines',
+                'Positive Discipline & Managing Big Emotions',
+              ].map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  disabled={generating}
+                  onClick={() => setAiPrompt(chip)}
+                  className="rounded-full border border-[var(--line)] bg-white px-3 py-1 text-xs font-medium text-[var(--slate)] transition-colors hover:border-[var(--emerald)] hover:text-[var(--emerald-dark)] disabled:opacity-50"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-semibold text-[var(--navy)]">
+                Describe your course <span className="text-red-500">*</span>
+              </label>
+              <Textarea
+                value={aiPrompt}
+                onChange={(e) => setAiPrompt(e.target.value.slice(0, 2000))}
+                placeholder="e.g. A course helping parents understand the Montessori philosophy and set up an enriching home environment for their 3-6 year old."
+                rows={4}
+                disabled={generating}
+                className="resize-none"
+              />
+              <p className="mt-1 text-right text-xs text-[var(--slate-light)]">{aiPrompt.length}/2000</p>
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-semibold text-[var(--navy)]">Status</label>
+              <Select
+                value={aiStatus}
+                onValueChange={(val) => setAiStatus(val as 'draft' | 'published')}
+                disabled={generating}
+              >
+                <SelectTrigger className="w-48">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="published">Publish to parents</SelectItem>
+                  <SelectItem value="draft">Save as draft</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {generating && (
+              <div className="flex items-center gap-3 rounded-lg border border-[var(--emerald-tint)] bg-[var(--emerald-tint)] px-4 py-3 text-sm text-[var(--emerald-dark)]">
+                <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                <span>Generating course modules, articles, and checkpoint quizzes… This takes about 15–20 seconds.</span>
+              </div>
+            )}
+            <div className="flex justify-end gap-2 border-t border-[var(--line)] pt-3">
+              <Button variant="outline" onClick={() => setAiDialogOpen(false)} disabled={generating}>
+                Cancel
+              </Button>
+              <Button onClick={handleGenerateCourse} disabled={generating || !aiPrompt.trim()} className="gap-2">
+                {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                {generating ? 'Generating…' : 'Generate course'}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
