@@ -1,0 +1,24 @@
+name: Version check
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  version-bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Load base package.json
+        run: git show "origin/${{ github.base_ref }}:package.json" > "$RUNNER_TEMP/base-package.json" || (git fetch origin "${{ github.base_ref }}" --depth=1 && git show "origin/${{ github.base_ref }}:package.json" > "$RUNNER_TEMP/base-package.json")
+      - name: Check version bump
+        env:
+          SKIP_VERSION_CHECK: ${{ contains(github.event.pull_request.labels.*.name, 'no-release') }}
+        run: node scripts/check-version-bump.mjs "$RUNNER_TEMP/base-package.json" package.json package-lock.json

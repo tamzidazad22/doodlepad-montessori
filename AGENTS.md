@@ -73,3 +73,11 @@ Before changing UI, read `BRAND_GUIDELINES.md`. Keep the product on the Doodlepa
 ## Deployment preference
 
 Do not deploy automatically. Commit completed, verified changes on a topic branch and stop; open a PR only when the user asks (they batch a few related commits first). Deploy and run database migrations only when the user explicitly says so.
+
+## Versioning
+
+(CLAUDE.md just imports this file.)
+- `package.json` `version` is the source of truth. Every PR that will merge to `main` must bump it (and the `package-lock.json` root version) to a version strictly greater than `main`'s, e.g. `npm version <patch|minor|major> --no-git-tag-version`.
+- patch = fixes/small changes, minor = new features, major = breaking changes.
+- On merge, the version in the PR's latest commit becomes the release tag (`v<version>`) and GitHub release automatically. Never create or push tags manually.
+- The `version-check` CI job fails PRs without a valid bump. Add the `no-release` label only for docs/chore PRs that should not release.
