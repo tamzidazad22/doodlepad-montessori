@@ -101,7 +101,7 @@ type StaffMember = {
 
 const rollCallLabels = {
   present: 'Present',
-  tardy: 'Tardy',
+  tardy: 'Late',
   absent: 'Absent',
   excused: 'Excused',
   unrecorded: 'Unrecorded',

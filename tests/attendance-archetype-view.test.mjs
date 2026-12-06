@@ -115,16 +115,16 @@ for (const [name, visibility] of [
   ['custom', { ...ARCHETYPE_PRESETS.microschool, school_model: 'custom' }],
   ['default', undefined],
 ]) {
-  test(`${name} attendance shows daily roll-call controls and reads legacy late as Tardy`, () => {
+  test(`${name} attendance shows daily roll-call controls and reads legacy late as Late`, () => {
     const html = renderAttendance(visibility)
 
     assert.match(html, /Daily presence and roll-call attendance for learners, shown in Eastern Time\./)
     assert.match(html, /<button[^>]*bg-\[var\(--emerald(?:-dark)?\)\][^>]*>.*?Mark All Present/)
     assert.match(html, /Unrecorded/)
-    for (const status of ['Present', 'Tardy', 'Absent', 'Excused']) {
+    for (const status of ['Present', 'Late', 'Absent', 'Excused']) {
       assert.match(html, new RegExp(`>\\s*${status}\\s*</button>`))
     }
-    assert.match(html, /<button[^>]*aria-pressed="true"[^>]*>\s*Tardy\s*<\/button>/)
+    assert.match(html, /<button[^>]*aria-pressed="true"[^>]*>\s*Late\s*<\/button>/)
     assert.match(html, /Morning appointment/)
     assert.match(html, />\s*Edit note\s*<\/button>/)
     assert.doesNotMatch(html, /Arrived 8:15|Daily Care|Check out|Undo \/ fix time|>\s*Check in\s*<\/button>/)

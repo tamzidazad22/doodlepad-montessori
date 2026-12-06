@@ -251,9 +251,9 @@ test('attendance client on future dates disables roll call and mark all present,
   // Mark All Present must NOT be shown
   assert.doesNotMatch(html, /Mark All Present/)
 
-  // Roll call status buttons (Present, Tardy, Absent, Excused) must NOT be shown in the roster
+  // Roll call status buttons (Present, Late, Absent, Excused) must NOT be shown in the roster
   assert.doesNotMatch(html, />\s*Present\s*<\/button>/)
-  assert.doesNotMatch(html, />\s*Tardy\s*<\/button>/)
+  assert.doesNotMatch(html, />\s*Late\s*<\/button>/)
   assert.doesNotMatch(html, />\s*Absent\s*<\/button>/)
   assert.doesNotMatch(html, />\s*Excused\s*<\/button>/)
 

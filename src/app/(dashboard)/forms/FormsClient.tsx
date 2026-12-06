@@ -3,11 +3,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
+  ArrowLeft,
   Bell,
   Check,
   ChevronDown,
   ChevronUp,
   Copy,
+  Download,
   ExternalLink,
   Eye,
   FileText,
@@ -192,7 +194,7 @@ export default function FormsClient({
   students = [],
 }: FormsClientProps) {
   const [forms, setForms] = useState(initialForms)
-  const [activeTab, setActiveTab] = useState<'active' | 'templates' | 'builder'>('active')
+  const [activeTab, setActiveTab] = useState<'active' | 'responses' | 'templates' | 'builder'>('active')
   const [editingFormId, setEditingFormId] = useState<string | null>(null)
   const [builderTitle, setBuilderTitle] = useState('')
   const [builderDescription, setBuilderDescription] = useState('')
@@ -204,7 +206,8 @@ export default function FormsClient({
   const selectedMissingInfoStudent =
     students.find((s) => s.id === selectedMissingInfoStudentId) ?? null
   const [activeAnswers, setActiveAnswers] = useState<Record<string, Record<string, string>>>({})
-  const [viewing, setViewing] = useState<SchoolForm | null>(null)
+  const [selectedResponseFormId, setSelectedResponseFormId] = useState<string | null>(null)
+  const [responsesSearch, setResponsesSearch] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [sendingForm, setSendingForm] = useState<SchoolForm | null>(null)
@@ -235,7 +238,6 @@ export default function FormsClient({
       if (section !== 'forms' && href !== '/forms') return
       setActiveTab('active')
       setEditingFormId(null)
-      setViewing(null)
     }
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('doodlepad:nav-reset', reset)
@@ -326,6 +328,11 @@ export default function FormsClient({
         : !(form.form_responses?.length ?? 0))
     return [...forms].sort((a, b) => Number(needsResponse(b)) - Number(needsResponse(a)))
   }, [forms, isOperator])
+
+  const totalResponsesCount = useMemo(
+    () => forms.reduce((sum, f) => sum + (f.form_responses?.length ?? 0), 0),
+    [forms],
+  )
 
   const refreshForms = async () => {
     const res = await fetch('/api/forms')
@@ -629,6 +636,50 @@ export default function FormsClient({
     return mergeAutoFill(activeAnswers[formId] || {}, prefill)
   }
 
+  const exportResponsesCsv = (form: SchoolForm) => {
+    const fields = getFormFields(form)
+    const rows = form.form_responses || []
+    const header = ['Submitter Name', 'Email', 'Submitted At', ...fields]
+    const lines = rows.map((r) =>
+      [
+        r.responder_name || '',
+        r.parent_email || '',
+        new Date(r.submitted_at).toLocaleString(),
+        ...fields.map((f) => r.answers?.[f] || ''),
+      ]
+        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+        .join(','),
+    )
+    const csv = [header.map((v) => `"${v}"`).join(','), ...lines].join('\n')
+    const blob = new Blob([csv], { type: 'text/csv' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${form.title.replace(/\s+/g, '_')}_responses.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const selectedResponseForm =
+    forms.find((f) => f.id === selectedResponseFormId) ?? forms[0] ?? null
+  const selectedResponseFormResponses = selectedResponseForm?.form_responses ?? []
+  const selectedResponseFormInquiry = selectedResponseForm
+    ? isInquiryForm(selectedResponseForm)
+    : false
+  const selectedResponseFormWaiting = selectedResponseFormInquiry
+    ? 0
+    : (selectedResponseForm?.pending_families?.length ?? 0)
+  const filteredResponsesForView = responsesSearch.trim()
+    ? selectedResponseFormResponses.filter((r) => {
+        const q = responsesSearch.toLowerCase()
+        return (
+          (r.responder_name ?? '').toLowerCase().includes(q) ||
+          (r.parent_email ?? '').toLowerCase().includes(q) ||
+          Object.values(r.answers ?? {}).some((v) => String(v).toLowerCase().includes(q))
+        )
+      })
+    : selectedResponseFormResponses
+
   return (
     <div className="p-8">
       {/* Top Header */}
@@ -672,6 +723,33 @@ export default function FormsClient({
             <span>Active Forms</span>
             <span className="rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-xs font-medium text-[var(--slate)]">
               {forms.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('responses')
+              if (!selectedResponseFormId) {
+                const inquiryForm = forms.find(isInquiryForm)
+                const firstWithResponses = forms.find(
+                  (f) => (f.form_responses?.length ?? 0) > 0,
+                )
+                setSelectedResponseFormId(
+                  inquiryForm?.id ?? firstWithResponses?.id ?? forms[0]?.id ?? null,
+                )
+              }
+            }}
+            aria-pressed={activeTab === 'responses'}
+            className={`-mb-px flex items-center gap-2 border-b-2 px-5 py-3 text-sm font-semibold transition-colors ${
+              activeTab === 'responses'
+                ? 'border-[var(--emerald)] text-[var(--navy)]'
+                : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
+            }`}
+          >
+            <Eye className="h-4 w-4" />
+            <span>Responses</span>
+            <span className="rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-xs font-medium text-[var(--slate)]">
+              {totalResponsesCount}
             </span>
           </button>
           <button
@@ -816,7 +894,10 @@ export default function FormsClient({
                                 <Button
                                   variant="outline"
                                   size="sm"
-                                  onClick={() => setViewing(form)}
+                                  onClick={() => {
+                                  setSelectedResponseFormId(form.id)
+                                  setActiveTab('responses')
+                                }}
                                   className="h-8 gap-1.5 text-xs text-slate-700"
                                 >
                                   <Eye className="h-3.5 w-3.5 text-slate-500" />
@@ -1154,6 +1235,254 @@ export default function FormsClient({
               })
             )}
           </div>
+        </div>
+      )}
+
+      {/* TAB: RESPONSES (Operator Only) */}
+      {isOperator && activeTab === 'responses' && (
+        <div className="space-y-6">
+          {/* Top navigation & form switcher */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <button
+              type="button"
+              onClick={() => setActiveTab('active')}
+              className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--slate)] hover:text-[var(--navy)] self-start"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to Active Forms
+            </button>
+            {forms.length > 1 && (
+              <select
+                value={selectedResponseFormId ?? ''}
+                onChange={(e) => setSelectedResponseFormId(e.target.value)}
+                className="rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy)] shadow-sm hover:border-[var(--forest)] focus:border-[var(--forest)] focus:outline-none focus:ring-1 focus:ring-[var(--forest)] min-w-[260px] self-start sm:self-auto"
+                aria-label="Switch form"
+              >
+                {forms.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.title}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          {selectedResponseForm ? (
+            <>
+              {/* Header Card */}
+              <Card>
+                <CardContent className="p-5 sm:p-6">
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-lg font-bold text-[var(--navy)]">
+                          {selectedResponseForm.title}
+                        </h2>
+                        <Badge
+                          variant={
+                            selectedResponseForm.status === 'published' ? 'success' : 'secondary'
+                          }
+                        >
+                          {selectedResponseForm.status}
+                        </Badge>
+                        {selectedResponseFormInquiry ? (
+                          <Badge variant="outline" className="text-xs font-normal text-slate-600">
+                            🌐 Public form
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-xs font-normal text-slate-600">
+                            👥 Parent portal
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center gap-4 text-sm text-[var(--slate)]">
+                        <span>
+                          <span className="font-semibold text-[var(--navy)]">
+                            {selectedResponseFormResponses.length}
+                          </span>{' '}
+                          {selectedResponseFormResponses.length === 1 ? 'response' : 'responses'}
+                        </span>
+                        {selectedResponseFormWaiting > 0 && (
+                          <span>
+                            <span className="font-semibold text-amber-700">
+                              {selectedResponseFormWaiting}
+                            </span>{' '}
+                            pending
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {selectedResponseFormInquiry && origin && (
+                        <>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => copyFormLink(selectedResponseForm.id)}
+                            className="h-8 gap-1.5 text-xs"
+                          >
+                            {copiedFormId === selectedResponseForm.id ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-emerald-600" /> Copied!
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" /> Copy public form link
+                              </>
+                            )}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1.5 text-xs"
+                            asChild
+                          >
+                            <a
+                              href={`${origin}/eoi/${selectedResponseForm.id}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" /> Open public form
+                            </a>
+                          </Button>
+                        </>
+                      )}
+                      {selectedResponseFormResponses.length > 0 && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => exportResponsesCsv(selectedResponseForm)}
+                          className="h-8 gap-1.5 text-xs"
+                        >
+                          <Download className="h-3.5 w-3.5" /> Export CSV
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Search filter */}
+              {selectedResponseFormResponses.length > 0 && (
+                <Input
+                  value={responsesSearch}
+                  onChange={(e) => setResponsesSearch(e.target.value)}
+                  placeholder="Search by name, email, or answers…"
+                />
+              )}
+
+              {/* Responses or empty state */}
+              {selectedResponseFormResponses.length === 0 ? (
+                <Card>
+                  <CardContent className="flex min-h-[280px] flex-col items-center justify-center p-10 text-center">
+                    <Eye className="h-12 w-12 text-[var(--slate-light)]" />
+                    <h3 className="mt-4 text-xl font-bold text-[var(--navy)]">No responses yet</h3>
+                    <p className="mt-2 max-w-sm text-sm text-[var(--slate)]">
+                      Responses submitted via the form link will appear here. Share the form link to
+                      start collecting responses.
+                    </p>
+                    {selectedResponseFormInquiry && origin && (
+                      <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                        <Button
+                          variant="outline"
+                          onClick={() => copyFormLink(selectedResponseForm.id)}
+                          className="gap-2"
+                        >
+                          {copiedFormId === selectedResponseForm.id ? (
+                            <>
+                              <Check className="h-4 w-4 text-emerald-600" /> Copied!
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-4 w-4" /> Copy Form Link
+                            </>
+                          )}
+                        </Button>
+                        <Button variant="outline" className="gap-2" asChild>
+                          <a
+                            href={`${origin}/eoi/${selectedResponseForm.id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <ExternalLink className="h-4 w-4" /> Preview Form
+                          </a>
+                        </Button>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              ) : filteredResponsesForView.length === 0 ? (
+                <Card>
+                  <CardContent className="p-6 text-center">
+                    <p className="text-sm text-[var(--slate)]">
+                      No responses match your search.
+                    </p>
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className="space-y-4">
+                  {filteredResponsesForView.map((response) => (
+                    <Card key={response.id}>
+                      <CardContent className="p-5">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--line)] pb-3">
+                          <p className="font-semibold text-[var(--navy)]">
+                            {response.responder_name || response.parent_email || 'Anonymous'}
+                          </p>
+                          {response.responder_name && response.parent_email && (
+                            <p className="text-xs text-[var(--slate)]">{response.parent_email}</p>
+                          )}
+                          <p className="text-xs text-[var(--slate)]">
+                            {new Date(response.submitted_at).toLocaleDateString('en-US', {
+                              year: 'numeric',
+                              month: 'long',
+                              day: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </p>
+                        </div>
+                        <dl className="mt-4 space-y-3">
+                          {getFormFields(selectedResponseForm).map((field) => (
+                            <div key={field}>
+                              <dt className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--slate)]">
+                                {field}
+                              </dt>
+                              <dd className="mt-0.5 whitespace-pre-line text-sm text-[var(--navy)]">
+                                {response.answers?.[field] || '—'}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
+
+              {/* Pending families */}
+              {selectedResponseFormWaiting > 0 &&
+                selectedResponseForm.pending_families &&
+                selectedResponseForm.pending_families.length > 0 && (
+                  <Card>
+                    <CardContent className="p-5">
+                      <h3 className="mb-2 text-sm font-semibold text-[var(--navy)]">
+                        Waiting for a response ({selectedResponseFormWaiting})
+                      </h3>
+                      <p className="text-sm text-[var(--slate)]">
+                        {selectedResponseForm.pending_families.join(', ')}
+                      </p>
+                    </CardContent>
+                  </Card>
+                )}
+            </>
+          ) : (
+            <Card>
+              <CardContent className="flex min-h-[200px] flex-col items-center justify-center p-8 text-center">
+                <FileText className="h-10 w-10 text-[var(--slate-light)]" />
+                <p className="mt-3 text-sm text-[var(--slate)]">No forms available.</p>
+              </CardContent>
+            </Card>
+          )}
         </div>
       )}
 
@@ -1799,71 +2128,6 @@ export default function FormsClient({
           </div>
         </div>
       )}
-
-      {/* View Responses Modal */}
-      <Dialog
-        open={Boolean(viewing)}
-        onOpenChange={(next) => !next && setViewing(null)}
-      >
-        <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{viewing?.title}</DialogTitle>
-            <DialogDescription>
-              {viewing?.form_responses?.length ?? 0} response
-              {viewing?.form_responses?.length === 1 ? '' : 's'}
-              {viewing && !isInquiryForm(viewing) && (viewing.pending_families?.length ?? 0) > 0 &&
-                ` · ${viewing.pending_families?.length} waiting`}
-            </DialogDescription>
-          </DialogHeader>
-          {viewing && (
-            <div className="space-y-4">
-              {(viewing.form_responses || []).length === 0 && (
-                <p className="rounded-lg bg-[var(--bg)] px-4 py-3 text-sm text-[var(--slate)]">
-                  No one has answered yet.
-                </p>
-              )}
-              {(viewing.form_responses || []).map((response) => (
-                <div
-                  key={response.id}
-                  className="rounded-[13px] border border-[var(--line)] p-4"
-                >
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <p className="font-semibold text-[var(--navy)]">
-                      {response.responder_name || response.parent_email}
-                    </p>
-                    <p className="text-xs text-[var(--slate)]">
-                      Submitted{' '}
-                      {new Date(response.submitted_at).toLocaleDateString()}
-                    </p>
-                  </div>
-                  <dl className="mt-3 space-y-2">
-                    {getFormFields(viewing).map((field) => (
-                      <div key={field}>
-                        <dt className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--slate)]">
-                          {field}
-                        </dt>
-                        <dd className="whitespace-pre-line text-sm text-[var(--navy)]">
-                          {response.answers?.[field] || '—'}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                </div>
-              ))}
-              {(viewing.pending_families?.length ?? 0) > 0 && (
-                <div>
-                  <p className="mb-1 text-sm font-semibold text-[var(--navy)]">
-                    Not answered yet
-                  </p>
-                  <p className="text-sm text-[var(--slate)]">
-                    {viewing.pending_families?.join(', ')}
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
 
       {/* Import Template Dialog */}
       {isOperator && (
