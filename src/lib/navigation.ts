@@ -31,6 +31,7 @@ const teachingPaths = [
   '/sessions',
   '/classes',
   '/curriculum',
+  '/montessori',
   '/whiteboard',
   '/teaching',
   '/lesson-planning',
@@ -70,6 +71,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     if (matchesPath(path, '/courses')) return 'parent-education'
     if (
       matchesPath(path, '/curriculum') ||
+      matchesPath(path, '/montessori') ||
       matchesPath(path, '/activities') ||
       matchesPath(path, '/teaching') ||
       matchesPath(path, '/lesson-planning')
@@ -94,6 +96,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     if (matchesPath(path, '/teacher-progress')) return 'progress'
     if (matchesPath(path, '/gradebook')) return 'gradebook'
     if (matchesPath(path, '/whiteboard')) return 'whiteboard'
+    if (matchesPath(path, '/montessori')) return 'curriculum'
     if (matchesPath(path, '/assignments')) return 'assignments'
     if (matchesPath(path, '/weekly-theme')) return 'weekly-theme'
     if (matchesPath(path, '/teacher-messages')) return 'messages'

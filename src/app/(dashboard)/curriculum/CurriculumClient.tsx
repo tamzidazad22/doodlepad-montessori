@@ -1,7 +1,14 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import CurriculumStarter from '@/components/CurriculumStarter'
+import MontessoriClient from '@/app/(dashboard)/montessori/MontessoriClient'
+import type {
+  MontessoriStudentSummary,
+  MontessoriChildPlan,
+  MontessoriLessonRecord,
+} from '@/lib/montessori'
 import {
   ArrowDown,
   ArrowLeft,
@@ -49,13 +56,37 @@ export default function CurriculumClient({
   classes: initialClasses,
   loadError,
   compact = false,
+  schoolId,
+  hasMontessori = false,
+  initialMontessoriStudents = [],
+  initialMontessoriPlan = null,
+  initialMontessoriRecords = [],
 }: {
   initialSubjects: Subject[]
   initialPlans: CurriculumPlan[]
   classes: SchoolClass[]
   loadError?: string
   compact?: boolean
+  schoolId?: string
+  hasMontessori?: boolean
+  initialMontessoriStudents?: MontessoriStudentSummary[]
+  initialMontessoriPlan?: MontessoriChildPlan | null
+  initialMontessoriRecords?: MontessoriLessonRecord[]
 }) {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const tabParam = searchParams.get('tab')
+  const activeTab: 'units' | 'montessori' =
+    hasMontessori && tabParam === 'montessori' ? 'montessori' : 'units'
+
+  const handleTabChange = (nextTab: 'units' | 'montessori') => {
+    if (dirty && !window.confirm('Leave this tab and discard your unsaved curriculum changes?')) {
+      return
+    }
+    const params = new URLSearchParams(searchParams.toString())
+    params.set('tab', nextTab)
+    router.push(`/curriculum?${params.toString()}`)
+  }
   const [classes, setClasses] = useState(initialClasses)
   const [subjects, setSubjects] = useState(initialSubjects)
   const [plans, setPlans] = useState(initialPlans)
@@ -197,9 +228,52 @@ export default function CurriculumClient({
       {!compact && (
         <header className="mb-6">
           <h1 className="text-2xl font-bold text-[var(--navy)]">Curriculum</h1>
+          {hasMontessori && (
+            <div className="mt-4 flex border-b border-[var(--line)]">
+              <button
+                type="button"
+                onClick={() => handleTabChange('units')}
+                className={`-mb-px border-b-2 px-5 py-2.5 text-sm font-semibold transition-colors ${
+                  activeTab === 'units'
+                    ? 'border-[var(--emerald)] text-[var(--emerald-dark)]'
+                    : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
+                }`}
+              >
+                Curriculum & Units
+              </button>
+              <button
+                type="button"
+                onClick={() => handleTabChange('montessori')}
+                className={`-mb-px border-b-2 px-5 py-2.5 text-sm font-semibold transition-colors ${
+                  activeTab === 'montessori'
+                    ? 'border-[var(--emerald)] text-[var(--emerald-dark)]'
+                    : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
+                }`}
+              >
+                Montessori Curriculum
+              </button>
+            </div>
+          )}
         </header>
       )}
-      {loadError ? (
+      {hasMontessori && activeTab === 'montessori' ? (
+        <div className="mt-4">
+          <MontessoriClient
+            schoolId={schoolId || ''}
+            role="operator"
+            students={initialMontessoriStudents}
+            initialSelectedStudentId={
+              searchParams.get('student') ||
+              initialMontessoriStudents[0]?.student_id ||
+              null
+            }
+            initialPlan={initialMontessoriPlan}
+            initialRecords={initialMontessoriRecords}
+            initialArea={searchParams.get('area') || 'practical_life'}
+            embedded={true}
+          />
+        </div>
+      ) : loadError ? (
         <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-6">
           <p>{loadError}</p>
           <Button variant="outline" className="mt-4" onClick={() => window.location.reload()}>

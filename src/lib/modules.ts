@@ -76,6 +76,7 @@ export type SubmoduleKey =
   | 'roles.access_control'
   | 'copilot.assistant' | 'copilot.automated_actions'
   | 'curriculum.parent_education'
+  | 'curriculum.montessori'
   // Capability aliases
   | 'admissions.inquiries_waitlist'
   | 'admissions.registration_contracts'
@@ -185,6 +186,14 @@ export const SUBMODULE_DEFINITIONS: SubmoduleDefinition[] = [
     [],
     ['microschool', 'hybrid_microschool'],
   ),
+  sub(
+    'curriculum.montessori',
+    'curriculum_pedagogy',
+    'Montessori Curriculum',
+    'Child-wise individualized learning plans, AMI Montessori areas (Practical Life, Sensorial, Language, Mathematics, Cultural), and observation tracking.',
+    [],
+    [], // Empty defaultPresets: OFF by default for all archetypes!
+  ),
   sub('portfolios.living_portfolios', 'progress_portfolios', 'Student Mastery Portfolios', 'Collect work samples and mastery evidence in a living portfolio per student.', [], NO_CHILDCARE_PRESETS),
   sub('portfolios.narrative_reports', 'progress_portfolios', 'Narrative Progress Reports', 'Write narrative progress reports to share with families.', [], NO_CHILDCARE_PRESETS),
   sub('gradebook.academic_grading', 'gradebook_evaluation', 'Academic Gradebook', 'Record assignments and letter or percentage grades.', [], STRUCTURED_ACADEMIC_PRESETS),
@@ -263,7 +272,7 @@ export function resolveSubmoduleDependencies(selectedKeys: SubmoduleKey[]): Subm
  */
 export const LEGACY_MODULE_SUBMODULES: Record<ModuleKey, SubmoduleKey[]> = {
   portfolios: ['portfolios.living_portfolios', 'portfolios.narrative_reports'],
-  curriculum: ['curriculum.activity_library', 'curriculum.weekly_themes', 'curriculum.whiteboard_studio', 'curriculum.assignments', 'curriculum.parent_education'],
+  curriculum: ['curriculum.activity_library', 'curriculum.weekly_themes', 'curriculum.whiteboard_studio', 'curriculum.assignments', 'curriculum.parent_education', 'curriculum.montessori'],
   gradebook: ['gradebook.academic_grading', 'gradebook.report_cards'],
   daily_care: ['daily_care.infant_toddler_routines'],
   health_safety: ['health_safety.medical_allergies', 'health_safety.emergency_pickups'],
@@ -519,7 +528,7 @@ export function normalizeModuleVisibility(value: unknown): ModuleVisibility {
       state[def.key] = explicit
       isExplicit.add(def.key)
     } else {
-      state[def.key] = parent ? legacy[parent] : true
+      state[def.key] = def.defaultPresets.length === 0 ? false : (parent ? legacy[parent] : true)
     }
   }
 
@@ -532,6 +541,7 @@ export function normalizeModuleVisibility(value: unknown): ModuleVisibility {
     const children = LEGACY_MODULE_SUBMODULES[key]
     if (children.some((c) => state[c]) === raw[key]) continue
     for (const c of children) {
+      if (raw[key] === true && SUBMODULE_BY_KEY.get(c)?.defaultPresets.length === 0) continue
       state[c] = raw[key] as boolean
       isExplicit.delete(c)
     }
