@@ -338,6 +338,9 @@ export default function EmergencySheet({
   triggerLabel,
   triggerClassName,
   triggerVariant = 'outline',
+  open: controlledOpen,
+  onOpenChange,
+  hideTrigger,
 }: {
   sheets: EmergencySheetData[]
   school: EmergencySheetSchool
@@ -345,8 +348,16 @@ export default function EmergencySheet({
   triggerLabel?: string
   triggerClassName?: string
   triggerVariant?: 'primary' | 'outline'
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  hideTrigger?: boolean
 }) {
-  const [open, setOpen] = useState(false)
+  const [internalOpen, setInternalOpen] = useState(false)
+  const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen
+  const setIsOpen = (v: boolean) => {
+    setInternalOpen(v)
+    onOpenChange?.(v)
+  }
   const label = triggerLabel ?? (binder ? 'Print field trip emergency binder' : 'Print emergency sheet')
   const title = binder ? 'Field trip emergency binder' : 'State compliance emergency sheet'
   const disabled = sheets.length === 0
@@ -359,22 +370,24 @@ export default function EmergencySheet({
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} disabled={disabled} className={triggerClasses}>
-        {binder ? (
-          <ClipboardList className="h-4 w-4 text-[var(--emerald-dark)]" aria-hidden />
-        ) : (
-          <Printer className="h-4 w-4" aria-hidden />
-        )}
-        {label}
-      </button>
+      {!hideTrigger && (
+        <button type="button" onClick={() => setIsOpen(true)} disabled={disabled} className={triggerClasses}>
+          {binder ? (
+            <ClipboardList className="h-4 w-4 text-[var(--emerald-dark)]" aria-hidden />
+          ) : (
+            <Printer className="h-4 w-4" aria-hidden />
+          )}
+          {label}
+        </button>
+      )}
 
-      {open && (
+      {isOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label={title}
           className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-slate-900/50 p-4 print:bg-white print:p-0"
-          onClick={() => setOpen(false)}
+          onClick={() => setIsOpen(false)}
         >
           <div
             className="relative my-6 w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl print:my-0 print:max-w-none print:rounded-none print:p-0 print:shadow-none"
@@ -401,7 +414,7 @@ export default function EmergencySheet({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setOpen(false)}
+                  onClick={() => setIsOpen(false)}
                   aria-label="Close"
                   className="rounded-md p-1.5 text-[var(--slate)] hover:bg-[var(--bg-soft)]"
                 >

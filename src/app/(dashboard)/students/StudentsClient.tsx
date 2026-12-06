@@ -26,6 +26,7 @@ import type { FieldTripStudent } from '@/lib/field-trip-server'
 import type { EmergencySheetData } from '@/lib/emergency-sheet'
 import { buildCentralRecord } from '@/lib/central-student-record'
 import { addDays } from '@/lib/week-calendar'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
   Users,
   Plus,
@@ -42,6 +43,9 @@ import {
   Download,
   Printer,
   SlidersHorizontal,
+  MoreVertical,
+  ClipboardList,
+  QrCode,
 } from 'lucide-react'
 
 const ATTENDANCE_STATUSES = [
@@ -459,6 +463,9 @@ export default function StudentsClient({
   const [savingAttendance, setSavingAttendance] = useState(false)
   const [attendanceSaved, setAttendanceSaved] = useState(false)
   const [attendanceError, setAttendanceError] = useState('')
+  const [binderOpen, setBinderOpen] = useState(false)
+  const [rosterOpen, setRosterOpen] = useState(false)
+  const [kioskOpen, setKioskOpen] = useState(false)
   const [expandedStudent, setExpandedStudent] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<'roster' | 'attendance' | 'reports'>('roster')
   const [attendanceDate, setAttendanceDate] = useState<string>(today)
@@ -734,8 +741,63 @@ export default function StudentsClient({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 print:hidden">
-              <FieldTripEmergencySheet roster={emergencyRoster} schoolName={schoolName} />
-              <EmergencySheet sheets={activeSheets} school={emergencySchool} binder />
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-9 w-9 rounded-lg border border-[var(--line)] bg-white text-[var(--navy)] hover:bg-[var(--bg-soft)] shadow-2xs"
+                    title="Print & Compliance Actions"
+                    aria-label="Print & Compliance Actions"
+                  >
+                    <MoreVertical className="h-4 w-4" />
+                  </Button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content
+                    align="end"
+                    sideOffset={6}
+                    className="z-50 min-w-56 rounded-xl border border-[var(--line)] bg-white p-1.5 shadow-lg animate-in fade-in-80"
+                  >
+                    <DropdownMenu.Item
+                      onClick={() => setBinderOpen(true)}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[var(--navy)] outline-none hover:bg-slate-100 focus:bg-slate-100"
+                    >
+                      <ClipboardList className="h-4 w-4 text-[var(--emerald-dark)]" />
+                      Field trip emergency binder
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item
+                      onClick={() => setRosterOpen(true)}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[var(--navy)] outline-none hover:bg-slate-100 focus:bg-slate-100"
+                    >
+                      <Printer className="h-4 w-4 text-slate-500" />
+                      Field trip emergency roster
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item
+                      onClick={() => setKioskOpen(true)}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[var(--navy)] outline-none hover:bg-slate-100 focus:bg-slate-100"
+                    >
+                      <QrCode className="h-4 w-4 text-slate-500" />
+                      Kiosk PIN &amp; QR cards
+                    </DropdownMenu.Item>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+              <FieldTripEmergencySheet
+                roster={emergencyRoster}
+                schoolName={schoolName}
+                open={rosterOpen}
+                onOpenChange={setRosterOpen}
+                hideTrigger
+              />
+              <EmergencySheet
+                sheets={activeSheets}
+                school={emergencySchool}
+                binder
+                open={binderOpen}
+                onOpenChange={setBinderOpen}
+                hideTrigger
+              />
               <KioskBadgeSheet
                 students={activeStudents.map((s) => ({
                   id: s.id,
@@ -746,6 +808,9 @@ export default function StudentsClient({
                 }))}
                 schoolName={schoolName}
                 schoolId={schoolId || activeStudents[0]?.school_id || undefined}
+                open={kioskOpen}
+                onOpenChange={setKioskOpen}
+                hideTrigger
               />
               <Button onClick={openAdd}>
                 <Plus className="mr-2 h-4 w-4" />

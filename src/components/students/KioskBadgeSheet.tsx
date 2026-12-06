@@ -21,12 +21,23 @@ export default function KioskBadgeSheet({
   students,
   schoolName,
   schoolId,
+  open: controlledOpen,
+  onOpenChange,
+  hideTrigger,
 }: {
   students: KioskStudent[]
   schoolName?: string
   schoolId?: string
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  hideTrigger?: boolean
 }) {
-  const [open, setOpen] = useState(false)
+  const [internalOpen, setInternalOpen] = useState(false)
+  const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen
+  const setIsOpen = (v: boolean) => {
+    setInternalOpen(v)
+    onOpenChange?.(v)
+  }
   const [syncing, setSyncing] = useState(false)
   const [syncMessage, setSyncMessage] = useState('')
   const [syncError, setSyncError] = useState('')
@@ -70,22 +81,24 @@ export default function KioskBadgeSheet({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3.5 py-2 text-sm font-semibold text-[var(--navy)] shadow-sm transition-colors hover:bg-[var(--bg-soft)]"
-      >
-        <QrCode className="h-4 w-4 text-[var(--emerald-dark)]" />
-        🪪 Kiosk PIN & QR cards
-      </button>
+      {!hideTrigger && (
+        <button
+          type="button"
+          onClick={() => setIsOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3.5 py-2 text-sm font-semibold text-[var(--navy)] shadow-sm transition-colors hover:bg-[var(--bg-soft)]"
+        >
+          <QrCode className="h-4 w-4 text-[var(--emerald-dark)]" />
+          🪪 Kiosk PIN & QR cards
+        </button>
+      )}
 
-      {open && (
+      {isOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Kiosk sign-in cards"
           className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-slate-900/50 p-4"
-          onClick={() => setOpen(false)}
+          onClick={() => setIsOpen(false)}
         >
           <div
             className="relative my-6 w-full max-w-4xl rounded-2xl bg-white p-6 shadow-2xl"
@@ -123,7 +136,7 @@ export default function KioskBadgeSheet({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setOpen(false)}
+                  onClick={() => setIsOpen(false)}
                   aria-label="Close"
                   className="rounded-md p-1.5 text-[var(--slate)] hover:bg-[var(--bg-soft)]"
                 >
