@@ -9,6 +9,7 @@ import {
   FileCheck,
   Mail,
   ArrowRight,
+  Calendar,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 
@@ -21,13 +22,13 @@ const sections = [
     number: '01',
     title: 'Purpose-Limited Educational Use',
     icon: EyeOff,
-    body: 'Doodlepad Microschools collects and processes student personal information exclusively to deliver, maintain, and enhance educational services contracted by partner schools. Doodlepad does not sell, rent, monetize, or commercialize student data under any circumstances. There is no behavioral profiling, commercial advertising, or third-party marketing on the platform. Personal records are processed strictly within the authorized instructional and administrative scope defined by the enrolled educational institution.',
+    body: 'Doodlepad Microschools (hosted at https://school.doodlepad.ai) collects and processes student personal information exclusively to deliver, maintain, and enhance educational services contracted by partner schools. Doodlepad does not sell, rent, monetize, or commercialize student data under any circumstances. There is no behavioral profiling, commercial advertising, or third-party marketing on the platform. Personal records are processed strictly within the authorized instructional and administrative scope defined by the enrolled educational institution.',
   },
   {
     number: '02',
     title: 'COPPA & FERPA Compliance Standards',
     icon: FileCheck,
-    body: 'Doodlepad operates as an authorized educational service provider under the direct supervision, control, and authority of each subscribing school. Doodlepad complies with the Family Educational Rights and Privacy Act (FERPA) and the Children’s Online Privacy Protection Act (COPPA). Participating schools act as the educational authority delegating service provision, granting consent on behalf of parents and legal guardians for educational use, and maintaining custody over student educational records.',
+    body: 'Doodlepad operates as an authorized educational service provider under the direct supervision, control, and authority of each subscribing school. Doodlepad complies with the Family Educational Rights and Privacy Act (FERPA) and the Children\'s Online Privacy Protection Act (COPPA). Participating schools act as the educational authority delegating service provision, granting consent on behalf of parents and legal guardians for educational use, and maintaining custody over student educational records.',
   },
   {
     number: '03',
@@ -57,19 +58,55 @@ const sections = [
     number: '07',
     title: 'Parental & Guardian Rights',
     icon: Users,
-    body: 'Parents and legal guardians maintain the fundamental right to inspect, review, and verify the accuracy of their child’s educational records held within Doodlepad. Parents may request record corrections or request the termination of their student’s digital account through their school administration. Doodlepad collaborates promptly with school officials to honor and fulfill all verified parental data requests in accordance with federal and state regulations.',
+    body: 'Parents and legal guardians maintain the fundamental right to inspect, review, and verify the accuracy of their child\'s educational records held within Doodlepad. Parents may request record corrections or request the termination of their student\'s digital account through their school administration. Doodlepad collaborates promptly with school officials to honor and fulfill all verified parental data requests in accordance with federal and state regulations.',
   },
   {
     number: '08',
-    title: 'Google APIs Terms of Service & AI NCII Compliance',
+    title: 'Google User Data Access & Scopes',
+    icon: Calendar,
+    body: 'Doodlepad Microschools (https://school.doodlepad.ai) requests access to Google Calendar APIs solely to synchronize classroom schedules, session times, and educator availability. Specifically, Doodlepad requests the following OAuth 2.0 scopes: https://www.googleapis.com/auth/calendar (read and write access to Google Calendar to create, update, and delete school schedule events) and https://www.googleapis.com/auth/calendar.events (read and write access to Google Calendar events to synchronize class sessions and educator availability). These scopes are requested only when educators or administrators explicitly connect their Google Calendar account within the platform settings.',
+  },
+  {
+    number: '09',
+    title: 'Google User Data Usage',
+    icon: EyeOff,
+    body: 'Google user data accessed via Google APIs — including Google Calendar data, OAuth tokens, and associated calendar information — is used solely to coordinate school schedules, class sessions, and educator calendars within Doodlepad Microschools. Doodlepad does not use Google user data for advertising, marketing, profiling, or any purpose unrelated to the educational scheduling services described at the time of authorization. Use of Google user data is limited to providing or improving the features visible to the user within the authorized context.',
+  },
+  {
+    number: '10',
+    title: 'No Sharing or Transfer of Google Data',
+    icon: ShieldCheck,
+    body: 'We do not sell, rent, trade, transfer, or disclose Google user data or calendar data to any third parties, data brokers, or advertising networks for any reason. Google user data is not shared with other users, tenants, or schools beyond what is strictly necessary to deliver the requested scheduling feature. Doodlepad does not allow any third-party service to access Google user data obtained through our Google API integration, except as required to operate the platform under the direct control of the authorized school or educator.',
+  },
+  {
+    number: '11',
+    title: 'Data Protection & Encryption of Google Data',
+    icon: Lock,
+    body: 'All Google OAuth tokens and calendar information are encrypted in transit via TLS 1.3 and encrypted at rest using AES-256 encryption. We enforce strict role-based access control and tenant isolation, ensuring that Google Calendar tokens and calendar data belonging to one educator or school are never accessible to other tenants. OAuth refresh tokens are stored in encrypted, access-controlled backend storage and are never exposed to the client browser or other users.',
+  },
+  {
+    number: '12',
+    title: 'Data Retention & Deletion Policy',
+    icon: Database,
+    body: 'Google user data and OAuth tokens are retained only while the user\'s Google integration remains actively connected. Users can disconnect Google Calendar at any time from their account settings, which immediately revokes our OAuth token access. Users may also request permanent deletion of all stored Google data by contacting support@doodlepad.ai. All associated Google user data, OAuth tokens, and calendar information are permanently destroyed within 30 days of disconnection or deletion request. Doodlepad does not retain any Google user data after the authorized integration is revoked.',
+  },
+  {
+    number: '13',
+    title: 'No AI Model Training on Google User Data',
+    icon: BotOff,
+    body: 'Google user data obtained via Google APIs is NEVER used to train, develop, fine-tune, or improve generalized or non-personalized artificial intelligence (AI) or machine learning (ML) models. This prohibition applies to all Google user data, including Google Calendar data, event details, scheduling information, and any OAuth-scoped user information. AI features within Doodlepad operate exclusively on data the user explicitly provides within the platform context, and never on Google API data.',
+  },
+  {
+    number: '14',
+    title: 'Google APIs Terms of Service & AI NCII Prohibition',
     icon: ShieldCheck,
     body: 'Doodlepad Microschools complies strictly with the Google APIs Terms of Service and Google API Services User Data Policy, including the Limited Use requirements. Doodlepad does not utilize Google APIs or artificial intelligence capabilities to create, process, distribute, or facilitate AI-generated Non-Consensual Intimate Imagery (AI NCII), sexually explicit materials, or harmful synthetic media under any circumstances. Google Workspace and Calendar integration data is processed strictly to coordinate educational learning sessions, class schedules, and attendance for students and educators, and is never sold, shared with data brokers, or used to train artificial intelligence models.',
   },
   {
-    number: '09',
+    number: '15',
     title: 'Security Inquiries & Contact',
     icon: Mail,
-    body: 'Doodlepad maintains a dedicated security and compliance team to answer questions, facilitate data audits, and promptly investigate inquiries from school administrators and parents. For formal inquiries, compliance audits, or data protection concerns, please contact our compliance officer at support@doodlepad.ai.',
+    body: 'Doodlepad maintains a dedicated security and compliance team to answer questions, facilitate data audits, and promptly investigate inquiries from school administrators and parents. For formal inquiries, compliance audits, data protection concerns, or Google data deletion requests, please contact our compliance officer at support@doodlepad.ai.',
   },
 ]
 

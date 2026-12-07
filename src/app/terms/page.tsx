@@ -73,7 +73,7 @@ const sections = [
     number: '09',
     title: 'Term, Suspension & Deletion',
     icon: Clock,
-    body: 'These Terms remain in effect throughout the duration of the school’s active subscription or pilot term. Either party may terminate for material breach if uncured within thirty (30) days of written notice. Upon termination or expiration, Doodlepad will provide the school thirty (30) days to export all institutional records, following which all school data will be permanently purged in accordance with our data destruction protocols.',
+    body: 'These Terms remain in effect throughout the duration of the school\'s active subscription or pilot term. Either party may terminate for material breach if uncured within thirty (30) days of written notice. Upon termination or expiration, Doodlepad will provide the school thirty (30) days to export all institutional records, following which all school data will be permanently purged in accordance with our data destruction protocols.',
   },
   {
     number: '10',
@@ -85,7 +85,7 @@ const sections = [
     number: '11',
     title: 'Google APIs Terms of Service & AI NCII Prohibition',
     icon: ShieldCheck,
-    body: 'In strict compliance with the Google APIs Terms of Service, Doodlepad Microschools and its users are prohibited from utilizing Google APIs, integrations, or platform artificial intelligence capabilities to generate, host, distribute, or facilitate AI-generated Non-Consensual Intimate Imagery (AI NCII), sexually explicit content, or non-consensual media. Google Workspace and Google Calendar integrations are utilized solely for scheduling learning sessions and attendance management.',
+    body: 'In strict compliance with the Google APIs Terms of Service and Google API Services User Data Policy (including Limited Use requirements), Doodlepad Microschools and its users are prohibited from utilizing Google APIs, integrations, or platform artificial intelligence capabilities to generate, host, distribute, or facilitate AI-generated Non-Consensual Intimate Imagery (AI NCII), sexually explicit content, or non-consensual media under any circumstances. Doodlepad accesses Google Calendar APIs (https://www.googleapis.com/auth/calendar and https://www.googleapis.com/auth/calendar.events) exclusively to synchronize class schedules, session times, and educator availability for Doodlepad Microschools (https://school.doodlepad.ai). Google user data is never sold, transferred to data brokers, used for advertising, or used to train AI or ML models. OAuth tokens and calendar data are encrypted at rest (AES-256) and in transit (TLS 1.3), retained only while the integration is active, and permanently deleted within 30 days of disconnection or upon request to support@doodlepad.ai.',
   },
   {
     number: '12',
