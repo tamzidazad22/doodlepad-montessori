@@ -19,6 +19,7 @@ export const metadata: Metadata = {
     ],
     apple: '/icon.png',
   },
+  verification: { google: 'google34bb926164a87a41' },
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
