@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Check, ChevronDown, ChevronUp, Columns2, Download, ExternalLink, Focus, LayoutGrid, Link2, MessageSquarePlus, Minimize2, Paperclip, Presentation, Save, Users, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, ChevronUp, Columns2, Download, ExternalLink, Focus, LayoutGrid, Link2, MessageSquarePlus, Minimize2, Paperclip, Presentation, Radio, Save, Users, Video, X } from 'lucide-react'
 import BoardCanvas, { MiniBoard, exportBoardPng, processImageFile, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import SharedBoardPanel from '@/components/whiteboard/SharedBoardPanel'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
@@ -40,6 +40,7 @@ import {
   type StudentStatus,
 } from '@/lib/whiteboard'
 import { SHARED_UNAVAILABLE_MESSAGE, firstNameOf } from '@/lib/whiteboard-shared'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 export type WhiteboardClass = { id: string; name: string; students: { id: string; name: string }[] }
 export type WhiteboardSession = { id: string; class_id: string; title: string; starts_at: string }
@@ -286,6 +287,12 @@ function Studio({
   type MeetingState = { active: boolean; meet_url: string | null } | null
   const [meeting, setMeeting] = useState<MeetingState>(null)
   const [meetingLoading, setMeetingLoading] = useState(false)
+  // Meeting modal state
+  const [meetingModalOpen, setMeetingModalOpen] = useState(false)
+  const [meetingModalSessionId, setMeetingModalSessionId] = useState<string | null>(null)
+  const [meetingProvider, setMeetingProvider] = useState<'google_meet' | 'custom'>('google_meet')
+  const [customUrlInput, setCustomUrlInput] = useState('')
+  const [urlError, setUrlError] = useState<string | null>(null)
 
   // Fullscreen state & container ref
   const canvasWrapperRef = useRef<HTMLDivElement>(null)
@@ -627,6 +634,44 @@ function Studio({
       // ignore
     } finally {
       setMeetingLoading(false)
+    }
+  }
+
+  function openMeetingModal(targetId?: string) {
+    const sid = targetId ?? effectiveSessionId
+    if (!sid) return
+    setMeetingModalSessionId(sid)
+    const existingUrl = meeting?.meet_url ?? ''
+    if (existingUrl && !existingUrl.includes('jit.si')) {
+      setCustomUrlInput(existingUrl)
+      setMeetingProvider(existingUrl.includes('meet.google.com') ? 'google_meet' : 'custom')
+    } else {
+      setCustomUrlInput('')
+      setMeetingProvider('google_meet')
+    }
+    setUrlError(null)
+    setMeetingModalOpen(true)
+  }
+
+  function handleMeetingModalSubmit() {
+    if (meetingProvider === 'custom') {
+      const trimmed = customUrlInput.trim()
+      if (!trimmed) {
+        setUrlError('Please enter a meeting URL.')
+        return
+      }
+      if (!/^https?:\/\//i.test(trimmed)) {
+        const formatted = `https://${trimmed}`
+        setCustomUrlInput(formatted)
+        setMeetingModalOpen(false)
+        void handleMeetingAction('start', formatted, meetingModalSessionId ?? undefined)
+        return
+      }
+      setMeetingModalOpen(false)
+      void handleMeetingAction('start', trimmed, meetingModalSessionId ?? undefined)
+    } else {
+      setMeetingModalOpen(false)
+      void handleMeetingAction('start', undefined, meetingModalSessionId ?? undefined)
     }
   }
 
@@ -1193,15 +1238,7 @@ function Studio({
                   <button
                     type="button"
                     disabled={meetingLoading || (!session && !targetSession)}
-                    onClick={() => {
-                      if (!meeting?.meet_url) {
-                        const url = window.prompt('Enter meeting URL (Zoom, Teams, etc.) or leave blank for instant room:')
-                        if (url === null) return
-                        void handleMeetingAction('start', url.trim() || undefined)
-                      } else {
-                        void handleMeetingAction('start')
-                      }
-                    }}
+                    onClick={() => openMeetingModal()}
                     title={
                       !session && targetSession
                         ? `Start online session for ${targetSession.title}`
@@ -1211,18 +1248,13 @@ function Studio({
                     }
                     className="inline-flex h-9 items-center gap-1.5 px-3 text-xs font-semibold text-slate-700 hover:bg-[var(--bg-soft)] transition-colors disabled:opacity-50"
                   >
-                    📹 Start Online Session
+                    <Video className="h-3.5 w-3.5" />
+                    Start Online Session
                   </button>
                   <button
                     type="button"
                     disabled={meetingLoading || (!session && !targetSession)}
-                    onClick={() => {
-                      const current = meeting?.meet_url || ''
-                      const url = window.prompt('Set custom meeting URL for this session (Zoom, Teams, etc.):', current)
-                      if (url !== null && url.trim() !== current) {
-                        void handleMeetingAction('start', url.trim())
-                      }
-                    }}
+                    onClick={() => openMeetingModal()}
                     title="Set custom meeting URL"
                     aria-label="Set custom meeting URL"
                     className="inline-flex h-9 w-8 items-center justify-center border-l border-[var(--line)] text-slate-500 hover:text-slate-800 hover:bg-[var(--bg-soft)] transition-colors disabled:opacity-50"
@@ -1243,12 +1275,22 @@ function Studio({
                     className="inline-flex h-9 items-center gap-1.5 px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors"
                   >
                     <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                    📹 Live: Join
+                    <Video className="h-3.5 w-3.5" />
+                    Live: Join
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openMeetingModal()}
+                    title="Update meeting URL"
+                    aria-label="Update meeting URL"
+                    className="inline-flex h-9 w-8 items-center justify-center border-l border-emerald-200 text-emerald-600 hover:bg-emerald-100 transition-colors"
+                  >
+                    <Link2 className="h-3.5 w-3.5" />
                   </button>
                   <button
                     type="button"
                     disabled={meetingLoading}
-                    onClick={() => handleMeetingAction('end')}
+                    onClick={() => void handleMeetingAction('end')}
                     title="End Online Session"
                     aria-label="End Online Session"
                     className="inline-flex h-9 items-center gap-1 border-l border-emerald-200 px-2.5 text-xs font-medium text-emerald-700 hover:bg-red-50 hover:text-red-700 transition-colors disabled:opacity-50"
@@ -1631,6 +1673,77 @@ function Studio({
             className="flex-1 min-h-0"
           />
         </div>
+      )}
+      {meetingModalOpen && (
+        <Dialog open={meetingModalOpen} onOpenChange={setMeetingModalOpen}>
+          <DialogContent className="max-w-md rounded-2xl p-6">
+            <DialogHeader>
+              <DialogTitle className="text-base font-bold text-[var(--navy)]">Start Online Session</DialogTitle>
+              <DialogDescription className="text-sm text-slate-500">
+                Choose how to run the online session for your students.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="mt-4 space-y-3">
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[var(--line)] p-4 hover:border-[var(--navy)] transition-colors has-[:checked]:border-[var(--navy)] has-[:checked]:bg-[var(--bg-soft)]">
+                <input
+                  type="radio"
+                  name="meetingProvider"
+                  value="google_meet"
+                  checked={meetingProvider === 'google_meet'}
+                  onChange={() => { setMeetingProvider('google_meet'); setUrlError(null) }}
+                  className="mt-0.5 accent-[var(--navy)]"
+                />
+                <div>
+                  <p className="text-sm font-semibold text-[var(--navy)]">Instant Google Meet <span className="ml-1.5 rounded-full bg-[var(--emerald-tint)] px-2 py-0.5 text-[11px] font-semibold text-[var(--emerald-dark)]">Recommended</span></p>
+                  <p className="mt-0.5 text-xs text-slate-500">Generates a Google Meet room (meet.google.com/xxx-yyyy-zzz) accessible to all enrolled students and parents.</p>
+                </div>
+              </label>
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[var(--line)] p-4 hover:border-[var(--navy)] transition-colors has-[:checked]:border-[var(--navy)] has-[:checked]:bg-[var(--bg-soft)]">
+                <input
+                  type="radio"
+                  name="meetingProvider"
+                  value="custom"
+                  checked={meetingProvider === 'custom'}
+                  onChange={() => setMeetingProvider('custom')}
+                  className="mt-0.5 accent-[var(--navy)]"
+                />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-[var(--navy)]">Custom Meeting Link</p>
+                  <p className="mt-0.5 text-xs text-slate-500">Zoom, Microsoft Teams, or any other platform.</p>
+                  {meetingProvider === 'custom' && (
+                    <div className="mt-2.5">
+                      <input
+                        autoFocus
+                        type="url"
+                        value={customUrlInput}
+                        onChange={(e) => { setCustomUrlInput(e.target.value); setUrlError(null) }}
+                        placeholder="https://zoom.us/j/... or https://teams.microsoft.com/..."
+                        className="h-9 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm text-[var(--navy)] focus:border-[var(--navy)] focus:outline-none"
+                      />
+                      {urlError && <p className="mt-1 text-xs text-red-600">{urlError}</p>}
+                    </div>
+                  )}
+                </div>
+              </label>
+            </div>
+            <div className="mt-5 flex justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setMeetingModalOpen(false)}
+                className="rounded-[10px] border border-[var(--line)] px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleMeetingModalSubmit}
+                className="rounded-[10px] bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--navy)]/90 transition-colors"
+              >
+                Start Session
+              </button>
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   )
