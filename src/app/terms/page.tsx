@@ -12,6 +12,7 @@ import {
   Scale,
   Mail,
   ArrowRight,
+  ShieldCheck,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 
@@ -82,6 +83,12 @@ const sections = [
   },
   {
     number: '11',
+    title: 'Google APIs Terms of Service & AI NCII Prohibition',
+    icon: ShieldCheck,
+    body: 'In strict compliance with the Google APIs Terms of Service, Doodlepad Microschools and its users are prohibited from utilizing Google APIs, integrations, or platform artificial intelligence capabilities to generate, host, distribute, or facilitate AI-generated Non-Consensual Intimate Imagery (AI NCII), sexually explicit content, or non-consensual media. Google Workspace and Google Calendar integrations are utilized solely for scheduling learning sessions and attendance management.',
+  },
+  {
+    number: '12',
     title: 'Legal Inquiries & Contact',
     icon: Mail,
     body: 'For formal legal notices, contract administration, licensing questions, or terms inquiries, please contact our legal department at support@doodlepad.ai or reach out directly to your assigned school partner representative.',

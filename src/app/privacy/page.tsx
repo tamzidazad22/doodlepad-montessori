@@ -61,9 +61,9 @@ const sections = [
   },
   {
     number: '08',
-    title: 'Google API Limited Use Disclosure',
+    title: 'Google APIs Terms of Service & AI NCII Compliance',
     icon: ShieldCheck,
-    body: "Doodlepad's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements. Google Workspace and Calendar integration data is processed strictly to coordinate learning sessions and calendars for students and educators, and is never sold, shared with data brokers, or used to train artificial intelligence models.",
+    body: 'Doodlepad Microschools complies strictly with the Google APIs Terms of Service and Google API Services User Data Policy, including the Limited Use requirements. Doodlepad does not utilize Google APIs or artificial intelligence capabilities to create, process, distribute, or facilitate AI-generated Non-Consensual Intimate Imagery (AI NCII), sexually explicit materials, or harmful synthetic media under any circumstances. Google Workspace and Calendar integration data is processed strictly to coordinate educational learning sessions, class schedules, and attendance for students and educators, and is never sold, shared with data brokers, or used to train artificial intelligence models.',
   },
   {
     number: '09',

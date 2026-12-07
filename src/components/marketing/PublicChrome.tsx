@@ -32,6 +32,7 @@ export function PublicFooter() {
         </div>
         <p>© {new Date().getFullYear()} Doodlepad Microschools</p>
       </div>
+      <p className={styles.complianceNote}>Doodlepad Microschools complies strictly with Google APIs Terms of Service and does not use Google APIs for AI NCII. Google Calendar integration is used solely for scheduling learning sessions.</p>
     </footer>
   )
 }
