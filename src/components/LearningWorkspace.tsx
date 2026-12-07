@@ -13,7 +13,7 @@ import { ResourceEditor, ResourceLinks, isImageResource } from '@/components/Lea
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
 import MasteryRubricView from '@/components/mastery/MasteryRubricView'
 import { buildMasteryByStudent } from '@/lib/mastery-progress'
-import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download, Paperclip, ChevronDown } from 'lucide-react'
+import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download, Paperclip, ChevronDown, ChevronRight } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { STARTER_ACTIVITY_PRESETS, extractActivityTags } from '@/lib/starter-activities'
 import { detectMeetingProvider, detectInteractiveResource } from '@/lib/virtual-classroom'
@@ -103,7 +103,7 @@ type SessionForm = {
   adaptations: Record<string, string>
 }
 const panel = 'rounded-[13px] border border-[var(--line)] bg-white p-5 space-y-4'
-const select = 'w-full rounded-lg border border-[var(--line)] bg-white p-2 text-sm'
+const select = 'w-full rounded-[10px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] appearance-none focus:outline-none focus:ring-2 focus:ring-[var(--emerald)] shadow-2xs transition-colors'
 
 function findMeetingUrl(text?: string | null, resources?: LearningResource[]) {
   const urlRegex = /(https?:\/\/(?:meet\.google\.com|zoom\.us\/j|teams\.microsoft\.com\/l)[^\s]*)/i
@@ -3226,12 +3226,13 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                           )
                         })}
                       {data.history.some((h) => h.session_id === s.id) && (
-                        <details>
-                          <summary className="cursor-pointer text-xs text-slate-500">
-                            Change history · {data.history.filter((h) => h.session_id === s.id).length}{' '}
-                            {data.history.filter((h) => h.session_id === s.id).length === 1
-                              ? 'change'
-                              : 'changes'}
+                        <details className="group">
+                          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-700 [&::-webkit-details-marker]:hidden">
+                            <ChevronRight className="h-3.5 w-3.5 text-slate-400 transition-transform duration-150 group-open:rotate-90" />
+                            <span>
+                              Change history · {data.history.filter((h) => h.session_id === s.id).length}{' '}
+                              {data.history.filter((h) => h.session_id === s.id).length === 1 ? 'change' : 'changes'}
+                            </span>
                           </summary>
                           <ul className="mt-2 space-y-2 text-xs text-slate-500">
                             {data.history

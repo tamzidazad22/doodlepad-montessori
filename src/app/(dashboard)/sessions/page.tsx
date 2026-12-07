@@ -119,7 +119,7 @@ export default async function SessionsPage({
           {scheduleView === 'agenda' && <input type="hidden" name="view" value="agenda" />}
           <label className="space-y-1 text-sm font-medium" htmlFor="schedule-filter-class">
             <span className="block">Classroom / Grade</span>
-            <select id="schedule-filter-class" name="class" defaultValue={classroomId} className="min-w-48 rounded-lg border border-[var(--line)] bg-white px-3 py-2">
+            <select id="schedule-filter-class" name="class" defaultValue={classroomId} className="h-10 min-w-48 rounded-[10px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] appearance-none focus:outline-none focus:ring-2 focus:ring-[var(--emerald)] shadow-2xs">
               <option value="">All classrooms</option>
               {classrooms.map((classroom) => (
                 <option key={classroom.id} value={classroom.id}>
@@ -131,13 +131,13 @@ export default async function SessionsPage({
           {isOperatorRole(role) && (
             <label className="space-y-1 text-sm font-medium" htmlFor="schedule-filter-teacher">
               <span className="block">Teacher / Guide</span>
-              <select id="schedule-filter-teacher" name="teacher" defaultValue={teacherId} className="min-w-48 rounded-lg border border-[var(--line)] bg-white px-3 py-2">
+              <select id="schedule-filter-teacher" name="teacher" defaultValue={teacherId} className="h-10 min-w-48 rounded-[10px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] appearance-none focus:outline-none focus:ring-2 focus:ring-[var(--emerald)] shadow-2xs">
                 <option value="">All teachers &amp; guides</option>
                 {staffMembers.map((staff) => <option key={staff.id} value={staff.id}>{staff.name}</option>)}
               </select>
             </label>
           )}
-          <button type="submit" className="rounded-lg bg-[var(--navy)] px-3 py-2 text-sm font-semibold text-white">Apply</button>
+          <button type="submit" className="inline-flex h-10 items-center justify-center rounded-[7px] border-2 border-[var(--navy)] bg-[var(--navy)] px-4 py-2 text-sm font-bold text-white shadow-2xs hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 transition-all">Apply</button>
           {(classroomId || teacherId) && (
             <Link href={clearFiltersHref} className="self-end rounded-lg px-3 py-2 text-sm font-medium text-[var(--slate)] hover:bg-[var(--bg-soft)] hover:text-[var(--navy)]">
               Clear filters
