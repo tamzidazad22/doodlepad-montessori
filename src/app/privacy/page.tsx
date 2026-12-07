@@ -61,9 +61,15 @@ const sections = [
   },
   {
     number: '08',
+    title: 'Google API Limited Use Disclosure',
+    icon: ShieldCheck,
+    body: "Doodlepad's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements. Google Workspace and Calendar integration data is processed strictly to coordinate learning sessions and calendars for students and educators, and is never sold, shared with data brokers, or used to train artificial intelligence models.",
+  },
+  {
+    number: '09',
     title: 'Security Inquiries & Contact',
     icon: Mail,
-    body: 'Doodlepad maintains a dedicated security and compliance team to answer questions, facilitate data audits, and promptly investigate inquiries from school administrators and parents. For formal inquiries, compliance audits, or data protection concerns, please contact our compliance officer at privacy@doodlepad.ai.',
+    body: 'Doodlepad maintains a dedicated security and compliance team to answer questions, facilitate data audits, and promptly investigate inquiries from school administrators and parents. For formal inquiries, compliance audits, or data protection concerns, please contact our compliance officer at ourdoodlepad@gmail.com.',
   },
 ]
 
@@ -144,10 +150,10 @@ export default function PrivacyPage() {
             </p>
           </div>
           <a
-            href="mailto:privacy@doodlepad.ai"
+            href="mailto:ourdoodlepad@gmail.com"
             className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#10B981] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#0E9E72] sm:mt-0"
           >
-            <span>Email privacy@doodlepad.ai</span>
+            <span>Email ourdoodlepad@gmail.com</span>
             <ArrowRight className="h-4 w-4" />
           </a>
         </div>
