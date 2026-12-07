@@ -36,7 +36,7 @@ const sections = [
     number: '03',
     title: 'Account Security & Credential Protection',
     icon: KeyRound,
-    body: 'School operators, educators, and guardians are responsible for maintaining the confidentiality and integrity of their login credentials, passwords, and multi-tenant authentication keys. Accounts may not be shared across individuals outside authorized household or classroom assignments. The school agrees to promptly notify Doodlepad at security@doodlepad.ai of any unauthorized account access, credential compromise, or suspected security breach.',
+    body: 'School operators, educators, and guardians are responsible for maintaining the confidentiality and integrity of their login credentials, passwords, and multi-tenant authentication keys. Accounts may not be shared across individuals outside authorized household or classroom assignments. The school agrees to promptly notify Doodlepad at ourdoodlepad@gmail.com of any unauthorized account access, credential compromise, or suspected security breach.',
   },
   {
     number: '04',
@@ -84,7 +84,7 @@ const sections = [
     number: '11',
     title: 'Legal Inquiries & Contact',
     icon: Mail,
-    body: 'For formal legal notices, contract administration, licensing questions, or terms inquiries, please contact our legal department at legal@doodlepad.ai or reach out directly to your assigned school partner representative.',
+    body: 'For formal legal notices, contract administration, licensing questions, or terms inquiries, please contact our legal department at ourdoodlepad@gmail.com or reach out directly to your assigned school partner representative.',
   },
 ]
 
@@ -165,10 +165,10 @@ export default function TermsPage() {
             </p>
           </div>
           <a
-            href="mailto:legal@doodlepad.ai"
+            href="mailto:ourdoodlepad@gmail.com"
             className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#10B981] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#0E9E72] sm:mt-0"
           >
-            <span>Email legal@doodlepad.ai</span>
+            <span>Email ourdoodlepad@gmail.com</span>
             <ArrowRight className="h-4 w-4" />
           </a>
         </div>
