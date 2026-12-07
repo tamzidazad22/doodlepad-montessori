@@ -69,7 +69,7 @@ const sections = [
     number: '09',
     title: 'Security Inquiries & Contact',
     icon: Mail,
-    body: 'Doodlepad maintains a dedicated security and compliance team to answer questions, facilitate data audits, and promptly investigate inquiries from school administrators and parents. For formal inquiries, compliance audits, or data protection concerns, please contact our compliance officer at ourdoodlepad@gmail.com.',
+    body: 'Doodlepad maintains a dedicated security and compliance team to answer questions, facilitate data audits, and promptly investigate inquiries from school administrators and parents. For formal inquiries, compliance audits, or data protection concerns, please contact our compliance officer at support@doodlepad.ai.',
   },
 ]
 
@@ -150,10 +150,10 @@ export default function PrivacyPage() {
             </p>
           </div>
           <a
-            href="mailto:ourdoodlepad@gmail.com"
+            href="mailto:support@doodlepad.ai"
             className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#10B981] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#0E9E72] sm:mt-0"
           >
-            <span>Email ourdoodlepad@gmail.com</span>
+            <span>Email support@doodlepad.ai</span>
             <ArrowRight className="h-4 w-4" />
           </a>
         </div>
