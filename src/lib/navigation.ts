@@ -148,8 +148,8 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         {
           groupTitle: 'Children & Admissions',
           links: [
-            { href: '/students', label: 'Children', section: 'students', icon: 'people' },
             { href: '/families', label: 'Families', section: 'families', icon: 'people' },
+            { href: '/students', label: 'Children', section: 'students', icon: 'people' },
             { href: '/enrolment', label: 'Enrollment', section: 'enrolment', icon: 'admissions', module: 'admissions', submodule: 'admissions.inquiries_waitlist', alternateSubmodule: 'admissions.registration_contracts' },
             { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms', submodule: 'forms.builder_templates', alternateSubmodule: 'forms.sharing_distribution' },
           ],
@@ -204,8 +204,8 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         {
           groupTitle: 'Students & Admissions',
           links: [
-            { href: '/students', label: 'Students', section: 'students', icon: 'people' },
             { href: '/families', label: 'Families', section: 'families', icon: 'people' },
+            { href: '/students', label: 'Students', section: 'students', icon: 'people' },
             { href: '/enrolment', label: 'Enrollment', section: 'enrolment', icon: 'admissions', module: 'admissions', submodule: 'admissions.inquiries_waitlist', alternateSubmodule: 'admissions.registration_contracts' },
             { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms', submodule: 'forms.builder_templates', alternateSubmodule: 'forms.sharing_distribution' },
           ],
@@ -262,8 +262,8 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
       {
         groupTitle: 'Students & Admissions',
         links: [
-          { href: '/students', label: 'Students', section: 'students', icon: 'people' },
           { href: '/families', label: 'Families', section: 'families', icon: 'people' },
+          { href: '/students', label: 'Students', section: 'students', icon: 'people' },
           { href: '/enrolment', label: 'Enrollment', section: 'enrolment', icon: 'admissions', module: 'admissions', submodule: 'admissions.inquiries_waitlist', alternateSubmodule: 'admissions.registration_contracts' },
           { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms', submodule: 'forms.builder_templates', alternateSubmodule: 'forms.sharing_distribution' },
         ],
