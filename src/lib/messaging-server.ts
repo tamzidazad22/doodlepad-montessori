@@ -42,6 +42,7 @@ interface MemoryStore {
   messages: Message[]
   /** Key: `${messageId}:${userId}` */
   userStates: Record<string, MessageUserState>
+  notificationDeliveries: Record<string, Record<string, string>>
   seeded: boolean
 }
 
@@ -49,6 +50,7 @@ const store: MemoryStore = {
   conversations: [],
   messages: [],
   userStates: {},
+  notificationDeliveries: {},
   seeded: false,
 }
 
@@ -152,6 +154,22 @@ export function getUserStatesInMemory(
     states[messageId] = { ...getMemoryUserState(messageId, userId) }
   }
   return states
+}
+
+export function getMemoryNotificationDelivery(conversationId: string, recipientId: string): string | null {
+  return memoryStore().notificationDeliveries[conversationId]?.[recipientId] ?? null
+}
+
+export function setMemoryNotificationDelivery(
+  conversationId: string,
+  recipientId: string,
+  isoTimestamp: string,
+): void {
+  const deliveries = memoryStore().notificationDeliveries
+  if (!deliveries[conversationId]) {
+    deliveries[conversationId] = {}
+  }
+  deliveries[conversationId][recipientId] = isoTimestamp
 }
 
 // ---------------------------------------------------------------------------
@@ -596,14 +614,30 @@ export function formatMessageSnippet(
   return 'Sent a message'
 }
 
+export const MESSAGE_NOTIFICATION_COOLDOWN_MINUTES = 15
+export const MESSAGE_NOTIFICATION_COOLDOWN_MS = MESSAGE_NOTIFICATION_COOLDOWN_MINUTES * 60 * 1000
+
+export function isNotificationThrottled(
+  lastNotifiedAt: string | null | undefined,
+  cooldownMs: number = MESSAGE_NOTIFICATION_COOLDOWN_MS,
+  now: number = Date.now(),
+): boolean {
+  if (!lastNotifiedAt) return false
+  const timestamp = new Date(lastNotifiedAt).getTime()
+  if (Number.isNaN(timestamp)) return false
+  return (now - timestamp) < cooldownMs
+}
+
 export async function notifyConversationParticipantsOfMessage(params: {
   origin: string
   conversation: Conversation
   message: Message
   senderUserId: string
-}): Promise<{ sent: number; skipped: number }> {
+  cooldownMs?: number
+  now?: number
+}): Promise<{ sent: number; skipped: number; throttled: number }> {
   if (!emailConfigured()) {
-    return { sent: 0, skipped: 0 }
+    return { sent: 0, skipped: 0, throttled: 0 }
   }
 
   const participantIds = Array.isArray(params.conversation?.participant_ids)
@@ -611,7 +645,7 @@ export async function notifyConversationParticipantsOfMessage(params: {
     : []
   const recipientIds = participantIds.filter((id) => id && id !== params.senderUserId)
   if (recipientIds.length === 0) {
-    return { sent: 0, skipped: 0 }
+    return { sent: 0, skipped: 0, throttled: 0 }
   }
 
   const admin = createAdminClient()
@@ -634,9 +668,22 @@ export async function notifyConversationParticipantsOfMessage(params: {
 
   let sent = 0
   let skipped = 0
+  let throttled = 0
+
+  const cooldownMs = params.cooldownMs ?? MESSAGE_NOTIFICATION_COOLDOWN_MS
+  const now = params.now ?? Date.now()
 
   for (const recipientId of recipientIds) {
     try {
+      const lastNotifiedAt =
+        params.conversation?.notification_deliveries?.[recipientId] ??
+        getMemoryNotificationDelivery(params.conversation.id, recipientId)
+
+      if (isNotificationThrottled(lastNotifiedAt, cooldownMs, now)) {
+        throttled++
+        continue
+      }
+
       let recipientEmail: string | null = null
       let role: string = 'parent'
 
@@ -732,6 +779,16 @@ export async function notifyConversationParticipantsOfMessage(params: {
 
       if (result.sent) {
         sent++
+        const timestamp = new Date(now).toISOString()
+        setMemoryNotificationDelivery(params.conversation.id, recipientId, timestamp)
+        try {
+          const existing = params.conversation.notification_deliveries || {}
+          const updated = { ...existing, [recipientId]: timestamp }
+          params.conversation.notification_deliveries = updated
+          await admin.from('conversations').update({ notification_deliveries: updated }).eq('id', params.conversation.id)
+        } catch {
+          // Safe fallback if column not present yet or offline
+        }
       } else {
         skipped++
       }
@@ -741,7 +798,7 @@ export async function notifyConversationParticipantsOfMessage(params: {
     }
   }
 
-  return { sent, skipped }
+  return { sent, skipped, throttled }
 }
 
 export { type Conversation, type Message }

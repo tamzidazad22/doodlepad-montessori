@@ -356,6 +356,8 @@ export function messageNotificationEmail(input: {
     input.messageSnippet,
     '',
     `Open Message on Doodlepad: ${input.url}`,
+    '',
+    'To keep your inbox clean, notifications are grouped during active conversations. Sign in to see the full discussion.',
   ].join('\n')
   const html = `<!doctype html>
 <html lang="en"><body style="margin:0;background:#fbfaf7;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#0f172a">
@@ -365,7 +367,8 @@ export function messageNotificationEmail(input: {
 ${logoBlock(input.logoUrl, school)}<p style="margin:0 0 4px;font-size:13px;color:#64748b">${escapeHtml(school)}</p>
 <h1 style="margin:0 0 16px;font-size:20px;line-height:28px;color:#0b1f3a">New message from ${escapeHtml(senderName)}</h1>
 <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin: 0 0 24px; font-size: 15px; color: #334155; white-space: pre-wrap;">${escapeHtml(input.messageSnippet)}</div>
-<p style="margin:0"><a href="${escapeHtml(input.url)}" style="display:inline-block;background:#0b1f3a;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:10px">Open Message on Doodlepad</a></p>
+<p style="margin:0 0 24px"><a href="${escapeHtml(input.url)}" style="display:inline-block;background:#0b1f3a;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:10px">Open Message on Doodlepad</a></p>
+<p style="margin:0;font-size:12px;line-height:18px;color:#94a3b8">To keep your inbox clean, notifications are grouped during active conversations. Sign in to see the full discussion.</p>
 </td></tr></table>
 </td></tr></table>
 </body></html>`

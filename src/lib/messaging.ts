@@ -32,6 +32,7 @@ export interface Conversation {
   class_id?: string | null
   last_message_at: string
   created_at: string
+  notification_deliveries?: Record<string, string>
 }
 
 export interface Message {

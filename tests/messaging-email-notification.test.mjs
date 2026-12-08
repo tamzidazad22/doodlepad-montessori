@@ -39,6 +39,10 @@ test('messageNotificationEmail generates subject, html, and text with correct st
   assert.ok(result.html.includes('border: 1px solid #e2e8f0'))
   assert.ok(result.html.includes('border-radius: 12px'))
   assert.ok(result.html.includes('white-space: pre-wrap'))
+
+  // Throttling grouping footer
+  assert.ok(result.text.includes('To keep your inbox clean, notifications are grouped during active conversations. Sign in to see the full discussion.'))
+  assert.ok(result.html.includes('To keep your inbox clean, notifications are grouped during active conversations. Sign in to see the full discussion.'))
 })
 
 test('messageNotificationEmail falls back to defaults when school and sender are blank', () => {
@@ -187,7 +191,7 @@ test('notifyConversationParticipantsOfMessage returns early when email is not co
     senderUserId: 'sender_1',
   })
 
-  assert.deepEqual(result, { sent: 0, skipped: 0 })
+  assert.deepEqual(result, { sent: 0, skipped: 0, throttled: 0 })
 })
 
 test('notifyConversationParticipantsOfMessage returns early when no other participants exist', async () => {
@@ -215,7 +219,7 @@ test('notifyConversationParticipantsOfMessage returns early when no other partic
     senderUserId: 'sender_1',
   })
 
-  assert.deepEqual(result, { sent: 0, skipped: 0 })
+  assert.deepEqual(result, { sent: 0, skipped: 0, throttled: 0 })
 })
 
 test('notifyConversationParticipantsOfMessage notifies participants excluding the sender', async () => {
@@ -305,7 +309,7 @@ test('notifyConversationParticipantsOfMessage notifies participants excluding th
     senderUserId: 'sender_1',
   })
 
-  assert.deepEqual(result, { sent: 2, skipped: 0 })
+  assert.deepEqual(result, { sent: 2, skipped: 0, throttled: 0 })
   assert.equal(sentEmails.length, 2)
 
   // Verify sender is excluded
@@ -395,6 +399,238 @@ test('notifyConversationParticipantsOfMessage is resilient to recipient errors',
   // 1 sent (good_user), 2 skipped (error_user threw, invalid_no_email_user had no email)
   assert.equal(result.sent, 1)
   assert.equal(result.skipped, 2)
+  assert.equal(result.throttled, 0)
   assert.equal(sentEmails.length, 1)
   assert.equal(sentEmails[0].to, 'good@test.com')
+})
+
+// ---------------------------------------------------------------------------
+// isNotificationThrottled
+// ---------------------------------------------------------------------------
+
+test('isNotificationThrottled allows messages when no previous notification was sent', () => {
+  assert.equal(messagingServer.isNotificationThrottled(null), false)
+  assert.equal(messagingServer.isNotificationThrottled(undefined), false)
+  assert.equal(messagingServer.isNotificationThrottled(''), false)
+  assert.equal(messagingServer.isNotificationThrottled('invalid-date'), false)
+})
+
+test('isNotificationThrottled correctly identifies messages within the 15-minute window as throttled', () => {
+  const baseTime = 1700000000000
+  const recentNotifiedAt = new Date(baseTime - 5 * 60 * 1000).toISOString() // 5 minutes ago
+
+  // Default cooldown (15 minutes)
+  assert.equal(messagingServer.isNotificationThrottled(recentNotifiedAt, undefined, baseTime), true)
+
+  // 1 minute ago
+  const oneMinAgo = new Date(baseTime - 1 * 60 * 1000).toISOString()
+  assert.equal(messagingServer.isNotificationThrottled(oneMinAgo, undefined, baseTime), true)
+
+  // 14 minutes and 59 seconds ago
+  const justUnder15Min = new Date(baseTime - (15 * 60 * 1000 - 1000)).toISOString()
+  assert.equal(messagingServer.isNotificationThrottled(justUnder15Min, undefined, baseTime), true)
+})
+
+test('isNotificationThrottled allows messages when more than 15 minutes have elapsed', () => {
+  const baseTime = 1700000000000
+
+  // Exactly 15 minutes
+  const exactly15MinAgo = new Date(baseTime - 15 * 60 * 1000).toISOString()
+  assert.equal(messagingServer.isNotificationThrottled(exactly15MinAgo, undefined, baseTime), false)
+
+  // 16 minutes ago
+  const sixteenMinAgo = new Date(baseTime - 16 * 60 * 1000).toISOString()
+  assert.equal(messagingServer.isNotificationThrottled(sixteenMinAgo, undefined, baseTime), false)
+
+  // 1 hour ago
+  const oneHourAgo = new Date(baseTime - 60 * 60 * 1000).toISOString()
+  assert.equal(messagingServer.isNotificationThrottled(oneHourAgo, undefined, baseTime), false)
+})
+
+// ---------------------------------------------------------------------------
+// notifyConversationParticipantsOfMessage throttling
+// ---------------------------------------------------------------------------
+
+test('notifyConversationParticipantsOfMessage sends an email on the first message, throttles a message 1 minute later, and sends again after cooldown (16 minutes later)', async () => {
+  const sentEmails = []
+  const conversationUpdates = []
+
+  const mockAdmin = {
+    from: (table) => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({
+            data: { id: 's1', name: 'Oak Tree Academy', contact_email: 'office@oaktree.test' },
+          }),
+        }),
+      }),
+      update: (values) => ({
+        eq: async (col, val) => {
+          conversationUpdates.push({ values, col, val })
+          return { error: null }
+        },
+      }),
+    }),
+    auth: {
+      admin: {
+        getUserById: async (id) => {
+          if (id === 'parent_user') {
+            return {
+              data: {
+                user: { id: 'parent_user', email: 'parent@home.test', app_metadata: { role: 'parent' } },
+              },
+            }
+          }
+          return { data: { user: null } }
+        },
+      },
+    },
+  }
+
+  const instance = loadTypescript(path('src/lib/messaging-server.ts'), {
+    '@/lib/email': {
+      emailConfigured: () => true,
+      sendEmail: async (input) => {
+        sentEmails.push(input)
+        return { sent: true, id: `email_${sentEmails.length}` }
+      },
+    },
+    '@/lib/supabase/admin': {
+      createAdminClient: () => mockAdmin,
+    },
+  })
+
+  const conversation = {
+    id: 'conv_throttle_test',
+    school_id: 's1',
+    participant_ids: ['guide_user', 'parent_user'],
+    notification_deliveries: {},
+  }
+
+  const t0 = 1700000000000 // Base timestamp
+
+  // 1. First message: sends email
+  const res1 = await instance.notifyConversationParticipantsOfMessage({
+    origin: 'https://doodlepad.test',
+    conversation,
+    message: {
+      id: 'm1',
+      conversation_id: conversation.id,
+      sender_id: 'guide_user',
+      sender_name: 'Guide',
+      body: 'Message 1',
+    },
+    senderUserId: 'guide_user',
+    now: t0,
+  })
+
+  assert.deepEqual(res1, { sent: 1, skipped: 0, throttled: 0 })
+  assert.equal(sentEmails.length, 1)
+  assert.equal(conversation.notification_deliveries['parent_user'], new Date(t0).toISOString())
+  assert.equal(conversationUpdates.length, 1)
+  assert.equal(conversationUpdates[0].val, 'conv_throttle_test')
+
+  // 2. Second message sent 1 minute later: throttled
+  const t1 = t0 + 1 * 60 * 1000
+  const res2 = await instance.notifyConversationParticipantsOfMessage({
+    origin: 'https://doodlepad.test',
+    conversation,
+    message: {
+      id: 'm2',
+      conversation_id: conversation.id,
+      sender_id: 'guide_user',
+      sender_name: 'Guide',
+      body: 'Message 2',
+    },
+    senderUserId: 'guide_user',
+    now: t1,
+  })
+
+  assert.deepEqual(res2, { sent: 0, skipped: 0, throttled: 1 })
+  assert.equal(sentEmails.length, 1) // No new email sent
+
+  // 3. Third message sent 16 minutes after first message: sends email again after cooldown
+  const t2 = t0 + 16 * 60 * 1000
+  const res3 = await instance.notifyConversationParticipantsOfMessage({
+    origin: 'https://doodlepad.test',
+    conversation,
+    message: {
+      id: 'm3',
+      conversation_id: conversation.id,
+      sender_id: 'guide_user',
+      sender_name: 'Guide',
+      body: 'Message 3',
+    },
+    senderUserId: 'guide_user',
+    now: t2,
+  })
+
+  assert.deepEqual(res3, { sent: 1, skipped: 0, throttled: 0 })
+  assert.equal(sentEmails.length, 2)
+  assert.equal(conversation.notification_deliveries['parent_user'], new Date(t2).toISOString())
+  assert.equal(conversationUpdates.length, 2)
+})
+
+test('notifyConversationParticipantsOfMessage throttles via in-memory store fallback when notification_deliveries is missing', async () => {
+  const sentEmails = []
+
+  const mockAdmin = {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({ data: null }),
+        }),
+      }),
+      update: () => ({
+        eq: async () => ({ error: null }),
+      }),
+    }),
+    auth: {
+      admin: {
+        getUserById: async (id) => ({
+          data: { user: { id, email: `${id}@test.com`, app_metadata: { role: 'parent' } } },
+        }),
+      },
+    },
+  }
+
+  const instance = loadTypescript(path('src/lib/messaging-server.ts'), {
+    '@/lib/email': {
+      emailConfigured: () => true,
+      sendEmail: async (input) => {
+        sentEmails.push(input)
+        return { sent: true, id: `email_${sentEmails.length}` }
+      },
+    },
+    '@/lib/supabase/admin': {
+      createAdminClient: () => mockAdmin,
+    },
+  })
+
+  const convId = 'conv_mem_test_' + Date.now()
+  const conversation = {
+    id: convId,
+    school_id: null,
+    participant_ids: ['sender_x', 'recipient_y'],
+  }
+
+  const t0 = 1700000000000
+  const res1 = await instance.notifyConversationParticipantsOfMessage({
+    origin: 'https://doodlepad.test',
+    conversation,
+    message: { id: 'm1', conversation_id: convId, sender_id: 'sender_x', sender_name: 'Sender', body: 'Hi' },
+    senderUserId: 'sender_x',
+    now: t0,
+  })
+  assert.deepEqual(res1, { sent: 1, skipped: 0, throttled: 0 })
+
+  // 1 minute later
+  const res2 = await instance.notifyConversationParticipantsOfMessage({
+    origin: 'https://doodlepad.test',
+    conversation,
+    message: { id: 'm2', conversation_id: convId, sender_id: 'sender_x', sender_name: 'Sender', body: 'Hi 2' },
+    senderUserId: 'sender_x',
+    now: t0 + 60 * 1000,
+  })
+  assert.deepEqual(res2, { sent: 0, skipped: 0, throttled: 1 })
 })
