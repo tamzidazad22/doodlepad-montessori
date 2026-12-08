@@ -338,3 +338,37 @@ export function paymentReceiptEmail(input: {
     html: `<p>${escapeHtml(body)}</p><p><a href="${escapeHtml(input.url)}">View receipt</a></p>`,
   }
 }
+
+export function messageNotificationEmail(input: {
+  schoolName: string
+  senderName: string
+  senderRole?: string
+  messageSnippet: string
+  url: string
+  logoUrl?: string | null
+}) {
+  const school = input.schoolName.trim() || 'Your school'
+  const senderName = input.senderName.trim() || 'Someone'
+  const subject = `${school}: New message from ${senderName}`
+  const text = [
+    `You have a new message from ${senderName} on Doodlepad:`,
+    '',
+    input.messageSnippet,
+    '',
+    `Open Message on Doodlepad: ${input.url}`,
+  ].join('\n')
+  const html = `<!doctype html>
+<html lang="en"><body style="margin:0;background:#fbfaf7;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#0f172a">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #e5e7eb;border-radius:16px">
+<tr><td style="padding:32px">
+${logoBlock(input.logoUrl, school)}<p style="margin:0 0 4px;font-size:13px;color:#64748b">${escapeHtml(school)}</p>
+<h1 style="margin:0 0 16px;font-size:20px;line-height:28px;color:#0b1f3a">New message from ${escapeHtml(senderName)}</h1>
+<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin: 0 0 24px; font-size: 15px; color: #334155; white-space: pre-wrap;">${escapeHtml(input.messageSnippet)}</div>
+<p style="margin:0"><a href="${escapeHtml(input.url)}" style="display:inline-block;background:#0b1f3a;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:10px">Open Message on Doodlepad</a></p>
+</td></tr></table>
+</td></tr></table>
+</body></html>`
+  return { subject, html, text }
+}
+

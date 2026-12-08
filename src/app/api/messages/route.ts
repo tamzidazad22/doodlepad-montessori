@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { siteOrigin } from '@/lib/site-origin'
 import {
   MESSAGE_BODY_MAX,
   type Conversation,
@@ -12,6 +13,7 @@ import {
   getMessagingIdentity,
   getUserStatesInMemory,
   memoryStore,
+  notifyConversationParticipantsOfMessage,
   setMessageHiddenInMemory,
   softDeleteMessageInMemory,
   toggleMessageReactionInMemory,
@@ -220,6 +222,15 @@ export async function POST(req: NextRequest) {
     const memoryConversation = memoryStore().conversations.find((item) => item.id === conversationId)
     if (memoryConversation) memoryConversation.last_message_at = nowIso
   }
+
+  after(async () => {
+    await notifyConversationParticipantsOfMessage({
+      origin: siteOrigin(req.nextUrl.origin),
+      conversation,
+      message,
+      senderUserId: user.id,
+    }).catch((err) => console.error('Failed to notify participants of message:', err))
+  })
 
   return NextResponse.json({ ok: true, message })
 }

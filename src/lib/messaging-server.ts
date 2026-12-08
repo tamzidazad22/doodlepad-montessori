@@ -5,6 +5,8 @@ import { getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { getStudentProfile } from '@/lib/student-portal'
 import { getParentFamilyIds } from '@/lib/families-server'
+import { emailConfigured, sendEmail } from '@/lib/email'
+import { messageNotificationEmail } from '@/lib/email-templates'
 import {
   type Conversation,
   type Message,
@@ -554,6 +556,192 @@ function dedupeById(list: ParticipantSummary[]): ParticipantSummary[] {
     out.push(item)
   }
   return out
+}
+
+export function buildMessageNotificationUrl(origin: string, role: string, conversationId: string): string {
+  const base = (origin || '').replace(/\/+$/, '')
+  const id = encodeURIComponent(conversationId)
+  switch (role) {
+    case 'parent':
+      return `${base}/parents/messages?conversationId=${id}`
+    case 'teacher_guide':
+      return `${base}/teacher-messages?conversationId=${id}`
+    case 'student':
+      return `${base}/student-messages?conversationId=${id}`
+    case 'operator':
+      return `${base}/parents?tab=messages&conversationId=${id}`
+    default:
+      return `${base}/parents/messages?conversationId=${id}`
+  }
+}
+
+export function formatMessageSnippet(
+  body?: string | null,
+  attachments?: Array<{ name?: string }>,
+): string {
+  const trimmed = typeof body === 'string' ? body.trim() : ''
+  if (trimmed) {
+    if (trimmed.length > 280) {
+      return `${trimmed.slice(0, 280)}…`
+    }
+    return trimmed
+  }
+  if (Array.isArray(attachments) && attachments.length > 0) {
+    const first = attachments[0]?.name?.trim() || 'Attachment'
+    if (attachments.length > 1) {
+      return `Sent ${attachments.length} attachments: ${first}`
+    }
+    return `Sent an attachment: ${first}`
+  }
+  return 'Sent a message'
+}
+
+export async function notifyConversationParticipantsOfMessage(params: {
+  origin: string
+  conversation: Conversation
+  message: Message
+  senderUserId: string
+}): Promise<{ sent: number; skipped: number }> {
+  if (!emailConfigured()) {
+    return { sent: 0, skipped: 0 }
+  }
+
+  const participantIds = Array.isArray(params.conversation?.participant_ids)
+    ? params.conversation.participant_ids
+    : []
+  const recipientIds = participantIds.filter((id) => id && id !== params.senderUserId)
+  if (recipientIds.length === 0) {
+    return { sent: 0, skipped: 0 }
+  }
+
+  const admin = createAdminClient()
+  let school: { id: string; name: string | null; logo_url?: string | null; contact_email?: string | null } | null = null
+  if (params.conversation?.school_id) {
+    try {
+      const { data } = await admin
+        .from('schools')
+        .select('id, name, logo_url, contact_email')
+        .eq('id', params.conversation.school_id)
+        .maybeSingle()
+      school = data
+    } catch {
+      school = null
+    }
+  }
+
+  const schoolName = school?.name?.trim() || 'Your school'
+  const logoUrl = school?.logo_url ?? null
+
+  let sent = 0
+  let skipped = 0
+
+  for (const recipientId of recipientIds) {
+    try {
+      let recipientEmail: string | null = null
+      let role: string = 'parent'
+
+      let authUser: User | null = null
+      try {
+        const { data: authData } = await admin.auth.admin.getUserById(recipientId)
+        authUser = authData?.user ?? null
+      } catch {
+        authUser = null
+      }
+
+      if (authUser?.email) {
+        recipientEmail = authUser.email
+        role = getUserRole(authUser)
+      }
+
+      // Also check if role is found from getUserRole(user). If auth user not found or no email, check families, staff_members, schools.
+      if (!recipientEmail || role === 'operator') {
+        try {
+          const { data: fam } = await admin
+            .from('families')
+            .select('email')
+            .eq('user_id', recipientId)
+            .maybeSingle()
+          if (fam) {
+            role = 'parent'
+            if (!recipientEmail && fam.email) recipientEmail = fam.email
+          }
+        } catch {}
+
+        if (!recipientEmail || role === 'operator') {
+          try {
+            const { data: staff } = await admin
+              .from('staff_members')
+              .select('email')
+              .eq('user_id', recipientId)
+              .maybeSingle()
+            if (staff) {
+              role = 'teacher_guide'
+              if (!recipientEmail && staff.email) recipientEmail = staff.email
+            }
+          } catch {}
+        }
+
+        if (!recipientEmail) {
+          try {
+            const { data: sch } = await admin
+              .from('schools')
+              .select('contact_email')
+              .eq('operator_id', recipientId)
+              .maybeSingle()
+            if (sch) {
+              role = 'operator'
+              if (sch.contact_email) recipientEmail = sch.contact_email
+            }
+          } catch {}
+        }
+
+        if (!recipientEmail || role === 'operator') {
+          try {
+            const { data: acc } = await admin
+              .from('student_accounts')
+              .select('student_id')
+              .eq('user_id', recipientId)
+              .maybeSingle()
+            if (acc) {
+              role = 'student'
+            }
+          } catch {}
+        }
+      }
+
+      if (!recipientEmail || !recipientEmail.trim() || !recipientEmail.includes('@')) {
+        skipped++
+        continue
+      }
+
+      const url = buildMessageNotificationUrl(params.origin, role, params.conversation.id)
+      const messageSnippet = formatMessageSnippet(params.message.body, params.message.attachments)
+      const email = messageNotificationEmail({
+        schoolName,
+        senderName: params.message.sender_name || 'Someone',
+        messageSnippet,
+        url,
+        logoUrl,
+      })
+
+      const result = await sendEmail({
+        to: recipientEmail.trim(),
+        replyTo: school?.contact_email ?? undefined,
+        ...email,
+      })
+
+      if (result.sent) {
+        sent++
+      } else {
+        skipped++
+      }
+    } catch (err) {
+      console.error(`Failed to send message notification to recipient ${recipientId}:`, err)
+      skipped++
+    }
+  }
+
+  return { sent, skipped }
 }
 
 export { type Conversation, type Message }
