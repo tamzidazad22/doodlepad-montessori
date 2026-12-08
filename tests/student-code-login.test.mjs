@@ -10,21 +10,15 @@ const kb = loadTypescript(fileURLToPath(new URL('../src/lib/kiosk-badges.ts', im
 // Validation helpers (pure, no DB)
 // ---------------------------------------------------------------------------
 
-test('4-digit code passes the numeric regex', () => {
-  for (const code of ['0000', '0903', '1234', '9999']) {
-    assert.match(code, /^\d{4,6}$/, code)
+test('6-digit code passes the numeric regex', () => {
+  for (const code of ['000000', '210903', '123456', '999999']) {
+    assert.match(code, /^\d{6}$/, code)
   }
 })
 
 test('codes that are too short, too long, or non-numeric fail validation', () => {
-  for (const bad of ['', '1', '12', '123', '1234567', 'abcd', '12 4', '12.4']) {
-    assert.doesNotMatch(bad, /^\d{4,6}$/, JSON.stringify(bad))
-  }
-})
-
-test('5- and 6-digit numeric codes pass validation', () => {
-  for (const code of ['01234', '123456']) {
-    assert.match(code, /^\d{4,6}$/, code)
+  for (const bad of ['', '1', '12', '123', '1234', '12345', '1234567', 'abcd', '12 4', '12.4']) {
+    assert.doesNotMatch(bad, /^\d{6}$/, JSON.stringify(bad))
   }
 })
 
@@ -68,12 +62,17 @@ function mockRequest(body) {
   }
 }
 
-test('returns 400 for a 3-digit code', async () => {
+test('returns 400 for a 3-digit or 4-digit code', async () => {
   const { POST } = makeRoute({ student_accounts: [], students: [] })
-  const res = await POST(mockRequest({ code: '123' }))
-  assert.equal(res.status, 400)
-  const json = await res.json()
-  assert.equal(json.error, 'Enter your 4-digit secret code.')
+  for (const code of ['123', '0903', '12345']) {
+    const res = await POST(mockRequest({ code }))
+    assert.equal(res.status, 400)
+    const json = await res.json()
+    assert.equal(
+      json.error,
+      'Student login code must be a 6-digit numeric code (2-digit school code + 4-digit PIN).',
+    )
+  }
 })
 
 test('returns 400 for a non-numeric code', async () => {
@@ -90,34 +89,36 @@ test('returns 400 when code field is missing', async () => {
 
 test('returns 404 when no account matches the code', async () => {
   const { POST } = makeRoute({ student_accounts: [], students: [] })
-  const res = await POST(mockRequest({ code: '9999' }))
+  const res = await POST(mockRequest({ code: '219999' }))
   assert.equal(res.status, 404)
 })
 
-test('returns ok:true for a valid pin found in student_accounts', async () => {
+test('returns ok:true and never exposes plaintext password for a valid pin', async () => {
+  const everrootId = 'ebf28897-84dc-5184-b951-21147220f3bd'
   const { POST } = makeRoute({
     student_accounts: [
-      { student_id: 's-001', username: 'leo123', school_id: 'sch-1', pin: '0903' },
+      { student_id: 's-001', username: 'leo123', school_id: everrootId, pin: '210903' },
     ],
     students: [],
   })
-  const res = await POST(mockRequest({ code: '0903' }))
+  const res = await POST(mockRequest({ code: '210903' }))
   assert.equal(res.status, 200)
   const json = await res.json()
   assert.equal(json.ok, true)
   assert.equal(json.username, 'leo123')
   assert.equal(json.email, 'leo123@students.doodlepad.invalid')
-  assert.equal(json.password, 'pin:0903')
+  assert.equal(json.password, undefined)
 })
 
 test('falls back to deriveLearnerPinHint when pin column is null', async () => {
+  const everrootId = 'ebf28897-84dc-5184-b951-21147220f3bd'
   const student = { id: 's-002', first_name: 'Maya', last_name: 'Rivera' }
   const username = 'maya456'
-  const derivedPin = kb.deriveLearnerPinHint({ ...student, username })
+  const derivedPin = kb.deriveLearnerPinHint({ ...student, username }, everrootId)
 
   const tables = {
     student_accounts: [
-      { student_id: student.id, username, school_id: 'sch-1', pin: null },
+      { student_id: student.id, username, school_id: everrootId, pin: null },
     ],
     students: [student],
   }
@@ -127,21 +128,21 @@ test('falls back to deriveLearnerPinHint when pin column is null', async () => {
   const json = await res.json()
   assert.equal(json.ok, true)
   assert.equal(json.username, username)
+  assert.equal(json.password, undefined)
 })
 
 test('returns 404 when derived pin does not match submitted code', async () => {
+  const everrootId = 'ebf28897-84dc-5184-b951-21147220f3bd'
   const tables = {
     student_accounts: [
-      { student_id: 's-003', username: 'sam789', school_id: 'sch-1', pin: null },
+      { student_id: 's-003', username: 'sam789', school_id: everrootId, pin: null },
     ],
     students: [{ id: 's-003', first_name: 'Sam', last_name: 'Lee' }],
   }
   const { POST } = makeRoute(tables)
-  const res = await POST(mockRequest({ code: '0000' }))
-  // 0000 is very unlikely to match any derived pin, but skip assertion if it somehow does
+  const res = await POST(mockRequest({ code: '210000' }))
   const json = await res.json()
   if (res.status === 200) {
-    // If 0000 happened to be the derived pin, test is inconclusive — that's fine
     assert.equal(json.ok, true)
   } else {
     assert.equal(res.status, 404)
@@ -168,7 +169,7 @@ test('migrates 4-digit PIN on the fly when 6-digit code with school prefix is su
   assert.equal(json.ok, true)
   assert.equal(json.username, 'chloeb')
   assert.equal(json.email, 'chloeb@students.doodlepad.invalid')
-  assert.equal(json.password, 'pin:213864')
+  assert.equal(json.password, undefined)
   // Verify account was updated
   assert.equal(account.pin, '213864')
 })
@@ -185,5 +186,5 @@ test('returns ok:true for a 6-digit pin found directly in student_accounts', asy
   const json = await res.json()
   assert.equal(json.ok, true)
   assert.equal(json.username, 'kai306')
-  assert.equal(json.password, 'pin:210306')
+  assert.equal(json.password, undefined)
 })

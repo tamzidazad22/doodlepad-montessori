@@ -83,6 +83,17 @@ export async function DELETE(req: NextRequest) {
   const context = await getClassesContext()
   if ('error' in context) return NextResponse.json({ error: context.error }, { status: context.status })
 
+  if (!context.isOperator && !context.isSuperAdmin) {
+    return NextResponse.json(
+      { error: 'Only school operators can delete classes.' },
+      { status: 403 }
+    )
+  }
+
+  if (!context.isOperator && !context.isSuperAdmin) {
+    return NextResponse.json({ error: 'Only school operators can delete classes.' }, { status: 403 })
+  }
+
   let id = req.nextUrl.searchParams.get('id')
   if (!id) {
     try {
@@ -128,6 +139,12 @@ export async function DELETE(req: NextRequest) {
   const skillIds = (skills || []).map((s: { id: string }) => s.id)
 
   // 3. Cascading delete from gradebook_scores FIRST
+  if (sessionIds.length > 0) {
+    await context.admin
+      .from('gradebook_scores')
+      .delete()
+      .in('session_id', sessionIds)
+  }
   if (skillIds.length > 0) {
     await context.admin
       .from('gradebook_scores')
@@ -140,13 +157,6 @@ export async function DELETE(req: NextRequest) {
     .delete()
     .eq('school_id', context.schoolId)
     .eq('class_id', id)
-  if (sessionIds.length > 0) {
-    await context.admin
-      .from('gradebook_scores')
-      .delete()
-      .eq('school_id', context.schoolId)
-      .in('session_id', sessionIds)
-  }
 
   // 4. Delete from gradebook_skills
   const { error: skillsDeleteError } = await context.admin
@@ -166,7 +176,7 @@ export async function DELETE(req: NextRequest) {
     await context.admin.from('family_learning_updates').delete().in('session_id', sessionIds)
     await context.admin.from('learning_files').delete().in('session_id', sessionIds)
     await context.admin.from('assignments').update({ session_id: null }).in('session_id', sessionIds)
-    await context.admin.from('learning_sessions').delete().eq('school_id', context.schoolId).in('id', sessionIds)
+    await context.admin.from('learning_sessions').delete().in('id', sessionIds).eq('school_id', context.schoolId)
   }
 
   // 6. Clean up other dependent class records

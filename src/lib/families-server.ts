@@ -1,5 +1,5 @@
 import 'server-only'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { buildFamilyViews, type ChildRow, type FamilyRow, type FamilyView, type UnassignedStudent } from '@/lib/families'
 import { isAdmitted, isMissingColumn } from '@/lib/admission-access'
 
@@ -71,23 +71,99 @@ export async function loadFamilyViews(
   })
 }
 
+type ParentUserOrId =
+  | string
+  | User
+  | {
+      id: string
+      email?: string | null
+      app_metadata?: { school_id?: string; [key: string]: unknown }
+      [key: string]: unknown
+    }
+
 /** The active families a signed-in parent belongs to. */
-export async function getParentFamilyIds(admin: SupabaseClient, userId: string) {
+export async function getParentFamilyIds(admin: SupabaseClient, userOrId: ParentUserOrId) {
+  const userId = typeof userOrId === 'string' ? userOrId : userOrId?.id
+  if (!userId) return []
+
   const { data, error } = await admin
     .from('families')
     .select('id')
     .eq('user_id', userId)
     .eq('status', 'active')
   if (error) throw new Error('Your family could not be loaded.')
-  return (data ?? []).map((f) => f.id as string)
+  const existingIds = (data ?? []).map((f) => f.id as string)
+  if (existingIds.length) {
+    return existingIds
+  }
+
+  // Email fallback & auto-healing
+  let userEmail: string | null = null
+  let schoolId: string | null = null
+
+  if (typeof userOrId === 'object' && userOrId !== null) {
+    if (typeof userOrId.email === 'string') {
+      userEmail = userOrId.email
+    }
+    if (typeof userOrId.app_metadata?.school_id === 'string') {
+      schoolId = userOrId.app_metadata.school_id
+    }
+  }
+
+  if (!userEmail) {
+    const { data: authUser } = await admin.auth.admin.getUserById(userId)
+    if (authUser?.user?.email) {
+      userEmail = authUser.user.email
+    }
+    if (!schoolId && typeof authUser?.user?.app_metadata?.school_id === 'string') {
+      schoolId = authUser.user.app_metadata.school_id
+    }
+  }
+
+  if (!userEmail || !userEmail.trim()) {
+    return []
+  }
+
+  const escapedEmail = userEmail.trim().replace(/[\\%_]/g, '\\$&')
+
+  const baseQuery = () =>
+    admin
+      .from('families')
+      .select('id, user_id')
+      .eq('status', 'active')
+      .ilike('email', escapedEmail)
+
+  let famResult = schoolId ? await baseQuery().eq('school_id', schoolId) : await baseQuery()
+
+  if (schoolId && (!famResult.data || famResult.data.length === 0)) {
+    famResult = await baseQuery()
+  }
+
+  if (famResult.error) throw new Error('Your family could not be loaded.')
+
+  const matched = (famResult.data ?? []) as Array<{ id: string; user_id: string | null }>
+  if (!matched.length) {
+    return []
+  }
+
+  const toHeal = matched.filter((f) => !f.user_id || f.user_id !== userId)
+  if (toHeal.length > 0) {
+    const healIds = toHeal.map((f) => f.id)
+    await admin
+      .from('families')
+      .update({ user_id: userId, updated_at: new Date().toISOString() })
+      .in('id', healIds)
+  }
+
+  return matched.map((f) => f.id as string)
 }
 
 /**
  * The ids of every active, admitted child a signed-in parent can see. A child still waiting on
  * their admission fee is left out, so they reach nothing in the portal until it is paid.
  */
-export async function getParentChildIds(admin: SupabaseClient, userId: string) {
-  const familyIds = await getParentFamilyIds(admin, userId)
+export async function getParentChildIds(admin: SupabaseClient, userOrId: ParentUserOrId) {
+  const familyIds = await getParentFamilyIds(admin, userOrId)
   if (!familyIds.length) return []
   const query = (columns: string) =>
     admin.from('students').select(columns).in('family_id', familyIds).eq('status', 'active')

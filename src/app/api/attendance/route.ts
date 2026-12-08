@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole, isOperatorRole } from '@/lib/auth/roles'
+import { findActiveOperatorSchoolId } from '@/lib/auth/operator'
 import { getPrimarySchoolIdForUser } from '@/lib/school-context'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { ROLL_CALL_STATUSES, schoolToday } from '@/lib/attendance-timeclock'
@@ -32,22 +33,14 @@ export async function GET(req: NextRequest) {
   let teacherStudentIds: string[] | null = null
 
   if (isOperatorRole(role)) {
-    let { data: school } = await admin
+    const { schoolId: opSchoolId } = await findActiveOperatorSchoolId(user.id, admin)
+    const activeSchoolId = opSchoolId || (await getPrimarySchoolIdForUser(user, role))
+    if (!activeSchoolId) return NextResponse.json({ attendance: [] })
+    const { data: school } = await admin
       .from('schools')
       .select('id, time_zone')
-      .eq('operator_id', user.id)
+      .eq('id', activeSchoolId)
       .maybeSingle()
-    if (!school) {
-      const primarySchoolId = await getPrimarySchoolIdForUser(user, role)
-      if (primarySchoolId) {
-        const { data: fallbackSchool } = await admin
-          .from('schools')
-          .select('id, time_zone')
-          .eq('id', primarySchoolId)
-          .maybeSingle()
-        school = fallbackSchool
-      }
-    }
     if (!school) return NextResponse.json({ attendance: [] })
     schoolId = school.id
     if (school.time_zone) timeZone = school.time_zone
@@ -145,22 +138,15 @@ export async function POST(req: NextRequest) {
 
   let school: { id: string; time_zone: string | null; module_visibility: unknown } | null = null
   if (isOperatorRole(role)) {
-    const { data: schoolByOp } = await admin
-      .from('schools')
-      .select('id, time_zone, module_visibility')
-      .eq('operator_id', user.id)
-      .maybeSingle()
-    school = schoolByOp
-    if (!school) {
-      const primarySchoolId = await getPrimarySchoolIdForUser(user, role)
-      if (primarySchoolId) {
-        const { data: fallbackSchool } = await admin
-          .from('schools')
-          .select('id, time_zone, module_visibility')
-          .eq('id', primarySchoolId)
-          .maybeSingle()
-        school = fallbackSchool
-      }
+    const { schoolId: opSchoolId } = await findActiveOperatorSchoolId(user.id, admin)
+    const activeSchoolId = opSchoolId || (await getPrimarySchoolIdForUser(user, role))
+    if (activeSchoolId) {
+      const { data: schoolByOp } = await admin
+        .from('schools')
+        .select('id, time_zone, module_visibility')
+        .eq('id', activeSchoolId)
+        .maybeSingle()
+      school = schoolByOp
     }
   } else {
     const { data: teacherSchool } = await admin

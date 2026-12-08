@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
-import { getUserRole } from '@/lib/auth/roles'
+import { getUserRole, isOperatorRole } from '@/lib/auth/roles'
+import { findActiveOperatorSchoolId } from '@/lib/auth/operator'
 import { normalizeModuleVisibility, preserveSchoolModel } from '@/lib/modules'
 import { parseSchoolSettings } from '@/lib/school-settings'
 
@@ -15,8 +16,14 @@ export async function PUT(req: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  if (getUserRole(user) !== 'operator')
+  const role = getUserRole(user)
+  if (!isOperatorRole(role))
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+
+  const { schoolId } = await findActiveOperatorSchoolId(user.id)
+  if (!schoolId) {
+    return NextResponse.json({ error: 'School not found' }, { status: 404 })
+  }
 
   const body = await req.json().catch(() => null)
   const parsed = parseSchoolSettings(body)
@@ -27,7 +34,7 @@ export async function PUT(req: NextRequest) {
   const admin = createAdminClient()
   {
     const { data, error } = await admin.from('schools').select('module_visibility')
-      .eq('operator_id', user.id).maybeSingle()
+      .eq('id', schoolId).maybeSingle()
     if (error && !MISSING_COLUMN.has(error.code ?? '')) {
       return NextResponse.json({ error: 'Your settings could not be saved.' }, { status: 500 })
     }
@@ -36,7 +43,7 @@ export async function PUT(req: NextRequest) {
   }
 
   const update = (payload: Record<string, unknown>) => {
-    const query = admin.from('schools').update(payload).eq('operator_id', user.id)
+    const query = admin.from('schools').update(payload).eq('id', schoolId)
     const guarded = expectedVisibility === null
       ? query.is('module_visibility', null)
       : query.filter('module_visibility', 'eq', JSON.stringify(expectedVisibility))

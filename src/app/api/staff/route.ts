@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { getUserRole } from '@/lib/auth/roles'
+import { findActiveOperatorSchoolId } from '@/lib/auth/operator'
 import { getOrCreateInvite, INVITE_DAYS, markEmailed } from '@/lib/invitations'
 import { sendEmail } from '@/lib/email'
 import { invitationEmail } from '@/lib/email-templates'
@@ -11,13 +12,8 @@ import { siteOrigin as siteOriginOf } from '@/lib/site-origin'
 const siteOrigin = (req: NextRequest) => siteOriginOf(req.nextUrl.origin)
 
 async function getOperatorSchoolId(userId: string) {
-  const admin = createAdminClient()
-  const { data: school } = await admin
-    .from('schools')
-    .select('id')
-    .eq('operator_id', userId)
-    .maybeSingle()
-  return school?.id || null
+  const { schoolId } = await findActiveOperatorSchoolId(userId)
+  return schoolId
 }
 
 function cleanEmail(email: unknown) {

@@ -65,16 +65,18 @@ export default function YoungLearnerLogin({
         return
       }
       const supabase = createClient()
-      const { error: authError, data: session } = await supabase.auth.signInWithPassword({
-        email: data.email,
-        password: data.password,
-      })
-      if (authError || !session?.user) {
-        setError("That code didn't work. Try your 6 numbers again.")
-        setPin('')
-        setLoading(false)
-        setTimeout(() => inputRef.current?.focus(), 50)
-        return
+      if (data.session?.access_token && data.session?.refresh_token) {
+        const { error: sessionError } = await supabase.auth.setSession({
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+        })
+        if (sessionError) {
+          setError("That code didn't work. Try your 6 numbers again.")
+          setPin('')
+          setLoading(false)
+          setTimeout(() => inputRef.current?.focus(), 50)
+          return
+        }
       }
       router.push(getRoleHomePath('student'))
       router.refresh()

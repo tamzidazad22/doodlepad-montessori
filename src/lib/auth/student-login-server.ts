@@ -40,7 +40,7 @@ export async function autoProvisionStudentAccount(
     email: usernameToEmail(username),
     password: studentSecretToPassword(pin),
     email_confirm: true,
-    app_metadata: { role: 'student' },
+    app_metadata: { role: 'student', school_id: input.schoolId },
   })
 
   if (created.error || !created.data.user) {
@@ -51,7 +51,7 @@ export async function autoProvisionStudentAccount(
         email: usernameToEmail(username),
         password: studentSecretToPassword(pin),
         email_confirm: true,
-        app_metadata: { role: 'student' },
+        app_metadata: { role: 'student', school_id: input.schoolId },
       })
       if (retried.error || !retried.data.user) {
         return { ok: false, reason: retried.error?.message || 'auth_error' }

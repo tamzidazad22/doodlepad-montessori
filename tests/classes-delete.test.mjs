@@ -9,6 +9,14 @@ const root = path.resolve(__dirname, '..')
 const routePath = path.join(root, 'src/app/api/classes/route.ts')
 
 function createTestRoute(contextOverride) {
+  const mergedContext =
+    contextOverride && 'error' in contextOverride
+      ? contextOverride
+      : {
+          isOperator: true,
+          isSuperAdmin: false,
+          ...contextOverride,
+        }
   return loadTypescript(routePath, {
     'next/server': {
       NextResponse: {
@@ -21,7 +29,7 @@ function createTestRoute(contextOverride) {
       },
     },
     '@/lib/classes-server': {
-      getClassesContext: async () => contextOverride,
+      getClassesContext: async () => mergedContext,
     },
   })
 }
@@ -44,6 +52,20 @@ test('DELETE rejects unauthenticated or unauthorized users', async () => {
   const res = await DELETE(req)
   assert.equal(res.status, 403)
   assert.equal(res.error, 'Only school operators can manage classes.')
+})
+
+test('DELETE rejects non-operator and non-super-admin with 403', async () => {
+  const { DELETE } = createTestRoute({
+    schoolId: 'school-1',
+    isOperator: false,
+    isSuperAdmin: false,
+    admin: {},
+  })
+
+  const req = makeRequest('/api/classes?id=77777777-7777-4777-8777-777777777777')
+  const res = await DELETE(req)
+  assert.equal(res.status, 403)
+  assert.equal(res.error, 'Only school operators can delete classes.')
 })
 
 test('DELETE rejects invalid or missing UUID with 400', async () => {
@@ -173,7 +195,7 @@ test('DELETE cleans up dependent rows and deletes school_classes', async () => {
     'learning_sessions',
   ]
   for (const t of sessionDependentTables) {
-    const found = deletedOperations.find((op) => op.table === t)
+    const found = deletedOperations.find((op) => op.table === t && op.op === 'in')
     assert.ok(found, `Expected ${t} to be cleaned up for sessions`)
     assert.deepEqual(found.vals, sessionIds)
   }

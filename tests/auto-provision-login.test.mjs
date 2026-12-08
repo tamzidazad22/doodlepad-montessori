@@ -18,7 +18,7 @@ test('buildFamilyViews includes pinHint for children with a username', () => {
   const child = result[0].children[0]
   assert.equal(child.username, 'maya123')
   assert.ok(typeof child.pinHint === 'string', 'pinHint should be a string')
-  assert.match(child.pinHint, /^\d{4}$/, 'pinHint should be a 4-digit string')
+  assert.match(child.pinHint, /^\d{6}$/, 'pinHint should be a 6-digit string')
 })
 
 test('buildFamilyViews has null pinHint for children without a username', () => {
@@ -36,7 +36,7 @@ test('deriveLearnerPinHint is deterministic: same student always produces same P
   const pin1 = kb.deriveLearnerPinHint(student)
   const pin2 = kb.deriveLearnerPinHint(student)
   assert.equal(pin1, pin2)
-  assert.match(pin1, /^\d{4}$/)
+  assert.match(pin1, /^\d{6}$/)
 })
 
 test('studentSecretToPassword(pin) produces a password >= 6 chars for any 4-digit PIN', () => {

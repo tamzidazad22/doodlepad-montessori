@@ -5,6 +5,10 @@ import { loadTypescript } from './helpers/load-typescript.mjs'
 
 const file = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
 const ops = loadTypescript(file('src/lib/operations-command.ts'))
+const adminUsersRoute = loadTypescript(file('src/app/api/admin/users/route.ts'), {
+  'next/server': { NextRequest: class {}, NextResponse: { json: () => {} } },
+})
+const { resolveUserContext } = adminUsersRoute
 
 test('calculateAttendancePresenceStats calculates active presence, checked in now, checked out, and percentage', () => {
   const attendanceRows = [
@@ -205,4 +209,71 @@ test('formatSecondaryGuardianPickup returns actionable fallback note when no sec
   assert.equal(profile.name, null)
   assert.equal(profile.badgeLabel, null)
   assert.equal(profile.fallbackNote, 'No secondary pickup guardian on file. Add secondary contact.')
+})
+
+test('resolveUserContext maps operator and teacher_guide roles correctly', () => {
+  const schools = [{ id: 'school-1', operator_id: 'primary-owner' }]
+  const staff = [{ user_id: 'staff-1', email: 'guide@school.test', school_id: 'school-1' }]
+
+  // 1. operator in app_metadata is mapped to school_admin
+  const operatorCtx = resolveUserContext(
+    { id: 'op-user', email: 'op@school.test', app_metadata: { role: 'operator' } },
+    schools, staff, [], [], [], []
+  )
+  assert.equal(operatorCtx.role, 'school_admin')
+
+  // 2. teacher_guide in app_metadata is mapped to teacher
+  const teacherCtx = resolveUserContext(
+    { id: 'staff-1', email: 'guide@school.test', app_metadata: { role: 'teacher_guide' } },
+    schools, staff, [], [], [], []
+  )
+  assert.equal(teacherCtx.role, 'teacher')
+  assert.equal(teacherCtx.schoolId, 'school-1')
+
+  // 3. user_metadata fallback for operator
+  const metaOpCtx = resolveUserContext(
+    { id: 'op-meta', email: 'op2@school.test', user_metadata: { role: 'operator' } },
+    schools, staff, [], [], [], []
+  )
+  assert.equal(metaOpCtx.role, 'school_admin')
+
+  // 4. user_metadata fallback for teacher_guide
+  const metaTeacherCtx = resolveUserContext(
+    { id: 'staff-meta', email: 'guide@school.test', user_metadata: { role: 'teacher_guide' } },
+    schools, staff, [], [], [], []
+  )
+  assert.equal(metaTeacherCtx.role, 'teacher')
+})
+
+test('resolveUserContext detects active co-operators from school_operators table', () => {
+  const schools = [{ id: 'school-1', operator_id: 'primary-owner' }]
+  const coOperators = [
+    { school_id: 'school-1', user_id: 'co-op-user-1', email: 'coop1@school.test', status: 'active' },
+    { school_id: 'school-1', user_id: 'co-op-user-2', email: 'coop2@school.test', status: 'active' },
+    { school_id: 'school-1', user_id: 'invited-user', email: 'invited@school.test', status: 'invited' },
+  ]
+
+  // Co-operator by user_id without explicit role
+  const coOpById = resolveUserContext(
+    { id: 'co-op-user-1', email: 'coop1@school.test', app_metadata: {} },
+    schools, [], [], [], [], coOperators
+  )
+  assert.equal(coOpById.role, 'school_admin')
+  assert.equal(coOpById.schoolId, 'school-1')
+
+  // Co-operator by email without explicit role
+  const coOpByEmail = resolveUserContext(
+    { id: 'different-uuid', email: 'coop2@school.test', app_metadata: {} },
+    schools, [], [], [], [], coOperators
+  )
+  assert.equal(coOpByEmail.role, 'school_admin')
+  assert.equal(coOpByEmail.schoolId, 'school-1')
+
+  // Invited (non-active) member does NOT become school_admin
+  const invitedUser = resolveUserContext(
+    { id: 'invited-user', email: 'invited@school.test', app_metadata: {} },
+    schools, [], [], [], [], coOperators
+  )
+  assert.notEqual(invitedUser.role, 'school_admin')
+  assert.equal(invitedUser.role, 'student')
 })

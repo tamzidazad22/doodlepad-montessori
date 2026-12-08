@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { findActiveOperatorSchoolId } from '@/lib/auth/operator'
 import { addChildToFamily } from '@/lib/add-child-server'
 import { parseChild } from '@/lib/family-input'
 import { siteOrigin } from '@/lib/site-origin'
@@ -46,17 +47,14 @@ export async function GET() {
   } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: school } = await supabase
-    .from('schools')
-    .select('id')
-    .eq('operator_id', user.id)
-    .single()
-  if (!school) return NextResponse.json({ students: [] })
+  const { schoolId } = await findActiveOperatorSchoolId(user.id)
+  if (!schoolId) return NextResponse.json({ students: [] })
 
-  const { data: students } = await supabase
+  const admin = createAdminClient()
+  const { data: students } = await admin
     .from('students')
     .select('*')
-    .eq('school_id', school.id)
+    .eq('school_id', schoolId)
     .order('last_name')
 
   return NextResponse.json({ students: students || [] })
@@ -69,15 +67,11 @@ export async function POST(req: NextRequest) {
   } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: school } = await supabase
-    .from('schools')
-    .select('id')
-    .eq('operator_id', user.id)
-    .single()
-  if (!school) return NextResponse.json({ error: 'No school found' }, { status: 404 })
+  const { schoolId } = await findActiveOperatorSchoolId(user.id)
+  if (!schoolId) return NextResponse.json({ error: 'No school found' }, { status: 404 })
 
   const body = await req.json()
-  const family = await familyInSchool(body.family_id, school.id)
+  const family = await familyInSchool(body.family_id, schoolId)
   if (!family) return NextResponse.json({ error: 'Choose a family for this student.' }, { status: 400 })
   const parsed = parseChild(body)
   if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })
@@ -85,7 +79,7 @@ export async function POST(req: NextRequest) {
   // The same path as every other new child, so the admission fee cannot be skipped.
   const extras: Record<string, unknown> = cleanStudentPayload(body)
   const added = await addChildToFamily(createAdminClient(), {
-    schoolId: school.id,
+    schoolId: schoolId,
     family,
     child: {
       ...parsed.child,
@@ -106,17 +100,13 @@ export async function PUT(req: NextRequest) {
   } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: school } = await supabase
-    .from('schools')
-    .select('id')
-    .eq('operator_id', user.id)
-    .single()
-  if (!school) return NextResponse.json({ error: 'No school found' }, { status: 403 })
+  const { schoolId } = await findActiveOperatorSchoolId(user.id)
+  if (!schoolId) return NextResponse.json({ error: 'No school found' }, { status: 403 })
   const body = await req.json()
   const { id, ...updates } = body
   const payload: Record<string, unknown> = cleanStudentPayload(updates)
   if ('family_id' in updates) {
-    if (!(await familyInSchool(updates.family_id, school.id)))
+    if (!(await familyInSchool(updates.family_id, schoolId)))
       return NextResponse.json({ error: 'Choose a family for this student.' }, { status: 400 })
     payload.family_id = updates.family_id
   }
@@ -125,7 +115,7 @@ export async function PUT(req: NextRequest) {
     .from('students')
     .select('*')
     .eq('id', id)
-    .eq('school_id', school.id)
+    .eq('school_id', schoolId)
     .maybeSingle()
   if (current?.admission_status === 'pending_payment') {
     // The admission fee was set by the grade at enrollment, so the grade waits until it is paid.
@@ -135,7 +125,7 @@ export async function PUT(req: NextRequest) {
       .from('school_grades')
       .select('id,name')
       .eq('id', updates.grade_id)
-      .eq('school_id', school.id)
+      .eq('school_id', schoolId)
       .eq('archived', false)
       .maybeSingle()
     if (!grade) return NextResponse.json({ error: 'Choose one of the school’s grades.' }, { status: 400 })
@@ -143,11 +133,11 @@ export async function PUT(req: NextRequest) {
     payload.grade_level = grade.name
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await admin
     .from('students')
     .update(payload)
     .eq('id', id)
-    .eq('school_id', school.id)
+    .eq('school_id', schoolId)
     .select()
     .single()
 
@@ -166,16 +156,13 @@ export async function DELETE(req: NextRequest) {
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 })
 
-  const { data: school } = await supabase
-    .from('schools')
-    .select('id')
-    .eq('operator_id', user.id)
-    .single()
-  if (!school) return NextResponse.json({ error: 'No school found' }, { status: 403 })
-  const { data: classes, error: classError } = await supabase
+  const { schoolId } = await findActiveOperatorSchoolId(user.id)
+  if (!schoolId) return NextResponse.json({ error: 'No school found' }, { status: 403 })
+  const admin = createAdminClient()
+  const { data: classes, error: classError } = await admin
     .from('school_classes')
     .select('id,version,student_ids,assignments')
-    .eq('school_id', school.id)
+    .eq('school_id', schoolId)
     .contains('student_ids', [id])
   if (classError)
     return NextResponse.json({ error: 'Class memberships could not be updated.' }, { status: 503 })
@@ -186,14 +173,14 @@ export async function DELETE(req: NextRequest) {
         overrides: (assignment.overrides || []).filter((item) => item.student_id !== id),
       }),
     )
-    const { data: updated, error: updateError } = await supabase
+    const { data: updated, error: updateError } = await admin
       .from('school_classes')
       .update({
         student_ids: schoolClass.student_ids.filter((studentId: string) => studentId !== id),
         assignments,
       })
       .eq('id', schoolClass.id)
-      .eq('school_id', school.id)
+      .eq('school_id', schoolId)
       .eq('version', schoolClass.version)
       .select('id')
       .maybeSingle()
@@ -203,15 +190,15 @@ export async function DELETE(req: NextRequest) {
         { status: 409 },
       )
   }
-  const { data: account } = await createAdminClient()
+  const { data: account } = await admin
     .from('student_accounts')
     .select('user_id')
     .eq('student_id', id)
-    .eq('school_id', school.id)
+    .eq('school_id', schoolId)
     .maybeSingle()
-  const { error } = await supabase.from('students').delete().eq('id', id).eq('school_id', school.id)
+  const { error } = await admin.from('students').delete().eq('id', id).eq('school_id', schoolId)
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
   // The login exists only for this child, so it goes with the record.
-  if (account) await createAdminClient().auth.admin.deleteUser(account.user_id)
+  if (account) await admin.auth.admin.deleteUser(account.user_id)
   return NextResponse.json({ success: true })
 }

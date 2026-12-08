@@ -23,28 +23,46 @@ interface TargetContext {
 }
 
 // Helper to resolve a user's target context (role, school, primary flag)
-function resolveUserContext(
+export function resolveUserContext(
   u: {
     id: string
     email?: string | null
     app_metadata?: Record<string, unknown>
+    user_metadata?: Record<string, unknown>
   },
   schools: Array<{ id: string; operator_id: string | null }>,
   staff: Array<{ user_id: string | null; email?: string | null; school_id: string }>,
   families: Array<{ user_id: string | null; email?: string | null; school_id: string }>,
   accounts: Array<{ user_id: string; school_id: string }>,
   students: Array<{ student_email?: string | null; school_id: string }>,
+  operators: Array<{ user_id: string | null; email?: string | null; school_id: string; status?: string | null }> = [],
 ): TargetContext {
   const email = u.email?.toLowerCase() ?? ''
   const isPrimary = email === PRIMARY_SUPER_ADMIN_EMAIL.toLowerCase()
 
-  // 1. Check explicit app_metadata role
-  const explicitRole = u.app_metadata?.role as PlatformRole | undefined
+  // 1. Check explicit app_metadata / user_metadata role and normalize
+  const rawRole =
+    (u.app_metadata?.role as string | undefined) ??
+    (u.user_metadata?.role as string | undefined)
+
+  let explicitRole: PlatformRole | undefined
+  if (rawRole === 'operator') {
+    explicitRole = 'school_admin'
+  } else if (rawRole === 'teacher_guide') {
+    explicitRole = 'teacher'
+  } else if (rawRole && rawRole in ROLE_CONFIGS) {
+    explicitRole = rawRole as PlatformRole
+  }
 
   let role: PlatformRole
   let schoolId: string | null = (u.app_metadata?.school_id as string) || null
 
   const operatorSchool = schools.find((s) => s.operator_id === u.id)
+  const coOperatorRecord = operators.find(
+    (o) =>
+      o.status === 'active' &&
+      (o.user_id === u.id || (email && o.email?.toLowerCase() === email)),
+  )
   const staffRow =
     staff.find((s) => s.user_id === u.id) ||
     (email ? staff.find((s) => s.email?.toLowerCase() === email) : undefined)
@@ -65,6 +83,7 @@ function resolveUserContext(
     if (!schoolId) {
       schoolId =
         operatorSchool?.id ||
+        coOperatorRecord?.school_id ||
         staffRow?.school_id ||
         familyRow?.school_id ||
         accountRow?.school_id ||
@@ -74,6 +93,9 @@ function resolveUserContext(
   } else if (operatorSchool) {
     role = 'school_admin'
     schoolId = operatorSchool.id
+  } else if (coOperatorRecord) {
+    role = 'school_admin'
+    schoolId = coOperatorRecord.school_id
   } else if (staffRow) {
     role = 'teacher'
     schoolId = staffRow.school_id
@@ -105,18 +127,20 @@ export async function GET() {
   const { data: { users }, error: usersError } = await adminClient.auth.admin.listUsers()
   if (usersError) return NextResponse.json({ error: usersError.message }, { status: 500 })
 
-  const [schoolsRes, studentsRes, staffRes, familiesRes, accountsRes] = await Promise.all([
+  const [schoolsRes, studentsRes, staffRes, familiesRes, accountsRes, operatorsRes] = await Promise.all([
     adminClient.from('schools').select('id, name, philosophy, operator_id'),
     adminClient.from('students').select('school_id, status, student_email'),
     adminClient.from('staff_members').select('school_id, user_id, email, name'),
     adminClient.from('families').select('school_id, user_id, email, name'),
     adminClient.from('student_accounts').select('school_id, user_id'),
+    adminClient.from('school_operators').select('school_id, user_id, email, status'),
   ])
   const schools = schoolsRes.data ?? []
   const students = studentsRes.data ?? []
   const staff = staffRes.data ?? []
   const families = familiesRes.data ?? []
   const accounts = accountsRes.data ?? []
+  const operators = operatorsRes.data ?? []
 
   const schoolById = new Map(
     schools.map((s) => [s.id, { id: s.id, name: s.name, philosophy: s.philosophy }]),
@@ -128,7 +152,7 @@ export async function GET() {
   }
 
   const enriched = users.map((u) => {
-    const targetCtx = resolveUserContext(u, schools, staff, families, accounts, students)
+    const targetCtx = resolveUserContext(u, schools, staff, families, accounts, students, operators)
     const school = targetCtx.schoolId ? schoolById.get(targetCtx.schoolId) ?? null : null
 
     // Determine permissions: from app_metadata or defaults for role
@@ -350,12 +374,13 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'The Super Admin account cannot be deleted.' }, { status: 403 })
   }
 
-  const [schoolsRes, staffRes, familiesRes, accountsRes, studentsRes] = await Promise.all([
+  const [schoolsRes, staffRes, familiesRes, accountsRes, studentsRes, operatorsRes] = await Promise.all([
     adminClient.from('schools').select('id, operator_id'),
     adminClient.from('staff_members').select('school_id, user_id, email'),
     adminClient.from('families').select('school_id, user_id, email'),
     adminClient.from('student_accounts').select('school_id, user_id'),
     adminClient.from('students').select('school_id, student_email'),
+    adminClient.from('school_operators').select('school_id, user_id, email, status'),
   ])
 
   const targetCtx = resolveUserContext(
@@ -365,6 +390,7 @@ export async function DELETE(req: NextRequest) {
     familiesRes.data ?? [],
     accountsRes.data ?? [],
     studentsRes.data ?? [],
+    operatorsRes.data ?? [],
   )
 
   const check = canActorEditTarget(
@@ -421,12 +447,13 @@ export async function PATCH(req: NextRequest) {
   const targetEmail = (targetUser.email || '').toLowerCase()
   const isTargetPrimary = targetEmail === PRIMARY_SUPER_ADMIN_EMAIL.toLowerCase()
 
-  const [schoolsRes, staffRes, familiesRes, accountsRes, studentsRes] = await Promise.all([
+  const [schoolsRes, staffRes, familiesRes, accountsRes, studentsRes, operatorsRes] = await Promise.all([
     adminClient.from('schools').select('id, operator_id, module_visibility'),
     adminClient.from('staff_members').select('school_id, user_id, email'),
     adminClient.from('families').select('school_id, user_id, email'),
     adminClient.from('student_accounts').select('school_id, user_id'),
     adminClient.from('students').select('school_id, student_email'),
+    adminClient.from('school_operators').select('school_id, user_id, email, status'),
   ])
 
   const targetCtx = resolveUserContext(
@@ -436,6 +463,7 @@ export async function PATCH(req: NextRequest) {
     familiesRes.data ?? [],
     accountsRes.data ?? [],
     studentsRes.data ?? [],
+    operatorsRes.data ?? [],
   )
 
   // Hierarchy check on target user: "each level can edit people below them or at their level"

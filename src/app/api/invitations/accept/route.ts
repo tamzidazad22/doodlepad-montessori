@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { findAuthUserByEmail } from '@/lib/staff'
-import { acceptInvite, findInviteByToken, inviteState } from '@/lib/invitations'
+import { acceptInvite, findInviteByToken, inviteState, resolveMergedAuthClaims } from '@/lib/invitations'
 import { getRoleHomePath } from '@/lib/auth/roles'
 
 const MESSAGES = {
@@ -144,9 +144,10 @@ export async function POST(req: NextRequest) {
   // Check if this user is already an active member of this school with this role
   const alreadyActive = await checkIsActiveMember(admin, invite.school_id, user.id, invite.role)
   if (alreadyActive) {
+    const claims = resolveMergedAuthClaims(user, invite.role, invite.school_id)
     await admin.auth.admin.updateUserById(user.id, {
-      app_metadata: { ...user.app_metadata, role: invite.role, school_id: invite.school_id },
-      user_metadata: { ...user.user_metadata, role: invite.role },
+      app_metadata: claims.app_metadata,
+      user_metadata: claims.user_metadata,
     })
     return NextResponse.json({
       ok: true,

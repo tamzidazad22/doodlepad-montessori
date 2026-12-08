@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getUserRole } from '@/lib/auth/roles'
+import { getUserRole, isOperatorRole } from '@/lib/auth/roles'
+import { findActiveOperatorSchoolId } from '@/lib/auth/operator'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import {
   buildStudentCheckMutation,
@@ -17,7 +18,7 @@ export async function POST(req: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const role = getUserRole(user)
-  if (role !== 'operator' && role !== 'teacher_guide') {
+  if (!isOperatorRole(role) && role !== 'teacher_guide') {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
@@ -26,11 +27,13 @@ export async function POST(req: NextRequest) {
   let timeZone = 'America/New_York'
   let teacherStudentIds: string[] | null = null
 
-  if (role === 'operator') {
+  if (isOperatorRole(role)) {
+    const { schoolId: opSchoolId } = await findActiveOperatorSchoolId(user.id, admin)
+    if (!opSchoolId) return NextResponse.json({ error: 'No school found' }, { status: 404 })
     const { data: school } = await admin
       .from('schools')
       .select('id, time_zone')
-      .eq('operator_id', user.id)
+      .eq('id', opSchoolId)
       .maybeSingle()
     if (!school) return NextResponse.json({ error: 'No school found' }, { status: 404 })
     schoolId = school.id

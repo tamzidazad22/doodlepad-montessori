@@ -4,6 +4,76 @@ import type { SupabaseClient, User } from '@supabase/supabase-js'
 
 export const INVITE_DAYS = 14
 
+export const ROLE_PRIORITY: Record<string, number> = {
+  super_admin: 100,
+  admin: 90,
+  school_admin: 80,
+  operator: 80,
+  teacher_guide: 50,
+  teacher: 50,
+  parent: 20,
+  student: 10,
+}
+
+export function resolveMergedAuthClaims(
+  user: User | { id?: string; email?: string | null; app_metadata?: Record<string, unknown>; user_metadata?: Record<string, unknown>; [key: string]: unknown },
+  newRole: 'teacher_guide' | 'parent' | 'operator',
+  newSchoolId: string,
+  operatorName?: string | null,
+) {
+  const existingRole = (user.app_metadata?.role as string) || (user.user_metadata?.role as string) || ''
+  const rawExisting = [
+    ...(Array.isArray(user.app_metadata?.roles) ? (user.app_metadata.roles as string[]) : []),
+    ...(Array.isArray(user.user_metadata?.roles) ? (user.user_metadata.roles as string[]) : []),
+    ...(existingRole ? [existingRole] : []),
+  ]
+  const existingRoles = Array.from(new Set(rawExisting.filter(Boolean)))
+  const roles = Array.from(new Set([...existingRoles, newRole]))
+
+  const existingPriority = ROLE_PRIORITY[existingRole] ?? 0
+  const newPriority = ROLE_PRIORITY[newRole] ?? 0
+
+  const isExistingHigher = existingPriority > newPriority
+  const effectiveRole = isExistingHigher ? existingRole : newRole
+  const effectiveSchoolId = isExistingHigher
+    ? ((user.app_metadata?.school_id as string) || newSchoolId)
+    : newSchoolId
+
+  const existingParentSchoolIds: string[] = Array.isArray(user.app_metadata?.parent_school_ids)
+    ? (user.app_metadata.parent_school_ids as string[])
+    : []
+  const parentSchoolIds =
+    newRole === 'parent'
+      ? Array.from(new Set([...existingParentSchoolIds, newSchoolId]))
+      : existingParentSchoolIds
+
+  const app_metadata: Record<string, unknown> = {
+    ...user.app_metadata,
+    role: effectiveRole,
+    roles,
+    school_id: effectiveSchoolId,
+    ...(parentSchoolIds.length > 0 ? { parent_school_ids: parentSchoolIds } : {}),
+  }
+
+  const user_metadata: Record<string, unknown> = {
+    ...user.user_metadata,
+    ...(newRole === 'operator' && operatorName && !user.user_metadata?.full_name
+      ? { full_name: operatorName }
+      : {}),
+    role: effectiveRole,
+    roles,
+  }
+
+  return {
+    role: effectiveRole,
+    roles,
+    school_id: effectiveSchoolId,
+    parent_school_ids: parentSchoolIds,
+    app_metadata,
+    user_metadata,
+  }
+}
+
 export function newInviteToken() {
   return randomBytes(32).toString('base64url')
 }
@@ -348,15 +418,10 @@ export async function acceptInvite(
     operatorName = typeof schoolOperator.name === 'string' ? schoolOperator.name.trim() : null
   }
 
+  const claims = resolveMergedAuthClaims(user, invite.role, invite.school_id, operatorName)
   const { error: roleError } = await admin.auth.admin.updateUserById(user.id, {
-    app_metadata: { ...user.app_metadata, role: invite.role, school_id: invite.school_id },
-    user_metadata: {
-      ...user.user_metadata,
-      ...(invite.role === 'operator' && operatorName && !user.user_metadata?.full_name
-        ? { full_name: operatorName }
-        : {}),
-      role: invite.role,
-    },
+    app_metadata: claims.app_metadata,
+    user_metadata: claims.user_metadata,
   })
   if (roleError) return { ok: false, error: 'The invitation could not be accepted.', status: 500 }
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole, isOperatorRole } from '@/lib/auth/roles'
+import { findActiveOperatorSchoolId } from '@/lib/auth/operator'
 import { getPrimarySchoolIdForUser } from '@/lib/school-context'
 import {
   exportStaffTimeEntriesCsv,
@@ -33,12 +34,8 @@ export async function GET(req: NextRequest) {
   const admin = createAdminClient()
   let schoolId = await getPrimarySchoolIdForUser(user, role)
   if (!schoolId) {
-    const { data: fallbackSchool } = await admin
-      .from('schools')
-      .select('id')
-      .eq('operator_id', user.id)
-      .maybeSingle()
-    schoolId = fallbackSchool?.id ?? null
+    const { schoolId: opSchoolId } = await findActiveOperatorSchoolId(user.id, admin)
+    schoolId = opSchoolId
   }
 
   if (!schoolId) return NextResponse.json({ error: 'No school found' }, { status: 404 })

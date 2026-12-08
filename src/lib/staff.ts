@@ -2,6 +2,7 @@ import type { User } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isOperatorRole } from '@/lib/auth/roles'
 import type { UserRole } from '@/lib/auth/roles'
+import { findActiveOperatorSchoolId } from '@/lib/auth/operator'
 
 export type StaffMember = {
   id: string
@@ -21,8 +22,8 @@ export async function getSchoolIdForTeachingUser(user: User | null, role: UserRo
   const admin = createAdminClient()
 
   if (isOperatorRole(role)) {
-    const { data: school } = await admin.from('schools').select('id').eq('operator_id', user.id).maybeSingle()
-    return school?.id || null
+    const { schoolId } = await findActiveOperatorSchoolId(user.id, admin)
+    return schoolId
   }
 
   if (role === 'teacher_guide') {

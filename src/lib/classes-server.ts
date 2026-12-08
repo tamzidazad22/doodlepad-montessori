@@ -2,6 +2,7 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole, isOperatorRole } from '@/lib/auth/roles'
+import { isSuperAdmin } from '@/lib/admin-access'
 import { getPrimarySchoolIdForUser } from '@/lib/school-context'
 
 export async function getClassesContext() {
@@ -29,6 +30,7 @@ export async function getClassesContext() {
     schoolId,
     setupClassCount: Number(schoolRes.data?.setup_class_count) || 1,
     isOperator: isOperatorRole(role),
+    isSuperAdmin: isSuperAdmin(user),
     role,
     currentStaffId,
   } as const

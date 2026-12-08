@@ -11,6 +11,15 @@ const invites = loadTypescript(path('src/lib/invitations.ts'), {
   'node:crypto': crypto,
 })
 
+const familiesServer = loadTypescript(path('src/lib/families-server.ts'), {
+  'server-only': {},
+  '@/lib/families': loadTypescript(path('src/lib/families.ts')),
+  '@/lib/admission-access': {
+    isAdmitted: () => true,
+    isMissingColumn: () => false,
+  },
+})
+
 const stubAdminForInvites = (tables, writes = []) => ({
   from: (table) => {
     let filters = []
@@ -275,6 +284,7 @@ function createRouteHarness({
       findInviteByToken: async () => invite,
       inviteState: () => 'ok',
       acceptInvite: async () => acceptInviteResult,
+      resolveMergedAuthClaims: invites.resolveMergedAuthClaims,
     },
     '@/lib/auth/roles': {
       getRoleHomePath: (role) => `/${role}`,
@@ -349,4 +359,173 @@ test('POST /api/invitations/accept: new auth user creates account and signs in',
   assert.equal(res.body.ok, true)
   assert.equal(res.body.role, 'teacher_guide')
   assert.equal(getSignedInUser().email, 'existing@doodlepad.test')
+})
+
+test('resolveMergedAuthClaims enforces role priority and preserves higher privileged roles', () => {
+  // Super admin accepts parent
+  const superAdmin = { app_metadata: { role: 'super_admin', school_id: 's-main' } }
+  const r1 = invites.resolveMergedAuthClaims(superAdmin, 'parent', 's-other')
+  assert.equal(r1.role, 'super_admin')
+  assert.equal(r1.school_id, 's-main')
+  assert.deepEqual(r1.roles, ['super_admin', 'parent'])
+  assert.deepEqual(r1.parent_school_ids, ['s-other'])
+
+  // Operator accepts teacher_guide
+  const operator = { app_metadata: { role: 'operator', school_id: 's-1' } }
+  const r2 = invites.resolveMergedAuthClaims(operator, 'teacher_guide', 's-2')
+  assert.equal(r2.role, 'operator')
+  assert.equal(r2.school_id, 's-1')
+  assert.deepEqual(r2.roles, ['operator', 'teacher_guide'])
+
+  // Parent accepts operator (operator has higher priority than parent)
+  const parent = { app_metadata: { role: 'parent', school_id: 's-1', parent_school_ids: ['s-1'] } }
+  const r3 = invites.resolveMergedAuthClaims(parent, 'operator', 's-2')
+  assert.equal(r3.role, 'operator')
+  assert.equal(r3.school_id, 's-2')
+  assert.deepEqual(r3.roles, ['parent', 'operator'])
+  assert.deepEqual(r3.parent_school_ids, ['s-1'])
+})
+
+test('role preservation in acceptInvite when operator accepts parent invite', async () => {
+  const writes = []
+  const tables = {
+    schools: [{ id: 'school-a', operator_id: 'u-op' }],
+    families: [{ id: 'fam-b', school_id: 'school-b', email: 'operator@example.test', user_id: null, status: 'active' }],
+  }
+
+  const inviteToSchoolB = {
+    id: 'inv-parent-b',
+    school_id: 'school-b',
+    role: 'parent',
+    email: 'operator@example.test',
+    family_id: 'fam-b',
+    staff_member_id: null,
+    expires_at: '2030-01-01',
+    accepted_at: null,
+    revoked_at: null,
+  }
+
+  const operatorUser = {
+    id: 'u-op',
+    email: 'operator@example.test',
+    app_metadata: { role: 'operator', school_id: 'school-a' },
+    user_metadata: { role: 'operator' },
+  }
+
+  const result = await invites.acceptInvite(stubAdminForInvites(tables, writes), inviteToSchoolB, operatorUser)
+  assert.equal(result.ok, true)
+  assert.equal(result.role, 'parent')
+
+  // Verify family row was claimed
+  const famWrite = writes.find((w) => w[0] === 'families')
+  assert.ok(famWrite, 'families table should be updated')
+  assert.equal(famWrite[2].user_id, 'u-op')
+
+  // Verify auth claims preserved operator role and school_id while recording parent role and parent_school_ids
+  const authWrite = writes.find((w) => w[0] === 'auth')
+  assert.ok(authWrite, 'auth updateUserById should be called')
+  const { app_metadata, user_metadata } = authWrite[2]
+  assert.equal(app_metadata.role, 'operator', 'Higher privilege operator role must be preserved in app_metadata')
+  assert.equal(app_metadata.school_id, 'school-a', 'Original school_id must be preserved in app_metadata')
+  assert.deepEqual(app_metadata.roles, ['operator', 'parent'], 'app_metadata.roles should contain both operator and parent')
+  assert.deepEqual(app_metadata.parent_school_ids, ['school-b'], 'app_metadata.parent_school_ids should record school-b')
+  assert.equal(user_metadata.role, 'operator', 'Higher privilege operator role must be preserved in user_metadata')
+  assert.deepEqual(user_metadata.roles, ['operator', 'parent'])
+})
+
+test('auto-healing in getParentFamilyIds when user_id is null in families table', async () => {
+  const updates = []
+  const familiesTable = [
+    {
+      id: 'fam-101',
+      school_id: 'school-alpha',
+      email: 'parent@example.test',
+      user_id: null,
+      status: 'active',
+    },
+  ]
+
+  const mockAdmin = {
+    from: (table) => {
+      let filters = []
+      let inFilters = []
+      const q = {
+        select: () => q,
+        eq: (col, val) => {
+          filters.push([col, val])
+          return q
+        },
+        ilike: (col, val) => {
+          filters.push(['ilike', col, val])
+          return q
+        },
+        in: (col, vals) => {
+          inFilters.push([col, vals])
+          return q
+        },
+        update: (patch) => {
+          const write = { table, patch, inFilters, filters }
+          updates.push(write)
+          return q
+        },
+        then: (resolve) => {
+          if (table === 'families') {
+            const userIdFilter = filters.find(([col]) => col === 'user_id')
+            if (userIdFilter) {
+              const matched = familiesTable.filter((r) => r.user_id === userIdFilter[1] && r.status === 'active')
+              return resolve({ data: matched, error: null })
+            }
+            const emailFilter = filters.find(([mode, col]) => mode === 'ilike' && col === 'email')
+            if (emailFilter) {
+              const schoolFilter = filters.find(([col]) => col === 'school_id')
+              const matched = familiesTable.filter((r) => {
+                if (r.status !== 'active') return false
+                if (r.email.toLowerCase() !== emailFilter[2].toLowerCase()) return false
+                if (schoolFilter && r.school_id !== schoolFilter[1]) return false
+                return true
+              })
+              return resolve({ data: matched, error: null })
+            }
+          }
+          return resolve({ data: [], error: null })
+        },
+      }
+      return q
+    },
+    auth: {
+      admin: {
+        getUserById: async (id) => ({
+          data: {
+            user: {
+              id,
+              email: 'parent@example.test',
+              app_metadata: { school_id: 'school-alpha' },
+            },
+          },
+          error: null,
+        }),
+      },
+    },
+  }
+
+  // 1. Pass user object
+  const userObj = {
+    id: 'u-parent-99',
+    email: 'parent@example.test',
+    app_metadata: { school_id: 'school-alpha' },
+  }
+  const result1 = await familiesServer.getParentFamilyIds(mockAdmin, userObj)
+  assert.deepEqual(result1, ['fam-101'])
+  assert.equal(updates.length, 1)
+  assert.equal(updates[0].table, 'families')
+  assert.equal(updates[0].patch.user_id, 'u-parent-99')
+  assert.ok(updates[0].patch.updated_at)
+  assert.deepEqual(updates[0].inFilters, [['id', ['fam-101']]])
+
+  // 2. Pass string userId and verify auth fallback
+  updates.length = 0
+  const result2 = await familiesServer.getParentFamilyIds(mockAdmin, 'u-parent-99')
+  assert.deepEqual(result2, ['fam-101'])
+  assert.equal(updates.length, 1)
+  assert.equal(updates[0].patch.user_id, 'u-parent-99')
 })

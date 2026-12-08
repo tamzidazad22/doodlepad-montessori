@@ -17,8 +17,8 @@ export type FamilyRecord = {
   status: 'active' | 'inactive'
 }
 
-async function findActiveOperatorSchoolId(userId: string) {
-  const admin = createAdminClient()
+export async function findActiveOperatorSchoolId(userId: string, adminClient?: any) {
+  const admin = adminClient || createAdminClient()
   const { data: ownedSchool, error: ownedError } = await admin
     .from('schools')
     .select('id')
@@ -46,6 +46,27 @@ async function findActiveOperatorSchoolId(userId: string) {
     .eq('id', membership.school_id)
     .maybeSingle()
   return { schoolId: (memberSchool?.id as string | undefined) ?? null, error: schoolError }
+}
+
+export async function getOperatorSchoolIds(userId: string, adminClient?: any): Promise<string[]> {
+  const admin = adminClient || createAdminClient()
+  const [ownedSchools, memberships] = await Promise.all([
+    admin.from('schools').select('id').eq('operator_id', userId),
+    admin
+      .from('school_operators')
+      .select('school_id')
+      .eq('user_id', userId)
+      .eq('status', 'active')
+      .order('created_at', { ascending: true }),
+  ])
+  return Array.from(
+    new Set(
+      [
+        ...(ownedSchools.data ?? []).map((s: { id: string }) => s.id),
+        ...(memberships.data ?? []).map((m: { school_id: string }) => m.school_id),
+      ].filter(Boolean),
+    ),
+  )
 }
 
 /** The signed-in operator and their school, for routes only operators may call. */

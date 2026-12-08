@@ -31,12 +31,20 @@ export const KNOWN_SCHOOL_PREFIXES: Record<string, string> = {
   '7128131a-5a4a-422a-b07f-0aca6b7b92fe': '16', // Test Childcare
 }
 
+const DYNAMIC_SCHOOL_CACHE = new Map<string, string>()
+
+export function registerSchoolPrefix(schoolId: string, prefix: string) {
+  DYNAMIC_SCHOOL_CACHE.set(prefix, schoolId)
+}
+
 export function getSchoolNumericCode(schoolId?: string | null): string {
   if (schoolId && KNOWN_SCHOOL_PREFIXES[schoolId]) {
     return KNOWN_SCHOOL_PREFIXES[schoolId]
   }
   if (schoolId) {
-    return String(10 + (hashString(schoolId) % 90))
+    const code = String(10 + (hashString(schoolId) % 90))
+    DYNAMIC_SCHOOL_CACHE.set(code, schoolId)
+    return code
   }
   return '21'
 }
@@ -45,6 +53,42 @@ export function getSchoolIdFromNumericCode(prefix: string): string | null {
   for (const [id, code] of Object.entries(KNOWN_SCHOOL_PREFIXES)) {
     if (code === prefix) return id
   }
+  return DYNAMIC_SCHOOL_CACHE.get(prefix) ?? null
+}
+
+export async function lookupSchoolIdFromNumericCode(
+  prefix: string,
+  client?: any,
+): Promise<string | null> {
+  const cachedId = getSchoolIdFromNumericCode(prefix)
+  if (cachedId) return cachedId
+
+  if (!client) {
+    try {
+      const { createAdminClient } = await import('@/lib/supabase/admin')
+      client = createAdminClient()
+    } catch {
+      return null
+    }
+  }
+
+  try {
+    const { data: schools } = await client.from('schools').select('id')
+    if (schools && Array.isArray(schools)) {
+      for (const s of schools) {
+        if (s.id) {
+          const derivedCode = getSchoolNumericCode(s.id)
+          DYNAMIC_SCHOOL_CACHE.set(derivedCode, s.id)
+          if (derivedCode === prefix) {
+            return s.id
+          }
+        }
+      }
+    }
+  } catch {
+    // DB lookup fallback failure handled gracefully
+  }
+
   return null
 }
 
