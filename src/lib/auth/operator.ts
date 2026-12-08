@@ -23,7 +23,6 @@ export async function findActiveOperatorSchoolId(userId: string, adminClient?: a
     .from('schools')
     .select('id')
     .eq('operator_id', userId)
-    .limit(1)
     .maybeSingle()
   if (ownedError) return { schoolId: null, error: ownedError }
   if (ownedSchool) return { schoolId: ownedSchool.id as string, error: null }
