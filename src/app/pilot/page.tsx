@@ -42,7 +42,7 @@ export default function PilotPage() {
           </Link>
           <Link
             href="/login"
-            className="text-sm font-semibold text-[#64748B] transition hover:text-[#0F172A]"
+            className="rounded-lg bg-[#0F172A] px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1E293B]"
           >
             Sign in
           </Link>
