@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { requireOperatorSchool } from '@/lib/auth/operator'
+import { requireOperatorSchool, requireTeacherOrOperatorSchool } from '@/lib/auth/operator'
 import { fetchSubmissions, fetchStudentSubmission, createSubmission, gradeSubmission } from '@/lib/assignments-server'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { getUserRole } from '@/lib/auth/roles'
@@ -66,7 +66,7 @@ export async function GET(
       return NextResponse.json({ submissions: submission ? [submission] : [] })
     }
 
-    const access = await requireOperatorSchool()
+    const access = await requireTeacherOrOperatorSchool()
     if ('error' in access) return fail(access.error, access.status)
     const submissions = await fetchSubmissions(admin, access.schoolId, assignmentId)
     return NextResponse.json({ submissions })
@@ -120,7 +120,7 @@ export async function POST(
       resolvedStudentId = student.id as string
       resolvedSchoolId = student.school_id as string
     } else {
-      const access = await requireOperatorSchool()
+      const access = await requireTeacherOrOperatorSchool()
       if ('error' in access) return fail(access.error, access.status)
       const { data: student, error: studentError } = await admin
         .from('students')
@@ -184,7 +184,7 @@ export async function POST(
 // Body: { submissionId, status: 'reviewed'|'revision_requested', score?, masteryRating?, feedback?, revisionNote? }
 export async function PATCH(req: NextRequest) {
   try {
-    const access = await requireOperatorSchool()
+    const access = await requireTeacherOrOperatorSchool()
     if ('error' in access) return fail(access.error, access.status)
     const body = await req.json().catch(() => null)
     if (!body || typeof body !== 'object') return fail('Send the grade as JSON.', 400)

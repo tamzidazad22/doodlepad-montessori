@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { requireOperatorSchool } from '@/lib/auth/operator'
+import { requireTeacherOrOperatorSchool } from '@/lib/auth/operator'
 import { fetchAssignment, updateAssignment } from '@/lib/assignments-server'
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
@@ -11,7 +11,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const access = await requireOperatorSchool()
+    const access = await requireTeacherOrOperatorSchool()
     if ('error' in access) return fail(access.error, access.status)
     const { id } = await params
     const assignment = await fetchAssignment(createAdminClient(), access.schoolId, id)
@@ -28,7 +28,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const access = await requireOperatorSchool()
+    const access = await requireTeacherOrOperatorSchool()
     if ('error' in access) return fail(access.error, access.status)
     const { id } = await params
     const body = await req.json().catch(() => null)
@@ -77,7 +77,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const access = await requireOperatorSchool()
+    const access = await requireTeacherOrOperatorSchool()
     if ('error' in access) return fail(access.error, access.status)
     const { id } = await params
     await updateAssignment(createAdminClient(), access.schoolId, id, { status: 'archived' })

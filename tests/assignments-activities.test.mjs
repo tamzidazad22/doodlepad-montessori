@@ -275,7 +275,7 @@ test('API route files exist and enforce access control and parameters', () => {
   // GET & POST in route.ts
   assert.match(routeIndex, /export async function GET/)
   assert.match(routeIndex, /export async function POST/)
-  assert.match(routeIndex, /requireOperatorSchool/)
+  assert.match(routeIndex, /requireTeacherOrOperatorSchool/)
 
   // GET, PATCH & DELETE in [id]/route.ts
   assert.match(routeDetail, /export async function GET/)
@@ -300,6 +300,51 @@ test('Assignments page component authenticates and renders client component', ()
   assert.match(pageSrc, /getPrimarySchoolContextForUser/)
   assert.match(pageSrc, /AssignmentsClient/)
   assert.match(pageSrc, /role === 'student'/)
+})
+
+// -----------------------------------------------------------------------------
+// 8. Teacher/Operator Auth Helper
+// -----------------------------------------------------------------------------
+test('requireTeacherOrOperatorSchool is exported from src/lib/auth/operator.ts', () => {
+  const operatorSrc = read('src/lib/auth/operator.ts')
+  assert.match(operatorSrc, /export async function requireTeacherOrOperatorSchool/)
+})
+
+test('requireTeacherOrOperatorSchool handles teacher_guide role path', () => {
+  const operatorSrc = read('src/lib/auth/operator.ts')
+  assert.match(operatorSrc, /role === 'teacher_guide'/)
+  assert.match(operatorSrc, /getTeacherWorkspace/)
+  assert.match(operatorSrc, /isTeacher: true/)
+})
+
+test('requireTeacherOrOperatorSchool handles operator role path', () => {
+  const operatorSrc = read('src/lib/auth/operator.ts')
+  assert.match(operatorSrc, /isOperatorRole\(role\)/)
+  assert.match(operatorSrc, /isOperator: true/)
+})
+
+test('requireTeacherOrOperatorSchool rejects non-teacher non-operator roles', () => {
+  const operatorSrc = read('src/lib/auth/operator.ts')
+  assert.match(operatorSrc, /Only teachers and school operators can do this/)
+})
+
+test('assignment routes use requireTeacherOrOperatorSchool for teacher access', () => {
+  const routeIndex = read('src/app/api/assignments/route.ts')
+  const routeDetail = read('src/app/api/assignments/[id]/route.ts')
+  const routeSubmissions = read('src/app/api/assignments/[id]/submissions/route.ts')
+
+  assert.match(routeIndex, /requireTeacherOrOperatorSchool/)
+  assert.doesNotMatch(routeIndex, /requireOperatorSchool[^)]/)
+  assert.match(routeDetail, /requireTeacherOrOperatorSchool/)
+  assert.doesNotMatch(routeDetail, /requireOperatorSchool[^)]/)
+  assert.match(routeSubmissions, /requireTeacherOrOperatorSchool/)
+  // Submissions PATCH (grade) also allows teachers
+  assert.match(routeSubmissions, /requireTeacherOrOperatorSchool/)
+})
+
+test('POST /api/assignments sanitizes missing subject to General', () => {
+  const routeIndex = read('src/app/api/assignments/route.ts')
+  assert.match(routeIndex, /subject\.trim\(\) \? subject\.trim\(\) : 'General'/)
 })
 
 test('AssignmentsClient handles builder, speedgrader, and student station', () => {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { requireOperatorSchool } from '@/lib/auth/operator'
+import { requireTeacherOrOperatorSchool } from '@/lib/auth/operator'
 import { fetchAssignments, createAssignment } from '@/lib/assignments-server'
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
@@ -8,7 +8,7 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 // GET /api/assignments?classId=...&sessionId=...&status=...
 export async function GET(req: NextRequest) {
   try {
-    const access = await requireOperatorSchool()
+    const access = await requireTeacherOrOperatorSchool()
     if ('error' in access) return fail(access.error, access.status)
     const p = req.nextUrl.searchParams
     const assignments = await fetchAssignments(createAdminClient(), access.schoolId, {
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
 // POST /api/assignments  { title, classId?, sessionId?, subject?, instructions?, objectives?, submissionTypes?, gradingType?, points?, dueDate?, status? }
 export async function POST(req: NextRequest) {
   try {
-    const access = await requireOperatorSchool()
+    const access = await requireTeacherOrOperatorSchool()
     if ('error' in access) return fail(access.error, access.status)
     const body = await req.json().catch(() => null)
     if (!body || typeof body !== 'object') return fail('Send the assignment as JSON.', 400)
@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
       title: title.trim(),
       class_id: typeof classId === 'string' ? classId : null,
       session_id: typeof sessionId === 'string' ? sessionId : null,
-      subject: typeof subject === 'string' ? subject : undefined,
+      subject: typeof subject === 'string' && subject.trim() ? subject.trim() : 'General',
       instructions: typeof instructions === 'string' ? instructions : undefined,
       objectives: Array.isArray(objectives) ? (objectives as string[]) : undefined,
       submission_types: Array.isArray(submissionTypes) ? (submissionTypes as string[]) : undefined,

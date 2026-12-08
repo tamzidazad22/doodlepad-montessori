@@ -155,6 +155,34 @@ export async function requireStudentManager(studentId: string): Promise<
   }
 }
 
+/** Teacher or operator — both may manage assignments. */
+export async function requireTeacherOrOperatorSchool(): Promise<
+  { user: User; schoolId: string; role: string; isOperator: boolean; isTeacher: boolean } | Failure
+> {
+  const db = await createClient()
+  const {
+    data: { user },
+  } = await db.auth.getUser()
+  if (!user) return { error: 'Sign in to continue.', status: 401 }
+  const role = getUserRole(user)
+  if (isOperatorRole(role)) {
+    const { schoolId, error } = await findActiveOperatorSchoolId(user.id)
+    if (error) return { error: 'Your school could not be loaded.', status: 503 }
+    if (!schoolId) return { error: 'Set up your school first.', status: 403 }
+    return { user, schoolId, role, isOperator: true, isTeacher: false }
+  }
+  if (role === 'teacher_guide') {
+    try {
+      const workspace = await getTeacherWorkspace(user)
+      if (!workspace?.schoolId) return { error: 'Your school could not be loaded.', status: 403 }
+      return { user, schoolId: workspace.schoolId, role, isOperator: false, isTeacher: true }
+    } catch {
+      return { error: 'Your school could not be loaded.', status: 403 }
+    }
+  }
+  return { error: 'Only teachers and school operators can do this.', status: 403 }
+}
+
 /**
  * Who may post announcements: the operator (anywhere in the school) or a teacher (only to their own
  * classes). `classIds` is null for an operator, who is not limited to particular classes.
