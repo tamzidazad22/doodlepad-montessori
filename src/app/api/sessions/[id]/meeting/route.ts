@@ -10,6 +10,28 @@ type SessionRow = {
   student_ids: string[] | null
   guide_ids: string[] | null
   activity_snapshot: Record<string, unknown> | null
+  private_notes: string | null
+}
+
+function resolveSessionMeetingUrl(session: SessionRow): string | null {
+  const snap = (session.activity_snapshot ?? {}) as Record<string, unknown>
+  if (typeof snap.meeting_url === 'string' && snap.meeting_url.trim() && !snap.meeting_url.includes('jit.si')) {
+    return snap.meeting_url.trim()
+  }
+  const resources = Array.isArray(snap.resources) ? snap.resources : []
+  for (const r of resources) {
+    if (r && typeof r === 'object' && typeof (r as any).url === 'string') {
+      const u = ((r as any).url as string).trim()
+      if (/(meet\.google\.com|zoom\.us|teams\.microsoft\.com)/i.test(u) || /^https?:\/\//i.test(u)) {
+        return u
+      }
+    }
+  }
+  if (typeof session.private_notes === 'string' && session.private_notes) {
+    const match = session.private_notes.match(/(https?:\/\/(?:meet\.google\.com|zoom\.us\/j|teams\.microsoft\.com\/l)[^\s]*)/i)
+    if (match) return match[1]
+  }
+  return null
 }
 
 function generateMeetUrl(): string {
@@ -22,7 +44,7 @@ async function fetchSession(sessionId: string): Promise<SessionRow | null> {
   const admin = createAdminClient()
   const { data, error } = await admin
     .from('learning_sessions')
-    .select('id,school_id,class_id,student_ids,guide_ids,activity_snapshot')
+    .select('id,school_id,class_id,student_ids,guide_ids,activity_snapshot,private_notes')
     .eq('id', sessionId)
     .maybeSingle()
   if (error) throw error
@@ -42,6 +64,8 @@ export async function GET(
     if (!session) return NextResponse.json({ error: 'Session not found.' }, { status: 404 })
 
     const snap = (session.activity_snapshot ?? {}) as Record<string, unknown>
+    const configuredUrl = resolveSessionMeetingUrl(session)
+    const effectiveUrl = (snap.meeting_url as string) || configuredUrl || null
 
     if (a.role === 'student') {
       if (
@@ -53,7 +77,7 @@ export async function GET(
       if (snap.meeting_active !== true) {
         return NextResponse.json({ active: false, meet_url: null, message: 'Online Session has not started yet.' })
       }
-      return NextResponse.json({ active: true, meet_url: (snap.meeting_url as string) || null, label: 'Online Session' })
+      return NextResponse.json({ active: true, meet_url: effectiveUrl, label: 'Online Session' })
     }
 
     if (a.role === 'parent') {
@@ -63,7 +87,7 @@ export async function GET(
       if (snap.meeting_active !== true) {
         return NextResponse.json({ active: false, meet_url: null, message: 'Online Session has not started yet.' })
       }
-      return NextResponse.json({ active: true, meet_url: (snap.meeting_url as string) || null, label: 'Online Session' })
+      return NextResponse.json({ active: true, meet_url: effectiveUrl, label: 'Online Session' })
     }
 
     if (!a.schoolIds.includes(session.school_id)) {
@@ -72,7 +96,8 @@ export async function GET(
 
     return NextResponse.json({
       active: Boolean(snap.meeting_active),
-      meet_url: (snap.meeting_url as string) || null,
+      meet_url: effectiveUrl,
+      configured_url: configuredUrl,
     })
   } catch {
     return NextResponse.json({ error: 'Could not load session meeting status.' }, { status: 500 })
@@ -130,7 +155,7 @@ export async function POST(
       const existingUrl =
         typeof snap.meeting_url === 'string' && !snap.meeting_url.includes('jit.si')
           ? snap.meeting_url.trim()
-          : ''
+          : resolveSessionMeetingUrl(session) || ''
       const effectiveUrl = rawUrl || existingUrl || generateMeetUrl()
 
       const newSnap = {

@@ -643,7 +643,7 @@ function Studio({
     const existingUrl = meeting?.meet_url ?? ''
     if (existingUrl && !existingUrl.includes('jit.si')) {
       setCustomUrlInput(existingUrl)
-      setMeetingProvider(existingUrl.includes('meet.google.com') ? 'google_meet' : 'custom')
+      setMeetingProvider('custom')
     } else {
       setCustomUrlInput('')
       setMeetingProvider('google_meet')
@@ -1237,9 +1237,17 @@ function Studio({
                   <button
                     type="button"
                     disabled={meetingLoading || (!session && !targetSession)}
-                    onClick={() => openMeetingModal()}
+                    onClick={() => {
+                      if (meeting?.meet_url) {
+                        void handleMeetingAction('start', meeting.meet_url)
+                      } else {
+                        openMeetingModal()
+                      }
+                    }}
                     title={
-                      !session && targetSession
+                      meeting?.meet_url
+                        ? `Start Online Session (${meeting.meet_url})`
+                        : !session && targetSession
                         ? `Start online session for ${targetSession.title}`
                         : !session
                         ? 'No sessions scheduled for this class'
@@ -1249,14 +1257,20 @@ function Studio({
                   >
                     <Video className="h-3.5 w-3.5" />
                     Start Online Session
+                    {meeting?.meet_url && (
+                      <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200 ml-0.5">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                        Linked
+                      </span>
+                    )}
                   </button>
                   <button
                     type="button"
                     disabled={meetingLoading || (!session && !targetSession)}
                     onClick={() => openMeetingModal()}
-                    title="Set custom meeting URL"
-                    aria-label="Set custom meeting URL"
-                    className="inline-flex h-9 w-8 items-center justify-center border-l border-[var(--line)] text-slate-500 hover:text-slate-800 hover:bg-[var(--bg-soft)] transition-colors disabled:opacity-50"
+                    title={meeting?.meet_url ? `Session meeting URL: ${meeting.meet_url} (click to view/edit)` : 'Set custom meeting URL'}
+                    aria-label={meeting?.meet_url ? `Session meeting URL: ${meeting.meet_url}` : 'Set custom meeting URL'}
+                    className={`inline-flex h-9 w-8 items-center justify-center border-l border-[var(--line)] transition-colors disabled:opacity-50 ${meeting?.meet_url ? 'text-emerald-600 bg-emerald-50/40 hover:bg-emerald-100' : 'text-slate-500 hover:text-slate-800 hover:bg-[var(--bg-soft)]'}`}
                   >
                     <Link2 className="h-3.5 w-3.5" />
                   </button>
@@ -1682,6 +1696,22 @@ function Studio({
                 Choose how to run the online session for your students.
               </DialogDescription>
             </DialogHeader>
+            {meeting?.meet_url && (
+              <div className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-900">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold flex items-center gap-1.5">
+                    <Video className="h-3.5 w-3.5 text-emerald-600" />
+                    Configured Session Link
+                  </span>
+                  <span className="text-[10px] font-bold uppercase text-emerald-700 bg-emerald-100/80 px-1.5 py-0.5 rounded">
+                    Active
+                  </span>
+                </div>
+                <p className="mt-1 font-mono text-[11px] text-emerald-800 break-all select-all">
+                  {meeting.meet_url}
+                </p>
+              </div>
+            )}
             <div className="mt-4 space-y-3">
               <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[var(--line)] p-4 hover:border-[var(--navy)] transition-colors has-[:checked]:border-[var(--navy)] has-[:checked]:bg-[var(--bg-soft)]">
                 <input
@@ -1693,8 +1723,8 @@ function Studio({
                   className="mt-0.5 accent-[var(--navy)]"
                 />
                 <div>
-                  <p className="text-sm font-semibold text-[var(--navy)]">Instant Google Meet <span className="ml-1.5 rounded-full bg-[var(--emerald-tint)] px-2 py-0.5 text-[11px] font-semibold text-[var(--emerald-dark)]">Recommended</span></p>
-                  <p className="mt-0.5 text-xs text-slate-500">Generates a Google Meet room (meet.google.com/xxx-yyyy-zzz) accessible to all enrolled students and parents.</p>
+                  <p className="text-sm font-semibold text-[var(--navy)]">Instant Video Room <span className="ml-1.5 rounded-full bg-[var(--emerald-tint)] px-2 py-0.5 text-[11px] font-semibold text-[var(--emerald-dark)]">Recommended</span></p>
+                  <p className="mt-0.5 text-xs text-slate-500">Generates a video room (meet.google.com/xxx-yyyy-zzz) accessible to all enrolled students and parents.</p>
                 </div>
               </label>
               <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[var(--line)] p-4 hover:border-[var(--navy)] transition-colors has-[:checked]:border-[var(--navy)] has-[:checked]:bg-[var(--bg-soft)]">
