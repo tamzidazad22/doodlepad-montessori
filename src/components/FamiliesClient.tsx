@@ -72,6 +72,10 @@ export default function FamiliesClient({
   const [parsedCsv, setParsedCsv] = useState<ParseCsvResult | null>(null)
   const [bulkImporting, setBulkImporting] = useState(false)
   const [bulkNotice, setBulkNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
+  const [archiveTarget, setArchiveTarget] = useState<{ family: FamilyView; nextStatus: 'active' | 'inactive' } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<FamilyView | null>(null)
+  const [deleteLoading, setDeleteLoading] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -182,7 +186,6 @@ export default function FamiliesClient({
   }
 
   const archive = async (family: FamilyView, status: 'active' | 'inactive') => {
-    if (status === 'inactive' && !window.confirm(`Archive ${family.name}’s family? Their children become inactive and the parent loses access. You can restore them later.`)) return
     const res = await fetch(`/api/families/${family.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -191,6 +194,22 @@ export default function FamiliesClient({
     const data = await res.json().catch(() => ({}))
     if (res.ok && data.family) replace(data.family)
     else setError(data.error || 'That did not save. Please try again.')
+  }
+
+  const deleteFamily = async (family: FamilyView) => {
+    setDeleteLoading(true)
+    setDeleteError(null)
+    const res = await fetch(`/api/families/${family.id}`, { method: 'DELETE' })
+    const data = await res.json().catch(() => ({}))
+    setDeleteLoading(false)
+    if (res.ok && data.ok) {
+      setFamilies((current) => current.filter((f) => f.id !== family.id))
+      setOpen(null)
+      setDeleteTarget(null)
+      setDeleteError(null)
+    } else {
+      setDeleteError(data.error || 'Could not delete family. Please try again.')
+    }
   }
 
   const setAudience = async (family: FamilyView, audience: string) => {
@@ -341,7 +360,7 @@ export default function FamiliesClient({
           </div>
         </div>
       ) : shown.length === 0 ? (
-        <p className="py-8 text-center text-sm text-[var(--slate)]">No families match “{query}”.</p>
+        <p className="py-8 text-center text-sm text-[var(--slate)]">No families match "{query}".</p>
       ) : (
         <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-[13px] border border-[var(--line)] bg-white">
           {shown.map((family) => {
@@ -439,14 +458,45 @@ export default function FamiliesClient({
                         ))}
                       </select>
                     </label>
-                    <div className="border-t border-[var(--line)] pt-3">
-                      <button
-                        type="button"
-                        className="text-sm text-[var(--slate)] underline underline-offset-2 hover:text-[var(--navy)]"
-                        onClick={() => archive(family, family.active ? 'inactive' : 'active')}
-                      >
-                        {family.active ? 'Archive this family' : 'Restore this family'}
-                      </button>
+                    <div className="border-t border-[var(--line)] pt-3 space-y-3">
+                      <div className="rounded-lg border border-[var(--line)] bg-white p-4 space-y-3">
+                        <div>
+                          <p className="text-sm font-semibold text-[var(--navy)]">Family Status &amp; Records</p>
+                          <p className="mt-0.5 text-xs text-[var(--slate)]">
+                            {family.active
+                              ? 'Active — Enrolled in active school rosters. Archiving deactivates the family and children while safely retaining all grades, invoices, and session history.'
+                              : 'Archived — Deactivated. Restoring will reactivate this family and their children on active rosters.'}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {family.active ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setArchiveTarget({ family, nextStatus: 'inactive' })}
+                            >
+                              Archive Family
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                              onClick={() => setArchiveTarget({ family, nextStatus: 'active' })}
+                            >
+                              Restore Family
+                            </Button>
+                          )}
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="border-red-200 text-red-600 hover:bg-red-50"
+                            onClick={() => { setDeleteError(null); setDeleteTarget(family) }}
+                          >
+                            Delete
+                          </Button>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -659,6 +709,122 @@ export default function FamiliesClient({
                 )
               })()}
             </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={archiveTarget !== null} onOpenChange={(open) => { if (!open) setArchiveTarget(null) }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {archiveTarget?.nextStatus === 'inactive'
+                ? `Archive ${archiveTarget.family.name}?`
+                : `Restore ${archiveTarget?.family.name}?`}
+            </DialogTitle>
+            <DialogDescription asChild>
+              {archiveTarget?.nextStatus === 'inactive' ? (
+                <div className="space-y-2 text-sm text-[var(--slate)]">
+                  <p>Archiving deactivates this family and their enrolled children ({archiveTarget.family.children.length}):</p>
+                  <ul className="list-disc list-inside space-y-1 text-xs">
+                    <li>Children become inactive and are removed from daily attendance rosters.</li>
+                    <li>Parent invitation/access is paused.</li>
+                    <li>All academic history, grades, attendance logs, and invoices remain safely preserved.</li>
+                    <li>You can restore this family anytime from the &apos;Archived&apos; status filter.</li>
+                  </ul>
+                </div>
+              ) : (
+                <p className="text-sm text-[var(--slate)]">
+                  Restoring reactivates this family and returns their children to active school rosters.
+                </p>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setArchiveTarget(null)}>Cancel</Button>
+            {archiveTarget?.nextStatus === 'inactive' ? (
+              <Button
+                className="bg-amber-600 hover:bg-amber-700 text-white"
+                onClick={() => {
+                  archive(archiveTarget.family, 'inactive')
+                  setArchiveTarget(null)
+                }}
+              >
+                Archive Family
+              </Button>
+            ) : (
+              <Button
+                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                onClick={() => {
+                  if (archiveTarget) archive(archiveTarget.family, 'active')
+                  setArchiveTarget(null)
+                }}
+              >
+                Restore Family
+              </Button>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) { setDeleteTarget(null); setDeleteError(null) } }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {deleteTarget && deleteTarget.children.length > 0
+                ? 'Cannot Delete Family with Enrolled Children'
+                : 'Permanently Delete Family?'}
+            </DialogTitle>
+            <DialogDescription asChild>
+              <div className="space-y-3 text-sm">
+                {deleteTarget && deleteTarget.children.length > 0 ? (
+                  <>
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                      <p className="font-semibold mb-1">
+                        This family currently has <strong>{deleteTarget.children.length} {deleteTarget.children.length === 1 ? 'child' : 'children'}</strong>{' '}
+                        ({deleteTarget.children.map((c) => c.first_name).join(', ')}) enrolled in the microschool.
+                      </p>
+                      <p>Educational compliance and auditing rules require retaining student academic, attendance, and session history. Families with student records cannot be permanently erased.</p>
+                    </div>
+                    <p className="text-[var(--slate)]">
+                      Please <strong>Archive</strong> this family instead to deactivate them while preserving their records.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-[var(--slate)]">
+                      Are you sure you want to permanently delete <strong>{deleteTarget?.name}</strong>? This family has 0 enrolled children and no academic records. This action cannot be undone.
+                    </p>
+                    {deleteError && (
+                      <p className="text-xs text-red-600">{deleteError}</p>
+                    )}
+                  </>
+                )}
+              </div>
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => { setDeleteTarget(null); setDeleteError(null) }}>Cancel</Button>
+            {deleteTarget && deleteTarget.children.length > 0 ? (
+              <Button
+                className="bg-amber-600 hover:bg-amber-700 text-white"
+                onClick={() => {
+                  if (deleteTarget) {
+                    setArchiveTarget({ family: deleteTarget, nextStatus: 'inactive' })
+                    setDeleteTarget(null)
+                  }
+                }}
+              >
+                Archive Family Instead
+              </Button>
+            ) : (
+              <Button
+                className="bg-red-600 hover:bg-red-700 text-white"
+                disabled={deleteLoading}
+                onClick={() => { if (deleteTarget) deleteFamily(deleteTarget) }}
+              >
+                {deleteLoading ? 'Deleting…' : 'Permanently Delete'}
+              </Button>
+            )}
           </div>
         </DialogContent>
       </Dialog>

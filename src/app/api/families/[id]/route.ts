@@ -88,6 +88,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     update.status = body.status
     if (body.status === 'inactive')
       await admin.from('students').update({ status: 'inactive' }).eq('family_id', id)
+    if (body.status === 'active')
+      await admin.from('students').update({ status: 'active' }).eq('family_id', id)
   }
 
   let { error } = await admin.from('families').update(update).eq('id', id)
@@ -116,4 +118,45 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       .ilike('parent_email', literalEmail(emailChangedFrom))
   const [family] = await loadFamilyViews(admin, { familyIds: [id] })
   return NextResponse.json({ family })
+}
+
+export async function DELETE(_req: NextRequest, { params }: Params) {
+  const { id } = await params
+  const access = await requireFamilyManager(id)
+  if ('error' in access) return fail(access.error, access.status)
+  if (access.actor !== 'operator') return fail('Only your school can delete a family.', 403)
+
+  const admin = createAdminClient()
+
+  const { count: studentCount, error: studentErr } = await admin
+    .from('students')
+    .select('id', { count: 'exact', head: true })
+    .eq('family_id', id)
+
+  if (studentErr) return fail('Could not verify family children records.', 500)
+  if ((studentCount ?? 0) > 0) {
+    return fail(
+      `Cannot permanently delete a family with enrolled children (${studentCount}). Academic compliance requires retaining student history. Please archive the family instead.`,
+      400
+    )
+  }
+
+  const { count: invoiceCount, error: invoiceErr } = await admin
+    .from('invoices')
+    .select('id', { count: 'exact', head: true })
+    .eq('family_id', id)
+
+  if (!invoiceErr && (invoiceCount ?? 0) > 0) {
+    return fail(
+      `Cannot permanently delete a family with billing history (${invoiceCount} invoice(s)). Please archive the family instead to preserve financial records.`,
+      400
+    )
+  }
+
+  await admin.from('invitations').delete().eq('family_id', id)
+
+  const { error: deleteErr } = await admin.from('families').delete().eq('id', id)
+  if (deleteErr) return fail(deleteErr.message || 'Could not delete family.', 500)
+
+  return NextResponse.json({ ok: true, deleted: true, id })
 }
