@@ -223,7 +223,7 @@ export function BrandLoader({
           viewBox="0 0 180 160"
           fill="none"
           aria-hidden="true"
-          className="brand-loader-mark shrink-0 relative z-10"
+          className="brand-loader-mark shrink-0 relative z-10 overflow-visible"
         >
           {/* House outline */}
           <path

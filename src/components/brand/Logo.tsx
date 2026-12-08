@@ -50,10 +50,10 @@ export function Logo({
       <svg
         width={markWidth}
         height={height}
-        viewBox="0 0 180 160"
+        viewBox="0 -8 180 160"
         fill="none"
         aria-hidden="true"
-        className="shrink-0"
+        className="shrink-0 overflow-visible"
       >
         <path
           d="M10 114V55Q10 44 20 37L69 4Q78-2 87 4L136 37Q146 44 146 55V88"
