@@ -1301,7 +1301,8 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                 ends_at: d.ends_at,
                 timezone: d.timezone,
                 status: 'planned' as const,
-                private_notes: d.private_notes,
+                private_notes: session.private_notes || d.private_notes || '',
+                resources: session.resources || [],
                 adaptations: {},
               }))
               const count = payloadSessions.length
@@ -1940,7 +1941,15 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                   }}
                 />
                 <p className="text-[11px] text-slate-500">
-                  When added, students and educators see a 1-click &ldquo;Join Online Meeting&rdquo; button directly on their timetable and whiteboard.
+                  {seriesMode && !session.id ? (
+                    <span>
+                      <strong className="font-semibold text-slate-700">Note:</strong> A link added here applies to all sessions in this series. If different meeting links need to be set up for each class, you can add the links later once the series is created.
+                    </span>
+                  ) : (
+                    <>
+                      When added, students and educators see a 1-click &ldquo;Join Online Meeting&rdquo; button directly on their timetable and whiteboard.
+                    </>
+                  )}
                 </p>
               </div>
             )
