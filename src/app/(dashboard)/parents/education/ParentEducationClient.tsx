@@ -57,10 +57,7 @@ export default function ParentEducationClient({ initialCourses, initialProgress 
   if (courses.length === 0) {
     return (
       <div className="p-8">
-        <p className="text-xs font-semibold uppercase tracking-[1.2px] text-[var(--emerald)]">
-          Parent Education
-        </p>
-        <h1 className="mt-2 text-3xl font-bold text-[var(--navy)]">Learning Resources</h1>
+        <h1 className="text-3xl font-bold text-[var(--navy)]">Learning Resources</h1>
         <Card className="mt-8">
           <CardContent className="flex min-h-[220px] flex-col items-center justify-center p-8 text-center">
             <BookOpen className="h-12 w-12 text-[var(--slate-light)]" />
@@ -77,10 +74,7 @@ export default function ParentEducationClient({ initialCourses, initialProgress 
   return (
     <div className="p-8">
       <div className="mb-8">
-        <p className="text-xs font-semibold uppercase tracking-[1.2px] text-[var(--emerald)]">
-          Parent Education
-        </p>
-        <h1 className="mt-2 text-3xl font-bold text-[var(--navy)]">Learning Resources</h1>
+        <h1 className="text-3xl font-bold text-[var(--navy)]">Learning Resources</h1>
         <p className="mt-2 max-w-2xl text-[var(--slate)]">
           Courses and resources to help you understand and support Montessori education at home.
         </p>

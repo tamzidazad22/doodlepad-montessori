@@ -1,23 +1,50 @@
 'use client'
 
-import { useRef } from 'react'
-import { ArrowUpRight, Circle, Eraser, ExternalLink, Highlighter, Image as ImageIcon, Maximize2, Minimize2, Minus, Pen, Redo2, Square, StickyNote, Trash2, Type, Undo2, ZoomIn, ZoomOut } from 'lucide-react'
+import { useRef, useState, useEffect } from 'react'
+import {
+  ArrowUpRight,
+  ChevronDown,
+  Circle,
+  Eraser,
+  ExternalLink,
+  Highlighter,
+  Image as ImageIcon,
+  Maximize2,
+  Minimize2,
+  Minus,
+  Pen,
+  Redo2,
+  Square,
+  StickyNote,
+  Trash2,
+  Type,
+  Undo2,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react'
 import { BOARD_COLORS, STROKE_WIDTHS } from '@/lib/whiteboard'
 import type { ToolId } from './WhiteboardCanvas'
 
-const TOOLS: { id: ToolId; label: string; icon: typeof Pen }[] = [
+const PRIMARY_TOOLS: { id: ToolId; label: string; icon: typeof Pen }[] = [
   { id: 'pen', label: 'Pen', icon: Pen },
   { id: 'highlighter', label: 'Highlighter', icon: Highlighter },
+]
+
+const SHAPES: { id: ToolId; label: string; icon: typeof Square }[] = [
   { id: 'rectangle', label: 'Rectangle', icon: Square },
   { id: 'circle', label: 'Circle', icon: Circle },
   { id: 'line', label: 'Line', icon: Minus },
   { id: 'arrow', label: 'Arrow', icon: ArrowUpRight },
+]
+
+const SECONDARY_TOOLS: { id: ToolId; label: string; icon: typeof Pen }[] = [
   { id: 'text', label: 'Text', icon: Type },
   { id: 'sticky', label: 'Sticky note', icon: StickyNote },
   { id: 'eraser', label: 'Eraser', icon: Eraser },
 ]
 
-const btn = 'inline-flex h-8 min-w-8 sm:h-9 sm:min-w-9 items-center justify-center gap-1.5 rounded-lg border p-1.5 sm:px-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40'
+const btn =
+  'inline-flex h-8 min-w-8 sm:h-9 sm:min-w-9 items-center justify-center gap-1.5 rounded-lg border p-1.5 sm:px-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40'
 const idle = 'border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)]'
 const active = 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
 
@@ -44,15 +71,128 @@ export type ToolbarProps = {
 
 export default function WhiteboardToolbar(p: ToolbarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const zoomBy = (d: number) => p.setZoom(Math.min(3, Math.max(0.5, Math.round((p.zoom + d) * 100) / 100)))
+  const containerRef = useRef<HTMLDivElement>(null)
+  const [openMenu, setOpenMenu] = useState<'shapes' | 'color' | 'width' | null>(null)
+
+  const zoomBy = (d: number) =>
+    p.setZoom(Math.min(3, Math.max(0.5, Math.round((p.zoom + d) * 100) / 100)))
+
+  // Close menus when clicking outside
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpenMenu(null)
+      }
+    }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setOpenMenu(null)
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [])
+
+  const currentShape = SHAPES.find((s) => s.id === p.tool)
+  const isShapeActive = Boolean(currentShape)
+  const ShapeIcon = currentShape ? currentShape.icon : Square
+
+  const currentColor = BOARD_COLORS.find((c) => c.value === p.color) || BOARD_COLORS[0]
+
   return (
-    <div role="toolbar" aria-label="Drawing tools" className="flex flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-x-1.5 sm:gap-x-3 gap-y-1.5 sm:gap-y-2 rounded-xl border border-[var(--line)] bg-white p-1.5 sm:p-2 shrink-0 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-      <div className="flex flex-nowrap sm:flex-wrap gap-1 shrink-0" role="group" aria-label="Tools">
-        {TOOLS.map((t) => (
-          <button key={t.id} type="button" disabled={p.disabled} aria-pressed={p.tool === t.id} title={t.label} aria-label={t.label} onClick={() => p.setTool(t.id)} className={`${btn} ${p.tool === t.id ? active : idle}`}>
+    <div
+      ref={containerRef}
+      role="toolbar"
+      aria-label="Drawing tools"
+      className="relative flex flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-x-1 sm:gap-x-2 gap-y-1.5 rounded-xl border border-[var(--line)] bg-white p-1.5 sm:p-2 shrink-0 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] shadow-2xs"
+    >
+      {/* ── Main Drawing Tools ── */}
+      <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Tools">
+        {PRIMARY_TOOLS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            disabled={p.disabled}
+            aria-pressed={p.tool === t.id}
+            title={t.label}
+            aria-label={t.label}
+            onClick={() => {
+              p.setTool(t.id)
+              setOpenMenu(null)
+            }}
+            className={`${btn} ${p.tool === t.id ? active : idle}`}
+          >
             <t.icon className="h-4 w-4" />
           </button>
         ))}
+
+        {/* Consolidated Shapes Menu */}
+        <div className="relative">
+          <button
+            type="button"
+            disabled={p.disabled}
+            aria-pressed={isShapeActive || openMenu === 'shapes'}
+            title={currentShape ? `Shape: ${currentShape.label}` : 'Shapes'}
+            aria-label={currentShape ? `Shape: ${currentShape.label}` : 'Shapes'}
+            onClick={() => {
+              if (isShapeActive && openMenu !== 'shapes') {
+                setOpenMenu('shapes')
+              } else {
+                setOpenMenu(openMenu === 'shapes' ? null : 'shapes')
+              }
+            }}
+            className={`${btn} ${isShapeActive ? active : idle} pr-1`}
+          >
+            <ShapeIcon className="h-4 w-4" />
+            <ChevronDown className="h-3 w-3 opacity-60" />
+          </button>
+
+          {openMenu === 'shapes' && (
+            <div
+              className="absolute left-0 top-full mt-1.5 z-50 flex items-center gap-1 rounded-xl border border-[var(--line)] bg-white p-1.5 shadow-lg animate-in fade-in zoom-in-95 duration-100"
+              role="group"
+              aria-label="Shapes palette"
+            >
+              {SHAPES.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-pressed={p.tool === s.id}
+                  title={s.label}
+                  aria-label={s.label}
+                  onClick={() => {
+                    p.setTool(s.id)
+                    setOpenMenu(null)
+                  }}
+                  className={`${btn} ${p.tool === s.id ? active : idle}`}
+                >
+                  <s.icon className="h-4 w-4" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {SECONDARY_TOOLS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            disabled={p.disabled}
+            aria-pressed={p.tool === t.id}
+            title={t.label}
+            aria-label={t.label}
+            onClick={() => {
+              p.setTool(t.id)
+              setOpenMenu(null)
+            }}
+            className={`${btn} ${p.tool === t.id ? active : idle}`}
+          >
+            <t.icon className="h-4 w-4" />
+          </button>
+        ))}
+
         <input
           ref={fileInputRef}
           type="file"
@@ -73,49 +213,160 @@ export default function WhiteboardToolbar(p: ToolbarProps) {
           disabled={p.disabled || !p.onInsertImage}
           aria-label="Upload image"
           title="Upload image"
-          onClick={() => fileInputRef.current?.click()}
+          onClick={() => {
+            fileInputRef.current?.click()
+            setOpenMenu(null)
+          }}
           className={`${btn} ${idle}`}
         >
           <ImageIcon className="h-4 w-4" />
         </button>
       </div>
-      <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Colors">
-        {BOARD_COLORS.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            disabled={p.disabled}
-            aria-label={c.label}
-            aria-pressed={p.color === c.value}
-            title={c.label}
-            onClick={() => p.setColor(c.value)}
-            className={`h-5 w-5 sm:h-6 sm:w-6 rounded-full border-2 transition-transform shrink-0 ${p.color === c.value ? 'scale-110 border-[var(--navy)] ring-2 ring-[var(--emerald)] ring-offset-1' : 'border-white shadow-[0_0_0_1px_var(--line)]'}`}
-            style={{ background: c.value }}
+
+      <div className="h-5 w-px bg-[var(--line)] mx-0.5 shrink-0" aria-hidden="true" />
+
+      {/* ── Consolidated Color Picker ── */}
+      <div className="relative shrink-0" role="group" aria-label="Color selection">
+        <button
+          type="button"
+          disabled={p.disabled}
+          aria-label={`Color: ${currentColor.label}`}
+          title={`Color: ${currentColor.label}`}
+          onClick={() => setOpenMenu(openMenu === 'color' ? null : 'color')}
+          className={`${btn} ${idle} px-2 gap-1.5`}
+        >
+          <span
+            className="h-4 w-4 rounded-full border border-black/20 shadow-xs"
+            style={{ backgroundColor: p.color }}
           />
-        ))}
+          <ChevronDown className="h-3 w-3 opacity-60" />
+        </button>
+
+        {openMenu === 'color' && (
+          <div
+            className="absolute left-0 top-full mt-1.5 z-50 flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-white p-2 shadow-lg animate-in fade-in zoom-in-95 duration-100"
+            role="group"
+            aria-label="Color palette"
+          >
+            {BOARD_COLORS.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                aria-label={c.label}
+                aria-pressed={p.color === c.value}
+                title={c.label}
+                onClick={() => {
+                  p.setColor(c.value)
+                  setOpenMenu(null)
+                }}
+                className={`h-6 w-6 rounded-full border-2 transition-transform shrink-0 hover:scale-110 ${
+                  p.color === c.value
+                    ? 'scale-110 border-[var(--navy)] ring-2 ring-[var(--emerald)] ring-offset-1'
+                    : 'border-white shadow-[0_0_0_1px_var(--line)]'
+                }`}
+                style={{ background: c.value }}
+              />
+            ))}
+          </div>
+        )}
       </div>
-      <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Stroke width">
-        {STROKE_WIDTHS.map((w) => (
-          <button key={w} type="button" disabled={p.disabled} aria-pressed={p.width === w} aria-label={`${w} pixel stroke`} title={`${w}px`} onClick={() => p.setWidth(w)} className={`${btn} h-8 w-8 min-w-8 sm:h-9 sm:w-9 ${p.width === w ? active : idle}`}>
-            <span className="rounded-full bg-current" style={{ width: Math.min(w, 14) + 2, height: Math.min(w, 14) + 2 }} />
-          </button>
-        ))}
+
+      {/* ── Consolidated Stroke Width ── */}
+      <div className="relative shrink-0" role="group" aria-label="Stroke width selection">
+        <button
+          type="button"
+          disabled={p.disabled}
+          aria-label={`Stroke width: ${p.width}px`}
+          title={`Stroke width: ${p.width}px`}
+          onClick={() => setOpenMenu(openMenu === 'width' ? null : 'width')}
+          className={`${btn} ${idle} px-2 gap-1.5`}
+        >
+          <span
+            className="rounded-full bg-current"
+            style={{ width: Math.min(p.width, 12) + 2, height: Math.min(p.width, 12) + 2 }}
+          />
+          <ChevronDown className="h-3 w-3 opacity-60" />
+        </button>
+
+        {openMenu === 'width' && (
+          <div
+            className="absolute left-0 top-full mt-1.5 z-50 flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-white p-1.5 shadow-lg animate-in fade-in zoom-in-95 duration-100"
+            role="group"
+            aria-label="Stroke width palette"
+          >
+            {STROKE_WIDTHS.map((w) => (
+              <button
+                key={w}
+                type="button"
+                aria-pressed={p.width === w}
+                aria-label={`${w} pixel stroke`}
+                title={`${w}px`}
+                onClick={() => {
+                  p.setWidth(w)
+                  setOpenMenu(null)
+                }}
+                className={`${btn} h-8 w-8 min-w-8 ${p.width === w ? active : idle}`}
+              >
+                <span
+                  className="rounded-full bg-current"
+                  style={{ width: Math.min(w, 14) + 2, height: Math.min(w, 14) + 2 }}
+                />
+              </button>
+            ))}
+          </div>
+        )}
       </div>
+
+      <div className="h-5 w-px bg-[var(--line)] mx-0.5 shrink-0" aria-hidden="true" />
+
+      {/* ── History Actions ── */}
       <div className="flex items-center gap-1 shrink-0" role="group" aria-label="History">
-        <button type="button" onClick={p.onUndo} disabled={p.disabled || !p.canUndo} aria-label="Undo" title="Undo" className={`${btn} ${idle}`}>
+        <button
+          type="button"
+          onClick={p.onUndo}
+          disabled={p.disabled || !p.canUndo}
+          aria-label="Undo"
+          title="Undo"
+          className={`${btn} ${idle}`}
+        >
           <Undo2 className="h-4 w-4" />
         </button>
-        <button type="button" onClick={p.onRedo} disabled={p.disabled || !p.canRedo} aria-label="Redo" title="Redo" className={`${btn} ${idle}`}>
+        <button
+          type="button"
+          onClick={p.onRedo}
+          disabled={p.disabled || !p.canRedo}
+          aria-label="Redo"
+          title="Redo"
+          className={`${btn} ${idle}`}
+        >
           <Redo2 className="h-4 w-4" />
         </button>
-        <button type="button" onClick={p.onClear} disabled={p.disabled} aria-label="Clear canvas" title="Clear canvas" className={`${btn} ${idle}`}>
+        <button
+          type="button"
+          onClick={p.onClear}
+          disabled={p.disabled}
+          aria-label="Clear canvas"
+          title="Clear canvas"
+          className={`${btn} ${idle}`}
+        >
           <Trash2 className="h-4 w-4" />
-          <span className="hidden sm:inline">Clear canvas</span>
+          <span className="hidden lg:inline text-xs">Clear</span>
         </button>
       </div>
-      <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Zoom">
-        <button type="button" onClick={() => zoomBy(-0.25)} disabled={p.zoom <= 0.5} aria-label="Zoom out" title="Zoom out" className={`${btn} ${idle}`}>
-          <ZoomOut className="h-4 w-4" />
+
+      <div className="h-5 w-px bg-[var(--line)] mx-0.5 shrink-0" aria-hidden="true" />
+
+      {/* ── Zoom Controls ── */}
+      <div className="flex items-center rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-0.5 shrink-0" role="group" aria-label="Zoom">
+        <button
+          type="button"
+          onClick={() => zoomBy(-0.25)}
+          disabled={p.zoom <= 0.5}
+          aria-label="Zoom out"
+          title="Zoom out"
+          className="h-7 w-7 flex items-center justify-center rounded text-slate-600 hover:bg-white hover:text-[var(--navy)] transition-colors disabled:opacity-30 disabled:hover:bg-transparent"
+        >
+          <ZoomOut className="h-3.5 w-3.5" />
         </button>
         <button
           type="button"
@@ -123,42 +374,54 @@ export default function WhiteboardToolbar(p: ToolbarProps) {
           disabled={p.disabled}
           aria-label="Reset zoom to 100%"
           title="Reset zoom to 100%"
-          className="min-w-8 sm:min-w-10 rounded px-1 sm:px-1.5 py-1 text-center text-xs font-semibold text-slate-600 hover:bg-[var(--bg-soft)] transition-colors disabled:cursor-not-allowed disabled:opacity-40 shrink-0"
+          className="min-w-8 px-1 py-0.5 text-center text-xs font-semibold text-slate-700 hover:bg-white rounded transition-colors disabled:opacity-40"
         >
           {Math.round(p.zoom * 100)}%
         </button>
-        <button type="button" onClick={() => zoomBy(0.25)} disabled={p.zoom >= 3} aria-label="Zoom in" title="Zoom in" className={`${btn} ${idle}`}>
-          <ZoomIn className="h-4 w-4" />
+        <button
+          type="button"
+          onClick={() => zoomBy(0.25)}
+          disabled={p.zoom >= 3}
+          aria-label="Zoom in"
+          title="Zoom in"
+          className="h-7 w-7 flex items-center justify-center rounded text-slate-600 hover:bg-white hover:text-[var(--navy)] transition-colors disabled:opacity-30 disabled:hover:bg-transparent"
+        >
+          <ZoomIn className="h-3.5 w-3.5" />
         </button>
       </div>
+
+      {/* ── Display Controls (Fullscreen / New Window) ── */}
       {(p.onToggleFullscreen || p.isFullscreen !== undefined || p.onOpenNewWindow) && (
-        <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Display">
-          {(p.onToggleFullscreen || p.isFullscreen !== undefined) && (
-            <button
-              type="button"
-              onClick={p.onToggleFullscreen}
-              disabled={p.disabled || !p.onToggleFullscreen}
-              aria-label={p.isFullscreen ? 'Exit full screen' : 'Full screen'}
-              title={p.isFullscreen ? 'Exit full screen' : 'Full screen'}
-              aria-pressed={p.isFullscreen}
-              className={`${btn} ${p.isFullscreen ? active : idle}`}
-            >
-              {p.isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-            </button>
-          )}
-          {p.onOpenNewWindow && (
-            <button
-              type="button"
-              onClick={p.onOpenNewWindow}
-              disabled={p.disabled}
-              aria-label="Open in new window"
-              title="Open in new window"
-              className={`${btn} ${idle}`}
-            >
-              <ExternalLink className="h-4 w-4" />
-            </button>
-          )}
-        </div>
+        <>
+          <div className="h-5 w-px bg-[var(--line)] mx-0.5 shrink-0" aria-hidden="true" />
+          <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Display">
+            {(p.onToggleFullscreen || p.isFullscreen !== undefined) && (
+              <button
+                type="button"
+                onClick={p.onToggleFullscreen}
+                disabled={p.disabled || !p.onToggleFullscreen}
+                aria-label={p.isFullscreen ? 'Exit full screen' : 'Full screen'}
+                title={p.isFullscreen ? 'Exit full screen' : 'Full screen'}
+                aria-pressed={p.isFullscreen}
+                className={`${btn} ${p.isFullscreen ? active : idle}`}
+              >
+                {p.isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+              </button>
+            )}
+            {p.onOpenNewWindow && (
+              <button
+                type="button"
+                onClick={p.onOpenNewWindow}
+                disabled={p.disabled}
+                aria-label="Open in new window"
+                title="Open in new window"
+                className={`${btn} ${idle}`}
+              >
+                <ExternalLink className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        </>
       )}
     </div>
   )

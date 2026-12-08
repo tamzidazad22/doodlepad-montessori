@@ -63,6 +63,7 @@ async function save(req: NextRequest, editing: boolean) {
 
   const { data, error } = result
   if (error) {
+    console.error('[save class error]', error)
     const message = error.code === '23505' ? 'A class with that name already exists. Choose another name.'
       : error.code === '23514' ? 'Check students, teachers and subject assignments. Choose people and curricula from your school, with one curriculum per subject and valid starting units.'
       : ['42P01', 'PGRST205'].includes(error.code) ? 'Classes are not available yet. Please contact your school administrator.' : 'Your class could not be saved. Please try again.'

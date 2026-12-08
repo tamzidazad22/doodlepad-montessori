@@ -1891,6 +1891,60 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
               )}
             </>
           )}
+
+          {/* Online meeting link */}
+          {(() => {
+            const currentMeetUrl = findMeetingUrl(session.private_notes, session.resources) || ''
+            const provider = currentMeetUrl ? detectMeetingProvider(currentMeetUrl) : null
+            return (
+              <div className="space-y-1.5 rounded-xl border border-[var(--line)] bg-white p-3.5 shadow-2xs">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-[var(--navy)] flex items-center gap-1.5">
+                    <Video className="h-4 w-4 text-emerald-600" />
+                    Online meeting link (Google Meet, Zoom, Teams)
+                  </label>
+                  {provider && (
+                    <span
+                      className="text-xs font-semibold flex items-center gap-1"
+                      style={{ color: provider.color }}
+                    >
+                      <span
+                        className="h-2 w-2 rounded-full inline-block"
+                        style={{ backgroundColor: provider.color }}
+                      />
+                      {provider.label} detected
+                    </span>
+                  )}
+                </div>
+                <Input
+                  type="url"
+                  placeholder="https://meet.google.com/xxx-yyyy-zzz or Zoom link"
+                  value={currentMeetUrl}
+                  onChange={(e) => {
+                    const url = e.target.value.trim()
+                    const existing = (session.resources || []).filter(
+                      (r) => !r.url || !/(meet\.google\.com|zoom\.us|teams\.microsoft\.com)/i.test(r.url)
+                    )
+                    const nextResources = url
+                      ? [
+                          ...existing,
+                          {
+                            id: globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `meet-${Date.now()}`,
+                            title: detectMeetingProvider(url)?.label || 'Online Meeting',
+                            url,
+                            type: 'link' as const,
+                          },
+                        ]
+                      : existing
+                    updateSession({ resources: nextResources })
+                  }}
+                />
+                <p className="text-[11px] text-slate-500">
+                  When added, students and educators see a 1-click &ldquo;Join Online Meeting&rdquo; button directly on their timetable and whiteboard.
+                </p>
+              </div>
+            )
+          })()}
           {cls && available(cls).length === 0 && (
             <p className="text-xs text-slate-500">
               Optional:{' '}

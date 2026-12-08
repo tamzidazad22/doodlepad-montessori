@@ -141,7 +141,6 @@ export default function WhiteboardClient(props: Props) {
     <div className={cn('space-y-4', isStudent && 'max-sm:space-y-2')}>
       <header className={cn('flex flex-wrap items-end justify-between gap-3', isStudent && 'max-sm:gap-1.5')}>
         <div className={isStudent ? 'max-sm:min-w-0 max-sm:max-w-full' : undefined}>
-          <p className={cn('text-xs font-bold uppercase tracking-wide text-[var(--slate)]', isStudent && 'hidden sm:block')}>Whiteboard</p>
           <h1
             className={isStudent ? 'text-base sm:text-2xl font-bold text-[var(--navy)] truncate' : 'text-2xl font-bold text-[var(--navy)]'}
             data-testid="whiteboard-heading"

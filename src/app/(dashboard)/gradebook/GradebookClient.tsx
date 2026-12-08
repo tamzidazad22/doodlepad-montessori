@@ -831,10 +831,7 @@ export default function GradebookClient({
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:p-8">
-      <header className="space-y-1">
-        <p className={`text-xs font-bold uppercase tracking-wider ${role === 'operator' ? 'text-[var(--role-operator)]' : 'text-[var(--role-teacher)]'}`}>
-          {role === 'operator' ? 'Operator' : 'Teacher'}
-        </p>
+      <header>
         <h1 className="text-2xl font-bold text-[var(--navy)]">Gradebook</h1>
       </header>
 
