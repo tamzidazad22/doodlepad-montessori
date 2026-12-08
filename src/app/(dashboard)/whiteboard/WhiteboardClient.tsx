@@ -286,12 +286,22 @@ function Studio({
   type MeetingState = { active: boolean; meet_url: string | null } | null
   const [meeting, setMeeting] = useState<MeetingState>(null)
   const [meetingLoading, setMeetingLoading] = useState(false)
+  const [googleConnected, setGoogleConnected] = useState(false)
   // Meeting modal state
   const [meetingModalOpen, setMeetingModalOpen] = useState(false)
   const [meetingModalSessionId, setMeetingModalSessionId] = useState<string | null>(null)
   const [meetingProvider, setMeetingProvider] = useState<'google_meet' | 'custom'>('google_meet')
   const [customUrlInput, setCustomUrlInput] = useState('')
   const [urlError, setUrlError] = useState<string | null>(null)
+
+  useEffect(() => {
+    fetch('/api/integrations/google/status')
+      .then((r) => r.json())
+      .then((data: { connected?: boolean }) => {
+        if (data?.connected) setGoogleConnected(true)
+      })
+      .catch(() => {})
+  }, [])
 
   // Fullscreen state & container ref
   const canvasWrapperRef = useRef<HTMLDivElement>(null)
@@ -644,16 +654,19 @@ function Studio({
     if (existingUrl && !existingUrl.includes('jit.si')) {
       setCustomUrlInput(existingUrl)
       setMeetingProvider('custom')
-    } else {
+    } else if (googleConnected) {
       setCustomUrlInput('')
       setMeetingProvider('google_meet')
+    } else {
+      setCustomUrlInput('')
+      setMeetingProvider('custom')
     }
     setUrlError(null)
     setMeetingModalOpen(true)
   }
 
   function handleMeetingModalSubmit() {
-    if (meetingProvider === 'custom') {
+    if (meetingProvider === 'custom' || !googleConnected) {
       const trimmed = customUrlInput.trim()
       if (!trimmed) {
         setUrlError('Please enter a meeting URL.')
@@ -1713,33 +1726,37 @@ function Studio({
               </div>
             )}
             <div className="mt-4 space-y-3">
-              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[var(--line)] p-4 hover:border-[var(--navy)] transition-colors has-[:checked]:border-[var(--navy)] has-[:checked]:bg-[var(--bg-soft)]">
-                <input
-                  type="radio"
-                  name="meetingProvider"
-                  value="google_meet"
-                  checked={meetingProvider === 'google_meet'}
-                  onChange={() => { setMeetingProvider('google_meet'); setUrlError(null) }}
-                  className="mt-0.5 accent-[var(--navy)]"
-                />
-                <div>
-                  <p className="text-sm font-semibold text-[var(--navy)]">Instant Video Room <span className="ml-1.5 rounded-full bg-[var(--emerald-tint)] px-2 py-0.5 text-[11px] font-semibold text-[var(--emerald-dark)]">Recommended</span></p>
-                  <p className="mt-0.5 text-xs text-slate-500">Generates a video room (meet.google.com/xxx-yyyy-zzz) accessible to all enrolled students and parents.</p>
-                </div>
-              </label>
-              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[var(--line)] p-4 hover:border-[var(--navy)] transition-colors has-[:checked]:border-[var(--navy)] has-[:checked]:bg-[var(--bg-soft)]">
-                <input
-                  type="radio"
-                  name="meetingProvider"
-                  value="custom"
-                  checked={meetingProvider === 'custom'}
-                  onChange={() => setMeetingProvider('custom')}
-                  className="mt-0.5 accent-[var(--navy)]"
-                />
+              {googleConnected && (
+                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[var(--line)] p-4 hover:border-[var(--navy)] transition-colors has-[:checked]:border-[var(--navy)] has-[:checked]:bg-[var(--bg-soft)]">
+                  <input
+                    type="radio"
+                    name="meetingProvider"
+                    value="google_meet"
+                    checked={meetingProvider === 'google_meet'}
+                    onChange={() => { setMeetingProvider('google_meet'); setUrlError(null) }}
+                    className="mt-0.5 accent-[var(--navy)]"
+                  />
+                  <div>
+                    <p className="text-sm font-semibold text-[var(--navy)]">Instant Video Room <span className="ml-1.5 rounded-full bg-[var(--emerald-tint)] px-2 py-0.5 text-[11px] font-semibold text-[var(--emerald-dark)]">Recommended</span></p>
+                    <p className="mt-0.5 text-xs text-slate-500">Generates a video room accessible to all enrolled students and parents.</p>
+                  </div>
+                </label>
+              )}
+              <label className={`flex cursor-pointer items-start gap-3 rounded-xl border border-[var(--line)] p-4 hover:border-[var(--navy)] transition-colors ${!googleConnected || meetingProvider === 'custom' ? 'border-[var(--navy)] bg-[var(--bg-soft)]' : 'has-[:checked]:border-[var(--navy)] has-[:checked]:bg-[var(--bg-soft)]'}`}>
+                {googleConnected && (
+                  <input
+                    type="radio"
+                    name="meetingProvider"
+                    value="custom"
+                    checked={meetingProvider === 'custom'}
+                    onChange={() => setMeetingProvider('custom')}
+                    className="mt-0.5 accent-[var(--navy)]"
+                  />
+                )}
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-[var(--navy)]">Custom Meeting Link</p>
                   <p className="mt-0.5 text-xs text-slate-500">Zoom, Microsoft Teams, or any other platform.</p>
-                  {meetingProvider === 'custom' && (
+                  {(!googleConnected || meetingProvider === 'custom') && (
                     <div className="mt-2.5">
                       <input
                         autoFocus
@@ -1751,6 +1768,9 @@ function Studio({
                       />
                       {urlError && <p className="mt-1 text-xs text-red-600">{urlError}</p>}
                     </div>
+                  )}
+                  {!googleConnected && (
+                    <p className="mt-2 text-xs text-slate-500">Connect your Google account in Settings &gt; Integrations to enable 1-click instant video rooms.</p>
                   )}
                 </div>
               </label>
