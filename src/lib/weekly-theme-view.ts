@@ -7,6 +7,7 @@ import {
   validateThemeInput,
   type SubjectFocus,
   type ThemeInput,
+  type ThemeLesson,
   type WeeklyTheme,
 } from '@/lib/weekly-theme'
 
@@ -79,11 +80,22 @@ export function bannerModel(theme: Partial<WeeklyTheme> | null | undefined): Ban
 }
 
 export type UploadedFile = { name: string; path: string; size: number; type: string; url?: string }
+
+export type SubjectDetail = {
+  focus: string
+  plan_id?: string
+  unit_index?: number
+  unit_title?: string
+  skills: string[]
+  lessons?: ThemeLesson[]
+}
+
 export type ThemeFormState = {
   question: string
   descriptionHtml: string
-  /** Subject names only; focus text is no longer edited. */
   subjects: string[]
+  /** Per-subject focus text, unit link, and skills. Keyed by subject name. */
+  subjectDetails?: Record<string, SubjectDetail>
   thumbnail: UploadedFile | null
   attachments: UploadedFile[]
 }
@@ -99,13 +111,26 @@ export const emptyForm = (): ThemeFormState => ({
 export function formStateFromTheme(theme: Partial<WeeklyTheme> | null | undefined): ThemeFormState {
   if (!theme) return emptyForm()
   const description = isRichTextEmpty(theme.description_html) ? '' : (theme.description_html ?? '')
+  const sfList = Array.isArray(theme.subject_focus) ? theme.subject_focus : []
+  const subjectDetails: Record<string, SubjectDetail> = {}
+  for (const s of sfList) {
+    if (typeof s?.subject === 'string' && s.subject) {
+      subjectDetails[s.subject] = {
+        focus: typeof s.focus === 'string' ? s.focus.trim() : '',
+        plan_id: typeof s.plan_id === 'string' ? s.plan_id : undefined,
+        unit_index: typeof s.unit_index === 'number' ? s.unit_index : undefined,
+        unit_title: typeof s.unit_title === 'string' ? s.unit_title : undefined,
+        skills: Array.isArray(s.skills) ? (s.skills as string[]).filter(Boolean) : [],
+        lessons: Array.isArray(s.lessons) ? s.lessons : [],
+      }
+    }
+  }
   return {
     question: typeof theme.question === 'string' ? theme.question : '',
     // An old plain summary becomes the description the first time the theme is edited.
     descriptionHtml: description || plainTextToHtml(theme.summary),
-    subjects: (Array.isArray(theme.subject_focus) ? theme.subject_focus : [])
-      .map((s) => (typeof s?.subject === 'string' ? s.subject : ''))
-      .filter(Boolean),
+    subjects: sfList.map((s) => (typeof s?.subject === 'string' ? s.subject : '')).filter(Boolean),
+    subjectDetails,
     thumbnail:
       typeof theme.thumbnail_path === 'string' && theme.thumbnail_path
         ? { name: 'Thumbnail', path: theme.thumbnail_path, size: 0, type: 'image/*', url: theme.thumbnail_url ?? undefined }
@@ -123,8 +148,8 @@ export function toggleSubject(subjects: readonly string[], subject: string): str
   return subjects.length >= MAX_FOCUS_ITEMS ? [...subjects] : [...subjects, name.slice(0, MAX_SUBJECT_LENGTH)]
 }
 
-/** Only the question is needed. Subjects keep the stored {subject, focus} shape with focus left empty;
- *  a focus saved earlier for the same subject is kept so old data is not lost. */
+/** Only the question is needed. Focus text from subjectDetails takes priority; falls back to the
+ *  previous theme's focus so existing data is not lost. Unit links and skills are passed through. */
 export function themeInputFromForm(
   form: ThemeFormState,
   weekStart: string,
@@ -140,7 +165,26 @@ export function themeInputFromForm(
     description_html: form.descriptionHtml,
     thumbnail_path: form.thumbnail?.path ?? null,
     attachments: form.attachments.map(({ name, path, size, type }) => ({ name, path, size, type })),
-    subject_focus: form.subjects.map((subject) => ({ subject, focus: oldFocus.get(subject.toLowerCase()) ?? '' })),
+    subject_focus: form.subjects.map((subject) => {
+      const details = form.subjectDetails?.[subject]
+      const prevSubject = (previous?.subject_focus ?? []).find(
+        (s) => s.subject.toLowerCase() === subject.toLowerCase(),
+      )
+      const focus =
+        previous !== undefined
+          ? (oldFocus.get(subject.toLowerCase()) ?? details?.focus ?? '')
+          : (details?.plan_id || details?.unit_title ? (details?.focus ?? '') : '')
+      const lessons = details?.lessons !== undefined ? details.lessons : prevSubject?.lessons
+      return {
+        subject,
+        focus,
+        ...(details?.plan_id ? { plan_id: details.plan_id } : {}),
+        ...(details?.unit_index !== undefined ? { unit_index: details.unit_index } : {}),
+        ...(details?.unit_title ? { unit_title: details.unit_title } : {}),
+        ...(details?.skills?.length ? { skills: details.skills } : {}),
+        ...(lessons?.length ? { lessons } : {}),
+      }
+    }),
   }
 }
 

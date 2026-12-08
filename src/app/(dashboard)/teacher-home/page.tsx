@@ -208,7 +208,7 @@ export default async function TeacherHomePage() {
         <div className="flex justify-between">
           <h2 className="font-semibold">{isChildcare ? 'My rooms' : 'My classes'}</h2>
           {(showRoomLog || !isChildcare) && (
-            <Link href={showRoomLog ? '/classes/room-log' : '/teacher-classes'} className="text-sm text-slate-500">
+            <Link href={showRoomLog ? '/classes/room-log' : '/classes'} className="text-sm text-slate-500">
               {showRoomLog ? 'Room Log →' : 'View classes →'}
             </Link>
           )}
@@ -221,7 +221,7 @@ export default async function TeacherHomePage() {
                   <span className="block py-4 text-sm">{c.name}</span>
                 ) : (
                   <Link
-                    href={showRoomLog ? `/classes/${c.id}/daily-feed` : `/teacher-classes?class=${encodeURIComponent(c.id)}`}
+                    href={showRoomLog ? `/classes/${c.id}/daily-feed` : `/classes`}
                     className="flex justify-between gap-4 py-4 text-sm"
                   >
                     <span>{c.name}</span>

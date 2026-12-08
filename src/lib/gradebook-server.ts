@@ -168,16 +168,45 @@ export async function listWeeklyThemeCandidates(schoolId: string, classId: strin
   const candidates: { name: string; subject: string; description: string; source_goal: string }[] = []
   const seen = new Set<string>()
   for (const t of themes ?? []) {
-    const th = t as { theme?: string; title?: string; question?: string; description?: string }
-    const raw = ((th.theme ?? th.title ?? '') as string).replace(/\s+/g, ' ').trim()
-    const name = raw.slice(0, 160)
-    if (!name) continue
-    const key = name.toLowerCase()
-    if (seen.has(key)) continue
-    seen.add(key)
+    const th = t as {
+      theme?: string
+      title?: string
+      question?: string
+      description?: string
+      subject_focus?: Array<{ subject?: string; focus?: string; skills?: string[] }>
+    }
     const question = th.question ?? ''
-    const description = (question ? `Theme Question: ${question}` : (th.description ?? '')).slice(0, 2000)
-    candidates.push({ name, subject: 'Weekly Theme', description, source_goal: name })
+    const sfEntries = Array.isArray(th.subject_focus) ? th.subject_focus : []
+    let skillsFromFocus = 0
+    for (const f of sfEntries) {
+      if (!Array.isArray(f.skills) || !f.skills.length) continue
+      const fSubject = (f.subject ?? '').trim() || 'Weekly Theme'
+      const fDescription = f.focus
+        ? `${f.subject ?? ''}: ${f.focus}`.trim()
+        : question
+          ? `Theme Question: ${question}`
+          : ''
+      const sourceGoal = question || f.focus || f.subject || ''
+      for (const rawSkill of f.skills) {
+        const name = rawSkill.trim().slice(0, 160)
+        if (!name) continue
+        const key = name.toLowerCase()
+        if (seen.has(key)) continue
+        seen.add(key)
+        candidates.push({ name, subject: fSubject, description: fDescription.slice(0, 2000), source_goal: sourceGoal })
+        skillsFromFocus++
+      }
+    }
+    if (skillsFromFocus === 0) {
+      const raw = ((th.theme ?? th.title ?? '') as string).replace(/\s+/g, ' ').trim()
+      const name = raw.slice(0, 160)
+      if (!name) continue
+      const key = name.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      const description = (question ? `Theme Question: ${question}` : (th.description ?? '')).slice(0, 2000)
+      candidates.push({ name, subject: 'Weekly Theme', description, source_goal: name })
+    }
   }
   return candidates
 }
@@ -322,6 +351,36 @@ export async function syncSkillsFromGoals(
     else if (error.code !== '23505') throw new Error('Skills could not be created from goals.')
   }
   return { ...base, created, alreadyPresent: candidates.length - archivedSkipped - created }
+}
+
+/** Inserts skills from a weekly theme's subject_focus into gradebook_skills (never duplicates, never deletes). */
+export async function upsertSkillsFromTheme(params: {
+  schoolId: string
+  actorId: string
+  classId: string | null
+  subjectFocus: Array<{ subject: string; skills?: string[] }>
+  question: string
+}): Promise<void> {
+  const db = admin()
+  for (const sf of params.subjectFocus) {
+    if (!sf.skills?.length) continue
+    for (const rawName of sf.skills) {
+      const name = rawName.trim().slice(0, 160)
+      if (!name) continue
+      const { error } = await db.from('gradebook_skills').insert({
+        school_id: params.schoolId,
+        class_id: params.classId,
+        subject: sf.subject,
+        name,
+        description: '',
+        source: 'goal',
+        source_goal: params.question,
+        sort_order: 0,
+        created_by: params.actorId,
+      })
+      if (error && error.code !== '23505') throw new Error(`Skill '${name}' could not be saved.`)
+    }
+  }
 }
 
 export async function archiveSkill(schoolId: string, skillId: string, archived = true): Promise<boolean> {

@@ -61,7 +61,7 @@ export default async function LearnerProfilePage({ params }: { params: Promise<{
             ← Back to classes
           </Link>
         ) : (
-          <Link href="/teacher-classes" className="text-sm text-[var(--slate)] hover:text-[var(--navy)]">
+          <Link href="/classes" className="text-sm text-[var(--slate)] hover:text-[var(--navy)]">
             ← My classes
           </Link>
         )}

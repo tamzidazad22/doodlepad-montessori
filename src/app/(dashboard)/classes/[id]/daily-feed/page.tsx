@@ -78,7 +78,7 @@ export default async function ClassDailyFeedPage({
   }
 
   const isRoomLog = normalizeModuleVisibility(school?.module_visibility).daily_care
-  const backLink = isRoomLog ? '/classes/room-log' : role === 'teacher_guide' ? '/teacher-classes' : '/classes'
+  const backLink = isRoomLog ? '/classes/room-log' : '/classes'
   const timeZone = school?.time_zone || 'America/New_York'
 
   return (

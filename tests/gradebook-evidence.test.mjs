@@ -42,6 +42,7 @@ test('at most 6 evidence items per score', () => {
 test('links must stay http or https', () => {
   assert.equal(validate([{ url: 'javascript:alert(1)' }]).ok, false)
   assert.equal(validate([{ url: 'https://example.com/a.png', title: 'x' }]).ok, true)
+  assert.equal(validate([{ url: '/weekly-theme?class=123', title: 'Lesson: Fractions (Monday)' }]).ok, true)
 })
 
 test('unknownEvidenceFileIds lists ids not found for the school', () => {
@@ -57,6 +58,7 @@ test('evidenceKind uses the media type, then the extension, then link', () => {
   assert.equal(g.evidenceKind({ mediaType: 'image/png' }), 'image')
   assert.equal(g.evidenceKind({ mediaType: 'audio/webm;codecs=opus' }), 'audio')
   assert.equal(g.evidenceKind({ mediaType: 'application/pdf', name: 'a.png' }), 'document')
+  assert.equal(g.evidenceKind({ mediaType: 'text/lesson' }), 'document')
   assert.equal(g.evidenceKind({ name: 'Drawing.JPG', fileId: id(1) }), 'image')
   assert.equal(g.evidenceKind({ name: 'clip.m4a', fileId: id(1) }), 'audio')
   assert.equal(g.evidenceKind({ name: 'notes', fileId: id(1) }), 'document')
@@ -236,5 +238,9 @@ test('grading drawer has the evidence section wired to the picker, upload and ca
   assert.match(picker, /MAX_EVIDENCE_ITEMS/)
   assert.match(picker, /aria-label=\{`Remove /)
   assert.match(picker, /\?preview=1/)
+  assert.match(picker, /BookOpen/)
+  assert.match(picker, /Link lesson/)
+  assert.match(picker, /\/api\/weekly-themes\?/)
+  assert.match(picker, /text\/lesson/)
   assert.doesNotMatch(picker, /Sparkle|Wand/)
 })

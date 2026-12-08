@@ -19,11 +19,13 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
         teachers={[]}
         plans={[]}
         subjects={[]}
+        isOperator={false}
+        currentStaffId={null}
         loadError={context.error}
       />
     )
   }
-  const { admin, schoolId, setupClassCount } = context
+  const { admin, schoolId, setupClassCount, isOperator, currentStaffId } = context
   const [classes, students, teachers, plans, subjects, upcoming, activitiesRes, gradesRes, school] = await Promise.all([
     (async () => {
       let res: any = await admin
@@ -138,6 +140,8 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
         unit_title: string
         title: string
       }[]}
+      isOperator={isOperator}
+      currentStaffId={currentStaffId}
       nextSessions={nextSessions}
       loadError={
         failed

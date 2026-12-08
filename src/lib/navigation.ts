@@ -90,6 +90,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
   if (role === 'teacher_guide') {
     if (
       matchesPath(path, '/teacher-classes') ||
+      matchesPath(path, '/classes') ||
       matchesPath(path, '/teacher-learners') ||
       matchesPath(path, '/learners')
     ) return 'classes'
@@ -335,7 +336,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
       {
         groupTitle: 'My Learners',
         links: [
-          { href: '/teacher-classes', label: 'My Classes', section: 'classes', icon: 'classes', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
+          { href: '/classes', label: 'My Classes', section: 'classes', icon: 'classes', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
           { href: '/teacher-progress', label: 'Student Progress', section: 'progress', icon: 'progress', module: 'portfolios', alternateModule: 'gradebook' },
           ...(archetype === 'hybrid_microschool'
             ? [{ href: '/gradebook', label: 'Gradebook', section: 'gradebook', icon: 'progress', module: 'gradebook' as const, submodule: 'gradebook.academic_grading' as const, alternateSubmodule: 'gradebook.report_cards' as const }]

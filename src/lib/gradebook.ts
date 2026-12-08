@@ -98,7 +98,7 @@ export function validateScoreInput(input: ScoreInput | null | undefined): ScoreV
           errors.push('Each evidence item needs a file or a link.')
           continue
         }
-        if (url && !/^https?:\/\//i.test(url)) {
+        if (url && !/^https?:\/\//i.test(url) && !url.startsWith('/')) {
           errors.push('Evidence links must start with http:// or https://.')
           continue
         }
@@ -258,6 +258,7 @@ export function evidenceKind(input: {
   const type = (input.mediaType ?? '').toLowerCase()
   if (type.startsWith('image/')) return 'image'
   if (type.startsWith('audio/')) return 'audio'
+  if (type === 'text/lesson') return 'document'
   if (type) return 'document'
   if (!input.fileId && input.url) return 'link'
   const ext = /\.([a-z0-9]{1,5})$/i.exec((input.name ?? '').trim())?.[1]?.toLowerCase() ?? ''
@@ -289,7 +290,7 @@ export function normalizeEvidence(raw: unknown, mediaTypes?: Record<string, stri
       if (!EVIDENCE_UUID.test(fileId) || seen.has(fileId)) continue
       seen.add(fileId)
       out.push({ fileId, title: title || 'Student work', kind: evidenceKind({ mediaType: mediaTypes?.[fileId], name: title, fileId }) })
-    } else if (url && /^https?:\/\//i.test(url)) {
+    } else if (url && (/^https?:\/\//i.test(url) || url.startsWith('/'))) {
       out.push({ url, title: title || url.slice(0, MAX_EVIDENCE_TITLE_LENGTH), kind: 'link' })
     }
   }

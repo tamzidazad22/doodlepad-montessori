@@ -67,6 +67,8 @@ export default function ClassesClient({
   schoolModel = 'microschool',
   dailyCareEnabled = false,
   loadError,
+  isOperator = true,
+  currentStaffId = null,
 }: {
   initialClasses: SchoolClass[]
   targetCount: number
@@ -81,6 +83,8 @@ export default function ClassesClient({
   schoolModel?: SchoolArchetype
   dailyCareEnabled?: boolean
   loadError?: string
+  isOperator?: boolean
+  currentStaffId?: string | null
 }) {
   const vocabulary = getArchetypeVocabulary(schoolModel)
   const groupName = vocabulary.classGroupSingular.toLowerCase()
@@ -98,6 +102,9 @@ export default function ClassesClient({
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<'active' | 'archived' | 'all'>('active')
   const [viewMode, setViewMode] = useState<'grouped' | 'list'>(schoolModel === 'elementary' ? 'grouped' : 'list')
+  const [teacherFilter, setTeacherFilter] = useState<string>(
+    isOperator ? 'all' : (currentStaffId ?? 'all')
+  )
 
   // Dialog States
   const [createGradeOpen, setCreateGradeOpen] = useState(false)
@@ -302,6 +309,7 @@ export default function ClassesClient({
     return classes.filter((c) => {
       const matchesArchive = status === 'all' || c.archived === (status === 'archived')
       if (!matchesArchive) return false
+      if (teacherFilter !== 'all' && !c.guide_ids.includes(teacherFilter)) return false
       const term = search.toLowerCase()
       if (!term) return true
       const { grade, className } = parseGradeAndSection(c)
@@ -329,7 +337,7 @@ export default function ClassesClient({
         matchesSubject
       )
     })
-  }, [classes, status, search, teachers, plans, subjects])
+  }, [classes, status, search, teachers, plans, subjects, teacherFilter])
 
   // Grade grouped list
   const gradeGroups = useMemo(() => {
@@ -408,14 +416,24 @@ export default function ClassesClient({
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <h3 className="text-base font-bold text-[var(--navy)]">
-                <button
-                  type="button"
-                  onClick={() => openEdit(c)}
-                  className="text-left hover:text-emerald-700 transition-colors after:absolute after:inset-0 after:rounded-[13px] after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-[var(--navy)]"
-                >
-                  {c.name}
-                </button>
+                {isOperator ? (
+                  <button
+                    type="button"
+                    onClick={() => openEdit(c)}
+                    className="text-left hover:text-emerald-700 transition-colors after:absolute after:inset-0 after:rounded-[13px] after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-[var(--navy)]"
+                  >
+                    {c.name}
+                  </button>
+                ) : (
+                  <span>{c.name}</span>
+                )}
               </h3>
+              {(c.grouping === 'mixed_age' || (c.grade_notes && /multi[- ]?age/i.test(c.grade_notes))) && (
+                <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 border border-emerald-200">
+                  <Layers className="h-3 w-3" />
+                  Multi-Age Studio
+                </span>
+              )}
               {hasGrade && grade.length <= 40 && grade !== c.name && (
                 <p className="mt-0.5 text-xs text-slate-400 font-medium">{grade}</p>
               )}
@@ -427,56 +445,58 @@ export default function ClassesClient({
                   Archived
                 </span>
               )}
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger asChild>
-                  <button
-                    type="button"
-                    aria-label={`Options for ${c.name}`}
-                    className="rounded-md p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--navy)]"
-                  >
-                    <MoreVertical className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Portal>
-                  <DropdownMenu.Content
-                    align="end"
-                    sideOffset={4}
-                    className="z-50 min-w-44 rounded-xl border border-[var(--line)] bg-white p-1.5 shadow-lg text-xs"
-                  >
-                    <DropdownMenu.Item
-                      onSelect={() => openEdit(c)}
-                      className="flex items-center gap-2 cursor-pointer rounded-md px-2.5 py-1.5 font-medium text-slate-700 outline-none data-[highlighted]:bg-[var(--bg-soft)] data-[highlighted]:text-[var(--navy)]"
+              {isOperator && (
+                <DropdownMenu.Root>
+                  <DropdownMenu.Trigger asChild>
+                    <button
+                      type="button"
+                      aria-label={`Options for ${c.name}`}
+                      className="rounded-md p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--navy)]"
                     >
-                      Edit class
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item asChild>
-                      <Link
-                        href={`/sessions?class=${c.id}`}
+                      <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.Content
+                      align="end"
+                      sideOffset={4}
+                      className="z-50 min-w-44 rounded-xl border border-[var(--line)] bg-white p-1.5 shadow-lg text-xs"
+                    >
+                      <DropdownMenu.Item
+                        onSelect={() => openEdit(c)}
                         className="flex items-center gap-2 cursor-pointer rounded-md px-2.5 py-1.5 font-medium text-slate-700 outline-none data-[highlighted]:bg-[var(--bg-soft)] data-[highlighted]:text-[var(--navy)]"
                       >
-                        View schedule
-                      </Link>
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Separator className="my-1 h-px bg-[var(--line)]" />
-                    <DropdownMenu.Item
-                      onSelect={() => handleArchiveToggle(c)}
-                      className="flex items-center gap-2 cursor-pointer rounded-md px-2.5 py-1.5 font-medium text-slate-700 outline-none data-[highlighted]:bg-[var(--bg-soft)] data-[highlighted]:text-[var(--navy)]"
-                    >
-                      {c.archived ? 'Restore class' : 'Archive class'}
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item
-                      onSelect={() => {
-                        setClassToDelete(c)
-                        setDeleteDialogOpen(true)
-                      }}
-                      className="flex items-center gap-2 cursor-pointer rounded-md px-2.5 py-1.5 font-medium text-red-600 outline-none data-[highlighted]:bg-red-50 data-[highlighted]:text-red-700"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Delete class
-                    </DropdownMenu.Item>
-                  </DropdownMenu.Content>
-                </DropdownMenu.Portal>
-              </DropdownMenu.Root>
+                        Edit class
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item asChild>
+                        <Link
+                          href={`/sessions?class=${c.id}`}
+                          className="flex items-center gap-2 cursor-pointer rounded-md px-2.5 py-1.5 font-medium text-slate-700 outline-none data-[highlighted]:bg-[var(--bg-soft)] data-[highlighted]:text-[var(--navy)]"
+                        >
+                          View schedule
+                        </Link>
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Separator className="my-1 h-px bg-[var(--line)]" />
+                      <DropdownMenu.Item
+                        onSelect={() => handleArchiveToggle(c)}
+                        className="flex items-center gap-2 cursor-pointer rounded-md px-2.5 py-1.5 font-medium text-slate-700 outline-none data-[highlighted]:bg-[var(--bg-soft)] data-[highlighted]:text-[var(--navy)]"
+                      >
+                        {c.archived ? 'Restore class' : 'Archive class'}
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item
+                        onSelect={() => {
+                          setClassToDelete(c)
+                          setDeleteDialogOpen(true)
+                        }}
+                        className="flex items-center gap-2 cursor-pointer rounded-md px-2.5 py-1.5 font-medium text-red-600 outline-none data-[highlighted]:bg-red-50 data-[highlighted]:text-red-700"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Delete class
+                      </DropdownMenu.Item>
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Root>
+              )}
             </div>
           </div>
 
@@ -566,34 +586,36 @@ export default function ClassesClient({
               {vocabulary.classGroupPlural === 'Classes' ? 'Classes and Cohort Management' : `${vocabulary.classGroupPlural} and Cohort Management`}
             </h1>
           </div>
-          <div className="flex items-center gap-2">
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger asChild>
-                <Button type="button" variant="secondary" disabled={!!loadError}>
-                  Actions <ChevronDown className="ml-2 h-4 w-4" aria-hidden />
-                </Button>
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-48 rounded-[12px] border border-[var(--line)] bg-white p-1 shadow-[var(--shadow-hover)]">
-                  <DropdownMenu.Item
-                    onSelect={() => setCreateGradeOpen(true)}
-                    className="cursor-pointer rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-[var(--bg-soft)]"
-                  >
-                    New grade and classes
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item
-                    onSelect={() => openAddClassToGrade(availableGrades[0] || '')}
-                    className="cursor-pointer rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-[var(--bg-soft)]"
-                  >
-                    Add class
-                  </DropdownMenu.Item>
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Root>
-            <Button type="button" disabled={!!loadError} onClick={openNew}>
-              <Plus className="mr-2 h-4 w-4" aria-hidden /> New {groupName}
-            </Button>
-          </div>
+          {isOperator && (
+            <div className="flex items-center gap-2">
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                  <Button type="button" variant="secondary" disabled={!!loadError}>
+                    Actions <ChevronDown className="ml-2 h-4 w-4" aria-hidden />
+                  </Button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-48 rounded-[12px] border border-[var(--line)] bg-white p-1 shadow-[var(--shadow-hover)]">
+                    <DropdownMenu.Item
+                      onSelect={() => setCreateGradeOpen(true)}
+                      className="cursor-pointer rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-[var(--bg-soft)]"
+                    >
+                      New grade and classes
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item
+                      onSelect={() => openAddClassToGrade(availableGrades[0] || '')}
+                      className="cursor-pointer rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-[var(--bg-soft)]"
+                    >
+                      Add class
+                    </DropdownMenu.Item>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+              <Button type="button" disabled={!!loadError} onClick={openNew}>
+                <Plus className="mr-2 h-4 w-4" aria-hidden /> New {groupName}
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -846,6 +868,24 @@ export default function ClassesClient({
               </select>
             </label>
           </div>
+          {isOperator && teachers.length > 0 && (
+            <label className="flex items-end gap-2">
+              <div className="space-y-1">
+                <span className="block text-xs font-semibold text-[var(--navy)]">Teacher</span>
+                <select
+                  value={teacherFilter}
+                  onChange={(e) => setTeacherFilter(e.target.value)}
+                  className="h-10 rounded-lg border border-[var(--line)] bg-white px-3 text-sm"
+                  aria-label="Filter by teacher"
+                >
+                  <option value="all">All Teachers</option>
+                  {teachers.map((t) => (
+                    <option key={t.id} value={t.id}>{t.name}</option>
+                  ))}
+                </select>
+              </div>
+            </label>
+          )}
 
           {/* Grouped by Grade View */}
           {viewMode === 'grouped' && (
@@ -892,7 +932,7 @@ export default function ClassesClient({
                         </div>
                       </div>
 
-                      {!isGeneral && (
+                      {isOperator && !isGeneral && (
                         <Button
                           type="button"
                           size="sm"
@@ -935,7 +975,7 @@ export default function ClassesClient({
                   ? 'Try adjusting your search terms or filter criteria.'
                   : `Create your first ${groupName} to start a roster.`}
               </p>
-              {!classes.length && (
+              {isOperator && !classes.length && (
                 <Button
                   onClick={openNew}
                   className="mt-4 bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]"

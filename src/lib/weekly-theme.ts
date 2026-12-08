@@ -12,10 +12,31 @@ export const MAX_DESCRIPTION_LENGTH = 20000
 export const MAX_SUBJECT_LENGTH = 60
 export const MAX_FOCUS_LENGTH = 300
 export const MAX_FOCUS_ITEMS = 8
+export const MAX_SKILLS_PER_SUBJECT = 15
+export const MAX_SKILL_LENGTH = 160
+export const THEME_LESSON_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] as const
+export type ThemeLessonDay = (typeof THEME_LESSON_DAYS)[number]
+
+export type ThemeLesson = {
+  id: string
+  day: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday'
+  title: string
+  skills: string[]
+  notes?: string
+}
+
 const MIN_YEAR = 2000
 const MAX_YEAR = 2100
 
-export type SubjectFocus = { subject: string; focus: string }
+export type SubjectFocus = {
+  subject: string
+  focus: string
+  plan_id?: string
+  unit_index?: number
+  unit_title?: string
+  skills?: string[]
+  lessons?: ThemeLesson[]
+}
 
 export type WeeklyTheme = {
   id: string
@@ -142,7 +163,67 @@ export function validateThemeInput(raw: unknown): ThemeValidation {
         break
       }
       seen.add(subject.toLowerCase())
-      focusOut.push({ subject, focus })
+
+      const planId = typeof it.plan_id === 'string' && it.plan_id ? it.plan_id : undefined
+      const unitIndex =
+        typeof it.unit_index === 'number' && Number.isInteger(it.unit_index) && it.unit_index >= 0
+          ? it.unit_index
+          : undefined
+      const unitTitle =
+        typeof it.unit_title === 'string' && it.unit_title.trim() ? it.unit_title.trim().slice(0, 160) : undefined
+
+      let skills: string[] | undefined
+      const rawSkills = it.skills
+      if (Array.isArray(rawSkills)) {
+        if (rawSkills.length > MAX_SKILLS_PER_SUBJECT) {
+          errors.push(`Add up to ${MAX_SKILLS_PER_SUBJECT} skills per subject.`)
+          break
+        }
+        const normalised = rawSkills
+          .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+          .map((s) => s.trim().slice(0, MAX_SKILL_LENGTH))
+        if (normalised.length) skills = normalised
+      }
+
+      let lessons: ThemeLesson[] | undefined
+      const rawLessons = it.lessons
+      if (Array.isArray(rawLessons)) {
+        const normalisedLessons: ThemeLesson[] = []
+        for (const l of rawLessons) {
+          if (!l || typeof l !== 'object' || Array.isArray(l)) continue
+          const obj = l as Record<string, unknown>
+          const day = typeof obj.day === 'string' ? obj.day.trim() : ''
+          if (!THEME_LESSON_DAYS.includes(day as ThemeLessonDay)) continue
+          const rawTitle = typeof obj.title === 'string' ? obj.title.trim() : ''
+          const title = rawTitle.slice(0, 160)
+          if (!title) continue
+          const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : Math.random().toString(36).slice(2, 10)
+          const rawLessonSkills = Array.isArray(obj.skills) ? obj.skills : []
+          const lessonSkills = rawLessonSkills
+            .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+            .map((s) => s.trim().slice(0, 160))
+          const notes = typeof obj.notes === 'string' && obj.notes.trim() ? obj.notes.trim().slice(0, 500) : undefined
+
+          normalisedLessons.push({
+            id,
+            day: day as ThemeLessonDay,
+            title,
+            skills: lessonSkills,
+            ...(notes !== undefined ? { notes } : {}),
+          })
+        }
+        if (normalisedLessons.length) lessons = normalisedLessons
+      }
+
+      focusOut.push({
+        subject,
+        focus,
+        ...(planId !== undefined ? { plan_id: planId } : {}),
+        ...(unitIndex !== undefined ? { unit_index: unitIndex } : {}),
+        ...(unitTitle !== undefined ? { unit_title: unitTitle } : {}),
+        ...(skills !== undefined ? { skills } : {}),
+        ...(lessons !== undefined ? { lessons } : {}),
+      })
     }
   }
 

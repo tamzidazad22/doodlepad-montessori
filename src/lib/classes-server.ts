@@ -9,24 +9,27 @@ export async function getClassesContext() {
   const { data: { user } } = await db.auth.getUser()
   if (!user) return { error: 'Sign in to manage classes.', status: 401 } as const
   const role = getUserRole(user)
-  if (!isOperatorRole(role))
-    return { error: 'Only school operators can manage classes.', status: 403 } as const
+  if (!isOperatorRole(role) && role !== 'teacher_guide')
+    return { error: 'Only school operators and teacher guides can view classes.', status: 403 } as const
   const schoolId = await getPrimarySchoolIdForUser(user, role)
   if (!schoolId)
     return { error: 'Set up your school in Settings before adding classes.', status: 403 } as const
   const admin = createAdminClient()
-  const { data: school, error } = await admin
-    .from('schools')
-    .select('setup_class_count')
-    .eq('id', schoolId)
-    .maybeSingle()
-  if (error)
+  const [schoolRes, staffRes] = await Promise.all([
+    admin.from('schools').select('setup_class_count').eq('id', schoolId).maybeSingle(),
+    admin.from('staff_members').select('id').eq('school_id', schoolId).eq('email', user.email!).maybeSingle(),
+  ])
+  if (schoolRes.error)
     return { error: 'We could not load your school. Try again.', status: 503 } as const
+  const currentStaffId = staffRes.data?.id ?? null
   return {
     db: admin,
     admin,
     userClient: db,
     schoolId,
-    setupClassCount: Number(school?.setup_class_count) || 1,
+    setupClassCount: Number(schoolRes.data?.setup_class_count) || 1,
+    isOperator: isOperatorRole(role),
+    role,
+    currentStaffId,
   } as const
 }

@@ -153,7 +153,12 @@ function Panel({
 }
 
 const toDraft = (items: GradebookScore['evidence'] | undefined): DraftEvidence[] =>
-  (items ?? []).map((e) => ({ file_id: e.file_id, url: e.url, title: e.title ?? '' }))
+  (items ?? []).map((e) => ({
+    file_id: e.file_id,
+    url: e.url,
+    title: e.title ?? '',
+    ...(e.url?.includes('/weekly-theme') || e.title?.startsWith('Lesson:') ? { mediaType: 'text/lesson' } : {}),
+  }))
 const toStored = (e: DraftEvidence) => ({
   ...(e.file_id ? { file_id: e.file_id } : {}),
   ...(e.url ? { url: e.url } : {}),
@@ -450,6 +455,155 @@ function EmptySkills({ message }: { message: ReturnType<typeof gradebookEmptySta
   )
 }
 
+export function ManageSkillsPanel({
+  skills,
+  onClose,
+  onArchive,
+  onAddSkill,
+}: {
+  skills: GradebookSkill[]
+  onClose: () => void
+  onArchive: (skill: GradebookSkill) => Promise<void> | void
+  onAddSkill?: () => void
+}) {
+  const [selectedSubject, setSelectedSubject] = useState<string>('All Subjects')
+  const [search, setSearch] = useState('')
+
+  const subjects = useMemo(() => {
+    const list = [...new Set(skills.map((s) => s.subject?.trim() || 'General').filter(Boolean))]
+    return list.sort()
+  }, [skills])
+
+  const filtered = useMemo(() => {
+    return skills.filter((s) => {
+      const matchSubject =
+        selectedSubject === 'All' ||
+        selectedSubject === 'All Subjects' ||
+        (s.subject?.trim() || 'General') === selectedSubject
+      const matchSearch =
+        !search.trim() ||
+        s.name.toLowerCase().includes(search.toLowerCase()) ||
+        (s.description && s.description.toLowerCase().includes(search.toLowerCase()))
+      return matchSubject && matchSearch
+    })
+  }, [skills, selectedSubject, search])
+
+  return (
+    <Panel
+      title="Manage skills"
+      description="View, filter, and manage skills configured for this class."
+      onClose={onClose}
+    >
+      <div className="space-y-4">
+        {subjects.length > 0 && (
+          <div>
+            <p className="mb-1.5 text-xs font-semibold text-[var(--slate)]">Filter by subject</p>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter skills by subject">
+              {(['All Subjects', ...subjects] as string[]).map((subj) => {
+                const active = selectedSubject === subj || (selectedSubject === 'All' && subj === 'All Subjects')
+                return (
+                  <button
+                    key={subj}
+                    type="button"
+                    onClick={() => setSelectedSubject(subj)}
+                    className={`rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] ${
+                      active
+                        ? 'border-[var(--navy)] bg-[var(--navy)] text-white'
+                        : 'border-[var(--line)] bg-white text-[var(--slate)] hover:bg-[var(--bg-soft)]'
+                    }`}
+                  >
+                    {subj}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        {skills.length > 5 && (
+          <div>
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search skills…"
+              aria-label="Search skills"
+              className={field}
+            />
+          </div>
+        )}
+
+        <div className="flex items-center justify-between text-xs text-[var(--slate)]">
+          <span>
+            Showing {filtered.length} of {skills.length} {skills.length === 1 ? 'skill' : 'skills'}
+          </span>
+          {onAddSkill && (
+            <button
+              type="button"
+              onClick={onAddSkill}
+              className="inline-flex items-center gap-1 font-semibold text-[var(--navy)] hover:text-[var(--emerald)] focus-visible:outline-none"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Add skill
+            </button>
+          )}
+        </div>
+
+        {filtered.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-[var(--line)] p-6 text-center text-sm text-[var(--slate)]">
+            No skills found matching your filter.
+          </div>
+        ) : (
+          <ul className="space-y-2.5" aria-label="Skills list">
+            {filtered.map((skill) => {
+              const subject = skill.subject?.trim() || 'General'
+              const isGoal = skill.source === 'goal'
+              return (
+                <li
+                  key={skill.id}
+                  className="rounded-lg border border-[var(--line)] bg-white p-3.5 transition-shadow hover:shadow-sm"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-sm font-semibold text-[var(--navy)]">{skill.name}</h3>
+                      {skill.description && (
+                        <p className="mt-1 line-clamp-2 text-xs text-slate-600">{skill.description}</p>
+                      )}
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                          {subject}
+                        </span>
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${
+                            isGoal
+                              ? 'border-blue-200 bg-blue-50 text-blue-700'
+                              : 'border-slate-200 bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {isGoal ? 'Weekly Theme / Goal' : 'Custom'}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onArchive(skill)}
+                      aria-label={`Archive skill ${skill.name}`}
+                      title="Archive skill"
+                      className="rounded-md p-1.5 text-[var(--slate)] hover:bg-[var(--bg-soft)] hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]"
+                    >
+                      <Archive className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
+    </Panel>
+  )
+}
+
 export default function GradebookClient({
   classes,
   initialClassId,
@@ -464,6 +618,7 @@ export default function GradebookClient({
   schoolName?: string
 }) {
   const [classId, setClassId] = useState(initialClassId)
+  const [subjectFilter, setSubjectFilter] = useState<string>('All Subjects')
   const [data, setData] = useState<ClassData | null>(null)
   const [loading, setLoading] = useState(Boolean(initialClassId))
   const [error, setError] = useState('')
@@ -474,6 +629,7 @@ export default function GradebookClient({
   const [now] = useState(() => Date.now())
   const [open, setOpen] = useState<{ studentId: string; skillId: string; preset: MasteryLevel | null } | null>(null)
   const [adding, setAdding] = useState(false)
+  const [managingSkills, setManagingSkills] = useState(false)
   const [pos, setPos] = useState({ r: 0, c: 0 })
   const [tab, setTab] = useState<'grid' | 'revisit' | 'reports'>(initialTab)
   const [reportStudentId, setReportStudentId] = useState('')
@@ -538,6 +694,20 @@ export default function GradebookClient({
   )
   const queue = useMemo(() => (grid ? buildRevisitQueue(grid, { now, afterDays, belowLevel }) : []), [grid, now, afterDays, belowLevel])
 
+  const subjectOptions = useMemo(() => {
+    const subjects = [...new Set((data?.skills ?? []).map((s) => s.subject?.trim() || 'General').filter(Boolean))]
+    return subjects.sort()
+  }, [data])
+
+  const filteredSkills = useMemo(
+    () => {
+      const skills = grid?.skills ?? []
+      if (subjectFilter === 'All' || subjectFilter === 'All Subjects') return skills
+      return skills.filter((s) => (s.subject?.trim() || 'General') === subjectFilter)
+    },
+    [grid, subjectFilter],
+  )
+
   // After the panel closes, return focus to the cell that opened it.
   useEffect(() => {
     if (!open && returnFocus.current) {
@@ -554,7 +724,8 @@ export default function GradebookClient({
     const skill = grid.skills[c]
     if (!student || !skill) return
     returnFocus.current = focusKey ?? `${r}:${c}`
-    setPos({ r, c })
+    const filteredIndex = filteredSkills.findIndex((s) => s.id === skill.id)
+    if (filteredIndex >= 0) setPos({ r, c: filteredIndex })
     setOpen({ studentId: student.id, skillId: skill.id, preset })
   }
 
@@ -584,7 +755,7 @@ export default function GradebookClient({
   function onCellKeyDown(e: KeyboardEvent<HTMLButtonElement>, r: number, c: number) {
     if (!grid) return
     const rows = grid.rows.length
-    const cols = grid.skills.length
+    const cols = filteredSkills.length
     let nr = r
     let nc = c
     switch (e.key) {
@@ -597,7 +768,9 @@ export default function GradebookClient({
       default:
         if (/^[0-4]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
           e.preventDefault()
-          openCell(r, c, Number(e.key) as MasteryLevel)
+          const targetSkill = filteredSkills[c]
+          const gridIndex = targetSkill ? grid.skills.findIndex((s) => s.id === targetSkill.id) : c
+          openCell(r, gridIndex, Number(e.key) as MasteryLevel)
         }
         return
     }
@@ -686,6 +859,7 @@ export default function GradebookClient({
                 value={classId}
                 onChange={(e) => {
                   setClassId(e.target.value)
+                  setSubjectFilter('All Subjects')
                   setPos({ r: 0, c: 0 })
                   setStatus('')
                   setSyncResult(null)
@@ -759,11 +933,42 @@ export default function GradebookClient({
                 </div>
               )}
             </div>
+            <button
+              type="button"
+              onClick={() => setManagingSkills(true)}
+              disabled={busy || loading || !data}
+              className={btnSecondary}
+            >
+              Manage skills
+            </button>
             <button type="button" onClick={() => setAdding(true)} disabled={busy || loading} className={btnPrimary}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               Add skill
             </button>
           </div>
+
+          {data && subjectOptions.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by subject">
+              <span className="text-xs font-semibold text-[var(--slate)]">Filter by subject:</span>
+              {(['All Subjects', ...subjectOptions] as string[]).map((s) => {
+                const active = subjectFilter === s || (subjectFilter === 'All' && s === 'All Subjects')
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setSubjectFilter(s)}
+                    className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] ${
+                      active
+                        ? 'border-[var(--navy)] bg-[var(--navy)] text-white'
+                        : 'border-[var(--line)] bg-white text-[var(--slate)] hover:bg-[var(--bg-soft)]'
+                    }`}
+                  >
+                    {s}
+                  </button>
+                )
+              })}
+            </div>
+          )}
 
           <div role="status" aria-live="polite" className="min-h-[1.25rem] space-y-1 text-sm text-emerald-800">
             {status && <p>{status}</p>}
@@ -822,6 +1027,18 @@ export default function GradebookClient({
               </div>
               <div role="tabpanel" id="gradebook-panel-grid" aria-labelledby="gradebook-tab-grid" hidden={tab !== 'grid'}>
                 {tab === 'grid' && (
+                  filteredSkills.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-[var(--slate)]">
+                      <p>No skills match the subject &ldquo;{subjectFilter}&rdquo;.</p>
+                      <button
+                        type="button"
+                        onClick={() => setSubjectFilter('All Subjects')}
+                        className="mt-2 inline-block font-semibold text-[var(--navy)] underline underline-offset-2 hover:text-[var(--emerald)]"
+                      >
+                        Show all subjects
+                      </button>
+                    </div>
+                  ) : (
             <div className="overflow-x-auto">
               <table role="grid" aria-label={`Skill levels for ${data?.class.name ?? 'the class'}`} className="min-w-full border-collapse text-sm">
                 <thead>
@@ -829,12 +1046,25 @@ export default function GradebookClient({
                     <th scope="col" className="sticky left-0 z-10 min-w-[10rem] border-b border-[var(--line)] bg-[var(--bg-soft)] px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-[var(--slate)]">
                       Student
                     </th>
-                    {grid.skills.map((skill) => (
+                    {filteredSkills.map((skill) => (
                       <th key={skill.id} scope="col" className="min-w-[9rem] border-b border-l border-[var(--line)] bg-[var(--bg-soft)] px-3 py-3 text-left align-top">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <p className="font-semibold text-[var(--navy)]">{skill.name}</p>
-                            {skill.subject && <p className="text-xs font-normal text-[var(--slate)]">{skill.subject}</p>}
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                              <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700">
+                                {skill.subject?.trim() || 'General'}
+                              </span>
+                              <span
+                                className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${
+                                  skill.source === 'goal'
+                                    ? 'border-blue-200 bg-blue-50 text-blue-700'
+                                    : 'border-slate-200 bg-slate-100 text-slate-600'
+                                }`}
+                              >
+                                {skill.source === 'goal' ? 'Weekly Theme / Goal' : 'Custom'}
+                              </span>
+                            </div>
                           </div>
                           <button
                             type="button"
@@ -857,8 +1087,9 @@ export default function GradebookClient({
                       <th scope="row" className="sticky left-0 z-10 border-b border-[var(--line)] bg-white px-3 py-2 text-left font-semibold text-[var(--navy)]">
                         {row.student.name}
                       </th>
-                      {row.cells.map((cell, c) => {
-                        const skill = grid.skills[c]
+                      {filteredSkills.map((skill, c) => {
+                        const cell = row.cells.find((cell) => cell.skillId === skill.id)
+                        if (!cell) return null
                         const tone = cell.level === null ? 'border-dashed border-slate-300 bg-white text-[var(--slate)]' : levelTone[cell.level]
                         const description = `${row.student.name}, ${skill.name}: ${cell.level === null ? 'not assessed' : `level ${cell.level}, ${cell.label}`}, ${cell.attempts} ${cell.attempts === 1 ? 'attempt' : 'attempts'}${cell.revisit ? ', needs a revisit' : ''}`
                         return (
@@ -873,7 +1104,7 @@ export default function GradebookClient({
                               tabIndex={pos.r === r && pos.c === c ? 0 : -1}
                               aria-label={description}
                               onFocus={() => setPos({ r, c })}
-                              onClick={() => openCell(r, c, null)}
+                              onClick={() => openCell(r, grid.skills.findIndex((s) => s.id === skill.id), null)}
                               onKeyDown={(e) => onCellKeyDown(e, r, c)}
                               className={`flex min-h-[3.5rem] w-full flex-col items-start justify-center gap-0.5 rounded-lg border px-2 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] focus-visible:ring-offset-1 ${tone}`}
                             >
@@ -899,6 +1130,7 @@ export default function GradebookClient({
                 Use the arrow keys to move between cells, press 0 to 4 to start a score, then Enter to save. Revisit marks a skill scored below level {belowLevel} at least {afterDays} days ago.
               </p>
             </div>
+                  )
                 )}
               </div>
               <div role="tabpanel" id="gradebook-panel-revisit" aria-labelledby="gradebook-tab-revisit" hidden={tab !== 'revisit'}>
@@ -954,6 +1186,17 @@ export default function GradebookClient({
             setAdding(false)
             setData((d) => (d ? { ...d, skills: [...d.skills, skill] } : d))
             setStatus(`Added "${skill.name}".`)
+          }}
+        />
+      )}
+      {managingSkills && data && (
+        <ManageSkillsPanel
+          skills={data.skills}
+          onClose={() => setManagingSkills(false)}
+          onArchive={archive}
+          onAddSkill={() => {
+            setManagingSkills(false)
+            setAdding(true)
           }}
         />
       )}

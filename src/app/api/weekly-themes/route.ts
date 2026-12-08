@@ -8,6 +8,7 @@ import {
 } from '@/lib/weekly-theme-access'
 import { deleteTheme, getTheme, listThemes, saveTheme } from '@/lib/weekly-theme-server'
 import { BAD_BODY, errorResponse, readBody, serverError, themeContext } from '@/lib/weekly-theme-route'
+import { upsertSkillsFromTheme } from '@/lib/gradebook-server'
 
 // GET /api/weekly-themes?from=yyyy-mm-dd&to=yyyy-mm-dd&classId=... -> themes overlapping the range.
 // Operators see school-wide and every class theme; teachers see school-wide and their classes' themes.
@@ -47,6 +48,17 @@ export async function POST(req: NextRequest) {
       version: parsed.value.version,
     })
     if (!result.ok) return errorResponse(result)
+    try {
+      await upsertSkillsFromTheme({
+        schoolId: c.ctx.schoolId,
+        actorId: c.ctx.actorId,
+        classId: parsed.value.classId,
+        subjectFocus: parsed.value.input.subject_focus,
+        question: parsed.value.input.question,
+      })
+    } catch {
+      // Skills sync is best-effort; don't block the theme save response.
+    }
     return NextResponse.json({ theme: result.theme }, { status: parsed.value.version === 0 ? 201 : 200 })
   } catch (e) {
     return serverError(e)

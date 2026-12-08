@@ -56,5 +56,30 @@ export default async function WeeklyThemePage() {
   }
   const classes = ctx.classes.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name }))
 
-  return <WeeklyThemeClient role={isOperatorRole(role) ? 'operator' : 'teacher_guide'} classes={classes} today={todayIn(timeZone)} timeZone={timeZone} />
+  type CurriculumSubject = { id: string; name: string }
+  type CurriculumUnit = { title: string; goals: string[] }
+  type CurriculumPlan = { id: string; subject_id: string; title: string; units: CurriculumUnit[] }
+  let curriculumSubjects: CurriculumSubject[] = []
+  let curriculumPlans: CurriculumPlan[] = []
+  try {
+    const [subjectsRes, plansRes] = await Promise.all([
+      ctx.db.from('curriculum_subjects').select('id, name').eq('school_id', ctx.schoolId).order('name').limit(100),
+      ctx.db.from('curriculum_plans').select('id, subject_id, title, units').eq('school_id', ctx.schoolId).order('title').limit(200),
+    ])
+    if (!subjectsRes.error) curriculumSubjects = (subjectsRes.data ?? []) as CurriculumSubject[]
+    if (!plansRes.error) curriculumPlans = (plansRes.data ?? []) as CurriculumPlan[]
+  } catch {
+    // Gracefully default to empty arrays; curriculum linking is optional.
+  }
+
+  return (
+    <WeeklyThemeClient
+      role={isOperatorRole(role) ? 'operator' : 'teacher_guide'}
+      classes={classes}
+      today={todayIn(timeZone)}
+      timeZone={timeZone}
+      curriculumSubjects={curriculumSubjects}
+      curriculumPlans={curriculumPlans}
+    />
+  )
 }
