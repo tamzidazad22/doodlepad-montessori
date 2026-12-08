@@ -216,8 +216,7 @@ export default function EnrolmentClient({
   return (
     <div className="mx-auto max-w-4xl space-y-5 p-4 sm:p-6">
       <div>
-        <p className="text-xs font-bold uppercase tracking-wide text-[var(--role-operator)]">People</p>
-        <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-[var(--navy)]">Enrollment</h1>
+        <h1 className="text-2xl font-extrabold tracking-tight text-[var(--navy)]">Enrollment</h1>
       </div>
 
       {/* Top-Level Navigation Tabs (Google Forms Style) */}
