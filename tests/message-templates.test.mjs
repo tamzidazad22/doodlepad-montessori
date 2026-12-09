@@ -88,7 +88,8 @@ test('a missing table is recognised so the feature degrades instead of crashing'
 
 test('routes are operator-only, school-scoped and tolerate the missing table', () => {
   const route = read('src/app/api/message-templates/route.ts')
-  assert.equal((route.match(/requireOperatorSchool\(\)/g) || []).length, 4)
+  assert.equal((route.match(/requireOperatorSchool\b/g) || []).length, 0, 'requireOperatorSchool should not be used — all handlers use requireTeacherOrOperatorSchool')
+  assert.equal((route.match(/requireTeacherOrOperatorSchool\(\)/g) || []).length, 4, 'all four handlers (GET, POST, PATCH, DELETE) must use requireTeacherOrOperatorSchool')
   assert.ok(!/school_id'?\s*:\s*(body|raw|input)/.test(route))
   assert.equal((route.match(/\.eq\('school_id', access\.schoolId\)/g) || []).length >= 5, true)
   assert.match(route, /isMissingTable/)

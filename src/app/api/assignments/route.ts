@@ -68,7 +68,8 @@ export async function POST(req: NextRequest) {
       created_by: access.user.id,
     })
     return NextResponse.json({ assignment }, { status: 201 })
-  } catch {
+  } catch (err) {
+    console.error('Error saving assignment:', err)
     return fail('Assignment could not be saved.', 500)
   }
 }

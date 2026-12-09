@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { requireOperatorSchool, requireTeacherOrOperatorSchool } from '@/lib/auth/operator'
+import { requireTeacherOrOperatorSchool } from '@/lib/auth/operator'
 import { getSchoolProfile } from '@/lib/school-profile'
 import { isMissingTable, parseTemplate, type TemplateKind } from '@/lib/message-templates'
 
@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
 
 /** Rename or edit a saved template. Its kind cannot change. */
 export async function PATCH(req: NextRequest) {
-  const access = await requireOperatorSchool()
+  const access = await requireTeacherOrOperatorSchool()
   if ('error' in access) return fail(access.error, access.status)
 
   const id = new URL(req.url).searchParams.get('id')
@@ -89,7 +89,7 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const access = await requireOperatorSchool()
+  const access = await requireTeacherOrOperatorSchool()
   if ('error' in access) return fail(access.error, access.status)
 
   const id = new URL(req.url).searchParams.get('id')
