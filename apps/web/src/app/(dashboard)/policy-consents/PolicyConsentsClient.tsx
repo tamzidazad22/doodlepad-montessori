@@ -42,10 +42,11 @@ export default function PolicyConsentsClient({ families }: { families: FamilyRec
     )
   })
 
-  const copyLink = async (familyId: string) => {
+  const copyLink = async (family: FamilyRecord) => {
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}/enrolment?family=${familyId}`)
-      setCopiedId(familyId)
+      const url = `${window.location.origin}/login?next=/parents${family.email ? `&email=${encodeURIComponent(family.email)}` : ''}`
+      await navigator.clipboard.writeText(url)
+      setCopiedId(family.id)
       setTimeout(() => setCopiedId(null), 1500)
     } catch {
       // clipboard not available
@@ -200,7 +201,7 @@ export default function PolicyConsentsClient({ families }: { families: FamilyRec
                   <td className="px-4 py-3">
                     <button
                       type="button"
-                      onClick={() => copyLink(f.id)}
+                      onClick={() => copyLink(f)}
                       className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--line)] bg-white px-2.5 py-1.5 text-xs font-bold text-[var(--navy)] shadow-xs transition-all hover:border-[var(--navy)]"
                     >
                       {copiedId === f.id ? (

@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useCallback, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { BookOpen, Building2, Eye, EyeOff, GraduationCap, ShieldCheck, Users } from 'lucide-react'
@@ -33,7 +33,14 @@ const roleIcons = {
 
 function LoginContent() {
   const router = useRouter()
-  const [email, setEmail] = useState('')
+  const params = useSearchParams()
+  const emailParam = params.get('email')?.trim() ?? ''
+  const confirmationFailed = params.get('confirmation') === 'failed'
+  // Only follow same-site paths, so a crafted link cannot send people elsewhere after sign-in.
+  const nextParam = params.get('next')
+  const next = nextParam && /^\/(?![/\\])/.test(nextParam) ? nextParam : null
+
+  const [email, setEmail] = useState(emailParam || '')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -43,11 +50,6 @@ function LoginContent() {
   const [selectedMembership, setSelectedMembership] = useState('')
   const [checkedEmail, setCheckedEmail] = useState('')
   const lookupRequest = useRef(0)
-  const params = useSearchParams()
-  const confirmationFailed = params.get('confirmation') === 'failed'
-  // Only follow same-site paths, so a crafted link cannot send people elsewhere after sign-in.
-  const nextParam = params.get('next')
-  const next = nextParam && /^\/(?![/\\])/.test(nextParam) ? nextParam : null
 
   const findSchools = useCallback(async (identifier: string) => {
     const normalizedEmail = loginIdentifierToEmail(identifier).trim().toLowerCase()
@@ -89,6 +91,12 @@ function LoginContent() {
       if (requestId === lookupRequest.current) setCheckingSchools(false)
     }
   }, [])
+
+  useEffect(() => {
+    if (emailParam) {
+      void findSchools(emailParam)
+    }
+  }, [emailParam, findSchools])
 
   const handleEmailChange = (value: string) => {
     setEmail(value)

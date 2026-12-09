@@ -25,11 +25,11 @@ export async function GET(req: NextRequest) {
       .eq('status', 'active'),
     adminClient
       .from('students')
-      .select('id, first_name, last_name, grade_id, family_id')
+      .select('id, first_name, last_name, grade_id, grade_level, family_id')
       .eq('school_id', schoolId)
       .eq('status', 'active'),
     adminClient
-      .from('grades')
+      .from('school_grades')
       .select('id, name')
       .eq('school_id', schoolId),
   ])
@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
     entry.push({
       id: s.id,
       name: `${s.first_name} ${s.last_name}`.trim(),
-      grade: s.grade_id ? (gradeNameById.get(s.grade_id) ?? null) : null,
+      grade: s.grade_id ? (gradeNameById.get(s.grade_id) ?? s.grade_level ?? null) : (s.grade_level ?? null),
     })
     studentsByFamily.set(s.family_id, entry)
   }

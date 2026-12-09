@@ -27,12 +27,12 @@ export default async function PolicyConsentsPage() {
       .order('name'),
     admin
       .from('students')
-      .select('id,first_name,last_name,status,family_id,grade_id')
+      .select('id,first_name,last_name,status,family_id,grade_id,grade_level')
       .eq('school_id', schoolId)
       .eq('status', 'active')
       .order('last_name'),
     admin
-      .from('grades')
+      .from('school_grades')
       .select('id,name')
       .eq('school_id', schoolId)
       .order('name'),
@@ -48,7 +48,7 @@ export default async function PolicyConsentsPage() {
     entry.push({
       id: s.id,
       name: `${s.first_name} ${s.last_name}`.trim(),
-      grade: s.grade_id ? (gradeMap.get(s.grade_id) ?? null) : null,
+      grade: s.grade_id ? (gradeMap.get(s.grade_id) ?? s.grade_level ?? null) : (s.grade_level ?? null),
     })
     studentsByFamily.set(s.family_id, entry)
   }
