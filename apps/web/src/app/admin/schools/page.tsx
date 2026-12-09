@@ -620,12 +620,6 @@ function SchoolsContent() {
                         <span>{s.activeStudents} active students</span>
                         <span>·</span>
                         <span>{s.families} families</span>
-                        {s.mrr && (
-                          <>
-                            <span>·</span>
-                            <span className="text-emerald-700 font-semibold">{s.mrr} MRR</span>
-                          </>
-                        )}
                         {s.overdueInvoices != null && s.overdueInvoices > 0 && (
                           <span className="inline-flex items-center rounded-full bg-red-100 px-1.5 py-px text-[10px] font-semibold text-red-700">
                             Overdue

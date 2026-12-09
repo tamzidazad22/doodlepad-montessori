@@ -293,8 +293,8 @@ test('admin schools page displays health grid, overdue badge, and View as Operat
     'Page must display families count',
   )
   assert.ok(
-    pageSource.includes('s.mrr'),
-    'Page must display 30-day MRR',
+    !pageSource.includes('{s.mrr'),
+    'Page must not display MRR in school row',
   )
   assert.ok(
     pageSource.includes('s.overdueInvoices'),
