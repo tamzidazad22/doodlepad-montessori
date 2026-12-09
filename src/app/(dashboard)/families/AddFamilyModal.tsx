@@ -78,6 +78,7 @@ export function AddFamilyForm({
         first_name?: string
         last_name?: string
         grade_level?: string
+        grade_id?: string
         date_of_birth?: string
       }> = []
 
@@ -94,10 +95,16 @@ export function AddFamilyForm({
           linkedStudentIds.push(k.student_id)
         } else {
           if (k.first_name.trim() || k.last_name.trim()) {
+            if (grades.length > 0 && !k.grade_id) {
+              setError('Please choose a grade for each child.')
+              setBusy(false)
+              return
+            }
             childrenPayload.push({
               first_name: k.first_name.trim(),
               last_name: k.last_name.trim() || lastName,
               grade_level: k.grade_level.trim() || undefined,
+              grade_id: k.grade_id || undefined,
               date_of_birth: k.date_of_birth || undefined,
             })
           }

@@ -36,7 +36,24 @@ export async function addChildToFamily(
   // A missing table means the admission update has not run: no grades, no fees.
   if (gradeError && !['42P01', 'PGRST205'].includes(gradeError.code ?? ''))
     return { ok: false, error: 'The grades could not be checked. Try again.', status: 503 }
-  const planned = planAdmissions([0], [input.gradeId], (gradeRows ?? []).map(toGrade))
+  const gradeList = (gradeRows ?? []).map(toGrade)
+  let effectiveGradeId = input.gradeId
+  if (
+    (!effectiveGradeId || !gradeList.some((g) => g.id === effectiveGradeId)) &&
+    input.child.grade_level &&
+    gradeList.length > 0
+  ) {
+    const normalized = input.child.grade_level.trim().toLowerCase()
+    const match = gradeList.find(
+      (g) =>
+        g.id === input.child.grade_level ||
+        g.name.trim().toLowerCase() === normalized ||
+        g.name.trim().toLowerCase().replace(/[^a-z0-9]/g, '') ===
+          normalized.replace(/[^a-z0-9]/g, ''),
+    )
+    if (match) effectiveGradeId = match.id
+  }
+  const planned = planAdmissions([0], [effectiveGradeId], gradeList)
   if (!planned.ok) return { ok: false, error: planned.error, status: 400 }
   const plan = planned.plans[0]
 

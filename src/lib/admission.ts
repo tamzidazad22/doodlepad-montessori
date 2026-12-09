@@ -33,7 +33,13 @@ export function planAdmissions(
       plans.push({ index, gradeId: null, gradeName: null, fee: null, status: 'admitted' })
       continue
     }
-    const grade = grades.find((g) => g.id === chosen[index])
+    const rawChoice = chosen[index]
+    const choiceStr = typeof rawChoice === 'string' ? rawChoice.trim() : ''
+    const grade = grades.find(
+      (g) =>
+        g.id === rawChoice ||
+        (choiceStr && g.name.toLowerCase().trim() === choiceStr.toLowerCase()),
+    )
     if (!grade) return { ok: false, error: 'Choose a grade for each child.' }
     const fee = admissionFeeFor(grade)
     plans.push({

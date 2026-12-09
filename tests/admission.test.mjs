@@ -48,6 +48,27 @@ test('a school with grades needs a valid grade for every new child', () => {
   assert.match(a.planAdmissions([0], [], list).error, /grade for each child/)
 })
 
+test('planAdmissions matches grade by ID or by name (case-insensitive)', () => {
+  // match by ID
+  const byId = a.planAdmissions([0], ['g-3'], list)
+  assert.equal(byId.ok, true)
+  assert.equal(byId.plans[0].gradeId, 'g-3')
+  assert.equal(byId.plans[0].gradeName, 'Grade 3')
+
+  // match by exact name
+  const byName = a.planAdmissions([0], ['Grade 3'], list)
+  assert.equal(byName.ok, true)
+  assert.equal(byName.plans[0].gradeId, 'g-3')
+
+  // match by name case-insensitively
+  const byNameCI = a.planAdmissions([0], ['grade 3'], list)
+  assert.equal(byNameCI.ok, true)
+  assert.equal(byNameCI.plans[0].gradeId, 'g-3')
+
+  // unknown value still fails
+  assert.equal(a.planAdmissions([0], ['does-not-exist'], list).ok, false)
+})
+
 test('due dates count calendar days across month and year ends', () => {
   assert.equal(a.addDays('2026-11-20', 14), '2026-12-04')
   assert.equal(a.addDays('2026-12-25', 14), '2027-01-08')
