@@ -70,6 +70,7 @@ const icons = {
   payroll: DollarSign,
   settings: Settings,
   roles: ShieldCheck,
+  'policy-consents': ShieldCheck,
   account: Settings,
   family: Users,
   feed: Camera,

@@ -450,6 +450,15 @@ export default function FamiliesClient({
                   >
                     {family.joined ? 'Joined' : family.invited ? 'Invite sent' : 'Not invited'}
                   </span>
+                  {family.policies_consented_at ? (
+                    <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">
+                      Consent signed
+                    </span>
+                  ) : (
+                    <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-200">
+                      Consent pending
+                    </span>
+                  )}
                   <Button variant="outline" size="sm" onClick={() => setSelectedFamilyId(family.id)}>
                     Manage
                   </Button>
@@ -485,6 +494,15 @@ export default function FamiliesClient({
               >
                 {selectedFamily?.joined ? 'Joined' : selectedFamily?.invited ? 'Invite sent' : 'Not invited'}
               </span>
+              {selectedFamily?.policies_consented_at ? (
+                <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">
+                  Consent signed
+                </span>
+              ) : (
+                <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-200">
+                  Consent pending
+                </span>
+              )}
             </DialogTitle>
             <DialogDescription className="sr-only">
               Manage family details, children, billing profile, and status

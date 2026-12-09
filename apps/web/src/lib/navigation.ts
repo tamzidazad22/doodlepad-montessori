@@ -84,6 +84,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     if (matchesPath(path, '/payroll')) return 'payroll'
     if (matchesPath(path, '/settings')) return 'settings'
     if (matchesPath(path, '/roles')) return 'roles'
+    if (matchesPath(path, '/policy-consents')) return 'policy-consents'
     return 'home'
   }
 
@@ -180,6 +181,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
             { href: '/staff', label: 'Staff Directory', section: 'staff', icon: 'staff', submodule: 'staff.directory_roles' },
             { href: '/settings', label: 'Settings', section: 'settings', icon: 'settings' },
             { href: '/roles', label: 'Roles', section: 'roles', icon: 'roles' },
+            { href: '/policy-consents', label: 'Policy Consents', section: 'policy-consents', icon: 'policy-consents' },
           ],
         },
       ]
@@ -237,6 +239,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
             { href: '/staff', label: 'Staff Directory', section: 'staff', icon: 'staff', submodule: 'staff.directory_roles' },
             { href: '/settings', label: 'Settings', section: 'settings', icon: 'settings' },
             { href: '/roles', label: 'Roles', section: 'roles', icon: 'roles' },
+            { href: '/policy-consents', label: 'Policy Consents', section: 'policy-consents', icon: 'policy-consents' },
           ],
         },
       ]
@@ -298,6 +301,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           { href: '/staff', label: 'Staff Directory', section: 'staff', icon: 'staff', submodule: 'staff.directory_roles' },
           { href: '/settings', label: 'Settings', section: 'settings', icon: 'settings' },
           { href: '/roles', label: 'Roles', section: 'roles', icon: 'roles' },
+          { href: '/policy-consents', label: 'Policy Consents', section: 'policy-consents', icon: 'policy-consents' },
         ],
       },
     ]

@@ -15,7 +15,7 @@ export type ModuleKey =
 export type SchoolArchetype = 'microschool' | 'hybrid_microschool' | 'childcare' | 'elementary' | 'custom'
 
 export type ModuleVisibility = Record<ModuleKey, boolean> &
-  Partial<Record<SubmoduleKey, boolean>> & { school_model?: SchoolArchetype; onboarding_completed_at?: string; newsletter_settings?: Record<string, unknown> }
+  Partial<Record<SubmoduleKey, boolean>> & { school_model?: SchoolArchetype; onboarding_completed_at?: string; newsletter_settings?: Record<string, unknown>; policy_consent_required?: boolean }
 
 export function isSchoolArchetype(value: unknown): value is SchoolArchetype {
   return value === 'microschool' || value === 'hybrid_microschool' || value === 'childcare' || value === 'elementary' || value === 'custom'

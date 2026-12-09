@@ -6,12 +6,14 @@ import { PortalPage, ChildAvatar, EmptyNote } from '@/components/portal/PortalPa
 import {
   countUnansweredForms,
   getParentBase,
+  isPolicyConsentRequired,
   loadAnnouncements,
   loadAttendance,
   loadInvoices,
   loadSessions,
   loadUpdates,
 } from '@/lib/parent-portal-server'
+import ParentConsentGate from './ParentConsentGate'
 import {
   attendanceSummary,
   attentionItems,
@@ -53,6 +55,8 @@ function Fact({ name, children }: { name: string; children: React.ReactNode }) {
 /** The parent's home: what needs doing, then a short card for each child. */
 export default async function ParentHome() {
   const base = await getParentBase()
+  const requiresConsent = isPolicyConsentRequired(base.schoolIds[0] ?? '', base.moduleVisibility)
+  const needsConsent = requiresConsent && !base.policiesConsentedAt
   const now = new Date()
   // This week's theme for the school and the classes of this family's admitted children only.
   // Any failure (including the table not existing yet) just means no banner.
@@ -111,6 +115,7 @@ export default async function ParentHome() {
     base.moduleVisibility['attendance.daily_roster'] !== false
 
   return (
+    <ParentConsentGate needsConsent={needsConsent} schoolName={base.schoolName}>
     <PortalPage
       title={greeting(now.getHours())}
       subtitle={now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
@@ -333,5 +338,6 @@ export default async function ParentHome() {
         </div>
       )}
     </PortalPage>
+    </ParentConsentGate>
   )
 }

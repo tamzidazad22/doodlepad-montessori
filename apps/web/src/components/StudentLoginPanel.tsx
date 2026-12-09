@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 
 type State =
   | { status: 'loading' }
-  | { status: 'ready'; hasLogin: boolean; username: string | null; suggestion: string; pinHint: string }
+  | { status: 'ready'; hasLogin: boolean; username: string | null; suggestion: string; pinHint: string; pin: string | null }
   | { status: 'error'; message: string }
 
 /**
@@ -41,6 +41,7 @@ export default function StudentLoginPanel({
         username: data.username,
         suggestion: data.suggestion,
         pinHint: data.pinHint ?? '',
+        pin: data.pin ?? null,
       })
       setUsername((u) => u || data.suggestion)
     } catch (e) {
@@ -142,7 +143,7 @@ export default function StudentLoginPanel({
             onClick={() => setPassword(state.pinHint)}
             className="mt-2 inline-flex items-center rounded-full border border-[var(--line)] bg-white px-3 py-1 text-xs font-semibold text-[var(--navy)] transition-colors hover:bg-[var(--bg-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]"
           >
-            Use kiosk starter PIN (e.g. 1234)
+            Use default PIN
           </button>
         )}
       </div>
@@ -166,11 +167,11 @@ export default function StudentLoginPanel({
         <>
           <div className="mt-2 rounded-md bg-[var(--bg-soft)] px-3 py-2 text-sm">
             <p><span className="text-[var(--slate)]">Username:</span> <strong>{state.username}</strong></p>
-            <p className="mt-0.5"><span className="text-[var(--slate)]">Starter PIN:</span> <strong>{state.pinHint || '----'}</strong></p>
+            <p className="mt-0.5"><span className="text-[var(--slate)]">PIN:</span> <strong>{(state.pin ?? state.pinHint) || '----'}</strong></p>
             <button
               type="button"
               className="mt-1.5 rounded px-2 py-0.5 text-xs font-medium text-[var(--navy)] hover:bg-white"
-              onClick={() => void navigator.clipboard.writeText(`${state.username} / ${state.pinHint}`)}
+              onClick={() => void navigator.clipboard.writeText(`${state.username} / ${state.pin ?? state.pinHint}`)}
             >
               Copy login details
             </button>

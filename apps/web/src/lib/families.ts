@@ -24,6 +24,8 @@ export type FamilyRow = {
   payment_split_notes?: string | null
   /** Audience segment (see `audience-tags.ts`). May be absent before the migration is applied. */
   audience?: string | null
+  policies_consented_at?: string | null
+  policies_consented_by?: string | null
 }
 
 export type ChildRow = {
@@ -93,6 +95,8 @@ export type FamilyView = {
   /** An invitation link is out and still usable. */
   invited: boolean
   children: FamilyChild[]
+  policies_consented_at?: string | null
+  policies_consented_by?: string | null
 }
 
 const clean = (value: string | null | undefined) => (value ?? '').trim()
@@ -201,6 +205,8 @@ export function buildFamilyViews(input: {
       active: f.status === 'active',
       joined: Boolean(f.user_id),
       invited: !f.user_id && input.invitedFamilyIds.has(f.id),
+      policies_consented_at: (f as Record<string, unknown>).policies_consented_at as string | null ?? null,
+      policies_consented_by: (f as Record<string, unknown>).policies_consented_by as string | null ?? null,
       children: (kids.get(f.id) ?? []).sort(
         (a, b) =>
           Number(b.active) - Number(a.active) || childName(a).localeCompare(childName(b)),
