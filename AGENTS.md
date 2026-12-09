@@ -23,7 +23,7 @@ A change requested by or optimized for one specific school client (e.g., Everroo
 ### When Blast Radius Assessment is Mandatory
 Any time a ticket, change, or PR:
 1. Originates from a specific client or school request (e.g. Everroot Academy, Giving Gardens, Sage, or a customer-specific feature ticket).
-2. Touches shared platform modules or surfaces (e.g. `layout.tsx`, navigation routes, `src/lib/modules.ts`, database schemas/migrations, core APIs, or auth/role checks).
+2. Touches shared platform modules or surfaces (e.g. `layout.tsx`, navigation routes, `apps/web/src/lib/modules.ts`, database schemas/migrations, core APIs, or auth/role checks).
 3. Modifies features consumed by multiple school archetypes (`microschool`, `hybrid_microschool`, `childcare`, `elementary`).
 
 The agent **MUST** perform a Multi-Tenant Blast Radius Assessment before implementation or merging.
@@ -36,7 +36,7 @@ Before landing or proposing changes affecting shared modules, the agent MUST pro
    - Scope classification: **Tenant-Isolated** (scoped via `school_id`, `module_visibility`, or archetype toggle) vs. **Universal Platform-Wide** (affects all tenants).
 
 2. **Touched Modules & Submodules**:
-   - Exact mapping against the `src/lib/modules.ts` capability taxonomy (Domain, Module, Submodule, and legacy ModuleKey).
+   - Exact mapping against the `apps/web/src/lib/modules.ts` capability taxonomy (Domain, Module, Submodule, and legacy ModuleKey).
    - Direct file inventory indicating whether files are shared surfaces (e.g. global layouts, navigation config, base database tables) or isolated screens.
 
 3. **Cross-Client Impact & Risk Assessment**:
@@ -55,7 +55,7 @@ Before landing or proposing changes affecting shared modules, the agent MUST pro
 ### Mandatory Human Approval Gate
 - **PAUSE AND REQUEST APPROVAL**: The agent MUST explicitly pause and present the `Tenant Impact & Blast Radius Briefing` to the human operator/user and obtain explicit sign-off before landing, merging, or deploying changes that alter:
   - Shared cross-tenant interfaces (navigation menus, layouts, global headers/footers).
-  - Default workflow behaviors or archetype defaults in `src/lib/modules.ts`.
+  - Default workflow behaviors or archetype defaults in `apps/web/src/lib/modules.ts`.
   - Database schema tables shared across schools.
   - Core authentication, permission, or role authorization logic.
 - **Verification Tool**: Agents should run `node scripts/check-tenant-blast-radius.mjs` to systematically identify modified files, detect touched shared surfaces, and generate the blast radius report.
@@ -77,7 +77,7 @@ Do not deploy automatically. Commit completed, verified changes on a topic branc
 ## Versioning
 
 (CLAUDE.md just imports this file.)
-- `package.json` `version` is the source of truth. Every PR that will merge to `main` must bump it (and the `package-lock.json` root version) to a version strictly greater than `main`'s, e.g. `npm version <patch|minor|major> --no-git-tag-version`.
+- `package.json` `version` is the source of truth. Every PR that will merge to `main` must bump it to a version strictly greater than `main`'s, e.g. `pnpm version <patch|minor|major> --no-git-tag-version` in the repo root.
 - patch = fixes/small changes, minor = new features, major = breaking changes.
 - On merge, the version in the PR's latest commit becomes the release tag (`v<version>`) and GitHub release automatically. Never create or push tags manually.
 - The `version-check` CI job fails PRs without a valid bump. Add the `no-release` label only for docs/chore PRs that should not release.

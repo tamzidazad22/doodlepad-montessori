@@ -461,6 +461,6 @@ async function defaultClient(url, key) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = fileURLToPath(new URL('../../', import.meta.url))
-  const env = { ...loadEnvFile(`${root}.env.local`), ...process.env }
+  const env = { ...loadEnvFile(`${root}apps/web/.env.local`), ...process.env }
   process.exit(await runSeed({ argv: process.argv.slice(2), env }))
 }

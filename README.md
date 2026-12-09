@@ -16,12 +16,12 @@ Platform for microschool operators: lesson planning, student management, parent 
 ### 1. Supabase Project
 
 1. Go to [supabase.com](https://supabase.com) and create a new project
-2. In the SQL Editor, run the full schema from `src/lib/supabase/schema.sql`
+2. In the SQL Editor, run the full schema from `apps/web/src/lib/supabase/schema.sql`
 3. Copy your project URL and anon key from **Settings → API**
 
 ### 2. Environment Variables
 
-Edit `.env.local`:
+Edit `apps/web/.env.local`:
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
@@ -35,8 +35,8 @@ Get your Anthropic API key at [console.anthropic.com](https://console.anthropic.
 ### 3. Run Locally
 
 ```bash
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
@@ -57,12 +57,12 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## Database
 
-See [`src/lib/supabase/schema.sql`](src/lib/supabase/schema.sql) — tables for schools, students, attendance, lesson_plans, schedules, announcements, and grades with Row Level Security.
+See [`apps/web/src/lib/supabase/schema.sql`](apps/web/src/lib/supabase/schema.sql) — tables for schools, students, attendance, lesson_plans, schedules, announcements, and grades with Row Level Security.
 
 ## Deploy to Vercel
 
 ```bash
-npx vercel
+pnpm dlx vercel
 ```
 
 Add all four env vars in Vercel **Settings → Environment Variables**.

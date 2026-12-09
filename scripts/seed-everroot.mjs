@@ -1018,7 +1018,7 @@ function dryRun(log) {
 const args = process.argv.slice(2)
 const mode = args.includes('--apply') ? 'apply' : args.includes('--remove') ? 'remove' : 'dry-run'
 
-const envPath = new URL('../.env.local', import.meta.url).pathname
+const envPath = new URL('../apps/web/.env.local', import.meta.url).pathname
 const env = loadEnv(envPath)
 
 const log = (msg) => console.log(msg)

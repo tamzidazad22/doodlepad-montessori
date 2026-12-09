@@ -59,7 +59,7 @@ if (!process.env.GEMINI_API_KEY) {
 }
 
 const { createGoogleGenerativeAI } = await import('@ai-sdk/google')
-const { loadCopilotRoute } = await import('../tests/helpers/copilot-registry.mjs')
+const { loadCopilotRoute } = await import('../apps/web/tests/helpers/copilot-registry.mjs')
 
 const KEY = process.env.GEMINI_API_KEY
 const MODEL_ID = process.env.GEMINI_MODEL || 'gemini-3.8-flash'
