@@ -12,6 +12,7 @@ import {
   Maximize2,
   Minimize2,
   Minus,
+  MousePointer,
   Pen,
   Redo2,
   Square,
@@ -26,6 +27,7 @@ import { BOARD_COLORS, STROKE_WIDTHS } from '@/lib/whiteboard'
 import type { ToolId } from './WhiteboardCanvas'
 
 const PRIMARY_TOOLS: { id: ToolId; label: string; icon: typeof Pen }[] = [
+  { id: 'select', label: 'Select', icon: MousePointer },
   { id: 'pen', label: 'Pen', icon: Pen },
   { id: 'highlighter', label: 'Highlighter', icon: Highlighter },
 ]

@@ -13,7 +13,7 @@ import {
 } from '@/lib/whiteboard'
 import { isCursorFresh, sharedAuthorColor, type ClientCursor } from '@/lib/whiteboard-shared'
 
-export type ToolId = 'pen' | 'highlighter' | ShapeKind | 'text' | 'sticky' | 'eraser'
+export type ToolId = 'select' | 'pen' | 'highlighter' | ShapeKind | 'text' | 'sticky' | 'eraser'
 
 export const uid = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `o${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
@@ -390,6 +390,16 @@ export function MiniBoard({ template, templatePrompts, layers, label }: { templa
 
 type Draft = { kind: 'stroke'; tool: 'pen' | 'highlighter'; points: number[] } | { kind: 'shape'; shape: ShapeKind; x1: number; y1: number; x2: number; y2: number } | null
 
+type TextEditState = {
+  x: number
+  y: number
+  value: string
+  editId?: string
+  variant?: 'text' | 'sticky'
+  color?: string
+  size?: number
+}
+
 export type BoardCanvasProps = {
   objects: BoardObject[]
   /** Read-only layers painted beneath the editable layer (e.g. a student's work while the teacher annotates). */
@@ -414,13 +424,68 @@ export type BoardCanvasProps = {
 
 const EMPTY_LAYERS: BoardObject[][] = []
 
+function findObjectAt(objs: BoardObject[], bx: number, by: number): BoardObject | null {
+  for (let i = objs.length - 1; i >= 0; i--) {
+    const o = objs[i]
+    if (o.type === 'text') {
+      const lines = o.text.split('\n')
+      if (o.variant === 'sticky') {
+        const w = Math.max(160, Math.max(...lines.map((l) => l.length * o.size * 0.6), 60) + 36)
+        const h = Math.max(120, lines.length * o.size * 1.35 + 32)
+        if (bx >= o.x && bx <= o.x + w && by >= o.y && by <= o.y + h) return o
+      } else {
+        const w = Math.max(...lines.map((l) => l.length * o.size * 0.6), 50) + 16
+        const h = lines.length * o.size * 1.3 + 12
+        if (bx >= o.x - 4 && bx <= o.x + w && by >= o.y - 4 && by <= o.y + h) return o
+      }
+    } else if (o.type === 'image') {
+      if (bx >= o.x && bx <= o.x + o.width && by >= o.y && by <= o.y + o.height) return o
+    } else if (o.type === 'shape') {
+      const minX = Math.min(o.x1, o.x2)
+      const maxX = Math.max(o.x1, o.x2)
+      const minY = Math.min(o.y1, o.y2)
+      const maxY = Math.max(o.y1, o.y2)
+      if (bx >= minX - 8 && bx <= maxX + 8 && by >= minY - 8 && by <= maxY + 8) return o
+    }
+  }
+  return null
+}
+
+function getObjectBounds(o: BoardObject): { x: number; y: number; w: number; h: number } | null {
+  if (o.type === 'text') {
+    const lines = o.text.split('\n')
+    if (o.variant === 'sticky') {
+      const w = Math.max(160, Math.max(...lines.map((l) => l.length * o.size * 0.6), 60) + 36)
+      const h = Math.max(120, lines.length * o.size * 1.35 + 32)
+      return { x: o.x, y: o.y, w, h }
+    }
+    const w = Math.max(...lines.map((l) => l.length * o.size * 0.6), 50) + 16
+    const h = lines.length * o.size * 1.3 + 12
+    return { x: o.x - 4, y: o.y - 4, w, h }
+  }
+  if (o.type === 'image') return { x: o.x, y: o.y, w: o.width, h: o.height }
+  if (o.type === 'shape') {
+    const minX = Math.min(o.x1, o.x2)
+    const maxX = Math.max(o.x1, o.x2)
+    const minY = Math.min(o.y1, o.y2)
+    const maxY = Math.max(o.y1, o.y2)
+    return { x: minX - 8, y: minY - 8, w: maxX - minX + 16, h: maxY - minY + 16 }
+  }
+  return null
+}
+
 export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay = EMPTY_LAYERS, template, templatePrompts, tool, color, width, zoom, readOnly, showAuthors, cursors, onCursorMove, onChange, onActivity, className }: BoardCanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const draft = useRef<Draft>(null)
   const erasing = useRef<BoardObject[] | null>(null)
+  const dragRef = useRef<{ id: string; startBx: number; startBy: number; initialPos: Record<string, number> } | null>(null)
+  const dragOffsetRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 })
   const [cssWidth, setCssWidth] = useState(900)
-  const [textEdit, setTextEdit] = useState<{ x: number; y: number; value: string } | null>(null)
+  const [textEdit, setTextEdit] = useState<TextEditState | null>(null)
+  const textEditRef = useRef<TextEditState | null>(null)
+  textEditRef.current = textEdit
+  const [selectedId, setSelectedId] = useState<string | null>(null)
 
   useLayoutEffect(() => {
     const el = wrapRef.current
@@ -448,7 +513,17 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
     }
     const s = w / BOARD_WIDTH
     ctx.setTransform(s, 0, 0, s, 0, 0)
-    const live: BoardObject[] = erasing.current ?? objects
+    let live: BoardObject[] = erasing.current ?? objects
+    if (dragRef.current) {
+      const { id } = dragRef.current
+      const { dx, dy } = dragOffsetRef.current
+      live = live.map((o) => {
+        if (o.id !== id) return o
+        if (o.type === 'shape') return { ...o, x1: o.x1 + dx, y1: o.y1 + dy, x2: o.x2 + dx, y2: o.y2 + dy }
+        if (o.type === 'text' || o.type === 'image') return { ...o, x: o.x + dx, y: o.y + dy }
+        return o
+      })
+    }
     const extra: BoardObject[] = []
     const d = draft.current
     if (d?.kind === 'stroke') extra.push({ id: 'draft', type: 'stroke', tool: d.tool, color, width, points: d.points })
@@ -460,12 +535,28 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
     paint()
   }, [paint])
 
-  // Repaint canvas when cached images finish loading
   useEffect(() => {
-    return registerImageRepaintListener(() => {
-      paint()
-    })
+    return registerImageRepaintListener(() => paint())
   }, [paint])
+
+  useEffect(() => {
+    if (readOnly) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const active = document.activeElement
+      if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) return
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
+        onChange(objects.filter((o) => o.id !== selectedId))
+        setSelectedId(null)
+        onActivity?.()
+      }
+      if (e.key === 'Escape') {
+        setSelectedId(null)
+        setTextEdit(null)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [readOnly, selectedId, objects, onChange, onActivity])
 
   const toBoard = (e: React.PointerEvent) => {
     const rect = canvasRef.current!.getBoundingClientRect()
@@ -489,7 +580,6 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
     [readOnly, objects, onChange, onActivity]
   )
 
-  // Clipboard paste listener: paste image files onto board
   useEffect(() => {
     if (readOnly) return
     const handlePaste = (e: ClipboardEvent) => {
@@ -501,7 +591,6 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
           const file = item.getAsFile()
           if (file) {
             e.preventDefault()
-            // Place near center if no specific cursor target
             handleInsertImageAt(file, 400, 250)
             break
           }
@@ -537,43 +626,138 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
     handleInsertImageAt(file, bx, by)
   }
 
+  const commitText = useCallback(() => {
+    const te = textEditRef.current
+    if (!te) return
+    // Prevent double-commit when both onPointerDown and onBlur fire for the same event
+    textEditRef.current = null
+    const value = te.value.trim()
+    if (value) {
+      if (te.editId) {
+        onChange(objects.map((o) => (o.id === te.editId ? ({ ...o, text: value.slice(0, 600) } as BoardObject) : o)))
+      } else if (objects.length < MAX_OBJECTS) {
+        onChange([
+          ...objects,
+          {
+            id: uid(),
+            type: 'text',
+            variant: te.variant ?? (tool === 'sticky' ? 'sticky' : 'text'),
+            color: te.color ?? color,
+            x: te.x,
+            y: te.y,
+            text: value.slice(0, 600),
+            size: te.size ?? 32,
+          },
+        ])
+      }
+      onActivity?.()
+    }
+    setTextEdit(null)
+  }, [objects, onChange, onActivity, tool, color])
+
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (readOnly || (e.pointerType === 'mouse' && e.button !== 0)) return
     e.preventDefault()
     canvasRef.current?.setPointerCapture(e.pointerId)
-    const { x, y } = toBoard(e)
-    if (tool === 'text' || tool === 'sticky') {
-      setTextEdit({ x, y, value: '' })
+    const { x: bx, y: by } = toBoard(e)
+
+    // Commit any in-progress text edit and absorb this click
+    if (textEditRef.current) {
+      commitText()
       return
     }
+
+    if (tool === 'select') {
+      const target = findObjectAt(objects, bx, by)
+      if (target) {
+        setSelectedId(target.id)
+        const ip: Record<string, number> = {}
+        if (target.type === 'shape') { ip.x1 = target.x1; ip.y1 = target.y1; ip.x2 = target.x2; ip.y2 = target.y2 }
+        else if (target.type === 'image') { ip.x = target.x; ip.y = target.y }
+        else if (target.type === 'text') { ip.x = target.x; ip.y = target.y }
+        dragRef.current = { id: target.id, startBx: bx, startBy: by, initialPos: ip }
+        dragOffsetRef.current = { dx: 0, dy: 0 }
+      } else {
+        setSelectedId(null)
+      }
+      return
+    }
+
+    if (tool === 'text' || tool === 'sticky') {
+      const target = findObjectAt(objects, bx, by)
+      if (target && target.type === 'text') {
+        setTextEdit({ x: target.x, y: target.y, value: target.text, editId: target.id, variant: target.variant, color: target.color, size: target.size })
+        return
+      }
+      setTextEdit({ x: bx, y: by, value: '', variant: tool === 'sticky' ? 'sticky' : 'text', color, size: 32 })
+      return
+    }
+
     if (tool === 'eraser') {
-      erasing.current = eraseAt(objects, x, y, 14)
+      erasing.current = eraseAt(objects, bx, by, 14)
     } else if (tool === 'pen' || tool === 'highlighter') {
-      draft.current = { kind: 'stroke', tool, points: [x, y] }
+      draft.current = { kind: 'stroke', tool, points: [bx, by] }
     } else {
-      draft.current = { kind: 'shape', shape: tool, x1: x, y1: y, x2: x, y2: y }
+      draft.current = { kind: 'shape', shape: tool, x1: bx, y1: by, x2: bx, y2: by }
     }
     paint()
   }
 
-  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const { x, y } = toBoard(e)
-    onCursorMove?.(x, y)
+  const onDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (readOnly) return
+    const rect = canvasRef.current!.getBoundingClientRect()
+    const bx = Math.round(((e.clientX - rect.left) / rect.width) * BOARD_WIDTH * 10) / 10
+    const by = Math.round(((e.clientY - rect.top) / rect.height) * BOARD_HEIGHT * 10) / 10
+    const target = findObjectAt(objects, bx, by)
+    if (target && target.type === 'text') {
+      setSelectedId(null)
+      setTextEdit({ x: target.x, y: target.y, value: target.text, editId: target.id, variant: target.variant, color: target.color, size: target.size })
+    }
+  }
+
+  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const { x: bx, y: by } = toBoard(e)
+    onCursorMove?.(bx, by)
+    if (readOnly) return
+
+    if (dragRef.current) {
+      dragOffsetRef.current = { dx: bx - dragRef.current.startBx, dy: by - dragRef.current.startBy }
+      paint()
+      return
+    }
+
     const d = draft.current
     if (!d && !erasing.current) return
-    if (erasing.current) erasing.current = eraseAt(erasing.current, x, y, 14)
+    if (erasing.current) erasing.current = eraseAt(erasing.current, bx, by, 14)
     else if (d?.kind === 'stroke') {
       const last = d.points.length
-      if (Math.hypot(x - d.points[last - 2], y - d.points[last - 1]) >= 1.5) d.points.push(x, y)
+      if (Math.hypot(bx - d.points[last - 2], by - d.points[last - 1]) >= 1.5) d.points.push(bx, by)
     } else if (d?.kind === 'shape') {
-      d.x2 = x
-      d.y2 = y
+      d.x2 = bx
+      d.y2 = by
     }
     paint()
   }
 
   const finish = () => {
+    if (dragRef.current) {
+      const { id, initialPos } = dragRef.current
+      const { dx, dy } = dragOffsetRef.current
+      if (dx !== 0 || dy !== 0) {
+        const newObjects = objects.map((o) => {
+          if (o.id !== id) return o
+          if (o.type === 'shape') return { ...o, x1: initialPos.x1! + dx, y1: initialPos.y1! + dy, x2: initialPos.x2! + dx, y2: initialPos.y2! + dy }
+          if (o.type === 'text' || o.type === 'image') return { ...o, x: initialPos.x! + dx, y: initialPos.y! + dy }
+          return o
+        })
+        onChange(newObjects)
+        onActivity?.()
+      }
+      dragRef.current = null
+      dragOffsetRef.current = { dx: 0, dy: 0 }
+      return
+    }
+
     const d = draft.current
     draft.current = null
     if (erasing.current) {
@@ -596,15 +780,8 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
     } else paint()
   }
 
-  const commitText = () => {
-    if (!textEdit) return
-    const value = textEdit.value.trim()
-    if (value && objects.length < MAX_OBJECTS) {
-      onChange([...objects, { id: uid(), type: 'text', variant: tool === 'sticky' ? 'sticky' : 'text', color, x: textEdit.x, y: textEdit.y, text: value.slice(0, 600), size: 32 }])
-      onActivity?.()
-    }
-    setTextEdit(null)
-  }
+  const selectedObj = selectedId ? objects.find((o) => o.id === selectedId) ?? null : null
+  const selBounds = selectedObj ? getObjectBounds(selectedObj) : null
 
   const scale = scaledWidth / BOARD_WIDTH
   return (
@@ -613,15 +790,51 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
         <canvas
           ref={canvasRef}
           aria-label="Whiteboard drawing area"
-          className={readOnly ? 'cursor-default' : tool === 'text' || tool === 'sticky' ? 'cursor-text' : 'cursor-crosshair'}
+          className={
+            readOnly
+              ? 'cursor-default'
+              : tool === 'select'
+              ? 'cursor-default'
+              : tool === 'text' || tool === 'sticky'
+              ? 'cursor-text'
+              : 'cursor-crosshair'
+          }
           style={{ width: scaledWidth, height: scaledHeight, touchAction: 'none', display: 'block', background: '#fff' }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={finish}
           onPointerCancel={finish}
+          onDoubleClick={onDoubleClick}
           onDragOver={onDragOver}
           onDrop={onDrop}
         />
+        {selBounds && !textEdit && (
+          <svg
+            className="pointer-events-none absolute inset-0"
+            style={{ width: scaledWidth, height: scaledHeight }}
+            viewBox={`0 0 ${scaledWidth} ${scaledHeight}`}
+          >
+            <rect
+              x={selBounds.x * scale - 2}
+              y={selBounds.y * scale - 2}
+              width={selBounds.w * scale + 4}
+              height={selBounds.h * scale + 4}
+              fill="none"
+              stroke="#2563eb"
+              strokeWidth="1.5"
+              strokeDasharray="5,3"
+              rx="4"
+            />
+            {([
+              [selBounds.x * scale - 2, selBounds.y * scale - 2],
+              [(selBounds.x + selBounds.w) * scale + 2, selBounds.y * scale - 2],
+              [selBounds.x * scale - 2, (selBounds.y + selBounds.h) * scale + 2],
+              [(selBounds.x + selBounds.w) * scale + 2, (selBounds.y + selBounds.h) * scale + 2],
+            ] as [number, number][]).map(([cx, cy], i) => (
+              <circle key={i} cx={cx} cy={cy} r="4" fill="#2563eb" stroke="white" strokeWidth="1.5" />
+            ))}
+          </svg>
+        )}
         {cursors && cursors.length > 0 && (() => {
           const now = Date.now()
           const fresh = cursors.filter((c) => isCursorFresh(c, now))
@@ -668,7 +881,7 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
         {textEdit && (
           <textarea
             autoFocus
-            aria-label={tool === 'sticky' ? 'Sticky note text' : 'Text'}
+            aria-label={textEdit.variant === 'sticky' ? 'Sticky note text' : 'Text'}
             value={textEdit.value}
             onChange={(e) => setTextEdit({ ...textEdit, value: e.target.value })}
             onBlur={commitText}
@@ -676,17 +889,17 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
               if (e.key === 'Escape') setTextEdit(null)
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) commitText()
             }}
-            placeholder={tool === 'sticky' ? 'Write sticky note...' : 'Type text...'}
-            rows={tool === 'sticky' ? 3 : 2}
+            placeholder={textEdit.variant === 'sticky' ? 'Write sticky note...' : 'Type text...'}
+            rows={textEdit.variant === 'sticky' ? 3 : 2}
             className={`absolute rounded-lg p-2.5 text-slate-900 shadow-md outline-none transition-all ${
-              tool === 'sticky'
+              textEdit.variant === 'sticky'
                 ? 'border border-amber-300 bg-amber-50/95 font-medium shadow-amber-900/10'
                 : 'border border-[var(--emerald-dark)] bg-white/95 font-normal'
             }`}
             style={{
               left: textEdit.x * scale,
               top: textEdit.y * scale,
-              width: tool === 'sticky' ? 240 : 220,
+              width: textEdit.variant === 'sticky' ? 240 : 220,
               fontSize: Math.max(13, 28 * scale),
             }}
           />
