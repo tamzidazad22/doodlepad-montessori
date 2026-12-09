@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { CheckCircle2, AlertCircle, Users, Search } from 'lucide-react'
+import { CheckCircle2, AlertCircle, Users, Search, FileText } from 'lucide-react'
+import ConsentAgreementModal from '@/components/compliance/ConsentAgreementModal'
 
 type StudentRow = { id: string; name: string; grade: string | null }
 type FamilyRow = {
@@ -17,6 +18,7 @@ export default function SchoolParentsTab({ schoolId }: { schoolId: string }) {
   const [families, setFamilies] = useState<FamilyRow[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
+  const [showAgreement, setShowAgreement] = useState(false)
 
   useEffect(() => {
     setLoading(true)
@@ -64,15 +66,25 @@ export default function SchoolParentsTab({ schoolId }: { schoolId: string }) {
         ))}
       </div>
 
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-        <input
-          type="search"
-          placeholder="Search families or children…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full rounded-[9px] border border-[var(--line)] bg-white py-2 pl-9 pr-4 text-sm text-[var(--navy)] placeholder-slate-400 focus:border-[var(--navy)] focus:outline-none"
-        />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+          <input
+            type="search"
+            placeholder="Search families or children…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full rounded-[9px] border border-[var(--line)] bg-white py-2 pl-9 pr-4 text-sm text-[var(--navy)] placeholder-slate-400 focus:border-[var(--navy)] focus:outline-none"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowAgreement(true)}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--line)] bg-white px-3 py-2 text-xs font-bold text-[var(--navy)] shadow-xs transition-all hover:border-[var(--navy)] hover:bg-slate-50"
+        >
+          <FileText className="h-4 w-4 text-slate-500" aria-hidden="true" />
+          View Consent Agreement
+        </button>
       </div>
 
       {filtered.length === 0 ? (
@@ -144,6 +156,8 @@ export default function SchoolParentsTab({ schoolId }: { schoolId: string }) {
           </table>
         </div>
       )}
+
+      <ConsentAgreementModal open={showAgreement} onClose={() => setShowAgreement(false)} />
     </div>
   )
 }

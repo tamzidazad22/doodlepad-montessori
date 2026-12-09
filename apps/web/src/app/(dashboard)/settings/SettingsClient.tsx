@@ -2,7 +2,8 @@
 
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
-import { CheckCircle2 } from 'lucide-react'
+import { CheckCircle2, FileText } from 'lucide-react'
+import ConsentAgreementModal from '@/components/compliance/ConsentAgreementModal'
 import AccountSettings from '@/components/AccountSettings'
 import IntegrationsSettings from '@/components/IntegrationsSettings'
 import SchoolGrades from '@/components/SchoolGrades'
@@ -152,6 +153,7 @@ export default function SettingsClient({
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
+  const [showAgreement, setShowAgreement] = useState(false)
   // The device's own time zone, read after hydration so the server and browser markup agree.
   const browserZone = useSyncExternalStore(
     () => () => {},
@@ -682,6 +684,16 @@ export default function SettingsClient({
           title="Parent Policy &amp; Privacy Consents"
           description="Track which families have signed the Doodlepad Student Data Privacy Notice."
         >
+          <div className="mb-4">
+            <button
+              type="button"
+              onClick={() => setShowAgreement(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-white px-3 py-2 text-xs font-bold text-[var(--navy)] shadow-xs transition-all hover:border-[var(--navy)] hover:bg-slate-50"
+            >
+              <FileText className="h-4 w-4 text-slate-500" aria-hidden="true" />
+              View Consent Agreement
+            </button>
+          </div>
           {consentFamilies.length === 0 ? (
             <p className="text-sm text-[var(--slate)]">No families found.</p>
           ) : (
@@ -740,6 +752,8 @@ export default function SettingsClient({
           )}
         </Section>
       </div>
+
+      <ConsentAgreementModal open={showAgreement} onClose={() => setShowAgreement(false)} />
     </div>
   )
 }

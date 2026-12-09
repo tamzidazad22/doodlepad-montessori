@@ -65,3 +65,50 @@ test('Policy Consents server page queries school_grades and falls back to grade_
     'Must fall back to grade_level if grade_id is absent or unmapped',
   )
 })
+
+test('PolicyConsentsClient contains View Consent Agreement button and renders modal', () => {
+  const content = readFileSync(
+    path.join(webDir, 'src/app/(dashboard)/policy-consents/PolicyConsentsClient.tsx'),
+    'utf8',
+  )
+  assert.match(content, /View Consent Agreement/, 'Must contain View Consent Agreement button')
+  assert.match(content, /<ConsentAgreementModal\s+open=\{showAgreement\}/, 'Must render ConsentAgreementModal')
+})
+
+test('SchoolParentsTab contains View Consent Agreement button and renders modal', () => {
+  const content = readFileSync(
+    path.join(webDir, 'src/app/admin/schools/[id]/config/SchoolParentsTab.tsx'),
+    'utf8',
+  )
+  assert.match(content, /View Consent Agreement/, 'Must contain View Consent Agreement button')
+  assert.match(content, /<ConsentAgreementModal\s+open=\{showAgreement\}/, 'Must render ConsentAgreementModal')
+})
+
+test('SettingsClient contains View Consent Agreement button and renders modal', () => {
+  const content = readFileSync(
+    path.join(webDir, 'src/app/(dashboard)/settings/SettingsClient.tsx'),
+    'utf8',
+  )
+  assert.match(content, /View Consent Agreement/, 'Must contain View Consent Agreement button')
+  assert.match(content, /<ConsentAgreementModal\s+open=\{showAgreement\}/, 'Must render ConsentAgreementModal')
+})
+
+test('ConsentAgreementModal exists and renders platform standard read-only notice and title', () => {
+  const content = readFileSync(
+    path.join(webDir, 'src/components/compliance/ConsentAgreementModal.tsx'),
+    'utf8',
+  )
+  assert.match(content, /Platform Standard Policy · Read-Only Reference/, 'Must include read-only pill badge')
+  assert.match(content, /Doodlepad Student Privacy &amp; Educational Safety Notice/, 'Must contain agreement title')
+  assert.match(
+    content,
+    /This standard institutional agreement is managed at the platform level and cannot be modified by school operators\./,
+    'Must contain footer explanation',
+  )
+  assert.match(content, /Purpose-Limited Educational Use/, 'Must include section 1')
+  assert.match(content, /Children(&apos;|')s Privacy Standards/, 'Must include section 2')
+  assert.match(content, /Interactive Whiteboards, Video Sessions &amp; Media Consent/, 'Must include section 3')
+  assert.match(content, /Student Code of Conduct &amp; Collaborative Etiquette/, 'Must include section 4')
+  assert.match(content, /Account Security &amp; Guardian Responsibilities/, 'Must include section 5')
+  assert.match(content, /Parental Rights, Inspection &amp; Revocation/, 'Must include section 6')
+})

@@ -7,7 +7,9 @@ import {
   Users,
   CheckCircle2,
   AlertCircle,
+  FileText,
 } from 'lucide-react'
+import ConsentAgreementModal from '@/components/compliance/ConsentAgreementModal'
 
 type FamilyRecord = {
   id: string
@@ -19,6 +21,7 @@ type FamilyRecord = {
 }
 
 export default function PolicyConsentsClient({ families }: { families: FamilyRecord[] }) {
+  const [showAgreement, setShowAgreement] = useState(false)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<'all' | 'signed' | 'pending'>('all')
 
@@ -44,11 +47,21 @@ export default function PolicyConsentsClient({ families }: { families: FamilyRec
 
   return (
     <div className="space-y-6 p-4 sm:p-6">
-      <header>
-        <h1 className="text-2xl font-extrabold text-[var(--navy)]">Parent Policy &amp; Privacy Consents</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Track signed student privacy and educational safety acknowledgments across enrolled families.
-        </p>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-extrabold text-[var(--navy)]">Parent Policy &amp; Privacy Consents</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Track signed student privacy and educational safety acknowledgments across enrolled families.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowAgreement(true)}
+          className="inline-flex items-center gap-1.5 self-start rounded-xl border border-[var(--line)] bg-white px-3 py-2 text-xs font-bold text-[var(--navy)] shadow-xs transition-all hover:border-[var(--navy)] hover:bg-slate-50"
+        >
+          <FileText className="h-4 w-4 text-slate-500" aria-hidden="true" />
+          View Consent Agreement
+        </button>
       </header>
 
       {/* Metrics banner */}
@@ -189,6 +202,8 @@ export default function PolicyConsentsClient({ families }: { families: FamilyRec
           </table>
         </div>
       )}
+
+      <ConsentAgreementModal open={showAgreement} onClose={() => setShowAgreement(false)} />
     </div>
   )
 }
