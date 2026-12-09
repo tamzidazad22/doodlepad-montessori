@@ -48,6 +48,7 @@ test('operator has grouped navigation sections', () => {
       'Staff Directory',
       'Settings',
       'Roles',
+      'Policy Consents',
     ],
   )
 })

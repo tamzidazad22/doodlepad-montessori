@@ -631,14 +631,6 @@ function SchoolsContent() {
                             Overdue
                           </span>
                         )}
-                        {s.consentedFamilies != null && (
-                          <>
-                            <span>·</span>
-                            <span className={s.consentedFamilies === s.families ? 'text-emerald-600 font-semibold' : 'text-amber-600 font-semibold'}>
-                              {s.consentedFamilies}/{s.families} consents signed
-                            </span>
-                          </>
-                        )}
                       </p>
                     </div>
                   </div>

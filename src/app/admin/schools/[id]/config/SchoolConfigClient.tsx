@@ -43,6 +43,7 @@ import {
 } from '@/lib/module-config'
 import { AdminHeader } from '@/components/admin/AdminHeader'
 import SchoolUsersTab from './SchoolUsersTab'
+import SchoolParentsTab from './SchoolParentsTab'
 import type { PlatformRole } from '@/lib/role-hierarchy'
 
 interface Props {
@@ -93,7 +94,7 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
   const pathname = usePathname()
 
   const tabParam = searchParams.get('tab')
-  const activeTab: 'modules' | 'users' = tabParam === 'users' ? 'users' : 'modules'
+  const activeTab: 'modules' | 'users' | 'parents' = tabParam === 'users' ? 'users' : tabParam === 'parents' ? 'parents' : 'modules'
 
   const [usersCount, setUsersCount] = useState<number | null>(null)
 
@@ -126,10 +127,12 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
     }
   }, [school.id])
 
-  const handleTabChange = (nextTab: 'modules' | 'users') => {
+  const handleTabChange = (nextTab: 'modules' | 'users' | 'parents') => {
     const params = new URLSearchParams(searchParams.toString())
     if (nextTab === 'users') {
       params.set('tab', 'users')
+    } else if (nextTab === 'parents') {
+      params.set('tab', 'parents')
     } else {
       params.set('tab', 'modules')
     }
@@ -285,7 +288,7 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
             <span className="max-w-[16rem] truncate">{savedDetails.name}</span>
             <ChevronRight className="h-3 w-3" aria-hidden="true" />
             <span className="font-semibold text-[var(--navy)]" aria-current="page">
-              {activeTab === 'users' ? 'School Users' : 'Configure Capabilities'}
+              {activeTab === 'users' ? 'School Users' : activeTab === 'parents' ? 'School Parents' : 'Configure Capabilities'}
             </span>
           </nav>
 
@@ -309,7 +312,9 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
                 <p className="mt-0.5 text-xs font-medium text-slate-500">
                   {activeTab === 'modules'
                     ? `${enabledCount} of ${SUBMODULE_DEFINITIONS.length} features switched on`
-                    : `${usersCount !== null ? usersCount : '...'} users affiliated with this school`}
+                    : activeTab === 'users'
+                    ? `${usersCount !== null ? usersCount : '...'} users affiliated with this school`
+                    : 'Families and parent consent status'}
                 </p>
               </div>
             </div>
@@ -370,6 +375,19 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
                 </span>
               )}
             </button>
+
+            <button
+              type="button"
+              onClick={() => handleTabChange('parents')}
+              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-bold border-b-2 transition-all cursor-pointer ${
+                activeTab === 'parents'
+                  ? 'border-[var(--navy)] text-[var(--navy)]'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Users className="h-4 w-4" aria-hidden="true" />
+              <span>Parents</span>
+            </button>
           </div>
         </div>
       </header>
@@ -386,6 +404,8 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
             actorEmail={actorEmail}
             onCountChange={setUsersCount}
           />
+        ) : activeTab === 'parents' ? (
+          <SchoolParentsTab schoolId={school.id} />
         ) : (
           <>
             {notes.length > 0 && (
