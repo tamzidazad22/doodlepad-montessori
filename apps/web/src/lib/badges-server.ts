@@ -7,6 +7,7 @@ import { literalEmail } from '@/lib/payments'
 import { getStudentProfile, loadStudentAnnouncements } from '@/lib/student-portal'
 import type { Badges, SeenArea } from '@/lib/badges'
 import { isOperatorRole, type UserRole } from '@/lib/auth/roles'
+import { normalizeModuleVisibility } from '@/lib/modules'
 
 /** When this person last opened an area. Before they ever did, only things newer than their account count. */
 async function seenAt(admin: SupabaseClient, user: User, area: SeenArea) {
@@ -41,6 +42,14 @@ async function parentBadges(admin: SupabaseClient, user: User): Promise<Badges> 
   const schoolIds = [...new Set((families ?? []).map((f) => f.school_id as string))]
   const childIds = (kids ?? []).map((k) => k.id as string)
 
+  const { data: schools } = schoolIds.length
+    ? await admin.from('schools').select('id,module_visibility').in('id', schoolIds)
+    : { data: [] }
+  const billingEnabled = (schools || []).some((s) => {
+    const mv = normalizeModuleVisibility(s.module_visibility)
+    return mv.billing !== false && mv['billing.tuition_invoicing'] !== false
+  })
+
   const { data: classRows } = childIds.length
     ? await admin.from('school_classes').select('id').overlaps('student_ids', childIds).eq('archived', false)
     : { data: [] }
@@ -64,12 +73,14 @@ async function parentBadges(admin: SupabaseClient, user: User): Promise<Badges> 
           .in('student_id', childIds)
           .gt('published_at', messagesSince)
       : { count: 0, error: null },
-    admin
-      .from('invoices')
-      .select('id', { count: 'exact', head: true })
-      .ilike('parent_email', literalEmail(user.email))
-      .eq('status', 'sent')
-      .gt('sent_at', billingSince),
+    billingEnabled
+      ? admin
+          .from('invoices')
+          .select('id', { count: 'exact', head: true })
+          .ilike('parent_email', literalEmail(user.email))
+          .eq('status', 'sent')
+          .gt('sent_at', billingSince)
+      : Promise.resolve({ count: 0, error: null }),
   ])
   const newAnnouncements = ((announcements.data ?? []) as Array<{ expires_at?: string | null }>).filter(
     (a) => !isExpired(a),

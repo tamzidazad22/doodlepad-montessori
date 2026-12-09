@@ -273,6 +273,10 @@ export async function countUnansweredForms(base: ParentBase) {
 /** The family's invoices, without drafts and without the school's private payment notes. */
 export async function loadInvoices(base: ParentBase, limit = 100) {
   if (!base.user.email) return []
+  const billingEnabled =
+    base.moduleVisibility.billing !== false &&
+    base.moduleVisibility['billing.tuition_invoicing'] !== false
+  if (!billingEnabled && base.awaiting.length === 0) return []
   const { data } = await base.admin
     .from('invoices')
     .select('*, students(first_name,last_name,grade_level)')

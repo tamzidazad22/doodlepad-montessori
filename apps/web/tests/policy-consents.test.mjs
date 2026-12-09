@@ -6,21 +6,19 @@ import path from 'node:path'
 
 const webDir = path.resolve(fileURLToPath(import.meta.url), '../..')
 
-test('PolicyConsentsClient formats copy link with /login?next=/parents and email', () => {
+test('PolicyConsentsClient renders 3 clean columns and contains no copy link action or action header', () => {
   const content = readFileSync(
     path.join(webDir, 'src/app/(dashboard)/policy-consents/PolicyConsentsClient.tsx'),
     'utf8',
   )
-  assert.match(
-    content,
-    /const url = `\$\{window\.location\.origin\}\/login\?next=\/parents\$\{family\.email \? `&email=\$\{encodeURIComponent\(family\.email\)\}` : ''\}`/,
-    'copyLink must construct the login URL pointing to /parents with optional email param',
-  )
-  assert.match(
-    content,
-    /onClick=\{\(\) => copyLink\(f\)\}/,
-    'Row action must pass the entire family record to copyLink',
-  )
+  assert.match(content, />\s*Family\s*<\/th>/, 'Must render Family column header')
+  assert.match(content, />\s*Enrolled Students\s*<\/th>/, 'Must render Enrolled Students column header')
+  assert.match(content, />\s*Consent Status\s*<\/th>/, 'Must render Consent Status column header')
+
+  assert.doesNotMatch(content, />\s*Action\s*<\/th>/i, 'Must not contain Action / ACTION column header')
+  assert.doesNotMatch(content, /Copy Link/i, 'Must not contain Copy Link button')
+  assert.doesNotMatch(content, /copyLink/, 'Must not contain copyLink function')
+  assert.doesNotMatch(content, /copiedId/, 'Must not contain copiedId state')
 })
 
 test('Login page reads email query param and initiates school lookup', () => {

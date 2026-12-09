@@ -7,8 +7,6 @@ import {
   Users,
   CheckCircle2,
   AlertCircle,
-  Copy,
-  Check,
 } from 'lucide-react'
 
 type FamilyRecord = {
@@ -23,7 +21,6 @@ type FamilyRecord = {
 export default function PolicyConsentsClient({ families }: { families: FamilyRecord[] }) {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<'all' | 'signed' | 'pending'>('all')
-  const [copiedId, setCopiedId] = useState<string | null>(null)
 
   const totalFamilies = families.length
   const consentedCount = families.filter((f) => f.consentedAt !== null).length
@@ -41,17 +38,6 @@ export default function PolicyConsentsClient({ families }: { families: FamilyRec
       f.students.some((s) => s.name.toLowerCase().includes(q))
     )
   })
-
-  const copyLink = async (family: FamilyRecord) => {
-    try {
-      const url = `${window.location.origin}/login?next=/parents${family.email ? `&email=${encodeURIComponent(family.email)}` : ''}`
-      await navigator.clipboard.writeText(url)
-      setCopiedId(family.id)
-      setTimeout(() => setCopiedId(null), 1500)
-    } catch {
-      // clipboard not available
-    }
-  }
 
   const formatDate = (iso: string) =>
     new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
@@ -154,7 +140,6 @@ export default function PolicyConsentsClient({ families }: { families: FamilyRec
                   Enrolled Students
                 </th>
                 <th className="px-4 py-3 text-xs font-bold uppercase tracking-wide text-slate-500">Consent Status</th>
-                <th className="px-4 py-3 text-xs font-bold uppercase tracking-wide text-slate-500">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--line)]">
@@ -197,25 +182,6 @@ export default function PolicyConsentsClient({ families }: { families: FamilyRec
                         <span className="text-xs font-bold text-amber-700">Pending</span>
                       </div>
                     )}
-                  </td>
-                  <td className="px-4 py-3">
-                    <button
-                      type="button"
-                      onClick={() => copyLink(f)}
-                      className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--line)] bg-white px-2.5 py-1.5 text-xs font-bold text-[var(--navy)] shadow-xs transition-all hover:border-[var(--navy)]"
-                    >
-                      {copiedId === f.id ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-                          Copied
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                          Copy Link
-                        </>
-                      )}
-                    </button>
                   </td>
                 </tr>
               ))}

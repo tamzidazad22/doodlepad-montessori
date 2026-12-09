@@ -69,6 +69,9 @@ export default async function ParentHome() {
       return null
     }
   })()
+  const showBilling =
+    base.moduleVisibility.billing !== false &&
+    base.moduleVisibility['billing.tuition_invoicing'] !== false
   const [weeklyTheme, sessions, attendance, updates, unansweredForms, invoices, announcements, accounts] =
     await Promise.all([
       themePromise,
@@ -76,7 +79,7 @@ export default async function ParentHome() {
       loadAttendance(base),
       loadUpdates(base, 40),
       countUnansweredForms(base),
-      loadInvoices(base),
+      showBilling || base.awaiting.length > 0 ? loadInvoices(base) : Promise.resolve([]),
       loadAnnouncements(base, 5),
       base.children.length
         ? base.admin
@@ -89,7 +92,7 @@ export default async function ParentHome() {
         : Promise.resolve({ data: [] as { student_id: string }[] }),
     ])
   const hasLogin = new Set((accounts.data || []).map((a) => a.student_id as string))
-  const todo = attentionItems({ unansweredForms, invoices, today: dayString(now) })
+  const todo = attentionItems({ unansweredForms, invoices: showBilling ? invoices : [], today: dayString(now) })
   const note = announcements[0]
 
   const showFeed =
