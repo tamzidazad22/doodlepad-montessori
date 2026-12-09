@@ -22,7 +22,7 @@ const sub = (key: string) => SUBMODULE_DEFINITIONS.find((s: { key: string }) => 
 test('taxonomy counts and unique keys', () => {
   assert.equal(DOMAINS.length, 6)
   assert.equal(MODULE_DEFINITIONS.length, 22)
-  assert.equal(SUBMODULE_DEFINITIONS.length, 44)
+  assert.equal(SUBMODULE_DEFINITIONS.length, 46)
   for (const list of [DOMAINS, MODULE_DEFINITIONS, SUBMODULE_DEFINITIONS]) {
     const keys = list.map((x: { key: string }) => x.key)
     assert.equal(new Set(keys).size, keys.length)
@@ -104,7 +104,7 @@ test('legacy DB record keeps legacy booleans and expands submodules', () => {
   // core submodules default on
   for (const k of ['students.directory', 'safety.evacuation_manifest', 'staff.directory_roles', 'payroll.external_export', 'newsletters.distribution', 'settings.branding_terminology', 'roles.access_control'])
     assert.equal(out[k], true, k)
-  assert.equal(subKeys.filter((k) => typeof out[k] === 'boolean').length, 44)
+  assert.equal(subKeys.filter((k) => typeof out[k] === 'boolean').length, 46)
 })
 
 test('every legacy boolean combination round-trips (when consistent)', () => {
@@ -186,7 +186,7 @@ test('normalization is idempotent', () => {
   }
 })
 
-test('presets: all 44 keys, legacy booleans unchanged, consistent with defaultPresets', () => {
+test('presets: all 46 keys, legacy booleans unchanged, consistent with defaultPresets', () => {
   const expectedLegacy: Record<string, Record<string, boolean>> = {
     microschool: {
       portfolios: true, curriculum: true, gradebook: false, daily_care: false, health_safety: true, attendance: true,
@@ -206,8 +206,8 @@ test('presets: all 44 keys, legacy booleans unchanged, consistent with defaultPr
     },
   }
   const expectedEnabledCounts: Record<string, number> = {
-    microschool: 37,
-    hybrid_microschool: 39,
+    microschool: 38,
+    hybrid_microschool: 40,
     childcare: 31,
     elementary: 41,
   }

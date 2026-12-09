@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { LogOut, Shield, User } from 'lucide-react'
+import { APP_VERSION } from '@/lib/version'
 
 type AdminTab = 'schools' | 'users' | 'pilot-requests' | 'admins' | 'errors'
 
@@ -60,6 +61,7 @@ export function AdminHeader({
               <Shield className="h-4.5 w-4.5" />
             </div>
             <span className="text-white font-bold text-lg tracking-tight">Doodlepad Admin</span>
+            <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-[11px] font-mono font-medium text-white/80">v{APP_VERSION}</span>
           </div>
           <nav className="flex items-center gap-1" aria-label="Admin sections">
             {TABS.map((tab) => {

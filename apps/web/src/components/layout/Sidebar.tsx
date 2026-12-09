@@ -40,6 +40,7 @@ import { filterNavigationByModules, matchesPath, navigationSection, primaryNavig
 import { formatShortcut, useModifierKeyLabel } from '@/lib/use-modifier-key'
 import { areaForPath, badgeText, type Badges } from '@/lib/badges'
 import { useSidebar } from '@/components/layout/SidebarContext'
+import { APP_VERSION } from '@/lib/version'
 
 type SchoolMembership = {
   id: string
@@ -935,8 +936,9 @@ export function Sidebar({
             className={`px-4 pt-2 text-xs text-slate-400 ${
               isCollapsed ? 'md:hidden' : ''
             }`}
+            title={`Doodlepad v${APP_VERSION}`}
           >
-            Powered by Doodlepad
+            Powered by Doodlepad · v{APP_VERSION}
           </p>
         </footer>
       </aside>

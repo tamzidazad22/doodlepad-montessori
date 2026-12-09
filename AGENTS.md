@@ -81,3 +81,11 @@ Do not deploy automatically. Commit completed, verified changes on a topic branc
 - patch = fixes/small changes, minor = new features, major = breaking changes.
 - On merge, the version in the PR's latest commit becomes the release tag (`v<version>`) and GitHub release automatically. Never create or push tags manually.
 - The `version-check` CI job fails PRs without a valid bump. Add the `no-release` label only for docs/chore PRs that should not release.
+
+**MANDATORY VERSION SYNC — applies to every single change, bug fix, feature, or PR:**
+Before committing, bump the version consistently across all three locations:
+1. Root `package.json` → `"version": "<new>"` (source of truth)
+2. `apps/web/package.json` → `"version": "<new>"` (must match root)
+3. `apps/web/src/lib/version.ts` → `export const APP_VERSION = "<new>"` (displayed in UI)
+
+Use patch for bug fixes, minor for new features, major for breaking changes. The `apps/web/tests/version.test.mjs` test will fail CI if any of the three are out of sync.

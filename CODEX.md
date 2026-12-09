@@ -227,7 +227,21 @@ node --test tests/no-sparkles.test.mjs
 
 ---
 
-## 7. Live Pitch Context: Sage Montessori School (Nov 19, 2026)
+## 7. Versioning Protocol
+
+**MANDATORY — applies to every single change, bug fix, feature, or PR:**
+Before committing, bump the version consistently across all three locations:
+1. Root `package.json` → `"version": "<new>"` (source of truth)
+2. `apps/web/package.json` → `"version": "<new>"` (must match root)
+3. `apps/web/src/lib/version.ts` → `export const APP_VERSION = "<new>"` (displayed in UI)
+
+Use patch for bug fixes, minor for new features, major for breaking changes.
+Run `node --test apps/web/tests/version.test.mjs` to verify all three are in sync.
+The `version-check` CI job will fail PRs that don't bump the root `package.json` version.
+
+---
+
+## 8. Live Pitch Context: Sage Montessori School (Nov 19, 2026)
 
 Keep all demo surfaces pristine for the upcoming pitch:
 - **Client**: Sage Montessori School (Hyannis, MA).
