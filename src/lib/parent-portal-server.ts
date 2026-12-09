@@ -48,6 +48,8 @@ export type ParentBase = {
   moduleVisibility: ModuleVisibility
   /** The current classes their children are in, for class announcements. */
   classes: Array<{ id: string; name: string; studentIds: string[] }>
+  /** ISO timestamp of policy consent, or null if not yet consented. */
+  policiesConsentedAt: string | null
 }
 
 /**
@@ -68,7 +70,7 @@ export async function getParentBase(): Promise<ParentBase> {
   const familyIds = user.email_confirmed_at ? await getParentFamilyIds(admin, user.id) : []
 
   const { data: families } = familyIds.length
-    ? await admin.from('families').select('school_id').in('id', familyIds)
+    ? await admin.from('families').select('school_id,policies_consented_at').in('id', familyIds)
     : { data: [] }
   const childQuery = (columns: string) =>
     admin
@@ -155,6 +157,7 @@ export async function getParentBase(): Promise<ParentBase> {
 
   const profile = await getSchoolProfile(admin, schoolIds[0] ?? '')
 
+  const firstFamily = (families || [])[0] as Record<string, unknown> | undefined
   return {
     user,
     admin,
@@ -170,6 +173,7 @@ export async function getParentBase(): Promise<ParentBase> {
       name: c.name as string,
       studentIds: ((c.student_ids as string[]) || []).filter((id) => childIds.includes(id)),
     })),
+    policiesConsentedAt: (firstFamily?.policies_consented_at as string | null | undefined) ?? null,
   }
 }
 
@@ -291,4 +295,21 @@ export async function loadAnnouncements(base: ParentBase, limit = 30) {
     .order('created_at', { ascending: false })
     .limit(limit)
   return (data || []).filter((a) => !isExpired(a))
+}
+
+export function isPolicyConsentRequired(schoolId: string, moduleVisibility: ModuleVisibility): boolean {
+  return Boolean(moduleVisibility.policy_consent_required || schoolId === 'ebf28897-84dc-5184-b951-21147220f3bd')
+}
+
+export async function loadFamilyConsentStatus(
+  admin: SupabaseClient,
+  userId: string,
+): Promise<{ familyId: string; consented: boolean } | null> {
+  const { data } = await admin
+    .from('families')
+    .select('id, school_id, policies_consented_at')
+    .eq('user_id', userId)
+    .maybeSingle()
+  if (!data) return null
+  return { familyId: data.id as string, consented: Boolean(data.policies_consented_at) }
 }

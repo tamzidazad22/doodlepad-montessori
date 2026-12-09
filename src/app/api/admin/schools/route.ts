@@ -50,7 +50,7 @@ export async function GET() {
     adminClient.from('schools').select('id, name, philosophy, operator_id, created_at, module_visibility'),
     adminClient.from('students').select('school_id, status'),
     adminClient.from('staff_members').select('school_id'),
-    adminClient.from('families').select('school_id'),
+    Promise.resolve(adminClient.from('families').select('school_id,policies_consented_at')).catch(() => ({ data: null })),
     adminClient.from('invoices').select('school_id, amount, status, paid_at, due_date, created_at'),
     Promise.resolve(adminClient.from('daily_feed_posts').select('school_id, created_at')).catch(() => ({ data: null })),
     Promise.resolve(adminClient.from('daily_feed_entries').select('school_id, timestamp, created_at')).catch(() => ({ data: null })),
@@ -62,7 +62,7 @@ export async function GET() {
   const schools = schoolsRes.data ?? []
   const students = studentsRes.data ?? []
   const staff = staffRes.data ?? []
-  const families = familiesRes.data ?? []
+  const families = (familiesRes as unknown as { data: Array<{ school_id: string; policies_consented_at?: string | null }> | null }).data ?? []
   const invoices = invoicesRes.data ?? []
   const feedItems = [
     ...((dailyFeedPostsRes?.data as any[]) ?? []),
@@ -92,6 +92,7 @@ export async function GET() {
         activeStudents: students.filter((st) => st.school_id === s.id && st.status === 'active').length,
         teachers: staff.filter((t) => t.school_id === s.id).length,
         families: families.filter((f) => f.school_id === s.id).length,
+        consentedFamilies: families.filter((f) => f.school_id === s.id && Boolean(f.policies_consented_at)).length,
         mrr,
         mrrAmount,
         overdueInvoices,
@@ -499,14 +500,14 @@ export async function PATCH(req: NextRequest) {
     adminClient.from('schools').select('id, name, philosophy, operator_id, created_at, module_visibility').eq('id', schoolId).single(),
     adminClient.from('students').select('school_id, status').eq('school_id', schoolId),
     adminClient.from('staff_members').select('school_id').eq('school_id', schoolId),
-    adminClient.from('families').select('school_id').eq('school_id', schoolId),
+    adminClient.from('families').select('school_id,policies_consented_at').eq('school_id', schoolId),
   ])
 
   const emailById = new Map((users ?? []).map((u) => [u.id, u.email]))
   const schoolRow = updatedSchoolRes.data ?? existingSchool
   const students = studentsRes.data ?? []
   const staff = staffRes.data ?? []
-  const families = familiesRes.data ?? []
+  const families = (familiesRes.data ?? []) as Array<{ school_id: string; policies_consented_at?: string | null }>
 
   const enrichedSchool = {
     id: schoolRow.id,
@@ -519,6 +520,7 @@ export async function PATCH(req: NextRequest) {
     activeStudents: students.filter((st) => st.status === 'active').length,
     teachers: staff.length,
     families: families.length,
+    consentedFamilies: families.filter((f) => Boolean(f.policies_consented_at)).length,
     module_visibility: (schoolRow as { module_visibility?: unknown }).module_visibility ?? null,
   }
 

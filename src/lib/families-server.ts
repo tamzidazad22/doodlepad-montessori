@@ -6,6 +6,7 @@ import { isAdmitted, isMissingColumn } from '@/lib/admission-access'
 const FAMILY_COLUMNS = 'id,school_id,name,email,phone,user_id,status,created_at,updated_at'
 const FAMILY_COLUMNS_WITH_SECONDARY = `${FAMILY_COLUMNS},secondary_parent_name,secondary_parent_email,secondary_parent_phone,payment_split_notes`
 const FAMILY_COLUMNS_WITH_AUDIENCE = `${FAMILY_COLUMNS_WITH_SECONDARY},audience`
+const FAMILY_COLUMNS_WITH_CONSENT = `${FAMILY_COLUMNS_WITH_AUDIENCE},policies_consented_at,policies_consented_by`
 const CHILD_COLUMNS = 'id,family_id,first_name,last_name,grade_level,date_of_birth,status'
 const CHILD_COLUMNS_WITH_ADMISSION = `${CHILD_COLUMNS},admission_status`
 const CHILD_COLUMNS_WITH_TUITION = `${CHILD_COLUMNS_WITH_ADMISSION},tuition_plan_id,state_voucher_program,state_voucher_id,state_voucher_amount,sibling_discount_pct`
@@ -24,7 +25,8 @@ export async function loadFamilyViews(
     }
     return q.order('created_at', { ascending: false }).limit(1000)
   }
-  let famResult = await runFamilyQuery(FAMILY_COLUMNS_WITH_AUDIENCE)
+  let famResult = await runFamilyQuery(FAMILY_COLUMNS_WITH_CONSENT)
+  if (isMissingColumn(famResult.error)) famResult = await runFamilyQuery(FAMILY_COLUMNS_WITH_AUDIENCE)
   if (isMissingColumn(famResult.error)) famResult = await runFamilyQuery(FAMILY_COLUMNS_WITH_SECONDARY)
   if (isMissingColumn(famResult.error)) famResult = await runFamilyQuery(FAMILY_COLUMNS)
   if (famResult.error) throw new Error('Families could not be loaded.')

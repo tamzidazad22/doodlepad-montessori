@@ -40,6 +40,7 @@ interface School {
   activeStudents: number
   teachers: number
   families: number
+  consentedFamilies?: number
   mrr?: string
   mrrAmount?: number
   overdueInvoices?: number
@@ -601,17 +602,45 @@ function SchoolsContent() {
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-slate-200 bg-slate-100 text-xs font-extrabold text-slate-800 transition-colors group-hover:border-[var(--navy)]">
                       {initials}
                     </div>
-                    <h2 className="truncate text-sm font-bold text-[var(--navy)]">{s.name}</h2>
-                    {(() => {
-                      const badge = archetypeBadge(s.module_visibility)
-                      return (
-                        <span
-                          className={`inline-flex shrink-0 items-center rounded-full border px-2 py-px text-[11px] font-semibold ${badge.className}`}
-                        >
-                          {badge.label}
-                        </span>
-                      )
-                    })()}
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <h2 className="truncate text-sm font-bold text-[var(--navy)]">{s.name}</h2>
+                        {(() => {
+                          const badge = archetypeBadge(s.module_visibility)
+                          return (
+                            <span
+                              className={`inline-flex shrink-0 items-center rounded-full border px-2 py-px text-[11px] font-semibold ${badge.className}`}
+                            >
+                              {badge.label}
+                            </span>
+                          )
+                        })()}
+                      </div>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500">
+                        <span>{s.activeStudents} active students</span>
+                        <span>·</span>
+                        <span>{s.families} families</span>
+                        {s.mrr && (
+                          <>
+                            <span>·</span>
+                            <span className="text-emerald-700 font-semibold">{s.mrr} MRR</span>
+                          </>
+                        )}
+                        {s.overdueInvoices != null && s.overdueInvoices > 0 && (
+                          <span className="inline-flex items-center rounded-full bg-red-100 px-1.5 py-px text-[10px] font-semibold text-red-700">
+                            Overdue
+                          </span>
+                        )}
+                        {s.consentedFamilies != null && (
+                          <>
+                            <span>·</span>
+                            <span className={s.consentedFamilies === s.families ? 'text-emerald-600 font-semibold' : 'text-amber-600 font-semibold'}>
+                              {s.consentedFamilies}/{s.families} consents signed
+                            </span>
+                          </>
+                        )}
+                      </p>
+                    </div>
                   </div>
 
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">

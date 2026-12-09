@@ -23,7 +23,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
   const admin = createAdminClient()
   let { data } = await admin
     .from('student_accounts')
-    .select('username')
+    .select('username,pin')
     .eq('student_id', id)
     .maybeSingle()
 
@@ -44,7 +44,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
         createdBy: access.user.id,
       }).catch(() => null)
       if (result?.ok) {
-        data = { username: result.username }
+        data = { username: result.username, pin: null }
       }
     }
   }
@@ -52,6 +52,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
   return NextResponse.json({
     hasLogin: Boolean(data),
     username: data?.username ?? null,
+    pin: (data as { pin?: string | null } | null)?.pin ?? null,
     suggestion: suggestUsername(access.firstName),
     pinHint: deriveLearnerPinHint({ id, first_name: access.firstName }, access.schoolId),
   })
