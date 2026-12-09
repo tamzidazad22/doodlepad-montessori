@@ -115,7 +115,7 @@ test('request parsing ignores tenancy fields and demands id and version', () => 
 })
 
 test('migration is additive, idempotent and keeps the table private', () => {
-  const sql = src('supabase/migrations/20261215_newsletter_schedule_send.sql')
+  const sql = src('../../supabase/migrations/20261215_newsletter_schedule_send.sql')
   for (const col of ['scheduled_for timestamptz', 'scheduled_by uuid', 'send_attempts integer NOT NULL DEFAULT 0', 'send_claimed_at timestamptz', 'last_error text'])
     assert.match(sql, new RegExp(`ADD COLUMN IF NOT EXISTS ${col}`))
   assert.match(sql, /DROP CONSTRAINT IF EXISTS newsletters_status_check/)

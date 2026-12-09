@@ -4,9 +4,9 @@ import {readFile} from 'node:fs/promises'
 const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');const db=new PGlite()
 const id=n=>`${String(n).padStart(8,'0')}-1111-4111-8111-111111111111`;const school=id(1),other=id(2),owner=id(3)
 await db.exec(`CREATE ROLE authenticated;CREATE ROLE anon;CREATE ROLE service_role BYPASSRLS;CREATE SCHEMA auth;CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT null::uuid $$;CREATE TABLE schools(id uuid PRIMARY KEY,operator_id uuid);INSERT INTO schools VALUES('${school}','${owner}'),('${other}','${id(4)}');GRANT SELECT ON schools TO service_role;`)
-await db.exec(await readFile('supabase/migrations/20261008_create_curriculum.sql','utf8'))
+await db.exec(await readFile('../../supabase/migrations/20261008_create_curriculum.sql','utf8'))
 await db.exec(`CREATE TABLE learning_activities(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),school_id uuid,plan_id uuid REFERENCES curriculum_plans(id),unit_index integer,unit_title text,title text,instructions text,goals jsonb,created_by uuid,source_snapshot jsonb);GRANT ALL ON learning_activities TO service_role;`)
-await db.exec(await readFile('supabase/migrations/20261008_curriculum_catalog.sql','utf8'));await db.exec('SET ROLE service_role')
+await db.exec(await readFile('../../supabase/migrations/20261008_curriculum_catalog.sql','utf8'));await db.exec('SET ROLE service_role')
 const bundle=(key='atlas:123',name='Science')=>({key,name,plan:{title:'Science · Ontario · Grade 4',source_type:'existing',source_name:'Doodlepad curriculum',source_url:'',overview:'',goals:[],units:[{title:'Seeds',goals:['Explore seeds'],resources:[]}]},activities:[{title:'Seeds',unit_index:0,instructions:'Seeds need water.',goals:['Explore seeds']}],provenance:{grade_entry_id:123}})
 const save=(bundles=[bundle()],actor=owner,s=school)=>db.query('SELECT import_school_curriculum($1,$2,$3::jsonb) result',[actor,s,JSON.stringify(bundles)])
 let planId

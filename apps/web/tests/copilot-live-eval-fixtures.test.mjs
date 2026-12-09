@@ -8,11 +8,11 @@ import { fileURLToPath } from 'node:url'
 import { loadPureLibs } from './helpers/copilot-registry.mjs'
 import {
   FIXED_NOW, GOLDEN, GROUPS, IDS, OTHER_SCHOOL_ID, SCHOOL_ID, caseIssues, local, makeAdmin, makeTables, payloadIds, replyLeaks, schoolIdSet, teacherWorkspaceFor,
-} from '../scripts/copilot-live-eval-fixtures.mjs'
+} from '../../../scripts/copilot-live-eval-fixtures.mjs'
 
 const libs = loadPureLibs()
 const lookup = libs.lookup
-const script = fileURLToPath(new URL('../scripts/copilot-live-eval.mjs', import.meta.url))
+const script = fileURLToPath(new URL('../../../scripts/copilot-live-eval.mjs', import.meta.url))
 
 test('every activity assigned to its class passes the same rule list_activities uses, and stale ones do not', () => {
   const t = makeTables()

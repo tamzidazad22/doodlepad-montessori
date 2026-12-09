@@ -31,7 +31,7 @@ for (const file of [
   '20261008_create_classes.sql',
   '20261008_class_composition_order.sql',
 ])
-  await db.exec(await readFile(new URL(`../supabase/migrations/${file}`, import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL(`../../../supabase/migrations/${file}`, import.meta.url), 'utf8'))
 await db.exec(`INSERT INTO curriculum_subjects(id,school_id,name) VALUES ('${subjectA}','${schoolA}','Science'),('${subjectB}','${schoolB}','Math');
 INSERT INTO curriculum_plans(id,school_id,subject_id,title,source_type,units) VALUES ('${planA}','${schoolA}','${subjectA}','Plants','school_created','[{"title":"Seeds","goals":[],"resources":[]}]'),('${planB}','${schoolB}','${subjectB}','Math','existing','[]');
 SET ROLE authenticated; SET test.user_id='${operatorA}';`)

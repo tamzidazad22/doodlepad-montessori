@@ -19,9 +19,9 @@ test('isVersionConflictCode rejects other codes and non-strings', () => {
 })
 
 const MIGRATIONS = [
-  'supabase/migrations/20261203_gradebook_skills.sql',
-  'supabase/migrations/20261206_weekly_themes.sql',
-  'supabase/migrations/20261207_newsletters.sql',
+  '../../supabase/migrations/20261203_gradebook_skills.sql',
+  '../../supabase/migrations/20261206_weekly_themes.sql',
+  '../../supabase/migrations/20261207_newsletters.sql',
 ]
 
 test('new migrations never raise 40001 and raise PT409 for every version conflict', () => {

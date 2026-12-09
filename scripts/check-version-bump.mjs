@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Verifies a PR bumps package.json "version" above the base branch's version.
 // Usage: node scripts/check-version-bump.mjs <base-package.json> [head-package.json] [package-lock.json]
+// The lockfile argument is optional: pnpm-lock.yaml has no root version, so only a JSON lockfile is checked.
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
@@ -43,7 +44,7 @@ export function checkVersionBump({ baseVersion, headVersion, lockVersion, skip =
   if (skip) return { ok: true, message: 'Skipped: PR has the "no-release" label.' }
   try {
     if (compareSemver(headVersion, baseVersion) <= 0) {
-      return { ok: false, message: `package.json version ${headVersion} must be strictly greater than base version ${baseVersion}. Run: npm version <patch|minor|major> --no-git-tag-version` }
+      return { ok: false, message: `package.json version ${headVersion} must be strictly greater than base version ${baseVersion}. Bump "version" in the root package.json.` }
     }
   } catch (e) {
     return { ok: false, message: e.message }
@@ -55,17 +56,17 @@ export function checkVersionBump({ baseVersion, headVersion, lockVersion, skip =
 }
 
 function main() {
-  const [basePath, headPath = 'package.json', lockPath = 'package-lock.json'] = process.argv.slice(2)
+  const [basePath, headPath = 'package.json', lockPath] = process.argv.slice(2)
   if (!basePath) {
     console.error('Usage: check-version-bump.mjs <base-package.json> [head-package.json] [package-lock.json]')
     process.exit(2)
   }
   const read = (p) => JSON.parse(readFileSync(p, 'utf8'))
-  const lock = read(lockPath)
+  const lock = lockPath && lockPath.endsWith('.json') ? read(lockPath) : undefined
   const result = checkVersionBump({
     baseVersion: read(basePath).version,
     headVersion: read(headPath).version,
-    lockVersion: lock.version === lock.packages?.['']?.version ? lock.version : `${lock.version} / ${lock.packages?.['']?.version}`,
+    lockVersion: lock === undefined ? undefined : lock.version === lock.packages?.['']?.version ? lock.version : `${lock.version} / ${lock.packages?.['']?.version}`,
     skip: process.env.SKIP_VERSION_CHECK === 'true',
   })
   console.log(result.message)

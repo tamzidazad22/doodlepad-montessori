@@ -16,9 +16,9 @@ INSERT INTO students VALUES('${student}','${school}','learner@example.test','act
 INSERT INTO staff_members VALUES('${staff}','${school}','${teacher}','active','teacher_guide'),('${secondTeacher}','${other}','${id(14)}','active','teacher_guide');
 INSERT INTO curriculum_plans VALUES('${plan}','${school}','[{"title":"Seeds"}]');
 INSERT INTO school_classes VALUES('${classId}','${school}',false,ARRAY['${student}']::uuid[],ARRAY['${staff}']::uuid[],'[{"plan_id":"${plan}","snapshot":{"units":[{"title":"Seeds"}]}}]');`)
-await db.exec(await readFile(new URL('../supabase/migrations/20261008_learning_workflow.sql',import.meta.url),'utf8'))
+await db.exec(await readFile(new URL('../../../supabase/migrations/20261008_learning_workflow.sql',import.meta.url),'utf8'))
 await db.exec(`CREATE TABLE student_accounts(student_id uuid PRIMARY KEY,user_id uuid UNIQUE,school_id uuid,username text)`)
-await db.exec(await readFile(new URL('../supabase/migrations/20261112_student_work_username_login.sql',import.meta.url),'utf8'))
+await db.exec(await readFile(new URL('../../../supabase/migrations/20261112_student_work_username_login.sql',import.meta.url),'utf8'))
 await db.exec(`INSERT INTO learning_activities(id,school_id,plan_id,unit_index,unit_title,title,instructions,goals,created_by)VALUES('${activity}','${school}','${plan}',0,'Seeds','Plant a seed','Use a pot','["Explain germination"]','${owner}'); GRANT SELECT ON schools,school_classes,students,staff_members,curriculum_plans TO service_role; GRANT USAGE ON SCHEMA auth TO service_role; SET ROLE service_role;`)
 const draft={class_id:classId,activity_id:activity,student_ids:[student],guide_ids:[staff],starts_at:'2026-10-09T13:00:00Z',ends_at:'2026-10-09T14:00:00Z',timezone:'America/Toronto',status:'planned',private_notes:'GUIDE PRIVATE',adaptations:{[student]:'PRIVATE ADAPTATION'}}
 const save=(actor,data=draft,session=null,version=0,s=school)=>db.query('select * from public.save_learning_session($1,$2,$3,$4,$5::jsonb)',[actor,s,session,version,JSON.stringify(data)])

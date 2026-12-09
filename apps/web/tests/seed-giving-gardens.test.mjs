@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { buildPlan, stableId, ACCOUNTS } from '../scripts/seed-giving-gardens.mjs'
+import { buildPlan, stableId, ACCOUNTS } from '../../../scripts/seed-giving-gardens.mjs'
 
 test('dry run prints the plan without needing the network', () => {
-  const res = spawnSync(process.execPath, ['scripts/seed-giving-gardens.mjs'], { encoding: 'utf8', timeout: 20000, env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: '' } })
+  const res = spawnSync(process.execPath, ['../../scripts/seed-giving-gardens.mjs'], { encoding: 'utf8', timeout: 20000, env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: '' } })
   assert.equal(res.status, 0, res.stderr)
   assert.match(res.stdout, /DRY RUN/)
   assert.match(res.stdout, /Giving Gardens of Indiana/)

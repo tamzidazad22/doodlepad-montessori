@@ -224,7 +224,7 @@ test('in-memory fallback stores persist revision metadata and student settings',
 })
 
 test('migration 20261126_student_age_mode_and_revisions.sql exists with required columns', () => {
-  const migrationPath = file('supabase/migrations/20261126_student_age_mode_and_revisions.sql')
+  const migrationPath = file('../../supabase/migrations/20261126_student_age_mode_and_revisions.sql')
   assert.ok(fs.existsSync(migrationPath), 'Migration file must exist')
 
   const content = fs.readFileSync(migrationPath, 'utf8')

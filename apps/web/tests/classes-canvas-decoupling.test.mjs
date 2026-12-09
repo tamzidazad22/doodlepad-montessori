@@ -155,7 +155,7 @@ test('Canvas Decoupling: validates session with standalone custom topic when cla
 })
 
 test('Canvas Decoupling: verifies database migration file exists with class_materials schema', () => {
-  const migrationPath = new URL('../supabase/migrations/20261128_class_materials.sql', import.meta.url)
+  const migrationPath = new URL('../../../supabase/migrations/20261128_class_materials.sql', import.meta.url)
   assert.ok(existsSync(migrationPath), 'Migration 20261128_class_materials.sql must exist')
 
   const migrationSql = readFileSync(migrationPath, 'utf8')

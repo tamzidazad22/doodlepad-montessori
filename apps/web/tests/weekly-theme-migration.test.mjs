@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const file = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
-const sql = readFileSync(file('supabase/migrations/20261206_weekly_themes.sql'), 'utf8').replace(/\r\n/g, '\n')
+const sql = readFileSync(file('../../supabase/migrations/20261206_weekly_themes.sql'), 'utf8').replace(/\r\n/g, '\n')
 const fn = sql.slice(sql.indexOf('CREATE OR REPLACE FUNCTION public.save_weekly_theme'))
 
 test('table has the expected columns and school/class keys', () => {
@@ -83,7 +83,7 @@ test('migration is one transaction and additive', () => {
 })
 
 // ---- WT-3 simple weekly theme migration (not applied by the commit) ----------------------------
-const sql3 = readFileSync(file('supabase/migrations/20261216_weekly_theme_simple.sql'), 'utf8').replace(/\r\n/g, '\n')
+const sql3 = readFileSync(file('../../supabase/migrations/20261216_weekly_theme_simple.sql'), 'utf8').replace(/\r\n/g, '\n')
 const fn3 = sql3.slice(sql3.indexOf('CREATE OR REPLACE FUNCTION public.save_weekly_theme'))
 
 test('simple theme migration adds the new columns with safe defaults', () => {

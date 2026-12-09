@@ -4,10 +4,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
-import { buildDemoPlan, runSeed } from '../scripts/demo-seed/seed.mjs'
+import { buildDemoPlan, runSeed } from '../../../scripts/demo-seed/seed.mjs'
 import {
   ACCOUNTS, DEMO, REPORT_PRIVATE_MARKER, buildCoreRows, buildSessionRows, demoId, sessionPayload,
-} from '../scripts/demo-seed/plan.mjs'
+} from '../../../scripts/demo-seed/plan.mjs'
 import { file, loadCopilotRegistry, loadPureLibs } from './helpers/copilot-registry.mjs'
 import { loadTypescript } from './helpers/load-typescript.mjs'
 
@@ -499,7 +499,7 @@ test('reset removes and rebuilds with new passwords', async () => {
 // ---------------------------------------------------------------------------
 
 test('no code path in the seed can send email or call a mail-sending auth method', () => {
-  const sources = ['seed.mjs', 'plan.mjs'].map((f) => readFileSync(new URL(`../scripts/demo-seed/${f}`, import.meta.url), 'utf8'))
+  const sources = ['seed.mjs', 'plan.mjs'].map((f) => readFileSync(new URL(`../../../scripts/demo-seed/${f}`, import.meta.url), 'utf8'))
   for (const src of sources) {
     for (const word of ['sendEmail', 'resend', 'RESEND', 'EMAIL_FROM', 'inviteUserByEmail', 'resetPasswordForEmail', 'generateLink', 'signInWithOtp', '.signUp(', 'invoice-mail', 'api.resend.com']) {
       assert.ok(!src.includes(word), `seed source mentions ${word}`)

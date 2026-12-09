@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const ROOT = path.resolve(__dirname, '..')
+const ROOT = path.resolve(__dirname, '..', '..', '..')
 const AGENTS_MD = path.join(ROOT, 'AGENTS.md')
 const SCRIPT = path.join(ROOT, 'scripts', 'check-tenant-blast-radius.mjs')
 

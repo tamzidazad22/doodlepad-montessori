@@ -13,7 +13,7 @@ Welcome, Codex. This document outlines your operational boundaries, design syste
    - Receive ticket specs with clear file paths, acceptance criteria, and schema boundaries.
    - Execute the code implementation, tests, and verifications autonomously.
    - Report concise completion status with test outputs and git hashes.
-3. **No Unilateral Architecture Drift**: Build upon existing patterns (`src/lib/modules.ts`, `src/lib/archetype-taxonomy.ts`, `src/lib/navigation.ts`, `src/lib/copilot/tools.ts`). Do not invent redundant abstractions or third-party dependencies.
+3. **No Unilateral Architecture Drift**: Build upon existing patterns (`apps/web/src/lib/modules.ts`, `apps/web/src/lib/archetype-taxonomy.ts`, `apps/web/src/lib/navigation.ts`, `apps/web/src/lib/copilot/tools.ts`). Do not invent redundant abstractions or third-party dependencies.
 
 ---
 
@@ -22,7 +22,7 @@ Welcome, Codex. This document outlines your operational boundaries, design syste
 ### Rule 1: Anti-Slop & Editorial Minimalism
 - **STRICTLY NO AI SPARKLES, WANDS, MAGIC EMOJIS, OR PURPLE GRADIENTS.**
 - No generic tech-bro cards, neon glow borders, or unrequested floating widgets.
-- Every visual change is validated by `tests/no-sparkles.test.mjs`. If you add a sparkle or wand icon, the test suite will fail.
+- Every visual change is validated by `apps/web/tests/no-sparkles.test.mjs`. If you add a sparkle or wand icon, the test suite will fail.
 
 ### Rule 2: Design System V3 (Tactile Editorial)
 - **Typography**:
@@ -43,18 +43,18 @@ Welcome, Codex. This document outlines your operational boundaries, design syste
 - **Brand Name**: Always "Doodlepad" — never "DoodlePad".
 
 ### Rule 3: Test Suite Discipline
-- **Every change must pass the full test suite**: `node --test tests/*.test.mjs`.
+- **Every change must pass the full test suite**: `pnpm test`.
 - Currently **666 tests passing with 0 failures**.
 - Never comment out, delete, or weaken existing assertions to make a test pass. Fix the implementation.
 
 ### Rule 4: Zero TypeScript Errors
-- Always run `npx tsc --noEmit`.
+- Always run `pnpm --filter @doodlepad/web exec tsc --noEmit`.
 - Strict mode is enabled. No `any` escapes where clean domain types exist.
 
 ### Rule 5: Respect Next.js 16 Conventions & Traps
-- **Proxy Middleware**: The app proxy is `src/proxy.ts` (Next.js 16 custom proxy convention), **not** `middleware.ts`.
+- **Proxy Middleware**: The app proxy is `apps/web/src/proxy.ts` (Next.js 16 custom proxy convention), **not** `middleware.ts`.
 - **Turbopack**: Do not delete `.next` while a dev server is running.
-- **Route Guarding**: Centralized in `src/lib/auth/route-guard.ts`. Public routes are registered in `PUBLIC_PATHS`.
+- **Route Guarding**: Centralized in `apps/web/src/lib/auth/route-guard.ts`. Public routes are registered in `PUBLIC_PATHS`.
 
 ---
 
@@ -99,7 +99,7 @@ src/
     └── supabase/               # Client and service-role admin clients
 ```
 
-### The 11 Lego Modules (`src/lib/modules.ts`)
+### The 11 Lego Modules (`apps/web/src/lib/modules.ts`)
 1. `portfolios`: Student living portfolios, artifacts, mastery reflections.
 2. `curriculum`: Studio planning, inquiry units, learning quests.
 3. `gradebook`: Traditional gradebook, weighted grading, report cards.
@@ -125,7 +125,7 @@ src/
 All features below are live and verified on production ([https://school.doodlepad.ai](https://school.doodlepad.ai)).
 
 ### 4.1 Copilot Fullscreen Workspace Mode
-- **File**: `src/components/copilot/SchoolCopilot.tsx`
+- **File**: `apps/web/src/components/copilot/SchoolCopilot.tsx`
 - **Behavior**:
   - Toggled via `Maximize2` / `Minimize2` header buttons or keyboard shortcut (`⌘J` / `Ctrl+J` to open/close Copilot, `Escape` to drop from Fullscreen back to Drawer).
   - In fullscreen mode (`isExpanded = true`), the component expands across the canvas with `md:left-60 w-auto inset-y-0 right-0 max-w-none`, **strictly preserving the primary left navigation sidebar on desktop**.
@@ -133,7 +133,7 @@ All features below are live and verified on production ([https://school.doodlepa
   - Suggestion chips render in a responsive multi-column grid (`grid-cols-1 sm:grid-cols-2 lg:grid-cols-3`).
 
 ### 4.2 In-Stream Educational Image Generation
-- **Files**: `src/app/api/ai/copilot/route.ts`, `src/components/copilot/SchoolCopilot.tsx`
+- **Files**: `apps/web/src/app/api/ai/copilot/route.ts`, `apps/web/src/components/copilot/SchoolCopilot.tsx`
 - **Behavior**:
   - Powered by Google GenAI REST API with model `models/gemini-2.5-flash-image`.
   - Intent parser intercepts visual educational requests (e.g., *"Create an image of a mango"*, *"Draw a picture of a butterfly life cycle"*, *"Generate a diagram of a water cycle"*).
@@ -141,7 +141,7 @@ All features below are live and verified on production ([https://school.doodlepa
   - Verified active with production `GEMINI_API_KEY` across Vercel production and preview.
 
 ### 4.3 Conversational School Setup Wizard (`setup_school_suite`)
-- **Files**: `src/lib/copilot/tools.ts`, `src/app/api/ai/copilot/execute/route.ts`, `src/components/copilot/SchoolCopilot.tsx`
+- **Files**: `apps/web/src/lib/copilot/tools.ts`, `apps/web/src/app/api/ai/copilot/execute/route.ts`, `apps/web/src/components/copilot/SchoolCopilot.tsx`
 - **Behavior**:
   - Tool action `setup_school_suite` generates structured setup cards for incoming operators with:
     - School name and pedagogical philosophy (Montessori, Reggio Emilia, STEM, Forest School, Classical, Project-Based).
@@ -156,7 +156,7 @@ All features below are live and verified on production ([https://school.doodlepa
   - Triggered via the quick action chip: *"Launch school setup wizard"*.
 
 ### 4.4 Onboarding Dependency Decoupling & Enrollment Paths
-- **File**: `src/lib/onboarding.ts`
+- **File**: `apps/web/src/lib/onboarding.ts`
 - **Behavior**:
   - Decoupled Step 4 (`class` setup) from requiring families (`requires: ['school']` instead of requiring families/teachers).
   - Founders are no longer blocked from naming their classrooms, studios, or learning plans before enrolling families.
@@ -183,7 +183,7 @@ Codex should prioritize the following high-leverage tickets:
   - Add "Bulk Import" button on `/families` header next to "Add Family".
   - Modal with drag-and-drop CSV upload, live column mapping preview (`Parent Name`, `Parent Email`, `Phone`, `Child Name`, `Grade`, `DOB`).
   - Automatic sibling deduplication by parent email.
-  - Test coverage in `tests/families-bulk-import-ui.test.mjs`.
+  - Test coverage in `apps/web/tests/families-bulk-import-ui.test.mjs`.
 
 ### Sprint Ticket 2: Parent Self-Enrollment Portal Link Generator
 - **Context**: Founders need a simple URL to post on their website or send in emails where parents fill out family info and child details.

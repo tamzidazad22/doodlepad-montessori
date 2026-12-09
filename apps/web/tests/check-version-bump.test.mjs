@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 const { compareSemver, checkVersionBump } = await import(
-  new URL('../scripts/check-version-bump.mjs', import.meta.url).href
+  new URL('../../../scripts/check-version-bump.mjs', import.meta.url).href
 )
 
 test('compareSemver orders numeric parts numerically', () => {

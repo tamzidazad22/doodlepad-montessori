@@ -21,7 +21,7 @@ function loadEnv(path) {
   return out
 }
 
-const envPath = new URL('../.env.local', import.meta.url).pathname
+const envPath = new URL('../apps/web/.env.local', import.meta.url).pathname
 const env = loadEnv(envPath)
 
 const { NEXT_PUBLIC_SUPABASE_URL: url, SUPABASE_SERVICE_ROLE_KEY: key, SUPABASE_DB_URL: dbUrl } = env

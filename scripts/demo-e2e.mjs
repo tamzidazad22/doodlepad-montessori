@@ -44,7 +44,7 @@ if (args.error) { console.error(`${args.error}\n\n${USAGE}`); process.exit(2) }
 if (args.help) { console.log(USAGE); process.exit(0) }
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const env = { ...loadEnvFile(`${root}.env.local`), ...process.env }
+const env = { ...loadEnvFile(`${root}apps/web/.env.local`), ...process.env }
 const missing = Object.values(PASSWORD_VARS).filter((v) => !env[v])
 if (missing.length) {
   console.error(`Missing required environment variable(s): ${missing.join(', ')}.\nSet them in your shell (never in a file), then run again. No network calls were made.`)

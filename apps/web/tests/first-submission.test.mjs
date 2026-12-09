@@ -68,6 +68,6 @@ test('route preserves the first submission on the non-revision overwrite path', 
 })
 
 test('no migration is added for first-submission preservation', () => {
-  const files = fs.readdirSync(fileURLToPath(new URL('../supabase/migrations', import.meta.url)))
+  const files = fs.readdirSync(fileURLToPath(new URL('../../../supabase/migrations', import.meta.url)))
   assert.equal(files.some((f) => /first_submitted/.test(f)), false)
 })

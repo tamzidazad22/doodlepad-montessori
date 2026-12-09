@@ -20,7 +20,7 @@ const origin = 'https://school.example'
 const params = (id) => ({ params: Promise.resolve({ id }) })
 
 test('records holding deposits as ledger credits and applies them to the selected family invoice', async () => {
-  const sql = source('supabase/migrations/20261201_sage_family_credit.sql')
+  const sql = source('../../supabase/migrations/20261201_sage_family_credit.sql')
   assert.match(sql, /credit_balance numeric\(12,2\) GENERATED ALWAYS AS \(holding_balance \+ advance_balance\)/)
   assert.match(sql, /WHEN 'holding_deposit' THEN\s+v_holding_change := p_amount/)
   assert.match(sql, /v_holding_change := -p_amount - v_advance_change/)

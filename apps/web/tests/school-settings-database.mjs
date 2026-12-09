@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 const { PGlite } = await import(process.env.PGLITE_MODULE || '@electric-sql/pglite')
 const migration = (name) =>
-  readFileSync(fileURLToPath(new URL(`../supabase/migrations/${name}`, import.meta.url)), 'utf8')
+  readFileSync(fileURLToPath(new URL(`../../../supabase/migrations/${name}`, import.meta.url)), 'utf8')
 const sql = migration('20261107_school_settings.sql')
 const profileSql = migration('20261108_school_profile.sql')
 

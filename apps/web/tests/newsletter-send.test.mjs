@@ -417,7 +417,7 @@ test('brand: new files have no sparkles or wands', () => {
 // ---------------------------------------------------------------------------------------------
 // Migration
 
-const sql = src('supabase/migrations/20261207_newsletters.sql')
+const sql = src('../../supabase/migrations/20261207_newsletters.sql')
 const markFn = sql.slice(sql.indexOf('CREATE OR REPLACE FUNCTION public.mark_newsletter_sent'))
 
 test('migration: mark_newsletter_sent is SECURITY DEFINER, empty search_path, service_role only', () => {
@@ -443,7 +443,7 @@ test('migration: mark_newsletter_sent is operator only, atomic, and a second cal
 })
 
 test('migration: still one newsletters migration file (amended in place, never applied)', () => {
-  assert.ok(existsSync(file('supabase/migrations/20261207_newsletters.sql')))
+  assert.ok(existsSync(file('../../supabase/migrations/20261207_newsletters.sql')))
   assert.match(sql, /amended this file in place/)
 })
 

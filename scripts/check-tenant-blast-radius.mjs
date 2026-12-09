@@ -29,8 +29,8 @@ const SHARED_SURFACE_PATTERNS = [
   /types\/supabase\.(ts|js)$/,
   /lib\/supabase[^/]*\.(ts|js)$/,
   // Core middleware & auth
-  /^middleware\.(ts|js)$/,
-  /^src\/middleware\.(ts|js)$/,
+  /^(apps\/web\/)?middleware\.(ts|js)$/,
+  /^(apps\/web\/)?src\/middleware\.(ts|js)$/,
   /src\/lib\/auth\.(ts|js)$/,
   /lib\/auth[^/]*\.(ts|js)$/,
 ]
@@ -266,7 +266,7 @@ function renderReport({ files, sharedFiles, moduleHits, riskRating }) {
   lines.push('')
   lines.push('2. TOUCHED MODULES & SUBMODULES')
   if (moduleHits.length === 0) {
-    lines.push('   No module matches found — verify manually against src/lib/modules.ts')
+    lines.push('   No module matches found — verify manually against apps/web/src/lib/modules.ts')
   } else {
     for (const h of moduleHits) {
       lines.push(`   • ${h.domain} / ${h.module}`)

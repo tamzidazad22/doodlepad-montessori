@@ -24,7 +24,7 @@ test('files exist', () => {
     'src/app/(dashboard)/newsletters/page.tsx',
     'src/app/(dashboard)/newsletters/loading.tsx',
     'src/app/(dashboard)/newsletters/NewslettersClient.tsx',
-    'supabase/migrations/20261207_newsletters.sql',
+    '../../supabase/migrations/20261207_newsletters.sql',
   ])
     assert.ok(existsSync(file(p)), p)
 })

@@ -426,5 +426,5 @@ test('pure modules carry no server code and reuse the shared week helper', () =>
 })
 
 test('migration file is present', () => {
-  assert.ok(existsSync(file('supabase/migrations/20261206_weekly_themes.sql')))
+  assert.ok(existsSync(file('../../supabase/migrations/20261206_weekly_themes.sql')))
 })

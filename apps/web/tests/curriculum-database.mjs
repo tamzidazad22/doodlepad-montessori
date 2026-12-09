@@ -9,7 +9,7 @@ CREATE TABLE public.schools(id uuid PRIMARY KEY, operator_id uuid);
 GRANT USAGE ON SCHEMA auth TO authenticated, anon;
 GRANT SELECT ON public.schools TO authenticated;
 INSERT INTO schools VALUES ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),('22222222-2222-4222-8222-222222222222','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');`)
-await db.exec(await readFile(new URL('../supabase/migrations/20261008_create_curriculum.sql', import.meta.url), 'utf8'))
+await db.exec(await readFile(new URL('../../../supabase/migrations/20261008_create_curriculum.sql', import.meta.url), 'utf8'))
 const schoolA='11111111-1111-4111-8111-111111111111',schoolB='22222222-2222-4222-8222-222222222222'
 await db.exec(`INSERT INTO curriculum_subjects(id,school_id,name) VALUES ('33333333-3333-4333-8333-333333333333','${schoolA}','Nature'),('44444444-4444-4444-8444-444444444444','${schoolB}','Nature');
 INSERT INTO curriculum_plans(id,school_id,subject_id,title,source_type) VALUES ('55555555-5555-4555-8555-555555555555','${schoolA}','33333333-3333-4333-8333-333333333333','Plants','school_created'),('66666666-6666-4666-8666-666666666666','${schoolB}','44444444-4444-4444-8444-444444444444','Rivers','blended');

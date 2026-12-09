@@ -11,7 +11,7 @@ GRANT ALL ON public.invoices TO anon, authenticated, service_role;
 INSERT INTO auth.users VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
 INSERT INTO schools VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
 INSERT INTO invoices VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','sent');`)
-const sql = await readFile(new URL('../supabase/migrations/20261008_school_payments.sql', import.meta.url), 'utf8')
+const sql = await readFile(new URL('../../../supabase/migrations/20261008_school_payments.sql', import.meta.url), 'utf8')
 await db.exec(sql)
 await db.exec(sql)
 await test('new payment migration is repeatable and client roles cannot read or mutate linkage, nonce or checkout', async () => {

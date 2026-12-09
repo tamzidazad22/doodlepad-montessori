@@ -238,7 +238,7 @@ test('the materials route only touches the snapshot and checks the class and fil
   assert.match(route, /from\('learning_files'\)[\s\S]*eq\('school_id', schoolId\)/)
   assert.match(route, /update\(\{ activity_snapshot: merged/)
   assert.match(route, /eq\('version', session\.version\)/)
-  const migration = read('supabase/migrations/20261210_whiteboard_boards.sql')
+  const migration = read('../../supabase/migrations/20261210_whiteboard_boards.sql')
   assert.match(migration, /ENABLE ROW LEVEL SECURITY/)
   assert.match(migration, /NOT applied/)
 })

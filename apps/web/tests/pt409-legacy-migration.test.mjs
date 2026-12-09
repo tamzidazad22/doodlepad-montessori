@@ -5,10 +5,10 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const migDir = path.join(root, 'supabase', 'migrations')
+const migDir = path.join(root, '..', '..', 'supabase', 'migrations')
 const read = (p) => readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n')
 const NEW = '20261208_version_conflict_pt409_legacy.sql'
-const sql = read(`supabase/migrations/${NEW}`)
+const sql = read(`../../supabase/migrations/${NEW}`)
 
 // Function name -> argument types used in REVOKE/GRANT.
 const FUNCTIONS = {
@@ -35,7 +35,7 @@ const older = readdirSync(migDir).filter((f) => f.endsWith('.sql') && f < NEW).s
 function latestDefinition(name) {
   let latest = null
   for (const f of older) {
-    const defs = definitions(read(`supabase/migrations/${f}`), name)
+    const defs = definitions(read(`../../supabase/migrations/${f}`), name)
     if (defs.length) latest = { file: f, text: defs[defs.length - 1] }
   }
   return latest
@@ -54,7 +54,7 @@ test('every legacy 40001 raise is covered by a redefined function or a supersede
   // Any older migration function that still raises 40001 in its latest definition must be redefined here.
   const all = new Set()
   for (const f of older) {
-    for (const m of read(`supabase/migrations/${f}`).matchAll(/CREATE (?:OR REPLACE )?FUNCTION public\.(\w+)\(/g)) all.add(m[1])
+    for (const m of read(`../../supabase/migrations/${f}`).matchAll(/CREATE (?:OR REPLACE )?FUNCTION public\.(\w+)\(/g)) all.add(m[1])
   }
   for (const name of all) {
     const latest = latestDefinition(name)

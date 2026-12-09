@@ -494,7 +494,7 @@ const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.arg
 if (isMain) {
   const args = process.argv.slice(2)
   const mode = args.includes('--apply') ? 'apply' : args.includes('--remove') ? 'remove' : 'dry-run'
-  const env = loadEnv(fileURLToPath(new URL('../.env.local', import.meta.url)))
+  const env = loadEnv(fileURLToPath(new URL('../apps/web/.env.local', import.meta.url)))
   const log = (msg) => console.log(msg)
   try {
     if (mode === 'dry-run') dryRun(log, env)

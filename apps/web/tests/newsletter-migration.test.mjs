@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const file = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
-const sql = readFileSync(file('supabase/migrations/20261207_newsletters.sql'), 'utf8').replace(/\r\n/g, '\n')
+const sql = readFileSync(file('../../supabase/migrations/20261207_newsletters.sql'), 'utf8').replace(/\r\n/g, '\n')
 const fn = sql.slice(sql.indexOf('CREATE OR REPLACE FUNCTION public.save_newsletter'))
 
 test('table columns, school/class keys and defaults', () => {

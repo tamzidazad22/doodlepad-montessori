@@ -106,7 +106,7 @@ test('canAccessPath denies parent from accessing /assignments', () => {
 // 4. Migration SQL schema in supabase/migrations/20261211_assignments_and_activities.sql
 // -----------------------------------------------------------------------------
 test('migration SQL file contains table definitions, upgrade columns, and check constraints', () => {
-  const sql = read('supabase/migrations/20261211_assignments_and_activities.sql')
+  const sql = read('../../supabase/migrations/20261211_assignments_and_activities.sql')
   // Table creation
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.assignments/)
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.assignment_submissions/)

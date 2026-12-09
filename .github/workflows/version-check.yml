@@ -21,4 +21,4 @@ jobs:
       - name: Check version bump
         env:
           SKIP_VERSION_CHECK: ${{ contains(github.event.pull_request.labels.*.name, 'no-release') }}
-        run: node scripts/check-version-bump.mjs "$RUNNER_TEMP/base-package.json" package.json package-lock.json
+        run: node scripts/check-version-bump.mjs "$RUNNER_TEMP/base-package.json" package.json

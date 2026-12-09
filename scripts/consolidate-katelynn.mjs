@@ -30,7 +30,7 @@ function loadEnv(path) {
   return out
 }
 
-const env = loadEnv('.env.local')
+const env = loadEnv('apps/web/.env.local')
 const supabaseUrl = env.NEXT_PUBLIC_SUPABASE_URL
 const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY
 const dbUrl = env.SUPABASE_DB_URL

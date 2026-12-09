@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   askCopilot, containsEmail, containsUuid, createCookieJar, expectedUtc, foldChunks, nextWeekdayDate, parseArgs, parseSseText, redact, signInSession,
-} from '../scripts/demo-e2e-lib.mjs'
+} from '../../../scripts/demo-e2e-lib.mjs'
 
 const sse = (o) => `data: ${JSON.stringify(o)}\n\n`
 

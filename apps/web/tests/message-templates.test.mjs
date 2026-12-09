@@ -96,7 +96,7 @@ test('routes are operator-only, school-scoped and tolerate the missing table', (
 })
 
 test('the migration is additive, school-scoped and private to the backend', () => {
-  const sql = read('supabase/migrations/20261214_message_templates.sql')
+  const sql = read('../../supabase/migrations/20261214_message_templates.sql')
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.message_templates/)
   assert.match(sql, /school_id uuid NOT NULL REFERENCES public\.schools/)
   assert.match(sql, /CREATE INDEX IF NOT EXISTS/)

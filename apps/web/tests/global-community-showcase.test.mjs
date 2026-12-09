@@ -20,7 +20,7 @@ const {
 // 1. Assignment Peer Showcase Flag Serialization & Access Rules
 // -----------------------------------------------------------------------------
 test('Database migration contains allow_peer_showcase column on assignments table', () => {
-  const sql = read('supabase/migrations/20261211_assignments_and_activities.sql')
+  const sql = read('../../supabase/migrations/20261211_assignments_and_activities.sql')
   assert.match(
     sql,
     /ALTER\s+TABLE\s+public\.assignments\s+ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+allow_peer_showcase\s+boolean\s+NOT\s+NULL\s+DEFAULT\s+false/i,
