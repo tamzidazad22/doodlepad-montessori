@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getTeacherWorkspace } from '@/lib/portal-server'
+import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 
 type Failure = { error: string; status: number }
 
@@ -17,8 +18,34 @@ export type FamilyRecord = {
   status: 'active' | 'inactive'
 }
 
-export async function findActiveOperatorSchoolId(userId: string, adminClient?: any) {
+export async function findActiveOperatorSchoolId(
+  userId: string,
+  adminClient?: any,
+  preferredSchoolId?: string | null,
+) {
   const admin = adminClient || createAdminClient()
+
+  if (preferredSchoolId) {
+    const { data: preferredOwned, error: preferredOwnedError } = await admin
+      .from('schools')
+      .select('id')
+      .eq('operator_id', userId)
+      .eq('id', preferredSchoolId)
+      .maybeSingle()
+    if (preferredOwnedError) return { schoolId: null, error: preferredOwnedError }
+    if (preferredOwned) return { schoolId: preferredSchoolId, error: null }
+
+    const { data: preferredMembership, error: preferredMembershipError } = await admin
+      .from('school_operators')
+      .select('school_id')
+      .eq('user_id', userId)
+      .eq('school_id', preferredSchoolId)
+      .eq('status', 'active')
+      .maybeSingle()
+    if (preferredMembershipError) return { schoolId: null, error: preferredMembershipError }
+    if (preferredMembership) return { schoolId: preferredSchoolId, error: null }
+  }
+
   const { data: ownedSchool, error: ownedError } = await admin
     .from('schools')
     .select('id')
@@ -76,11 +103,15 @@ export async function requireOperatorSchool(): Promise<
     data: { user },
   } = await db.auth.getUser()
   if (!user) return { error: 'Sign in to continue.', status: 401 }
-  if (!isOperatorRole(getUserRole(user))) return { error: 'Only school operators can do this.', status: 403 }
-  const { schoolId, error } = await findActiveOperatorSchoolId(user.id)
-  if (error) return { error: 'Your school could not be loaded.', status: 503 }
-  if (!schoolId) return { error: 'Set up your school first.', status: 403 }
-  return { user, schoolId }
+  const role = getUserRole(user)
+  if (!isOperatorRole(role)) return { error: 'Only school operators can do this.', status: 403 }
+  const { schoolId } = await getPrimarySchoolContextForUser(user, role)
+  if (schoolId) return { user, schoolId }
+  const preferred = (user.app_metadata?.school_id as string) || null
+  const fallback = await findActiveOperatorSchoolId(user.id, null, preferred)
+  if (fallback.error) return { error: 'Your school could not be loaded.', status: 503 }
+  if (!fallback.schoolId) return { error: 'Set up your school first.', status: 403 }
+  return { user, schoolId: fallback.schoolId }
 }
 
 /**
@@ -163,10 +194,13 @@ export async function requireTeacherOrOperatorSchool(): Promise<
   if (!user) return { error: 'Sign in to continue.', status: 401 }
   const role = getUserRole(user)
   if (isOperatorRole(role)) {
-    const { schoolId, error } = await findActiveOperatorSchoolId(user.id)
-    if (error) return { error: 'Your school could not be loaded.', status: 503 }
-    if (!schoolId) return { error: 'Set up your school first.', status: 403 }
-    return { user, schoolId, role, isOperator: true, isTeacher: false }
+    const { schoolId } = await getPrimarySchoolContextForUser(user, role)
+    if (schoolId) return { user, schoolId, role, isOperator: true, isTeacher: false }
+    const preferred = (user.app_metadata?.school_id as string) || null
+    const fallback = await findActiveOperatorSchoolId(user.id, null, preferred)
+    if (fallback.error) return { error: 'Your school could not be loaded.', status: 503 }
+    if (!fallback.schoolId) return { error: 'Set up your school first.', status: 403 }
+    return { user, schoolId: fallback.schoolId, role, isOperator: true, isTeacher: false }
   }
   if (role === 'teacher_guide') {
     try {

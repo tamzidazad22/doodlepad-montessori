@@ -23,10 +23,12 @@ async function copy(text: string) {
 export default function InviteActions({
   target,
   invited = false,
+  onInvited,
 }: {
   target: Target
   /** An unexpired invitation already exists, so the main action reads "Resend". */
   invited?: boolean
+  onInvited?: () => void
 }) {
   const [busy, setBusy] = useState<'email' | 'link' | null>(null)
   const [message, setMessage] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null)
@@ -54,9 +56,16 @@ export default function InviteActions({
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok || !data.path) {
+        if (
+          res.status === 429 ||
+          (typeof data.error === 'string' && data.error.toLowerCase().includes('just emailed'))
+        ) {
+          onInvited?.()
+        }
         setMessage({ text: data.error || 'The invitation could not be created.', tone: 'warn' })
         return
       }
+      onInvited?.()
       const url = `${window.location.origin}${data.path}`
       if (send && data.emailed) {
         setMessage({ text: `Invitation emailed to ${data.to}.`, tone: 'ok' })
@@ -80,12 +89,14 @@ export default function InviteActions({
     }
   }
 
+  const isInvited = invited || done === 'email' || done === 'link'
+
   return (
     <div className="flex flex-col items-start gap-1">
       <div className="flex flex-wrap gap-2">
         <button type="button" className={small} disabled={busy !== null} onClick={() => run(true)}>
           {done === 'email' ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Mail className="h-3.5 w-3.5" aria-hidden />}
-          {busy === 'email' ? 'Sending…' : done === 'email' ? 'Sent' : invited ? 'Resend invite' : 'Email invite'}
+          {busy === 'email' ? 'Sending…' : done === 'email' ? 'Sent' : isInvited ? 'Resend invite' : 'Email invite'}
         </button>
         <button type="button" className={small} disabled={busy !== null} onClick={() => run(false)}>
           {done === 'link' ? <Check className="h-3.5 w-3.5" aria-hidden /> : <LinkIcon className="h-3.5 w-3.5" aria-hidden />}

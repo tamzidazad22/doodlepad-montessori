@@ -4,12 +4,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { LogOut, Shield, User } from 'lucide-react'
 
-type AdminTab = 'schools' | 'users' | 'pilot-requests' | 'admins'
+type AdminTab = 'schools' | 'users' | 'pilot-requests' | 'admins' | 'errors'
 
 const TABS: { id: AdminTab; label: string; href: string }[] = [
   { id: 'schools', label: 'Schools', href: '/admin/schools' },
   { id: 'users', label: 'Platform Admins', href: '/admin' },
   { id: 'pilot-requests', label: 'Pilot Requests', href: '/admin/pilot-requests' },
+  { id: 'errors', label: 'Error Logs', href: '/admin/errors' },
 ]
 
 interface AdminHeaderProps {

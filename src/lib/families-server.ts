@@ -3,7 +3,7 @@ import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { buildFamilyViews, type ChildRow, type FamilyRow, type FamilyView, type UnassignedStudent } from '@/lib/families'
 import { isAdmitted, isMissingColumn } from '@/lib/admission-access'
 
-const FAMILY_COLUMNS = 'id,school_id,name,email,phone,user_id,status'
+const FAMILY_COLUMNS = 'id,school_id,name,email,phone,user_id,status,created_at,updated_at'
 const FAMILY_COLUMNS_WITH_SECONDARY = `${FAMILY_COLUMNS},secondary_parent_name,secondary_parent_email,secondary_parent_phone,payment_split_notes`
 const FAMILY_COLUMNS_WITH_AUDIENCE = `${FAMILY_COLUMNS_WITH_SECONDARY},audience`
 const CHILD_COLUMNS = 'id,family_id,first_name,last_name,grade_level,date_of_birth,status'
@@ -22,7 +22,7 @@ export async function loadFamilyViews(
       if (!scope.familyIds.length) return Promise.resolve({ data: [], error: null })
       q = q.in('id', scope.familyIds)
     }
-    return q.order('name').limit(1000)
+    return q.order('created_at', { ascending: false }).limit(1000)
   }
   let famResult = await runFamilyQuery(FAMILY_COLUMNS_WITH_AUDIENCE)
   if (isMissingColumn(famResult.error)) famResult = await runFamilyQuery(FAMILY_COLUMNS_WITH_SECONDARY)

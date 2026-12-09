@@ -13,6 +13,8 @@ export type FamilyRow = {
   phone: string | null
   user_id: string | null
   status: 'active' | 'inactive'
+  created_at?: string | null
+  updated_at?: string | null
   secondary_parent_name?: string | null
   secondary_parent_email?: string | null
   secondary_parent_phone?: string | null
@@ -74,6 +76,8 @@ export type FamilyView = {
   name: string
   email: string
   phone: string
+  created_at?: string | null
+  updated_at?: string | null
   secondary_parent_name?: string
   secondary_parent_email?: string
   secondary_parent_phone?: string
@@ -184,6 +188,8 @@ export function buildFamilyViews(input: {
       name: clean(f.name),
       email: clean(f.email).toLowerCase(),
       phone: clean(f.phone),
+      created_at: f.created_at || null,
+      updated_at: f.updated_at || null,
       secondary_parent_name: clean(f.secondary_parent_name || f.secondary_guardian_name),
       secondary_parent_email: clean(f.secondary_parent_email || f.secondary_guardian_email).toLowerCase(),
       secondary_parent_phone: clean(f.secondary_parent_phone || f.secondary_guardian_phone),
@@ -200,7 +206,12 @@ export function buildFamilyViews(input: {
           Number(b.active) - Number(a.active) || childName(a).localeCompare(childName(b)),
       ),
     }))
-    .sort((a, b) => (a.name || a.email).toLowerCase().localeCompare((b.name || b.email).toLowerCase()))
+    .sort((a, b) => {
+      const timeA = new Date(a.updated_at || a.created_at || 0).getTime()
+      const timeB = new Date(b.updated_at || b.created_at || 0).getTime()
+      if (timeB !== timeA) return timeB - timeA
+      return (a.name || a.email).toLowerCase().localeCompare((b.name || b.email).toLowerCase())
+    })
 }
 
 export function searchFamilies(families: FamilyView[], query: string) {

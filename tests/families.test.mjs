@@ -116,3 +116,20 @@ test('unassigned students without a family can be queried and linked', () => {
   assert.equal(unassigned[0].first_name, 'Loose')
 })
 
+test('buildFamilyViews sorts by most recent updated_at or created_at descending', () => {
+  const result = families.buildFamilyViews({
+    families: [
+      { id: 'f1', school_id: 's', name: 'Alpha Family', email: 'alpha@example.test', phone: null, user_id: null, status: 'active', created_at: '2026-01-01T00:00:00Z' },
+      { id: 'f2', school_id: 's', name: 'Beta Family', email: 'beta@example.test', phone: null, user_id: null, status: 'active', created_at: '2026-03-01T00:00:00Z' },
+      { id: 'f3', school_id: 's', name: 'Gamma Family', email: 'gamma@example.test', phone: null, user_id: null, status: 'active', created_at: '2026-02-01T00:00:00Z', updated_at: '2026-04-01T00:00:00Z' },
+    ],
+    children: [],
+    usernames: {},
+    invitedFamilyIds: new Set(),
+  })
+  assert.deepEqual(result.map((f) => f.name), ['Gamma Family', 'Beta Family', 'Alpha Family'])
+  assert.equal(result[0].created_at, '2026-02-01T00:00:00Z')
+  assert.equal(result[0].updated_at, '2026-04-01T00:00:00Z')
+})
+
+

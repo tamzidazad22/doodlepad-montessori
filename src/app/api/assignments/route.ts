@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireTeacherOrOperatorSchool } from '@/lib/auth/operator'
 import { fetchAssignments, createAssignment } from '@/lib/assignments-server'
+import { logServerError } from '@/lib/server-error-logger'
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
 
@@ -17,7 +18,8 @@ export async function GET(req: NextRequest) {
       status: p.get('status'),
     })
     return NextResponse.json({ assignments })
-  } catch {
+  } catch (err) {
+    await logServerError({ endpoint: 'GET /api/assignments', error: err })
     return fail('Assignments could not be loaded.', 500)
   }
 }
@@ -47,6 +49,12 @@ export async function POST(req: NextRequest) {
     } = body as Record<string, unknown>
     if (!title || typeof title !== 'string' || !title.trim())
       return fail('Title is required.', 400)
+    const numericPoints =
+      typeof points === 'number'
+        ? points
+        : typeof points === 'string' && !isNaN(Number(points))
+          ? Number(points)
+          : 100
     const assignment = await createAssignment(createAdminClient(), {
       school_id: access.schoolId,
       title: title.trim(),
@@ -60,7 +68,7 @@ export async function POST(req: NextRequest) {
         gradingType === 'points' || gradingType === 'complete'
           ? (gradingType as 'points' | 'complete')
           : 'mastery',
-      points: typeof points === 'number' ? points : undefined,
+      points: numericPoints,
       due_date: typeof dueDate === 'string' ? dueDate : null,
       status: status === 'draft' || status === 'archived' ? (status as 'draft' | 'archived') : 'published',
       quiz_data: Array.isArray(quizData) ? quizData : undefined,
@@ -69,7 +77,7 @@ export async function POST(req: NextRequest) {
     })
     return NextResponse.json({ assignment }, { status: 201 })
   } catch (err) {
-    console.error('Error saving assignment:', err)
+    await logServerError({ endpoint: 'POST /api/assignments', error: err })
     return fail('Assignment could not be saved.', 500)
   }
 }

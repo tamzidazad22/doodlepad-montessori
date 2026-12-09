@@ -62,6 +62,7 @@ function ChildFields({
 }) {
   const chosen = grades.find((g) => g.id === form.grade_id)
   const fee = admissionFeeFor(chosen)
+  const selectedGradeId = grades.some((g) => g.id === form.grade_id) ? form.grade_id : ''
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <div>
@@ -77,16 +78,17 @@ function ChildFields({
         {grades.length > 0 ? (
           <select
             className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm disabled:bg-[var(--bg-soft)]"
-            value={form.grade_id}
+            value={selectedGradeId}
             disabled={lockGrade}
             required={requireGrade}
-            onChange={(e) =>
+            onChange={(e) => {
+              const selected = grades.find((g) => g.id === e.target.value)
               onChange({
                 ...form,
-                grade_id: e.target.value,
-                grade_level: grades.find((g) => g.id === e.target.value)?.name ?? '',
+                grade_id: selected ? selected.id : '',
+                grade_level: selected ? selected.name : '',
               })
-            }
+            }}
           >
             <option value="">{requireGrade ? 'Choose a grade' : 'Not set'}</option>
             {grades.map((g) => (
@@ -98,7 +100,7 @@ function ChildFields({
         ) : (
           <select
             className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm disabled:bg-[var(--bg-soft)]"
-            value={form.grade_level}
+            value={form.grade_level || ''}
             disabled={lockGrade}
             onChange={(e) => onChange({ ...form, grade_level: e.target.value })}
           >
@@ -322,7 +324,11 @@ export default function FamilyManager({
         </div>
         <div className="flex flex-wrap items-start gap-2">
           {actor === 'operator' && !family.joined && (
-            <InviteActions target={{ kind: 'parent', familyId: family.id }} invited={family.invited} />
+            <InviteActions
+              target={{ kind: 'parent', familyId: family.id }}
+              invited={family.invited}
+              onInvited={() => onChange({ ...family, invited: true })}
+            />
           )}
           <Button variant="outline" size="sm" onClick={openFamilyEdit}>
             Edit {actor === 'parent' ? 'my details' : 'parent'}

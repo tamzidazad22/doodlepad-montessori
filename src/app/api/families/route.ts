@@ -8,6 +8,7 @@ import { addChildToFamily } from '@/lib/add-child-server'
 import { draftFirstInvoice } from '@/lib/recurring-billing-server'
 import { siteOrigin } from '@/lib/site-origin'
 import { isMissingColumn } from '@/lib/admission-access'
+import { logServerError } from '@/lib/server-error-logger'
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
 
@@ -25,7 +26,8 @@ export async function GET() {
       families,
       unassignedStudents,
     })
-  } catch {
+  } catch (err) {
+    await logServerError({ endpoint: 'GET /api/families', error: err })
     return fail('Families could not be loaded.', 503)
   }
 }

@@ -55,7 +55,8 @@ export default function FamiliesClient({
   const [families, setFamilies] = useState(initialFamilies)
   const [unassignedList, setUnassignedList] = useState<UnassignedStudent[]>(unassignedStudents)
   const [query, setQuery] = useState('')
-  const [open, setOpen] = useState<string | null>(null)
+  const [selectedFamilyId, setSelectedFamilyId] = useState<string | null>(null)
+  const [sortBy, setSortBy] = useState<'recent' | 'alphabetical'>('recent')
   const [statusFilter, setStatusFilter] = useState<'active' | 'archived' | 'all'>(() =>
     linkedRecordId && initialFamilies.some((family) => family.id === linkedRecordId && !family.active)
       ? 'archived'
@@ -167,6 +168,18 @@ export default function FamiliesClient({
       ),
     [families, query, statusFilter, audienceFilter],
   )
+  const sorted = useMemo(() => {
+    const list = [...shown]
+    if (sortBy === 'recent') {
+      return list.sort((a, b) => {
+        const timeA = new Date(a.updated_at || a.created_at || 0).getTime()
+        const timeB = new Date(b.updated_at || b.created_at || 0).getTime()
+        return timeB - timeA
+      })
+    }
+    return list.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email))
+  }, [shown, sortBy])
+  const selectedFamily = families.find((f) => f.id === selectedFamilyId) || null
   const childCount = families.filter((f) => f.active).reduce((n, f) => n + activeChildren(f).length, 0)
 
   const replace = (family: FamilyView) =>
@@ -181,7 +194,7 @@ export default function FamiliesClient({
     if (linkedStudentIds.length > 0) {
       setUnassignedList((prev) => prev.filter((s) => !linkedStudentIds.includes(s.id)))
     }
-    setOpen(newFamily.id)
+    setSelectedFamilyId(newFamily.id)
     setAdding(false)
   }
 
@@ -204,7 +217,7 @@ export default function FamiliesClient({
     setDeleteLoading(false)
     if (res.ok && data.ok) {
       setFamilies((current) => current.filter((f) => f.id !== family.id))
-      setOpen(null)
+      setSelectedFamilyId(null)
       setDeleteTarget(null)
       setDeleteError(null)
     } else {
@@ -229,7 +242,7 @@ export default function FamiliesClient({
   }
 
   const handleExportCsv = () => {
-    const csv = exportContactsCsv(shown, audienceFilter)
+    const csv = exportContactsCsv(sorted, audienceFilter)
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
@@ -312,6 +325,17 @@ export default function FamiliesClient({
             />
           </div>
           <label className="flex items-center gap-2 text-sm font-medium text-[var(--navy)]">
+            Sort
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as 'recent' | 'alphabetical')}
+              className="h-10 rounded-lg border border-[var(--line)] bg-white px-3 text-sm"
+            >
+              <option value="recent">Recently added / modified</option>
+              <option value="alphabetical">Alphabetical (A–Z)</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-sm font-medium text-[var(--navy)]">
             Status
             <select
               value={statusFilter}
@@ -338,7 +362,7 @@ export default function FamiliesClient({
               ))}
             </select>
           </label>
-          <Button variant="outline" onClick={handleExportCsv} disabled={shown.length === 0}>
+          <Button variant="outline" onClick={handleExportCsv} disabled={sorted.length === 0}>
             <Download className="mr-2 h-4 w-4" aria-hidden /> Export CSV
           </Button>
         </div>
@@ -359,12 +383,11 @@ export default function FamiliesClient({
             </Button>
           </div>
         </div>
-      ) : shown.length === 0 ? (
+      ) : sorted.length === 0 ? (
         <p className="py-8 text-center text-sm text-[var(--slate)]">No families match "{query}".</p>
       ) : (
         <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-[13px] border border-[var(--line)] bg-white">
-          {shown.map((family) => {
-            const isOpen = open === family.id
+          {sorted.map((family) => {
             const kidsNow = activeChildren(family)
             return (
               <li
@@ -381,8 +404,7 @@ export default function FamiliesClient({
                   </div>
                   <button
                     type="button"
-                    aria-expanded={isOpen}
-                    onClick={() => setOpen(isOpen ? null : family.id)}
+                    onClick={() => setSelectedFamilyId(family.id)}
                     className="min-w-0 flex-1 basis-48 text-left"
                   >
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -428,78 +450,10 @@ export default function FamiliesClient({
                   >
                     {family.joined ? 'Joined' : family.invited ? 'Invite sent' : 'Not invited'}
                   </span>
-                  <Button variant="outline" size="sm" onClick={() => setOpen(isOpen ? null : family.id)}>
-                    {isOpen ? 'Close' : 'Manage'}
+                  <Button variant="outline" size="sm" onClick={() => setSelectedFamilyId(family.id)}>
+                    Manage
                   </Button>
                 </div>
-                {isOpen && (
-                  <div className="space-y-4 border-t border-[var(--line)] bg-[var(--bg)] px-4 py-4">
-                    <FamilyManager
-                      family={family}
-                      actor="operator"
-                      onChange={replace}
-                      grades={grades}
-                      currency={currency}
-                      unassignedStudents={unassignedList}
-                      onUnassignedStudentLinked={(id) => setUnassignedList((prev) => prev.filter((s) => s.id !== id))}
-                    />
-                    <FamilyBillingProfileCard family={family} onUpdate={replace} currency={currency} />
-                    <label className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-3 text-sm font-medium text-[var(--navy)]">
-                      Audience tag
-                      <select
-                        value={family.audience || 'current_family'}
-                        onChange={(e) => setAudience(family, e.target.value)}
-                        className="h-10 rounded-lg border border-[var(--line)] bg-white px-3 text-sm"
-                      >
-                        {AUDIENCE_TAG_VALUES.map((value) => (
-                          <option key={value} value={value}>
-                            {audienceLabel(value)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <div className="border-t border-[var(--line)] pt-3 space-y-3">
-                      <div className="rounded-lg border border-[var(--line)] bg-white p-4 space-y-3">
-                        <div>
-                          <p className="text-sm font-semibold text-[var(--navy)]">Family Status &amp; Records</p>
-                          <p className="mt-0.5 text-xs text-[var(--slate)]">
-                            {family.active
-                              ? 'Active — Enrolled in active school rosters. Archiving deactivates the family and children while safely retaining all grades, invoices, and session history.'
-                              : 'Archived — Deactivated. Restoring will reactivate this family and their children on active rosters.'}
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {family.active ? (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => setArchiveTarget({ family, nextStatus: 'inactive' })}
-                            >
-                              Archive Family
-                            </Button>
-                          ) : (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-                              onClick={() => setArchiveTarget({ family, nextStatus: 'active' })}
-                            >
-                              Restore Family
-                            </Button>
-                          )}
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="border-red-200 text-red-600 hover:bg-red-50"
-                            onClick={() => { setDeleteError(null); setDeleteTarget(family) }}
-                          >
-                            Delete
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
               </li>
             )
           })}
@@ -511,6 +465,101 @@ export default function FamiliesClient({
           {error}
         </p>
       )}
+
+      <Dialog open={Boolean(selectedFamily)} onOpenChange={(open) => !open && setSelectedFamilyId(null)}>
+        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle className="flex flex-wrap items-center gap-2 text-xl font-bold text-[var(--navy)]">
+              <span>{selectedFamily?.name}</span>
+              <span className="rounded-md border border-[var(--line)] bg-[var(--bg-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--slate)]">
+                {audienceLabel(selectedFamily?.audience)}
+              </span>
+              <span
+                className={`rounded-md px-2 py-0.5 text-xs font-medium ${
+                  selectedFamily?.joined
+                    ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
+                    : selectedFamily?.invited
+                      ? 'bg-amber-50 text-amber-800'
+                      : 'bg-[var(--bg-soft)] text-[var(--slate)]'
+                }`}
+              >
+                {selectedFamily?.joined ? 'Joined' : selectedFamily?.invited ? 'Invite sent' : 'Not invited'}
+              </span>
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              Manage family details, children, billing profile, and status
+            </DialogDescription>
+          </DialogHeader>
+          {selectedFamily && (
+            <div className="space-y-4 pt-2">
+              <FamilyManager
+                family={selectedFamily}
+                actor="operator"
+                onChange={replace}
+                grades={grades}
+                currency={currency}
+                unassignedStudents={unassignedList}
+                onUnassignedStudentLinked={(id) => setUnassignedList((prev) => prev.filter((s) => s.id !== id))}
+              />
+              <FamilyBillingProfileCard family={selectedFamily} onUpdate={replace} currency={currency} />
+              <label className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-3 text-sm font-medium text-[var(--navy)]">
+                Audience tag
+                <select
+                  value={selectedFamily.audience || 'current_family'}
+                  onChange={(e) => setAudience(selectedFamily, e.target.value)}
+                  className="h-10 rounded-lg border border-[var(--line)] bg-white px-3 text-sm"
+                >
+                  {AUDIENCE_TAG_VALUES.map((value) => (
+                    <option key={value} value={value}>
+                      {audienceLabel(value)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="border-t border-[var(--line)] pt-3 space-y-3">
+                <div className="rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-4 space-y-3">
+                  <div>
+                    <p className="text-sm font-semibold text-[var(--navy)]">Family Status &amp; Records</p>
+                    <p className="mt-0.5 text-xs text-[var(--slate)]">
+                      {selectedFamily.active
+                        ? 'Active — Enrolled in active school rosters. Archiving deactivates the family and children while safely retaining all grades, invoices, and session history.'
+                        : 'Archived — Deactivated. Restoring will reactivate this family and their children on active rosters.'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {selectedFamily.active ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setArchiveTarget({ family: selectedFamily, nextStatus: 'inactive' })}
+                      >
+                        Archive Family
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                        onClick={() => setArchiveTarget({ family: selectedFamily, nextStatus: 'active' })}
+                      >
+                        Restore Family
+                      </Button>
+                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="border-red-200 text-red-600 hover:bg-red-50"
+                      onClick={() => { setDeleteError(null); setDeleteTarget(selectedFamily) }}
+                    >
+                      Delete
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {!compact && (
         <AddFamilyModal
