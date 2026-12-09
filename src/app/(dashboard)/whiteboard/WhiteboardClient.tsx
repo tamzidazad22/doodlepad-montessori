@@ -406,6 +406,10 @@ function Studio({
   const loaded = useRef(false)
   const feedbackTouched = useRef(new Set<string>())
 
+  useEffect(() => {
+    loaded.current = false
+  }, [klass.id, sessionId])
+
   const apply = useCallback(
     (op: (h: History) => History) => {
       dirty.current = true
@@ -1379,7 +1383,16 @@ function Studio({
           <div className="flex items-center gap-3">
             <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
               Template:
-              <select className={field} value={template} onChange={(e) => { dirty.current = true; setTemplate(e.target.value as BoardTemplate) }}>
+              <select
+                className={`${field} cursor-pointer`}
+                value={template}
+                onChange={(e) => {
+                  const nextTpl = e.target.value as BoardTemplate
+                  dirty.current = true
+                  setTemplate(nextTpl)
+                  void putBoard(isTeacher ? 'teacher' : 'student', isTeacher ? null : (self?.id ?? null), hist.present, nextTpl, ready, isTeacher ? broadcasting : undefined, templatePrompts)
+                }}
+              >
                 {BOARD_TEMPLATES.map((t) => (
                   <option key={t.id} value={t.id}>{t.label}</option>
                 ))}

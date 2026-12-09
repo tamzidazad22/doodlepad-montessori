@@ -79,7 +79,7 @@ export default function WhiteboardToolbar(p: ToolbarProps) {
 
   // Close menus when clicking outside
   useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
+    function handleClickOutside(e: MouseEvent | TouchEvent) {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpenMenu(null)
       }
@@ -88,9 +88,11 @@ export default function WhiteboardToolbar(p: ToolbarProps) {
       if (e.key === 'Escape') setOpenMenu(null)
     }
     document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('touchstart', handleClickOutside)
     document.addEventListener('keydown', handleKeyDown)
     return () => {
       document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('touchstart', handleClickOutside)
       document.removeEventListener('keydown', handleKeyDown)
     }
   }, [])
@@ -106,7 +108,7 @@ export default function WhiteboardToolbar(p: ToolbarProps) {
       ref={containerRef}
       role="toolbar"
       aria-label="Drawing tools"
-      className="relative flex flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-x-1 sm:gap-x-2 gap-y-1.5 rounded-xl border border-[var(--line)] bg-white p-1.5 sm:p-2 shrink-0 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] shadow-2xs"
+      className="relative flex flex-wrap items-center gap-x-1 sm:gap-x-2 gap-y-1.5 rounded-xl border border-[var(--line)] bg-white p-1.5 sm:p-2 shrink-0 shadow-2xs z-20 overflow-visible"
     >
       {/* ── Main Drawing Tools ── */}
       <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Tools">
@@ -136,13 +138,7 @@ export default function WhiteboardToolbar(p: ToolbarProps) {
             aria-pressed={isShapeActive || openMenu === 'shapes'}
             title={currentShape ? `Shape: ${currentShape.label}` : 'Shapes'}
             aria-label={currentShape ? `Shape: ${currentShape.label}` : 'Shapes'}
-            onClick={() => {
-              if (isShapeActive && openMenu !== 'shapes') {
-                setOpenMenu('shapes')
-              } else {
-                setOpenMenu(openMenu === 'shapes' ? null : 'shapes')
-              }
-            }}
+            onClick={() => setOpenMenu(openMenu === 'shapes' ? null : 'shapes')}
             className={`${btn} ${isShapeActive ? active : idle} pr-1`}
           >
             <ShapeIcon className="h-4 w-4" />
