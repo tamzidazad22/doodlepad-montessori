@@ -55,10 +55,11 @@ export async function POST(req: NextRequest) {
       school_id: c.ctx.schoolId,
       class_id: classId as string,
       title: assignmentTitle,
+      subject: theme.subject_focus?.[0]?.subject || 'Community Project',
       instructions:
         typeof instructions === 'string' && instructions.trim()
           ? instructions.trim()
-          : defaultInstructions,
+          : defaultInstructions || '',
       submission_types: ['file', 'text', 'video'],
       points: 100,
       grading_type: 'points',

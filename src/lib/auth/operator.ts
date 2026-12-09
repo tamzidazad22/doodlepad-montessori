@@ -33,7 +33,6 @@ export async function findActiveOperatorSchoolId(userId: string, adminClient?: a
     .eq('user_id', userId)
     .eq('status', 'active')
     .order('created_at', { ascending: true })
-    .limit(1)
     .maybeSingle()
   if (membershipError || !membership) {
     return { schoolId: null, error: membershipError }
@@ -119,7 +118,6 @@ export async function requireFamilyManager(familyId: string): Promise<
         .eq('school_id', family.school_id)
         .eq('user_id', user.id)
         .eq('status', 'active')
-        .limit(1)
         .maybeSingle(),
     ])
     if (ownedSchool || membership) return { user, actor: 'operator', family: family as FamilyRecord }

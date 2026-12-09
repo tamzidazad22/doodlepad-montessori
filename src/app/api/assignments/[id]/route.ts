@@ -53,8 +53,8 @@ export async function PATCH(
     if (typeof title === 'string' && title.trim()) patch.title = title.trim()
     if (classId !== undefined) patch.class_id = typeof classId === 'string' ? classId : null
     if (sessionId !== undefined) patch.session_id = typeof sessionId === 'string' ? sessionId : null
-    if (typeof subject === 'string') patch.subject = subject
-    if (typeof instructions === 'string') patch.instructions = instructions
+    if (subject !== undefined) patch.subject = (typeof subject === 'string' && (subject as string).trim()) ? (subject as string).trim() : 'General'
+    if (instructions !== undefined) patch.instructions = typeof instructions === 'string' ? instructions : ''
     if (Array.isArray(objectives)) patch.objectives = objectives
     if (Array.isArray(submissionTypes)) patch.submission_types = submissionTypes
     if (gradingType === 'mastery' || gradingType === 'points' || gradingType === 'complete') patch.grading_type = gradingType

@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
       class_id: typeof classId === 'string' ? classId : null,
       session_id: typeof sessionId === 'string' ? sessionId : null,
       subject: typeof subject === 'string' && subject.trim() ? subject.trim() : 'General',
-      instructions: typeof instructions === 'string' ? instructions : undefined,
+      instructions: typeof instructions === 'string' ? instructions : '',
       objectives: Array.isArray(objectives) ? (objectives as string[]) : undefined,
       submission_types: Array.isArray(submissionTypes) ? (submissionTypes as string[]) : undefined,
       grading_type:

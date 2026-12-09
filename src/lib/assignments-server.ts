@@ -268,9 +268,14 @@ export async function createAssignment(
   db: SupabaseClient,
   payload: CreateAssignmentPayload,
 ): Promise<AssignmentRow> {
+  const sanitized = {
+    ...payload,
+    subject: (typeof payload.subject === 'string' && payload.subject.trim()) ? payload.subject.trim() : 'General',
+    instructions: typeof payload.instructions === 'string' ? payload.instructions : '',
+  }
   const { data, error } = await db
     .from('assignments')
-    .insert(payload)
+    .insert(sanitized)
     .select()
     .single()
   if (error) throw new Error('Assignment could not be saved.')
@@ -283,6 +288,12 @@ export async function updateAssignment(
   id: string,
   patch: Partial<CreateAssignmentPayload>,
 ): Promise<AssignmentRow> {
+  if (patch.subject !== undefined) {
+    patch.subject = (typeof patch.subject === 'string' && patch.subject.trim()) ? patch.subject.trim() : 'General'
+  }
+  if (patch.instructions !== undefined) {
+    patch.instructions = typeof patch.instructions === 'string' ? patch.instructions : ''
+  }
   const { data, error } = await db
     .from('assignments')
     .update({ ...patch, updated_at: new Date().toISOString() })

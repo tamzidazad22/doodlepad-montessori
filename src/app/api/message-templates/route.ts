@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { requireOperatorSchool } from '@/lib/auth/operator'
+import { requireOperatorSchool, requireTeacherOrOperatorSchool } from '@/lib/auth/operator'
 import { getSchoolProfile } from '@/lib/school-profile'
 import { isMissingTable, parseTemplate, type TemplateKind } from '@/lib/message-templates'
 
@@ -14,7 +14,7 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 
 /** The school's saved templates. While the table is missing this answers with an empty, unavailable list. */
 export async function GET() {
-  const access = await requireOperatorSchool()
+  const access = await requireTeacherOrOperatorSchool()
   if ('error' in access) return fail(access.error, access.status)
 
   const admin = createAdminClient()
@@ -29,7 +29,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const access = await requireOperatorSchool()
+  const access = await requireTeacherOrOperatorSchool()
   if ('error' in access) return fail(access.error, access.status)
 
   const parsed = parseTemplate(await req.json().catch(() => null))
