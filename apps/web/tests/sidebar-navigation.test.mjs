@@ -118,3 +118,12 @@ test('Badge rollup sums unread counts across collapsed group links', () => {
   assert.equal(getGroupBadgeCount(studentsAdmissionsGroup), 6, 'Total badges in collapsed group must be 6')
   assert.equal(badgesLib.badgeText(getGroupBadgeCount(studentsAdmissionsGroup)), '6')
 })
+
+test('Powered by Doodlepad footer uses text-[10px] micro-typography', () => {
+  const source = readSource('src/components/layout/Sidebar.tsx')
+  assert.match(
+    source,
+    /className=\{`px-4 pt-2 text-\[10px\] text-slate-400/,
+    'Sidebar footer must use text-[10px] for smaller subtle brand attribution',
+  )
+})

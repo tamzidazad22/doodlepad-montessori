@@ -933,7 +933,7 @@ export function Sidebar({
             </button>
           )}
           <p
-            className={`px-4 pt-2 text-xs text-slate-400 ${
+            className={`px-4 pt-2 text-[10px] text-slate-400 ${
               isCollapsed ? 'md:hidden' : ''
             }`}
             title={`Doodlepad v${APP_VERSION}`}
