@@ -46,6 +46,8 @@ export async function POST(req: NextRequest) {
       quizData,
       allowPeerShowcase,
       allow_peer_showcase,
+      templateMaterials,
+      template_materials,
     } = body as Record<string, unknown>
     if (!title || typeof title !== 'string' || !title.trim())
       return fail('Title is required.', 400)
@@ -73,6 +75,11 @@ export async function POST(req: NextRequest) {
       status: status === 'draft' || status === 'archived' ? (status as 'draft' | 'archived') : 'published',
       quiz_data: Array.isArray(quizData) ? quizData : undefined,
       allow_peer_showcase: allowPeerShowcase === true || allow_peer_showcase === true,
+      template_materials: Array.isArray(templateMaterials)
+        ? templateMaterials
+        : Array.isArray(template_materials)
+          ? template_materials
+          : [],
       created_by: access.user.id,
     })
     return NextResponse.json({ assignment }, { status: 201 })

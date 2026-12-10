@@ -512,9 +512,9 @@ export function OperationsShowcase() {
   return (
     <section id="operations-showcase" className={styles.showcaseSection} aria-labelledby="showcase-title">
       <div className={styles.sectionHeader}>
-        <p className={styles.eyebrow}><span className={styles.statusDot} aria-hidden="true" />Inside the operator portal</p>
+        <p className={styles.eyebrow}><span className={styles.statusDot} aria-hidden="true" />LIVE WORKFLOWS</p>
         <h2 id="showcase-title" className={styles.heading}>See a school day run itself.</h2>
-        <p className={styles.subtitle}>A live look at the four workflows that turn a busy microschool into one calm, connected operation.</p>
+        <p className={styles.subtitle}>Four core workflows that keep your school calm and connected.</p>
       </div>
 
       <div

@@ -6,12 +6,10 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { isUuid } from '@/lib/whiteboard'
 import WhiteboardClient, { type WhiteboardClass, type WhiteboardSession } from '../../whiteboard/WhiteboardClient'
 
-// Student entry point: the same canvas, scoped to the signed-in student's own board.
-// Reached from a session link (?session=&class=); teachers see this board in their Student Grid View.
 export default async function StudentWhiteboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ session?: string; class?: string }>
+  searchParams: Promise<{ session?: string; class?: string; templateUrl?: string; backgroundUrl?: string; assignment?: string; title?: string }>
 }) {
   const user = await getRequestUser()
   if (!user) redirect('/login')
@@ -51,8 +49,27 @@ export default async function StudentWhiteboardPage({
   }))
   const requested = isUuid(params.session) ? sessions.find((s) => s.id === params.session) : undefined
   const initialClassId = classes.find((c) => c.id === (requested?.class_id ?? params.class))?.id ?? classes[0]?.id ?? ''
+
+  const assignmentTitle = params.title ? decodeURIComponent(params.title) : null
+  const assignmentId = params.assignment ?? null
+  const hasAssignmentContext = !!(assignmentId && assignmentTitle)
+
   return (
     <div className="mx-auto max-w-6xl p-4 sm:p-6 lg:p-8">
+      {hasAssignmentContext && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-[12px] border border-blue-100 bg-blue-50 px-4 py-2.5">
+          <div className="flex items-center gap-2 text-sm font-semibold text-blue-900">
+            <span className="text-blue-500">📌</span>
+            <span>Working on: <span className="font-bold">{assignmentTitle}</span></span>
+          </div>
+          <a
+            href="/student-work"
+            className="inline-flex items-center gap-1 rounded-[9px] border border-blue-200 bg-white px-3 py-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-50"
+          >
+            Done — Return to Assignments
+          </a>
+        </div>
+      )}
       <WhiteboardClient mode="student" classes={classes} sessions={sessions} initialClassId={initialClassId} initialSessionId={requested?.id ?? ''} self={{ id: student.id, name }} />
     </div>
   )

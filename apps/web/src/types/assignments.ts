@@ -1,3 +1,5 @@
+export type { TemplateType, TemplateMaterial } from '@/lib/template-doctor'
+
 export type AuditChecklist = {
   wheelchair_access: boolean
   tactile_paving: boolean
@@ -24,6 +26,7 @@ export type AssignmentDefinition = {
   status?: 'draft' | 'published' | 'archived'
   quiz_data?: unknown[]
   allow_peer_showcase: boolean
+  template_materials?: import('@/lib/template-doctor').TemplateMaterial[]
   created_by?: string | null
   created_at?: string
   updated_at?: string

@@ -33,7 +33,14 @@ import {
   Send,
   Play,
   Volume2,
+  Bookmark,
+  Sparkles,
+  Copy as CopyIcon,
+  PenLine,
+  Link as LinkIcon,
+  Layers,
 } from 'lucide-react'
+import { createTemplateMaterial, getTemplateBadgeInfo, doctorTemplateUrl, type TemplateMaterial } from '@/lib/template-doctor'
 import CommunityPinboard from '@/components/students/CommunityPinboard'
 import CameraSnapshot from '@/components/student/CameraSnapshot'
 import { formatGalleryCard, extractAuditChecklist } from '@/types/assignments'
@@ -90,6 +97,7 @@ export type AssignmentData = {
   status: 'draft' | 'published' | 'archived'
   quiz_data?: unknown[]
   allow_peer_showcase?: boolean
+  template_materials?: TemplateMaterial[]
   created_by: string | null
   created_at: string
   updated_at: string
@@ -210,6 +218,11 @@ export default function AssignmentsClient({
   const [newObjectiveText, setNewObjectiveText] = useState('')
   const [builderInstructions, setBuilderInstructions] = useState('')
   const [builderAllowPeerShowcase, setBuilderAllowPeerShowcase] = useState(false)
+  const [builderTemplateMaterials, setBuilderTemplateMaterials] = useState<TemplateMaterial[]>([])
+  const [builderTplUrl, setBuilderTplUrl] = useState('')
+  const [builderTplTitle, setBuilderTplTitle] = useState('')
+  const [builderTplAllowCopy, setBuilderTplAllowCopy] = useState(true)
+  const [builderTplAllowAnnotate, setBuilderTplAllowAnnotate] = useState(false)
   const [builderSubmitting, setBuilderSubmitting] = useState(false)
   const [builderError, setBuilderError] = useState<string | null>(null)
 
@@ -288,6 +301,9 @@ export default function AssignmentsClient({
   const [studentSubmitting, setStudentSubmitting] = useState(false)
   const [studentSubmitSuccess, setStudentSubmitSuccess] = useState(false)
   const [studentSubmitError, setStudentSubmitError] = useState<string | null>(null)
+  const [studentDraftLink, setStudentDraftLink] = useState('')
+  const [studentDraftSaving, setStudentDraftSaving] = useState(false)
+  const [studentDraftSaved, setStudentDraftSaved] = useState(false)
 
   // Derived filtered assignments
   const filteredAssignments = useMemo(() => {
@@ -349,6 +365,11 @@ export default function AssignmentsClient({
     setNewObjectiveText('')
     setBuilderInstructions('')
     setBuilderAllowPeerShowcase(false)
+    setBuilderTemplateMaterials([])
+    setBuilderTplUrl('')
+    setBuilderTplTitle('')
+    setBuilderTplAllowCopy(true)
+    setBuilderTplAllowAnnotate(false)
     setBuilderError(null)
     setIsBuilderOpen(true)
   }
@@ -794,6 +815,39 @@ export default function AssignmentsClient({
     }
   }
 
+  const handleSaveDraftLink = async () => {
+    if (!studentActiveAssignment || !studentDraftLink.trim()) return
+    setStudentDraftSaving(true)
+    try {
+      await fetch(`/api/assignments/${studentActiveAssignment.id}/submissions/draft`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ studentWorkLink: studentDraftLink.trim() }),
+      })
+      setStudentDraftSaved(true)
+    } catch {
+      // silent
+    } finally {
+      setStudentDraftSaving(false)
+    }
+  }
+
+  const handleAddTemplate = () => {
+    const url = builderTplUrl.trim()
+    if (!url) return
+    const mat = createTemplateMaterial({
+      title: builderTplTitle.trim() || undefined,
+      url,
+      allowCopy: builderTplAllowCopy,
+      allowWhiteboardAnnotation: builderTplAllowAnnotate,
+    })
+    setBuilderTemplateMaterials((prev) => [...prev, mat])
+    setBuilderTplUrl('')
+    setBuilderTplTitle('')
+    setBuilderTplAllowCopy(true)
+    setBuilderTplAllowAnnotate(false)
+  }
+
   const handleAssignmentPhoto = async (file: File) => {
     if (!studentActiveAssignment) throw new Error('Open the assignment before taking a photo.')
     setStudentSubmitError(null)
@@ -816,6 +870,13 @@ export default function AssignmentsClient({
 
   const studentPhotoMissing =
     studentSelectedMethod === 'photo_evidence' && !studentAttachmentUrl.trim()
+
+  const liveTplBadge = useMemo(() => {
+    if (!builderTplUrl.trim()) return null
+    try { new URL(builderTplUrl) } catch { return null }
+    const { type } = doctorTemplateUrl(builderTplUrl)
+    return getTemplateBadgeInfo(type)
+  }, [builderTplUrl])
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
@@ -1443,6 +1504,117 @@ export default function AssignmentsClient({
                 )}
               </div>
 
+              {/* Worksheet & Template Materials */}
+              <div>
+                <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                  Worksheet &amp; Template Materials
+                </label>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  Attach Google Slides, Docs, Sheets, PDFs, or images. Each student gets their own copy in 1 click.
+                </p>
+
+                {/* Quick preset chips */}
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {[
+                    { label: 'Blank Reflection Slide', url: 'https://docs.google.com/presentation/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms/edit' },
+                    { label: 'Math Grid Worksheet', url: 'https://docs.google.com/document/d/1oBK4YzblNBVANiXN-Qj7ygEKBRleCVPMVOcuALHZ8rQ/edit' },
+                    { label: 'Reading Log Doc', url: 'https://docs.google.com/document/d/1pGxkPMZxiR6o55rOA2f1r4-5YXQGWM_lJ8QFJmLJas8/edit' },
+                  ].map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() => { setBuilderTplUrl(p.url); setBuilderTplTitle(p.label) }}
+                      className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-[var(--navy)] hover:bg-slate-100"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* URL + live badge */}
+                <div className="mt-2.5 flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <input
+                      type="url"
+                      placeholder="Paste Google Slides, Doc, Sheet, PDF or image URL…"
+                      value={builderTplUrl}
+                      onChange={(e) => setBuilderTplUrl(e.target.value)}
+                      className="w-full rounded-[11px] border border-slate-200 px-3.5 py-2 pr-28 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                    />
+                    {liveTplBadge && (
+                      <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                        {liveTplBadge.label}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-2 flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Title (optional — auto-fills)"
+                    value={builderTplTitle}
+                    onChange={(e) => setBuilderTplTitle(e.target.value)}
+                    className="flex-1 rounded-[11px] border border-slate-200 px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddTemplate}
+                    disabled={!builderTplUrl.trim()}
+                    className="rounded-[11px] border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                  >
+                    Add
+                  </button>
+                </div>
+
+                {/* Toggles */}
+                <div className="mt-2.5 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBuilderTplAllowCopy((v) => !v)}
+                    className={`flex items-center gap-2 rounded-[11px] border p-2.5 text-left text-xs transition-all ${builderTplAllowCopy ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900' : 'border-slate-200 text-slate-500'}`}
+                  >
+                    <CopyIcon className="h-4 w-4 shrink-0 text-blue-500" />
+                    <span>Make a copy for each student</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBuilderTplAllowAnnotate((v) => !v)}
+                    className={`flex items-center gap-2 rounded-[11px] border p-2.5 text-left text-xs transition-all ${builderTplAllowAnnotate ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900' : 'border-slate-200 text-slate-500'}`}
+                  >
+                    <PenLine className="h-4 w-4 shrink-0 text-purple-500" />
+                    <span>Allow Whiteboard Annotation</span>
+                  </button>
+                </div>
+
+                {/* Attached template list */}
+                {builderTemplateMaterials.length > 0 && (
+                  <div className="mt-3 space-y-1.5">
+                    {builderTemplateMaterials.map((mat) => {
+                      const badge = getTemplateBadgeInfo(mat.type)
+                      return (
+                        <div key={mat.id} className="flex items-center gap-2 rounded-[11px] border border-slate-200 bg-slate-50 px-3 py-2">
+                          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white text-xs font-bold" style={{ color: badge.color }}>
+                            {badge.label.slice(0, 2)}
+                          </span>
+                          <span className="flex-1 truncate text-xs font-medium text-slate-800">{mat.title}</span>
+                          <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-500">{badge.label}</span>
+                          {mat.allow_copy && <CopyIcon className="h-3.5 w-3.5 shrink-0 text-blue-400" aria-label="Copy per student" />}
+                          {mat.allow_whiteboard_annotation && <PenLine className="h-3.5 w-3.5 shrink-0 text-purple-400" aria-label="Whiteboard annotation" />}
+                          <button
+                            type="button"
+                            onClick={() => setBuilderTemplateMaterials((prev) => prev.filter((m) => m.id !== mat.id))}
+                            className="ml-1 rounded-full p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+
               {/* Peer Showcase Toggle */}
               <div className="rounded-[11px] border border-slate-200 bg-slate-50/70 p-3.5">
                 <label className="flex items-start gap-2.5 cursor-pointer">
@@ -1957,6 +2129,100 @@ export default function AssignmentsClient({
                   {studentSubmitError}
                 </div>
               )}
+
+              {/* Template Materials Hero Cards */}
+              {studentActiveAssignment.template_materials?.map((mat) => {
+                const badge = getTemplateBadgeInfo(mat.type)
+                return (
+                  <div key={mat.id} className="rounded-[13px] border border-blue-100 bg-gradient-to-br from-blue-50 to-slate-50 p-4">
+                    <div className="flex items-center gap-2 mb-3">
+                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-white shadow-xs text-xs font-bold border border-slate-200" style={{ color: badge.color }}>
+                        {badge.label.slice(0, 2)}
+                      </span>
+                      <span className="text-sm font-bold text-slate-900">{mat.title}</span>
+                      <span className="ml-auto rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600">{badge.label}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {mat.allow_copy && (
+                        <a
+                          href={mat.doctored_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[11px] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)]"
+                        >
+                          <CopyIcon className="h-4 w-4 shrink-0" />
+                          <div className="text-left">
+                            <div>Open My Copy</div>
+                            <div className="text-[10px] font-normal opacity-80">Creates your personal copy</div>
+                          </div>
+                        </a>
+                      )}
+                      {mat.allow_whiteboard_annotation && (
+                        <a
+                          href={`/student-work/whiteboard?assignment=${studentActiveAssignment.id}&templateUrl=${encodeURIComponent(mat.url)}&title=${encodeURIComponent(mat.title)}`}
+                          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[11px] border border-purple-200 bg-purple-50 px-4 py-2.5 text-sm font-semibold text-purple-900 hover:bg-purple-100"
+                        >
+                          <PenLine className="h-4 w-4 shrink-0" />
+                          <div className="text-left">
+                            <div>Draw &amp; Annotate</div>
+                            <div className="text-[10px] font-normal opacity-70">Open on Whiteboard</div>
+                          </div>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+
+              {/* My Saved Work bookmark */}
+              <div className="rounded-[13px] border border-amber-100 bg-amber-50/60 p-4">
+                <div className="flex items-center gap-2 mb-2.5">
+                  <Bookmark className="h-4 w-4 text-amber-600" />
+                  <span className="text-sm font-bold text-slate-900">My Saved Work</span>
+                </div>
+                {studentDraftLink ? (
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={studentDraftLink}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex flex-1 items-center gap-1.5 rounded-[9px] border border-amber-200 bg-white px-3 py-2 text-xs font-medium text-amber-900 hover:bg-amber-50"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                      <span className="truncate">{studentDraftLink}</span>
+                      <ExternalLink className="ml-auto h-3 w-3 shrink-0 text-slate-400" />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => { setStudentDraftLink(''); setStudentDraftSaved(false) }}
+                      className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="url"
+                      placeholder="Paste your Google Doc / Slide link to save it here…"
+                      value={studentDraftLink}
+                      onChange={(e) => { setStudentDraftLink(e.target.value); setStudentDraftSaved(false) }}
+                      className="min-h-11 flex-1 rounded-[9px] border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveDraftLink}
+                      disabled={!studentDraftLink.trim() || studentDraftSaving}
+                      className="min-h-11 inline-flex items-center gap-1.5 rounded-[9px] bg-amber-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-600 disabled:opacity-50"
+                    >
+                      {studentDraftSaving ? 'Saving…' : studentDraftSaved ? 'Saved!' : 'Save Link'}
+                    </button>
+                  </div>
+                )}
+                <p className="mt-1.5 text-[11px] text-slate-500">
+                  Your link is bookmarked here — find it again any time without searching Google Drive.
+                </p>
+              </div>
 
               {/* Instructions and Objectives */}
               <div className="rounded-[11px] border border-slate-100 bg-slate-50 p-4">

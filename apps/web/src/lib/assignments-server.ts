@@ -1,5 +1,8 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import type { TemplateMaterial } from '@/lib/template-doctor'
+
+export type { TemplateMaterial } from '@/lib/template-doctor'
 
 export type AssignmentRow = {
   id: string
@@ -17,6 +20,7 @@ export type AssignmentRow = {
   status: 'draft' | 'published' | 'archived'
   quiz_data: unknown[]
   allow_peer_showcase: boolean
+  template_materials: TemplateMaterial[]
   created_by: string | null
   created_at: string
   updated_at: string
@@ -196,6 +200,8 @@ export type SubmissionRow = {
   submitted_at: string
   reviewed_at: string | null
   reviewed_by: string | null
+  student_work_link?: string | null
+  student_canvas_id?: string | null
 }
 
 export type CreateAssignmentPayload = {
@@ -213,6 +219,7 @@ export type CreateAssignmentPayload = {
   status?: 'draft' | 'published' | 'archived'
   quiz_data?: unknown[]
   allow_peer_showcase?: boolean
+  template_materials?: TemplateMaterial[]
   created_by?: string | null
 }
 
@@ -224,6 +231,8 @@ export type CreateSubmissionPayload = {
   response?: string
   attachments?: unknown[]
   quiz_answers?: Record<string, unknown>
+  student_work_link?: string | null
+  student_canvas_id?: string | null
 }
 
 export type GradeSubmissionPayload = {
@@ -272,6 +281,7 @@ export async function createAssignment(
     ...payload,
     subject: (typeof payload.subject === 'string' && payload.subject.trim()) ? payload.subject.trim() : 'General',
     instructions: typeof payload.instructions === 'string' ? payload.instructions : '',
+    template_materials: Array.isArray(payload.template_materials) ? payload.template_materials : [],
   }
   const { data, error } = await db
     .from('assignments')

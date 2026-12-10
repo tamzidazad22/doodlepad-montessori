@@ -12,8 +12,13 @@ import {
   ExternalLink,
   Eye,
   Building,
+  Bookmark,
+  Sparkles,
+  Copy as CopyIcon,
+  PenLine,
 } from 'lucide-react'
 import type { AuditChecklist } from '@/types/assignments'
+import { getTemplateBadgeInfo, type TemplateMaterial } from '@/lib/template-doctor'
 
 export type AssignmentDrawerProps = {
   assignment: {
@@ -26,6 +31,7 @@ export type AssignmentDrawerProps = {
     due_date?: string | null
     allow_peer_showcase?: boolean
     submission_types?: string[]
+    template_materials?: TemplateMaterial[]
   }
   studentId?: string
   studentName?: string
@@ -61,8 +67,28 @@ export default function StudentAssignmentDrawer({
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitSuccess, setSubmitSuccess] = useState(false)
+  const [draftLink, setDraftLink] = useState('')
+  const [draftSaving, setDraftSaving] = useState(false)
+  const [draftSaved, setDraftSaved] = useState(false)
 
   if (!isOpen) return null
+
+  const handleSaveDraftLink = async () => {
+    if (!draftLink.trim()) return
+    setDraftSaving(true)
+    try {
+      await fetch(`/api/assignments/${assignment.id}/submissions/draft`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ studentWorkLink: draftLink.trim() }),
+      })
+      setDraftSaved(true)
+    } catch {
+      // silent
+    } finally {
+      setDraftSaving(false)
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -200,6 +226,104 @@ export default function StudentAssignmentDrawer({
               </p>
             </div>
           )}
+
+          {/* Template Materials Hero Cards */}
+          {assignment.template_materials && assignment.template_materials.length > 0 && (
+            <div className="space-y-3">
+              {assignment.template_materials.map((mat) => {
+                const badge = getTemplateBadgeInfo(mat.type)
+                return (
+                  <div key={mat.id} className="rounded-[12px] border border-blue-100 bg-gradient-to-br from-blue-50 to-slate-50 p-4">
+                    <div className="flex items-center gap-2 mb-3">
+                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-white shadow-xs text-xs font-bold border border-slate-200" style={{ color: badge.color }}>
+                        {badge.label.slice(0, 2)}
+                      </span>
+                      <span className="text-sm font-bold text-slate-900">{mat.title}</span>
+                      <span className="ml-auto rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600">{badge.label}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {mat.allow_copy && (
+                        <a
+                          href={mat.doctored_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[11px] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)]"
+                        >
+                          <CopyIcon className="h-4 w-4 shrink-0" />
+                          <div className="text-left">
+                            <div>Open My Copy</div>
+                            <div className="text-[10px] font-normal opacity-80">Creates your personal copy</div>
+                          </div>
+                        </a>
+                      )}
+                      {mat.allow_whiteboard_annotation && (
+                        <a
+                          href={`/student-work/whiteboard?assignment=${assignment.id}&templateUrl=${encodeURIComponent(mat.url)}&title=${encodeURIComponent(mat.title)}`}
+                          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[11px] border border-purple-200 bg-purple-50 px-4 py-2.5 text-sm font-semibold text-purple-900 hover:bg-purple-100"
+                        >
+                          <PenLine className="h-4 w-4 shrink-0" />
+                          <div className="text-left">
+                            <div>Draw &amp; Annotate</div>
+                            <div className="text-[10px] font-normal opacity-70">Open on Whiteboard</div>
+                          </div>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+
+          {/* My Saved Work */}
+          <div className="rounded-[12px] border border-amber-100 bg-amber-50/60 p-4">
+            <div className="flex items-center gap-2 mb-2.5">
+              <Bookmark className="h-4 w-4 text-amber-600" />
+              <span className="text-sm font-bold text-slate-900">My Saved Work</span>
+            </div>
+            {draftLink ? (
+              <div className="flex items-center gap-2">
+                <a
+                  href={draftLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex flex-1 items-center gap-1.5 rounded-[9px] border border-amber-200 bg-white px-3 py-2 text-xs font-medium text-amber-900 hover:bg-amber-50"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                  <span className="truncate">{draftLink}</span>
+                  <ExternalLink className="ml-auto h-3 w-3 shrink-0 text-slate-400" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => { setDraftLink(''); setDraftSaved(false) }}
+                  className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <input
+                  type="url"
+                  placeholder="Paste your Google Doc / Slide link to save it here…"
+                  value={draftLink}
+                  onChange={(e) => { setDraftLink(e.target.value); setDraftSaved(false) }}
+                  className="min-h-11 flex-1 rounded-[9px] border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveDraftLink}
+                  disabled={!draftLink.trim() || draftSaving}
+                  className="min-h-11 inline-flex items-center gap-1.5 rounded-[9px] bg-amber-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-600 disabled:opacity-50"
+                >
+                  {draftSaving ? 'Saving…' : draftSaved ? 'Saved!' : 'Save Link'}
+                </button>
+              </div>
+            )}
+            <p className="mt-1.5 text-[11px] text-slate-500">
+              Your link is bookmarked here — find it again any time without searching Google Drive.
+            </p>
+          </div>
 
           {/* ----------------------------------------------------------------- */}
           {/* Interactive Community Accessibility Audit Template */}

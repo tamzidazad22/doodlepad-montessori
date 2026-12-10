@@ -27,7 +27,7 @@ export const SHOWCASE_FEATURES: ShowcaseFeature[] = [
   {
     id: 'attendance',
     number: '01',
-    tabLabel: '01 Daily Log & Attendance',
+    tabLabel: '01 Attendance',
     shortLabel: 'Attendance',
     route: '/attendance',
     pageTitle: 'Daily Log & Attendance',
@@ -40,7 +40,7 @@ export const SHOWCASE_FEATURES: ShowcaseFeature[] = [
   {
     id: 'billing',
     number: '02',
-    tabLabel: '02 Invoicing & ESA Vouchers',
+    tabLabel: '02 Billing & ESA',
     shortLabel: 'Billing',
     route: '/billing',
     pageTitle: 'Invoicing & Tuition Plans',
@@ -53,7 +53,7 @@ export const SHOWCASE_FEATURES: ShowcaseFeature[] = [
   {
     id: 'schedule',
     number: '03',
-    tabLabel: '03 Studios & Scheduling',
+    tabLabel: '03 Schedule',
     shortLabel: 'Schedule',
     route: '/schedule',
     pageTitle: 'Studio Calendar & Scheduling',
@@ -66,7 +66,7 @@ export const SHOWCASE_FEATURES: ShowcaseFeature[] = [
   {
     id: 'copilot',
     number: '04',
-    tabLabel: '04 AI School Copilot',
+    tabLabel: '04 Copilot',
     shortLabel: 'Copilot',
     route: '/copilot',
     pageTitle: 'Autonomous School Copilot',

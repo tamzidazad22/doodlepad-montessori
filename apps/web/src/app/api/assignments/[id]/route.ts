@@ -48,6 +48,8 @@ export async function PATCH(
       quizData,
       allowPeerShowcase,
       allow_peer_showcase,
+      templateMaterials,
+      template_materials,
     } = body as Record<string, unknown>
     const patch: Record<string, unknown> = {}
     if (typeof title === 'string' && title.trim()) patch.title = title.trim()
@@ -64,6 +66,8 @@ export async function PATCH(
     if (Array.isArray(quizData)) patch.quiz_data = quizData
     if (allowPeerShowcase !== undefined) patch.allow_peer_showcase = Boolean(allowPeerShowcase)
     if (allow_peer_showcase !== undefined) patch.allow_peer_showcase = Boolean(allow_peer_showcase)
+    const rawMaterials = templateMaterials ?? template_materials
+    if (Array.isArray(rawMaterials)) patch.template_materials = rawMaterials
     const assignment = await updateAssignment(createAdminClient(), access.schoolId, id, patch)
     return NextResponse.json({ assignment })
   } catch {

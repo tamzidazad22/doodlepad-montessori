@@ -52,18 +52,17 @@ export function ToolConsolidationCalculator() {
     <section className={styles.section} aria-labelledby="consolidation-calculator-title">
       <div className={styles.inner}>
         <div className={styles.intro}>
-          <p className={styles.eyebrow}>OPERATIONS CONSOLIDATION CALCULATOR</p>
+          <p className={styles.eyebrow}>SAVINGS CALCULATOR</p>
           <h2 id="consolidation-calculator-title">
-            See how much time &amp; money you save by replacing tool sprawl.
+            Replace tool sprawl. Save time &amp; money.
           </h2>
           <p>
-            Most microschools juggle 4 to 7 disconnected apps for tuition, attendance, family messages,
-            and forms. Pick your current stack below to see your consolidation score and projected savings.
+            Select your current tools to calculate your savings and consolidation score.
           </p>
         </div>
 
         <div className={styles.presetRow} role="group" aria-label="Quick calculator presets">
-          <span>Try a common stack</span>
+          <span>Popular stacks:</span>
           <div className={styles.presetButtons}>
             {PRESET_KEYS.map((key) => (
               <button
@@ -82,7 +81,7 @@ export function ToolConsolidationCalculator() {
         <div className={styles.calculatorGrid}>
           <div className={styles.builder}>
             <fieldset className={styles.sizeSelector}>
-              <legend>How many learners are enrolled?</legend>
+              <legend>Learners enrolled</legend>
               <div>
                 {STUDENT_COUNTS.map((count) => (
                   <button
@@ -159,13 +158,13 @@ export function ToolConsolidationCalculator() {
                 <span className={styles.metricIcon}><WalletCards size={17} aria-hidden="true" /></span>
                 <p>Annual savings</p>
                 <strong>${currency.format(result.netAnnualSavings)} <span>/ year</span></strong>
-                <small>in software consolidation</small>
+                <small>in software costs</small>
               </div>
               <div>
                 <span className={styles.metricIcon}><Clock3 size={17} aria-hidden="true" /></span>
                 <p>Time recovered</p>
                 <strong>{formatHours(result.weeklyHoursSaved)} hrs <span>/ week</span></strong>
-                <small>back for teaching &amp; families</small>
+                <small>in weekly admin work</small>
               </div>
               <div>
                 <span className={styles.metricIcon}><Layers3 size={17} aria-hidden="true" /></span>
@@ -176,9 +175,7 @@ export function ToolConsolidationCalculator() {
             </div>
 
             <p className={styles.summary}>
-              Your current stack costs <strong>~${currency.format(result.totalMonthlySpend)}/mo</strong> and
-              consumes <strong>~{formatHours(result.totalWeeklyHours)} hrs/week</strong> in duplicate entry.
-              Doodlepad replaces all disconnected tools with one unified microschool OS and transparent custom quote — with zero sync overhead.
+              Replacing this stack saves <strong>~${currency.format(result.netAnnualSavings)}/year</strong> and recovers <strong>~{formatHours(result.weeklyHoursSaved)} hrs/week</strong> of duplicate work.
             </p>
 
             <div className={styles.actions}>
@@ -187,7 +184,7 @@ export function ToolConsolidationCalculator() {
               </Link>
               <Link href="/#essentials" className={styles.secondaryButton}>See the essentials</Link>
             </div>
-            <p className={styles.methodNote}>Estimates use 4.2 weeks per month and 70% less fragmented admin work.</p>
+            <p className={styles.methodNote}>*Based on 4.2 weeks/month and unified workflow benchmarks.</p>
           </aside>
         </div>
       </div>
