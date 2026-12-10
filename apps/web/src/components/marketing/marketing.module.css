@@ -283,26 +283,47 @@
   .comparison { padding: 60px 24px 0; }
   .faqSection { gap: 30px; padding: 60px 24px 65px; }
 }
-@media (max-width: 520px) {
-  .headerInner { gap: 8px; padding: 14px 16px; }
-  .navigation { gap: 8px; font-size: 12px; }
+@media (max-width: 640px) {
   .featuresLink { display: none; }
-  .navigation .quoteLink {
+  .navigation .quoteLink { display: none; }
+  .navigation .signIn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     background: #0f172a;
     color: #ffffff !important;
-    padding: 7px 13px;
+    padding: 7px 14px;
     border-radius: 8px;
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 600;
     white-space: nowrap;
     line-height: 1.2;
-    box-shadow: 0 1px 2px rgba(15,23,42,0.08);
+    gap: 5px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    margin-left: 0;
   }
-  .navigation .signIn { margin-left: 0; background: transparent; color: #475569 !important; padding: 7px 8px; font-size: 12px; font-weight: 600; box-shadow: none; gap: 4px; }
-  .navigation .signIn svg { display: none; }
+}
+@media (max-width: 520px) {
+  .headerInner { gap: 8px; padding: 14px 16px; }
+  .navigation { gap: 8px; font-size: 12px; }
+  .featuresLink { display: none; }
+  .navigation .quoteLink { display: none; }
+  .navigation .signIn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #0f172a;
+    color: #ffffff !important;
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    line-height: 1.2;
+    gap: 5px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    margin-left: 0;
+  }
   .heroInner { padding: 34px 20px 14px; gap: 24px; }
   .hero h1 { font-size: clamp(27px, 7.2vw, 32px); line-height: 1.2; letter-spacing: -.03em; }
   .hero h1 > br:first-child { display: initial; }
