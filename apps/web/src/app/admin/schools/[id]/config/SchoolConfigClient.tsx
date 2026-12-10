@@ -56,7 +56,6 @@ interface Props {
 const PRESET_OPTIONS: Array<{ key: PresetArchetype; label: string }> = [
   { key: 'microschool', label: 'Microschool' },
   { key: 'hybrid_microschool', label: 'Hybrid Microschool' },
-  { key: 'childcare', label: 'Early Childhood & Care' },
   { key: 'elementary', label: 'Elementary Academy' },
 ]
 

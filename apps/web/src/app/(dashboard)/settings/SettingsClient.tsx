@@ -561,9 +561,11 @@ export default function SettingsClient({
                   }}
                   aria-describedby="school-model-hint"
                 >
-                  {Object.entries(SCHOOL_MODEL_LABELS).map(([model, label]) => (
-                    <option key={model} value={model}>{label}</option>
-                  ))}
+                  {Object.entries(SCHOOL_MODEL_LABELS)
+                    .filter(([model]) => model !== 'childcare' || currentArchetype === 'childcare')
+                    .map(([model, label]) => (
+                      <option key={model} value={model}>{label}</option>
+                    ))}
                 </select>
                 <p id="school-model-hint" className={hintClass}>
                   Choosing a school model loads its default features. Save settings to update the portal.

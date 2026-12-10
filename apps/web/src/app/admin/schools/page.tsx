@@ -870,7 +870,6 @@ function SchoolsContent() {
                     >
                       <option value="microschool">🎒 Microschool &amp; Studio (Default)</option>
                       <option value="hybrid_microschool">🌐 Hybrid Microschool</option>
-                      <option value="childcare">🧸 Early Childhood &amp; Daycare</option>
                       <option value="elementary">🏫 Elementary Academy</option>
                     </select>
                     {ARCHETYPE_LABELS[selectedArchetype] && (
