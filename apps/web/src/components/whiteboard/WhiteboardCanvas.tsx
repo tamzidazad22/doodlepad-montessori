@@ -448,6 +448,7 @@ export type BoardCanvasProps = {
   backgroundUrl?: string
   onBackgroundChange?: (url: string | null) => void
   tool: ToolId
+  onSelectTool?: (tool: ToolId) => void
   color: string
   width: number
   zoom: number
@@ -506,6 +507,7 @@ export default function BoardCanvas({
   backgroundUrl,
   onBackgroundChange,
   tool,
+  onSelectTool,
   color,
   width,
   zoom,
@@ -704,10 +706,11 @@ export default function BoardCanvas({
       if (te.editId) {
         onChange(objects.map((o) => (o.id === te.editId ? ({ ...o, text: value.slice(0, 600) } as BoardObject) : o)))
       } else if (objects.length < MAX_OBJECTS) {
+        const newId = uid()
         onChange([
           ...objects,
           {
-            id: uid(),
+            id: newId,
             type: 'text',
             variant: te.variant ?? (tool === 'sticky' ? 'sticky' : 'text'),
             color: te.color ?? color,
@@ -717,11 +720,14 @@ export default function BoardCanvas({
             size: te.size ?? 32,
           },
         ])
+        setSelectedId(newId)
+        onSelectId?.(newId)
+        onSelectTool?.('select')
       }
       onActivity?.()
     }
     setTextEdit(null)
-  }, [objects, onChange, onActivity, tool, color])
+  }, [objects, onChange, onActivity, tool, color, setSelectedId, onSelectId, onSelectTool])
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (readOnly || (e.pointerType === 'mouse' && e.button !== 0)) return
@@ -770,6 +776,7 @@ export default function BoardCanvas({
       const target = findObjectAt(objects, bx, by)
       if (target) {
         setSelectedId(target.id)
+        onSelectId?.(target.id)
         const ip: Record<string, number> = {}
         if (target.type === 'shape') { ip.x1 = target.x1; ip.y1 = target.y1; ip.x2 = target.x2; ip.y2 = target.y2 }
         else if (target.type === 'image') { ip.x = target.x; ip.y = target.y }
@@ -784,8 +791,16 @@ export default function BoardCanvas({
 
     if (tool === 'text' || tool === 'sticky') {
       const target = findObjectAt(objects, bx, by)
-      if (target && target.type === 'text') {
-        setTextEdit({ x: target.x, y: target.y, value: target.text, editId: target.id, variant: target.variant, color: target.color, size: target.size })
+      if (target) {
+        onSelectTool?.('select')
+        setSelectedId(target.id)
+        onSelectId?.(target.id)
+        const ip: Record<string, number> = {}
+        if (target.type === 'shape') { ip.x1 = target.x1; ip.y1 = target.y1; ip.x2 = target.x2; ip.y2 = target.y2 }
+        else if (target.type === 'image') { ip.x = target.x; ip.y = target.y }
+        else if (target.type === 'text') { ip.x = target.x; ip.y = target.y }
+        dragRef.current = { id: target.id, startBx: bx, startBy: by, initialPos: ip }
+        dragOffsetRef.current = { dx: 0, dy: 0 }
         return
       }
       setTextEdit({ x: bx, y: by, value: '', variant: tool === 'sticky' ? 'sticky' : 'text', color, size: 32 })
@@ -906,22 +921,34 @@ export default function BoardCanvas({
     } else paint()
   }
 
-  // Handle window-level pointer move and up while resizing for seamless dragging even outside the canvas element
+  // Handle window-level pointer move and up while resizing or dragging for seamless interaction even outside the canvas element
   useEffect(() => {
     const handleWindowPointerMove = (e: PointerEvent) => {
-      if (!resizeRef.current || !canvasRef.current) return
-      const rect = canvasRef.current.getBoundingClientRect()
-      const bx = Math.round(((e.clientX - rect.left) / rect.width) * BOARD_WIDTH * 10) / 10
-      const by = Math.round(((e.clientY - rect.top) / rect.height) * BOARD_HEIGHT * 10) / 10
-      const resized = resizeBoardObject(
-        resizeRef.current.initialObj,
-        resizeRef.current.corner,
-        bx - resizeRef.current.startBx,
-        by - resizeRef.current.startBy,
-        resizeRef.current.initialBounds,
-      )
-      resizeLiveRef.current = resized
-      paint()
+      if (!canvasRef.current) return
+      if (resizeRef.current) {
+        const rect = canvasRef.current.getBoundingClientRect()
+        const bx = Math.round(((e.clientX - rect.left) / rect.width) * BOARD_WIDTH * 10) / 10
+        const by = Math.round(((e.clientY - rect.top) / rect.height) * BOARD_HEIGHT * 10) / 10
+        const resized = resizeBoardObject(
+          resizeRef.current.initialObj,
+          resizeRef.current.corner,
+          bx - resizeRef.current.startBx,
+          by - resizeRef.current.startBy,
+          resizeRef.current.initialBounds,
+        )
+        resizeLiveRef.current = resized
+        paint()
+        return
+      }
+
+      if (dragRef.current) {
+        const rect = canvasRef.current.getBoundingClientRect()
+        const bx = Math.round(((e.clientX - rect.left) / rect.width) * BOARD_WIDTH * 10) / 10
+        const by = Math.round(((e.clientY - rect.top) / rect.height) * BOARD_HEIGHT * 10) / 10
+        dragOffsetRef.current = { dx: bx - dragRef.current.startBx, dy: by - dragRef.current.startBy }
+        paint()
+        return
+      }
     }
 
     const handleWindowPointerUp = () => {
@@ -932,6 +959,26 @@ export default function BoardCanvas({
         resizeLiveRef.current = null
         if (finalObj) {
           onChange(objects.map((o) => (o.id === id ? finalObj : o)))
+          onActivity?.()
+        } else {
+          paint()
+        }
+        return
+      }
+
+      if (dragRef.current) {
+        const { id, initialPos } = dragRef.current
+        const { dx, dy } = dragOffsetRef.current
+        dragRef.current = null
+        dragOffsetRef.current = { dx: 0, dy: 0 }
+        if (dx !== 0 || dy !== 0) {
+          const newObjects = objects.map((o) => {
+            if (o.id !== id) return o
+            if (o.type === 'shape') return { ...o, x1: initialPos.x1! + dx, y1: initialPos.y1! + dy, x2: initialPos.x2! + dx, y2: initialPos.y2! + dy }
+            if (o.type === 'text' || o.type === 'image') return { ...o, x: initialPos.x! + dx, y: initialPos.y! + dy }
+            return o
+          })
+          onChange(newObjects)
           onActivity?.()
         } else {
           paint()
@@ -953,6 +1000,10 @@ export default function BoardCanvas({
         : objects.find((o) => o.id === selectedId) ?? null)
     : null
   const selBounds = selectedObj ? getObjectBounds(selectedObj) : null
+  if (selBounds && dragRef.current && dragRef.current.id === selectedId) {
+    selBounds.x += dragOffsetRef.current.dx
+    selBounds.y += dragOffsetRef.current.dy
+  }
 
   const startResize = (corner: ResizeCorner, e: React.PointerEvent) => {
     if (readOnly || !selectedObj || !selBounds) return

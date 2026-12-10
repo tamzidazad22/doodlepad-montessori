@@ -1216,6 +1216,7 @@ function Studio({
               template={template}
               templatePrompts={templatePrompts}
               tool={tool}
+              onSelectTool={setTool}
               color={color}
               width={width}
               zoom={zoom}
@@ -1316,6 +1317,7 @@ function Studio({
         backgroundUrl={backgroundUrl ?? undefined}
         onBackgroundChange={handleBackgroundChange}
         tool={tool}
+        onSelectTool={setTool}
         color={color}
         width={width}
         zoom={zoom}
@@ -2256,6 +2258,7 @@ function Studio({
             underlay={[studentBoards[focusStudent.id]?.doc.objects ?? []]}
             template={studentBoards[focusStudent.id]?.doc.template ?? 'blank'}
             tool={tool}
+            onSelectTool={setTool}
             color={color}
             width={width}
             zoom={zoom}
