@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Check, ChevronDown, ChevronUp, Columns2, Download, ExternalLink, Focus, Folder, ImageIcon, LayoutGrid, Link2, MessageSquarePlus, Minimize2, Paperclip, Pencil, Plus, Presentation, Radio, Save, Users, Video, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, ChevronUp, Columns2, Copy, Download, ExternalLink, Focus, Folder, ImageIcon, LayoutGrid, Link2, MessageSquarePlus, Minimize2, Paperclip, Pencil, Plus, Presentation, Radio, Save, Trash2, Users, Video, X } from 'lucide-react'
 import BoardCanvas, { MiniBoard, exportBoardPng, processImageFile, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import SharedBoardPanel from '@/components/whiteboard/SharedBoardPanel'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
@@ -1487,15 +1487,11 @@ function Studio({
               </button>
             </div>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {myBoards.map((b) => (
-                <div key={b.id} className="rounded-[13px] border border-[var(--line)] bg-white p-3 space-y-2">
-                  <div className="flex items-center gap-2 justify-between">
-                    <span className="rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-[10px] font-semibold text-slate-600 capitalize">{b.template.replace('_', ' ')}</span>
-                    <span className="text-[10px] text-slate-400">{b.objects.length} items</span>
-                  </div>
+                <div key={b.id} className="group rounded-2xl border border-[var(--line)] bg-white p-3.5 space-y-3 shadow-2xs hover:shadow-xs transition-all">
                   <div
-                    className="h-20 rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] overflow-hidden cursor-pointer"
+                    className="group/preview relative aspect-video w-full rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] overflow-hidden cursor-pointer hover:border-[var(--navy)]/50 transition-colors"
                     onClick={() => {
                       setHist(createHistory(b.objects))
                       setTemplate(b.template)
@@ -1515,71 +1511,98 @@ function Studio({
                     }}
                   >
                     <MiniBoard template={b.template} templatePrompts={b.templatePrompts} backgroundUrl={b.backgroundUrl ?? undefined} layers={[b.objects]} label={b.title} />
+                    <div className="absolute inset-0 bg-slate-900/10 opacity-0 group-hover/preview:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
+                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-slate-900/85 text-white text-xs font-medium shadow-sm backdrop-blur-xs">
+                        Open in Canvas
+                      </span>
+                    </div>
                   </div>
-                  <p className="text-sm font-semibold text-[var(--navy)] truncate">{b.title}</p>
-                  <p className="text-[10px] text-slate-400">{new Date(b.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    <button
-                      type="button"
-                      className={`${secondary} text-[11px] h-7 px-2`}
-                      onClick={() => {
-                        setHist(createHistory(b.objects))
-                        setTemplate(b.template)
-                        if (b.templatePrompts && b.templatePrompts.length > 0) setTemplatePrompts(b.templatePrompts)
-                        setBoardTitle(b.title)
-                        boardTitleRef.current = b.title
-                        setTitleDraft(b.title)
-                        if (b.backgroundUrl) {
-                          setBackgroundUrl(b.backgroundUrl)
-                          backgroundUrlRef.current = b.backgroundUrl
-                        } else {
-                          setBackgroundUrl(null)
-                          backgroundUrlRef.current = null
-                        }
-                        dirty.current = true
-                        setActiveTab('canvas')
-                      }}
-                    >
-                      Open in Canvas
-                    </button>
-                    <button
-                      type="button"
-                      className={`${secondary} text-[11px] h-7 px-2`}
-                      onClick={() => {
-                        const clone: typeof b = { ...b, id: uid(), title: `${b.title} (Copy)`, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
-                        saveMyBoards([...myBoards, clone])
-                      }}
-                    >
-                      Duplicate
-                    </button>
-                    <button
-                      type="button"
-                      className={`${secondary} text-[11px] h-7 px-2`}
-                      onClick={() => {
-                        const snap = buildSnapshotExport({
-                          title: b.title,
-                          doc: { ...createEmptyBoard(b.template, b.templatePrompts, b.title, b.backgroundUrl ?? undefined), objects: b.objects, backgroundUrl: b.backgroundUrl ?? undefined },
-                          pngDataUrl: exportBoardPng(b.template, [b.objects], b.templatePrompts, b.backgroundUrl ?? undefined),
-                        })
-                        const a = document.createElement('a')
-                        a.href = snap.png_data_url
-                        a.download = snap.filename
-                        a.click()
-                      }}
-                    >
-                      Export PNG
-                    </button>
-                    <button
-                      type="button"
-                      className={`${secondary} text-[11px] h-7 px-2 text-red-600 hover:border-red-300`}
-                      onClick={() => {
-                        if (window.confirm(`Delete "${b.title}"? This cannot be undone.`)) {
-                          saveMyBoards(myBoards.filter((x) => x.id !== b.id))
-                        }
-                      }}
-                    >
-                      Delete
-                    </button>
+
+                  <div className="space-y-2.5">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900 truncate" title={b.title}>
+                        {b.title}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {new Date(b.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                      <button
+                        type="button"
+                        className="inline-flex h-8 px-2.5 items-center gap-1 rounded-lg border border-[var(--line)] bg-white text-xs font-medium text-slate-700 hover:bg-[var(--bg-soft)] transition-colors shadow-2xs"
+                        onClick={() => {
+                          setHist(createHistory(b.objects))
+                          setTemplate(b.template)
+                          if (b.templatePrompts && b.templatePrompts.length > 0) setTemplatePrompts(b.templatePrompts)
+                          setBoardTitle(b.title)
+                          boardTitleRef.current = b.title
+                          setTitleDraft(b.title)
+                          if (b.backgroundUrl) {
+                            setBackgroundUrl(b.backgroundUrl)
+                            backgroundUrlRef.current = b.backgroundUrl
+                          } else {
+                            setBackgroundUrl(null)
+                            backgroundUrlRef.current = null
+                          }
+                          dirty.current = true
+                          setActiveTab('canvas')
+                        }}
+                      >
+                        Open in Canvas
+                      </button>
+
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          title="Duplicate"
+                          aria-label="Duplicate"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)] hover:text-slate-900 transition-colors shadow-2xs"
+                          onClick={() => {
+                            const clone: typeof b = { ...b, id: uid(), title: `${b.title} (Copy)`, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
+                            saveMyBoards([...myBoards, clone])
+                          }}
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                          <span className="sr-only">Duplicate</span>
+                        </button>
+                        <button
+                          type="button"
+                          title="Export PNG"
+                          aria-label="Export PNG"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)] hover:text-slate-900 transition-colors shadow-2xs"
+                          onClick={() => {
+                            const snap = buildSnapshotExport({
+                              title: b.title,
+                              doc: { ...createEmptyBoard(b.template, b.templatePrompts, b.title, b.backgroundUrl ?? undefined), objects: b.objects, backgroundUrl: b.backgroundUrl ?? undefined },
+                              pngDataUrl: exportBoardPng(b.template, [b.objects], b.templatePrompts, b.backgroundUrl ?? undefined),
+                            })
+                            const a = document.createElement('a')
+                            a.href = snap.png_data_url
+                            a.download = snap.filename
+                            a.click()
+                          }}
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span className="sr-only">Export PNG</span>
+                        </button>
+                        <button
+                          type="button"
+                          title="Delete"
+                          aria-label="Delete"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-red-600 hover:bg-red-50 hover:border-red-200 transition-colors shadow-2xs"
+                          onClick={() => {
+                            if (window.confirm(`Delete "${b.title}"? This cannot be undone.`)) {
+                              saveMyBoards(myBoards.filter((x) => x.id !== b.id))
+                            }
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span className="sr-only">Delete</span>
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
               ))}
