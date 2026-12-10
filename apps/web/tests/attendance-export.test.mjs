@@ -395,7 +395,7 @@ test('GET /api/attendance/export: builds the multi-day regulatory matrix with to
   assert.equal(lines[0], 'Student Name,Grade / Class,2026-11-10,2026-11-11,Days Present,Days Absent,Total Hours')
   assert.equal(lines[1], '"Lin, Maya",Kindergarten / Primary Montessori,Present (8:00 AM - 3:00 PM),-,1,0,7.0')
   assert.equal(lines[2], '"Lovelace, Ada",5th grade / Elementary Upper,Absent,-,0,1,0.0')
-  assert.equal(lines[3], '"Vinci, Leo",1st grade / Primary Montessori,Tardy (9:30 AM - 3:00 PM),-,1,0,5.5')
+  assert.equal(lines[3], '"Vinci, Leo",1st grade / Primary Montessori,Late (9:30 AM - 3:00 PM),-,1,0,5.5')
   assert.equal(lines[4], 'Daily Present Count,,2,0,,,')
 })
 

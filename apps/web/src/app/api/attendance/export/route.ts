@@ -107,7 +107,7 @@ function attendanceMatrixCsv({
 
       if (row.status === 'present') return `Present${clockRange}`
       if (row.status === 'absent') return 'Absent'
-      if (row.status === 'tardy') return `Tardy${clockRange}`
+      if (row.status === 'tardy' || row.status === 'late') return `Late${clockRange}`
       return row.status.charAt(0).toUpperCase() + row.status.slice(1)
     })
 
