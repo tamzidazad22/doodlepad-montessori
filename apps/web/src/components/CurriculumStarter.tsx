@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { MoreHorizontal } from 'lucide-react'
+import { MoreHorizontal, UserPlus } from 'lucide-react'
 import { DisclosureChevron } from '@/components/ui/disclosure-chevron'
 import { Button } from '@/components/ui/button'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
@@ -43,6 +43,7 @@ export default function CurriculumStarter({
   onClassUpdated,
   onEditPlan,
   compact = false,
+  montessoriStudents,
 }: {
   subjects: Subject[]
   plans?: CurriculumPlan[]
@@ -51,6 +52,7 @@ export default function CurriculumStarter({
   onClassUpdated?: (updatedClass: SchoolClass) => void
   onEditPlan?: (plan: CurriculumPlan) => void
   compact?: boolean
+  montessoriStudents?: { id: string; first_name: string; last_name: string }[]
 }) {
   const [mode, setMode] = useState<'library' | 'custom' | null>(null),
     [step, setStep] = useState<'subjects' | 'topics'>('subjects'),
@@ -82,6 +84,40 @@ export default function CurriculumStarter({
     [aiGoals, setAiGoals] = useState(''),
     [bulk, setBulk] = useState(''),
     [draftSelected, setDraftSelected] = useState<number[]>([])
+
+  const [queuePopover, setQueuePopover] = useState<{ planId: string; unitTitle: string } | null>(null)
+  const [queueStudentId, setQueueStudentId] = useState('')
+  const [queueBusy, setQueueBusy] = useState(false)
+  const [queueSuccess, setQueueSuccess] = useState<string | null>(null)
+
+  async function handleQueueForChild() {
+    if (!queuePopover || !queueStudentId) return
+    setQueueBusy(true)
+    try {
+      const res = await fetch('/api/montessori/records', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          studentId: queueStudentId,
+          area: 'practical_life',
+          subArea: '',
+          activityName: queuePopover.unitTitle,
+          status: 'planned',
+        }),
+      })
+      if (res.ok) {
+        const student = montessoriStudents?.find((s) => s.id === queueStudentId)
+        setQueueSuccess(`Queued "${queuePopover.unitTitle}" for ${student?.first_name ?? 'child'}`)
+        setQueuePopover(null)
+        setQueueStudentId('')
+        setTimeout(() => setQueueSuccess(null), 4000)
+      }
+    } catch {
+      // silent
+    } finally {
+      setQueueBusy(false)
+    }
+  }
 
   async function assignPlan(planId: string, approach: Approach) {
     const currentClass = classes.find((c) => c.id === classId)
@@ -512,6 +548,14 @@ export default function CurriculumStarter({
               {successNotice}
             </p>
           )}
+          {queueSuccess && (
+            <p
+              role="status"
+              className="rounded-lg border border-sky-200 bg-sky-50 p-3.5 text-sm text-sky-800"
+            >
+              {queueSuccess}
+            </p>
+          )}
 
           {error && (
             <p
@@ -668,11 +712,73 @@ export default function CurriculumStarter({
                                         </span>
                                         {unit.title}
                                       </div>
-                                      {unit.resources?.length ? (
-                                        <span className="shrink-0 text-xs text-slate-400">
-                                          {unit.resources.length} resource{unit.resources.length > 1 ? 's' : ''}
-                                        </span>
-                                      ) : null}
+                                      <div className="flex items-center gap-2 shrink-0">
+                                        {unit.resources?.length ? (
+                                          <span className="text-xs text-slate-400">
+                                            {unit.resources.length} resource{unit.resources.length > 1 ? 's' : ''}
+                                          </span>
+                                        ) : null}
+                                        {montessoriStudents && montessoriStudents.length > 0 && (
+                                          <div className="relative">
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setQueuePopover(
+                                                  queuePopover?.planId === assignment.plan_id &&
+                                                  queuePopover?.unitTitle === unit.title
+                                                    ? null
+                                                    : { planId: assignment.plan_id, unitTitle: unit.title }
+                                                )
+                                              }
+                                              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-sky-700 border border-slate-200 hover:border-sky-300 rounded-md px-2 py-0.5 transition-colors bg-white hover:bg-sky-50"
+                                              title="Queue for Child"
+                                            >
+                                              <UserPlus className="h-3 w-3" />
+                                              <span>Queue for Child…</span>
+                                            </button>
+                                            {queuePopover?.planId === assignment.plan_id &&
+                                              queuePopover?.unitTitle === unit.title && (
+                                                <div className="absolute right-0 top-full z-20 mt-1 w-56 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+                                                  <p className="mb-2 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                                                    Queue for child
+                                                  </p>
+                                                  <select
+                                                    value={queueStudentId}
+                                                    onChange={(e) => setQueueStudentId(e.target.value)}
+                                                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-sky-400 focus:outline-none mb-2"
+                                                  >
+                                                    <option value="">Select child…</option>
+                                                    {montessoriStudents.map((s) => (
+                                                      <option key={s.id} value={s.id}>
+                                                        {s.first_name} {s.last_name}
+                                                      </option>
+                                                    ))}
+                                                  </select>
+                                                  <div className="flex gap-1.5">
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => {
+                                                        setQueuePopover(null)
+                                                        setQueueStudentId('')
+                                                      }}
+                                                      className="flex-1 rounded-lg border border-slate-200 bg-white py-1.5 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+                                                    >
+                                                      Cancel
+                                                    </button>
+                                                    <button
+                                                      type="button"
+                                                      disabled={!queueStudentId || queueBusy}
+                                                      onClick={handleQueueForChild}
+                                                      className="flex-1 rounded-lg bg-sky-600 py-1.5 text-[11px] font-medium text-white hover:bg-sky-700 disabled:opacity-50"
+                                                    >
+                                                      {queueBusy ? 'Queuing…' : 'Queue'}
+                                                    </button>
+                                                  </div>
+                                                </div>
+                                              )}
+                                          </div>
+                                        )}
+                                      </div>
                                     </div>
                                     {unit.goals && unit.goals.length > 0 && (
                                       <ul className="mt-2 ml-1 list-inside list-disc space-y-0.5 text-xs text-slate-600">

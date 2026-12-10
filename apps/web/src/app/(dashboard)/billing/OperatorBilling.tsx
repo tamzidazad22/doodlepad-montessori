@@ -764,6 +764,32 @@ export default function OperatorBilling({
     }
   }
 
+  const handleDeletePlan = async (plan: TuitionPlan) => {
+    const assignedCount = studentProfiles.filter((s) => s.tuition_plan_id === plan.id).length
+    if (assignedCount > 0) {
+      setError('Cannot delete plan with enrolled students.')
+      return
+    }
+
+    if (!window.confirm(`Are you sure you want to delete the plan "${plan.name}"?`)) {
+      return
+    }
+
+    try {
+      const res = await fetch(`/api/tuition-plans?id=${encodeURIComponent(plan.id)}`, {
+        method: 'DELETE',
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to delete plan')
+      }
+      setPlans((prev) => prev.filter((p) => p.id !== plan.id))
+      setNotice(`Tuition plan "${plan.name}" deleted.`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete plan')
+    }
+  }
+
   const handleOpenEditStudent = (profile: ChildTuitionProfile) => {
     setEditingStudent(profile)
     setStudentForm({
@@ -2137,16 +2163,29 @@ export default function OperatorBilling({
                             </span>
                           </td>
                           <td className="px-4 py-3 text-right">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="h-7 text-xs"
-                              onClick={() => handleOpenEditPlan(p)}
-                            >
-                              <Edit2 className="mr-1 h-3 w-3" />
-                              Edit
-                            </Button>
+                            <div className="flex items-center justify-end gap-1.5">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 text-xs"
+                                onClick={() => handleOpenEditPlan(p)}
+                              >
+                                <Edit2 className="mr-1 h-3 w-3" />
+                                Edit
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 w-7 p-0 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                disabled={assignedCount > 0}
+                                onClick={() => handleDeletePlan(p)}
+                                title={assignedCount > 0 ? 'Cannot delete plan with enrolled students' : 'Delete plan'}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
                           </td>
                         </tr>
                       )

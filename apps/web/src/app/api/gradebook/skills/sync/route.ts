@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { authorizeGradebookClass } from '@/lib/gradebook-access'
-import { syncSkillsFromGoals, syncSkillsFromCurriculumTopics, syncSkillsFromWeeklyThemes } from '@/lib/gradebook-server'
+import { syncSkillsFromGoals, syncSkillsFromCurriculumTopics, syncSkillsFromWeeklyThemes, syncSkillsFromMontessoriAlbums } from '@/lib/gradebook-server'
 import { BAD_BODY, errorResponse, gradebookContext, readBody, serverError } from '@/lib/gradebook-route'
 
 // POST /api/gradebook/skills/sync { classId, source? } -> sync skills from the chosen source.
@@ -18,6 +18,8 @@ export async function POST(req: NextRequest) {
       result = await syncSkillsFromCurriculumTopics(c.ctx.schoolId, access.klass.id, c.ctx.actorId)
     } else if (source === 'weekly_themes') {
       result = await syncSkillsFromWeeklyThemes(c.ctx.schoolId, access.klass.id, c.ctx.actorId)
+    } else if (source === 'montessori_albums') {
+      result = await syncSkillsFromMontessoriAlbums(c.ctx.schoolId, access.klass.id, c.ctx.actorId)
     } else {
       result = await syncSkillsFromGoals(c.ctx.schoolId, access.klass.id, c.ctx.actorId)
     }

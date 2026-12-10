@@ -17,7 +17,7 @@ import { RevisitQueue } from './RevisitQueue'
 import { StudentReportCard } from './StudentReportCard'
 import { gradebookEmptyState, syncResultMessage, type SyncCounts, type SyncMessage } from '@/lib/gradebook-empty-state'
 
-type SyncSource = 'goals' | 'curriculum_topics' | 'weekly_themes'
+type SyncSource = 'goals' | 'curriculum_topics' | 'weekly_themes' | 'montessori_albums'
 
 type ClassOption = { id: string; name: string; studentCount: number }
 type ClassData = {
@@ -610,12 +610,14 @@ export default function GradebookClient({
   role,
   initialTab = 'grid',
   schoolName = '',
+  hasMontessori = false,
 }: {
   classes: ClassOption[]
   initialClassId: string
   role: 'operator' | 'teacher_guide'
   initialTab?: 'grid' | 'revisit' | 'reports'
   schoolName?: string
+  hasMontessori?: boolean
 }) {
   const [classId, setClassId] = useState(initialClassId)
   const [subjectFilter, setSubjectFilter] = useState<string>('All Subjects')
@@ -903,6 +905,20 @@ export default function GradebookClient({
                       <span className="block text-xs text-[var(--slate)]">Track progress by curriculum topics</span>
                     </span>
                   </button>
+                  {hasMontessori && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => syncSkills('montessori_albums')}
+                      className="flex w-full items-start gap-3 px-4 py-2 text-left text-sm hover:bg-[var(--bg-soft)]"
+                    >
+                      <span className="mt-0.5 text-base">🌿</span>
+                      <span>
+                        <span className="block font-semibold text-[var(--navy)]">From Montessori Albums</span>
+                        <span className="block text-xs text-[var(--slate)]">Track progress by AMI album works &amp; areas</span>
+                      </span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     role="menuitem"
@@ -980,7 +996,28 @@ export default function GradebookClient({
           {loading && !data ? (
             <div role="status" className="h-48 animate-pulse rounded-[12px] border border-[var(--line)] bg-white" aria-label="Loading scores" />
           ) : grid && grid.skills.length === 0 ? (
-            <EmptySkills message={gradebookEmptyState({ hasPlans: data?.hasPlans, goalCount: data?.goalCount, skillCount: 0 })} />
+            <div className="space-y-4">
+              {hasMontessori && (
+                <div className="rounded-[12px] border border-emerald-200 bg-emerald-50/50 p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-base font-bold text-emerald-950">Montessori Progress &amp; Album Skills</h2>
+                    <p className="mt-1 text-sm text-emerald-800">
+                      Student progress and presentation stages can be tracked directly here by syncing works from Individualized Montessori Albums.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => syncSkills('montessori_albums')}
+                    disabled={busy || loading}
+                    className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 shadow-sm transition-colors whitespace-nowrap disabled:opacity-50"
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                    Sync from Montessori Albums
+                  </button>
+                </div>
+              )}
+              <EmptySkills message={gradebookEmptyState({ hasPlans: data?.hasPlans, goalCount: data?.goalCount, skillCount: 0 })} />
+            </div>
           ) : grid && grid.rows.length === 0 ? (
             <div className="rounded-[12px] border border-[var(--line)] bg-white p-6">
               <h2 className="text-base font-bold text-[var(--navy)]">No students in this class</h2>

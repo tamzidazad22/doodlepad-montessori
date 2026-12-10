@@ -34,7 +34,6 @@ import {
   Play,
   Volume2,
   Bookmark,
-  Sparkles,
   Copy as CopyIcon,
   PenLine,
   Link as LinkIcon,
@@ -2188,7 +2187,7 @@ export default function AssignmentsClient({
                       rel="noreferrer"
                       className="inline-flex flex-1 items-center gap-1.5 rounded-[9px] border border-amber-200 bg-white px-3 py-2 text-xs font-medium text-amber-900 hover:bg-amber-50"
                     >
-                      <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                      <FileText className="h-3.5 w-3.5 text-amber-500" />
                       <span className="truncate">{studentDraftLink}</span>
                       <ExternalLink className="ml-auto h-3 w-3 shrink-0 text-slate-400" />
                     </a>

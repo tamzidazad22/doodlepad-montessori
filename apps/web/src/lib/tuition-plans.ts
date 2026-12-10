@@ -445,6 +445,12 @@ export function saveInMemoryTuitionPlan(
   return newPlan
 }
 
+export function deleteInMemoryTuitionPlan(id: string): boolean {
+  const initialLength = inMemoryPlans.length
+  inMemoryPlans = inMemoryPlans.filter((p) => p.id !== id)
+  return inMemoryPlans.length < initialLength
+}
+
 export function getInMemoryStudentTuitionProfiles(schoolId?: string): ChildTuitionProfile[] {
   return inMemoryStudentProfiles
 }

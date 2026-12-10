@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useTransition, useMemo } from 'react'
+import React, { useState, useTransition, useMemo, useRef, useEffect } from 'react'
 import {
   type MontessoriArea,
   type MontessoriStatus,
@@ -17,12 +17,13 @@ import {
 import {
   Search,
   Users,
-  Sparkles,
   Plus,
   BookOpen,
   CheckCircle2,
   Printer,
   ChevronRight,
+  ChevronDown,
+  Loader2,
   FileText,
   Trash2,
   X,
@@ -49,14 +50,12 @@ export interface MontessoriClientProps {
   embedded?: boolean
 }
 
-const STATUS_DOTS: Record<MontessoriStatus, string> = {
-  planned: 'bg-slate-400',
-  presented: 'bg-amber-400',
-  practicing: 'bg-sky-400',
-  mastered: 'bg-emerald-500',
+const STATUS_SELECT_STYLES: Record<MontessoriStatus, string> = {
+  planned: 'border-slate-200 bg-slate-50 text-slate-700',
+  presented: 'border-amber-200 bg-amber-50/60 text-amber-800',
+  practicing: 'border-sky-200 bg-sky-50/60 text-sky-800',
+  mastered: 'border-emerald-200 bg-emerald-50/60 text-emerald-800',
 }
-
-const STATUS_CYCLE: MontessoriStatus[] = ['planned', 'presented', 'practicing', 'mastered']
 
 function calculateAge(dateOfBirth?: string | null): string {
   if (!dateOfBirth) return ''
@@ -118,6 +117,30 @@ export default function MontessoriClient({
 
   // Print conference summary modal
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false)
+
+  // Catalog seeding dropdown
+  const [isCatalogMenuOpen, setIsCatalogMenuOpen] = useState(false)
+  const catalogRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!isCatalogMenuOpen) return
+    function handleClickOutside(event: MouseEvent) {
+      if (catalogRef.current && !catalogRef.current.contains(event.target as Node)) {
+        setIsCatalogMenuOpen(false)
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setIsCatalogMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [isCatalogMenuOpen])
 
   // Plan notes saving state
   const [planNotesDraft, setPlanNotesDraft] = useState(initialPlan?.notes || '')
@@ -528,76 +551,24 @@ export default function MontessoriClient({
 
   return (
     <div className={embedded ? 'pb-12' : 'min-h-screen bg-slate-50/50 pb-20'}>
-      {/* Top Banner */}
-      <div className={embedded ? 'rounded-2xl border border-slate-200 bg-white' : 'border-b border-slate-200 bg-white'}>
-        <div className={embedded ? 'p-4 sm:p-6' : 'mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8'}>
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-sm shadow-emerald-200">
-                <BookOpen className="h-6 w-6" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                    Montessori Curriculum
-                  </h1>
-                  <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 border border-emerald-200">
-                    AMI Standards
-                  </span>
-                </div>
-                <p className="text-sm text-slate-500">
-                  Child-wise individualized learning plans, 5 Montessori albums, and observation tracking.
-                </p>
-              </div>
-            </div>
-
-            {selectedStudent && (
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsPrintModalOpen(true)}
-                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 transition-colors"
-                >
-                  <Printer className="h-4 w-4 text-slate-500" />
-                  Print Conference Plan
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleLoadAlbum('all')}
-                  disabled={isPending}
-                  className="inline-flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 transition-colors disabled:opacity-50"
-                  title="Populate the full 5-album AMI catalog (103 works)"
-                >
-                  <Sparkles className="h-4 w-4" />
-                  Load Full AMI Catalog (103 Works)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleLoadAlbum(activeArea)}
-                  disabled={isPending}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50 transition-colors disabled:opacity-50"
-                  title={`Populate standard works for ${activeAreaMeta.label} only`}
-                >
-                  {activeAreaMeta.label} Only
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(true)}
-                  className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-slate-800 transition-colors"
-                >
-                  <Plus className="h-4 w-4" />
-                  Add Custom Activity
-                </button>
-              </div>
-            )}
+      {/* Standalone Header (hidden when embedded in Curriculum tab) */}
+      {!embedded && (
+        <div className="border-b border-slate-200 bg-white">
+          <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              Montessori Albums
+            </h1>
+            <p className="mt-1 text-sm text-slate-500">
+              Individualized learning plans and AMI catalog progression.
+            </p>
           </div>
         </div>
-      </div>
+      )}
 
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className={embedded ? 'space-y-6 pt-1' : 'mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-6'}>
         {/* Minimal Feedback Banner */}
         {noticeMessage && (
-          <div className="mb-6 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 shadow-sm">
+          <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 shadow-sm">
             <div className="flex items-center gap-2.5">
               <CheckCircle2 className="h-5 w-5 text-emerald-600 flex-shrink-0" />
               <span>{noticeMessage}</span>
@@ -611,24 +582,117 @@ export default function MontessoriClient({
             </button>
           </div>
         )}
-        {/* Child Selector Strip */}
-        <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div className="flex items-center gap-2">
+
+        {/* Child Selector Strip & Action Toolbar */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-3">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
                 Children ({students.length})
               </span>
+              <div className="relative w-48 sm:w-64">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Search child by name..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 py-1.5 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                />
+              </div>
             </div>
-            <div className="relative w-full md:w-72">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Search child by name..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-4 text-sm text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-              />
-            </div>
+
+            {selectedStudent && (
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Catalog Seeding Dropdown */}
+                <div className="relative" ref={catalogRef}>
+                  <button
+                    type="button"
+                    onClick={() => setIsCatalogMenuOpen((prev) => !prev)}
+                    disabled={isPending}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 transition-colors disabled:opacity-50"
+                    aria-expanded={isCatalogMenuOpen}
+                    aria-haspopup="true"
+                    title="Load standard AMI curriculum activities"
+                  >
+                    {isPending ? (
+                      <Loader2 className="h-4 w-4 text-slate-500 animate-spin" />
+                    ) : (
+                      <BookOpen className="h-4 w-4 text-slate-500" />
+                    )}
+                    <span>Catalog</span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-150 ${
+                        isCatalogMenuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {isCatalogMenuOpen && (
+                    <div
+                      className="absolute right-0 top-full mt-1.5 z-30 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg ring-1 ring-black/5"
+                      role="menu"
+                    >
+                      <div className="px-2.5 py-1 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                        Load Standard Works
+                      </div>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setIsCatalogMenuOpen(false)
+                          handleLoadAlbum('all')
+                        }}
+                        disabled={isPending}
+                        className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors disabled:opacity-50"
+                      >
+                        <BookOpen className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                        <div>
+                          <div className="font-medium text-slate-900">Full AMI Catalog (103 Works)</div>
+                          <div className="text-xs text-slate-500">All 5 albums sequenced</div>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setIsCatalogMenuOpen(false)
+                          handleLoadAlbum(activeArea)
+                        }}
+                        disabled={isPending}
+                        className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors disabled:opacity-50"
+                      >
+                        <Layers className="h-4 w-4 text-slate-500 mt-0.5 shrink-0" />
+                        <div>
+                          <div className="font-medium text-slate-900">{activeAreaMeta.label} Album Only</div>
+                          <div className="text-xs text-slate-500">Populate {activeAreaMeta.label.toLowerCase()} works</div>
+                        </div>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Print Conference Plan */}
+                <button
+                  type="button"
+                  onClick={() => setIsPrintModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 transition-colors"
+                >
+                  <Printer className="h-4 w-4 text-slate-500" />
+                  <span>Print Plan</span>
+                </button>
+
+                {/* Add Custom Activity */}
+                <button
+                  type="button"
+                  onClick={() => setIsAddModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-slate-800 transition-colors"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Add Activity</span>
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="mt-4 flex gap-2.5 overflow-x-auto pb-2 scrollbar-thin">
@@ -855,7 +919,7 @@ export default function MontessoriClient({
                     onClick={() => handleLoadAlbum(activeArea)}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700"
                   >
-                    <Sparkles className="h-3.5 w-3.5" />
+                    <BookOpen className="h-3.5 w-3.5" />
                     Load AMI Standard {activeAreaMeta.label} Lessons
                   </button>
                 )}
@@ -877,7 +941,7 @@ export default function MontessoriClient({
                       disabled={isPending}
                       className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 shadow-sm disabled:opacity-50"
                     >
-                      <Sparkles className="h-4 w-4" />
+                      <BookOpen className="h-4 w-4" />
                       Load Full AMI Catalog (103 Works)
                     </button>
                     <button
@@ -918,18 +982,6 @@ export default function MontessoriClient({
                           className="px-4 py-3 flex items-center gap-3 hover:bg-slate-50/60 transition-colors cursor-pointer group"
                           onClick={() => handleOpenDrawer(item)}
                         >
-                          {/* Status dot — click to cycle */}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              const idx = STATUS_CYCLE.indexOf(item.status)
-                              handleUpdateStatus(item, STATUS_CYCLE[(idx + 1) % STATUS_CYCLE.length])
-                            }}
-                            className={`h-2.5 w-2.5 rounded-full shrink-0 transition-transform hover:scale-150 ${STATUS_DOTS[item.status]}`}
-                            title={`${MONTESSORI_STATUS_CONFIG[item.status].label} — tap to advance`}
-                          />
-
                           {/* Name + inline hints */}
                           <div className="flex-1 min-w-0 flex items-center gap-2">
                             <span className="text-sm font-medium text-slate-900 truncate">
@@ -945,11 +997,25 @@ export default function MontessoriClient({
                             )}
                           </div>
 
-                          {/* Icon actions */}
+                          {/* Compact status dropdown + icon actions */}
                           <div
-                            className="flex items-center gap-0.5 shrink-0"
+                            className="flex items-center gap-1 shrink-0"
                             onClick={(e) => e.stopPropagation()}
                           >
+                            <select
+                              value={item.status}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) => {
+                                e.stopPropagation()
+                                handleUpdateStatus(item, e.target.value as MontessoriStatus)
+                              }}
+                              className={`text-xs font-medium rounded-lg border px-2 py-1 cursor-pointer focus:outline-none focus:ring-1 focus:ring-offset-0 shrink-0 transition-colors ${STATUS_SELECT_STYLES[item.status]}`}
+                            >
+                              <option value="planned">Planned</option>
+                              <option value="presented">Presented</option>
+                              <option value="practicing">Practicing</option>
+                              <option value="mastered">Mastered</option>
+                            </select>
                             <button
                               type="button"
                               onClick={() => handleOpenDrawer(item)}

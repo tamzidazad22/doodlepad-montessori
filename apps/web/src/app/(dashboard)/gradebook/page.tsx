@@ -3,6 +3,7 @@ import { getRequestUser } from '@/lib/auth/request-user'
 import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { gradebookContext } from '@/lib/gradebook-route'
 import { resolveGradebookTab } from '@/lib/gradebook-report-card'
+import { normalizeModuleVisibility } from '@/lib/modules'
 import GradebookClient from './GradebookClient'
 
 function Notice({ title, body }: { title: string; body: string }) {
@@ -44,9 +45,19 @@ export default async function GradebookPage({
   const params = await searchParams
   const requested = params?.class
   const initialTab = resolveGradebookTab({ tab: params?.tab, view: params?.view })
-  const { data: school } = await result.ctx.db.from('schools').select('name').eq('id', result.ctx.schoolId).maybeSingle()
+  const { data: school } = await result.ctx.db
+    .from('schools')
+    .select('name, module_visibility, philosophy')
+    .eq('id', result.ctx.schoolId)
+    .maybeSingle()
+  const visibility = normalizeModuleVisibility(school?.module_visibility)
+  const hasMontessori = Boolean(
+    (school as unknown as { has_montessori?: boolean })?.has_montessori ||
+    visibility['curriculum.montessori'] ||
+    school?.philosophy === 'montessori'
+  )
   const schoolName = typeof school?.name === 'string' ? school.name : ''
   const initialClassId = classes.find((c) => c.id === requested)?.id ?? classes[0]?.id ?? ''
 
-  return <GradebookClient classes={classes} initialClassId={initialClassId} role={isOperatorRole(role) ? 'operator' : 'teacher_guide'} initialTab={initialTab} schoolName={schoolName} />
+  return <GradebookClient classes={classes} initialClassId={initialClassId} role={isOperatorRole(role) ? 'operator' : 'teacher_guide'} initialTab={initialTab} schoolName={schoolName} hasMontessori={hasMontessori} />
 }

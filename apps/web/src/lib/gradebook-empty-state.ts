@@ -13,7 +13,7 @@ export type SyncCounts = {
   /** Whether the class has any curriculum plan assigned. */
   hasPlans?: boolean | null
   /** Which sync source produced this result. */
-  source?: 'curriculum_topics' | 'weekly_themes' | 'goals' | null
+  source?: 'curriculum_topics' | 'weekly_themes' | 'goals' | 'montessori_albums' | null
 }
 
 export type EmptyStateInput = {
@@ -39,6 +39,11 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const NO_PLAN_BODY = 'This class has no curriculum plan yet. Assign one in Curriculum, then sync its goals here, or add a skill yourself.'
 const NO_GOALS_BODY = "The plans assigned to this class don't have learning goals yet. Add goals to an activity, or add a skill yourself."
 const GENERIC_BODY = "Sync skills from this class's lesson goals, or add one yourself."
+
+const montessoriAlbumsUpToDate = (found: number, archivedNote: string): SyncMessage => ({
+  tone: 'info',
+  text: `Montessori albums already up to date. ${found === 1 ? 'The 1 album work is' : `All ${found} album works are`} already skills.${archivedNote ? ` ${archivedNote}` : ''}`,
+})
 
 /** Title and body for a class grid that has no skills. Unknown inputs fall back to the generic message. */
 export function gradebookEmptyState(input: EmptyStateInput): EmptyStateMessage {
@@ -66,12 +71,14 @@ export function syncResultMessage(result: SyncCounts | null | undefined): SyncMe
     const label =
       src === 'curriculum_topics' ? 'curriculum topics' :
       src === 'weekly_themes' ? 'weekly themes' :
+      src === 'montessori_albums' ? 'Montessori albums' :
       'class goals'
     const text = `Added ${plural(created, 'skill', 'skills')} from ${label}.`
     return { tone: 'success', text: archivedNote ? `${text} ${archivedNote}` : text }
   }
   if (found === 0) {
     if (src === 'weekly_themes') return { tone: 'info', text: 'No weekly themes or focus skills were found for this school, so no skills were added.' }
+    if (src === 'montessori_albums') return montessoriAlbumsUpToDate(found, archivedNote)
     if (result?.hasPlans === false) return { tone: 'info', text: NO_PLAN_BODY }
     if (result?.hasPlans === true) return { tone: 'info', text: NO_GOALS_BODY }
     return { tone: 'info', text: 'No goals were found for this class, so no skills were added.' }
@@ -88,6 +95,7 @@ export function syncResultMessage(result: SyncCounts | null | undefined): SyncMe
   if (src === 'weekly_themes') {
     return { tone: 'info', text: `Weekly themes already up to date. ${found === 1 ? 'The 1 theme is' : `All ${found} themes are`} already skills.${archivedNote ? ` ${archivedNote}` : ''}` }
   }
+  if (src === 'montessori_albums') return montessoriAlbumsUpToDate(found, archivedNote)
   const all = found === 1 ? 'The 1 goal from this class is already a skill.' : `All ${found} goals from this class are skills.`
   return { tone: 'info', text: `Already up to date. ${all}${archivedNote ? ` ${archivedNote}` : ''}` }
 }

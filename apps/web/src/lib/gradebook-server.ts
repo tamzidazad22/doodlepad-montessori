@@ -9,6 +9,7 @@ import {
   type GradebookSkill,
   type ScoreInput,
 } from '@/lib/gradebook'
+import { MONTESSORI_ALBUM_CATALOG, MONTESSORI_AREAS } from '@/lib/montessori'
 
 // Tenant-scoped gradebook data access (GB-1). Callers must already have authorized the actor for
 // the school (see workflow-access.ts). The admin client bypasses RLS, so every query here filters
@@ -91,6 +92,17 @@ export type SyncSkillsResult = {
 }
 
 const normalizeSkillName = (name: string) => name.replace(/\s+/g, ' ').trim().toLowerCase()
+
+const AREA_LABELS: Record<string, string> = {
+  practical_life: 'Practical Life',
+  sensorial: 'Sensorial',
+  language: 'Language',
+  mathematics: 'Mathematics',
+  cultural: 'Cultural',
+}
+
+const montessoriAreaLabel = (area: string) =>
+  AREA_LABELS[area] || MONTESSORI_AREAS.find((entry) => entry.key === area)?.label || area
 
 /** Plan ids from a class's `assignments` column. */
 export function planIdsFromAssignments(assignments: unknown): string[] {
@@ -325,6 +337,68 @@ export async function syncSkillsFromWeeklyThemes(
     else if (error.code !== '23505') throw new Error('Skills could not be created from weekly themes.')
   }
   return { ...base, created, alreadyPresent: candidates.length - archivedSkipped - created, source: 'weekly_themes' as const }
+}
+
+/** Syncs skills from built-in and recorded Montessori album works (never duplicates, never deletes). */
+export async function syncSkillsFromMontessoriAlbums(
+  schoolId: string,
+  classId: string,
+  actorId: string,
+): Promise<SyncSkillsResult & { source: 'montessori_albums' }> {
+  const db = admin()
+  const { data: recordedWorks } = await db
+    .from('montessori_lesson_records')
+    .select('area, sub_area, activity_name')
+    .eq('school_id', schoolId)
+
+  const candidates: { name: string; subject: string; description: string; source_goal: string }[] = []
+  const seen = new Set<string>()
+  for (const work of [...MONTESSORI_ALBUM_CATALOG, ...(recordedWorks ?? [])] as {
+    area: string
+    sub_area?: string | null
+    activity_name?: string | null
+  }[]) {
+    const name = (work.activity_name ?? '').trim().slice(0, 160)
+    if (!name) continue
+    const key = name.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    const area = work.area ?? ''
+    const areaLabel = montessoriAreaLabel(area)
+    candidates.push({
+      name,
+      subject: areaLabel,
+      description: work.sub_area ? `${work.sub_area}` : '',
+      source_goal: `Montessori Album: ${areaLabel}`,
+    })
+  }
+
+  const existing = await listSkills(schoolId, { classId, includeArchived: true })
+  const scoped = existing.filter((s) => s.class_id === classId || s.class_id === null)
+  const activeNames = new Set(scoped.filter((s) => !s.archived).map((s) => normalizeSkillName(s.name)))
+  const archivedNames = new Set(scoped.filter((s) => s.archived).map((s) => normalizeSkillName(s.name)))
+  const fresh = candidates.filter((c) => !activeNames.has(c.name.toLowerCase()) && !archivedNames.has(c.name.toLowerCase()))
+  const archivedSkipped = candidates.filter((c) => !activeNames.has(c.name.toLowerCase()) && archivedNames.has(c.name.toLowerCase())).length
+  const base = { goalsFound: candidates.length, archivedSkipped, hasPlans: true }
+  if (!fresh.length) return { ...base, created: 0, alreadyPresent: candidates.length - archivedSkipped, source: 'montessori_albums' as const }
+
+  let created = 0
+  for (const [i, c] of fresh.entries()) {
+    const { error } = await db.from('gradebook_skills').insert({
+      school_id: schoolId,
+      class_id: classId,
+      subject: c.subject,
+      name: c.name,
+      description: c.description,
+      source: 'custom',
+      source_goal: c.source_goal,
+      sort_order: existing.length + i,
+      created_by: actorId,
+    })
+    if (!error) created += 1
+    else if (error.code !== '23505') throw new Error('Skills could not be created from Montessori albums.')
+  }
+  return { ...base, created, alreadyPresent: candidates.length - archivedSkipped - created, source: 'montessori_albums' as const }
 }
 
 /**

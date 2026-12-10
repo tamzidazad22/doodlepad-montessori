@@ -284,6 +284,15 @@ export default function CurriculumClient({
               classes={classes}
               subjects={subjects}
               plans={plans}
+              montessoriStudents={
+                hasMontessori && initialMontessoriStudents?.length > 0
+                  ? initialMontessoriStudents.map((s) => ({
+                      id: s.student_id,
+                      first_name: s.first_name,
+                      last_name: s.last_name,
+                    }))
+                  : undefined
+              }
               onClassUpdated={(updatedClass) => {
                 setClasses((current) =>
                   current.map((c) => (c.id === updatedClass.id ? { ...c, ...updatedClass } : c)),

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { BookOpen, ChevronRight, Loader2, Plus, Sparkles, Trash2, X } from 'lucide-react'
+import { BookOpen, ChevronRight, Loader2, Plus, Trash2, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -313,7 +313,7 @@ export default function ParentCoursesClient({ initialCourses }: { initialCourses
           </p>
         </div>
         <Button onClick={() => setAiDialogOpen(true)} variant="outline" className="gap-2 shrink-0 self-start">
-          <Sparkles className="h-4 w-4" /> Generate with AI
+          <BookOpen className="h-4 w-4" /> Generate with AI
         </Button>
       </div>
 
@@ -369,7 +369,7 @@ export default function ParentCoursesClient({ initialCourses }: { initialCourses
                   <Plus className="h-4 w-4" /> Create first course
                 </Button>
                 <Button onClick={() => setAiDialogOpen(true)} variant="outline" className="mt-2 gap-2">
-                  <Sparkles className="h-4 w-4" /> Generate with AI
+                  <BookOpen className="h-4 w-4" /> Generate with AI
                 </Button>
               </CardContent>
             </Card>
@@ -431,7 +431,7 @@ export default function ParentCoursesClient({ initialCourses }: { initialCourses
             Want a headstart? Generate a complete course with AI — modules, articles, and quizzes included.
           </p>
           <Button onClick={() => setAiDialogOpen(true)} size="sm" variant="outline" className="gap-1.5 shrink-0 border-[var(--emerald)] text-[var(--emerald-dark)] hover:bg-white">
-            <Sparkles className="h-3.5 w-3.5" /> Generate with AI
+            <BookOpen className="h-3.5 w-3.5" /> Generate with AI
           </Button>
         </div>
         <div className="max-w-2xl space-y-6 rounded-[13px] border border-[var(--line)] bg-white p-6 shadow-sm">
@@ -530,7 +530,7 @@ export default function ParentCoursesClient({ initialCourses }: { initialCourses
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-[var(--emerald)]" />
+              <BookOpen className="h-5 w-5 text-[var(--emerald)]" />
               Generate Parent Course with AI
             </DialogTitle>
             <p className="mt-1 text-sm text-[var(--slate)]">
@@ -603,7 +603,7 @@ export default function ParentCoursesClient({ initialCourses }: { initialCourses
                 Cancel
               </Button>
               <Button onClick={handleGenerateCourse} disabled={generating || !aiPrompt.trim()} className="gap-2">
-                {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <BookOpen className="h-4 w-4" />}
                 {generating ? 'Generating…' : 'Generate course'}
               </Button>
             </div>

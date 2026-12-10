@@ -284,3 +284,20 @@ test('TuitionPlan supports all billing frequencies including quarterly, annual, 
   }
 })
 
+test('deleteInMemoryTuitionPlan removes plan from memory', () => {
+  const plan = tp.saveInMemoryTuitionPlan({
+    name: 'Temporary Test Plan',
+    amount: 500,
+    schedule_days: 2,
+  })
+  const beforePlans = tp.getInMemoryTuitionPlans()
+  assert.ok(beforePlans.some((p) => p.id === plan.id))
+
+  const deleted = tp.deleteInMemoryTuitionPlan(plan.id)
+  assert.equal(deleted, true)
+
+  const afterPlans = tp.getInMemoryTuitionPlans()
+  assert.equal(afterPlans.some((p) => p.id === plan.id), false)
+})
+
+

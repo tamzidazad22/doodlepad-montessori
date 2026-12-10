@@ -7,6 +7,7 @@ import {
   STARTER_TUITION_PLANS,
   getInMemoryTuitionPlans,
   saveInMemoryTuitionPlan,
+  deleteInMemoryTuitionPlan,
   getInMemoryStudentTuitionProfiles,
   updateInMemoryStudentTuition,
   calculateFamilyTuitionBatch,
@@ -406,4 +407,125 @@ export async function PATCH(req: NextRequest) {
     updated_in_db: updatedInDb,
     student: profile,
   })
+}
+
+/**
+ * DELETE /api/tuition-plans
+ * Delete a tuition plan if no students are assigned to it.
+ */
+export async function DELETE(req: NextRequest) {
+  let schoolId: string | null = null
+
+  try {
+    const supabase = await createClient()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+
+    if (user) {
+      const role = getUserRole(user)
+      if (role === 'operator') {
+        const admin = createAdminClient()
+        const { data: school } = await admin
+          .from('schools')
+          .select('id')
+          .eq('operator_id', user.id)
+          .maybeSingle()
+        if (school) schoolId = school.id as string
+      }
+    }
+  } catch {
+    // Auth fallback
+  }
+
+  // Extract 'id' from searchParams or json body
+  let id = req.nextUrl.searchParams.get('id')
+  if (!id) {
+    try {
+      const body = await req.json()
+      if (body && typeof body.id === 'string') {
+        id = body.id
+      }
+    } catch {
+      // Body parsing error / empty body
+    }
+  }
+
+  id = id?.trim() || null
+  if (!id) {
+    return fail('Plan ID is required.', 400)
+  }
+
+  const querySchoolId = req.nextUrl.searchParams.get('school_id')
+  if (!schoolId && querySchoolId) {
+    schoolId = querySchoolId
+  }
+
+  // Check if any students in 'student_profiles' (or 'students') have tuition_plan_id == id
+  if (schoolId) {
+    try {
+      const admin = createAdminClient()
+      const studentQuery = admin
+        .from('students')
+        .select('id', { count: 'exact', head: true })
+        .eq('tuition_plan_id', id)
+        .eq('school_id', schoolId)
+
+      const { count, error } = await studentQuery
+      if (!error && typeof count === 'number' && count > 0) {
+        return fail('Cannot delete plan: active students are enrolled. Reassign them first.', 409)
+      }
+    } catch {
+      // Fallback
+    }
+  } else {
+    try {
+      const admin = createAdminClient()
+      const { count, error } = await admin
+        .from('students')
+        .select('id', { count: 'exact', head: true })
+        .eq('tuition_plan_id', id)
+
+      if (!error && typeof count === 'number' && count > 0) {
+        return fail('Cannot delete plan: active students are enrolled. Reassign them first.', 409)
+      }
+    } catch {
+      // Fallback
+    }
+  }
+
+  // Check in-memory profiles as well (fallback / demo store)
+  const memProfiles = getInMemoryStudentTuitionProfiles(schoolId || undefined)
+  const memEnrolled = memProfiles.filter((p) => p.tuition_plan_id === id)
+  if (memEnrolled.length > 0) {
+    return fail('Cannot delete plan: active students are enrolled. Reassign them first.', 409)
+  }
+
+  // Delete the record from 'tuition_plans' where 'id = id' (and 'school_id = schoolId' if schoolId exists)
+  if (schoolId) {
+    try {
+      const admin = createAdminClient()
+      await admin
+        .from('tuition_plans')
+        .delete()
+        .eq('id', id)
+        .eq('school_id', schoolId)
+    } catch {
+      // Fallback
+    }
+  } else {
+    try {
+      const admin = createAdminClient()
+      await admin
+        .from('tuition_plans')
+        .delete()
+        .eq('id', id)
+    } catch {
+      // Fallback
+    }
+  }
+
+  deleteInMemoryTuitionPlan(id)
+
+  return NextResponse.json({ success: true, deleted_id: id })
 }
