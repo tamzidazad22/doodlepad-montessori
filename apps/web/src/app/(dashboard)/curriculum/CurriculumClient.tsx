@@ -233,8 +233,8 @@ export default function CurriculumClient({
             <FolderTabs
               className="mt-4"
               tabs={[
-                { id: 'units', label: 'Curriculum & Units' },
-                { id: 'montessori', label: 'Montessori Curriculum' },
+                { id: 'units', label: 'Units & Themes' },
+                { id: 'montessori', label: 'Montessori Albums' },
               ]}
               activeTab={activeTab}
               onChange={handleTabChange}
