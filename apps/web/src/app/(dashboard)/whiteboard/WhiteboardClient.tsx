@@ -1366,11 +1366,10 @@ function Studio({
       <div className="border-b border-[var(--line)] pb-3">
         <FolderTabs
           tabs={[
-            { id: 'canvas', label: 'Live Canvas', icon: '🎨' },
+            { id: 'canvas', label: 'Live Canvas' },
             {
               id: 'boards',
               label: 'My Boards',
-              icon: '📁',
               badge: myBoards.length > 0 ? (
                 <span className="ml-1 inline-flex items-center justify-center rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-[10px] font-bold text-white">
                   {myBoards.length}
