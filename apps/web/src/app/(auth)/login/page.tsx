@@ -356,13 +356,6 @@ function LoginContent() {
             initialLearner={params.get('learner') || ''}
           />
 
-          <p className="mt-6 text-center text-sm text-gray-500">
-            New school?{' '}
-            <Link href="/pilot" className="text-[var(--emerald-dark)] font-medium hover:underline">
-              Request a pilot
-            </Link>
-          </p>
-
           <div className="mt-4 flex items-center justify-center gap-4 text-xs text-slate-400">
             <Link href="/privacy" className="hover:text-slate-600 transition">
               Privacy Policy
