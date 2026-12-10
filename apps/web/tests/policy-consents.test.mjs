@@ -84,13 +84,13 @@ test('SchoolParentsTab contains View Consent Agreement button and renders modal'
   assert.match(content, /<ConsentAgreementModal\s+open=\{showAgreement\}/, 'Must render ConsentAgreementModal')
 })
 
-test('SettingsClient contains View Consent Agreement button and renders modal', () => {
+test("SettingsClient does not duplicate policy consents table or modal", () => {
   const content = readFileSync(
-    path.join(webDir, 'src/app/(dashboard)/settings/SettingsClient.tsx'),
-    'utf8',
+    path.join(webDir, "src/app/(dashboard)/settings/SettingsClient.tsx"),
+    "utf8",
   )
-  assert.match(content, /View Consent Agreement/, 'Must contain View Consent Agreement button')
-  assert.match(content, /<ConsentAgreementModal\s+open=\{showAgreement\}/, 'Must render ConsentAgreementModal')
+  assert.doesNotMatch(content, /id="policy-consents"/, "Must not duplicate policy-consents section")
+  assert.doesNotMatch(content, /<ConsentAgreementModal/, "Must not render ConsentAgreementModal")
 })
 
 test('ConsentAgreementModal exists and renders agreement title and sections 1-6', () => {

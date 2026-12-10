@@ -55,6 +55,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
   }
   if (isOperatorRole(role)) {
     if (matchesPath(path, '/dashboard')) return 'home'
+    if (matchesPath(path, '/profile')) return 'profile'
     if (matchesPath(path, '/attendance') || matchesPath(path, '/daily-log')) return 'attendance'
     if (matchesPath(path, '/enrolment')) return 'enrolment'
     if (matchesPath(path, '/families')) return 'families'
@@ -136,6 +137,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           groupTitle: 'Overview',
           links: [
             { href: '/dashboard', label: 'Dashboard', section: 'home', icon: 'home' },
+            { href: '/profile', label: 'Profile', section: 'profile', icon: 'profile' },
           ],
         },
         {
@@ -193,6 +195,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           groupTitle: 'Overview',
           links: [
             { href: '/dashboard', label: 'Dashboard', section: 'home', icon: 'home' },
+            { href: '/profile', label: 'Profile', section: 'profile', icon: 'profile' },
           ],
         },
         {
@@ -252,6 +255,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         groupTitle: 'Overview',
         links: [
           { href: '/dashboard', label: 'Dashboard', section: 'home', icon: 'home' },
+          { href: '/profile', label: 'Profile', section: 'profile', icon: 'profile' },
         ],
       },
       {

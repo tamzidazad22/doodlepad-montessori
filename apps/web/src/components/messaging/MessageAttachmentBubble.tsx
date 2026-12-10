@@ -83,7 +83,7 @@ export default function MessageAttachmentBubble({
       <div
         className={`my-1.5 w-full max-w-md overflow-hidden rounded-xl border p-2 ${
           outgoing
-            ? 'bg-white/10 border-white/20 text-white'
+            ? 'bg-white/80 border-emerald-200 text-[var(--navy)]'
             : 'bg-[var(--bg-soft)] border-[var(--line)] text-[var(--navy)]'
         }`}
       >
@@ -108,7 +108,7 @@ export default function MessageAttachmentBubble({
             target="_blank"
             rel="noopener noreferrer"
             className={`inline-flex items-center gap-1 text-[11px] font-medium hover:underline shrink-0 ${
-              outgoing ? 'text-white hover:text-white' : 'text-blue-600 hover:text-blue-800'
+              outgoing ? 'text-emerald-700 hover:text-emerald-800' : 'text-blue-600 hover:text-blue-800'
             }`}
           >
             <Download className="h-3 w-3" />
@@ -155,7 +155,7 @@ export default function MessageAttachmentBubble({
               target="_blank"
               rel="noopener noreferrer"
               className={`hover:underline ${
-                outgoing ? 'text-white hover:text-white' : 'text-blue-600 hover:text-blue-800'
+                outgoing ? 'text-emerald-700 hover:text-emerald-800' : 'text-blue-600 hover:text-blue-800'
               }`}
               title="Download image"
             >

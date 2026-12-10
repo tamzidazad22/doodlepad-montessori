@@ -2,8 +2,7 @@
 
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
-import { CheckCircle2, FileText } from 'lucide-react'
-import ConsentAgreementModal from '@/components/compliance/ConsentAgreementModal'
+import { CheckCircle2 } from 'lucide-react'
 import AccountSettings from '@/components/AccountSettings'
 import IntegrationsSettings from '@/components/IntegrationsSettings'
 import SchoolGrades from '@/components/SchoolGrades'
@@ -71,7 +70,6 @@ const SETTINGS_SECTIONS = [
   { id: 'school-model', label: 'School model' },
   { id: 'integrations', label: 'Integrations' },
   { id: 'account', label: 'Account' },
-  { id: 'policy-consents', label: 'Policy Consents' },
 ]
 
 /** Every IANA time zone the browser knows, with the school's current one always included. */
@@ -104,23 +102,12 @@ function Section({
   )
 }
 
-type ConsentFamily = {
-  id: string
-  name: string
-  email: string
-  children_names: string
-  policies_consented_at: string | null
-  policies_consented_by: string | null
-}
-
 export default function SettingsClient({
   initialSchool,
   email,
-  consentFamilies = [],
 }: {
   initialSchool: School
   email: string
-  consentFamilies?: ConsentFamily[]
 }) {
   const router = useRouter()
   const [name, setName] = useState(initialSchool?.name || '')
@@ -153,7 +140,6 @@ export default function SettingsClient({
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
-  const [showAgreement, setShowAgreement] = useState(false)
   // The device's own time zone, read after hydration so the server and browser markup agree.
   const browserZone = useSyncExternalStore(
     () => () => {},
@@ -675,85 +661,9 @@ export default function SettingsClient({
           description="Your own sign-in details. These are separate from the school's settings above and save on their own."
         >
           <AccountSettings email={email} />
+          <p className="mt-3 text-xs text-slate-500">Looking for your organization credentials, role, or identity overview? Visit your <a href="/profile" className="font-semibold text-[var(--navy)] underline underline-offset-2 hover:text-[var(--navy)]">Profile</a> under Overview.</p>
         </Section>
       </div>
-
-      <div className="mt-10">
-        <Section
-          id="policy-consents"
-          title="Parent Policy &amp; Privacy Consents"
-          description="Track which families have signed the Doodlepad Student Data Privacy Notice."
-        >
-          <div className="mb-4">
-            <button
-              type="button"
-              onClick={() => setShowAgreement(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-white px-3 py-2 text-xs font-bold text-[var(--navy)] shadow-xs transition-all hover:border-[var(--navy)] hover:bg-slate-50"
-            >
-              <FileText className="h-4 w-4 text-slate-500" aria-hidden="true" />
-              View Consent Agreement
-            </button>
-          </div>
-          {consentFamilies.length === 0 ? (
-            <p className="text-sm text-[var(--slate)]">No families found.</p>
-          ) : (
-            <>
-              <div className="overflow-x-auto rounded-[13px] border border-[var(--line)]">
-                <table className="w-full text-sm">
-                  <thead className="border-b border-[var(--line)] bg-[var(--bg-soft)] text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
-                    <tr>
-                      <th className="px-4 py-3 text-left">Parent / Family</th>
-                      <th className="px-4 py-3 text-left">Children</th>
-                      <th className="px-4 py-3 text-left">Status</th>
-                      <th className="px-4 py-3 text-left">Signed By</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--line)]">
-                    {consentFamilies.map((f) => (
-                      <tr key={f.id} className="hover:bg-[var(--bg-soft)]">
-                        <td className="px-4 py-3">
-                          <p className="font-semibold text-[var(--navy)]">{f.name}</p>
-                          <p className="text-xs text-[var(--slate)]">{f.email}</p>
-                        </td>
-                        <td className="px-4 py-3 text-[var(--slate)]">{f.children_names || '—'}</td>
-                        <td className="px-4 py-3">
-                          {f.policies_consented_at ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200">
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                              Signed &middot;{' '}
-                              {new Date(f.policies_consented_at).toLocaleDateString('en-GB', {
-                                day: 'numeric',
-                                month: 'short',
-                                year: 'numeric',
-                              })}
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-700 ring-1 ring-amber-200">
-                              <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-                              Pending
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-xs text-[var(--slate)]">
-                          {f.policies_consented_by === 'system_grandfathered'
-                            ? 'Auto-grandfathered'
-                            : f.policies_consented_by || '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p className="mt-3 text-xs text-[var(--slate)]">
-                {consentFamilies.filter((f) => f.policies_consented_at).length} of{' '}
-                {consentFamilies.length} families have signed.
-              </p>
-            </>
-          )}
-        </Section>
-      </div>
-
-      <ConsentAgreementModal open={showAgreement} onClose={() => setShowAgreement(false)} />
     </div>
   )
 }

@@ -31,6 +31,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Presentation,
+  User,
 } from 'lucide-react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { createClient } from '@/lib/supabase/client'
@@ -54,6 +55,8 @@ const membershipKey = (membership: SchoolMembership) =>
 
 const icons = {
   home: LayoutDashboard,
+  profile: User,
+  user: User,
   attendance: Clock,
   work: FileText,
   people: Users,

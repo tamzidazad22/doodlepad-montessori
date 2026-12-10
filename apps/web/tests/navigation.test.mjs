@@ -26,6 +26,7 @@ test('operator has grouped navigation sections', () => {
     groups.flatMap((g) => g.links).map((l) => l.label),
     [
       'Dashboard',
+      'Profile',
       'Messages',
       'Announcements',
       'Newsletters',
@@ -78,6 +79,7 @@ test('operator routes map accurately to active section indicators', () => {
   assert.equal(n.navigationSection('operator', '/billing'), 'billing')
   assert.equal(n.navigationSection('operator', '/payroll'), 'payroll')
   assert.equal(n.navigationSection('operator', '/settings'), 'settings')
+  assert.equal(n.navigationSection('operator', '/profile'), 'profile')
 })
 
 test('people tabs list families first, and billing links keep their active tab', () => {
