@@ -249,10 +249,10 @@ export function drawObject(ctx: CanvasRenderingContext2D, o: BoardObject) {
     ctx.font = `600 ${o.size}px "Plus Jakarta Sans", system-ui, sans-serif`
     ctx.textBaseline = 'top'
     if (o.variant === 'sticky') {
-      const minW = 160
-      const minH = 120
-      const contentW = Math.max(...lines.map((l: string) => ctx.measureText(l).width), 60) + 36
-      const contentH = lines.length * o.size * 1.35 + 32
+      const minW = Math.max(160, Math.round(o.size * 4.8))
+      const minH = Math.max(120, Math.round(o.size * 3.6))
+      const contentW = Math.max(...lines.map((l: string) => ctx.measureText(l).width), 60) + Math.max(36, Math.round(o.size * 1.1))
+      const contentH = lines.length * o.size * 1.35 + Math.max(32, Math.round(o.size * 1.0))
       const w = Math.max(minW, contentW)
       const h = Math.max(minH, contentH)
 
@@ -459,6 +459,9 @@ export type BoardCanvasProps = {
   onChange: (next: BoardObject[]) => void
   onActivity?: () => void
   className?: string
+  selectedId?: string | null
+  onSelectId?: (id: string | null) => void
+  initialSelectedId?: string | null
 }
 
 const EMPTY_LAYERS: BoardObject[][] = []
@@ -469,8 +472,12 @@ function findObjectAt(objs: BoardObject[], bx: number, by: number): BoardObject 
     if (o.type === 'text') {
       const lines = o.text.split('\n')
       if (o.variant === 'sticky') {
-        const w = Math.max(160, Math.max(...lines.map((l) => l.length * o.size * 0.6), 60) + 36)
-        const h = Math.max(120, lines.length * o.size * 1.35 + 32)
+        const minW = Math.max(160, Math.round(o.size * 4.8))
+        const minH = Math.max(120, Math.round(o.size * 3.6))
+        const contentW = Math.max(...lines.map((l) => l.length * o.size * 0.6), 60) + Math.max(36, Math.round(o.size * 1.1))
+        const contentH = lines.length * o.size * 1.35 + Math.max(32, Math.round(o.size * 1.0))
+        const w = Math.max(minW, contentW)
+        const h = Math.max(minH, contentH)
         if (bx >= o.x && bx <= o.x + w && by >= o.y && by <= o.y + h) return o
       } else {
         const w = Math.max(...lines.map((l) => l.length * o.size * 0.6), 50) + 16
@@ -509,6 +516,9 @@ export default function BoardCanvas({
   onChange,
   onActivity,
   className,
+  selectedId: controlledSelectedId,
+  onSelectId,
+  initialSelectedId,
 }: BoardCanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -529,7 +539,16 @@ export default function BoardCanvas({
   const [textEdit, setTextEdit] = useState<TextEditState | null>(null)
   const textEditRef = useRef<TextEditState | null>(null)
   textEditRef.current = textEdit
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [internalSelectedId, setInternalSelectedId] = useState<string | null>(initialSelectedId ?? null)
+  const selectedId = controlledSelectedId !== undefined ? controlledSelectedId : internalSelectedId
+
+  const setSelectedId = useCallback(
+    (id: string | null) => {
+      setInternalSelectedId(id)
+      onSelectId?.(id)
+    },
+    [onSelectId]
+  )
 
   useLayoutEffect(() => {
     const el = wrapRef.current
@@ -620,12 +639,13 @@ export default function BoardCanvas({
       try {
         const imageObj = await processImageFile(file, bx, by)
         onChange([...objects, imageObj])
+        setSelectedId(imageObj.id)
         onActivity?.()
       } catch (err) {
         console.error('Failed to insert image:', err)
       }
     },
-    [readOnly, objects, onChange, onActivity]
+    [readOnly, objects, onChange, onActivity, setSelectedId]
   )
 
   useEffect(() => {
@@ -980,7 +1000,7 @@ export default function BoardCanvas({
           onDragOver={onDragOver}
           onDrop={onDrop}
         />
-        {selBounds && !textEdit && (
+        {tool === 'select' && selBounds && !textEdit && (
           <svg
             className="pointer-events-none absolute inset-0"
             style={{ width: scaledWidth, height: scaledHeight }}

@@ -273,9 +273,43 @@ export function safeFamilyUpdate(r: FamilyUpdate) {
     published_at: r.published_at,
   }
 }
+export function normalizeTimeZone(zone?: string | null): string {
+  if (!zone || typeof zone !== 'string') return 'America/New_York'
+  const trimmed = zone.trim()
+  if (!trimmed) return 'America/New_York'
+
+  const upper = trimmed.toUpperCase()
+  const map: Record<string, string> = {
+    CST: 'America/Chicago',
+    CDT: 'America/Chicago',
+    CT: 'America/Chicago',
+    EST: 'America/New_York',
+    EDT: 'America/New_York',
+    ET: 'America/New_York',
+    PST: 'America/Los_Angeles',
+    PDT: 'America/Los_Angeles',
+    PT: 'America/Los_Angeles',
+    MST: 'America/Denver',
+    MDT: 'America/Denver',
+    MT: 'America/Denver',
+    AKST: 'America/Anchorage',
+    AKDT: 'America/Anchorage',
+    HST: 'Pacific/Honolulu',
+    HDT: 'Pacific/Honolulu',
+  }
+  if (map[upper]) return map[upper]
+
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: trimmed })
+    return trimmed
+  } catch {
+    return 'America/New_York'
+  }
+}
 export function zonedInput(iso: string, zone: string) {
+  const normalizedZone = normalizeTimeZone(zone)
   const p = new Intl.DateTimeFormat('en-CA', {
-    timeZone: zone,
+    timeZone: normalizedZone,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -287,10 +321,11 @@ export function zonedInput(iso: string, zone: string) {
   return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`
 }
 export function zonedIso(input: string, zone: string) {
+  const normalizedZone = normalizeTimeZone(zone)
   let guess = Date.parse(input + 'Z')
   if (!Number.isFinite(guess)) throw new Error('Choose a valid date and time.')
   for (let i = 0; i < 3; i++) {
-    const rendered = zonedInput(new Date(guess).toISOString(), zone)
+    const rendered = zonedInput(new Date(guess).toISOString(), normalizedZone)
     const delta = Date.parse(input + 'Z') - Date.parse(rendered + 'Z')
     if (!delta) return new Date(guess).toISOString()
     guess += delta

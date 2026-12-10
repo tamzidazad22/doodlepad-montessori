@@ -582,8 +582,12 @@ export function getObjectBounds(o: BoardObject): ObjectBounds | null {
   if (o.type === 'text') {
     const lines = o.text.split('\n')
     if (o.variant === 'sticky') {
-      const w = Math.max(160, Math.max(...lines.map((l) => l.length * o.size * 0.6), 60) + 36)
-      const h = Math.max(120, lines.length * o.size * 1.35 + 32)
+      const minW = Math.max(160, Math.round(o.size * 4.8))
+      const minH = Math.max(120, Math.round(o.size * 3.6))
+      const contentW = Math.max(...lines.map((l) => l.length * o.size * 0.6), 60) + Math.max(36, Math.round(o.size * 1.1))
+      const contentH = lines.length * o.size * 1.35 + Math.max(32, Math.round(o.size * 1.0))
+      const w = Math.max(minW, contentW)
+      const h = Math.max(minH, contentH)
       return { x: o.x, y: o.y, w, h }
     }
     const w = Math.max(...lines.map((l) => l.length * o.size * 0.6), 50) + 16
@@ -745,17 +749,18 @@ export function resizeBoardObject(
     else scaleFactor = Math.max(scaleX, scaleY)
 
     const newSize = Math.max(12, Math.min(120, Math.round(o.size * scaleFactor)))
-    const ratio = newSize / o.size
+    const nextObj: BoardObject = { ...o, size: newSize }
+    const nextBounds = getObjectBounds(nextObj) ?? bounds
 
     let newX = o.x
     let newY = o.y
     if (corner === 'tl') {
-      newX = o.x + origW * (1 - ratio)
-      newY = o.y + origH * (1 - ratio)
+      newX = o.x + bounds.w - nextBounds.w
+      newY = o.y + bounds.h - nextBounds.h
     } else if (corner === 'tr') {
-      newY = o.y + origH * (1 - ratio)
+      newY = o.y + bounds.h - nextBounds.h
     } else if (corner === 'bl') {
-      newX = o.x + origW * (1 - ratio)
+      newX = o.x + bounds.w - nextBounds.w
     }
 
     return {

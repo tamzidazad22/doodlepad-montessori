@@ -105,6 +105,16 @@ type SessionForm = {
 const panel = 'rounded-[13px] border border-[var(--line)] bg-white p-5 space-y-4'
 const select = 'w-full rounded-[10px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] appearance-none focus:outline-none focus:ring-2 focus:ring-[var(--emerald)] shadow-2xs transition-colors'
 
+const COMMON_TIME_ZONES = [
+  { value: 'America/Chicago', label: 'Central Time (CST/CDT)' },
+  { value: 'America/New_York', label: 'Eastern Time (EST/EDT)' },
+  { value: 'America/Denver', label: 'Mountain Time (MST/MDT)' },
+  { value: 'America/Los_Angeles', label: 'Pacific Time (PST/PDT)' },
+  { value: 'America/Anchorage', label: 'Alaska Time (AKST)' },
+  { value: 'Pacific/Honolulu', label: 'Hawaii Time (HST)' },
+  { value: 'UTC', label: 'UTC' },
+]
+
 function findMeetingUrl(text?: string | null, resources?: LearningResource[]) {
   const urlRegex = /(https?:\/\/(?:meet\.google\.com|zoom\.us\/j|teams\.microsoft\.com\/l)[^\s]*)/i
   if (text) {
@@ -2038,11 +2048,21 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
           )}
           <label className="block text-sm">
             Time zone
-            <Input
+            <select
               required
+              className={select}
               value={session.timezone}
               onChange={(e) => updateSession({ timezone: e.target.value })}
-            />
+            >
+              {session.timezone && !COMMON_TIME_ZONES.some((tz) => tz.value === session.timezone) && (
+                <option value={session.timezone}>{session.timezone}</option>
+              )}
+              {COMMON_TIME_ZONES.map((tz) => (
+                <option key={tz.value} value={tz.value}>
+                  {tz.label}
+                </option>
+              ))}
+            </select>
           </label>
           <div className="space-y-2">
             <button

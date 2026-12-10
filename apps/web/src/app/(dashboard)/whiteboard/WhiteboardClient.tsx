@@ -259,6 +259,7 @@ function Studio({
 
   // Editor state
   const [tool, setTool] = useState<ToolId>('pen')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [color, setColor] = useState<string>(BOARD_COLORS[0].value)
   const [width, setWidth] = useState(4)
   const [zoom, setZoom] = useState(1)
@@ -1005,6 +1006,8 @@ function Studio({
     try {
       const imgObj = await processImageFile(file, 300, 200)
       apply((x) => commit(x, [...x.present, imgObj]))
+      setTool('select')
+      setSelectedId(imgObj.id)
     } catch (e) {
       console.error('Failed to insert image:', e)
     }
@@ -1217,6 +1220,8 @@ function Studio({
               width={width}
               zoom={zoom}
               onChange={onChange}
+              selectedId={selectedId}
+              onSelectId={setSelectedId}
               className={isFullscreen ? 'flex-1 min-h-0' : undefined}
             />
             {(feedback[self?.id ?? '']?.length ?? 0) > 0 && <p className="text-xs font-semibold text-[var(--emerald-dark)]">Your teacher left feedback on your board.</p>}
@@ -1315,6 +1320,8 @@ function Studio({
         width={width}
         zoom={zoom}
         onChange={onChange}
+        selectedId={selectedId}
+        onSelectId={setSelectedId}
         className={isFullscreen ? 'flex-1 min-h-0' : undefined}
       />
     </div>
@@ -1404,6 +1411,7 @@ function Studio({
           ) : isTitleEditing ? (
             <input
               autoFocus
+              onFocus={(e) => e.target.select()}
               className="text-2xl font-bold text-[var(--navy)] border-b-2 border-[var(--emerald)] bg-transparent outline-none w-full max-w-xl"
               value={titleDraft}
               onChange={(e) => setTitleDraft(e.target.value)}
@@ -1449,10 +1457,12 @@ function Studio({
                   setTitleDraft(boardTitle)
                   setIsTitleEditing(true)
                 }}
-                className="opacity-0 group-hover:opacity-100 rounded-md p-1 text-slate-400 hover:text-[var(--navy)] hover:bg-[var(--bg-soft)] transition-opacity"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-500 hover:text-[var(--navy)] hover:bg-slate-100 border border-transparent hover:border-slate-200 transition-colors"
                 aria-label="Edit board title"
+                title="Click to rename board"
               >
-                <Pencil className="h-4 w-4" />
+                <Pencil className="h-3.5 w-3.5" />
+                <span>Rename</span>
               </button>
             </div>
           )}
