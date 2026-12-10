@@ -20,6 +20,16 @@ test('gradebook-server: exports listWeeklyThemeCandidates', () => {
   assert.match(src, /weekly_themes/)
 })
 
+test('gradebook-server: listWeeklyThemeCandidates harvests focus skills and falls back to question/summary', () => {
+  const src = read('src/lib/gradebook-server.ts')
+  const themeFuncMatch = src.match(/listWeeklyThemeCandidates[\s\S]+?syncSkillsFromCurriculumTopics/)
+  assert.ok(themeFuncMatch, 'listWeeklyThemeCandidates found')
+  const code = themeFuncMatch[0]
+  assert.match(code, /f\.focus/)
+  assert.match(code, /th\.question\s*\?\?\s*th\.summary/)
+  assert.match(code, /f\.lessons/)
+})
+
 test('gradebook-server: exports syncSkillsFromCurriculumTopics', () => {
   const src = read('src/lib/gradebook-server.ts')
   assert.match(src, /export async function syncSkillsFromCurriculumTopics/)
@@ -87,6 +97,10 @@ test('gradebook-empty-state: syncResultMessage source-aware messages', () => {
   const r5 = syncResultMessage({ created: 0, alreadyPresent: 2, goalsFound: 2, source: 'weekly_themes' })
   assert.equal(r5.tone, 'info')
   assert.match(r5.text, /Weekly themes already up to date/)
+
+  const r6 = syncResultMessage({ created: 0, goalsFound: 0, source: 'weekly_themes' })
+  assert.equal(r6.tone, 'info')
+  assert.equal(r6.text, 'No weekly themes or focus skills were found for this school, so no skills were added.')
 })
 
 test('GradebookClient: sync menu has three source options', () => {

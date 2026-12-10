@@ -173,13 +173,18 @@ export async function listWeeklyThemeCandidates(schoolId: string, classId: strin
       title?: string
       question?: string
       description?: string
-      subject_focus?: Array<{ subject?: string; focus?: string; skills?: string[] }>
+      summary?: string
+      subject_focus?: Array<{
+        subject?: string
+        focus?: string
+        skills?: string[]
+        lessons?: Array<{ title?: string; skills?: string[] }>
+      }>
     }
     const question = th.question ?? ''
     const sfEntries = Array.isArray(th.subject_focus) ? th.subject_focus : []
     let skillsFromFocus = 0
     for (const f of sfEntries) {
-      if (!Array.isArray(f.skills) || !f.skills.length) continue
       const fSubject = (f.subject ?? '').trim() || 'Weekly Theme'
       const fDescription = f.focus
         ? `${f.subject ?? ''}: ${f.focus}`.trim()
@@ -187,25 +192,52 @@ export async function listWeeklyThemeCandidates(schoolId: string, classId: strin
           ? `Theme Question: ${question}`
           : ''
       const sourceGoal = question || f.focus || f.subject || ''
-      for (const rawSkill of f.skills) {
-        const name = rawSkill.trim().slice(0, 160)
-        if (!name) continue
+      if (Array.isArray(f.skills) && f.skills.length > 0) {
+        for (const rawSkill of f.skills) {
+          const name = rawSkill.trim().slice(0, 160)
+          if (!name) continue
+          const key = name.toLowerCase()
+          if (seen.has(key)) continue
+          seen.add(key)
+          candidates.push({ name, subject: fSubject, description: fDescription.slice(0, 2000), source_goal: sourceGoal })
+          skillsFromFocus++
+        }
+      } else if (f.focus && f.focus.trim()) {
+        const name = f.focus.trim().slice(0, 160)
         const key = name.toLowerCase()
-        if (seen.has(key)) continue
-        seen.add(key)
-        candidates.push({ name, subject: fSubject, description: fDescription.slice(0, 2000), source_goal: sourceGoal })
-        skillsFromFocus++
+        if (!seen.has(key)) {
+          seen.add(key)
+          candidates.push({ name, subject: fSubject, description: fDescription.slice(0, 2000), source_goal: sourceGoal })
+          skillsFromFocus++
+        }
+      }
+      if (Array.isArray(f.lessons)) {
+        for (const l of f.lessons) {
+          if (Array.isArray(l.skills)) {
+            for (const rawSkill of l.skills) {
+              const name = rawSkill.trim().slice(0, 160)
+              if (!name) continue
+              const key = name.toLowerCase()
+              if (seen.has(key)) continue
+              seen.add(key)
+              candidates.push({ name, subject: fSubject, description: fDescription.slice(0, 2000), source_goal: sourceGoal })
+              skillsFromFocus++
+            }
+          }
+        }
       }
     }
     if (skillsFromFocus === 0) {
-      const raw = ((th.theme ?? th.title ?? '') as string).replace(/\s+/g, ' ').trim()
+      const raw = ((th.question ?? th.summary ?? th.theme ?? th.title ?? '') as string).replace(/\s+/g, ' ').trim()
       const name = raw.slice(0, 160)
-      if (!name) continue
-      const key = name.toLowerCase()
-      if (seen.has(key)) continue
-      seen.add(key)
-      const description = (question ? `Theme Question: ${question}` : (th.description ?? '')).slice(0, 2000)
-      candidates.push({ name, subject: 'Weekly Theme', description, source_goal: name })
+      if (name) {
+        const key = name.toLowerCase()
+        if (!seen.has(key)) {
+          seen.add(key)
+          const description = (question ? `Theme Question: ${question}` : (th.summary ?? th.description ?? '')).slice(0, 2000)
+          candidates.push({ name, subject: 'Weekly Theme', description, source_goal: name })
+        }
+      }
     }
   }
   return candidates

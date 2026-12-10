@@ -71,6 +71,7 @@ export function syncResultMessage(result: SyncCounts | null | undefined): SyncMe
     return { tone: 'success', text: archivedNote ? `${text} ${archivedNote}` : text }
   }
   if (found === 0) {
+    if (src === 'weekly_themes') return { tone: 'info', text: 'No weekly themes or focus skills were found for this school, so no skills were added.' }
     if (result?.hasPlans === false) return { tone: 'info', text: NO_PLAN_BODY }
     if (result?.hasPlans === true) return { tone: 'info', text: NO_GOALS_BODY }
     return { tone: 'info', text: 'No goals were found for this class, so no skills were added.' }
