@@ -41,6 +41,7 @@ import {
 } from '@/lib/whiteboard'
 import { SHARED_UNAVAILABLE_MESSAGE, firstNameOf } from '@/lib/whiteboard-shared'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { FolderTabs } from '@/components/ui/FolderTabs'
 
 export type WhiteboardClass = { id: string; name: string; students: { id: string; name: string }[] }
 export type WhiteboardSession = { id: string; class_id: string; title: string; starts_at: string }
@@ -1286,37 +1287,26 @@ function Studio({
       {/* Top-Level Experience Switcher & Scope Row */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         {/* Left: The Experience Switcher */}
-        <div className="inline-flex rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-0.5" role="tablist" aria-label="Experience switcher">
-          <button
-            type="button"
-            onClick={() => setActiveTab('canvas')}
-            aria-selected={activeTab === 'canvas'}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
-              activeTab === 'canvas'
-                ? 'bg-white text-[var(--navy)] shadow-2xs font-bold border border-[var(--line)]'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            🎨 Live Canvas
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('boards')}
-            aria-selected={activeTab === 'boards'}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
-              activeTab === 'boards'
-                ? 'bg-white text-[var(--navy)] shadow-2xs font-bold border border-[var(--line)]'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            📁 My Boards
-            {myBoards.length > 0 && (
-              <span className="ml-0.5 inline-flex items-center justify-center rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-[10px] font-bold text-white">
-                {myBoards.length}
-              </span>
-            )}
-          </button>
-        </div>
+        <FolderTabs
+          tabs={[
+            { id: 'canvas', label: 'Live Canvas', icon: '🎨' },
+            {
+              id: 'boards',
+              label: 'My Boards',
+              icon: '📁',
+              badge: myBoards.length > 0 ? (
+                <span className="ml-1 inline-flex items-center justify-center rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {myBoards.length}
+                </span>
+              ) : undefined,
+            },
+          ]}
+          activeTab={activeTab}
+          onChange={(t) => setActiveTab(t as 'canvas' | 'boards')}
+          accentColor="emerald"
+          size="sm"
+          ariaLabel="Whiteboard views"
+        />
 
         {/* Right: Class selector, Session selector (if on Live Canvas), and New Board button */}
         <div className="flex flex-wrap items-center gap-2">

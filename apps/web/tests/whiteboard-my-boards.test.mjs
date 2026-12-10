@@ -121,8 +121,14 @@ test('WhiteboardClient My Boards empty state has folder icon and CTA', () => {
 
 test('WhiteboardClient Live Canvas tab switcher present with emoji labels', () => {
   const src = readSource('src/app/(dashboard)/whiteboard/WhiteboardClient.tsx')
-  assert.ok(src.includes('🎨 Live Canvas'), 'Must label live canvas tab')
-  assert.ok(src.includes('📁 My Boards'), 'Must label boards tab')
+  assert.ok(
+    src.includes('🎨 Live Canvas') || (src.includes("'Live Canvas'") && src.includes("'🎨'")),
+    'Must label live canvas tab',
+  )
+  assert.ok(
+    src.includes('📁 My Boards') || (src.includes("'My Boards'") && src.includes("'📁'")),
+    'Must label boards tab',
+  )
 })
 
 test('WhiteboardClient: existing classroom modes still present (non-regression)', () => {

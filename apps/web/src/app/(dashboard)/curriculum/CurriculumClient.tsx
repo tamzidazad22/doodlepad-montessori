@@ -17,6 +17,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { FolderTabs } from '@/components/ui/FolderTabs'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -229,30 +230,17 @@ export default function CurriculumClient({
         <header className="mb-6">
           <h1 className="text-2xl font-bold text-[var(--navy)]">Curriculum</h1>
           {hasMontessori && (
-            <div className="mt-4 flex border-b border-[var(--line)]">
-              <button
-                type="button"
-                onClick={() => handleTabChange('units')}
-                className={`-mb-px border-b-2 px-5 py-2.5 text-sm font-semibold transition-colors ${
-                  activeTab === 'units'
-                    ? 'border-[var(--emerald)] text-[var(--emerald-dark)]'
-                    : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
-                }`}
-              >
-                Curriculum & Units
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTabChange('montessori')}
-                className={`-mb-px border-b-2 px-5 py-2.5 text-sm font-semibold transition-colors ${
-                  activeTab === 'montessori'
-                    ? 'border-[var(--emerald)] text-[var(--emerald-dark)]'
-                    : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
-                }`}
-              >
-                Montessori Curriculum
-              </button>
-            </div>
+            <FolderTabs
+              className="mt-4"
+              tabs={[
+                { id: 'units', label: 'Curriculum & Units' },
+                { id: 'montessori', label: 'Montessori Curriculum' },
+              ]}
+              activeTab={activeTab}
+              onChange={handleTabChange}
+              accentColor="emerald"
+              ariaLabel="Curriculum views"
+            />
           )}
         </header>
       )}
