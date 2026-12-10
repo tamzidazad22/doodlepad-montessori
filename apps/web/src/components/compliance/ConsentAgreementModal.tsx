@@ -20,10 +20,10 @@ export default function ConsentAgreementModal({ open, onClose }: Props) {
         aria-labelledby="consent-agreement-title"
       >
         {/* Top Header Row */}
-        <div className="flex items-center justify-between pb-2">
-          <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
-            Platform Standard Policy · Read-Only Reference
-          </span>
+        <div className="flex items-start justify-between gap-3 pb-3">
+          <h2 id="consent-agreement-title" className="text-lg font-extrabold text-[var(--navy)]">
+            Doodlepad Student Privacy &amp; Educational Safety Notice
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -34,12 +34,6 @@ export default function ConsentAgreementModal({ open, onClose }: Props) {
           </button>
         </div>
 
-        <h2 id="consent-agreement-title" className="shrink-0 text-lg font-extrabold text-[var(--navy)]">
-          Doodlepad Student Privacy &amp; Educational Safety Notice
-        </h2>
-        <p className="mt-1 shrink-0 text-xs font-medium text-slate-500">
-          Standard platform-wide agreement signed by enrolled parents and legal guardians.
-        </p>
         <p className="mt-2 shrink-0 text-sm leading-6 text-[var(--slate)]">
           Welcome to Doodlepad. Your educational institution utilizes Doodlepad as a closed, secure
           digital learning platform for interactive whiteboards, supervised video sessions, curriculum

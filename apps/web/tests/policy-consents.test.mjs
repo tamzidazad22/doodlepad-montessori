@@ -93,18 +93,13 @@ test('SettingsClient contains View Consent Agreement button and renders modal', 
   assert.match(content, /<ConsentAgreementModal\s+open=\{showAgreement\}/, 'Must render ConsentAgreementModal')
 })
 
-test('ConsentAgreementModal exists and renders platform standard read-only notice and title', () => {
+test('ConsentAgreementModal exists and renders agreement title and sections 1-6', () => {
   const content = readFileSync(
     path.join(webDir, 'src/components/compliance/ConsentAgreementModal.tsx'),
     'utf8',
   )
-  assert.match(content, /Platform Standard Policy · Read-Only Reference/, 'Must include read-only pill badge')
   assert.match(content, /Doodlepad Student Privacy &amp; Educational Safety Notice/, 'Must contain agreement title')
-  assert.match(
-    content,
-    /This standard institutional agreement is managed at the platform level and cannot be modified by school operators\./,
-    'Must contain footer explanation',
-  )
+  assert.doesNotMatch(content, /Platform Standard Policy · Read-Only Reference/, 'Must not include read-only pill badge')
   assert.match(content, /Purpose-Limited Educational Use/, 'Must include section 1')
   assert.match(content, /Children(&apos;|')s Privacy Standards/, 'Must include section 2')
   assert.match(content, /Interactive Whiteboards, Video Sessions &amp; Media Consent/, 'Must include section 3')
