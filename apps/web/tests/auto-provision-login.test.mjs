@@ -7,6 +7,64 @@ const path = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
 const families = loadTypescript(path('src/lib/families.ts'))
 const kb = loadTypescript(path('src/lib/kiosk-badges.ts'))
 const login = loadTypescript(path('src/lib/auth/student-login.ts'))
+const serverLogin = loadTypescript(path('src/lib/auth/student-login-server.ts'))
+
+test('sanitizeCreatedBy sanitizes non-UUID inputs to null and preserves valid UUIDs', () => {
+  const { sanitizeCreatedBy } = serverLogin
+  assert.equal(sanitizeCreatedBy('system'), null)
+  assert.equal(sanitizeCreatedBy(''), null)
+  assert.equal(sanitizeCreatedBy(null), null)
+  assert.equal(sanitizeCreatedBy(undefined), null)
+  assert.equal(sanitizeCreatedBy('   '), null)
+  assert.equal(sanitizeCreatedBy('invalid-uuid-string'), null)
+  assert.equal(sanitizeCreatedBy('12345'), null)
+
+  const validUuid = 'e03edadb-7fde-4a24-998a-685a739d457d'
+  assert.equal(sanitizeCreatedBy(validUuid), validUuid)
+  assert.equal(sanitizeCreatedBy(`  ${validUuid}  `), validUuid)
+  assert.equal(sanitizeCreatedBy('E03EDADB-7FDE-4A24-998A-685A739D457D'), 'E03EDADB-7FDE-4A24-998A-685A739D457D')
+})
+
+test('autoProvisionStudentAccount sanitizes createdBy when inserting into student_accounts', async () => {
+  let insertedRecord = null
+  const fakeAdmin = {
+    from: (table) => {
+      assert.equal(table, 'student_accounts')
+      return {
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({ data: null }),
+          }),
+        }),
+        insert: async (record) => {
+          insertedRecord = record
+          return { error: null }
+        },
+      }
+    },
+    auth: {
+      admin: {
+        createUser: async () => ({
+          data: { user: { id: 'auth-user-123' } },
+          error: null,
+        }),
+        deleteUser: async () => ({ error: null }),
+      },
+    },
+  }
+
+  const result = await serverLogin.autoProvisionStudentAccount(fakeAdmin, {
+    studentId: '11111111-2222-3333-4444-555555555555',
+    schoolId: '66666666-7777-8888-9999-000000000000',
+    firstName: 'Alice',
+    lastName: 'Wonderland',
+    createdBy: 'system',
+  })
+
+  assert.equal(result.ok, true)
+  assert.ok(insertedRecord)
+  assert.equal(insertedRecord.created_by, null, 'literal "system" must be sanitized to null')
+})
 
 test('buildFamilyViews includes pinHint for children with a username', () => {
   const result = families.buildFamilyViews({

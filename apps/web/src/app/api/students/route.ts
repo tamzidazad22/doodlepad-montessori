@@ -57,6 +57,40 @@ export async function GET() {
     .eq('school_id', schoolId)
     .order('last_name')
 
+  // Roster reconciliation failsafe: ensure active or admitted students have login accounts
+  if (students && students.length > 0) {
+    const needChecking = students.filter(
+      (s) =>
+        (s.admission_status === 'admitted' || s.status === 'active') &&
+        s.admission_status !== 'pending_payment',
+    )
+    if (needChecking.length > 0) {
+      const { data: accounts } = await admin
+        .from('student_accounts')
+        .select('student_id')
+        .eq('school_id', schoolId)
+      const hasAccount = new Set((accounts ?? []).map((a) => a.student_id as string))
+      const stranded = needChecking.filter((s) => !hasAccount.has(s.id as string))
+      if (stranded.length > 0) {
+        const { autoProvisionStudentAccount } = await import('@/lib/auth/student-login-server')
+        await Promise.allSettled(
+          stranded.map((s) =>
+            autoProvisionStudentAccount(admin, {
+              studentId: s.id as string,
+              schoolId,
+              firstName: String(s.first_name ?? ''),
+              lastName: String(s.last_name ?? ''),
+              createdBy: user.id,
+            }).catch((err) => {
+              console.error('[students:GET] Roster auto-provisioning error:', err)
+              return null
+            }),
+          ),
+        )
+      }
+    }
+  }
+
   return NextResponse.json({ students: students || [] })
 }
 

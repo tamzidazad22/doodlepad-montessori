@@ -120,8 +120,11 @@ export async function addChildToFamily(
       schoolId: input.schoolId,
       firstName: String(input.child.first_name ?? ''),
       lastName: String(input.child.last_name ?? ''),
-      createdBy: input.family.user_id ?? 'system',
-    }).catch(() => null)
+      createdBy: input.family.user_id ?? null,
+    }).catch((err) => {
+      console.error('[addChildToFamily] Student auto-provisioning error:', err)
+      return null
+    })
   }
   return { ok: true, student, status: plan.status, invoiceId }
 }

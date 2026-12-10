@@ -66,11 +66,13 @@ export async function admitStudent(
           schoolId: input.schoolId,
           firstName: String(studentRow.first_name ?? ''),
           lastName: String(studentRow.last_name ?? ''),
-          createdBy: 'system',
+          createdBy: null,
         })
       }
     }
-  } catch { /* best effort */ }
+  } catch (err) {
+    console.error('[admitStudent] Student auto-provisioning error:', err)
+  }
 
   if (familyId) {
     await draftFirstInvoice(admin, input.schoolId, familyId).catch(() => 0)

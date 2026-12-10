@@ -2,6 +2,15 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { deriveLearnerPinHint } from '@/lib/kiosk-badges'
 import { studentSecretToPassword, suggestUsername, usernameToEmail } from '@/lib/auth/student-login'
+import { logServerError } from '@/lib/server-error-logger'
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function sanitizeCreatedBy(val?: string | null): string | null {
+  if (!val) return null
+  const trimmed = val.trim()
+  return UUID_REGEX.test(trimmed) ? trimmed : null
+}
 
 export async function autoProvisionStudentAccount(
   admin: SupabaseClient,
@@ -10,7 +19,7 @@ export async function autoProvisionStudentAccount(
     schoolId: string
     firstName: string
     lastName: string
-    createdBy: string
+    createdBy?: string | null
   },
 ): Promise<{ ok: true; username: string; pin: string } | { ok: false; reason: string }> {
   let username = suggestUsername(input.firstName)
@@ -35,6 +44,11 @@ export async function autoProvisionStudentAccount(
     },
     input.schoolId,
   )
+
+  if (!admin?.auth?.admin) {
+    console.error('[autoProvisionStudentAccount] Supabase admin client missing auth.admin')
+    return { ok: false, reason: 'auth_unavailable' }
+  }
 
   const created = await admin.auth.admin.createUser({
     email: usernameToEmail(username),
@@ -62,9 +76,16 @@ export async function autoProvisionStudentAccount(
         school_id: input.schoolId,
         username,
         pin,
-        created_by: input.createdBy,
+        created_by: sanitizeCreatedBy(input.createdBy),
       })
       if (insertErr) {
+        console.error('[autoProvisionStudentAccount] Failed to insert student_accounts (retry):', insertErr)
+        await logServerError({
+          schoolId: input.schoolId,
+          endpoint: 'autoProvisionStudentAccount',
+          error: insertErr,
+          metadata: { studentId: input.studentId, username },
+        }).catch(() => null)
         await admin.auth.admin.deleteUser(retried.data.user.id)
         return { ok: false, reason: 'db_error' }
       }
@@ -79,9 +100,16 @@ export async function autoProvisionStudentAccount(
     school_id: input.schoolId,
     username,
     pin,
-    created_by: input.createdBy,
+    created_by: sanitizeCreatedBy(input.createdBy),
   })
   if (insertErr) {
+    console.error('[autoProvisionStudentAccount] Failed to insert student_accounts:', insertErr)
+    await logServerError({
+      schoolId: input.schoolId,
+      endpoint: 'autoProvisionStudentAccount',
+      error: insertErr,
+      metadata: { studentId: input.studentId, username },
+    }).catch(() => null)
     await admin.auth.admin.deleteUser(created.data.user.id)
     return { ok: false, reason: 'db_error' }
   }
