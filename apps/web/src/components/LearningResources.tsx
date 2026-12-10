@@ -352,6 +352,13 @@ export function ResourceLinks({
     </>
   )
 }
+function normalizeUrl(value: string): string {
+  const v = value.trim()
+  if (!v) return v
+  if (/^https?:\/\//i.test(v)) return v
+  return `https://${v}`
+}
+
 export function ResourceEditor({
   items,
   onChange,
@@ -402,11 +409,18 @@ export function ResourceEditor({
             <Input
               aria-label={`Resource ${i + 1} link`}
               className="min-h-11 min-w-0 flex-1"
-              type="url"
+              type="text"
+              inputMode="url"
               value={r.url || ''}
               onChange={(e) =>
                 onChange(items.map((x, n) => (n === i ? { ...x, url: e.target.value } : x)))
               }
+              onBlur={(e) => {
+                const normalized = normalizeUrl(e.target.value)
+                if (normalized !== e.target.value) {
+                  onChange(items.map((x, n) => (n === i ? { ...x, url: normalized } : x)))
+                }
+              }}
             />
           )}
           <Button

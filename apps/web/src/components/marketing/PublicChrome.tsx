@@ -10,7 +10,7 @@ export function PublicHeader({ signedIn = false, pricing = false }: { signedIn?:
         <Link href="/" aria-label="Doodlepad Microschools home"><Logo height={32} /></Link>
         <nav aria-label="Main navigation" className={styles.navigation}>
           <Link href="/#essentials" className={styles.featuresLink}>The essentials</Link>
-          <Link href="/pilot">Request a quote</Link>
+          <Link href="/pilot" className={styles.quoteLink}>Request a quote</Link>
           <Link href={signedIn ? '/dashboard' : '/login'} className={styles.signIn}>
             {signedIn ? 'Go to portal' : 'Sign in'}<ArrowUpRight size={14} aria-hidden="true" />
           </Link>

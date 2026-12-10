@@ -27,17 +27,18 @@ export async function GET(
     const role = getUserRole(user)
 
     if (role === 'student') {
-      const { data: student, error: studentError } = await admin
-        .from('students')
-        .select('id,school_id')
+      const { data: account, error: accountError } = await admin
+        .from('student_accounts')
+        .select('student_id,school_id')
         .eq('user_id', user.id)
         .maybeSingle()
-      if (studentError || !student) return fail('Student record not found.', 403)
+      if (accountError || !account) return fail('Student record not found.', 403)
+      const student = { id: account.student_id as string, school_id: account.school_id as string }
       const submission = await fetchStudentSubmission(
         admin,
-        student.school_id as string,
+        student.school_id,
         assignmentId,
-        student.id as string,
+        student.id,
       )
       return NextResponse.json({ submission: submission ?? null })
     }
@@ -118,14 +119,14 @@ export async function POST(
     let resolvedSchoolId: string
 
     if (role === 'student') {
-      const { data: student, error: studentError } = await admin
-        .from('students')
-        .select('id,school_id')
+      const { data: account, error: accountError } = await admin
+        .from('student_accounts')
+        .select('student_id,school_id')
         .eq('user_id', user.id)
         .maybeSingle()
-      if (studentError || !student) return fail('Student record not found.', 403)
-      resolvedStudentId = student.id as string
-      resolvedSchoolId = student.school_id as string
+      if (accountError || !account) return fail('Student record not found.', 403)
+      resolvedStudentId = account.student_id as string
+      resolvedSchoolId = account.school_id as string
     } else {
       // parent role
       if (!bodyStudentId || typeof bodyStudentId !== 'string') {

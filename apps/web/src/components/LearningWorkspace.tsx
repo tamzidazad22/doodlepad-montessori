@@ -1918,7 +1918,8 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                   )}
                 </div>
                 <Input
-                  type="url"
+                  type="text"
+                  inputMode="url"
                   placeholder="https://meet.google.com/xxx-yyyy-zzz or Zoom link"
                   value={currentMeetUrl}
                   onChange={(e) => {
@@ -3675,11 +3676,18 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
               ) : (
                 <div className="space-y-2">
                   <input
-                    type="url"
+                    type="text"
+                    inputMode="url"
                     placeholder="https://..."
                     className="w-full rounded-md border border-[var(--line)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     value={attachMaterialUrl}
                     onChange={(e) => setAttachMaterialUrl(e.target.value)}
+                    onBlur={(e) => {
+                      const v = e.target.value.trim()
+                      if (v && !/^https?:\/\//i.test(v)) {
+                        setAttachMaterialUrl(`https://${v}`)
+                      }
+                    }}
                   />
                   <input
                     type="text"

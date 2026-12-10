@@ -22,19 +22,20 @@ export async function GET(
 
     if (role === 'student') {
       // Students need their student record to look up their submission
-      const { data: student, error: studentError } = await admin
-        .from('students')
-        .select('id,school_id')
+      const { data: account, error: accountError } = await admin
+        .from('student_accounts')
+        .select('student_id,school_id')
         .eq('user_id', user.id)
         .maybeSingle()
-      if (studentError || !student) return fail('Student record not found.', 403)
+      if (accountError || !account) return fail('Student record not found.', 403)
+      const student = { id: account.student_id as string, school_id: account.school_id as string }
 
       const isShowcase = _req.nextUrl.searchParams.get('showcase') === 'true'
       const submission = await fetchStudentSubmission(
         admin,
-        student.school_id as string,
+        student.school_id,
         assignmentId,
-        student.id as string,
+        student.id,
       )
 
       if (isShowcase) {
@@ -108,17 +109,15 @@ export async function POST(
     let resolvedSchoolId: string
 
     if (role === 'student') {
-      const { data: student, error: studentError } = await admin
-        .from('students')
-        .select('id,school_id,status')
+      const { data: account, error: accountError } = await admin
+        .from('student_accounts')
+        .select('student_id,school_id')
         .eq('user_id', user.id)
         .maybeSingle()
-      if (studentError || !student || student.status !== 'active') {
-        return fail('Student record not found.', 403)
-      }
-      if (studentId !== student.id) return fail('You can only submit your own work.', 403)
-      resolvedStudentId = student.id as string
-      resolvedSchoolId = student.school_id as string
+      if (accountError || !account) return fail('Student record not found.', 403)
+      if (studentId !== account.student_id) return fail('You can only submit your own work.', 403)
+      resolvedStudentId = account.student_id as string
+      resolvedSchoolId = account.school_id as string
     } else {
       const access = await requireTeacherOrOperatorSchool()
       if ('error' in access) return fail(access.error, access.status)

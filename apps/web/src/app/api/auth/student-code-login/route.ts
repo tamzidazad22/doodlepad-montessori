@@ -42,10 +42,13 @@ export async function POST(req: NextRequest) {
 
   // If not found directly by 6-digit pin, check for legacy 4-digit pin in the same school
   if (!acc) {
-    const { data: legacyAcc } = await admin
+    let legacyQuery = admin
       .from('student_accounts')
       .select('student_id, username, user_id, school_id, pin')
-      .eq('school_id', schoolId)
+    if (schoolId) {
+      legacyQuery = legacyQuery.eq('school_id', schoolId)
+    }
+    const { data: legacyAcc } = await legacyQuery
       .eq('pin', pin4)
       .limit(1)
       .maybeSingle()
@@ -67,11 +70,13 @@ export async function POST(req: NextRequest) {
 
   // Fallback: derive PIN hint for unpinned accounts in this school
   if (!acc) {
-    const { data: unpinned } = await admin
+    let unpinnedQuery = admin
       .from('student_accounts')
       .select('student_id, username, user_id, school_id, pin')
-      .eq('school_id', schoolId)
-      .is('pin', null)
+    if (schoolId) {
+      unpinnedQuery = unpinnedQuery.eq('school_id', schoolId)
+    }
+    const { data: unpinned } = await unpinnedQuery.is('pin', null)
 
     if (unpinned && unpinned.length > 0) {
       const studentIds = unpinned.map((a) => a.student_id as string)

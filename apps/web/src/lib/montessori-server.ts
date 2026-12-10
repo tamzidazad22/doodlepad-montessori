@@ -298,6 +298,72 @@ export async function populateDefaultAlbumForStudent(
   return { added: rows.length }
 }
 
+export async function batchAssignMontessoriActivity(params: {
+  schoolId: string
+  studentIds: string[]
+  area: MontessoriArea
+  subArea?: string
+  activityName: string
+  action?: 'plan' | 'present'
+  status?: MontessoriStatus
+}): Promise<{ count: number; studentIds: string[] }> {
+  const db = admin()
+  const now = new Date().toISOString()
+
+  const { data: existing } = await db
+    .from('montessori_lesson_records')
+    .select('id, student_id, status')
+    .eq('school_id', params.schoolId)
+    .eq('activity_name', params.activityName)
+    .in('student_id', params.studentIds)
+
+  const existingStudentIds = new Set((existing || []).map((r: { student_id: string }) => r.student_id))
+
+  const toUpdate = params.studentIds.filter((id) => existingStudentIds.has(id))
+  const toInsert = params.studentIds.filter((id) => !existingStudentIds.has(id))
+
+  if (toUpdate.length > 0) {
+    const updatePayload: Record<string, unknown> = { updated_at: now }
+    if (params.action === 'present') {
+      updatePayload.status = 'presented'
+      updatePayload.presented_at = now
+    } else {
+      updatePayload.status = params.status || 'planned'
+    }
+    const { error } = await db
+      .from('montessori_lesson_records')
+      .update(updatePayload)
+      .eq('school_id', params.schoolId)
+      .eq('activity_name', params.activityName)
+      .in('student_id', toUpdate)
+    if (error) throw new Error(`Failed to batch update lesson records: ${error.message}`)
+  }
+
+  if (toInsert.length > 0) {
+    const insertStatus: MontessoriStatus = params.action === 'present' ? 'presented' : (params.status || 'planned')
+    const presentedAt = params.action === 'present' ? now : null
+    const rows = toInsert.map((studentId) => ({
+      school_id: params.schoolId,
+      student_id: studentId,
+      area: params.area,
+      sub_area: params.subArea || '',
+      activity_name: params.activityName,
+      status: insertStatus,
+      presented_at: presentedAt,
+      mastered_at: null,
+      repetition_count: 0,
+      engagement_level: 'moderate',
+      observation_notes: '',
+      created_at: now,
+      updated_at: now,
+    }))
+    const { error } = await db.from('montessori_lesson_records').insert(rows)
+    if (error) throw new Error(`Failed to batch insert lesson records: ${error.message}`)
+  }
+
+  return { count: params.studentIds.length, studentIds: params.studentIds }
+}
+
 export interface PeerCohortMatch {
   student_id: string
   first_name: string

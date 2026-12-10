@@ -11,7 +11,6 @@ import {
   type MontessoriStudentSummary,
   MONTESSORI_AREAS,
   MONTESSORI_STATUS_CONFIG,
-  MONTESSORI_ENGAGEMENT_LEVELS,
   MONTESSORI_INTEREST_LEVELS,
   computeStudentProgress,
 } from '@/lib/montessori'
@@ -22,16 +21,12 @@ import {
   Plus,
   BookOpen,
   CheckCircle2,
-  Clock,
   Printer,
   ChevronRight,
   FileText,
   Trash2,
   X,
-  AlertCircle,
-  Calendar,
   Layers,
-  ArrowRight,
 } from 'lucide-react'
 
 interface PeerMatch {
@@ -53,6 +48,15 @@ export interface MontessoriClientProps {
   initialArea?: string
   embedded?: boolean
 }
+
+const STATUS_DOTS: Record<MontessoriStatus, string> = {
+  planned: 'bg-slate-400',
+  presented: 'bg-amber-400',
+  practicing: 'bg-sky-400',
+  mastered: 'bg-emerald-500',
+}
+
+const STATUS_CYCLE: MontessoriStatus[] = ['planned', 'presented', 'practicing', 'mastered']
 
 function calculateAge(dateOfBirth?: string | null): string {
   if (!dateOfBirth) return ''
@@ -90,15 +94,14 @@ export default function MontessoriClient({
   const [searchQuery, setSearchQuery] = useState('')
   const [isPending, startTransition] = useTransition()
 
-  // Observation notes modal
-  const [notesModalRecord, setNotesModalRecord] = useState<MontessoriLessonRecord | null>(null)
+  // Slide-over detail drawer (unified notes + cohort)
+  const [drawerRecord, setDrawerRecord] = useState<MontessoriLessonRecord | null>(null)
   const [observationDraft, setObservationDraft] = useState('')
   const [notesRepetitionDraft, setNotesRepetitionDraft] = useState<number>(0)
   const [notesInterestDraft, setNotesInterestDraft] = useState<MontessoriInterestLevel>('engaged')
   const [notesStatusDraft, setNotesStatusDraft] = useState<MontessoriStatus>('planned')
 
-  // Spontaneous Cohort Peer matching modal
-  const [cohortModalRecord, setCohortModalRecord] = useState<MontessoriLessonRecord | null>(null)
+  // Spontaneous Cohort state (used in drawer)
   const [cohortPeers, setCohortPeers] = useState<PeerMatch[]>([])
   const [loadingCohort, setLoadingCohort] = useState(false)
   const [selectedGroupPeerIds, setSelectedGroupPeerIds] = useState<string[]>([])
@@ -318,19 +321,19 @@ export default function MontessoriClient({
     }
   }
 
-  // Save observation note, repetitions, status & interest
+  // Save observation note, repetitions, status & interest from drawer
   const handleSaveObservationNote = async () => {
-    if (!notesModalRecord) return
+    if (!drawerRecord) return
     try {
       const res = await fetch('/api/montessori/records', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          id: notesModalRecord.id,
-          studentId: notesModalRecord.student_id,
-          area: notesModalRecord.area,
-          subArea: notesModalRecord.sub_area,
-          activityName: notesModalRecord.activity_name,
+          id: drawerRecord.id,
+          studentId: drawerRecord.student_id,
+          area: drawerRecord.area,
+          subArea: drawerRecord.sub_area,
+          activityName: drawerRecord.activity_name,
           status: notesStatusDraft,
           repetitionCount: notesRepetitionDraft,
           engagementLevel: notesInterestDraft,
@@ -340,10 +343,10 @@ export default function MontessoriClient({
       if (res.ok) {
         const data = await res.json()
         setRecords((prev) =>
-          prev.map((r) => (r.id === notesModalRecord.id ? data.record : r))
+          prev.map((r) => (r.id === drawerRecord.id ? data.record : r))
         )
-        setNoticeMessage(`Saved observation notes for ${notesModalRecord.activity_name}`)
-        setNotesModalRecord(null)
+        setNoticeMessage(`Saved observation notes for ${drawerRecord.activity_name}`)
+        setDrawerRecord(null)
       }
     } catch (err) {
       console.error('Failed to save observation notes:', err)
@@ -393,10 +396,21 @@ export default function MontessoriClient({
     }
   }
 
-  // Open Spontaneous Group matching modal
-  const handleOpenCohortModal = async (record: MontessoriLessonRecord) => {
-    setCohortModalRecord(record)
+  // Open detail drawer and load cohort peers simultaneously
+  const handleOpenDrawer = async (record: MontessoriLessonRecord) => {
+    setDrawerRecord(record)
+    setObservationDraft(record.observation_notes || '')
+    setNotesRepetitionDraft(record.repetition_count || 0)
+    const interestLevel: MontessoriInterestLevel =
+      record.engagement_level === 'deep'
+        ? 'high_interest'
+        : record.engagement_level === 'moderate'
+        ? 'engaged'
+        : 'neutral'
+    setNotesInterestDraft(interestLevel)
+    setNotesStatusDraft(record.status)
     setSelectedGroupPeerIds([])
+    setCohortPeers([])
     setLoadingCohort(true)
     try {
       const res = await fetch(
@@ -417,7 +431,7 @@ export default function MontessoriClient({
 
   // Batch-plan or batch-present to selected group
   const handleBatchGroupPresentation = async (newStatus: 'presented' | 'planned') => {
-    if (!cohortModalRecord || !selectedStudentId) return
+    if (!drawerRecord || !selectedStudentId) return
     setIsBatchGroupSaving(true)
     const allStudentIds = [selectedStudentId, ...selectedGroupPeerIds]
     try {
@@ -427,28 +441,28 @@ export default function MontessoriClient({
         body: JSON.stringify({
           action: 'batch_group',
           studentIds: allStudentIds,
-          area: cohortModalRecord.area,
-          subArea: cohortModalRecord.sub_area,
-          activityName: cohortModalRecord.activity_name,
+          area: drawerRecord.area,
+          subArea: drawerRecord.sub_area,
+          activityName: drawerRecord.activity_name,
           status: newStatus,
         }),
       })
       if (res.ok) {
-        // Update current child's record in local state
         setRecords((prev) =>
           prev.map((r) =>
-            r.id === cohortModalRecord.id ||
-            (r.area === cohortModalRecord.area && r.activity_name === cohortModalRecord.activity_name)
+            r.id === drawerRecord.id ||
+            (r.area === drawerRecord.area && r.activity_name === drawerRecord.activity_name)
               ? { ...r, status: newStatus }
               : r
           )
         )
+        setDrawerRecord((prev) => prev ? { ...prev, status: newStatus } : null)
+        setNotesStatusDraft(newStatus)
         setNoticeMessage(
           newStatus === 'presented'
-            ? `Presented "${cohortModalRecord.activity_name}" to group of ${allStudentIds.length} children`
-            : `Planned "${cohortModalRecord.activity_name}" for group of ${allStudentIds.length} children`
+            ? `Presented "${drawerRecord.activity_name}" to group of ${allStudentIds.length} children`
+            : `Planned "${drawerRecord.activity_name}" for group of ${allStudentIds.length} children`
         )
-        setCohortModalRecord(null)
       }
     } catch (err) {
       console.error('Failed to execute batch group update:', err)
@@ -898,170 +912,71 @@ export default function MontessoriClient({
                     </div>
 
                     <div className="divide-y divide-slate-100">
-                      {items.map((item) => {
-                        const statusConfig = MONTESSORI_STATUS_CONFIG[item.status]
-                        return (
-                          <div
-                            key={item.id}
-                            className="p-4 sm:p-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between hover:bg-slate-50/50 transition-colors"
-                          >
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <h5 className="font-semibold text-slate-900 text-base">
-                                  {item.activity_name}
-                                </h5>
-                                <span
-                                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border ${statusConfig.colorClass}`}
-                                >
-                                  {statusConfig.label}
-                                </span>
-                                {item.engagement_level && item.engagement_level !== 'moderate' && (
-                                  <span
-                                    className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ${
-                                      item.engagement_level === 'deep'
-                                        ? 'bg-purple-50 text-purple-700 border border-purple-200'
-                                        : 'bg-amber-50 text-amber-700 border border-amber-200'
-                                    }`}
-                                  >
-                                    {item.engagement_level === 'deep' ? 'Flow State (Deep)' : 'Emerging Focus'}
-                                  </span>
-                                )}
-                              </div>
+                      {items.map((item) => (
+                        <div
+                          key={item.id}
+                          className="px-4 py-3 flex items-center gap-3 hover:bg-slate-50/60 transition-colors cursor-pointer group"
+                          onClick={() => handleOpenDrawer(item)}
+                        >
+                          {/* Status dot — click to cycle */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              const idx = STATUS_CYCLE.indexOf(item.status)
+                              handleUpdateStatus(item, STATUS_CYCLE[(idx + 1) % STATUS_CYCLE.length])
+                            }}
+                            className={`h-2.5 w-2.5 rounded-full shrink-0 transition-transform hover:scale-150 ${STATUS_DOTS[item.status]}`}
+                            title={`${MONTESSORI_STATUS_CONFIG[item.status].label} — tap to advance`}
+                          />
 
-                              <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                                {item.presented_at && (
-                                  <span className="flex items-center gap-1">
-                                    <Clock className="h-3.5 w-3.5 text-slate-400" />
-                                    Presented: {new Date(item.presented_at).toLocaleDateString()}
-                                  </span>
-                                )}
-                                {item.mastered_at && (
-                                  <span className="flex items-center gap-1 text-emerald-800 font-medium">
-                                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                                    Mastered: {new Date(item.mastered_at).toLocaleDateString()}
-                                  </span>
-                                )}
-                                {item.observation_notes && (
-                                  <span className="text-slate-600 truncate max-w-md italic">
-                                    “{item.observation_notes}”
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Stepper & Controls */}
-                            <div className="flex flex-wrap items-center gap-3 shrink-0">
-                              {/* 1-Click Status Stepper */}
-                              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
-                                {(['planned', 'presented', 'practicing', 'mastered'] as MontessoriStatus[]).map(
-                                  (st) => {
-                                    const isCurrent = item.status === st
-                                    return (
-                                      <button
-                                        key={st}
-                                        type="button"
-                                        onClick={() => handleUpdateStatus(item, st)}
-                                        className={`rounded-md px-2.5 py-1 font-medium capitalize transition-colors ${
-                                          isCurrent
-                                            ? 'bg-white text-slate-900 shadow-sm font-semibold'
-                                            : 'text-slate-600 hover:text-slate-900'
-                                        }`}
-                                      >
-                                        {st}
-                                      </button>
-                                    )
-                                  }
-                                )}
-                              </div>
-
-                              {/* Repetition Counter */}
-                              <div className="flex items-center rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-700">
-                                <span className="text-slate-500 mr-2 font-medium">Rep:</span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleUpdateRepetition(item, -1)}
-                                  className="h-5 w-5 rounded hover:bg-slate-100 flex items-center justify-center font-bold text-slate-500"
-                                >
-                                  -
-                                </button>
-                                <span className="w-6 text-center font-bold text-slate-900">
-                                  {item.repetition_count || 0}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleUpdateRepetition(item, 1)}
-                                  className="h-5 w-5 rounded hover:bg-slate-100 flex items-center justify-center font-bold text-slate-700"
-                                >
-                                  +
-                                </button>
-                              </div>
-
-                              {/* Engagement Selector */}
-                              <select
-                                value={item.engagement_level || 'moderate'}
-                                onChange={(e) =>
-                                  handleUpdateEngagement(item, e.target.value as MontessoriEngagement)
-                                }
-                                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 focus:border-emerald-500 focus:outline-none"
-                              >
-                                {MONTESSORI_ENGAGEMENT_LEVELS.map((eng) => (
-                                  <option key={eng.key} value={eng.key}>
-                                    {eng.label}
-                                  </option>
-                                ))}
-                              </select>
-
-                              {/* Observations Button */}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setNotesModalRecord(item)
-                                  setObservationDraft(item.observation_notes || '')
-                                  setNotesRepetitionDraft(item.repetition_count || 0)
-                                  const interestLevel: MontessoriInterestLevel =
-                                    item.engagement_level === 'deep'
-                                      ? 'high_interest'
-                                      : item.engagement_level === 'moderate'
-                                      ? 'engaged'
-                                      : 'neutral'
-                                  setNotesInterestDraft(interestLevel)
-                                  setNotesStatusDraft(item.status)
-                                }}
-                                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
-                                  item.observation_notes
-                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                                }`}
-                                title="Add/view observation notes"
-                              >
-                                <FileText className="h-3.5 w-3.5" />
-                                {item.observation_notes ? 'Notes' : 'Note'}
-                              </button>
-
-                              {/* Spontaneous Peer Group matching */}
-                              <button
-                                type="button"
-                                onClick={() => handleOpenCohortModal(item)}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-800 hover:bg-sky-100 transition-colors"
-                                title="Find peers ready for a spontaneous group presentation"
-                              >
-                                <Users className="h-3.5 w-3.5 text-sky-600" />
-                                Peer Group
-                              </button>
-
-                              {/* Delete Lesson */}
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteRecord(item.id)}
-                                className="rounded p-1 text-slate-400 hover:text-rose-600 transition-colors"
-                                title="Delete lesson record"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
+                          {/* Name + inline hints */}
+                          <div className="flex-1 min-w-0 flex items-center gap-2">
+                            <span className="text-sm font-medium text-slate-900 truncate">
+                              {item.activity_name}
+                            </span>
+                            {(item.repetition_count ?? 0) > 0 && (
+                              <span className="text-xs font-medium text-slate-400 shrink-0">
+                                {item.repetition_count}×
+                              </span>
+                            )}
+                            {item.observation_notes && (
+                              <FileText className="h-3 w-3 text-slate-400 shrink-0" />
+                            )}
                           </div>
-                        )
-                      })}
+
+                          {/* Icon actions */}
+                          <div
+                            className="flex items-center gap-0.5 shrink-0"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleOpenDrawer(item)}
+                              className="rounded p-1.5 text-slate-400 hover:text-sky-600 hover:bg-sky-50 transition-colors"
+                              title="Spontaneous Group"
+                            >
+                              <Users className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenDrawer(item)}
+                              className="rounded p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition-colors"
+                              title="Details & Notes"
+                            >
+                              <FileText className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteRecord(item.id)}
+                              className="rounded p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                              title="Delete"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 ))
@@ -1079,281 +994,231 @@ export default function MontessoriClient({
         )}
       </div>
 
-      {/* Follow-the-Child Observation Notes Modal */}
-      {notesModalRecord && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl border border-slate-200">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div>
-                <h3 className="font-bold text-slate-900">Follow-the-Child Observation</h3>
-                <p className="text-xs text-slate-500">
-                  {notesModalRecord.activity_name} ({selectedStudent?.first_name} {selectedStudent?.last_name})
+      {/* Slide-Over Detail Drawer */}
+      {drawerRecord && (
+        <>
+          <div
+            className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm"
+            onClick={() => setDrawerRecord(null)}
+          />
+          <div className="fixed inset-y-0 right-0 z-50 w-full sm:w-96 md:w-[420px] bg-white shadow-2xl border-l border-slate-200 flex flex-col overflow-hidden">
+            {/* Header */}
+            <div className="flex items-start justify-between px-5 py-4 border-b border-slate-100">
+              <div className="min-w-0 flex-1">
+                <h3 className="font-bold text-slate-900 text-base leading-tight truncate">
+                  {drawerRecord.activity_name}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {activeAreaMeta.label}
+                  {drawerRecord.sub_area ? ` / ${drawerRecord.sub_area}` : ''}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setNotesModalRecord(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                onClick={() => setDrawerRecord(null)}
+                className="ml-3 shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="mt-4 space-y-4">
-              {/* Progress Stage */}
+            {/* Scrollable body */}
+            <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
+
+              {/* § 1 — Lesson Stage */}
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
                   Lesson Stage
-                </label>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {(['planned', 'presented', 'practicing', 'mastered'] as MontessoriStatus[]).map((st) => {
-                    const isSelected = notesStatusDraft === st
-                    const cfg = MONTESSORI_STATUS_CONFIG[st]
-                    return (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() => setNotesStatusDraft(st)}
-                        className={`rounded-lg py-1.5 text-xs font-medium capitalize border transition-all ${
-                          isSelected
-                            ? `${cfg.colorClass} ring-1 font-semibold`
-                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                        }`}
-                      >
-                        {st}
-                      </button>
-                    )
-                  })}
+                </p>
+                <div className="grid grid-cols-4 gap-1 rounded-xl bg-slate-100 p-1">
+                  {(['planned', 'presented', 'practicing', 'mastered'] as MontessoriStatus[]).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setNotesStatusDraft(st)}
+                      className={`rounded-lg py-2 text-xs font-medium capitalize transition-all ${
+                        notesStatusDraft === st
+                          ? 'bg-white shadow text-slate-900 font-semibold'
+                          : 'text-slate-500 hover:text-slate-700'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
                 </div>
+                {drawerRecord.presented_at && (
+                  <p className="mt-1.5 text-xs text-slate-400">
+                    Presented: {new Date(drawerRecord.presented_at).toLocaleDateString()}
+                  </p>
+                )}
+                {drawerRecord.mastered_at && (
+                  <p className="mt-0.5 text-xs text-emerald-700 font-medium">
+                    Mastered: {new Date(drawerRecord.mastered_at).toLocaleDateString()}
+                  </p>
+                )}
               </div>
 
-              {/* Interest Level: 4 clean pills */}
+              {/* § 2 — Repetition Counter */}
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-                  Interest Level
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                  {MONTESSORI_INTEREST_LEVELS.map((interest) => {
-                    const isSelected = notesInterestDraft === interest.key
-                    return (
-                      <button
-                        key={interest.key}
-                        type="button"
-                        onClick={() => setNotesInterestDraft(interest.key)}
-                        className={`rounded-lg px-2.5 py-1.5 text-xs font-medium border text-center transition-all ${
-                          isSelected
-                            ? `${interest.colorClass} ring-1 font-semibold shadow-sm`
-                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                        }`}
-                      >
-                        {interest.label}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              {/* Repetition Stepper */}
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-                  Repetitions Completed
-                </label>
-                <div className="flex items-center gap-3">
-                  <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1 shadow-inner">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                  Repetitions
+                </p>
+                <div className="flex items-center gap-4">
+                  <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50 overflow-hidden">
                     <button
                       type="button"
                       onClick={() => setNotesRepetitionDraft((prev) => Math.max(0, prev - 1))}
-                      className="h-8 w-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center font-bold text-slate-600 hover:bg-slate-100 shadow-sm"
+                      className="h-10 w-10 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 text-lg font-bold transition-colors"
                     >
-                      -
+                      −
                     </button>
-                    <span className="w-14 text-center font-bold text-base text-slate-900">
+                    <span className="w-12 text-center text-lg font-bold text-slate-900 select-none">
                       {notesRepetitionDraft}
                     </span>
                     <button
                       type="button"
                       onClick={() => setNotesRepetitionDraft((prev) => prev + 1)}
-                      className="h-8 w-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center font-bold text-slate-600 hover:bg-slate-100 shadow-sm"
+                      className="h-10 w-10 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 text-lg font-bold transition-colors"
                     >
                       +
                     </button>
                   </div>
-                  <span className="text-xs text-slate-500">
-                    {notesRepetitionDraft === 1 ? '1 repetition recorded' : `${notesRepetitionDraft} repetitions recorded`}
+                  <span className="text-xs text-slate-400">
+                    {notesRepetitionDraft === 1 ? '1 repetition' : `${notesRepetitionDraft} repetitions`}
                   </span>
                 </div>
               </div>
 
-              {/* Teacher Reflection */}
+              {/* § 3 — Spontaneous Group */}
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-                  Teacher Reflection
-                </label>
+                <div className="flex items-center gap-2 mb-3">
+                  <Users className="h-4 w-4 text-sky-500" />
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    Spontaneous Group Presentation
+                  </p>
+                </div>
+
+                {loadingCohort ? (
+                  <p className="rounded-xl border border-slate-100 bg-slate-50 py-4 text-center text-xs text-slate-500">
+                    Checking classroom peers…
+                  </p>
+                ) : cohortPeers.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-slate-200 py-4 px-3 text-center text-xs text-slate-500">
+                    No peers have this lesson recorded yet — present 1-on-1!
+                  </p>
+                ) : (
+                  <>
+                    <div className="rounded-xl border border-slate-200 overflow-hidden mb-3 max-h-44 overflow-y-auto">
+                      {cohortPeers.map((peer) => {
+                        const isSelected = selectedGroupPeerIds.includes(peer.student_id)
+                        const stConfig = MONTESSORI_STATUS_CONFIG[peer.status]
+                        return (
+                          <label
+                            key={peer.student_id}
+                            className={`flex items-center gap-3 p-3 cursor-pointer transition-colors border-b border-slate-100 last:border-0 ${
+                              isSelected ? 'bg-sky-50' : 'bg-white hover:bg-slate-50'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setSelectedGroupPeerIds((prev) => [...prev, peer.student_id])
+                                } else {
+                                  setSelectedGroupPeerIds((prev) =>
+                                    prev.filter((id) => id !== peer.student_id)
+                                  )
+                                }
+                              }}
+                              className="rounded border-slate-300 text-sky-600 focus:ring-sky-500 h-4 w-4"
+                            />
+                            <div className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700 shrink-0">
+                              {peer.first_name[0]}{peer.last_name[0]}
+                            </div>
+                            <span className="flex-1 min-w-0 text-sm font-medium text-slate-900 truncate">
+                              {peer.first_name} {peer.last_name}
+                            </span>
+                            <span className="text-xs text-slate-400 shrink-0">{peer.repetition_count}×</span>
+                            <span className={`text-xs rounded-full px-2 py-0.5 font-medium border shrink-0 ${stConfig.colorClass}`}>
+                              {stConfig.label}
+                            </span>
+                          </label>
+                        )
+                      })}
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={isBatchGroupSaving || selectedGroupPeerIds.length === 0}
+                        onClick={() => handleBatchGroupPresentation('planned')}
+                        className="flex-1 rounded-lg border border-slate-300 bg-white py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition-colors"
+                      >
+                        Queue for Group
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBatchGroupSaving || selectedGroupPeerIds.length === 0}
+                        onClick={() => handleBatchGroupPresentation('presented')}
+                        className="flex-1 rounded-lg bg-sky-600 py-2 text-xs font-medium text-white hover:bg-sky-700 disabled:opacity-50 shadow-sm transition-colors"
+                      >
+                        Present Now ({1 + selectedGroupPeerIds.length})
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* § 4 — Observation Notes */}
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                  Follow-the-Child Notes
+                </p>
+                <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 mb-3">
+                  {MONTESSORI_INTEREST_LEVELS.map((interest) => (
+                    <button
+                      key={interest.key}
+                      type="button"
+                      onClick={() => setNotesInterestDraft(interest.key)}
+                      className={`rounded-lg py-2 text-xs font-medium text-center transition-all ${
+                        notesInterestDraft === interest.key
+                          ? 'bg-white shadow text-slate-900 font-semibold'
+                          : 'text-slate-500 hover:text-slate-700'
+                      }`}
+                    >
+                      {interest.label}
+                    </button>
+                  ))}
+                </div>
                 <textarea
-                  rows={4}
+                  rows={3}
                   value={observationDraft}
                   onChange={(e) => setObservationDraft(e.target.value)}
-                  placeholder="e.g., Deep focus on pouring water; repeated 4 times. Next step: introduce sponge squeeze."
-                  className="w-full rounded-xl border border-slate-200 p-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  placeholder="e.g., Deep focus on pouring water; repeated 4 times."
+                  className="w-full rounded-xl border border-slate-200 p-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 resize-none"
                 />
               </div>
             </div>
 
-            <div className="mt-5 flex justify-end gap-2.5">
+            {/* Footer */}
+            <div className="px-5 py-4 border-t border-slate-100 flex gap-2">
               <button
                 type="button"
-                onClick={() => setNotesModalRecord(null)}
-                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                onClick={() => setDrawerRecord(null)}
+                className="flex-1 rounded-lg border border-slate-200 bg-white py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
               >
-                Cancel
+                Close
               </button>
               <button
                 type="button"
                 onClick={handleSaveObservationNote}
-                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 shadow-sm"
+                className="flex-1 rounded-lg bg-emerald-600 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 shadow-sm transition-colors"
               >
-                Save Observations
+                Save Changes
               </button>
             </div>
           </div>
-        </div>
-      )}
-
-      {/* Small-Group Cohort Presentation Modal */}
-      {cohortModalRecord && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl border border-slate-200">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-700">
-                  <Users className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-slate-900">Small-Group Presentation</h3>
-                  <p className="text-xs text-slate-500">
-                    Activity: {cohortModalRecord.activity_name} ({cohortModalRecord.sub_area || activeAreaMeta.label})
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCohortModalRecord(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="mt-4">
-              <div className="rounded-xl bg-slate-50 p-3 border border-slate-200 mb-3 flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-xs font-bold text-white">
-                    {selectedStudent?.first_name[0]}{selectedStudent?.last_name[0]}
-                  </div>
-                  <div>
-                    <span className="font-semibold text-slate-900 text-xs">
-                      {selectedStudent?.first_name} {selectedStudent?.last_name}
-                    </span>
-                    <p className="text-[11px] text-slate-500">Active child · Focus: {selectedStudent?.focus_area.replace('_', ' ')}</p>
-                  </div>
-                </div>
-                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 border border-emerald-200">
-                  Group Lead
-                </span>
-              </div>
-
-              <p className="text-xs text-slate-600 mb-2">
-                Select 1–4 peers to join this presentation group:
-              </p>
-
-              {loadingCohort ? (
-                <div className="py-8 text-center text-sm text-slate-500">Checking classroom peers...</div>
-              ) : cohortPeers.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">
-                  No other children have this lesson recorded yet. This presentation can be given as a 1-on-1 lesson!
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden max-h-60 overflow-y-auto">
-                  {cohortPeers.map((peer) => {
-                    const stConfig = MONTESSORI_STATUS_CONFIG[peer.status]
-                    const isSelected = selectedGroupPeerIds.includes(peer.student_id)
-                    return (
-                      <label
-                        key={peer.student_id}
-                        className={`p-3 flex items-center justify-between cursor-pointer transition-colors ${
-                          isSelected ? 'bg-sky-50/60' : 'bg-white hover:bg-slate-50'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={(e) => {
-                              if (e.target.checked) {
-                                setSelectedGroupPeerIds((prev) => [...prev, peer.student_id])
-                              } else {
-                                setSelectedGroupPeerIds((prev) => prev.filter((id) => id !== peer.student_id))
-                              }
-                            }}
-                            className="rounded border-slate-300 text-sky-600 focus:ring-sky-500 h-4 w-4"
-                          />
-                          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-xs font-bold text-slate-700">
-                            {peer.first_name[0]}
-                            {peer.last_name[0]}
-                          </div>
-                          <div>
-                            <span className="font-semibold text-slate-900 text-sm">
-                              {peer.first_name} {peer.last_name}
-                            </span>
-                            <div className="text-xs text-slate-500">
-                              {peer.repetition_count} reps completed
-                            </div>
-                          </div>
-                        </div>
-                        <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold border ${stConfig.colorClass}`}>
-                          {stConfig.label}
-                        </span>
-                      </label>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="mt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-3 border-t border-slate-100">
-              <span className="text-xs text-slate-500">
-                {selectedGroupPeerIds.length === 0
-                  ? 'No peers selected'
-                  : `${selectedGroupPeerIds.length + 1} children in small group`}
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setCohortModalRecord(null)}
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={isBatchGroupSaving || selectedGroupPeerIds.length === 0}
-                  onClick={() => handleBatchGroupPresentation('planned')}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
-                >
-                  Plan for Group
-                </button>
-                <button
-                  type="button"
-                  disabled={isBatchGroupSaving || selectedGroupPeerIds.length === 0}
-                  onClick={() => handleBatchGroupPresentation('presented')}
-                  className="rounded-lg bg-sky-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-sky-700 disabled:opacity-50 shadow-sm"
-                >
-                  Present to Selected Group ({1 + selectedGroupPeerIds.length})
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        </>
       )}
 
       {/* Add Custom Activity Modal */}
@@ -1572,7 +1437,7 @@ export default function MontessoriClient({
                               </span>
                             </div>
                             {obs.observation_notes && (
-                              <p className="mt-1 text-slate-600 italic">“{obs.observation_notes}”</p>
+                              <p className="mt-1 text-slate-600 italic">"{obs.observation_notes}"</p>
                             )}
                           </div>
                           <div className="flex items-center gap-2 shrink-0 text-[11px] text-slate-500">

@@ -304,10 +304,15 @@ export default function StudentAssignmentDrawer({
             ) : (
               <div className="flex items-center gap-2">
                 <input
-                  type="url"
+                  type="text"
+                  inputMode="url"
                   placeholder="Paste your Google Doc / Slide link to save it here…"
                   value={draftLink}
                   onChange={(e) => { setDraftLink(e.target.value); setDraftSaved(false) }}
+                  onBlur={(e) => {
+                    const v = e.target.value.trim()
+                    if (v && !/^https?:\/\//i.test(v)) { setDraftLink(`https://${v}`); setDraftSaved(false) }
+                  }}
                   className="min-h-11 flex-1 rounded-[9px] border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
                 />
                 <button
@@ -437,10 +442,15 @@ export default function StudentAssignmentDrawer({
                 <Camera className="h-3.5 w-3.5 text-slate-500" /> Site Photo URL
               </label>
               <input
-                type="url"
+                type="text"
+                inputMode="url"
                 placeholder="https://... (Image link of the entrance, ramps, or signs)"
                 value={photoUrl}
                 onChange={(e) => setPhotoUrl(e.target.value)}
+                onBlur={(e) => {
+                  const v = e.target.value.trim()
+                  if (v && !/^https?:\/\//i.test(v)) setPhotoUrl(`https://${v}`)
+                }}
                 className="mt-1 w-full rounded-[9px] border border-slate-200 px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
               />
             </div>
@@ -450,10 +460,15 @@ export default function StudentAssignmentDrawer({
                 <Video className="h-3.5 w-3.5 text-slate-500" /> Video Walkthrough Link
               </label>
               <input
-                type="url"
+                type="text"
+                inputMode="url"
                 placeholder="https://... (Loom, YouTube, Google Drive video walkthrough)"
                 value={videoUrl}
                 onChange={(e) => setVideoUrl(e.target.value)}
+                onBlur={(e) => {
+                  const v = e.target.value.trim()
+                  if (v && !/^https?:\/\//i.test(v)) setVideoUrl(`https://${v}`)
+                }}
                 className="mt-1 w-full rounded-[9px] border border-slate-200 px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
               />
             </div>

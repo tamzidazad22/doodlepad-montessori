@@ -457,10 +457,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 43px;
-  padding: 10px 13px;
+  min-height: 46px;
+  padding: 12px 18px;
   border-radius: 8px;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
   text-align: center;
   transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
@@ -618,6 +618,17 @@
 
   .actions {
     grid-template-columns: 1fr;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .primaryButton,
+  .secondaryButton {
+    width: 100%;
+    min-height: 48px;
+    font-size: 14px;
+    font-weight: 700;
+    justify-content: center;
   }
 }
 
