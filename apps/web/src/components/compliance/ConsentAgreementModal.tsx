@@ -210,10 +210,7 @@ export default function ConsentAgreementModal({ open, onClose }: Props) {
         </div>
 
         {/* Footer */}
-        <div className="mt-5 flex shrink-0 flex-col gap-3 border-t border-[var(--line)] pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-slate-500">
-            This standard institutional agreement is managed at the platform level and cannot be modified by school operators.
-          </p>
+        <div className="mt-5 flex shrink-0 items-center justify-end border-t border-[var(--line)] pt-4">
           <button
             type="button"
             onClick={onClose}
