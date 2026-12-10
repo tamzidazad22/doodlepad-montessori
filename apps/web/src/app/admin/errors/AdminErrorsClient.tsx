@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Shield,
   Zap,
+  Activity,
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { AdminHeader } from '@/components/admin/AdminHeader'
@@ -23,7 +24,7 @@ export interface ErrorLog {
   school_name: string | null
   user_id: string | null
   user_email: string | null
-  source: 'api' | 'client'
+  source: 'api' | 'client' | 'perf'
   endpoint: string | null
   error_message: string | null
   error_code: string | null
@@ -68,6 +69,94 @@ function RelativeTime({ iso }: { iso: string }) {
     >
       {label || new Date(iso).toLocaleString()}
     </time>
+  )
+}
+
+function ResponsivenessCard({ logs }: { logs: ErrorLog[] }) {
+  const perfLogs = logs.filter((l) => l.source === 'perf')
+  if (perfLogs.length === 0) return null
+
+  const durations = perfLogs
+    .map((l) => {
+      const meta = l.metadata as Record<string, unknown> | null
+      const ms = typeof meta?.durationMs === 'number' ? meta.durationMs : null
+      return ms
+    })
+    .filter((d): d is number => d !== null)
+
+  if (durations.length === 0) return null
+
+  const avg = Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
+  const max = Math.max(...durations)
+
+  const rating =
+    avg < 800
+      ? { label: 'Good', className: 'text-emerald-700 bg-emerald-50 border-emerald-200' }
+      : avg < 1800
+        ? { label: 'Moderate', className: 'text-amber-700 bg-amber-50 border-amber-200' }
+        : { label: 'Needs Attention', className: 'text-red-700 bg-red-50 border-red-200' }
+
+  const ttfbVals = perfLogs
+    .map((l) => {
+      const meta = l.metadata as Record<string, unknown> | null
+      const m = meta?.metrics as Record<string, number> | undefined
+      return typeof m?.ttfb === 'number' ? m.ttfb : null
+    })
+    .filter((v): v is number => v !== null)
+
+  const avgTtfb = ttfbVals.length
+    ? Math.round(ttfbVals.reduce((a, b) => a + b, 0) / ttfbVals.length)
+    : null
+
+  return (
+    <div className="mb-5 rounded-[12px] border border-[var(--line)] bg-white px-5 py-4">
+      <div className="flex items-center gap-2 mb-3">
+        <Activity className="h-4 w-4 text-slate-500" />
+        <h3 className="text-sm font-bold text-[var(--navy)]">Site Responsiveness & Vitals</h3>
+        <span
+          className={`ml-auto inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold ${rating.className}`}
+        >
+          {rating.label}
+        </span>
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-[8px] bg-slate-50 px-3 py-2.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            Avg Load
+          </p>
+          <p className="mt-0.5 text-lg font-bold text-[var(--navy)]">
+            {avg.toLocaleString()}{' '}
+            <span className="text-xs font-normal text-slate-500">ms</span>
+          </p>
+        </div>
+        {avgTtfb !== null && (
+          <div className="rounded-[8px] bg-slate-50 px-3 py-2.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+              Avg TTFB
+            </p>
+            <p className="mt-0.5 text-lg font-bold text-[var(--navy)]">
+              {avgTtfb.toLocaleString()}{' '}
+              <span className="text-xs font-normal text-slate-500">ms</span>
+            </p>
+          </div>
+        )}
+        <div className="rounded-[8px] bg-slate-50 px-3 py-2.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            Slowest Page
+          </p>
+          <p className="mt-0.5 text-lg font-bold text-[var(--navy)]">
+            {max.toLocaleString()}{' '}
+            <span className="text-xs font-normal text-slate-500">ms</span>
+          </p>
+        </div>
+        <div className="rounded-[8px] bg-slate-50 px-3 py-2.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            Samples
+          </p>
+          <p className="mt-0.5 text-lg font-bold text-[var(--navy)]">{perfLogs.length}</p>
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -156,6 +245,94 @@ function ErrorRow({ log }: { log: ErrorLog }) {
   )
 }
 
+function PerfRow({ log }: { log: ErrorLog }) {
+  const [expanded, setExpanded] = useState(false)
+  const meta = log.metadata as Record<string, unknown> | null
+  const durationMs = typeof meta?.durationMs === 'number' ? meta.durationMs : null
+  const metrics = meta?.metrics as Record<string, number> | undefined
+
+  const durationClass =
+    durationMs === null
+      ? 'bg-slate-100 text-slate-700 border-slate-200'
+      : durationMs < 800
+        ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+        : durationMs < 1800
+          ? 'bg-amber-100 text-amber-800 border-amber-200'
+          : 'bg-red-100 text-red-800 border-red-200'
+
+  return (
+    <div className="border border-[var(--line)] rounded-[10px] bg-white overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setExpanded((x) => !x)}
+        className="w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-slate-50/60 transition-colors cursor-pointer"
+      >
+        <div className="mt-0.5 shrink-0 text-slate-400">
+          {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+        </div>
+        <div className="flex-1 min-w-0 grid gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <RelativeTime iso={log.created_at} />
+            <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold bg-teal-100 text-teal-800 border border-teal-200">
+              perf
+            </span>
+            {durationMs !== null && (
+              <span
+                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-bold ${durationClass}`}
+              >
+                {durationMs.toLocaleString()} ms
+              </span>
+            )}
+            {log.endpoint && (
+              <code className="text-[11px] font-mono text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded truncate max-w-[200px]">
+                {log.endpoint}
+              </code>
+            )}
+          </div>
+          {metrics && (
+            <div className="flex flex-wrap gap-2">
+              {typeof metrics.ttfb === 'number' && (
+                <span className="text-[10px] text-slate-500">
+                  TTFB: <strong className="text-slate-700">{metrics.ttfb}ms</strong>
+                </span>
+              )}
+              {typeof metrics.domInteractive === 'number' && (
+                <span className="text-[10px] text-slate-500">
+                  DOM Interactive:{' '}
+                  <strong className="text-slate-700">{metrics.domInteractive}ms</strong>
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      </button>
+      {expanded && (
+        <div className="border-t border-[var(--line)] px-4 py-3 space-y-3 bg-slate-50/40">
+          {log.metadata && (
+            <div>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">
+                Metrics
+              </p>
+              <pre className="text-[11px] font-mono bg-slate-100 text-slate-800 rounded-[8px] p-3 overflow-x-auto whitespace-pre-wrap">
+                {JSON.stringify(log.metadata, null, 2)}
+              </pre>
+            </div>
+          )}
+          <div className="text-[11px] text-slate-400 space-y-0.5">
+            <div>
+              ID: <span className="font-mono">{log.id}</span>
+            </div>
+            <div>
+              Timestamp:{' '}
+              <span className="font-mono">{new Date(log.created_at).toISOString()}</span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function AdminErrorsClient() {
   const [access, setAccess] = useState<'checking' | 'allowed' | 'signin' | 'denied'>('checking')
   const [logs, setLogs] = useState<ErrorLog[]>([])
@@ -173,7 +350,7 @@ export function AdminErrorsClient() {
 
   // Filters
   const [filterSchoolId, setFilterSchoolId] = useState('')
-  const [filterSource, setFilterSource] = useState<'all' | 'api' | 'client'>('all')
+  const [filterSource, setFilterSource] = useState<'all' | 'api' | 'client' | 'perf'>('all')
   const [filterSearch, setFilterSearch] = useState('')
 
   // Clear confirm
@@ -277,7 +454,7 @@ export function AdminErrorsClient() {
     }
   }
 
-  const applyFilters = (schoolId: string, source: 'all' | 'api' | 'client', search: string) => {
+  const applyFilters = (schoolId: string, source: 'all' | 'api' | 'client' | 'perf', search: string) => {
     fetchLogs({ schoolId, source, search })
   }
 
@@ -487,7 +664,7 @@ export function AdminErrorsClient() {
           )}
 
           <div className="flex items-center rounded-[7px] border border-[var(--line)] bg-white overflow-hidden shadow-xs">
-            {(['all', 'api', 'client'] as const).map((opt) => (
+            {(['all', 'api', 'client', 'perf'] as const).map((opt) => (
               <button
                 key={opt}
                 type="button"
@@ -501,7 +678,7 @@ export function AdminErrorsClient() {
                     : 'text-slate-600 hover:bg-slate-50 cursor-pointer'
                 }`}
               >
-                {opt === 'all' ? 'All Sources' : opt.toUpperCase()}
+                {opt === 'all' ? 'All Sources' : opt === 'perf' ? 'Perf' : opt.toUpperCase()}
               </button>
             ))}
           </div>
@@ -533,6 +710,8 @@ export function AdminErrorsClient() {
           </div>
         </div>
 
+        <ResponsivenessCard logs={logs} />
+
         {/* Log count */}
         {!loading && logs.length > 0 && (
           <p className="mb-3 text-xs text-slate-400 font-medium">
@@ -555,9 +734,13 @@ export function AdminErrorsClient() {
           </div>
         ) : (
           <div className="space-y-2">
-            {logs.map((log) => (
-              <ErrorRow key={log.id} log={log} />
-            ))}
+            {logs.map((log) =>
+              log.source === 'perf' ? (
+                <PerfRow key={log.id} log={log} />
+              ) : (
+                <ErrorRow key={log.id} log={log} />
+              ),
+            )}
           </div>
         )}
       </div>

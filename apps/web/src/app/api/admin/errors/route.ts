@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
     .limit(limit)
 
   if (schoolId) query = query.eq('school_id', schoolId)
-  if (source === 'api' || source === 'client') query = query.eq('source', source)
+  if (source === 'api' || source === 'client' || source === 'perf') query = query.eq('source', source)
   if (search) {
     query = query.or(
       `error_message.ilike.%${search}%,endpoint.ilike.%${search}%,user_email.ilike.%${search}%,error_code.ilike.%${search}%`,
@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
     school_id: typeof body.school_id === 'string' ? body.school_id : null,
     user_id: typeof body.user_id === 'string' ? body.user_id : null,
     user_email: typeof body.user_email === 'string' ? body.user_email : null,
-    source: body.source === 'api' ? 'api' : 'client',
+    source: body.source === 'api' ? 'api' : body.source === 'perf' ? 'perf' : 'client',
     endpoint: typeof body.endpoint === 'string' ? body.endpoint : null,
     error_message: message,
     error_code: typeof body.error_code === 'string' ? body.error_code : null,

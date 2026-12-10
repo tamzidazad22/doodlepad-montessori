@@ -7,10 +7,14 @@ import {
   extractErrorMessage,
   globalClientTelemetryLimiter,
 } from '@/lib/client-error-telemetry-utils'
+import { reportPagePerfMetrics, installSlowFetchMonitor } from '@/lib/client-perf-telemetry'
 
 export function ClientErrorTelemetry() {
   useEffect(() => {
     if (typeof window === 'undefined') return
+
+    reportPagePerfMetrics()
+    const uninstallFetchMonitor = installSlowFetchMonitor()
 
     const handleWindowError = (event: ErrorEvent) => {
       const message = extractErrorMessage(event.error || event.message)
@@ -71,6 +75,7 @@ export function ClientErrorTelemetry() {
     return () => {
       window.removeEventListener('error', handleWindowError)
       window.removeEventListener('unhandledrejection', handleUnhandledRejection)
+      uninstallFetchMonitor()
     }
   }, [])
 

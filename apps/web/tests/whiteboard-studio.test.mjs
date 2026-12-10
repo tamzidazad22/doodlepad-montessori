@@ -40,7 +40,7 @@ test('students have whiteboard link in primary navigation pointing to student-wo
   const wbLink = links.find((l) => l.href === '/student-work/whiteboard')
   assert.ok(wbLink, 'student must have whiteboard link')
   assert.equal(wbLink.label, 'Whiteboard')
-  assert.equal(wbLink.section, 'work')
+  assert.equal(wbLink.section, 'whiteboard')
   assert.equal(wbLink.submodule, 'curriculum.whiteboard_studio')
   const workIdx = links.findIndex((l) => l.href === '/student-work')
   const wbIdx = links.findIndex((l) => l.href === '/student-work/whiteboard')
@@ -65,9 +65,9 @@ test('whiteboard routes highlight their own section and only teaching staff can 
   assert.equal(roles.canAccessPath('operator', '/whiteboard'), true)
   assert.equal(roles.canAccessPath('student', '/whiteboard'), false)
   assert.equal(roles.canAccessPath('parent', '/whiteboard'), false)
-  // The student surface lives under My Work, which students already reach.
+  // The student surface lives under its own whiteboard section.
   assert.equal(roles.canAccessPath('student', '/student-work/whiteboard'), true)
-  assert.equal(nav.navigationSection('student', '/student-work/whiteboard'), 'work')
+  assert.equal(nav.navigationSection('student', '/student-work/whiteboard'), 'whiteboard')
 })
 
 test('the page redirects other roles home and the session link opens the studio', () => {
