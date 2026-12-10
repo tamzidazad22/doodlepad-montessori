@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Check, ChevronDown, ChevronUp, Columns2, Download, ExternalLink, Focus, Folder, LayoutGrid, Link2, MessageSquarePlus, Minimize2, Paperclip, Pencil, Plus, Presentation, Radio, Save, Users, Video, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, ChevronUp, Columns2, Download, ExternalLink, Focus, Folder, ImageIcon, LayoutGrid, Link2, MessageSquarePlus, Minimize2, Paperclip, Pencil, Plus, Presentation, Radio, Save, Users, Video, X } from 'lucide-react'
 import BoardCanvas, { MiniBoard, exportBoardPng, processImageFile, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import SharedBoardPanel from '@/components/whiteboard/SharedBoardPanel'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
@@ -42,6 +42,7 @@ import {
 import { SHARED_UNAVAILABLE_MESSAGE, firstNameOf } from '@/lib/whiteboard-shared'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { FolderTabs } from '@/components/ui/FolderTabs'
+import { Button } from '@/components/ui/button'
 
 export type WhiteboardClass = { id: string; name: string; students: { id: string; name: string }[] }
 export type WhiteboardSession = { id: string; class_id: string; title: string; starts_at: string }
@@ -278,7 +279,54 @@ function Studio({
   const [disabledReason, setDisabledReason] = useState<string | null>(null)
   const [saveState, setSaveState] = useState<'local' | 'saving' | 'saved'>('local')
   const [exportOpen, setExportOpen] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(true)
+  const [isDrawerCollapsed, setIsDrawerCollapsed] = useState(false)
+  const settingsOpen = !isDrawerCollapsed
+  const setSettingsOpen = useCallback((valOrFn: boolean | ((prev: boolean) => boolean)) => {
+    setIsDrawerCollapsed((prev) => {
+      const nextOpen = typeof valOrFn === 'function' ? valOrFn(!prev) : valOrFn
+      return !nextOpen
+    })
+  }, [])
+
+  // View ▾ dropdown state & ref
+  const [viewDropdownOpen, setViewDropdownOpen] = useState(false)
+  const viewDropdownRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!viewDropdownOpen) return
+    const handleClickOutside = (e: MouseEvent) => {
+      if (viewDropdownRef.current && !viewDropdownRef.current.contains(e.target as Node)) {
+        setViewDropdownOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [viewDropdownOpen])
+
+  // Background image state & ref
+  const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null)
+  const backgroundUrlRef = useRef<string | null>(null)
+  const bgFileInputRef = useRef<HTMLInputElement>(null)
+  useEffect(() => { backgroundUrlRef.current = backgroundUrl }, [backgroundUrl])
+
+  const handleBackgroundChange = useCallback((url: string | null) => {
+    setBackgroundUrl(url)
+    backgroundUrlRef.current = url
+    dirty.current = true
+  }, [])
+
+  const handleBackgroundUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        handleBackgroundChange(reader.result)
+      }
+    }
+    reader.readAsDataURL(file)
+    e.target.value = ''
+  }, [handleBackgroundChange])
   const [studentControlsOpen, setStudentControlsOpen] = useState(true)
   const [studentTab, setStudentTab] = useState<'mine' | 'teacher' | 'shared'>('mine')
   // Collaborative board: on/off comes from the shared board; unavailable until the database is updated.
@@ -311,6 +359,7 @@ function Studio({
     title: string
     template: BoardTemplate
     templatePrompts?: string[]
+    backgroundUrl?: string | null
     objects: BoardObject[]
     createdAt: string
     updatedAt: string
@@ -489,10 +538,24 @@ function Studio({
   // ---- persistence ------------------------------------------------------------------------------
 
   const putBoard = useCallback(
-    async (kind: BoardKind, studentId: string | null, objects: BoardObject[], tpl: BoardTemplate, isReady = false, isBroadcasting?: boolean, prompts?: string[]) => {
+    async (
+      kind: BoardKind,
+      studentId: string | null,
+      objects: BoardObject[],
+      tpl: BoardTemplate,
+      isReady = false,
+      isBroadcasting?: boolean,
+      prompts?: string[],
+      bgUrl?: string | null,
+    ) => {
       setSaveState('saving')
       try {
-        const doc: BoardDoc = { ...createEmptyBoard(tpl, prompts ?? templatePrompts, boardTitleRef.current), objects, ...(isBroadcasting !== undefined ? { broadcasting: isBroadcasting } : {}) }
+        const effectiveBg = bgUrl !== undefined ? bgUrl : backgroundUrlRef.current
+        const doc: BoardDoc = {
+          ...createEmptyBoard(tpl, prompts ?? templatePrompts, boardTitleRef.current, effectiveBg ?? undefined),
+          objects,
+          ...(isBroadcasting !== undefined ? { broadcasting: isBroadcasting } : {}),
+        }
         const res = await fetch('/api/whiteboard', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
@@ -527,24 +590,24 @@ function Studio({
   useEffect(() => {
     if (!dirty.current || !loaded.current || unavailable) return
     const t = setTimeout(() => {
-      void putBoard(isTeacher ? 'teacher' : 'student', isTeacher ? null : (self?.id ?? null), hist.present, template, ready, isTeacher ? broadcasting : undefined, templatePrompts)
+      void putBoard(isTeacher ? 'teacher' : 'student', isTeacher ? null : (self?.id ?? null), hist.present, template, ready, isTeacher ? broadcasting : undefined, templatePrompts, backgroundUrl)
       dirty.current = false
     }, 1200)
     return () => clearTimeout(t)
-  }, [hist.present, template, templatePrompts, ready, broadcasting, isTeacher, self?.id, putBoard, unavailable])
+  }, [hist.present, template, templatePrompts, ready, broadcasting, isTeacher, self?.id, putBoard, unavailable, backgroundUrl])
 
   // Leaving this board (switching child, class or session) saves pending edits to the board this Studio owned,
   // using the ids captured here so they can never land on whichever board loads next.
-  const latest = useRef({ objects: hist.present, template, templatePrompts, ready, broadcasting, isTeacher, selfId: self?.id ?? null, classId: klass.id, sessionId, unavailable })
+  const latest = useRef({ objects: hist.present, template, templatePrompts, ready, broadcasting, isTeacher, selfId: self?.id ?? null, classId: klass.id, sessionId, unavailable, backgroundUrl })
   useEffect(() => {
-    latest.current = { objects: hist.present, template, templatePrompts, ready, broadcasting, isTeacher, selfId: self?.id ?? null, classId: klass.id, sessionId, unavailable }
+    latest.current = { objects: hist.present, template, templatePrompts, ready, broadcasting, isTeacher, selfId: self?.id ?? null, classId: klass.id, sessionId, unavailable, backgroundUrl }
   })
   useEffect(
     () => () => {
       const l = latest.current
       if (!dirty.current || !loaded.current || l.unavailable) return
       if (!l.isTeacher && !l.selfId) return
-      const doc: BoardDoc = { ...createEmptyBoard(l.template, l.templatePrompts), objects: l.objects, ...(l.isTeacher ? { broadcasting: l.broadcasting } : {}) }
+      const doc: BoardDoc = { ...createEmptyBoard(l.template, l.templatePrompts, boardTitleRef.current, l.backgroundUrl ?? undefined), objects: l.objects, ...(l.isTeacher ? { broadcasting: l.broadcasting } : {}) }
       void fetch('/api/whiteboard', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -607,12 +670,20 @@ function Studio({
             setHist(createHistory(saved.objects))
             setTemplate(saved.template)
             if (saved.templatePrompts && saved.templatePrompts.length > 0) setTemplatePrompts(saved.templatePrompts)
+            if (saved.backgroundUrl) {
+              setBackgroundUrl(saved.backgroundUrl)
+              backgroundUrlRef.current = saved.backgroundUrl
+            }
             if (isTeacher && saved.title) { setBoardTitle(saved.title); boardTitleRef.current = saved.title }
             if (!isTeacher) setReady(mineReady)
             if (isTeacher && saved.broadcasting) setBroadcasting(true)
           } else if (!isTeacher && teacher && !dirty.current) {
             setTemplate(teacher.template)
             if (teacher.templatePrompts && teacher.templatePrompts.length > 0) setTemplatePrompts(teacher.templatePrompts)
+            if (teacher.backgroundUrl) {
+              setBackgroundUrl(teacher.backgroundUrl)
+              backgroundUrlRef.current = teacher.backgroundUrl
+            }
           }
           loaded.current = true
         }
@@ -753,6 +824,7 @@ function Studio({
         title: boardTitleRef.current,
         template,
         ...(templatePrompts.length > 0 ? { templatePrompts } : {}),
+        backgroundUrl: backgroundUrl ?? null,
         objects: hist.present,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -767,8 +839,10 @@ function Studio({
     setHist(createHistory([]))
     setTemplate('blank')
     setTemplatePrompts(['I notice', 'I wonder', 'Because'])
+    setBackgroundUrl(null)
+    backgroundUrlRef.current = null
     dirty.current = true
-    void putBoard(isTeacher ? 'teacher' : 'student', isTeacher ? null : (self?.id ?? null), [], 'blank', false, isTeacher ? broadcasting : undefined, [])
+    void putBoard(isTeacher ? 'teacher' : 'student', isTeacher ? null : (self?.id ?? null), [], 'blank', false, isTeacher ? broadcasting : undefined, [], null)
     setActiveTab('canvas')
   }
 
@@ -841,13 +915,13 @@ function Studio({
     setBusy(true)
     setMessage(null)
     try {
-      const board = buildSnapshotExport({ title: `${title} - board`, doc: { ...createEmptyBoard(template, templatePrompts), objects: hist.present }, pngDataUrl: exportBoardPng(template, [hist.present], templatePrompts) })
+      const board = buildSnapshotExport({ title: `${title} - board`, doc: { ...createEmptyBoard(template, templatePrompts, undefined, backgroundUrl ?? undefined), objects: hist.present }, pngDataUrl: exportBoardPng(template, [hist.present], templatePrompts, backgroundUrl ?? undefined) })
       const teacher = board.empty ? null : { file_id: await upload(board.png_data_url, board.filename), title: board.title }
       const students: SavedStudentFile[] = []
       for (const s of klass.students) {
         const sb = studentBoards[s.id]
         if (!sb || sb.doc.objects.length === 0) continue
-        const snap = buildSnapshotExport({ title: `${s.name} - ${title}`, doc: sb.doc, pngDataUrl: exportBoardPng(sb.doc.template, [sb.doc.objects, feedback[s.id] ?? []], sb.doc.templatePrompts) })
+        const snap = buildSnapshotExport({ title: `${s.name} - ${title}`, doc: sb.doc, pngDataUrl: exportBoardPng(sb.doc.template, [sb.doc.objects, feedback[s.id] ?? []], sb.doc.templatePrompts, sb.doc.backgroundUrl) })
         students.push({ student_id: s.id, file_id: await upload(snap.png_data_url, snap.filename), title: snap.title })
       }
       const payload = buildSessionMaterialsPayload({ sessionId: session.id, classId: klass.id, teacher, students })
@@ -868,13 +942,13 @@ function Studio({
   }
 
   function download(kind: 'png' | 'json') {
-    const snap = buildSnapshotExport({ title, doc: { ...createEmptyBoard(template, templatePrompts), objects: hist.present }, pngDataUrl: exportBoardPng(template, [hist.present], templatePrompts) })
+    const snap = buildSnapshotExport({ title, doc: { ...createEmptyBoard(template, templatePrompts, undefined, backgroundUrl ?? undefined), objects: hist.present }, pngDataUrl: exportBoardPng(template, [hist.present], templatePrompts, backgroundUrl ?? undefined) })
     const a = document.createElement('a')
     if (kind === 'png') {
       a.href = snap.png_data_url
       a.download = snap.filename
     } else {
-      a.href = URL.createObjectURL(new Blob([serializeBoard({ ...createEmptyBoard(template, templatePrompts), objects: hist.present })], { type: 'application/json' }))
+      a.href = URL.createObjectURL(new Blob([serializeBoard({ ...createEmptyBoard(template, templatePrompts, undefined, backgroundUrl ?? undefined), objects: hist.present })], { type: 'application/json' }))
       a.download = snap.filename.replace(/\.png$/, '.json')
     }
     a.click()
@@ -1195,6 +1269,8 @@ function Studio({
       disabled: sharedUnavailable,
     },
   ]
+  const currentTab = classroomTabs.find((t) => (t.id === 'shared' ? view === 'shared' : view === t.id)) ?? classroomTabs[0]
+  const CurrentTabIcon = currentTab.icon
   const teacherCanvas = (
     <div
       ref={canvasWrapperRef}
@@ -1230,6 +1306,8 @@ function Studio({
         objects={hist.present}
         template={template}
         templatePrompts={templatePrompts}
+        backgroundUrl={backgroundUrl ?? undefined}
+        onBackgroundChange={handleBackgroundChange}
         tool={tool}
         color={color}
         width={width}
@@ -1284,9 +1362,8 @@ function Studio({
 
   return (
     <div className="space-y-4">
-      {/* Top-Level Experience Switcher & Scope Row */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* Left: The Experience Switcher */}
+      {/* Level 1: Top-Level Experience Tabs */}
+      <div className="border-b border-[var(--line)] pb-3">
         <FolderTabs
           tabs={[
             { id: 'canvas', label: 'Live Canvas', icon: '🎨' },
@@ -1307,69 +1384,97 @@ function Studio({
           size="sm"
           ariaLabel="Whiteboard views"
         />
-
-        {/* Right: Class selector, Session selector (if on Live Canvas), and New Board button */}
-        <div className="flex flex-wrap items-center gap-2">
-          {classes.length > 1 && (
-            <label className="text-xs font-semibold text-slate-600">
-              <span className="sr-only">Class</span>
-              <select
-                className={field}
-                value={klass.id}
-                onChange={(e) => onSelectClass?.(e.target.value)}
-              >
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {activeTab === 'canvas' && (
-            <label className="text-xs font-semibold text-slate-600">
-              <span className="sr-only">Session</span>
-              <select
-                className={field}
-                value={session?.id ?? ''}
-                onChange={(e) => onSelectSession?.(e.target.value)}
-              >
-                <option value="">No session (class board)</option>
-                {classSessions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {dateLabel(s.starts_at)} - {s.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <button
-            type="button"
-            onClick={handleNewBoard}
-            className={`${BOARD_BUTTON_NAVY} inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-bold`}
-          >
-            <Plus className="h-4 w-4" />
-            New Board
-          </button>
-        </div>
       </div>
 
-      {/* When on the My Boards tab: Renders ONLY the My Boards gallery */}
-      {activeTab === 'boards' && (
-        <div className="space-y-4">
-          <div>
+      {/* Level 2: Board Title / Gallery Heading & New Board Action */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          {activeTab === 'boards' ? (
             <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold text-[var(--navy)]" data-testid="whiteboard-heading">My Boards</h1>
+              <h1 className="text-2xl font-bold text-[var(--navy)]" data-testid="whiteboard-heading">
+                My Boards
+              </h1>
               {myBoards.length > 0 && (
                 <span className="rounded-full bg-[var(--bg-soft)] px-2.5 py-0.5 text-xs font-semibold text-slate-600">
                   {myBoards.length} {myBoards.length === 1 ? 'board' : 'boards'}
                 </span>
               )}
             </div>
-            <p className="mt-1 text-sm text-slate-500">
-              Saved whiteboards and snapshots for {klass.name}
-            </p>
-          </div>
+          ) : isTitleEditing ? (
+            <input
+              autoFocus
+              className="text-2xl font-bold text-[var(--navy)] border-b-2 border-[var(--emerald)] bg-transparent outline-none w-full max-w-xl"
+              value={titleDraft}
+              onChange={(e) => setTitleDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  const v = titleDraft.trim() || defaultBoardTitle
+                  setBoardTitle(v)
+                  boardTitleRef.current = v
+                  dirty.current = true
+                  setIsTitleEditing(false)
+                }
+                if (e.key === 'Escape') {
+                  setTitleDraft(boardTitle)
+                  setIsTitleEditing(false)
+                }
+              }}
+              onBlur={() => {
+                const v = titleDraft.trim() || defaultBoardTitle
+                setBoardTitle(v)
+                boardTitleRef.current = v
+                dirty.current = true
+                setIsTitleEditing(false)
+              }}
+              maxLength={120}
+              data-testid="whiteboard-heading"
+            />
+          ) : (
+            <div className="flex items-center gap-2 group">
+              <h1
+                className="text-2xl font-bold text-[var(--navy)] cursor-pointer"
+                data-testid="whiteboard-heading"
+                onClick={() => {
+                  setTitleDraft(boardTitle)
+                  setIsTitleEditing(true)
+                }}
+                title="Click to edit board title"
+              >
+                {boardTitle}
+              </h1>
+              <button
+                type="button"
+                onClick={() => {
+                  setTitleDraft(boardTitle)
+                  setIsTitleEditing(true)
+                }}
+                className="opacity-0 group-hover:opacity-100 rounded-md p-1 text-slate-400 hover:text-[var(--navy)] hover:bg-[var(--bg-soft)] transition-opacity"
+                aria-label="Edit board title"
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        <Button
+          type="button"
+          variant="default"
+          size="sm"
+          onClick={handleNewBoard}
+          className="gap-1.5 shadow-2xs font-bold"
+        >
+          <Plus className="h-4 w-4" />
+          <span>New Board</span>
+        </Button>
+      </div>
+
+      {/* When on the My Boards tab: Renders ONLY the My Boards gallery */}
+      {activeTab === 'boards' && (
+        <div className="space-y-4">
+          <p className="text-sm text-slate-500">
+            Saved whiteboards and snapshots for {klass.name}
+          </p>
 
           {myBoards.length === 0 ? (
             <div className="flex flex-col items-center gap-3 rounded-xl border-2 border-dashed border-[var(--line)] bg-white p-10 text-center">
@@ -1398,11 +1503,18 @@ function Studio({
                       setBoardTitle(b.title)
                       boardTitleRef.current = b.title
                       setTitleDraft(b.title)
+                      if (b.backgroundUrl) {
+                        setBackgroundUrl(b.backgroundUrl)
+                        backgroundUrlRef.current = b.backgroundUrl
+                      } else {
+                        setBackgroundUrl(null)
+                        backgroundUrlRef.current = null
+                      }
                       dirty.current = true
                       setActiveTab('canvas')
                     }}
                   >
-                    <MiniBoard template={b.template} templatePrompts={b.templatePrompts} layers={[b.objects]} label={b.title} />
+                    <MiniBoard template={b.template} templatePrompts={b.templatePrompts} backgroundUrl={b.backgroundUrl ?? undefined} layers={[b.objects]} label={b.title} />
                   </div>
                   <p className="text-sm font-semibold text-[var(--navy)] truncate">{b.title}</p>
                   <p className="text-[10px] text-slate-400">{new Date(b.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</p>
@@ -1417,6 +1529,13 @@ function Studio({
                         setBoardTitle(b.title)
                         boardTitleRef.current = b.title
                         setTitleDraft(b.title)
+                        if (b.backgroundUrl) {
+                          setBackgroundUrl(b.backgroundUrl)
+                          backgroundUrlRef.current = b.backgroundUrl
+                        } else {
+                          setBackgroundUrl(null)
+                          backgroundUrlRef.current = null
+                        }
                         dirty.current = true
                         setActiveTab('canvas')
                       }}
@@ -1437,7 +1556,11 @@ function Studio({
                       type="button"
                       className={`${secondary} text-[11px] h-7 px-2`}
                       onClick={() => {
-                        const snap = buildSnapshotExport({ title: b.title, doc: { ...createEmptyBoard(b.template, b.templatePrompts), objects: b.objects }, pngDataUrl: exportBoardPng(b.template, [b.objects], b.templatePrompts) })
+                        const snap = buildSnapshotExport({
+                          title: b.title,
+                          doc: { ...createEmptyBoard(b.template, b.templatePrompts, b.title, b.backgroundUrl ?? undefined), objects: b.objects, backgroundUrl: b.backgroundUrl ?? undefined },
+                          pngDataUrl: exportBoardPng(b.template, [b.objects], b.templatePrompts, b.backgroundUrl ?? undefined),
+                        })
                         const a = document.createElement('a')
                         a.href = snap.png_data_url
                         a.download = snap.filename
@@ -1468,37 +1591,6 @@ function Studio({
       {/* When on the Live Canvas tab: Renders the Live Canvas Studio */}
       {activeTab === 'canvas' && (
         <>
-          {/* Editable board title */}
-          <div className="flex items-center gap-2">
-            {isTitleEditing ? (
-              <input
-                autoFocus
-                className="text-2xl font-bold text-[var(--navy)] border-b-2 border-[var(--emerald)] bg-transparent outline-none w-full max-w-xl"
-                value={titleDraft}
-                onChange={(e) => setTitleDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') { const v = titleDraft.trim() || defaultBoardTitle; setBoardTitle(v); boardTitleRef.current = v; dirty.current = true; setIsTitleEditing(false) }
-                  if (e.key === 'Escape') { setTitleDraft(boardTitle); setIsTitleEditing(false) }
-                }}
-                onBlur={() => { const v = titleDraft.trim() || defaultBoardTitle; setBoardTitle(v); boardTitleRef.current = v; dirty.current = true; setIsTitleEditing(false) }}
-                maxLength={120}
-                data-testid="whiteboard-heading"
-              />
-            ) : (
-              <div className="flex items-center gap-2 group">
-                <h1 className="text-2xl font-bold text-[var(--navy)]" data-testid="whiteboard-heading">{boardTitle}</h1>
-                <button
-                  type="button"
-                  onClick={() => { setTitleDraft(boardTitle); setIsTitleEditing(true) }}
-                  className="opacity-0 group-hover:opacity-100 rounded-md p-1 text-slate-400 hover:text-[var(--navy)] hover:bg-[var(--bg-soft)] transition-opacity"
-                  aria-label="Edit board title"
-                >
-                  <Pencil className="h-4 w-4" />
-                </button>
-              </div>
-            )}
-          </div>
-
           {unavailable && (
             <p role="status" className="rounded-lg bg-[var(--bg-soft)] p-3 text-xs text-slate-600">
               {disabledReason === 'disabled_by_admin'
@@ -1506,272 +1598,406 @@ function Studio({
                 : 'Live sharing is not switched on for this school yet. Your board works here and you can still save it to the session. Student boards will appear once sharing is on.'}
             </p>
           )}
-          {/* Explicit Classroom Modes Header */}
-      <div className="rounded-xl border border-[var(--line)] bg-white p-2.5 shadow-2xs space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          {/* Unified Classroom Tabs */}
-          <div className="inline-flex rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-0.5" role="tablist" aria-label="Classroom mode">
-            {classroomTabs.map((t) => {
-              const active = t.id === 'shared' ? view === 'shared' : view === t.id
-              const Icon = t.icon
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  disabled={t.disabled}
-                  title={t.title}
-                  onClick={() => {
-                    if (t.id === 'shared') {
-                      if (view !== 'shared') setView('shared')
-                    } else {
-                      setView(t.id)
-                      setLastIndividualView(t.id)
-                    }
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
-                    active
-                      ? 'bg-white text-[var(--navy)] shadow-2xs font-bold border border-[var(--line)]'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Icon className={`h-3.5 w-3.5 ${t.iconColor ?? ''}`} />
-                  <span>{t.label}</span>
-                </button>
-              )
-            })}
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {isTeacher && (
-              !meeting?.active ? (
-                <div className="inline-flex items-center rounded-lg border border-[var(--line)] bg-white shadow-2xs overflow-hidden">
-                  <button
-                    type="button"
-                    disabled={meetingLoading || (!session && !targetSession)}
-                    onClick={() => {
-                      if (meeting?.meet_url) {
-                        void handleMeetingAction('start', meeting.meet_url)
-                      } else {
-                        openMeetingModal()
-                      }
-                    }}
-                    title={
-                      meeting?.meet_url
-                        ? `Start Online Session (${meeting.meet_url})`
-                        : !session && targetSession
-                        ? `Start online session for ${targetSession.title}`
-                        : !session
-                        ? 'No sessions scheduled for this class'
-                        : 'Start Online Session'
-                    }
-                    className="inline-flex h-9 items-center gap-1.5 px-3 text-xs font-semibold text-slate-700 hover:bg-[var(--bg-soft)] transition-colors disabled:opacity-50"
-                  >
-                    <Video className="h-3.5 w-3.5" />
-                    Start Online Session
-                    {meeting?.meet_url && (
-                      <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200 ml-0.5">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                        Linked
-                      </span>
+          {/* Level 3: Consolidated Drawer */}
+          {isDrawerCollapsed ? (
+            <div className="rounded-xl border border-[var(--line)] bg-white px-3 py-2 shadow-2xs flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 min-w-0 flex-1">
+                <span className="font-bold text-[var(--navy)] shrink-0">{currentTab.label}</span>
+                <span className="text-slate-300">·</span>
+                <span className="truncate">{session ? session.title : (classes.find((c) => c.id === klass.id)?.name ?? klass.name)}</span>
+                {broadcasting && (
+                  <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200 shrink-0">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    Broadcasting
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-[var(--line)] bg-white px-2.5 text-xs font-semibold text-slate-600 hover:bg-[var(--bg-soft)] transition-colors shadow-2xs shrink-0"
+                aria-expanded={settingsOpen}
+                title="Show Settings"
+              >
+                <ChevronDown className="h-3.5 w-3.5" />
+                <span className="text-[11px]">Show Settings</span>
+              </button>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-[var(--line)] bg-white p-2.5 shadow-2xs space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                {/* Left: View Dropdown + Class Selector + Session Selector */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* View ▾ Dropdown */}
+                  <div className="relative" ref={viewDropdownRef}>
+                    <button
+                      type="button"
+                      onClick={() => setViewDropdownOpen((prev) => !prev)}
+                      aria-expanded={viewDropdownOpen}
+                      aria-haspopup="listbox"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] transition-colors shadow-2xs"
+                      title="Switch classroom view"
+                    >
+                      <CurrentTabIcon className={`h-3.5 w-3.5 ${currentTab.iconColor ?? ''}`} />
+                      <span>{currentTab.label}</span>
+                      <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                    </button>
+
+                    {viewDropdownOpen && (
+                      <div
+                        role="tablist"
+                        aria-label="Classroom mode"
+                        className="absolute left-0 top-full mt-1.5 z-50 min-w-[240px] rounded-xl border border-[var(--line)] bg-white p-1 shadow-lg space-y-0.5"
+                      >
+                        {classroomTabs.map((t) => {
+                          const active = t.id === 'shared' ? view === 'shared' : view === t.id
+                          const Icon = t.icon
+                          return (
+                            <button
+                              key={t.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={active}
+                              disabled={t.disabled}
+                              title={t.title}
+                              onClick={() => {
+                                if (t.id === 'shared') {
+                                  if (view !== 'shared') setView('shared')
+                                } else {
+                                  setView(t.id)
+                                  setLastIndividualView(t.id)
+                                }
+                                setViewDropdownOpen(false)
+                              }}
+                              className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors text-left disabled:cursor-not-allowed disabled:opacity-50 ${
+                                active
+                                  ? 'bg-[var(--bg-soft)] text-[var(--navy)] font-bold'
+                                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                              }`}
+                            >
+                              <Icon className={`h-4 w-4 shrink-0 ${t.iconColor ?? ''}`} />
+                              <div className="flex-1 min-w-0">
+                                <div>{t.label}</div>
+                                <div className="text-[10px] font-normal text-slate-400 truncate">{t.title}</div>
+                              </div>
+                              {active && <span className="h-1.5 w-1.5 rounded-full bg-[var(--emerald)] shrink-0" />}
+                            </button>
+                          )
+                        })}
+                      </div>
                     )}
-                  </button>
+                  </div>
+
+                  {/* Class Dropdown */}
+                  {classes.length > 1 && (
+                    <label className="text-xs font-semibold text-slate-600">
+                      <span className="sr-only">Class</span>
+                      <select
+                        className={field}
+                        value={klass.id}
+                        onChange={(e) => onSelectClass?.(e.target.value)}
+                        title="Select Class"
+                      >
+                        {classes.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            Class: {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+
+                  {/* Session Dropdown */}
+                  <label className="text-xs font-semibold text-slate-600">
+                    <span className="sr-only">Session</span>
+                    <select
+                      className={field}
+                      value={session?.id ?? ''}
+                      onChange={(e) => onSelectSession?.(e.target.value)}
+                      title="Select Session"
+                    >
+                      <option value="">Session: No session (class board)</option>
+                      {classSessions.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          Session: {dateLabel(s.starts_at)} - {s.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                {/* Right: Online session, Broadcasting, Save to Session icon button, Collapse Drawer button */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {isTeacher && (
+                    !meeting?.active ? (
+                      <div className="inline-flex items-center rounded-lg border border-[var(--line)] bg-white shadow-2xs overflow-hidden">
+                        <button
+                          type="button"
+                          disabled={meetingLoading || (!session && !targetSession)}
+                          onClick={() => {
+                            if (meeting?.meet_url) {
+                              void handleMeetingAction('start', meeting.meet_url)
+                            } else {
+                              openMeetingModal()
+                            }
+                          }}
+                          title={
+                            meeting?.meet_url
+                              ? `Start Online Session (${meeting.meet_url})`
+                              : !session && targetSession
+                              ? `Start online session for ${targetSession.title}`
+                              : !session
+                              ? 'No sessions scheduled for this class'
+                              : 'Start Online Session'
+                          }
+                          className="inline-flex h-9 items-center gap-1.5 px-3 text-xs font-semibold text-slate-700 hover:bg-[var(--bg-soft)] transition-colors disabled:opacity-50"
+                        >
+                          <Video className="h-3.5 w-3.5" />
+                          Start Online Session
+                          {meeting?.meet_url && (
+                            <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200 ml-0.5">
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                              Linked
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={meetingLoading || (!session && !targetSession)}
+                          onClick={() => openMeetingModal()}
+                          title={meeting?.meet_url ? `Session meeting URL: ${meeting.meet_url} (click to view/edit)` : 'Set custom meeting URL'}
+                          aria-label={meeting?.meet_url ? `Session meeting URL: ${meeting.meet_url}` : 'Set custom meeting URL'}
+                          className={`inline-flex h-9 w-8 items-center justify-center border-l border-[var(--line)] transition-colors disabled:opacity-50 ${meeting?.meet_url ? 'text-emerald-600 bg-emerald-50/40 hover:bg-emerald-100' : 'text-slate-500 hover:text-slate-800 hover:bg-[var(--bg-soft)]'}`}
+                        >
+                          <Link2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="inline-flex items-center rounded-lg border border-emerald-200 bg-emerald-50 shadow-2xs overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (meeting.meet_url) {
+                              window.open(meeting.meet_url, '_blank', 'noopener,noreferrer')
+                            }
+                          }}
+                          title="Join Online Session (opens in new window)"
+                          className="inline-flex h-9 items-center gap-1.5 px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors"
+                        >
+                          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                          <Video className="h-3.5 w-3.5" />
+                          Live: Join
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openMeetingModal()}
+                          title="Update meeting URL"
+                          aria-label="Update meeting URL"
+                          className="inline-flex h-9 w-8 items-center justify-center border-l border-emerald-200 text-emerald-600 hover:bg-emerald-100 transition-colors"
+                        >
+                          <Link2 className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={meetingLoading}
+                          onClick={() => void handleMeetingAction('end')}
+                          title="End Online Session"
+                          aria-label="End Online Session"
+                          className="inline-flex h-9 items-center gap-1 border-l border-emerald-200 px-2.5 text-xs font-medium text-emerald-700 hover:bg-red-50 hover:text-red-700 transition-colors disabled:opacity-50"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          <span className="hidden sm:inline">End</span>
+                        </button>
+                      </div>
+                    )
+                  )}
+
+                  {classroomMode === 'slates' && (
+                    <>
+                      <button
+                        type="button"
+                        aria-pressed={broadcasting}
+                        onClick={() => {
+                          const next = !broadcasting
+                          setBroadcasting(next)
+                          dirty.current = true
+                          void putBoard('teacher', null, hist.present, template, false, next)
+                        }}
+                        className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
+                          broadcasting
+                            ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
+                            : 'border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)]'
+                        }`}
+                      >
+                        <Presentation className="h-3.5 w-3.5" />
+                        {broadcasting ? 'Broadcasting' : 'Broadcast Board'}
+                      </button>
+
+                      <button
+                        type="button"
+                        className={`${primary} h-9 w-9 p-0 justify-center shrink-0`}
+                        onClick={saveToSession}
+                        disabled={busy || !session}
+                        title={!session ? 'Select a session in the dropdown above to save' : 'Save to Session'}
+                        aria-label="Save to Session"
+                      >
+                        <Save className="h-4 w-4" />
+                        <span className="sr-only">Save to Session</span>
+                      </button>
+                    </>
+                  )}
+
                   <button
                     type="button"
-                    disabled={meetingLoading || (!session && !targetSession)}
-                    onClick={() => openMeetingModal()}
-                    title={meeting?.meet_url ? `Session meeting URL: ${meeting.meet_url} (click to view/edit)` : 'Set custom meeting URL'}
-                    aria-label={meeting?.meet_url ? `Session meeting URL: ${meeting.meet_url}` : 'Set custom meeting URL'}
-                    className={`inline-flex h-9 w-8 items-center justify-center border-l border-[var(--line)] transition-colors disabled:opacity-50 ${meeting?.meet_url ? 'text-emerald-600 bg-emerald-50/40 hover:bg-emerald-100' : 'text-slate-500 hover:text-slate-800 hover:bg-[var(--bg-soft)]'}`}
+                    onClick={() => setSettingsOpen((open) => !open)}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-2.5 text-xs font-semibold text-slate-600 hover:bg-[var(--bg-soft)] transition-colors shadow-2xs ml-auto"
+                    aria-expanded={settingsOpen}
+                    title={settingsOpen ? 'Hide Settings' : 'Show Settings'}
                   >
-                    <Link2 className="h-3.5 w-3.5" />
+                    {settingsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                    <span className="sr-only sm:not-sr-only text-[11px]">{settingsOpen ? 'Hide Settings' : 'Show Settings'}</span>
                   </button>
                 </div>
-              ) : (
-                <div className="inline-flex items-center rounded-lg border border-emerald-200 bg-emerald-50 shadow-2xs overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (meeting.meet_url) {
-                        window.open(meeting.meet_url, '_blank', 'noopener,noreferrer')
-                      }
+              </div>
+            </div>
+          )}
+
+          {/* Tier 2: Activity + utilities (individual slates only) */}
+          {settingsOpen && classroomMode === 'slates' && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+                  Template:
+                  <select
+                    className={`${field} cursor-pointer`}
+                    value={template}
+                    onChange={(e) => {
+                      const nextTpl = e.target.value as BoardTemplate
+                      dirty.current = true
+                      setTemplate(nextTpl)
+                      void putBoard(isTeacher ? 'teacher' : 'student', isTeacher ? null : (self?.id ?? null), hist.present, nextTpl, ready, isTeacher ? broadcasting : undefined, templatePrompts, backgroundUrl)
                     }}
-                    title="Join Online Session (opens in new window)"
-                    className="inline-flex h-9 items-center gap-1.5 px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors"
                   >
-                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                    <Video className="h-3.5 w-3.5" />
-                    Live: Join
-                  </button>
+                    {BOARD_TEMPLATES.map((t) => (
+                      <option key={t.id} value={t.id}>{t.label}</option>
+                    ))}
+                  </select>
+                </label>
+                {template === 'sentence_frame' && isTeacher && (
                   <button
                     type="button"
-                    onClick={() => openMeetingModal()}
-                    title="Update meeting URL"
-                    aria-label="Update meeting URL"
-                    className="inline-flex h-9 w-8 items-center justify-center border-l border-emerald-200 text-emerald-600 hover:bg-emerald-100 transition-colors"
+                    className={secondary}
+                    onClick={() => setShowPromptModal(true)}
+                    title="Customize sentence starters / prompts"
                   >
-                    <Link2 className="h-3.5 w-3.5" />
+                    ✏️ Set prompts
                   </button>
+                )}
+                <button
+                  type="button"
+                  className={secondary}
+                  onClick={() => {
+                    const q = window.prompt('Enter the Weekly Theme Question for this board:')
+                    if (!q?.trim()) return
+                    const starterText = `💡 Weekly Theme Question:\n${q.trim()}\n\nBrainstorm & observe:`
+                    const starterObj: BoardObject = {
+                      id: uid(),
+                      type: 'text',
+                      variant: 'sticky',
+                      color: '#fbbf24',
+                      x: 120,
+                      y: 80,
+                      text: starterText,
+                      size: 20,
+                    }
+                    onChange([...hist.present, starterObj])
+                  }}
+                >
+                  + Theme Prompt
+                </button>
+
+                {/* Level 4: Background Image Upload / Remove */}
+                <input
+                  ref={bgFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleBackgroundUpload}
+                />
+                <button
+                  type="button"
+                  className={secondary}
+                  onClick={() => bgFileInputRef.current?.click()}
+                  title="Upload a background image for the canvas"
+                >
+                  <ImageIcon className="h-3.5 w-3.5" />
+                  <span>{backgroundUrl ? 'Change Background' : 'Upload Background'}</span>
+                </button>
+                {backgroundUrl && (
                   <button
                     type="button"
-                    disabled={meetingLoading}
-                    onClick={() => void handleMeetingAction('end')}
-                    title="End Online Session"
-                    aria-label="End Online Session"
-                    className="inline-flex h-9 items-center gap-1 border-l border-emerald-200 px-2.5 text-xs font-medium text-emerald-700 hover:bg-red-50 hover:text-red-700 transition-colors disabled:opacity-50"
+                    className={`${secondary} text-red-600 hover:border-red-300`}
+                    onClick={() => {
+                      setBackgroundUrl(null)
+                      backgroundUrlRef.current = null
+                      dirty.current = true
+                      void putBoard(isTeacher ? 'teacher' : 'student', isTeacher ? null : (self?.id ?? null), hist.present, template, ready, isTeacher ? broadcasting : undefined, templatePrompts, null)
+                    }}
+                    title="Remove background image"
                   >
                     <X className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">End</span>
+                    <span>Remove Background</span>
                   </button>
-                </div>
-              )
-            )}
-            {classroomMode === 'slates' && (
-              <>
-                <button
-                  type="button"
-                  aria-pressed={broadcasting}
-                  onClick={() => {
-                    const next = !broadcasting
-                    setBroadcasting(next)
-                    dirty.current = true
-                    void putBoard('teacher', null, hist.present, template, false, next)
-                  }}
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
-                    broadcasting
-                      ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
-                      : 'border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)]'
-                  }`}
-                >
-                  <Presentation className="h-3.5 w-3.5" />
-                  {broadcasting ? 'Broadcasting' : 'Broadcast Board'}
-                </button>
-                <button
-                  type="button"
-                  className={primary}
-                  onClick={saveToSession}
-                  disabled={busy || !session}
-                  title={!session ? 'Select a session in the dropdown above to save' : undefined}
-                >
-                  <Save className="h-4 w-4" />
-                  {busy ? 'Saving...' : 'Save to Session'}
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => setSettingsOpen((open) => !open)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-[var(--bg-soft)] transition-colors shadow-2xs"
-              aria-expanded={settingsOpen}
-              title={settingsOpen ? 'Collapse settings toolbar' : 'Expand settings toolbar'}
-            >
-              {settingsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-              <span>{settingsOpen ? 'Hide Settings' : 'Show Settings'}</span>
-            </button>
-          </div>
-        </div>
+                )}
+              </div>
 
-      </div>
-      {/* Tier 2: Activity + utilities (individual slates only) */}
-      {settingsOpen && classroomMode === 'slates' && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-3">
-            <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
-              Template:
-              <select
-                className={`${field} cursor-pointer`}
-                value={template}
-                onChange={(e) => {
-                  const nextTpl = e.target.value as BoardTemplate
-                  dirty.current = true
-                  setTemplate(nextTpl)
-                  void putBoard(isTeacher ? 'teacher' : 'student', isTeacher ? null : (self?.id ?? null), hist.present, nextTpl, ready, isTeacher ? broadcasting : undefined, templatePrompts)
-                }}
-              >
-                {BOARD_TEMPLATES.map((t) => (
-                  <option key={t.id} value={t.id}>{t.label}</option>
-                ))}
-              </select>
-            </label>
-            {template === 'sentence_frame' && isTeacher && (
-              <button
-                type="button"
-                className={secondary}
-                onClick={() => setShowPromptModal(true)}
-                title="Customize sentence starters / prompts"
-              >
-                ✏️ Set prompts
-              </button>
-            )}
-            <button
-              type="button"
-              className={secondary}
-              onClick={() => {
-                const q = window.prompt('Enter the Weekly Theme Question for this board:')
-                if (!q?.trim()) return
-                const starterText = `💡 Weekly Theme Question:\n${q.trim()}\n\nBrainstorm & observe:`
-                const starterObj: BoardObject = {
-                  id: uid(),
-                  type: 'text',
-                  variant: 'sticky',
-                  color: '#fbbf24',
-                  x: 120,
-                  y: 80,
-                  text: starterText,
-                  size: 20,
-                }
-                onChange([...hist.present, starterObj])
-              }}
-            >
-              + Theme Prompt
-            </button>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-500">{saveLabel}</span>
-            <div className="relative">
-              <button
-                type="button"
-                className={secondary}
-                onClick={() => setExportOpen((o) => !o)}
-                aria-expanded={exportOpen}
-              >
-                <Download className="h-3.5 w-3.5" />
-                Export ▾
-              </button>
-              {exportOpen && (
-                <div className="absolute right-0 top-full z-10 mt-1 w-36 rounded-lg border border-[var(--line)] bg-white py-1 shadow-md">
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-slate-500">{saveLabel}</span>
+                <div className="relative">
                   <button
                     type="button"
-                    className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
-                    onClick={() => { handleOpenNewWindow(); setExportOpen(false) }}
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    New window
-                  </button>
-                  <button
-                    type="button"
-                    className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
-                    onClick={() => { download('png'); setExportOpen(false) }}
+                    className={secondary}
+                    onClick={() => setExportOpen((o) => !o)}
+                    aria-expanded={exportOpen}
                   >
                     <Download className="h-3.5 w-3.5" />
-                    PNG
+                    Export ▾
                   </button>
-                  <button
-                    type="button"
-                    className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
-                    onClick={() => { download('json'); setExportOpen(false) }}
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    JSON
-                  </button>
+                  {exportOpen && (
+                    <div className="absolute right-0 top-full z-10 mt-1 w-36 rounded-lg border border-[var(--line)] bg-white py-1 shadow-md">
+                      <button
+                        type="button"
+                        className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                        onClick={() => { handleOpenNewWindow(); setExportOpen(false) }}
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        New window
+                      </button>
+                      <button
+                        type="button"
+                        className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                        onClick={() => { download('png'); setExportOpen(false) }}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        PNG
+                      </button>
+                      <button
+                        type="button"
+                        className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
+                        onClick={() => { download('json'); setExportOpen(false) }}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        JSON
+                      </button>
+                    </div>
+                  )}
                 </div>
-              )}
+              </div>
             </div>
-          </div>
-        </div>
-      )}
-      {sharedUnavailable && <p role="status" className="text-xs text-slate-500">{SHARED_UNAVAILABLE_MESSAGE}</p>}
+          )}
+
+          {sharedUnavailable && <p role="status" className="text-xs text-slate-500">{SHARED_UNAVAILABLE_MESSAGE}</p>}
       {message && (
         <div className="flex flex-wrap items-center gap-3">
           <p role={message.tone === 'error' ? 'alert' : 'status'} className={`text-sm font-medium ${message.tone === 'error' ? 'text-red-700' : 'text-[var(--emerald-dark)]'}`}>

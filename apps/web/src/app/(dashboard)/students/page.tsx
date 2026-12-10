@@ -82,7 +82,7 @@ export default async function StudentsPage({
         address: schoolProfile.address,
         website: schoolProfile.website,
       }
-      const [studentData, classData, attData, familyData] = await Promise.all([
+      const [studentData, classData, attData, familyData, accountData] = await Promise.all([
         admin.from('students').select('*').eq('school_id', school.id).order('last_name'),
         admin
           .from('school_classes')
@@ -101,9 +101,23 @@ export default async function StudentsPage({
           .eq('school_id', school.id)
           .eq('status', 'active')
           .order('name'),
+        admin
+          .from('student_accounts')
+          .select('student_id, username, pin')
+          .eq('school_id', school.id),
       ])
       families = (familyData.data || []) as typeof families
-      students = studentData.data || []
+      const accountsByStudent = new Map(
+        (accountData.data || []).map((a: any) => [a.student_id, a]),
+      )
+      students = ((studentData.data || []) as any[]).map((s) => {
+        const acc = accountsByStudent.get(s.id)
+        return {
+          ...s,
+          username: acc?.username ?? s.username ?? null,
+          pin: acc?.pin ?? s.pin ?? null,
+        }
+      })
       classes = (classData.data || []) as typeof classes
       attData.data?.forEach((r) => {
         attendance[r.student_id] = r.status

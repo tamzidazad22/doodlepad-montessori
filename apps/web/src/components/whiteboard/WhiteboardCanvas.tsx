@@ -6,9 +6,13 @@ import {
   BOARD_WIDTH,
   MAX_OBJECTS,
   eraseAt,
+  getObjectBounds,
+  resizeBoardObject,
   type BoardObject,
   type BoardTemplate,
   type ImageObject,
+  type ObjectBounds,
+  type ResizeCorner,
   type ShapeKind,
 } from '@/lib/whiteboard'
 import { isCursorFresh, sharedAuthorColor, type ClientCursor } from '@/lib/whiteboard-shared'
@@ -329,13 +333,29 @@ function drawAuthorTag(ctx: CanvasRenderingContext2D, o: BoardObject) {
   ctx.restore()
 }
 
-export type DrawOptions = { white?: boolean; template: BoardTemplate; templatePrompts?: string[]; layers: BoardObject[][]; authors?: boolean }
+export type DrawOptions = {
+  white?: boolean
+  template: BoardTemplate
+  templatePrompts?: string[]
+  backgroundUrl?: string
+  layers: BoardObject[][]
+  authors?: boolean
+}
 
 /** Paint a whole board onto a context already sized in board units (caller sets the transform). */
-export function paintBoard(ctx: CanvasRenderingContext2D, { white = true, template, templatePrompts, layers, authors = false }: DrawOptions) {
+export function paintBoard(
+  ctx: CanvasRenderingContext2D,
+  { white = true, template, templatePrompts, backgroundUrl, layers, authors = false }: DrawOptions,
+) {
   if (white) {
     ctx.fillStyle = '#ffffff'
     ctx.fillRect(0, 0, BOARD_WIDTH, BOARD_HEIGHT)
+  }
+  if (backgroundUrl) {
+    const bg = getImage(backgroundUrl)
+    if (bg) {
+      ctx.drawImage(bg, 0, 0, BOARD_WIDTH, BOARD_HEIGHT)
+    }
   }
   drawTemplate(ctx, template, templatePrompts)
   for (const layer of layers) for (const o of layer) drawObject(ctx, o)
@@ -343,19 +363,36 @@ export function paintBoard(ctx: CanvasRenderingContext2D, { white = true, templa
 }
 
 /** Full-resolution PNG data URL of a board (1600x900). Layers draw bottom to top. */
-export function exportBoardPng(template: BoardTemplate, layers: BoardObject[][], templatePrompts?: string[]): string {
+export function exportBoardPng(
+  template: BoardTemplate,
+  layers: BoardObject[][],
+  templatePrompts?: string[],
+  backgroundUrl?: string,
+): string {
   const canvas = document.createElement('canvas')
   canvas.width = BOARD_WIDTH
   canvas.height = BOARD_HEIGHT
   const ctx = canvas.getContext('2d')
   if (!ctx) return ''
-  paintBoard(ctx, { template, templatePrompts, layers })
+  paintBoard(ctx, { template, templatePrompts, backgroundUrl, layers })
   return canvas.toDataURL('image/png')
 }
 
 // ---- Mini preview ----------------------------------------------------------------------------
 
-export function MiniBoard({ template, templatePrompts, layers, label }: { template: BoardTemplate; templatePrompts?: string[]; layers: BoardObject[][]; label: string }) {
+export function MiniBoard({
+  template,
+  templatePrompts,
+  backgroundUrl,
+  layers,
+  label,
+}: {
+  template: BoardTemplate
+  templatePrompts?: string[]
+  backgroundUrl?: string
+  layers: BoardObject[][]
+  label: string
+}) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [width, setWidth] = useState(240)
   const wrap = useRef<HTMLDivElement>(null)
@@ -377,8 +414,8 @@ export function MiniBoard({ template, templatePrompts, layers, label }: { templa
     canvas.height = Math.round(height * dpr)
     const s = (width * dpr) / BOARD_WIDTH
     ctx.setTransform(s, 0, 0, s, 0, 0)
-    paintBoard(ctx, { template, templatePrompts, layers })
-  }, [template, templatePrompts, layers, width])
+    paintBoard(ctx, { template, templatePrompts, backgroundUrl, layers })
+  }, [template, templatePrompts, backgroundUrl, layers, width])
   return (
     <div ref={wrap} className="w-full overflow-hidden rounded-lg border border-[var(--line)] bg-white">
       <canvas ref={ref} role="img" aria-label={label} style={{ width, height: Math.round((width * BOARD_HEIGHT) / BOARD_WIDTH), display: 'block' }} />
@@ -408,6 +445,8 @@ export type BoardCanvasProps = {
   overlay?: BoardObject[][]
   template: BoardTemplate
   templatePrompts?: string[]
+  backgroundUrl?: string
+  onBackgroundChange?: (url: string | null) => void
   tool: ToolId
   color: string
   width: number
@@ -451,36 +490,42 @@ function findObjectAt(objs: BoardObject[], bx: number, by: number): BoardObject 
   return null
 }
 
-function getObjectBounds(o: BoardObject): { x: number; y: number; w: number; h: number } | null {
-  if (o.type === 'text') {
-    const lines = o.text.split('\n')
-    if (o.variant === 'sticky') {
-      const w = Math.max(160, Math.max(...lines.map((l) => l.length * o.size * 0.6), 60) + 36)
-      const h = Math.max(120, lines.length * o.size * 1.35 + 32)
-      return { x: o.x, y: o.y, w, h }
-    }
-    const w = Math.max(...lines.map((l) => l.length * o.size * 0.6), 50) + 16
-    const h = lines.length * o.size * 1.3 + 12
-    return { x: o.x - 4, y: o.y - 4, w, h }
-  }
-  if (o.type === 'image') return { x: o.x, y: o.y, w: o.width, h: o.height }
-  if (o.type === 'shape') {
-    const minX = Math.min(o.x1, o.x2)
-    const maxX = Math.max(o.x1, o.x2)
-    const minY = Math.min(o.y1, o.y2)
-    const maxY = Math.max(o.y1, o.y2)
-    return { x: minX - 8, y: minY - 8, w: maxX - minX + 16, h: maxY - minY + 16 }
-  }
-  return null
-}
-
-export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay = EMPTY_LAYERS, template, templatePrompts, tool, color, width, zoom, readOnly, showAuthors, cursors, onCursorMove, onChange, onActivity, className }: BoardCanvasProps) {
+export default function BoardCanvas({
+  objects,
+  underlay = EMPTY_LAYERS,
+  overlay = EMPTY_LAYERS,
+  template,
+  templatePrompts,
+  backgroundUrl,
+  onBackgroundChange,
+  tool,
+  color,
+  width,
+  zoom,
+  readOnly,
+  showAuthors,
+  cursors,
+  onCursorMove,
+  onChange,
+  onActivity,
+  className,
+}: BoardCanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const bgInputRef = useRef<HTMLInputElement>(null)
   const draft = useRef<Draft>(null)
   const erasing = useRef<BoardObject[] | null>(null)
   const dragRef = useRef<{ id: string; startBx: number; startBy: number; initialPos: Record<string, number> } | null>(null)
   const dragOffsetRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 })
+  const resizeRef = useRef<{
+    id: string
+    corner: ResizeCorner
+    startBx: number
+    startBy: number
+    initialObj: BoardObject
+    initialBounds: ObjectBounds
+  } | null>(null)
+  const resizeLiveRef = useRef<BoardObject | null>(null)
   const [cssWidth, setCssWidth] = useState(900)
   const [textEdit, setTextEdit] = useState<TextEditState | null>(null)
   const textEditRef = useRef<TextEditState | null>(null)
@@ -523,13 +568,17 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
         if (o.type === 'text' || o.type === 'image') return { ...o, x: o.x + dx, y: o.y + dy }
         return o
       })
+    } else if (resizeRef.current && resizeLiveRef.current) {
+      const { id } = resizeRef.current
+      const resized = resizeLiveRef.current
+      live = live.map((o) => (o.id === id ? resized : o))
     }
     const extra: BoardObject[] = []
     const d = draft.current
     if (d?.kind === 'stroke') extra.push({ id: 'draft', type: 'stroke', tool: d.tool, color, width, points: d.points })
     if (d?.kind === 'shape') extra.push({ id: 'draft', type: 'shape', shape: d.shape, color, width, x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2 })
-    paintBoard(ctx, { template, templatePrompts, layers: [...underlay, live, ...overlay, extra], authors: showAuthors })
-  }, [objects, underlay, overlay, template, templatePrompts, color, width, showAuthors, scaledWidth, scaledHeight])
+    paintBoard(ctx, { template, templatePrompts, backgroundUrl, layers: [...underlay, live, ...overlay, extra], authors: showAuthors })
+  }, [objects, underlay, overlay, template, templatePrompts, backgroundUrl, color, width, showAuthors, scaledWidth, scaledHeight])
 
   useEffect(() => {
     paint()
@@ -668,6 +717,37 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
     }
 
     if (tool === 'select') {
+      const currentSelected = selectedId
+        ? (resizeLiveRef.current?.id === selectedId
+            ? resizeLiveRef.current
+            : objects.find((o) => o.id === selectedId) ?? null)
+        : null
+      const currentBounds = currentSelected ? getObjectBounds(currentSelected) : null
+
+      // Check if clicking near any resize corner handle of the selected object
+      if (currentSelected && currentBounds) {
+        const hitRadius = 14 / (scaledWidth / BOARD_WIDTH)
+        const corners: { corner: ResizeCorner; cx: number; cy: number }[] = [
+          { corner: 'tl', cx: currentBounds.x, cy: currentBounds.y },
+          { corner: 'tr', cx: currentBounds.x + currentBounds.w, cy: currentBounds.y },
+          { corner: 'bl', cx: currentBounds.x, cy: currentBounds.y + currentBounds.h },
+          { corner: 'br', cx: currentBounds.x + currentBounds.w, cy: currentBounds.y + currentBounds.h },
+        ]
+        const hit = corners.find((c) => Math.hypot(bx - c.cx, by - c.cy) <= hitRadius)
+        if (hit) {
+          resizeRef.current = {
+            id: currentSelected.id,
+            corner: hit.corner,
+            startBx: bx,
+            startBy: by,
+            initialObj: { ...currentSelected },
+            initialBounds: { ...currentBounds },
+          }
+          resizeLiveRef.current = null
+          return
+        }
+      }
+
       const target = findObjectAt(objects, bx, by)
       if (target) {
         setSelectedId(target.id)
@@ -720,6 +800,19 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
     onCursorMove?.(bx, by)
     if (readOnly) return
 
+    if (resizeRef.current) {
+      const resized = resizeBoardObject(
+        resizeRef.current.initialObj,
+        resizeRef.current.corner,
+        bx - resizeRef.current.startBx,
+        by - resizeRef.current.startBy,
+        resizeRef.current.initialBounds,
+      )
+      resizeLiveRef.current = resized
+      paint()
+      return
+    }
+
     if (dragRef.current) {
       dragOffsetRef.current = { dx: bx - dragRef.current.startBx, dy: by - dragRef.current.startBy }
       paint()
@@ -740,6 +833,20 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
   }
 
   const finish = () => {
+    if (resizeRef.current) {
+      const finalObj = resizeLiveRef.current
+      const id = resizeRef.current.id
+      resizeRef.current = null
+      resizeLiveRef.current = null
+      if (finalObj) {
+        onChange(objects.map((o) => (o.id === id ? finalObj : o)))
+        onActivity?.()
+      } else {
+        paint()
+      }
+      return
+    }
+
     if (dragRef.current) {
       const { id, initialPos } = dragRef.current
       const { dx, dy } = dragOffsetRef.current
@@ -780,8 +887,74 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
     } else paint()
   }
 
-  const selectedObj = selectedId ? objects.find((o) => o.id === selectedId) ?? null : null
+  // Handle window-level pointer move and up while resizing for seamless dragging even outside the canvas element
+  useEffect(() => {
+    const handleWindowPointerMove = (e: PointerEvent) => {
+      if (!resizeRef.current || !canvasRef.current) return
+      const rect = canvasRef.current.getBoundingClientRect()
+      const bx = Math.round(((e.clientX - rect.left) / rect.width) * BOARD_WIDTH * 10) / 10
+      const by = Math.round(((e.clientY - rect.top) / rect.height) * BOARD_HEIGHT * 10) / 10
+      const resized = resizeBoardObject(
+        resizeRef.current.initialObj,
+        resizeRef.current.corner,
+        bx - resizeRef.current.startBx,
+        by - resizeRef.current.startBy,
+        resizeRef.current.initialBounds,
+      )
+      resizeLiveRef.current = resized
+      paint()
+    }
+
+    const handleWindowPointerUp = () => {
+      if (resizeRef.current) {
+        const finalObj = resizeLiveRef.current
+        const id = resizeRef.current.id
+        resizeRef.current = null
+        resizeLiveRef.current = null
+        if (finalObj) {
+          onChange(objects.map((o) => (o.id === id ? finalObj : o)))
+          onActivity?.()
+        } else {
+          paint()
+        }
+      }
+    }
+
+    window.addEventListener('pointermove', handleWindowPointerMove)
+    window.addEventListener('pointerup', handleWindowPointerUp)
+    return () => {
+      window.removeEventListener('pointermove', handleWindowPointerMove)
+      window.removeEventListener('pointerup', handleWindowPointerUp)
+    }
+  }, [objects, onChange, onActivity, paint])
+
+  const selectedObj = selectedId
+    ? (resizeLiveRef.current?.id === selectedId
+        ? resizeLiveRef.current
+        : objects.find((o) => o.id === selectedId) ?? null)
+    : null
   const selBounds = selectedObj ? getObjectBounds(selectedObj) : null
+
+  const startResize = (corner: ResizeCorner, e: React.PointerEvent) => {
+    if (readOnly || !selectedObj || !selBounds) return
+    e.preventDefault()
+    e.stopPropagation()
+    const { x: bx, y: by } = toBoard(e)
+    resizeRef.current = {
+      id: selectedObj.id,
+      corner,
+      startBx: bx,
+      startBy: by,
+      initialObj: { ...selectedObj },
+      initialBounds: { ...selBounds },
+    }
+    resizeLiveRef.current = null
+    try {
+      e.currentTarget?.setPointerCapture?.(e.pointerId)
+    } catch {
+      // ignore
+    }
+  }
 
   const scale = scaledWidth / BOARD_WIDTH
   return (
@@ -826,12 +999,21 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
               rx="4"
             />
             {([
-              [selBounds.x * scale - 2, selBounds.y * scale - 2],
-              [(selBounds.x + selBounds.w) * scale + 2, selBounds.y * scale - 2],
-              [selBounds.x * scale - 2, (selBounds.y + selBounds.h) * scale + 2],
-              [(selBounds.x + selBounds.w) * scale + 2, (selBounds.y + selBounds.h) * scale + 2],
-            ] as [number, number][]).map(([cx, cy], i) => (
-              <circle key={i} cx={cx} cy={cy} r="4" fill="#2563eb" stroke="white" strokeWidth="1.5" />
+              { corner: 'tl' as const, cx: selBounds.x * scale - 2, cy: selBounds.y * scale - 2, cursor: 'nwse-resize' },
+              { corner: 'tr' as const, cx: (selBounds.x + selBounds.w) * scale + 2, cy: selBounds.y * scale - 2, cursor: 'nesw-resize' },
+              { corner: 'bl' as const, cx: selBounds.x * scale - 2, cy: (selBounds.y + selBounds.h) * scale + 2, cursor: 'nesw-resize' },
+              { corner: 'br' as const, cx: (selBounds.x + selBounds.w) * scale + 2, cy: (selBounds.y + selBounds.h) * scale + 2, cursor: 'nwse-resize' },
+            ]).map(({ corner, cx, cy, cursor }) => (
+              <g
+                key={corner}
+                className="pointer-events-auto"
+                style={{ cursor }}
+                onPointerDown={(e) => startResize(corner, e)}
+                data-testid={`resize-handle-${corner}`}
+              >
+                <circle cx={cx} cy={cy} r="8" fill="transparent" />
+                <circle cx={cx} cy={cy} r="4" fill="#2563eb" stroke="white" strokeWidth="1.5" />
+              </g>
             ))}
           </svg>
         )}
@@ -903,6 +1085,52 @@ export default function BoardCanvas({ objects, underlay = EMPTY_LAYERS, overlay 
               fontSize: Math.max(13, 28 * scale),
             }}
           />
+        )}
+        {onBackgroundChange && !readOnly && (
+          <div className="absolute top-2 right-2 flex items-center gap-1.5 z-10 bg-white/90 backdrop-blur-sm border border-slate-200 shadow-sm rounded-lg p-1 text-xs">
+            {backgroundUrl ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => bgInputRef.current?.click()}
+                  className="px-2 py-1 text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded font-medium transition-colors"
+                  title="Change canvas background image"
+                >
+                  Change Background
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onBackgroundChange(null)}
+                  className="px-2 py-1 text-red-600 hover:text-red-700 hover:bg-red-50 rounded font-medium transition-colors"
+                  title="Remove canvas background image"
+                >
+                  Remove
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => bgInputRef.current?.click()}
+                className="px-2 py-1 text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded font-medium transition-colors flex items-center gap-1"
+                title="Upload canvas background image"
+              >
+                <span>🖼️</span> Set Background
+              </button>
+            )}
+            <input
+              ref={bgInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0]
+                if (!file) return
+                const imgObj = await processImageFile(file, 0, 0)
+                onBackgroundChange(imgObj.url)
+                e.target.value = ''
+              }}
+            />
+          </div>
         )}
       </div>
     </div>

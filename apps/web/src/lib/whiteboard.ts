@@ -93,6 +93,7 @@ export type BoardDoc = {
   template: BoardTemplate
   objects: BoardObject[]
   title?: string
+  backgroundUrl?: string
   broadcasting?: boolean
   /** Shared board only: the teacher switched collaborative drawing on. */
   collaborative?: boolean
@@ -106,8 +107,35 @@ const COLOR_VALUES: string[] = BOARD_COLORS.map((c) => c.value)
 const TEMPLATE_IDS: string[] = BOARD_TEMPLATES.map((t) => t.id)
 const SHAPES: ShapeKind[] = ['rectangle', 'circle', 'line', 'arrow']
 
-export function createEmptyBoard(template: BoardTemplate = 'blank', templatePrompts?: string[], title?: string): BoardDoc {
-  return { v: BOARD_VERSION, width: BOARD_WIDTH, height: BOARD_HEIGHT, template, ...(templatePrompts && templatePrompts.length > 0 ? { templatePrompts } : {}), ...(title && title.trim() ? { title: title.trim().slice(0, 120) } : {}), objects: [] }
+export function createEmptyBoard(
+  template: BoardTemplate = 'blank',
+  templatePrompts?: string[],
+  title?: string,
+  backgroundUrl?: string,
+): BoardDoc {
+  let bg: string | undefined = undefined
+  if (typeof backgroundUrl === 'string') {
+    const trimmed = backgroundUrl.trim()
+    if (
+      trimmed.startsWith('data:image/') ||
+      trimmed.startsWith('http://') ||
+      trimmed.startsWith('https://') ||
+      trimmed.startsWith('/') ||
+      trimmed.startsWith('blob:')
+    ) {
+      bg = trimmed
+    }
+  }
+  return {
+    v: BOARD_VERSION,
+    width: BOARD_WIDTH,
+    height: BOARD_HEIGHT,
+    template,
+    ...(templatePrompts && templatePrompts.length > 0 ? { templatePrompts } : {}),
+    ...(title && title.trim() ? { title: title.trim().slice(0, 120) } : {}),
+    ...(bg ? { backgroundUrl: bg } : {}),
+    objects: [],
+  }
 }
 
 export function isBoardEmpty(doc: BoardDoc | null | undefined): boolean {
@@ -221,7 +249,32 @@ export function deserializeBoard(input: unknown): BoardDoc {
     }
   }
   const title = typeof d.title === 'string' && d.title.trim() ? d.title.trim().slice(0, 120) : undefined
-  return { v: BOARD_VERSION, width: BOARD_WIDTH, height: BOARD_HEIGHT, template, objects, ...(title ? { title } : {}), broadcasting: d.broadcasting === true ? true : undefined, ...(d.collaborative === true ? { collaborative: true } : {}), ...(d.locked === true ? { locked: true } : {}), ...(templatePrompts.length > 0 ? { templatePrompts } : {}) }
+  let backgroundUrl: string | undefined = undefined
+  if (typeof d.backgroundUrl === 'string') {
+    const bg = d.backgroundUrl.trim()
+    if (
+      bg.startsWith('data:image/') ||
+      bg.startsWith('http://') ||
+      bg.startsWith('https://') ||
+      bg.startsWith('/') ||
+      bg.startsWith('blob:')
+    ) {
+      backgroundUrl = bg
+    }
+  }
+  return {
+    v: BOARD_VERSION,
+    width: BOARD_WIDTH,
+    height: BOARD_HEIGHT,
+    template,
+    objects,
+    ...(title ? { title } : {}),
+    ...(backgroundUrl ? { backgroundUrl } : {}),
+    broadcasting: d.broadcasting === true ? true : undefined,
+    ...(d.collaborative === true ? { collaborative: true } : {}),
+    ...(d.locked === true ? { locked: true } : {}),
+    ...(templatePrompts.length > 0 ? { templatePrompts } : {}),
+  }
 }
 
 export function serializeBoard(doc: BoardDoc): string {
@@ -517,4 +570,201 @@ export function authorizeParentWrite(kind: unknown, studentId: unknown, allowedC
 export function parentCanSeeBoard(row: { kind: string; student_id: string | null }, allowedChildIds: readonly string[]): boolean {
   if (row.kind === 'teacher') return true
   return row.student_id !== null && allowedChildIds.includes(row.student_id)
+}
+
+// ---- Interactive Object Resizing Logic --------------------------------------------------------
+
+export type ResizeCorner = 'tl' | 'tr' | 'bl' | 'br'
+
+export type ObjectBounds = { x: number; y: number; w: number; h: number }
+
+export function getObjectBounds(o: BoardObject): ObjectBounds | null {
+  if (o.type === 'text') {
+    const lines = o.text.split('\n')
+    if (o.variant === 'sticky') {
+      const w = Math.max(160, Math.max(...lines.map((l) => l.length * o.size * 0.6), 60) + 36)
+      const h = Math.max(120, lines.length * o.size * 1.35 + 32)
+      return { x: o.x, y: o.y, w, h }
+    }
+    const w = Math.max(...lines.map((l) => l.length * o.size * 0.6), 50) + 16
+    const h = lines.length * o.size * 1.3 + 12
+    return { x: o.x - 4, y: o.y - 4, w, h }
+  }
+  if (o.type === 'image') return { x: o.x, y: o.y, w: o.width, h: o.height }
+  if (o.type === 'shape') {
+    const minX = Math.min(o.x1, o.x2)
+    const maxX = Math.max(o.x1, o.x2)
+    const minY = Math.min(o.y1, o.y2)
+    const maxY = Math.max(o.y1, o.y2)
+    return { x: minX - 8, y: minY - 8, w: maxX - minX + 16, h: maxY - minY + 16 }
+  }
+  return null
+}
+
+export function resizeBoardObject(
+  o: BoardObject,
+  corner: ResizeCorner,
+  dx: number,
+  dy: number,
+  initialBounds?: ObjectBounds,
+): BoardObject {
+  const bounds = initialBounds ?? getObjectBounds(o)
+  if (!bounds) return o
+
+  if (o.type === 'image') {
+    const origW = o.width
+    const origH = o.height
+    let proposedW = origW
+    let proposedH = origH
+    if (corner === 'br') {
+      proposedW = origW + dx
+      proposedH = origH + dy
+    } else if (corner === 'tr') {
+      proposedW = origW + dx
+      proposedH = origH - dy
+    } else if (corner === 'bl') {
+      proposedW = origW - dx
+      proposedH = origH + dy
+    } else if (corner === 'tl') {
+      proposedW = origW - dx
+      proposedH = origH - dy
+    }
+
+    const scaleX = proposedW / origW
+    const scaleY = proposedH / origH
+    let scaleFactor: number
+    if (Math.abs(dx) > 0 && Math.abs(dy) === 0) {
+      scaleFactor = scaleX
+    } else if (Math.abs(dy) > 0 && Math.abs(dx) === 0) {
+      scaleFactor = scaleY
+    } else if (scaleX < 1 && scaleY < 1) {
+      scaleFactor = Math.min(scaleX, scaleY)
+    } else {
+      scaleFactor = Math.max(scaleX, scaleY)
+    }
+
+    const minScale = Math.max(30 / origW, 30 / origH)
+    const maxScale = Math.min((BOARD_WIDTH * 2) / origW, (BOARD_HEIGHT * 2) / origH)
+    scaleFactor = Math.max(minScale, Math.min(maxScale, scaleFactor))
+
+    const newW = Math.round(origW * scaleFactor)
+    const newH = Math.round(origH * scaleFactor)
+
+    let newX = o.x
+    let newY = o.y
+    if (corner === 'br') {
+      newX = o.x
+      newY = o.y
+    } else if (corner === 'tr') {
+      newX = o.x
+      newY = o.y + origH - newH
+    } else if (corner === 'bl') {
+      newX = o.x + origW - newW
+      newY = o.y
+    } else if (corner === 'tl') {
+      newX = o.x + origW - newW
+      newY = o.y + origH - newH
+    }
+
+    return {
+      ...o,
+      x: round(clampX(newX) ?? newX),
+      y: round(clampY(newY) ?? newY),
+      width: newW,
+      height: newH,
+    }
+  }
+
+  if (o.type === 'shape') {
+    const minX = Math.min(o.x1, o.x2)
+    const maxX = Math.max(o.x1, o.x2)
+    const minY = Math.min(o.y1, o.y2)
+    const maxY = Math.max(o.y1, o.y2)
+
+    let newMinX = minX
+    let newMaxX = maxX
+    let newMinY = minY
+    let newMaxY = maxY
+
+    if (corner === 'br') {
+      newMaxX = Math.max(minX + 20, maxX + dx)
+      newMaxY = Math.max(minY + 20, maxY + dy)
+    } else if (corner === 'tr') {
+      newMaxX = Math.max(minX + 20, maxX + dx)
+      newMinY = Math.min(maxY - 20, minY + dy)
+    } else if (corner === 'bl') {
+      newMinX = Math.min(maxX - 20, minX + dx)
+      newMaxY = Math.max(minY + 20, maxY + dy)
+    } else if (corner === 'tl') {
+      newMinX = Math.min(maxX - 20, minX + dx)
+      newMinY = Math.min(maxY - 20, minY + dy)
+    }
+
+    const isX1Left = o.x1 <= o.x2
+    const isY1Top = o.y1 <= o.y2
+
+    const finalX1 = isX1Left ? newMinX : newMaxX
+    const finalX2 = isX1Left ? newMaxX : newMinX
+    const finalY1 = isY1Top ? newMinY : newMaxY
+    const finalY2 = isY1Top ? newMaxY : newMinY
+
+    return {
+      ...o,
+      x1: round(clampX(finalX1) ?? finalX1),
+      y1: round(clampY(finalY1) ?? finalY1),
+      x2: round(clampX(finalX2) ?? finalX2),
+      y2: round(clampY(finalY2) ?? finalY2),
+    }
+  }
+
+  if (o.type === 'text') {
+    const origW = bounds.w
+    const origH = bounds.h
+    let proposedW = origW
+    let proposedH = origH
+    if (corner === 'br') {
+      proposedW = origW + dx
+      proposedH = origH + dy
+    } else if (corner === 'tr') {
+      proposedW = origW + dx
+      proposedH = origH - dy
+    } else if (corner === 'bl') {
+      proposedW = origW - dx
+      proposedH = origH + dy
+    } else if (corner === 'tl') {
+      proposedW = origW - dx
+      proposedH = origH - dy
+    }
+
+    const scaleX = proposedW / origW
+    const scaleY = proposedH / origH
+    let scaleFactor: number
+    if (Math.abs(dx) > 0 && Math.abs(dy) === 0) scaleFactor = scaleX
+    else if (Math.abs(dy) > 0 && Math.abs(dx) === 0) scaleFactor = scaleY
+    else if (scaleX < 1 && scaleY < 1) scaleFactor = Math.min(scaleX, scaleY)
+    else scaleFactor = Math.max(scaleX, scaleY)
+
+    const newSize = Math.max(12, Math.min(120, Math.round(o.size * scaleFactor)))
+    const ratio = newSize / o.size
+
+    let newX = o.x
+    let newY = o.y
+    if (corner === 'tl') {
+      newX = o.x + origW * (1 - ratio)
+      newY = o.y + origH * (1 - ratio)
+    } else if (corner === 'tr') {
+      newY = o.y + origH * (1 - ratio)
+    } else if (corner === 'bl') {
+      newX = o.x + origW * (1 - ratio)
+    }
+
+    return {
+      ...o,
+      x: round(clampX(newX) ?? newX),
+      y: round(clampY(newY) ?? newY),
+      size: newSize,
+    }
+  }
+
+  return o
 }

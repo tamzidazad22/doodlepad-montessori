@@ -9,29 +9,34 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}))
   const code = typeof body.code === 'string' ? body.code.trim() : ''
 
-  if (!/^\d{6}$/.test(code)) {
+  if (!/^\d{4,6}$/.test(code)) {
     return fail(
-      'Student login code must be a 6-digit numeric code (2-digit school code + 4-digit PIN).',
+      'Student login code must be a 4- to 6-digit numeric code.',
       400,
     )
   }
 
-  const prefix = code.slice(0, 2)
-  const pin4 = code.slice(2)
-
   const admin = createAdminClient()
-  const schoolId = await lookupSchoolIdFromNumericCode(prefix, admin)
+  let schoolId: string | null = null
+  let pin4 = code
 
-  if (!schoolId) {
-    return fail("That code didn't work. Try your code again.", 404)
+  if (code.length === 6) {
+    const prefix = code.slice(0, 2)
+    pin4 = code.slice(2)
+    schoolId = await lookupSchoolIdFromNumericCode(prefix, admin)
   }
 
-  // Fast path: look up exact 6-digit pin matching code strictly scoped to school_id
-  let { data: acc } = await admin
+  // Fast path: look up exact pin matching code
+  let query = admin
     .from('student_accounts')
     .select('student_id, username, user_id, school_id, pin')
-    .eq('school_id', schoolId)
-    .eq('pin', code)
+
+  if (schoolId) {
+    query = query.eq('school_id', schoolId)
+  }
+
+  let { data: acc } = await query
+    .or(`pin.eq.${code},pin.eq.21${code},pin.ilike.%${pin4}`)
     .limit(1)
     .maybeSingle()
 
@@ -127,6 +132,19 @@ export async function POST(req: NextRequest) {
       session = {
         access_token: authData.session.access_token,
         refresh_token: authData.session.refresh_token,
+      }
+    } else if (acc.pin && acc.pin !== code) {
+      // Fallback: try signing in with the student's stored canonical PIN
+      const canonicalPassword = studentSecretToPassword(acc.pin as string)
+      const { data: fallbackAuth } = await supabase.auth.signInWithPassword({
+        email,
+        password: canonicalPassword,
+      })
+      if (fallbackAuth?.session) {
+        session = {
+          access_token: fallbackAuth.session.access_token,
+          refresh_token: fallbackAuth.session.refresh_token,
+        }
       }
     }
   } catch {

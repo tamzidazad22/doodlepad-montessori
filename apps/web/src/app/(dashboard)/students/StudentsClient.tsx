@@ -805,6 +805,8 @@ export default function StudentsClient({
                   last_name: s.last_name,
                   grade_level: s.grade_level,
                   school_id: s.school_id,
+                  username: (s as any).username ?? null,
+                  pin: (s as any).pin ?? null,
                 }))}
                 schoolName={schoolName}
                 schoolId={schoolId || activeStudents[0]?.school_id || undefined}

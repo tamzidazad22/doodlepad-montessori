@@ -21,6 +21,7 @@ export type KioskStudent = {
   grade_level?: string | null
   school_id?: string | null
   schoolId?: string | null
+  pin?: string | null
 }
 
 export const KNOWN_SCHOOL_PREFIXES: Record<string, string> = {
@@ -262,7 +263,7 @@ export function buildKioskBadge(
     grade: (student.grade_level || '').trim(),
     avatar: assignAvatar(student),
     identifier: kioskLoginIdentifier(student),
-    pinHint: deriveLearnerPinHint(student, effectiveSchoolId),
+    pinHint: student.pin || deriveLearnerPinHint(student, effectiveSchoolId),
     loginUrl,
     qrDataUri: qrDataUri(loginUrl),
   }
