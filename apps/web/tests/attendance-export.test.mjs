@@ -168,7 +168,6 @@ function createRouteHarness({
       }
 
       if (tableName === 'attendance') {
-        let filters = { ...attendance }
         let filtered = [...attendance]
 
         const queryObj = {
@@ -192,8 +191,36 @@ function createRouteHarness({
             filtered = filtered.filter((row) => row[col] <= val)
             return queryObj
           },
+          limit() {
+            return queryObj
+          },
           order() {
             return Promise.resolve({ data: filtered, error: null })
+          },
+          then(resolve, reject) {
+            return Promise.resolve({ data: filtered, error: null }).then(resolve, reject)
+          },
+        }
+        return queryObj
+      }
+
+      if (tableName === 'students') {
+        let filtered = [...students]
+        const queryObj = {
+          select() {
+            return queryObj
+          },
+          eq(col, val) {
+            filtered = filtered.filter((row) => row[col] === val)
+            return queryObj
+          },
+          in(col, vals) {
+            const set = new Set(vals)
+            filtered = filtered.filter((row) => set.has(row[col]))
+            return queryObj
+          },
+          limit() {
+            return queryObj
           },
           then(resolve, reject) {
             return Promise.resolve({ data: filtered, error: null }).then(resolve, reject)
@@ -216,12 +243,19 @@ function createRouteHarness({
             filtered = filtered.filter((row) => row[col] >= val)
             return queryObj
           },
+          lt(col, val) {
+            filtered = filtered.filter((row) => row[col] < val)
+            return queryObj
+          },
           lte(col, val) {
             filtered = filtered.filter((row) => row[col] <= val)
             return queryObj
           },
           order() {
-            return Promise.resolve({ data: filtered, error: null })
+            return queryObj
+          },
+          limit() {
+            return queryObj
           },
           then(resolve, reject) {
             return Promise.resolve({ data: filtered, error: null }).then(resolve, reject)
@@ -344,6 +378,54 @@ test('GET /api/attendance/export: returns empty CSV rows when student is not in 
   assert.match(lines[0], /Date,Student Name,Grade\/Class,Status,Check In,Check Out,Notes/)
 })
 
+test('GET /api/attendance/export: builds the multi-day regulatory matrix with totals and daily summary', async () => {
+  const { route } = createRouteHarness()
+  const res = await route.GET(
+    new Request('http://localhost/api/attendance/export?kind=students&format=matrix&from=2026-11-10&to=2026-11-11'),
+  )
+
+  assert.equal(res.status, 200)
+  assert.equal(res.headers.get('Content-Type'), 'text/csv; charset=utf-8')
+  assert.equal(
+    res.headers.get('Content-Disposition'),
+    'attachment; filename="attendance-regulatory-matrix-2026-11-10-to-2026-11-11.csv"',
+  )
+
+  const lines = res.body.split('\r\n')
+  assert.equal(lines[0], 'Student Name,Grade / Class,2026-11-10,2026-11-11,Days Present,Days Absent,Total Hours')
+  assert.equal(lines[1], '"Lin, Maya",Kindergarten / Primary Montessori,Present (8:00 AM - 3:00 PM),-,1,0,7.0')
+  assert.equal(lines[2], '"Lovelace, Ada",5th grade / Elementary Upper,Absent,-,0,1,0.0')
+  assert.equal(lines[3], '"Vinci, Leo",1st grade / Primary Montessori,Tardy (9:30 AM - 3:00 PM),-,1,0,5.5')
+  assert.equal(lines[4], 'Daily Present Count,,2,0,,,')
+})
+
+test('GET /api/attendance/export: grid alias includes filtered students with no attendance records', async () => {
+  const { route } = createRouteHarness({ attendance: [] })
+  const res = await route.GET(
+    new Request('http://localhost/api/attendance/export?format=grid&from=2026-11-10&to=2026-11-10&classId=class-1'),
+  )
+
+  assert.equal(res.status, 200)
+  assert.match(res.body, /"Lin, Maya",Kindergarten \/ Primary Montessori,-,0,0,0\.0/)
+  assert.match(res.body, /"Vinci, Leo",1st grade \/ Primary Montessori,-,0,0,0\.0/)
+  assert.ok(!res.body.includes('Lovelace, Ada'))
+  assert.match(res.body, /Daily Present Count,,0,,,/)
+})
+
+test('GET /api/attendance/export: rejects reversed and impossible matrix date ranges', async () => {
+  const { route } = createRouteHarness()
+  const reversed = await route.GET(
+    new Request('http://localhost/api/attendance/export?format=matrix&from=2026-11-11&to=2026-11-10'),
+  )
+  const impossible = await route.GET(
+    new Request('http://localhost/api/attendance/export?format=matrix&from=2026-02-30&to=2026-03-01'),
+  )
+
+  assert.equal(reversed.status, 400)
+  assert.equal(impossible.status, 400)
+  assert.match(reversed.body.error, /Invalid attendance matrix date range/)
+})
+
 test('GET /api/attendance/export: exports staff time entries when kind=staff', async () => {
   const { route } = createRouteHarness()
   const res = await route.GET(
@@ -355,7 +437,7 @@ test('GET /api/attendance/export: exports staff time entries when kind=staff', a
   assert.match(res.body, /Sarah Connor/)
 })
 
-test('AttendanceTimeclockClient: UI contains Range, Class, and Child filters in Export Modal', () => {
+test('AttendanceTimeclockClient: UI contains format, range, class, and child filters in Export Modal', () => {
   const filePath = path.resolve('src/app/(dashboard)/attendance/AttendanceTimeclockClient.tsx')
   const content = fs.readFileSync(filePath, 'utf8')
 
@@ -370,6 +452,13 @@ test('AttendanceTimeclockClient: UI contains Range, Class, and Child filters in 
   assert.ok(content.includes('All classes'), 'Contains All classes option')
   assert.ok(content.includes('id="attendance-export-student"'), 'Contains Student / Child selector dropdown')
   assert.ok(content.includes('All children'), 'Contains All children option')
+
+  // Student export format
+  assert.ok(content.includes("useState<'log' | 'matrix'>('log')"), 'Defaults student export to detailed log')
+  assert.ok(content.includes('id="attendance-export-format"'), 'Contains Export Format selector')
+  assert.ok(content.includes('Detailed Event Log (CSV)'), 'Contains detailed log option')
+  assert.ok(content.includes('State Regulatory Attendance Grid (CSV)'), 'Contains regulatory matrix option')
+  assert.ok(content.includes("params.set('format', 'matrix')"), 'Adds matrix format query parameter')
 
   // Download link generation with classId and studentId query params
   assert.ok(content.includes("params.set('classId', exportClassId)"), 'Sets classId in export query params')

@@ -180,17 +180,37 @@ test('Application Form renders the six core question sets with type, status, and
     const html = renderToStaticMarkup(sections[index])
     assert.ok(html.includes(`>${renderToStaticMarkup(section.title)}</h2>`), section.id)
     for (const { label, id } of section.questions) {
-      assert.ok(html.includes(`>${renderToStaticMarkup(label)}<`), id)
+      const displayedLabel = id === 'child_photo' ? 'Student Photo' : label
+      assert.ok(html.includes(`>${renderToStaticMarkup(displayedLabel)}<`), id)
     }
   }
   for (const [index, question] of questions.entries()) {
     const summary = renderToStaticMarkup(summaries[index])
-    assert.ok(summary.includes(renderToStaticMarkup(question.label)), question.id)
+    const displayedLabel = question.id === 'child_photo' ? 'Student Photo' : question.label
+    assert.ok(summary.includes(renderToStaticMarkup(displayedLabel)), question.id)
     assert.ok(summary.includes(`>${types[question.type] ?? question.type.replace(/[-_]/g, ' ')}<`), question.id)
     assert.ok(summary.includes(`>${question.required ? 'Required' : 'Optional'}<`), question.id)
     assert.match(summary, />Core</, question.id)
     assert.equal(summary.includes('>Locked<'), Boolean(question.locked), question.id)
   }
+
+  const childSection = renderToStaticMarkup(sections[1])
+  assert.match(childSection, />State Licensing \/ Compliance</)
+  assert.match(childSection, /aria-label="Require Student Photo"/)
+})
+
+test('Application Form exposes and updates the Student Photo required toggle', () => {
+  const view = mountEnrolment()
+  const initial = openForm(view)
+  assert.match(initial, />Student Photo</)
+  assert.match(initial, /aria-label="Require Student Photo"/)
+
+  view.change('Require Student Photo', { checked: true })
+  const required = view.render()
+  const studentPhoto = view.coreSummaries().find((summary) => summary.props.label === 'Student Photo')
+  assert.ok(studentPhoto, 'Expected the Student Photo core-field summary')
+  assert.equal(studentPhoto.props.required, true)
+  assert.match(required, /aria-label="Require Student Photo"[^>]*checked=""/)
 })
 
 test('Application Form saves custom question edits, set membership, and deletions', async (t) => {

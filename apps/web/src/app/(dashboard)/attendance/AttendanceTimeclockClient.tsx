@@ -253,6 +253,7 @@ export default function AttendanceTimeclockClient({
   const [exportRange, setExportRange] = useState({ from: currentDate, to: currentDate })
   const [exportClassId, setExportClassId] = useState<string>('all')
   const [exportStudentId, setExportStudentId] = useState<string>('all')
+  const [exportFormat, setExportFormat] = useState<'log' | 'matrix'>('log')
   const [showExportModal, setShowExportModal] = useState(false)
   const actionsButtonRef = useRef<HTMLButtonElement>(null)
 
@@ -275,9 +276,10 @@ export default function AttendanceTimeclockClient({
     if (activeTab === 'students') {
       params.set('classId', exportClassId)
       params.set('studentId', exportStudentId)
+      if (exportFormat === 'matrix') params.set('format', 'matrix')
     }
     return `/api/attendance/export?${params.toString()}`
-  }, [activeTab, exportRange, exportClassId, exportStudentId])
+  }, [activeTab, exportRange, exportClassId, exportStudentId, exportFormat])
 
   // Map student_id -> attendance row
   const attendanceMap = useMemo(() => {
@@ -1698,6 +1700,21 @@ export default function AttendanceTimeclockClient({
 
             {activeTab === 'students' && (
               <>
+                <div>
+                  <label htmlFor="attendance-export-format" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
+                    Export format
+                  </label>
+                  <select
+                    id="attendance-export-format"
+                    value={exportFormat}
+                    onChange={(e) => setExportFormat(e.target.value as 'log' | 'matrix')}
+                    className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+                  >
+                    <option value="log">Detailed Event Log (CSV)</option>
+                    <option value="matrix">State Regulatory Attendance Grid (CSV)</option>
+                  </select>
+                </div>
+
                 <div>
                   <label htmlFor="attendance-export-class" className="mb-1 block text-xs font-semibold text-[var(--navy)]">
                     Class

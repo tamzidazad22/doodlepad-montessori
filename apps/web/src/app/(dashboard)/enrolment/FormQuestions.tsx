@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -53,7 +53,7 @@ const presets: EnrolmentQuestion[] = [
 ]
 
 function QuestionSummary({
-  label, description, type, required, core, locked, setTitle, included = true,
+  label, description, type, required, core, locked, setTitle, included = true, compliance = false,
 }: {
   label: string
   description?: string
@@ -63,6 +63,7 @@ function QuestionSummary({
   locked?: boolean
   setTitle?: string
   included?: boolean
+  compliance?: boolean
 }) {
   return (
     <span className="min-w-0 space-y-1">
@@ -71,6 +72,12 @@ function QuestionSummary({
         <span className={badge}>{questionTypes[type] ?? type.replace(/[-_]/g, ' ')}</span>
         <span className={badge}>{included ? (required ? 'Required' : 'Optional') : 'Excluded'}</span>
         {core && <span className={badge}>Core</span>}
+        {compliance && (
+          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--navy)]">
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            State Licensing / Compliance
+          </span>
+        )}
         {locked && <span className={badge}>Locked</span>}
         {setTitle && <span className={badge}>{setTitle}</span>}
       </span>
@@ -187,18 +194,22 @@ export function CoreQuestions({
     <div className="space-y-2">
       {section.questions.map((question) => {
         const override = values?.[question.id]
+        const isChildPhoto = question.id === 'child_photo'
+        const defaultLabel = isChildPhoto ? 'Student Photo' : question.label
+        const displayLabel = override?.label?.trim() || defaultLabel
         const description = override?.description ?? question.description
         const required = question.locked ? question.required : override?.required ?? question.required
         const included = question.locked || override?.enabled !== false
         const details = (
           <QuestionSummary
-            label={override?.label?.trim() || question.label}
+            label={displayLabel}
             description={description}
             type={question.type}
             required={required}
             core
             locked={question.locked}
             included={included}
+            compliance={isChildPhoto}
           />
         )
         if (question.locked) {
@@ -206,16 +217,30 @@ export function CoreQuestions({
         }
         return (
           <div key={question.id} className={`${row} grid items-start sm:grid-cols-[minmax(0,1fr)_auto] ${included ? '' : 'bg-[var(--bg-soft)]'}`}>
-            <label className={`${inclusionLabel} justify-self-start px-3 pt-3 sm:col-start-2 sm:row-start-1 sm:py-3`}>
-              <input
-                type="checkbox"
-                checked={included}
-                onChange={(event) => onChange(question.id, { enabled: event.target.checked })}
-                className={inclusionInput}
-                aria-label={`Include ${override?.label?.trim() || question.label} in form`}
-              />
-              Included in form
-            </label>
+            <div className="flex flex-wrap items-center justify-self-start gap-2 px-3 pt-3 sm:col-start-2 sm:row-start-1 sm:justify-self-end sm:py-3">
+              <label className={inclusionLabel}>
+                <input
+                  type="checkbox"
+                  checked={included}
+                  onChange={(event) => onChange(question.id, { enabled: event.target.checked })}
+                  className={inclusionInput}
+                  aria-label={`Include ${displayLabel} in form`}
+                />
+                Included in form
+              </label>
+              {isChildPhoto && (
+                <label className={`${inclusionLabel} rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] px-3 py-2`}>
+                  <input
+                    type="checkbox"
+                    checked={required}
+                    onChange={(event) => onChange(question.id, { required: event.target.checked })}
+                    className={inclusionInput}
+                    aria-label={`Require ${displayLabel}`}
+                  />
+                  Required
+                </label>
+              )}
+            </div>
             <details className="min-w-0 sm:col-start-1 sm:row-start-1">
               <summary className={`${summary} ${included ? '' : 'opacity-70'}`}>
                 {details}
@@ -226,7 +251,7 @@ export function CoreQuestions({
                   Field label
                   <input
                     className={control}
-                    value={override?.label ?? question.label}
+                    value={override?.label ?? defaultLabel}
                     onChange={(event) => onChange(question.id, { label: event.target.value })}
                   />
                 </label>
@@ -238,15 +263,17 @@ export function CoreQuestions({
                     onChange={(event) => onChange(question.id, { description: event.target.value })}
                   />
                 </label>
-                <label className="flex items-center gap-2 text-sm text-[var(--navy)]">
-                  <input
-                    type="checkbox"
-                    checked={required}
-                    onChange={(event) => onChange(question.id, { required: event.target.checked })}
-                    className="accent-[var(--emerald-dark)]"
-                  />
-                  Required
-                </label>
+                {!isChildPhoto && (
+                  <label className="flex items-center gap-2 text-sm text-[var(--navy)]">
+                    <input
+                      type="checkbox"
+                      checked={required}
+                      onChange={(event) => onChange(question.id, { required: event.target.checked })}
+                      className="accent-[var(--emerald-dark)]"
+                    />
+                    Required
+                  </label>
+                )}
               </div>
             </details>
           </div>

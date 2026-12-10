@@ -7,6 +7,7 @@ import { getPrimarySchoolIdForUser } from '@/lib/school-context'
 import {
   exportStaffTimeEntriesCsv,
   exportStudentAttendanceCsv,
+  formatTimeInSchoolZone,
   schoolToday,
   type StaffCsvExportRow,
   type StudentCsvExportRow,
@@ -18,6 +19,120 @@ import {
   staffHoursSummaryCsv,
   utcQueryWindow,
 } from '@/lib/staff-hours-report'
+
+type MatrixStudent = {
+  id: string
+  first_name: string
+  last_name: string
+  grade_level: string | null
+}
+
+type MatrixAttendanceRow = {
+  student_id: string
+  date: string
+  status: string
+  check_in_at: string | null
+  check_out_at: string | null
+}
+
+function csvCell(value: string | number): string {
+  const text = String(value)
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+function parseIsoDate(value: string): Date | null {
+  const parsed = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? parsed : null
+}
+
+function dateRange(from: Date, to: Date): string[] {
+  const dates: string[] = []
+  for (let cursor = from; cursor <= to; cursor = new Date(cursor.getTime() + 86_400_000)) {
+    dates.push(cursor.toISOString().slice(0, 10))
+  }
+  return dates
+}
+
+function attendanceMatrixCsv({
+  students,
+  rows,
+  studentClassesMap,
+  dates,
+  timeZone,
+}: {
+  students: MatrixStudent[]
+  rows: MatrixAttendanceRow[]
+  studentClassesMap: Map<string, string[]>
+  dates: string[]
+  timeZone: string
+}): string {
+  const attendanceByStudentDate = new Map<string, MatrixAttendanceRow>()
+  for (const row of rows) attendanceByStudentDate.set(`${row.student_id}:${row.date}`, row)
+
+  const dailyPresentCounts = new Map(dates.map((date) => [date, 0]))
+  const sortedStudents = [...students].sort((a, b) => (
+    a.last_name.localeCompare(b.last_name) || a.first_name.localeCompare(b.first_name)
+  ))
+  const output: Array<Array<string | number>> = [
+    ['Student Name', 'Grade / Class', ...dates, 'Days Present', 'Days Absent', 'Total Hours'],
+  ]
+
+  for (const student of sortedStudents) {
+    let daysPresent = 0
+    let daysAbsent = 0
+    let totalHours = 0
+    const attendanceCells = dates.map((date) => {
+      const row = attendanceByStudentDate.get(`${student.id}:${date}`)
+      if (!row) return '-'
+
+      const hasClockRange = Boolean(row.check_in_at && row.check_out_at)
+      const clockRange = hasClockRange
+        ? ` (${formatTimeInSchoolZone(row.check_in_at, timeZone)} - ${formatTimeInSchoolZone(row.check_out_at, timeZone)})`
+        : ''
+
+      if (row.status === 'present' || row.status === 'tardy') {
+        daysPresent += 1
+        dailyPresentCounts.set(date, (dailyPresentCounts.get(date) || 0) + 1)
+      } else if (row.status === 'absent') {
+        daysAbsent += 1
+      }
+
+      if (hasClockRange) {
+        const checkIn = new Date(row.check_in_at!).getTime()
+        const checkOut = new Date(row.check_out_at!).getTime()
+        if (Number.isFinite(checkIn) && Number.isFinite(checkOut) && checkOut >= checkIn) {
+          totalHours += (checkOut - checkIn) / 3_600_000
+        }
+      }
+
+      if (row.status === 'present') return `Present${clockRange}`
+      if (row.status === 'absent') return 'Absent'
+      if (row.status === 'tardy') return `Tardy${clockRange}`
+      return row.status.charAt(0).toUpperCase() + row.status.slice(1)
+    })
+
+    const gradeLabel = formatGradeLabel(student.grade_level)
+    const classLabel = (studentClassesMap.get(student.id) || []).join(', ')
+    output.push([
+      `${student.last_name}, ${student.first_name}`,
+      [gradeLabel, classLabel].filter(Boolean).join(' / '),
+      ...attendanceCells,
+      daysPresent,
+      daysAbsent,
+      totalHours.toFixed(1),
+    ])
+  }
+
+  output.push([
+    'Daily Present Count',
+    '',
+    ...dates.map((date) => dailyPresentCounts.get(date) || 0),
+    '',
+    '',
+    '',
+  ])
+  return output.map((line) => line.map(csvCell).join(',')).join('\r\n')
+}
 
 export async function GET(req: NextRequest) {
   const supabase = await createClient()
@@ -66,7 +181,17 @@ export async function GET(req: NextRequest) {
   }
 
   if (kind === 'students') {
-    const filename = `attendance-report-${from}-to-${to}.csv`
+    const requestedFormat = searchParams.get('format')
+    const isMatrixExport = requestedFormat === 'matrix' || requestedFormat === 'grid'
+    const filename = isMatrixExport
+      ? `attendance-regulatory-matrix-${from}-to-${to}.csv`
+      : `attendance-report-${from}-to-${to}.csv`
+
+    const matrixFrom = isMatrixExport ? parseIsoDate(from) : null
+    const matrixTo = isMatrixExport ? parseIsoDate(to) : null
+    if (isMatrixExport && (!matrixFrom || !matrixTo || matrixFrom > matrixTo)) {
+      return NextResponse.json({ error: 'Invalid attendance matrix date range.' }, { status: 400 })
+    }
 
     // Determine target student filtering
     let allowedStudentIds: Set<string> | null = null
@@ -104,7 +229,15 @@ export async function GET(req: NextRequest) {
 
     // If a filter was applied and resulted in 0 matching students, return empty CSV with headers
     if (allowedStudentIds !== null && allowedStudentIds.size === 0) {
-      const csvContent = exportStudentAttendanceCsv([], timeZone)
+      const csvContent = isMatrixExport
+        ? attendanceMatrixCsv({
+            students: [],
+            rows: [],
+            studentClassesMap: new Map(),
+            dates: dateRange(matrixFrom!, matrixTo!),
+            timeZone,
+          })
+        : exportStudentAttendanceCsv([], timeZone)
       return new NextResponse(csvContent, {
         status: 200,
         headers: {
@@ -130,19 +263,39 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    if (isMatrixExport) query = query.limit(10_000)
+
     query = query.order('date', { ascending: true })
 
-    const [{ data: attendanceRows, error }, { data: classesData }] = await Promise.all([
+    const studentsPromise = isMatrixExport
+      ? (() => {
+          let studentsQuery = admin
+            .from('students')
+            .select('id, first_name, last_name, grade_level')
+            .eq('school_id', school.id)
+          if (allowedStudentIds !== null) {
+            const ids = Array.from(allowedStudentIds)
+            studentsQuery = ids.length === 1 ? studentsQuery.eq('id', ids[0]) : studentsQuery.in('id', ids)
+          }
+          return studentsQuery.limit(10_000)
+        })()
+      : Promise.resolve({ data: null, error: null })
+
+    const [{ data: attendanceRows, error }, { data: classesData }, studentsResult] = await Promise.all([
       query,
       admin
         .from('school_classes')
         .select('id, name, student_ids')
         .eq('school_id', school.id)
         .eq('archived', false),
+      studentsPromise,
     ])
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 })
+    }
+    if (studentsResult.error) {
+      return NextResponse.json({ error: studentsResult.error.message }, { status: 400 })
     }
 
     // Build map of student_id -> class names
@@ -153,6 +306,23 @@ export async function GET(req: NextRequest) {
         list.push(c.name)
         studentClassesMap.set(sId, list)
       }
+    }
+
+    if (isMatrixExport) {
+      const csvContent = attendanceMatrixCsv({
+        students: (studentsResult.data || []) as MatrixStudent[],
+        rows: (attendanceRows || []) as MatrixAttendanceRow[],
+        studentClassesMap,
+        dates: dateRange(matrixFrom!, matrixTo!),
+        timeZone,
+      })
+      return new NextResponse(csvContent, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="${filename}"`,
+        },
+      })
     }
 
     type DbAttendanceRow = {
