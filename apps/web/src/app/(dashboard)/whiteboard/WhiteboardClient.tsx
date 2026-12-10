@@ -1820,13 +1820,13 @@ function Studio({
                 {classroomMode === 'slates' && (
                   <button
                     type="button"
-                    className={`${primary} h-9 w-9 p-0 justify-center shrink-0`}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-slate-600 hover:text-slate-900 hover:bg-[var(--bg-soft)] transition-colors shadow-2xs shrink-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:text-slate-600"
                     onClick={saveToSession}
                     disabled={busy || !session}
                     title={!session ? 'Select a session in the dropdown above to save' : 'Save to Session'}
                     aria-label="Save to Session"
                   >
-                    <Save className="h-4 w-4" />
+                    <Save className="h-4 w-4 text-slate-700" />
                     <span className="sr-only">Save to Session</span>
                   </button>
                 )}
