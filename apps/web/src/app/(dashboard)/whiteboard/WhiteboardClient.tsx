@@ -139,48 +139,50 @@ export default function WhiteboardClient(props: Props) {
 
   return (
     <div className={cn('space-y-4', isStudent && 'max-sm:space-y-2')}>
-      <header className={cn('flex flex-wrap items-end justify-between gap-3', isStudent && 'max-sm:gap-1.5')}>
-        <div className={isStudent ? 'max-sm:min-w-0 max-sm:max-w-full' : undefined}>
-          <h1
-            className={isStudent ? 'text-base sm:text-2xl font-bold text-[var(--navy)] truncate' : 'text-2xl font-bold text-[var(--navy)]'}
-            data-testid="whiteboard-heading"
-          >
-            {session ? sessionHeading(session, klass.name) : `Class board - ${klass.name}`}
-          </h1>
-        </div>
-        <div className={drawAs ? 'hidden' : cn('flex flex-wrap gap-2', isStudent && 'max-sm:max-w-full max-sm:flex-nowrap')}>
-          {classes.length > 1 && (
-            <label className={cn('text-xs font-semibold text-slate-600', isStudent && 'max-sm:min-w-0')}>
-              <span className="sr-only">Class</span>
-              <select
-                className={scopeField}
-                value={klass.id}
-                onChange={(e) => {
-                  setClassId(e.target.value)
-                  setSessionId('')
-                }}
-              >
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
+      {isStudent && (
+        <header className="flex flex-wrap items-end justify-between gap-3 max-sm:gap-1.5">
+          <div className="max-sm:min-w-0 max-sm:max-w-full">
+            <h1
+              className="text-base sm:text-2xl font-bold text-[var(--navy)] truncate"
+              data-testid="whiteboard-heading"
+            >
+              {session ? sessionHeading(session, klass.name) : `Class board - ${klass.name}`}
+            </h1>
+          </div>
+          <div className={drawAs ? 'hidden' : 'flex flex-wrap gap-2 max-sm:max-w-full max-sm:flex-nowrap'}>
+            {classes.length > 1 && (
+              <label className="text-xs font-semibold text-slate-600 max-sm:min-w-0">
+                <span className="sr-only">Class</span>
+                <select
+                  className={scopeField}
+                  value={klass.id}
+                  onChange={(e) => {
+                    setClassId(e.target.value)
+                    setSessionId('')
+                  }}
+                >
+                  {classes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="text-xs font-semibold text-slate-600 max-sm:min-w-0">
+              <span className="sr-only">Session</span>
+              <select className={scopeField} value={session?.id ?? ''} onChange={(e) => setSessionId(e.target.value)}>
+                <option value="">No session (class board)</option>
+                {classSessions.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {dateLabel(s.starts_at)} - {s.title}
                   </option>
                 ))}
               </select>
             </label>
-          )}
-          <label className={cn('text-xs font-semibold text-slate-600', isStudent && 'max-sm:min-w-0')}>
-            <span className="sr-only">Session</span>
-            <select className={scopeField} value={session?.id ?? ''} onChange={(e) => setSessionId(e.target.value)}>
-              <option value="">No session (class board)</option>
-              {classSessions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {dateLabel(s.starts_at)} - {s.title}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </header>
+          </div>
+        </header>
+      )}
       {drawAs && child && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3" data-testid="drawing-as-banner">
           <p className="text-base font-bold text-[var(--navy)]">Drawing as {child.name}</p>
@@ -213,6 +215,10 @@ export default function WhiteboardClient(props: Props) {
         klass={klass}
         session={session}
         classSessions={classSessions}
+        onSelectClass={(id: string) => {
+          setClassId(id)
+          setSessionId('')
+        }}
         onSelectSession={(id: string) => setSessionId(id)}
         themeQuestion={themeQuestion}
         onClearThemeQuestion={() => setThemeQuestion(null)}
@@ -226,9 +232,11 @@ export default function WhiteboardClient(props: Props) {
 
 function Studio({
   mode,
+  classes = [],
   klass,
   session,
   classSessions = [],
+  onSelectClass,
   onSelectSession,
   self,
   gradebookEnabled,
@@ -238,6 +246,7 @@ function Studio({
   klass: WhiteboardClass
   session: WhiteboardSession | null
   classSessions?: WhiteboardSession[]
+  onSelectClass?: (id: string) => void
   onSelectSession?: (id: string) => void
   themeQuestion?: string | null
   onClearThemeQuestion?: () => void
@@ -733,10 +742,10 @@ function Studio({
   // ---- new board / my boards gallery ---------------------------------------------------------------
 
   function handleNewBoard() {
-    // Save current board to My Boards gallery before resetting
-    if (isTeacher && loaded.current && hist.present.length > 0) {
+    // When clicked from "Live Canvas": Saves current board snapshot to myBoards (if it has objects)
+    if (activeTab === 'canvas' && isTeacher && loaded.current && hist.present.length > 0) {
       const existing = myBoards
-      const newEntry: { id: string; classId: string; sessionId: string | null; title: string; template: BoardTemplate; templatePrompts?: string[]; objects: BoardObject[]; createdAt: string; updatedAt: string } = {
+      const newEntry: MyBoard = {
         id: uid(),
         classId: klass.id,
         sessionId: sessionId,
@@ -749,6 +758,7 @@ function Studio({
       }
       saveMyBoards([...existing, newEntry])
     }
+    // When clicked from "My Boards": Creates a fresh new board, sets boardTitle to "New Board - {date}", and switches activeTab to 'canvas'.
     const freshTitle = `New Board - ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
     setBoardTitle(freshTitle)
     boardTitleRef.current = freshTitle
@@ -1272,45 +1282,20 @@ function Studio({
   }
 
   return (
-    <div className="space-y-3">
-      {/* Editable board title */}
-      <div className="flex items-center gap-2">
-        {isTitleEditing ? (
-          <input
-            autoFocus
-            className="text-2xl font-bold text-[var(--navy)] border-b-2 border-[var(--emerald)] bg-transparent outline-none w-full max-w-xl"
-            value={titleDraft}
-            onChange={(e) => setTitleDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') { const v = titleDraft.trim() || defaultBoardTitle; setBoardTitle(v); boardTitleRef.current = v; dirty.current = true; setIsTitleEditing(false) }
-              if (e.key === 'Escape') { setTitleDraft(boardTitle); setIsTitleEditing(false) }
-            }}
-            onBlur={() => { const v = titleDraft.trim() || defaultBoardTitle; setBoardTitle(v); boardTitleRef.current = v; dirty.current = true; setIsTitleEditing(false) }}
-            maxLength={120}
-            data-testid="whiteboard-heading"
-          />
-        ) : (
-          <div className="flex items-center gap-2 group">
-            <h1 className="text-2xl font-bold text-[var(--navy)]" data-testid="whiteboard-heading">{boardTitle}</h1>
-            <button
-              type="button"
-              onClick={() => { setTitleDraft(boardTitle); setIsTitleEditing(true) }}
-              className="opacity-0 group-hover:opacity-100 rounded-md p-1 text-slate-400 hover:text-[var(--navy)] hover:bg-[var(--bg-soft)] transition-opacity"
-              aria-label="Edit board title"
-            >
-              <Pencil className="h-4 w-4" />
-            </button>
-          </div>
-        )}
-      </div>
-      {/* Top-level tab switcher: Live Canvas / My Boards */}
-      <div className="flex items-center gap-2">
-        <div className="inline-flex rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-0.5">
+    <div className="space-y-4">
+      {/* Top-Level Experience Switcher & Scope Row */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* Left: The Experience Switcher */}
+        <div className="inline-flex rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-0.5" role="tablist" aria-label="Experience switcher">
           <button
             type="button"
             onClick={() => setActiveTab('canvas')}
             aria-selected={activeTab === 'canvas'}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${activeTab === 'canvas' ? 'bg-white text-[var(--navy)] shadow-2xs font-bold border border-[var(--line)]' : 'text-slate-600 hover:text-slate-900'}`}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
+              activeTab === 'canvas'
+                ? 'bg-white text-[var(--navy)] shadow-2xs font-bold border border-[var(--line)]'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
           >
             🎨 Live Canvas
           </button>
@@ -1318,43 +1303,92 @@ function Studio({
             type="button"
             onClick={() => setActiveTab('boards')}
             aria-selected={activeTab === 'boards'}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${activeTab === 'boards' ? 'bg-white text-[var(--navy)] shadow-2xs font-bold border border-[var(--line)]' : 'text-slate-600 hover:text-slate-900'}`}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
+              activeTab === 'boards'
+                ? 'bg-white text-[var(--navy)] shadow-2xs font-bold border border-[var(--line)]'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
           >
             📁 My Boards
             {myBoards.length > 0 && (
-              <span className="ml-0.5 inline-flex items-center justify-center rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-[10px] font-bold text-white">{myBoards.length}</span>
+              <span className="ml-0.5 inline-flex items-center justify-center rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                {myBoards.length}
+              </span>
             )}
           </button>
         </div>
-        {activeTab === 'canvas' && (
+
+        {/* Right: Class selector, Session selector (if on Live Canvas), and New Board button */}
+        <div className="flex flex-wrap items-center gap-2">
+          {classes.length > 1 && (
+            <label className="text-xs font-semibold text-slate-600">
+              <span className="sr-only">Class</span>
+              <select
+                className={field}
+                value={klass.id}
+                onChange={(e) => onSelectClass?.(e.target.value)}
+              >
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {activeTab === 'canvas' && (
+            <label className="text-xs font-semibold text-slate-600">
+              <span className="sr-only">Session</span>
+              <select
+                className={field}
+                value={session?.id ?? ''}
+                onChange={(e) => onSelectSession?.(e.target.value)}
+              >
+                <option value="">No session (class board)</option>
+                {classSessions.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {dateLabel(s.starts_at)} - {s.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <button
             type="button"
             onClick={handleNewBoard}
-            className={`${secondary} gap-1.5`}
+            className={`${BOARD_BUTTON_NAVY} inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-bold`}
           >
-            <Plus className="h-3.5 w-3.5" />
-            + New Board
+            <Plus className="h-4 w-4" />
+            New Board
           </button>
-        )}
+        </div>
       </div>
-      {/* My Boards gallery view */}
+
+      {/* When on the My Boards tab: Renders ONLY the My Boards gallery */}
       {activeTab === 'boards' && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-[var(--navy)]">My Boards</h2>
-            <button type="button" onClick={handleNewBoard} className={`${primary} h-9 px-3 text-xs`}>
-              <Plus className="h-3.5 w-3.5" />
-              + New Board
-            </button>
+        <div className="space-y-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold text-[var(--navy)]" data-testid="whiteboard-heading">My Boards</h1>
+              {myBoards.length > 0 && (
+                <span className="rounded-full bg-[var(--bg-soft)] px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                  {myBoards.length} {myBoards.length === 1 ? 'board' : 'boards'}
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-sm text-slate-500">
+              Saved whiteboards and snapshots for {klass.name}
+            </p>
           </div>
+
           {myBoards.length === 0 ? (
             <div className="flex flex-col items-center gap-3 rounded-xl border-2 border-dashed border-[var(--line)] bg-white p-10 text-center">
               <Folder className="h-10 w-10 text-slate-300" />
               <p className="text-sm font-semibold text-slate-500">No saved boards yet</p>
-              <p className="text-xs text-slate-400">Use &quot;+ New Board&quot; to save a snapshot of the current board and start fresh.</p>
+              <p className="text-xs text-slate-400">Use &quot;New Board&quot; to save a snapshot of the current board and start fresh.</p>
               <button type="button" onClick={handleNewBoard} className={primary}>
                 <Plus className="h-4 w-4" />
-                + Create First Board
+                Create First Board
               </button>
             </div>
           ) : (
@@ -1440,16 +1474,49 @@ function Studio({
           )}
         </div>
       )}
-      {activeTab === 'canvas' && unavailable && (
-        <p role="status" className="rounded-lg bg-[var(--bg-soft)] p-3 text-xs text-slate-600">
-          {disabledReason === 'disabled_by_admin'
-            ? "Live sharing is turned off for this school in admin settings. Your board works locally and can still be saved to the session. Turn on 'Interactive Whiteboard & Live Sharing' in the Admin Panel to enable live student boards."
-            : 'Live sharing is not switched on for this school yet. Your board works here and you can still save it to the session. Student boards will appear once sharing is on.'}
-        </p>
-      )}
+
+      {/* When on the Live Canvas tab: Renders the Live Canvas Studio */}
       {activeTab === 'canvas' && (
-      <>
-      {/* Explicit Classroom Modes Header */}
+        <>
+          {/* Editable board title */}
+          <div className="flex items-center gap-2">
+            {isTitleEditing ? (
+              <input
+                autoFocus
+                className="text-2xl font-bold text-[var(--navy)] border-b-2 border-[var(--emerald)] bg-transparent outline-none w-full max-w-xl"
+                value={titleDraft}
+                onChange={(e) => setTitleDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') { const v = titleDraft.trim() || defaultBoardTitle; setBoardTitle(v); boardTitleRef.current = v; dirty.current = true; setIsTitleEditing(false) }
+                  if (e.key === 'Escape') { setTitleDraft(boardTitle); setIsTitleEditing(false) }
+                }}
+                onBlur={() => { const v = titleDraft.trim() || defaultBoardTitle; setBoardTitle(v); boardTitleRef.current = v; dirty.current = true; setIsTitleEditing(false) }}
+                maxLength={120}
+                data-testid="whiteboard-heading"
+              />
+            ) : (
+              <div className="flex items-center gap-2 group">
+                <h1 className="text-2xl font-bold text-[var(--navy)]" data-testid="whiteboard-heading">{boardTitle}</h1>
+                <button
+                  type="button"
+                  onClick={() => { setTitleDraft(boardTitle); setIsTitleEditing(true) }}
+                  className="opacity-0 group-hover:opacity-100 rounded-md p-1 text-slate-400 hover:text-[var(--navy)] hover:bg-[var(--bg-soft)] transition-opacity"
+                  aria-label="Edit board title"
+                >
+                  <Pencil className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {unavailable && (
+            <p role="status" className="rounded-lg bg-[var(--bg-soft)] p-3 text-xs text-slate-600">
+              {disabledReason === 'disabled_by_admin'
+                ? "Live sharing is turned off for this school in admin settings. Your board works locally and can still be saved to the session. Turn on 'Interactive Whiteboard & Live Sharing' in the Admin Panel to enable live student boards."
+                : 'Live sharing is not switched on for this school yet. Your board works here and you can still save it to the session. Student boards will appear once sharing is on.'}
+            </p>
+          )}
+          {/* Explicit Classroom Modes Header */}
       <div className="rounded-xl border border-[var(--line)] bg-white p-2.5 shadow-2xs space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           {/* Unified Classroom Tabs */}

@@ -76,9 +76,10 @@ test('createEmptyBoard: works without title parameter (backward compat)', () => 
 
 // ---- WhiteboardClient source checks -----------------------------------------------------
 
-test('WhiteboardClient renders "+ New Board" button', () => {
+test('WhiteboardClient renders "New Board" button', () => {
   const src = readSource('src/app/(dashboard)/whiteboard/WhiteboardClient.tsx')
-  assert.ok(src.includes('+ New Board'), 'Must render + New Board button')
+  assert.ok(src.includes('New Board'), 'Must render New Board button')
+  assert.ok(!src.includes('+ + New Board'), 'Must not duplicate + icon in text')
   assert.ok(src.includes('handleNewBoard'), 'Must have handleNewBoard handler')
 })
 
@@ -115,7 +116,7 @@ test('WhiteboardClient My Boards gallery has Open, Duplicate, Export PNG, Delete
 test('WhiteboardClient My Boards empty state has folder icon and CTA', () => {
   const src = readSource('src/app/(dashboard)/whiteboard/WhiteboardClient.tsx')
   assert.ok(src.includes('No saved boards yet'), 'Must have empty state message')
-  assert.ok(src.includes('+ Create First Board'), 'Must have CTA button in empty state')
+  assert.ok(src.includes('Create First Board'), 'Must have CTA button in empty state')
 })
 
 test('WhiteboardClient Live Canvas tab switcher present with emoji labels', () => {
