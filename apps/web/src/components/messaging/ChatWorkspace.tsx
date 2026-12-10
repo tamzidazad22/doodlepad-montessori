@@ -138,7 +138,7 @@ function renderInline(text: string, outgoing: boolean): React.ReactNode[] {
             target="_blank"
             rel="noopener noreferrer"
             className={`underline underline-offset-2 hover:opacity-80 ${
-              outgoing ? 'text-white font-medium' : 'text-blue-600 font-medium'
+              outgoing ? 'text-emerald-700 font-medium underline' : 'text-blue-600 font-medium'
             }`}
           >
             {label}
@@ -161,7 +161,7 @@ function FormattedMessageBody({ text, outgoing }: { text: string; outgoing: bool
         if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
           return (
             <div key={lineIdx} className="flex items-start gap-2 pl-1">
-              <span className={`shrink-0 ${outgoing ? 'text-white/80' : 'text-[var(--slate)]'}`}>
+              <span className={`shrink-0 ${outgoing ? 'text-emerald-700' : 'text-[var(--slate)]'}`}>
                 •
               </span>
               <span>{renderInline(line.replace(/^[-*]\s+/, ''), outgoing)}</span>
@@ -1095,7 +1095,7 @@ export default function ChatWorkspace({
                                 isDeleted
                                   ? 'border border-dashed border-[var(--line)] bg-[var(--bg-soft)]/60 text-[var(--slate)]'
                                   : outgoing
-                                    ? 'bg-[var(--navy)] text-white'
+                                    ? 'bg-[#ECFDF5] border border-[#A7F3D0] text-[var(--navy)]'
                                     : 'border border-[var(--line)] bg-white text-[var(--navy)]'
                               }`}
                             >
@@ -1116,7 +1116,7 @@ export default function ChatWorkspace({
                                       }
                                       className={`mb-2 flex w-full items-start gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-opacity hover:opacity-85 ${
                                         outgoing
-                                          ? 'border-l-2 border-white/80 bg-white/15 text-white/90'
+                                          ? 'border-l-2 border-emerald-500 bg-emerald-100/70 text-[var(--navy)]'
                                           : 'border-l-2 border-[var(--navy)] bg-[var(--bg-soft)] text-[var(--navy)]'
                                       }`}
                                     >
@@ -1127,7 +1127,7 @@ export default function ChatWorkspace({
                                         </p>
                                         <p
                                           className={`truncate text-[11px] ${
-                                            outgoing ? 'text-white/80' : 'text-[var(--slate)]'
+                                            outgoing ? 'text-emerald-900/80' : 'text-[var(--slate)]'
                                           }`}
                                         >
                                           {m.reply_preview?.body || 'Click to view original message'}
@@ -1159,7 +1159,7 @@ export default function ChatWorkspace({
                                           type="button"
                                           onClick={() => setEditingMessageId(null)}
                                           className={`rounded px-2.5 py-1 text-xs font-semibold hover:bg-[var(--bg-soft)] ${
-                                            outgoing ? 'text-white/80' : 'text-[var(--slate)]'
+                                            outgoing ? 'text-[var(--slate)] hover:text-[var(--navy)]' : 'text-[var(--slate)]'
                                           }`}
                                         >
                                           Cancel

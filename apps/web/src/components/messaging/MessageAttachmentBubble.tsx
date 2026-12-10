@@ -49,19 +49,19 @@ export default function MessageAttachmentBubble({
       <div
         className={`my-1.5 w-full max-w-sm rounded-xl p-2.5 border transition-colors ${
           outgoing
-            ? 'bg-white/10 border-white/20 text-white'
+            ? 'bg-white/80 border-emerald-200 text-[var(--navy)]'
             : 'bg-[var(--bg-soft)] border-[var(--line)] text-[var(--navy)]'
         }`}
       >
         <div className="mb-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
-            <Music className={`h-4 w-4 shrink-0 ${outgoing ? 'text-white' : 'text-[var(--navy)]'}`} />
+            <Music className={`h-4 w-4 shrink-0 ${outgoing ? 'text-[var(--navy)]' : 'text-[var(--navy)]'}`} />
             <span className="truncate text-xs font-semibold">{name}</span>
           </div>
           {formattedSize && (
             <span
               className={`shrink-0 text-[10px] font-medium ${
-                outgoing ? 'text-white/80' : 'text-[var(--slate)]'
+                outgoing ? 'text-[var(--slate)]' : 'text-[var(--slate)]'
               }`}
             >
               {formattedSize}
@@ -138,14 +138,14 @@ export default function MessageAttachmentBubble({
         <div className="mt-1 flex items-center justify-between px-1 text-[11px]">
           <span
             className={`truncate max-w-[200px] ${
-              outgoing ? 'text-white/90' : 'text-[var(--slate)]'
+              outgoing ? 'text-[var(--navy)]/80' : 'text-[var(--slate)]'
             }`}
           >
             {name}
           </span>
           <div className="flex items-center gap-2 shrink-0">
             {formattedSize && (
-              <span className={outgoing ? 'text-white/70' : 'text-[var(--slate-light)]'}>
+              <span className={outgoing ? 'text-[var(--slate-light)]' : 'text-[var(--slate-light)]'}>
                 {formattedSize}
               </span>
             )}
@@ -188,14 +188,14 @@ export default function MessageAttachmentBubble({
       rel="noopener noreferrer"
       className={`group my-1.5 flex items-center justify-between gap-3 rounded-xl border p-2.5 transition-colors ${
         outgoing
-          ? 'bg-white/10 border-white/20 text-white hover:bg-white/15'
+          ? 'bg-white/80 border-emerald-200 text-[var(--navy)] hover:bg-emerald-50'
           : 'bg-[var(--bg-soft)] border-[var(--line)] text-[var(--navy)] hover:bg-gray-100'
       }`}
     >
       <div className="flex items-center gap-2.5 min-w-0">
         <div
           className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-            outgoing ? 'bg-white/20 text-white' : 'bg-white text-[var(--navy)] shadow-sm'
+            outgoing ? 'bg-emerald-50 text-emerald-700' : 'bg-white text-[var(--navy)] shadow-sm'
           }`}
         >
           <IconComponent className="h-4 w-4" />
@@ -205,7 +205,7 @@ export default function MessageAttachmentBubble({
           {formattedSize && (
             <p
               className={`text-[10px] leading-normal ${
-                outgoing ? 'text-white/80' : 'text-[var(--slate)]'
+                outgoing ? 'text-[var(--slate)]' : 'text-[var(--slate)]'
               }`}
             >
               {formattedSize}
@@ -215,7 +215,7 @@ export default function MessageAttachmentBubble({
       </div>
       <div
         className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-transform group-hover:scale-105 ${
-          outgoing ? 'text-white' : 'text-[var(--slate)]'
+          outgoing ? 'text-[var(--slate)]' : 'text-[var(--slate)]'
         }`}
       >
         <Download className="h-3.5 w-3.5" />

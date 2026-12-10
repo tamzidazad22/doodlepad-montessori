@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, useCallback } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { usePathname, useSearchParams, useRouter } from 'next/navigation'
 import {
   LayoutDashboard,
   BookOpen,
@@ -143,6 +143,7 @@ export function Sidebar({
 }) {
   const path = usePathname()
   const tab = useSearchParams().get('tab') || ''
+  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [badges, setBadges] = useState<Badges>({})
   const [schoolMemberships, setSchoolMemberships] = useState<SchoolMembership[]>([])
@@ -309,6 +310,11 @@ export function Sidebar({
     }
     if (mod !== 'all') {
       setExpandedSections((prev) => ({ ...prev, [mod]: true }))
+      const targetGroup = titledGroups.find((g) => g.groupTitle === mod)
+      const firstLink = targetGroup?.links[0]
+      if (firstLink?.href) {
+        router.push(firstLink.href)
+      }
     }
   }
 
