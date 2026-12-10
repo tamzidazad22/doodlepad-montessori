@@ -1,6 +1,6 @@
 {
   "name": "@doodlepad/web",
-  "version": "1.5.10",
+  "version": "1.5.12",
   "private": true,
   "engines": {
     "node": ">=22"

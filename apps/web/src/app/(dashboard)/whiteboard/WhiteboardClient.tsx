@@ -265,6 +265,8 @@ function Studio({
   const [template, setTemplate] = useState<BoardTemplate>('blank')
   const [templatePrompts, setTemplatePrompts] = useState<string[]>(['I notice', 'I wonder', 'Because'])
   const [showPromptModal, setShowPromptModal] = useState(false)
+  const [boardToDelete, setBoardToDelete] = useState<{ id: string; title: string } | null>(null)
+  const [showThemeModal, setShowThemeModal] = useState(false)
   const [hist, setHist] = useState<History>(() => createHistory())
   const [view, setView] = useState<View>('board')
   const [lastIndividualView, setLastIndividualView] = useState<'board' | 'grid' | 'split'>('board')
@@ -1591,11 +1593,7 @@ function Studio({
                           title="Delete"
                           aria-label="Delete"
                           className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-red-600 hover:bg-red-50 hover:border-red-200 transition-colors shadow-2xs"
-                          onClick={() => {
-                            if (window.confirm(`Delete "${b.title}"? This cannot be undone.`)) {
-                              saveMyBoards(myBoards.filter((x) => x.id !== b.id))
-                            }
-                          }}
+                          onClick={() => setBoardToDelete({ id: b.id, title: b.title })}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           <span className="sr-only">Delete</span>
@@ -1902,22 +1900,7 @@ function Studio({
                 <button
                   type="button"
                   className={secondary}
-                  onClick={() => {
-                    const q = window.prompt('Enter the Weekly Theme Question for this board:')
-                    if (!q?.trim()) return
-                    const starterText = `💡 Weekly Theme Question:\n${q.trim()}\n\nBrainstorm & observe:`
-                    const starterObj: BoardObject = {
-                      id: uid(),
-                      type: 'text',
-                      variant: 'sticky',
-                      color: '#fbbf24',
-                      x: 120,
-                      y: 80,
-                      text: starterText,
-                      size: 20,
-                    }
-                    onChange([...hist.present, starterObj])
-                  }}
+                  onClick={() => setShowThemeModal(true)}
                 >
                   + Theme Prompt
                 </button>
@@ -2187,6 +2170,35 @@ function Studio({
           onClose={() => setShowPromptModal(false)}
         />
       )}
+      {boardToDelete && (
+        <DeleteBoardModal
+          title={boardToDelete.title}
+          onConfirm={() => {
+            saveMyBoards(myBoards.filter((x) => x.id !== boardToDelete!.id))
+            setBoardToDelete(null)
+          }}
+          onClose={() => setBoardToDelete(null)}
+        />
+      )}
+      {showThemeModal && (
+        <ThemePromptModal
+          onSubmit={(q) => {
+            const starterText = `💡 Weekly Theme Question:\n${q}\n\nBrainstorm & observe:`
+            const starterObj: BoardObject = {
+              id: uid(),
+              type: 'text',
+              variant: 'sticky',
+              color: '#fbbf24',
+              x: 120,
+              y: 80,
+              text: starterText,
+              size: 20,
+            }
+            onChange([...hist.present, starterObj])
+          }}
+          onClose={() => setShowThemeModal(false)}
+        />
+      )}
       </>
       )}
       {focusStudent && (
@@ -2403,6 +2415,80 @@ function CustomizePromptsModal({ prompts, onApply, onClose }: { prompts: string[
             disabled={rows.every((r) => !r.trim())}
           >
             Apply Prompts
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function DeleteBoardModal({ title, onConfirm, onClose }: { title: string; onConfirm: () => void; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Delete saved board">
+      <div className="w-full max-w-md rounded-2xl border border-[var(--line)] bg-white p-5 shadow-xl space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-bold text-[var(--navy)]">Delete Saved Board</h2>
+          <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-500 hover:bg-[var(--bg-soft)]" aria-label="Close">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <p className="text-sm text-slate-600">Are you sure you want to delete &ldquo;{title}&rdquo;? This action cannot be undone.</p>
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" onClick={onClose} className={secondary}>Cancel</button>
+          <button type="button" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-red-600 hover:bg-red-700 px-3 text-sm font-semibold text-white transition-colors" onClick={onConfirm}>Delete Board</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const THEME_STARTERS = ['Notice & Wonder', 'What if...', 'Why do you think...', 'How might we...', 'What do you notice about...']
+
+function ThemePromptModal({ onSubmit, onClose }: { onSubmit: (q: string) => void; onClose: () => void }) {
+  const [value, setValue] = useState('')
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => { inputRef.current?.focus() }, [])
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Add weekly theme question"
+      onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}
+    >
+      <div className="w-full max-w-md rounded-2xl border border-[var(--line)] bg-white p-5 shadow-xl space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-bold text-[var(--navy)]">Weekly Theme Question</h2>
+          <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-500 hover:bg-[var(--bg-soft)]" aria-label="Close">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <p className="text-sm text-slate-500">Enter the discussion or reflection question for students to brainstorm on this board.</p>
+        <div className="flex flex-wrap gap-1.5">
+          {THEME_STARTERS.map((s) => (
+            <button key={s} type="button" onClick={() => setValue((v) => v ? v : s + ' ')} className="rounded-full border border-[var(--line)] bg-[var(--bg-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--navy)] hover:border-[var(--emerald)] hover:bg-[var(--emerald-tint)]">
+              {s}
+            </button>
+          ))}
+        </div>
+        <textarea
+          ref={inputRef}
+          className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] focus:outline-none focus:border-[var(--emerald)] resize-none"
+          rows={3}
+          placeholder="e.g., How do living things change their environment?"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && value.trim()) { e.preventDefault(); onSubmit(value.trim()); onClose() } }}
+        />
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" onClick={onClose} className={secondary}>Cancel</button>
+          <button
+            type="button"
+            className={primary}
+            disabled={!value.trim()}
+            onClick={() => { if (value.trim()) { onSubmit(value.trim()); onClose() } }}
+          >
+            Add to Board
           </button>
         </div>
       </div>

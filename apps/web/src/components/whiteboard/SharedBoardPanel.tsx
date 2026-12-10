@@ -52,6 +52,7 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
   const [collab, setCollab] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [showClearConfirm, setShowClearConfirm] = useState(false)
 
   const [cursors, setCursors] = useState<ClientCursor[]>([])
   const lastCursor = useRef<{ x: number; y: number } | null>(null)
@@ -309,16 +310,18 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
     const id = lastOwnObjectId(shownRef.current, actorRef.current)
     if (id) onCanvasChange(shownRef.current.filter((o) => o.id !== id))
   }
+  const doClear = () => {
+    clearEpoch.current += 1
+    clearState.current = { pending: true, version: null, at: Date.now() }
+    queue.current = { add: [], remove: [], clear: true }
+    pending.current = emptyPending()
+    server.current = []
+    recompute()
+    schedule()
+  }
   const onClear = () => {
     if (me.staff) {
-      if (!window.confirm('Clear the shared board for everyone?')) return
-      clearEpoch.current += 1
-      clearState.current = { pending: true, version: null, at: Date.now() }
-      queue.current = { add: [], remove: [], clear: true }
-      pending.current = emptyPending()
-      server.current = []
-      recompute()
-      schedule()
+      setShowClearConfirm(true)
     } else {
       onCanvasChange(shownRef.current.filter((o) => o.by !== actorRef.current.by))
     }
@@ -443,6 +446,29 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
         onChange={onCanvasChange}
       />
       {!loaded && <p className="text-xs text-slate-500">Loading the shared board...</p>}
+      {showClearConfirm && (
+        <ClearSharedBoardModal
+          onConfirm={() => { doClear(); setShowClearConfirm(false) }}
+          onClose={() => setShowClearConfirm(false)}
+        />
+      )}
+    </div>
+  )
+}
+
+function ClearSharedBoardModal({ onConfirm, onClose }: { onConfirm: () => void; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Clear shared board">
+      <div className="w-full max-w-md rounded-2xl border border-[var(--line)] bg-white p-5 shadow-xl space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-bold text-[var(--navy)]">Clear Shared Board?</h2>
+        </div>
+        <p className="text-sm text-slate-600">Are you sure you want to clear the shared board for everyone? All participant drawings will be cleared.</p>
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" onClick={onClose} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] transition-colors">Cancel</button>
+          <button type="button" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-red-600 hover:bg-red-700 px-3 text-sm font-semibold text-white transition-colors" onClick={onConfirm}>Clear for Everyone</button>
+        </div>
+      </div>
     </div>
   )
 }
