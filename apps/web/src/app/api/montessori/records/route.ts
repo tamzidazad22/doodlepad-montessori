@@ -41,9 +41,46 @@ export async function POST(req: NextRequest) {
       if (!studentId) {
         return NextResponse.json({ error: 'studentId is required' }, { status: 400 })
       }
-      const result = await populateDefaultAlbumForStudent(ctx.schoolId, studentId, area)
-      const records = await getMontessoriLessonRecords(ctx.schoolId, studentId, area)
+      const targetArea: MontessoriArea | undefined =
+        !area || area === 'all'
+          ? undefined
+          : (['practical_life', 'sensorial', 'language', 'mathematics', 'cultural'] as MontessoriArea[]).includes(area)
+            ? (area as MontessoriArea)
+            : undefined
+
+      const result = await populateDefaultAlbumForStudent(ctx.schoolId, studentId, targetArea)
+      const records = await getMontessoriLessonRecords(ctx.schoolId, studentId, undefined)
       return NextResponse.json({ added: result.added, records })
+    }
+
+    if (body.action === 'batch_group') {
+      const { studentIds, area, subArea, activityName, status } = body
+      if (!Array.isArray(studentIds) || studentIds.length === 0 || !activityName || !area) {
+        return NextResponse.json(
+          { error: 'studentIds, area, and activityName are required' },
+          { status: 400 }
+        )
+      }
+      const validStatuses: MontessoriStatus[] = ['planned', 'presented', 'practicing', 'mastered']
+      const targetStatus: MontessoriStatus = validStatuses.includes(status) ? status : 'presented'
+
+      const results = []
+      for (const sId of studentIds) {
+        const existing = await getMontessoriLessonRecords(ctx.schoolId, sId, area)
+        const match = existing.find(
+          (r) => r.activity_name.toLowerCase() === String(activityName).trim().toLowerCase()
+        )
+        const record = await upsertMontessoriLessonRecord(ctx.schoolId, {
+          id: match?.id,
+          studentId: sId,
+          area,
+          subArea: subArea || match?.sub_area || '',
+          activityName: String(activityName).trim(),
+          status: targetStatus,
+        })
+        results.push(record)
+      }
+      return NextResponse.json({ success: true, count: results.length, records: results })
     }
 
     const {
@@ -69,6 +106,13 @@ export async function POST(req: NextRequest) {
 
     const validStatuses: MontessoriStatus[] = ['planned', 'presented', 'practicing', 'mastered']
     const validEngagements: MontessoriEngagement[] = ['emerging', 'moderate', 'deep']
+    let resolvedEngagement: MontessoriEngagement | undefined = undefined
+    if (engagementLevel) {
+      if (engagementLevel === 'high_interest') resolvedEngagement = 'deep'
+      else if (engagementLevel === 'engaged') resolvedEngagement = 'moderate'
+      else if (engagementLevel === 'neutral' || engagementLevel === 'distracted') resolvedEngagement = 'emerging'
+      else if (validEngagements.includes(engagementLevel)) resolvedEngagement = engagementLevel
+    }
 
     const record = await upsertMontessoriLessonRecord(ctx.schoolId, {
       id: id || undefined,
@@ -78,7 +122,7 @@ export async function POST(req: NextRequest) {
       activityName: activityName.trim(),
       status: validStatuses.includes(status) ? status : 'planned',
       repetitionCount: typeof repetitionCount === 'number' ? Math.max(0, repetitionCount) : undefined,
-      engagementLevel: validEngagements.includes(engagementLevel) ? engagementLevel : undefined,
+      engagementLevel: resolvedEngagement,
       observationNotes: typeof observationNotes === 'string' ? observationNotes : undefined,
     })
 

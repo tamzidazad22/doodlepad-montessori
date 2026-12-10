@@ -512,7 +512,6 @@ export default function BoardCanvas({
 }: BoardCanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const bgInputRef = useRef<HTMLInputElement>(null)
   const draft = useRef<Draft>(null)
   const erasing = useRef<BoardObject[] | null>(null)
   const dragRef = useRef<{ id: string; startBx: number; startBy: number; initialPos: Record<string, number> } | null>(null)
@@ -1086,52 +1085,7 @@ export default function BoardCanvas({
             }}
           />
         )}
-        {onBackgroundChange && !readOnly && (
-          <div className="absolute top-2 right-2 flex items-center gap-1.5 z-10 bg-white/90 backdrop-blur-sm border border-slate-200 shadow-sm rounded-lg p-1 text-xs">
-            {backgroundUrl ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => bgInputRef.current?.click()}
-                  className="px-2 py-1 text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded font-medium transition-colors"
-                  title="Change canvas background image"
-                >
-                  Change Background
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onBackgroundChange(null)}
-                  className="px-2 py-1 text-red-600 hover:text-red-700 hover:bg-red-50 rounded font-medium transition-colors"
-                  title="Remove canvas background image"
-                >
-                  Remove
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => bgInputRef.current?.click()}
-                className="px-2 py-1 text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded font-medium transition-colors flex items-center gap-1"
-                title="Upload canvas background image"
-              >
-                <span>🖼️</span> Set Background
-              </button>
-            )}
-            <input
-              ref={bgInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={async (e) => {
-                const file = e.target.files?.[0]
-                if (!file) return
-                const imgObj = await processImageFile(file, 0, 0)
-                onBackgroundChange(imgObj.url)
-                e.target.value = ''
-              }}
-            />
-          </div>
-        )}
+
       </div>
     </div>
   )

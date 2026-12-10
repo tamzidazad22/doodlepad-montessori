@@ -210,7 +210,7 @@ test('BoardCanvas component accepts backgroundUrl and onBackgroundChange props',
   const src = readSource('src/components/whiteboard/WhiteboardCanvas.tsx')
   assert.ok(src.includes('onBackgroundChange?: (url: string | null) => void'), 'Must accept onBackgroundChange prop')
   assert.ok(src.includes('onBackgroundChange'), 'BoardCanvas must handle onBackgroundChange')
-  assert.ok(src.includes('Set Background') || src.includes('Change Background'), 'Renders background action controls when onBackgroundChange is provided')
+  assert.ok(src.includes('backgroundUrl?: string'), 'BoardCanvas must accept backgroundUrl prop')
 })
 
 test('BoardCanvas renders interactive SVG resize handles with correct cursors and data-testids', () => {

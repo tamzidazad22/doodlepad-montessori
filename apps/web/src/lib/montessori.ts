@@ -1,6 +1,7 @@
 export type MontessoriArea = 'practical_life' | 'sensorial' | 'language' | 'mathematics' | 'cultural'
 export type MontessoriStatus = 'planned' | 'presented' | 'practicing' | 'mastered'
 export type MontessoriEngagement = 'emerging' | 'moderate' | 'deep'
+export type MontessoriInterestLevel = 'high_interest' | 'engaged' | 'neutral' | 'distracted'
 
 export interface MontessoriLessonRecord {
   id: string
@@ -127,6 +128,18 @@ export const MONTESSORI_ENGAGEMENT_LEVELS: { key: MontessoriEngagement; label: s
   { key: 'emerging', label: 'Emerging', hint: 'Developing focus; needs occasional redirection' },
   { key: 'moderate', label: 'Moderate', hint: 'Constructive work cycle with steady focus' },
   { key: 'deep', label: 'Deep (Flow State)', hint: 'Spontaneous prolonged concentration and auto-repetition' },
+]
+
+export const MONTESSORI_INTEREST_LEVELS: {
+  key: MontessoriInterestLevel
+  label: string
+  dbValue: MontessoriEngagement
+  colorClass: string
+}[] = [
+  { key: 'high_interest', label: 'High Interest', dbValue: 'deep', colorClass: 'border-purple-300 bg-purple-50 text-purple-700' },
+  { key: 'engaged', label: 'Engaged', dbValue: 'moderate', colorClass: 'border-emerald-300 bg-emerald-50 text-emerald-800' },
+  { key: 'neutral', label: 'Neutral', dbValue: 'emerging', colorClass: 'border-slate-300 bg-slate-50 text-slate-700' },
+  { key: 'distracted', label: 'Distracted', dbValue: 'emerging', colorClass: 'border-amber-300 bg-amber-50 text-amber-700' },
 ]
 
 export const MONTESSORI_ALBUM_CATALOG: MontessoriCatalogItem[] = [

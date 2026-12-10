@@ -70,7 +70,7 @@ export function parseAnnouncement(raw: unknown, { partial = false, now = new Dat
     if (value.audience === 'students')
       return { ok: false, error: 'Class announcements go to families, not to students alone.' }
     value.class_id = input.class_id
-    if (!value.class_ids || value.class_ids.length === 0) {
+    if ('class_ids' in input && (!value.class_ids || value.class_ids.length === 0)) {
       value.class_ids = [input.class_id]
     }
     if (value.audience !== 'staff') value.audience = 'parents'

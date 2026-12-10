@@ -1600,268 +1600,251 @@ function Studio({
           )}
 
           {/* Level 3: Consolidated Drawer */}
-          {isDrawerCollapsed ? (
-            <div className="rounded-xl border border-[var(--line)] bg-white px-3 py-2 shadow-2xs flex items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 min-w-0 flex-1">
-                <span className="font-bold text-[var(--navy)] shrink-0">{currentTab.label}</span>
-                <span className="text-slate-300">·</span>
-                <span className="truncate">{session ? session.title : (classes.find((c) => c.id === klass.id)?.name ?? klass.name)}</span>
-                {broadcasting && (
-                  <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200 shrink-0">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    Broadcasting
-                  </span>
+          <div className="relative rounded-xl border border-[var(--line)] bg-white p-2.5 pr-12 shadow-2xs space-y-2.5">
+            {/* Fixed Row 1 (Selectors) */}
+            <div className="flex flex-wrap items-center gap-2">
+              {/* 1. View ▾ Dropdown */}
+              <div className="relative" ref={viewDropdownRef}>
+                <button
+                  type="button"
+                  onClick={() => setViewDropdownOpen((prev) => !prev)}
+                  aria-expanded={viewDropdownOpen}
+                  aria-haspopup="listbox"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] transition-colors shadow-2xs"
+                  title="Switch classroom view"
+                >
+                  <CurrentTabIcon className={`h-3.5 w-3.5 ${currentTab.iconColor ?? ''}`} />
+                  <span>{currentTab.label}</span>
+                  <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                </button>
+
+                {viewDropdownOpen && (
+                  <div
+                    role="tablist"
+                    aria-label="Classroom mode"
+                    className="absolute left-0 top-full mt-1.5 z-50 min-w-[240px] rounded-xl border border-[var(--line)] bg-white p-1 shadow-lg space-y-0.5"
+                  >
+                    {classroomTabs.map((t) => {
+                      const active = t.id === 'shared' ? view === 'shared' : view === t.id
+                      const Icon = t.icon
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          disabled={t.disabled}
+                          title={t.title}
+                          onClick={() => {
+                            if (t.id === 'shared') {
+                              if (view !== 'shared') setView('shared')
+                            } else {
+                              setView(t.id)
+                              setLastIndividualView(t.id)
+                            }
+                            setViewDropdownOpen(false)
+                          }}
+                          className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors text-left disabled:cursor-not-allowed disabled:opacity-50 ${
+                            active
+                              ? 'bg-[var(--bg-soft)] text-[var(--navy)] font-bold'
+                              : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                          }`}
+                        >
+                          <Icon className={`h-4 w-4 shrink-0 ${t.iconColor ?? ''}`} />
+                          <div className="flex-1 min-w-0">
+                            <div>{t.label}</div>
+                            <div className="text-[10px] font-normal text-slate-400 truncate">{t.title}</div>
+                          </div>
+                          {active && <span className="h-1.5 w-1.5 rounded-full bg-[var(--emerald)] shrink-0" />}
+                        </button>
+                      )
+                    })}
+                  </div>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="inline-flex h-8 items-center gap-1 rounded-md border border-[var(--line)] bg-white px-2.5 text-xs font-semibold text-slate-600 hover:bg-[var(--bg-soft)] transition-colors shadow-2xs shrink-0"
-                aria-expanded={settingsOpen}
-                title="Show Settings"
-              >
-                <ChevronDown className="h-3.5 w-3.5" />
-                <span className="text-[11px]">Show Settings</span>
-              </button>
+
+              {/* 2. Class Dropdown - MUST ALWAYS RENDER in position 2 across ALL schools */}
+              <label className="text-xs font-semibold text-slate-600">
+                <span className="sr-only">Class</span>
+                <select
+                  className={field}
+                  value={klass.id}
+                  onChange={(e) => onSelectClass?.(e.target.value)}
+                  disabled={classes.length <= 1}
+                  title={classes.length <= 1 ? `Class: ${klass.name || 'Default'}` : 'Select Class'}
+                >
+                  {classes.length > 0 ? (
+                    classes.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        Class: {c.name}
+                      </option>
+                    ))
+                  ) : (
+                    <option value={klass.id}>
+                      Class: {klass.name || 'Default'}
+                    </option>
+                  )}
+                </select>
+              </label>
+
+              {/* 3. Session Dropdown */}
+              <label className="text-xs font-semibold text-slate-600">
+                <span className="sr-only">Session</span>
+                <select
+                  className={field}
+                  value={session?.id ?? ''}
+                  onChange={(e) => onSelectSession?.(e.target.value)}
+                  title="Select Session"
+                >
+                  <option value="">Session: No session (class board)</option>
+                  {classSessions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      Session: {dateLabel(s.starts_at)} - {s.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
-          ) : (
-            <div className="rounded-xl border border-[var(--line)] bg-white p-2.5 shadow-2xs space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                {/* Left: View Dropdown + Class Selector + Session Selector */}
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* View ▾ Dropdown */}
-                  <div className="relative" ref={viewDropdownRef}>
-                    <button
-                      type="button"
-                      onClick={() => setViewDropdownOpen((prev) => !prev)}
-                      aria-expanded={viewDropdownOpen}
-                      aria-haspopup="listbox"
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] transition-colors shadow-2xs"
-                      title="Switch classroom view"
-                    >
-                      <CurrentTabIcon className={`h-3.5 w-3.5 ${currentTab.iconColor ?? ''}`} />
-                      <span>{currentTab.label}</span>
-                      <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-                    </button>
 
-                    {viewDropdownOpen && (
-                      <div
-                        role="tablist"
-                        aria-label="Classroom mode"
-                        className="absolute left-0 top-full mt-1.5 z-50 min-w-[240px] rounded-xl border border-[var(--line)] bg-white p-1 shadow-lg space-y-0.5"
-                      >
-                        {classroomTabs.map((t) => {
-                          const active = t.id === 'shared' ? view === 'shared' : view === t.id
-                          const Icon = t.icon
-                          return (
-                            <button
-                              key={t.id}
-                              type="button"
-                              role="tab"
-                              aria-selected={active}
-                              disabled={t.disabled}
-                              title={t.title}
-                              onClick={() => {
-                                if (t.id === 'shared') {
-                                  if (view !== 'shared') setView('shared')
-                                } else {
-                                  setView(t.id)
-                                  setLastIndividualView(t.id)
-                                }
-                                setViewDropdownOpen(false)
-                              }}
-                              className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors text-left disabled:cursor-not-allowed disabled:opacity-50 ${
-                                active
-                                  ? 'bg-[var(--bg-soft)] text-[var(--navy)] font-bold'
-                                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                              }`}
-                            >
-                              <Icon className={`h-4 w-4 shrink-0 ${t.iconColor ?? ''}`} />
-                              <div className="flex-1 min-w-0">
-                                <div>{t.label}</div>
-                                <div className="text-[10px] font-normal text-slate-400 truncate">{t.title}</div>
-                              </div>
-                              {active && <span className="h-1.5 w-1.5 rounded-full bg-[var(--emerald)] shrink-0" />}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Class Dropdown */}
-                  {classes.length > 1 && (
-                    <label className="text-xs font-semibold text-slate-600">
-                      <span className="sr-only">Class</span>
-                      <select
-                        className={field}
-                        value={klass.id}
-                        onChange={(e) => onSelectClass?.(e.target.value)}
-                        title="Select Class"
-                      >
-                        {classes.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            Class: {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-
-                  {/* Session Dropdown */}
-                  <label className="text-xs font-semibold text-slate-600">
-                    <span className="sr-only">Session</span>
-                    <select
-                      className={field}
-                      value={session?.id ?? ''}
-                      onChange={(e) => onSelectSession?.(e.target.value)}
-                      title="Select Session"
-                    >
-                      <option value="">Session: No session (class board)</option>
-                      {classSessions.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          Session: {dateLabel(s.starts_at)} - {s.title}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-
-                {/* Right: Online session, Broadcasting, Save to Session icon button, Collapse Drawer button */}
-                <div className="flex flex-wrap items-center gap-2">
-                  {isTeacher && (
-                    !meeting?.active ? (
-                      <div className="inline-flex items-center rounded-lg border border-[var(--line)] bg-white shadow-2xs overflow-hidden">
-                        <button
-                          type="button"
-                          disabled={meetingLoading || (!session && !targetSession)}
-                          onClick={() => {
-                            if (meeting?.meet_url) {
-                              void handleMeetingAction('start', meeting.meet_url)
-                            } else {
-                              openMeetingModal()
-                            }
-                          }}
-                          title={
-                            meeting?.meet_url
-                              ? `Start Online Session (${meeting.meet_url})`
-                              : !session && targetSession
-                              ? `Start online session for ${targetSession.title}`
-                              : !session
-                              ? 'No sessions scheduled for this class'
-                              : 'Start Online Session'
-                          }
-                          className="inline-flex h-9 items-center gap-1.5 px-3 text-xs font-semibold text-slate-700 hover:bg-[var(--bg-soft)] transition-colors disabled:opacity-50"
-                        >
-                          <Video className="h-3.5 w-3.5" />
-                          Start Online Session
-                          {meeting?.meet_url && (
-                            <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200 ml-0.5">
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                              Linked
-                            </span>
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={meetingLoading || (!session && !targetSession)}
-                          onClick={() => openMeetingModal()}
-                          title={meeting?.meet_url ? `Session meeting URL: ${meeting.meet_url} (click to view/edit)` : 'Set custom meeting URL'}
-                          aria-label={meeting?.meet_url ? `Session meeting URL: ${meeting.meet_url}` : 'Set custom meeting URL'}
-                          className={`inline-flex h-9 w-8 items-center justify-center border-l border-[var(--line)] transition-colors disabled:opacity-50 ${meeting?.meet_url ? 'text-emerald-600 bg-emerald-50/40 hover:bg-emerald-100' : 'text-slate-500 hover:text-slate-800 hover:bg-[var(--bg-soft)]'}`}
-                        >
-                          <Link2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="inline-flex items-center rounded-lg border border-emerald-200 bg-emerald-50 shadow-2xs overflow-hidden">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (meeting.meet_url) {
-                              window.open(meeting.meet_url, '_blank', 'noopener,noreferrer')
-                            }
-                          }}
-                          title="Join Online Session (opens in new window)"
-                          className="inline-flex h-9 items-center gap-1.5 px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors"
-                        >
-                          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                          <Video className="h-3.5 w-3.5" />
-                          Live: Join
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openMeetingModal()}
-                          title="Update meeting URL"
-                          aria-label="Update meeting URL"
-                          className="inline-flex h-9 w-8 items-center justify-center border-l border-emerald-200 text-emerald-600 hover:bg-emerald-100 transition-colors"
-                        >
-                          <Link2 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={meetingLoading}
-                          onClick={() => void handleMeetingAction('end')}
-                          title="End Online Session"
-                          aria-label="End Online Session"
-                          className="inline-flex h-9 items-center gap-1 border-l border-emerald-200 px-2.5 text-xs font-medium text-emerald-700 hover:bg-red-50 hover:text-red-700 transition-colors disabled:opacity-50"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                          <span className="hidden sm:inline">End</span>
-                        </button>
-                      </div>
-                    )
-                  )}
-
-                  {classroomMode === 'slates' && (
-                    <>
+            {/* Fixed Row 2 (Actions) */}
+            {settingsOpen && (
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                {/* 1. Online session controls */}
+                {isTeacher && (
+                  !meeting?.active ? (
+                    <div className="inline-flex items-center rounded-lg border border-[var(--line)] bg-white shadow-2xs overflow-hidden">
                       <button
                         type="button"
-                        aria-pressed={broadcasting}
+                        disabled={meetingLoading || (!session && !targetSession)}
                         onClick={() => {
-                          const next = !broadcasting
-                          setBroadcasting(next)
-                          dirty.current = true
-                          void putBoard('teacher', null, hist.present, template, false, next)
+                          if (meeting?.meet_url) {
+                            void handleMeetingAction('start', meeting.meet_url)
+                          } else {
+                            openMeetingModal()
+                          }
                         }}
-                        className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
-                          broadcasting
-                            ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
-                            : 'border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)]'
-                        }`}
+                        title={
+                          meeting?.meet_url
+                            ? `Start Online Session (${meeting.meet_url})`
+                            : !session && targetSession
+                            ? `Start online session for ${targetSession.title}`
+                            : !session
+                            ? 'No sessions scheduled for this class'
+                            : 'Start Online Session'
+                        }
+                        className="inline-flex h-9 items-center gap-1.5 px-3 text-xs font-semibold text-slate-700 hover:bg-[var(--bg-soft)] transition-colors disabled:opacity-50"
                       >
-                        <Presentation className="h-3.5 w-3.5" />
-                        {broadcasting ? 'Broadcasting' : 'Broadcast Board'}
+                        <Video className="h-3.5 w-3.5" />
+                        Start Online Session
+                        {meeting?.meet_url && (
+                          <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200 ml-0.5">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                            Linked
+                          </span>
+                        )}
                       </button>
-
                       <button
                         type="button"
-                        className={`${primary} h-9 w-9 p-0 justify-center shrink-0`}
-                        onClick={saveToSession}
-                        disabled={busy || !session}
-                        title={!session ? 'Select a session in the dropdown above to save' : 'Save to Session'}
-                        aria-label="Save to Session"
+                        disabled={meetingLoading || (!session && !targetSession)}
+                        onClick={() => openMeetingModal()}
+                        title={meeting?.meet_url ? `Session meeting URL: ${meeting.meet_url} (click to view/edit)` : 'Set custom meeting URL'}
+                        aria-label={meeting?.meet_url ? `Session meeting URL: ${meeting.meet_url}` : 'Set custom meeting URL'}
+                        className={`inline-flex h-9 w-8 items-center justify-center border-l border-[var(--line)] transition-colors disabled:opacity-50 ${meeting?.meet_url ? 'text-emerald-600 bg-emerald-50/40 hover:bg-emerald-100' : 'text-slate-500 hover:text-slate-800 hover:bg-[var(--bg-soft)]'}`}
                       >
-                        <Save className="h-4 w-4" />
-                        <span className="sr-only">Save to Session</span>
+                        <Link2 className="h-3.5 w-3.5" />
                       </button>
-                    </>
-                  )}
+                    </div>
+                  ) : (
+                    <div className="inline-flex items-center rounded-lg border border-emerald-200 bg-emerald-50 shadow-2xs overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (meeting.meet_url) {
+                            window.open(meeting.meet_url, '_blank', 'noopener,noreferrer')
+                          }
+                        }}
+                        title="Join Online Session (opens in new window)"
+                        className="inline-flex h-9 items-center gap-1.5 px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors"
+                      >
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                        <Video className="h-3.5 w-3.5" />
+                        Live: Join
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openMeetingModal()}
+                        title="Update meeting URL"
+                        aria-label="Update meeting URL"
+                        className="inline-flex h-9 w-8 items-center justify-center border-l border-emerald-200 text-emerald-600 hover:bg-emerald-100 transition-colors"
+                      >
+                        <Link2 className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={meetingLoading}
+                        onClick={() => void handleMeetingAction('end')}
+                        title="End Online Session"
+                        aria-label="End Online Session"
+                        className="inline-flex h-9 items-center gap-1 border-l border-emerald-200 px-2.5 text-xs font-medium text-emerald-700 hover:bg-red-50 hover:text-red-700 transition-colors disabled:opacity-50"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">End</span>
+                      </button>
+                    </div>
+                  )
+                )}
 
+                {/* 2. Broadcast Board */}
+                {classroomMode === 'slates' && (
                   <button
                     type="button"
-                    onClick={() => setSettingsOpen((open) => !open)}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-2.5 text-xs font-semibold text-slate-600 hover:bg-[var(--bg-soft)] transition-colors shadow-2xs ml-auto"
-                    aria-expanded={settingsOpen}
-                    title={settingsOpen ? 'Hide Settings' : 'Show Settings'}
+                    aria-pressed={broadcasting}
+                    onClick={() => {
+                      const next = !broadcasting
+                      setBroadcasting(next)
+                      dirty.current = true
+                      void putBoard('teacher', null, hist.present, template, false, next)
+                    }}
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
+                      broadcasting
+                        ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
+                        : 'border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)]'
+                    }`}
                   >
-                    {settingsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                    <span className="sr-only sm:not-sr-only text-[11px]">{settingsOpen ? 'Hide Settings' : 'Show Settings'}</span>
+                    <Presentation className="h-3.5 w-3.5" />
+                    {broadcasting ? 'Broadcasting' : 'Broadcast Board'}
                   </button>
-                </div>
+                )}
+
+                {/* 3. Save to Session */}
+                {classroomMode === 'slates' && (
+                  <button
+                    type="button"
+                    className={`${primary} h-9 w-9 p-0 justify-center shrink-0`}
+                    onClick={saveToSession}
+                    disabled={busy || !session}
+                    title={!session ? 'Select a session in the dropdown above to save' : 'Save to Session'}
+                    aria-label="Save to Session"
+                  >
+                    <Save className="h-4 w-4" />
+                    <span className="sr-only">Save to Session</span>
+                  </button>
+                )}
               </div>
-            </div>
-          )}
+            )}
+
+            {/* Collapsible Icon: Pinned to bottom-right corner of Level 3 */}
+            <button
+              type="button"
+              onClick={() => setSettingsOpen((open) => !open)}
+              className="absolute bottom-2.5 right-2.5 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-slate-500 hover:bg-[var(--bg-soft)] hover:text-slate-800 transition-colors shadow-2xs"
+              aria-expanded={settingsOpen}
+              title={settingsOpen ? 'Hide Settings' : 'Show Settings'}
+            >
+              {settingsOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+              <span className="sr-only">{settingsOpen ? 'Hide Settings' : 'Show Settings'}</span>
+            </button>
+          </div>
 
           {/* Tier 2: Activity + utilities (individual slates only) */}
           {settingsOpen && classroomMode === 'slates' && (

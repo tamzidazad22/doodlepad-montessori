@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -40,8 +40,26 @@ const AUDIENCE_OPTIONS: { value: Audience; label: string }[] = [
 ]
 type AudienceType = Audience
 const WHOLE_SCHOOL = 'school'
+
+export const PRESET_ANNOUNCEMENT_CATEGORIES = [
+  'General',
+  'Voucher Families',
+  'Tuition Aid',
+  'Field Trip',
+] as const
+
+export function parseTitleAndCategory(rawTitle: string): { category: string | null; cleanTitle: string } {
+  const match = rawTitle.match(/^\[([^\]]+)\]\s*(.*)$/)
+  if (match) {
+    return { category: match[1].trim(), cleanTitle: match[2].trim() }
+  }
+  return { category: null, cleanTitle: rawTitle }
+}
+
 type FormState = {
   title: string
+  category: string
+  customCategory: string
   body: string
   audience: AudienceType
   /** IDs of classes selected for class-targeted broadcasting */
@@ -54,6 +72,8 @@ type FormState = {
 }
 const emptyForm: FormState = {
   title: '',
+  category: 'General',
+  customCategory: '',
   body: '',
   audience: 'all',
   selected_class_ids: [],
@@ -93,26 +113,33 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
   const [editingId, setEditingId] = useState<string | null>(null)
   const [announcementError, setAnnouncementError] = useState('')
   const [sentNote, setSentNote] = useState('')
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('all')
 
   const openAnnouncement = (ann: Announcement | null) => {
     setAnnouncementError('')
     setEditingId(ann?.id ?? null)
-    setForm(
-      ann
-        ? {
-            title: ann.title,
-            body: ann.body,
-            audience: ann.audience,
-            selected_class_ids: ann.class_id ? [ann.class_id] : [],
-            is_pinned: ann.is_pinned,
-            ends_on: ann.expires_at ? localDate(ann.expires_at) : '',
-            notify: false,
-          }
-        : {
-            ...emptyForm,
-            selected_class_ids: classOnly ? (classes.length > 0 ? [classes[0].id] : []) : [],
-          },
-    )
+    if (ann) {
+      const parsed = parseTitleAndCategory(ann.title)
+      const isPreset = PRESET_ANNOUNCEMENT_CATEGORIES.some(
+        (c) => c.toLowerCase() === (parsed.category || '').toLowerCase()
+      )
+      setForm({
+        title: parsed.cleanTitle,
+        category: parsed.category ? (isPreset ? parsed.category : 'custom') : 'General',
+        customCategory: parsed.category && !isPreset ? parsed.category : '',
+        body: ann.body,
+        audience: ann.audience,
+        selected_class_ids: ann.class_id ? [ann.class_id] : [],
+        is_pinned: ann.is_pinned,
+        ends_on: ann.expires_at ? localDate(ann.expires_at) : '',
+        notify: false,
+      })
+    } else {
+      setForm({
+        ...emptyForm,
+        selected_class_ids: classOnly ? (classes.length > 0 ? [classes[0].id] : []) : [],
+      })
+    }
     setShowModal(true)
   }
 
@@ -138,15 +165,21 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
     e.preventDefault()
     setSaving(true)
     setAnnouncementError('')
-    const { ends_on, notify, selected_class_ids, ...fields } = form
+    const { ends_on, notify, selected_class_ids, category, customCategory, title, ...fields } = form
 
     if (!editingId && classOnly && selected_class_ids.length === 0) {
       setSaving(false)
       return setAnnouncementError('Please select at least one class.')
     }
 
+    const finalCategory = category === 'custom' ? customCategory.trim() : category
+    const formattedTitle =
+      finalCategory && finalCategory !== 'General'
+        ? `[${finalCategory}] ${title.trim()}`
+        : title.trim()
+
     // Only send an end date when one is set or is being cleared, so the field stays optional.
-    const body: Record<string, unknown> = { ...fields }
+    const body: Record<string, unknown> = { ...fields, title: formattedTitle }
     // Target classes are chosen when posting and cannot be changed afterwards.
     if (!editingId) {
       if (form.audience === 'staff') {
@@ -193,6 +226,23 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
     students: 'outline',
     staff: 'outline',
   }
+  const availableCategories = useMemo(() => {
+    const set = new Set<string>()
+    for (const ann of announcements) {
+      const { category } = parseTitleAndCategory(ann.title)
+      if (category) set.add(category)
+    }
+    return Array.from(set)
+  }, [announcements])
+
+  const filteredAnnouncements = useMemo(() => {
+    if (selectedCategoryFilter === 'all') return announcements
+    return announcements.filter((ann) => {
+      const { category } = parseTitleAndCategory(ann.title)
+      return (category || 'General').toLowerCase() === selectedCategoryFilter.toLowerCase()
+    })
+  }, [announcements, selectedCategoryFilter])
+
   return (
     <div className="mx-auto max-w-6xl p-4 md:p-8">
       <div className="mb-6 flex items-start justify-between gap-4">
@@ -221,6 +271,39 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
         </p>
       )}
 
+      {availableCategories.length > 0 && announcements.length > 0 && (
+        <div className="mb-4 flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+          <span className="text-gray-400 font-semibold mr-1 uppercase tracking-wider text-[11px]">Filter:</span>
+          <button
+            type="button"
+            onClick={() => setSelectedCategoryFilter('all')}
+            className={cn(
+              "rounded-lg px-2.5 py-1 font-medium transition-colors border",
+              selectedCategoryFilter === 'all'
+                ? "bg-slate-900 text-white border-slate-900"
+                : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
+            )}
+          >
+            All ({announcements.length})
+          </button>
+          {availableCategories.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setSelectedCategoryFilter(cat)}
+              className={cn(
+                "rounded-lg px-2.5 py-1 font-medium transition-colors border",
+                selectedCategoryFilter.toLowerCase() === cat.toLowerCase()
+                  ? "bg-slate-900 text-white border-slate-900"
+                  : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
+              )}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+      )}
+
       {announcements.length === 0 ? (
         <div className="text-center py-16 bg-white rounded-xl border border-dashed border-gray-200">
           <MessageSquare className="h-10 w-10 text-gray-300 mx-auto mb-3" />
@@ -241,66 +324,74 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
         </div>
       ) : (
         <div className="space-y-3">
-          {announcements.map((ann) => (
-            <Card
-              key={ann.id}
-              className={ann.is_pinned ? 'border-[var(--emerald)] bg-[var(--emerald-tint)]' : ''}
-            >
-              <CardContent className="p-5">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap mb-1">
-                      {ann.is_pinned && (
-                        <Pin className="h-3.5 w-3.5 flex-shrink-0 text-[var(--emerald-dark)]" />
-                      )}
-                      <h3 className="font-semibold text-gray-900">{ann.title}</h3>
-                      {ann.is_pinned && <Badge variant="warning">Important</Badge>}
-                      {ann.class_id ? (
-                        <Badge variant="secondary" className="text-xs">
-                          {classes.find((c) => c.id === ann.class_id)?.name ?? 'A class'} · {ann.audience === 'staff' ? 'staff' : 'parents'}
-                        </Badge>
-                      ) : ann.audience === 'staff' ? (
-                        <Badge variant="outline" className="text-xs border-purple-300 bg-purple-50 text-purple-800 font-bold">
-                          Staff & Teachers
-                        </Badge>
-                      ) : (
-                        <Badge variant={audienceColors[ann.audience]} className="text-xs">
-                          {AUDIENCE_OPTIONS.find((o) => o.value === ann.audience)?.label}
-                        </Badge>
-                      )}
-                      {isExpired(ann) && <Badge variant="secondary">Ended</Badge>}
+          {filteredAnnouncements.map((ann) => {
+            const { category: parsedCategory, cleanTitle } = parseTitleAndCategory(ann.title)
+            return (
+              <Card
+                key={ann.id}
+                className={ann.is_pinned ? 'border-[var(--emerald)] bg-[var(--emerald-tint)]' : ''}
+              >
+                <CardContent className="p-5">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap mb-1">
+                        {ann.is_pinned && (
+                          <Pin className="h-3.5 w-3.5 flex-shrink-0 text-[var(--emerald-dark)]" />
+                        )}
+                        <h3 className="font-semibold text-gray-900">{cleanTitle}</h3>
+                        {parsedCategory && (
+                          <Badge variant="outline" className="text-xs border-emerald-200 bg-emerald-50 text-emerald-800 font-medium">
+                            {parsedCategory}
+                          </Badge>
+                        )}
+                        {ann.is_pinned && <Badge variant="warning">Important</Badge>}
+                        {ann.class_id ? (
+                          <Badge variant="secondary" className="text-xs">
+                            {classes.find((c) => c.id === ann.class_id)?.name ?? 'A class'} · {ann.audience === 'staff' ? 'staff' : 'parents'}
+                          </Badge>
+                        ) : ann.audience === 'staff' ? (
+                          <Badge variant="outline" className="text-xs border-purple-300 bg-purple-50 text-purple-800 font-bold">
+                            Staff & Teachers
+                          </Badge>
+                        ) : (
+                          <Badge variant={audienceColors[ann.audience]} className="text-xs">
+                            {AUDIENCE_OPTIONS.find((o) => o.value === ann.audience)?.label}
+                          </Badge>
+                        )}
+                        {isExpired(ann) && <Badge variant="secondary">Ended</Badge>}
+                      </div>
+                      <RichContentRenderer content={ann.body} className="mb-3" />
+                      <p className="text-xs text-gray-400">
+                        {formatDistanceToNow(new Date(ann.created_at), {
+                          addSuffix: true,
+                        })}
+                        {ann.expires_at && !isExpired(ann)
+                          ? ` · ends ${new Date(ann.expires_at).toLocaleDateString()}`
+                          : ''}
+                      </p>
                     </div>
-                    <RichContentRenderer content={ann.body} className="mb-3" />
-                    <p className="text-xs text-gray-400">
-                      {formatDistanceToNow(new Date(ann.created_at), {
-                        addSuffix: true,
-                      })}
-                      {ann.expires_at && !isExpired(ann)
-                        ? ` · ends ${new Date(ann.expires_at).toLocaleDateString()}`
-                        : ''}
-                    </p>
+                    {canManage(ann) && (
+                    <div className="flex flex-shrink-0 items-center gap-1">
+                      <Button variant="outline" size="sm" onClick={() => togglePin(ann)}>
+                        {ann.is_pinned ? 'Unpin' : 'Pin'}
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => openAnnouncement(ann)}>
+                        Edit
+                      </Button>
+                      <button
+                        aria-label={`Delete ${ann.title}`}
+                        onClick={() => handleDelete(ann.id)}
+                        className="text-gray-400 hover:text-red-500 transition-colors p-1"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                    )}
                   </div>
-                  {canManage(ann) && (
-                  <div className="flex flex-shrink-0 items-center gap-1">
-                    <Button variant="outline" size="sm" onClick={() => togglePin(ann)}>
-                      {ann.is_pinned ? 'Unpin' : 'Pin'}
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={() => openAnnouncement(ann)}>
-                      Edit
-                    </Button>
-                    <button
-                      aria-label={`Delete ${ann.title}`}
-                      onClick={() => handleDelete(ann.id)}
-                      className="text-gray-400 hover:text-red-500 transition-colors p-1"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+                </CardContent>
+              </Card>
+            )
+          })}
         </div>
       )}
 
@@ -326,6 +417,52 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
                 }
               />
             )}
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1.5">
+                Category / Tag
+              </label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {PRESET_ANNOUNCEMENT_CATEGORIES.map((cat) => {
+                  const isSelected = form.category === cat
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, category: cat }))}
+                      className={cn(
+                        "rounded-lg px-2.5 py-1 text-xs font-medium border transition-colors",
+                        isSelected
+                          ? "border-emerald-600 bg-emerald-50 text-emerald-800 shadow-sm"
+                          : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
+                      )}
+                    >
+                      {cat}
+                    </button>
+                  )
+                })}
+                <button
+                  type="button"
+                  onClick={() => setForm((f) => ({ ...f, category: 'custom' }))}
+                  className={cn(
+                    "rounded-lg px-2.5 py-1 text-xs font-medium border transition-colors",
+                    form.category === 'custom'
+                      ? "border-emerald-600 bg-emerald-50 text-emerald-800 shadow-sm"
+                      : "border-dashed border-gray-300 bg-white text-gray-500 hover:bg-gray-50"
+                  )}
+                >
+                  + Custom Tag
+                </button>
+              </div>
+              {form.category === 'custom' && (
+                <Input
+                  value={form.customCategory}
+                  onChange={(e) => setForm((f) => ({ ...f, customCategory: e.target.value }))}
+                  placeholder="e.g. Winter Camp, Volunteer, Montessori..."
+                  className="mt-2 text-xs"
+                  maxLength={30}
+                />
+              )}
+            </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Title *</label>
               <Input
@@ -498,7 +635,24 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
                     <div className="flex flex-wrap gap-2 pt-1">
                       {classes.map((c) => {
                         const isSelected = form.selected_class_ids.includes(c.id)
-                        return (
+                        const availableCategories = useMemo(() => {
+    const set = new Set<string>()
+    for (const ann of announcements) {
+      const { category } = parseTitleAndCategory(ann.title)
+      if (category) set.add(category)
+    }
+    return Array.from(set)
+  }, [announcements])
+
+  const filteredAnnouncements = useMemo(() => {
+    if (selectedCategoryFilter === 'all') return announcements
+    return announcements.filter((ann) => {
+      const { category } = parseTitleAndCategory(ann.title)
+      return (category || 'General').toLowerCase() === selectedCategoryFilter.toLowerCase()
+    })
+  }, [announcements, selectedCategoryFilter])
+
+  return (
                           <button
                             key={c.id}
                             type="button"

@@ -5,12 +5,14 @@ import {
   type MontessoriArea,
   type MontessoriStatus,
   type MontessoriEngagement,
+  type MontessoriInterestLevel,
   type MontessoriLessonRecord,
   type MontessoriChildPlan,
   type MontessoriStudentSummary,
   MONTESSORI_AREAS,
   MONTESSORI_STATUS_CONFIG,
   MONTESSORI_ENGAGEMENT_LEVELS,
+  MONTESSORI_INTEREST_LEVELS,
   computeStudentProgress,
 } from '@/lib/montessori'
 import {
@@ -91,11 +93,19 @@ export default function MontessoriClient({
   // Observation notes modal
   const [notesModalRecord, setNotesModalRecord] = useState<MontessoriLessonRecord | null>(null)
   const [observationDraft, setObservationDraft] = useState('')
+  const [notesRepetitionDraft, setNotesRepetitionDraft] = useState<number>(0)
+  const [notesInterestDraft, setNotesInterestDraft] = useState<MontessoriInterestLevel>('engaged')
+  const [notesStatusDraft, setNotesStatusDraft] = useState<MontessoriStatus>('planned')
 
   // Spontaneous Cohort Peer matching modal
   const [cohortModalRecord, setCohortModalRecord] = useState<MontessoriLessonRecord | null>(null)
   const [cohortPeers, setCohortPeers] = useState<PeerMatch[]>([])
   const [loadingCohort, setLoadingCohort] = useState(false)
+  const [selectedGroupPeerIds, setSelectedGroupPeerIds] = useState<string[]>([])
+  const [isBatchGroupSaving, setIsBatchGroupSaving] = useState(false)
+
+  // Minimal feedback banner
+  const [noticeMessage, setNoticeMessage] = useState<string | null>(null)
 
   // Add custom activity modal
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
@@ -184,8 +194,9 @@ export default function MontessoriClient({
   }
 
   // Populate Default AMI Album activities
-  const handleLoadAlbum = async (targetArea?: MontessoriArea) => {
+  const handleLoadAlbum = async (targetArea?: MontessoriArea | 'all') => {
     if (!selectedStudentId) return
+    const isAll = targetArea === 'all'
     startTransition(async () => {
       try {
         const res = await fetch('/api/montessori/records', {
@@ -194,12 +205,17 @@ export default function MontessoriClient({
           body: JSON.stringify({
             action: 'populate_album',
             studentId: selectedStudentId,
-            area: targetArea || activeArea,
+            area: isAll ? 'all' : (targetArea || activeArea),
           }),
         })
         if (res.ok) {
           const data = await res.json()
           setRecords(data.records || [])
+          setNoticeMessage(
+            isAll
+              ? `Loaded 103 AMI sequenced lessons across all 5 albums`
+              : `Loaded ${data.added ?? 0} AMI sequenced lessons for ${activeAreaMeta.label}`
+          )
           // Update student count in list
           setStudents((prev) =>
             prev.map((s) =>
@@ -302,7 +318,7 @@ export default function MontessoriClient({
     }
   }
 
-  // Save observation note
+  // Save observation note, repetitions, status & interest
   const handleSaveObservationNote = async () => {
     if (!notesModalRecord) return
     try {
@@ -315,7 +331,9 @@ export default function MontessoriClient({
           area: notesModalRecord.area,
           subArea: notesModalRecord.sub_area,
           activityName: notesModalRecord.activity_name,
-          status: notesModalRecord.status,
+          status: notesStatusDraft,
+          repetitionCount: notesRepetitionDraft,
+          engagementLevel: notesInterestDraft,
           observationNotes: observationDraft,
         }),
       })
@@ -324,6 +342,7 @@ export default function MontessoriClient({
         setRecords((prev) =>
           prev.map((r) => (r.id === notesModalRecord.id ? data.record : r))
         )
+        setNoticeMessage(`Saved observation notes for ${notesModalRecord.activity_name}`)
         setNotesModalRecord(null)
       }
     } catch (err) {
@@ -377,6 +396,7 @@ export default function MontessoriClient({
   // Open Spontaneous Group matching modal
   const handleOpenCohortModal = async (record: MontessoriLessonRecord) => {
     setCohortModalRecord(record)
+    setSelectedGroupPeerIds([])
     setLoadingCohort(true)
     try {
       const res = await fetch(
@@ -392,6 +412,48 @@ export default function MontessoriClient({
       console.error('Failed to load cohort peers:', err)
     } finally {
       setLoadingCohort(false)
+    }
+  }
+
+  // Batch-plan or batch-present to selected group
+  const handleBatchGroupPresentation = async (newStatus: 'presented' | 'planned') => {
+    if (!cohortModalRecord || !selectedStudentId) return
+    setIsBatchGroupSaving(true)
+    const allStudentIds = [selectedStudentId, ...selectedGroupPeerIds]
+    try {
+      const res = await fetch('/api/montessori/records', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'batch_group',
+          studentIds: allStudentIds,
+          area: cohortModalRecord.area,
+          subArea: cohortModalRecord.sub_area,
+          activityName: cohortModalRecord.activity_name,
+          status: newStatus,
+        }),
+      })
+      if (res.ok) {
+        // Update current child's record in local state
+        setRecords((prev) =>
+          prev.map((r) =>
+            r.id === cohortModalRecord.id ||
+            (r.area === cohortModalRecord.area && r.activity_name === cohortModalRecord.activity_name)
+              ? { ...r, status: newStatus }
+              : r
+          )
+        )
+        setNoticeMessage(
+          newStatus === 'presented'
+            ? `Presented "${cohortModalRecord.activity_name}" to group of ${allStudentIds.length} children`
+            : `Planned "${cohortModalRecord.activity_name}" for group of ${allStudentIds.length} children`
+        )
+        setCohortModalRecord(null)
+      }
+    } catch (err) {
+      console.error('Failed to execute batch group update:', err)
+    } finally {
+      setIsBatchGroupSaving(false)
     }
   }
 
@@ -413,6 +475,37 @@ export default function MontessoriClient({
 
   const progress = useMemo(() => {
     return computeStudentProgress(records)
+  }, [records])
+
+  const albumProgressBreakdown = useMemo(() => {
+    return MONTESSORI_AREAS.map((area) => {
+      const areaItems = records.filter((r) => r.area === area.key)
+      const mastered = areaItems.filter((r) => r.status === 'mastered').length
+      const practicing = areaItems.filter((r) => r.status === 'practicing').length
+      const presented = areaItems.filter((r) => r.status === 'presented').length
+      const planned = areaItems.filter((r) => r.status === 'planned').length
+      const total = areaItems.length
+      const pct = total > 0 ? Math.round((mastered / total) * 100) : 0
+      return {
+        ...area,
+        total,
+        mastered,
+        practicing,
+        presented,
+        planned,
+        pct,
+      }
+    })
+  }, [records])
+
+  const observationHighlights = useMemo(() => {
+    return records
+      .filter(
+        (r) =>
+          (r.observation_notes && r.observation_notes.trim().length > 0) ||
+          (r.repetition_count && r.repetition_count >= 2)
+      )
+      .slice(0, 10)
   }, [records])
 
   const activeAreaMeta = useMemo(() => {
@@ -456,12 +549,22 @@ export default function MontessoriClient({
                 </button>
                 <button
                   type="button"
+                  onClick={() => handleLoadAlbum('all')}
+                  disabled={isPending}
+                  className="inline-flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 transition-colors disabled:opacity-50"
+                  title="Populate the full 5-album AMI catalog (103 works)"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  Load Full AMI Catalog (103 Works)
+                </button>
+                <button
+                  type="button"
                   onClick={() => handleLoadAlbum(activeArea)}
                   disabled={isPending}
-                  className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-sm font-medium text-emerald-800 shadow-sm hover:bg-emerald-100 transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50 transition-colors disabled:opacity-50"
+                  title={`Populate standard works for ${activeAreaMeta.label} only`}
                 >
-                  <Sparkles className="h-4 w-4 text-emerald-600" />
-                  Load AMI {activeAreaMeta.label}
+                  {activeAreaMeta.label} Only
                 </button>
                 <button
                   type="button"
@@ -478,6 +581,22 @@ export default function MontessoriClient({
       </div>
 
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        {/* Minimal Feedback Banner */}
+        {noticeMessage && (
+          <div className="mb-6 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 shadow-sm">
+            <div className="flex items-center gap-2.5">
+              <CheckCircle2 className="h-5 w-5 text-emerald-600 flex-shrink-0" />
+              <span>{noticeMessage}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setNoticeMessage(null)}
+              className="rounded p-1 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-900"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
         {/* Child Selector Strip */}
         <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -737,14 +856,23 @@ export default function MontessoriClient({
                   <p className="mt-1 text-sm text-slate-500 max-w-md mx-auto">
                     Start this child’s album by populating the standard AMI lessons or adding a custom classroom activity.
                   </p>
-                  <div className="mt-6 flex justify-center gap-3">
+                  <div className="mt-6 flex flex-wrap justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => handleLoadAlbum('all')}
+                      disabled={isPending}
+                      className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 shadow-sm disabled:opacity-50"
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      Load Full AMI Catalog (103 Works)
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleLoadAlbum(activeArea)}
-                      className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 shadow-sm"
+                      disabled={isPending}
+                      className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-800 hover:bg-emerald-100 shadow-sm disabled:opacity-50"
                     >
-                      <Sparkles className="h-4 w-4" />
-                      Load AMI Album Lessons
+                      Load {activeAreaMeta.label} Only
                     </button>
                     <button
                       type="button"
@@ -889,6 +1017,15 @@ export default function MontessoriClient({
                                 onClick={() => {
                                   setNotesModalRecord(item)
                                   setObservationDraft(item.observation_notes || '')
+                                  setNotesRepetitionDraft(item.repetition_count || 0)
+                                  const interestLevel: MontessoriInterestLevel =
+                                    item.engagement_level === 'deep'
+                                      ? 'high_interest'
+                                      : item.engagement_level === 'moderate'
+                                      ? 'engaged'
+                                      : 'neutral'
+                                  setNotesInterestDraft(interestLevel)
+                                  setNotesStatusDraft(item.status)
                                 }}
                                 className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
                                   item.observation_notes
@@ -942,15 +1079,15 @@ export default function MontessoriClient({
         )}
       </div>
 
-      {/* Observation Notes Modal */}
+      {/* Follow-the-Child Observation Notes Modal */}
       {notesModalRecord && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
           <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl border border-slate-200">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
-                <h3 className="font-bold text-slate-900">Observation Notes</h3>
+                <h3 className="font-bold text-slate-900">Follow-the-Child Observation</h3>
                 <p className="text-xs text-slate-500">
-                  {notesModalRecord.activity_name} ({selectedStudent?.first_name})
+                  {notesModalRecord.activity_name} ({selectedStudent?.first_name} {selectedStudent?.last_name})
                 </p>
               </div>
               <button
@@ -961,18 +1098,107 @@ export default function MontessoriClient({
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="mt-4">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
-                Qualitative Guide Observations
-              </label>
-              <textarea
-                rows={5}
-                value={observationDraft}
-                onChange={(e) => setObservationDraft(e.target.value)}
-                placeholder="Observed precise 3-finger grasp, sustained attention for 14 repetitions without interruption..."
-                className="w-full rounded-xl border border-slate-200 p-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-              />
+
+            <div className="mt-4 space-y-4">
+              {/* Progress Stage */}
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Lesson Stage
+                </label>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(['planned', 'presented', 'practicing', 'mastered'] as MontessoriStatus[]).map((st) => {
+                    const isSelected = notesStatusDraft === st
+                    const cfg = MONTESSORI_STATUS_CONFIG[st]
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setNotesStatusDraft(st)}
+                        className={`rounded-lg py-1.5 text-xs font-medium capitalize border transition-all ${
+                          isSelected
+                            ? `${cfg.colorClass} ring-1 font-semibold`
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {st}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Interest Level: 4 clean pills */}
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Interest Level
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {MONTESSORI_INTEREST_LEVELS.map((interest) => {
+                    const isSelected = notesInterestDraft === interest.key
+                    return (
+                      <button
+                        key={interest.key}
+                        type="button"
+                        onClick={() => setNotesInterestDraft(interest.key)}
+                        className={`rounded-lg px-2.5 py-1.5 text-xs font-medium border text-center transition-all ${
+                          isSelected
+                            ? `${interest.colorClass} ring-1 font-semibold shadow-sm`
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {interest.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Repetition Stepper */}
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Repetitions Completed
+                </label>
+                <div className="flex items-center gap-3">
+                  <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1 shadow-inner">
+                    <button
+                      type="button"
+                      onClick={() => setNotesRepetitionDraft((prev) => Math.max(0, prev - 1))}
+                      className="h-8 w-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center font-bold text-slate-600 hover:bg-slate-100 shadow-sm"
+                    >
+                      -
+                    </button>
+                    <span className="w-14 text-center font-bold text-base text-slate-900">
+                      {notesRepetitionDraft}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setNotesRepetitionDraft((prev) => prev + 1)}
+                      className="h-8 w-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center font-bold text-slate-600 hover:bg-slate-100 shadow-sm"
+                    >
+                      +
+                    </button>
+                  </div>
+                  <span className="text-xs text-slate-500">
+                    {notesRepetitionDraft === 1 ? '1 repetition recorded' : `${notesRepetitionDraft} repetitions recorded`}
+                  </span>
+                </div>
+              </div>
+
+              {/* Teacher Reflection */}
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Teacher Reflection
+                </label>
+                <textarea
+                  rows={4}
+                  value={observationDraft}
+                  onChange={(e) => setObservationDraft(e.target.value)}
+                  placeholder="e.g., Deep focus on pouring water; repeated 4 times. Next step: introduce sponge squeeze."
+                  className="w-full rounded-xl border border-slate-200 p-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                />
+              </div>
             </div>
+
             <div className="mt-5 flex justify-end gap-2.5">
               <button
                 type="button"
@@ -984,7 +1210,7 @@ export default function MontessoriClient({
               <button
                 type="button"
                 onClick={handleSaveObservationNote}
-                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 shadow-sm"
               >
                 Save Observations
               </button>
@@ -993,7 +1219,7 @@ export default function MontessoriClient({
         </div>
       )}
 
-      {/* Spontaneous Peer Cohort Modal */}
+      {/* Small-Group Cohort Presentation Modal */}
       {cohortModalRecord && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
           <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl border border-slate-200">
@@ -1003,9 +1229,9 @@ export default function MontessoriClient({
                   <Users className="h-5 w-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900">Spontaneous Peer Group</h3>
+                  <h3 className="font-bold text-slate-900">Small-Group Presentation</h3>
                   <p className="text-xs text-slate-500">
-                    Activity: {cohortModalRecord.activity_name}
+                    Activity: {cohortModalRecord.activity_name} ({cohortModalRecord.sub_area || activeAreaMeta.label})
                   </p>
                 </div>
               </div>
@@ -1019,9 +1245,25 @@ export default function MontessoriClient({
             </div>
 
             <div className="mt-4">
-              <p className="text-xs text-slate-600 mb-3">
-                Classroom peers also currently planned or practicing this activity who can join{' '}
-                <strong className="text-slate-900">{selectedStudent?.first_name}</strong> for a small-group presentation:
+              <div className="rounded-xl bg-slate-50 p-3 border border-slate-200 mb-3 flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-xs font-bold text-white">
+                    {selectedStudent?.first_name[0]}{selectedStudent?.last_name[0]}
+                  </div>
+                  <div>
+                    <span className="font-semibold text-slate-900 text-xs">
+                      {selectedStudent?.first_name} {selectedStudent?.last_name}
+                    </span>
+                    <p className="text-[11px] text-slate-500">Active child · Focus: {selectedStudent?.focus_area.replace('_', ' ')}</p>
+                  </div>
+                </div>
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 border border-emerald-200">
+                  Group Lead
+                </span>
+              </div>
+
+              <p className="text-xs text-slate-600 mb-2">
+                Select 1–4 peers to join this presentation group:
               </p>
 
               {loadingCohort ? (
@@ -1031,12 +1273,30 @@ export default function MontessoriClient({
                   No other children have this lesson recorded yet. This presentation can be given as a 1-on-1 lesson!
                 </div>
               ) : (
-                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden">
+                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden max-h-60 overflow-y-auto">
                   {cohortPeers.map((peer) => {
                     const stConfig = MONTESSORI_STATUS_CONFIG[peer.status]
+                    const isSelected = selectedGroupPeerIds.includes(peer.student_id)
                     return (
-                      <div key={peer.student_id} className="p-3 flex items-center justify-between bg-white hover:bg-slate-50">
-                        <div className="flex items-center gap-2.5">
+                      <label
+                        key={peer.student_id}
+                        className={`p-3 flex items-center justify-between cursor-pointer transition-colors ${
+                          isSelected ? 'bg-sky-50/60' : 'bg-white hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedGroupPeerIds((prev) => [...prev, peer.student_id])
+                              } else {
+                                setSelectedGroupPeerIds((prev) => prev.filter((id) => id !== peer.student_id))
+                              }
+                            }}
+                            className="rounded border-slate-300 text-sky-600 focus:ring-sky-500 h-4 w-4"
+                          />
                           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-xs font-bold text-slate-700">
                             {peer.first_name[0]}
                             {peer.last_name[0]}
@@ -1053,21 +1313,44 @@ export default function MontessoriClient({
                         <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold border ${stConfig.colorClass}`}>
                           {stConfig.label}
                         </span>
-                      </div>
+                      </label>
                     )
                   })}
                 </div>
               )}
             </div>
 
-            <div className="mt-5 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setCohortModalRecord(null)}
-                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-              >
-                Close
-              </button>
+            <div className="mt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-3 border-t border-slate-100">
+              <span className="text-xs text-slate-500">
+                {selectedGroupPeerIds.length === 0
+                  ? 'No peers selected'
+                  : `${selectedGroupPeerIds.length + 1} children in small group`}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCohortModalRecord(null)}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isBatchGroupSaving || selectedGroupPeerIds.length === 0}
+                  onClick={() => handleBatchGroupPresentation('planned')}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Plan for Group
+                </button>
+                <button
+                  type="button"
+                  disabled={isBatchGroupSaving || selectedGroupPeerIds.length === 0}
+                  onClick={() => handleBatchGroupPresentation('presented')}
+                  className="rounded-lg bg-sky-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-sky-700 disabled:opacity-50 shadow-sm"
+                >
+                  Present to Selected Group ({1 + selectedGroupPeerIds.length})
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1166,20 +1449,20 @@ export default function MontessoriClient({
 
       {/* Export / Printable Summary Modal */}
       {isPrintModalOpen && selectedStudent && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm print:p-0 print:bg-white">
-          <div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-8 shadow-2xl border border-slate-200 print:border-none print:shadow-none print:max-h-full">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm print:p-0 print:bg-white print:static print:inset-auto">
+          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-8 shadow-2xl border border-slate-200 print:border-none print:shadow-none print:max-h-full print:p-0 print:w-full">
             <div className="flex items-center justify-between pb-4 border-b border-slate-200 print:hidden">
               <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
-                Conference Summary
+                Conference Summary & Learning Plan
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-700"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 shadow-sm"
                 >
                   <Printer className="h-3.5 w-3.5" />
-                  Print Now
+                  Print 8.5x11 Plan
                 </button>
                 <button
                   type="button"
@@ -1192,15 +1475,18 @@ export default function MontessoriClient({
             </div>
 
             {/* Printable Content */}
-            <div className="mt-4 space-y-6">
+            <div className="mt-4 space-y-6 print:mt-0 print:space-y-4 text-slate-800">
               <div className="flex justify-between items-start border-b border-slate-200 pb-4">
                 <div>
-                  <h2 className="text-2xl font-bold text-slate-900">
-                    Montessori Individualized Learning Plan
+                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+                    Sage Montessori Microschool
+                  </span>
+                  <h2 className="text-2xl font-bold text-slate-900 mt-0.5">
+                    Individualized Learning Plan & Conference Summary
                   </h2>
                   <p className="text-sm text-slate-600 mt-1">
-                    Student: <strong>{selectedStudent.first_name} {selectedStudent.last_name}</strong> | Age:{' '}
-                    {calculateAge(selectedStudent.birth_date)}
+                    Student: <strong>{selectedStudent.first_name} {selectedStudent.last_name}</strong>
+                    {selectedStudent.birth_date && ` · Age: ${calculateAge(selectedStudent.birth_date)}`}
                   </p>
                 </div>
                 <div className="text-right">
@@ -1208,11 +1494,53 @@ export default function MontessoriClient({
                     Focus: {plan?.focus_area.replace('_', ' ').toUpperCase()}
                   </span>
                   <p className="text-xs text-slate-400 mt-1">
-                    Date: {new Date().toLocaleDateString()}
+                    Date: {new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}
                   </p>
                 </div>
               </div>
 
+              {/* Overall Progress & 5-Album AMI Breakdown */}
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                  Overall Album Mastery ({progress.percentage}% Complete · {progress.mastered} of {records.length} works)
+                </h4>
+                <div className="grid grid-cols-4 gap-3 text-center mb-3">
+                  <div className="rounded-xl bg-emerald-50 p-2.5 border border-emerald-200">
+                    <span className="text-lg font-bold text-emerald-800">{progress.mastered}</span>
+                    <p className="text-[11px] text-emerald-700">Mastered</p>
+                  </div>
+                  <div className="rounded-xl bg-sky-50 p-2.5 border border-sky-200">
+                    <span className="text-lg font-bold text-sky-800">{progress.practicing}</span>
+                    <p className="text-[11px] text-sky-700">Practicing</p>
+                  </div>
+                  <div className="rounded-xl bg-amber-50 p-2.5 border border-amber-200">
+                    <span className="text-lg font-bold text-amber-800">{progress.presented}</span>
+                    <p className="text-[11px] text-amber-700">Presented</p>
+                  </div>
+                  <div className="rounded-xl bg-slate-100 p-2.5 border border-slate-200">
+                    <span className="text-lg font-bold text-slate-700">{progress.planned}</span>
+                    <p className="text-[11px] text-slate-600">Planned</p>
+                  </div>
+                </div>
+
+                {/* 5-Album Progress Grid */}
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+                  {albumProgressBreakdown.map((ab) => (
+                    <div key={ab.key} className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                      <div className="font-semibold text-slate-800 truncate text-[11px] mb-1">{ab.label}</div>
+                      <div className="flex items-baseline justify-between text-[11px] text-slate-600">
+                        <span>{ab.mastered}/{ab.total}</span>
+                        <span className="font-bold text-emerald-800">{ab.pct}%</span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
+                        <div className="h-full bg-emerald-600 rounded-full" style={{ width: `${ab.pct}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Guide Conference Notes */}
               {plan?.notes && (
                 <div className="rounded-xl bg-slate-50 p-4 border border-slate-200">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
@@ -1222,49 +1550,76 @@ export default function MontessoriClient({
                 </div>
               )}
 
-              {/* Progress Summary */}
-              <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
-                  Overall Album Mastery ({progress.percentage}%)
-                </h4>
-                <div className="grid grid-cols-4 gap-3 text-center">
-                  <div className="rounded-xl bg-emerald-50 p-3 border border-emerald-200">
-                    <span className="text-xl font-bold text-emerald-800">{progress.mastered}</span>
-                    <p className="text-xs text-emerald-700">Mastered</p>
-                  </div>
-                  <div className="rounded-xl bg-sky-50 p-3 border border-sky-200">
-                    <span className="text-xl font-bold text-sky-800">{progress.practicing}</span>
-                    <p className="text-xs text-sky-700">Practicing</p>
-                  </div>
-                  <div className="rounded-xl bg-amber-50 p-3 border border-amber-200">
-                    <span className="text-xl font-bold text-amber-800">{progress.presented}</span>
-                    <p className="text-xs text-amber-700">Presented</p>
-                  </div>
-                  <div className="rounded-xl bg-slate-100 p-3 border border-slate-200">
-                    <span className="text-xl font-bold text-slate-700">{progress.planned}</span>
-                    <p className="text-xs text-slate-600">Planned</p>
+              {/* Observation Highlights */}
+              {observationHighlights.length > 0 && (
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                    Follow-the-Child Observation Highlights & Repetitions
+                  </h4>
+                  <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden bg-white text-xs">
+                    {observationHighlights.map((obs) => {
+                      const stConfig = MONTESSORI_STATUS_CONFIG[obs.status]
+                      return (
+                        <div key={obs.id} className="p-3 flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-semibold text-slate-900">{obs.activity_name}</span>
+                              <span className="text-[10px] text-slate-500">
+                                ({obs.sub_area || obs.area.replace('_', ' ')})
+                              </span>
+                              <span className={`rounded px-1.5 py-0.2 text-[10px] font-semibold border ${stConfig.colorClass}`}>
+                                {obs.status}
+                              </span>
+                            </div>
+                            {obs.observation_notes && (
+                              <p className="mt-1 text-slate-600 italic">“{obs.observation_notes}”</p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0 text-[11px] text-slate-500">
+                            {obs.repetition_count ? (
+                              <span className="rounded bg-slate-100 px-2 py-0.5 font-bold text-slate-700">
+                                {obs.repetition_count} reps
+                              </span>
+                            ) : null}
+                            {obs.engagement_level && (
+                              <span className="capitalize font-medium text-emerald-800">
+                                {obs.engagement_level}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })}
                   </div>
                 </div>
-              </div>
+              )}
 
               {/* Lessons by Area */}
               <div className="space-y-4">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Comprehensive Album Records
+                </h4>
                 {MONTESSORI_AREAS.map((area) => {
                   const areaItems = records.filter((r) => r.area === area.key)
                   if (areaItems.length === 0) return null
 
                   return (
-                    <div key={area.key} className="rounded-xl border border-slate-200 p-4">
-                      <h4 className="font-bold text-slate-900 text-sm mb-2">{area.label}</h4>
+                    <div key={area.key} className="rounded-xl border border-slate-200 p-4 break-inside-avoid">
+                      <div className="flex items-center justify-between mb-2">
+                        <h5 className="font-bold text-slate-900 text-sm">{area.label}</h5>
+                        <span className="text-xs text-slate-500">
+                          {areaItems.filter((i) => i.status === 'mastered').length} of {areaItems.length} Mastered
+                        </span>
+                      </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                         {areaItems.map((item) => (
                           <div
                             key={item.id}
                             className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100"
                           >
-                            <span className="font-medium text-slate-800">{item.activity_name}</span>
+                            <span className="font-medium text-slate-800 truncate mr-2">{item.activity_name}</span>
                             <span
-                              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold border ${
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold border shrink-0 ${
                                 MONTESSORI_STATUS_CONFIG[item.status].colorClass
                               }`}
                             >

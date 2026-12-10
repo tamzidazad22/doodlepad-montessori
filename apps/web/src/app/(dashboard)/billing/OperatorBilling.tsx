@@ -2251,6 +2251,7 @@ export default function OperatorBilling({
                     <tr>
                       <th className="px-4 py-3">Student & Family</th>
                       {showPlans && <th className="px-4 py-3">Assigned Plan</th>}
+                      {showPlans && <th className="px-4 py-3">Assigned Rate</th>}
                       {showPlans && <th className="px-4 py-3">Billing Frequency</th>}
                       {showVouchers && <th className="px-4 py-3">State Voucher / Aid</th>}
                       <th className="px-4 py-3">Sibling Disc.</th>
@@ -2290,6 +2291,17 @@ export default function OperatorBilling({
                               <Badge variant="outline" className="text-gray-600">
                                 Default {schoolDefaultFee != null ? `(${money(schoolDefaultFee, defaultCurrency)}/mo)` : ''}
                               </Badge>
+                            )}
+                          </td>
+                          )}
+                          {showPlans && (
+                          <td className="px-4 py-3 font-semibold text-[var(--navy)]">
+                            {plan ? (
+                              <span>{money(grossAmount, defaultCurrency)} / mo</span>
+                            ) : schoolDefaultFee != null ? (
+                              <span className="text-[var(--slate)] font-normal">Default ({money(schoolDefaultFee, defaultCurrency)} / mo)</span>
+                            ) : (
+                              <span className="text-[var(--slate)] font-normal">—</span>
                             )}
                           </td>
                           )}
