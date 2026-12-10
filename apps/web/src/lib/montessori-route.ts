@@ -2,6 +2,7 @@ import 'server-only'
 import { NextResponse } from 'next/server'
 import { workflowAccess } from '@/lib/workflow-access'
 import { normalizeModuleVisibility } from '@/lib/modules'
+import { logServerError } from '@/lib/server-error-logger'
 
 export async function montessoriContext() {
   const access = await workflowAccess()
@@ -36,7 +37,8 @@ export function errorResponse(e: { status: number; error: string }) {
   return NextResponse.json({ error: e.error }, { status: e.status })
 }
 
-export function serverError(e: unknown) {
+export function serverError(e: unknown, endpoint = '/api/montessori') {
+  void logServerError({ endpoint, error: e })
   const message = e instanceof Error && e.message ? e.message : 'An unexpected error occurred. Try again.'
   return NextResponse.json({ error: message }, { status: 500 })
 }

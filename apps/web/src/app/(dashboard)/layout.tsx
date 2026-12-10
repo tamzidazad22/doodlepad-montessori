@@ -14,6 +14,7 @@ import { getSupportImpersonation } from '@/lib/support-impersonation'
 import { SupportImpersonationBanner } from '@/components/admin/SupportImpersonationBanner'
 import { SidebarProvider } from '@/components/layout/SidebarContext'
 import { DashboardMain } from '@/components/layout/DashboardMain'
+import { ClientErrorTelemetry } from '@/components/telemetry/ClientErrorTelemetry'
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await getRequestUser()
@@ -29,6 +30,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   return (
     <ToastProvider>
+      <ClientErrorTelemetry />
       <SidebarProvider>
         <div className="flex h-full min-h-screen bg-[var(--bg)]">
           <Suspense>

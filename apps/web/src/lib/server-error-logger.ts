@@ -1,7 +1,12 @@
 import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { parseError, type ParsedError } from '@/lib/server-error-parser'
+import { NextResponse } from 'next/server'
 
-interface ErrorPayload {
+export { parseError }
+export type { ParsedError }
+
+export interface ErrorPayload {
   schoolId?: string | null
   userId?: string | null
   userEmail?: string | null
@@ -9,40 +14,6 @@ interface ErrorPayload {
   endpoint?: string
   error: unknown
   metadata?: Record<string, unknown>
-}
-
-interface ParsedError {
-  message: string
-  code: string | null
-  stack: string | null
-}
-
-function parseError(err: unknown): ParsedError {
-  if (err === null || err === undefined) {
-    return { message: String(err), code: null, stack: null }
-  }
-  if (typeof err === 'string') {
-    return { message: err, code: null, stack: null }
-  }
-  if (typeof err !== 'object') {
-    return { message: String(err), code: null, stack: null }
-  }
-
-  const e = err as Record<string, unknown>
-  const message = typeof e.message === 'string' ? e.message : JSON.stringify(err)
-  const stack = typeof e.stack === 'string' ? e.stack : null
-
-  // Postgres / Supabase error codes (e.g. 23502, 42703)
-  const code =
-    typeof e.code === 'string'
-      ? e.code
-      : typeof e.status === 'number'
-        ? String(e.status)
-        : typeof e.statusCode === 'number'
-          ? String(e.statusCode)
-          : null
-
-  return { message, code, stack }
 }
 
 export async function logServerError(payload: ErrorPayload): Promise<void> {
@@ -63,4 +34,29 @@ export async function logServerError(payload: ErrorPayload): Promise<void> {
   } catch {
     // Never throw — logging must not crash the caller
   }
+}
+
+export function handleServerError(
+  error: unknown,
+  endpoint?: string,
+  extra?: {
+    schoolId?: string | null
+    userId?: string | null
+    userEmail?: string | null
+    metadata?: Record<string, unknown>
+  },
+): NextResponse {
+  const { message } = parseError(error)
+  void logServerError({
+    endpoint,
+    error,
+    schoolId: extra?.schoolId,
+    userId: extra?.userId,
+    userEmail: extra?.userEmail,
+    metadata: extra?.metadata,
+  })
+  return NextResponse.json(
+    { error: message || 'An unexpected error occurred. Try again.' },
+    { status: 500 },
+  )
 }

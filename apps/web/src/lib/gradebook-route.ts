@@ -1,5 +1,6 @@
 import 'server-only'
 import { NextResponse } from 'next/server'
+import { logServerError } from '@/lib/server-error-logger'
 import { workflowAccess, type WorkflowAccess } from '@/lib/workflow-access'
 import { listGoalCandidates, listScoresForClass, listSkills, planIdsFromAssignments } from '@/lib/gradebook-server'
 import { normalizeModuleVisibility } from '@/lib/modules'
@@ -53,7 +54,8 @@ export async function gradebookContext(): Promise<GradebookContextResult> {
 export const errorResponse = (e: { status: number; error: string }) =>
   NextResponse.json({ error: e.error }, { status: e.status })
 
-export function serverError(e: unknown) {
+export function serverError(e: unknown, endpoint = '/api/gradebook') {
+  void logServerError({ endpoint, error: e })
   const message = e instanceof Error && e.message ? e.message : 'The gradebook could not be loaded. Try again.'
   return NextResponse.json({ error: message }, { status: 500 })
 }

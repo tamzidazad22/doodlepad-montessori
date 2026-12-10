@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import localFont from 'next/font/local'
 import './globals.css'
+import { ClientErrorTelemetry } from '@/components/telemetry/ClientErrorTelemetry'
 
 const jakarta = localFont({
   src: './fonts/PlusJakartaSans-Variable.ttf',
@@ -35,7 +36,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`h-full ${jakarta.variable}`}>
-      <body className="h-full">{children}</body>
+      <body className="h-full">
+        <ClientErrorTelemetry />
+        {children}
+      </body>
     </html>
   )
 }

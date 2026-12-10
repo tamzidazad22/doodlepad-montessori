@@ -1,5 +1,6 @@
 import 'server-only'
 import { NextResponse } from 'next/server'
+import { logServerError } from '@/lib/server-error-logger'
 import { workflowAccess, type WorkflowAccess } from '@/lib/workflow-access'
 import { normalizeModuleVisibility } from '@/lib/modules'
 import { authorizeNewsletterAccess, type NewsletterContext } from '@/lib/newsletter-access'
@@ -53,9 +54,10 @@ export async function newsletterContext(): Promise<NewsletterContextResult> {
 export const errorResponse = (e: { status: number; error: string }) =>
   NextResponse.json({ error: e.error }, { status: e.status })
 
-export function serverError(e: unknown) {
-  void e
-  return NextResponse.json({ error: 'Newsletters could not be loaded. Try again.' }, { status: 500 })
+export function serverError(e: unknown, endpoint = '/api/newsletter') {
+  void logServerError({ endpoint, error: e })
+  const message = e instanceof Error && e.message ? e.message : 'Newsletters could not be loaded. Try again.'
+  return NextResponse.json({ error: message }, { status: 500 })
 }
 
 export async function readBody(req: Request): Promise<unknown | null> {
