@@ -92,6 +92,7 @@ export type BoardDoc = {
   height: number
   template: BoardTemplate
   objects: BoardObject[]
+  title?: string
   broadcasting?: boolean
   /** Shared board only: the teacher switched collaborative drawing on. */
   collaborative?: boolean
@@ -105,8 +106,8 @@ const COLOR_VALUES: string[] = BOARD_COLORS.map((c) => c.value)
 const TEMPLATE_IDS: string[] = BOARD_TEMPLATES.map((t) => t.id)
 const SHAPES: ShapeKind[] = ['rectangle', 'circle', 'line', 'arrow']
 
-export function createEmptyBoard(template: BoardTemplate = 'blank', templatePrompts?: string[]): BoardDoc {
-  return { v: BOARD_VERSION, width: BOARD_WIDTH, height: BOARD_HEIGHT, template, ...(templatePrompts && templatePrompts.length > 0 ? { templatePrompts } : {}), objects: [] }
+export function createEmptyBoard(template: BoardTemplate = 'blank', templatePrompts?: string[], title?: string): BoardDoc {
+  return { v: BOARD_VERSION, width: BOARD_WIDTH, height: BOARD_HEIGHT, template, ...(templatePrompts && templatePrompts.length > 0 ? { templatePrompts } : {}), ...(title && title.trim() ? { title: title.trim().slice(0, 120) } : {}), objects: [] }
 }
 
 export function isBoardEmpty(doc: BoardDoc | null | undefined): boolean {
@@ -219,7 +220,8 @@ export function deserializeBoard(input: unknown): BoardDoc {
       }
     }
   }
-  return { v: BOARD_VERSION, width: BOARD_WIDTH, height: BOARD_HEIGHT, template, objects, broadcasting: d.broadcasting === true ? true : undefined, ...(d.collaborative === true ? { collaborative: true } : {}), ...(d.locked === true ? { locked: true } : {}), ...(templatePrompts.length > 0 ? { templatePrompts } : {}) }
+  const title = typeof d.title === 'string' && d.title.trim() ? d.title.trim().slice(0, 120) : undefined
+  return { v: BOARD_VERSION, width: BOARD_WIDTH, height: BOARD_HEIGHT, template, objects, ...(title ? { title } : {}), broadcasting: d.broadcasting === true ? true : undefined, ...(d.collaborative === true ? { collaborative: true } : {}), ...(d.locked === true ? { locked: true } : {}), ...(templatePrompts.length > 0 ? { templatePrompts } : {}) }
 }
 
 export function serializeBoard(doc: BoardDoc): string {
