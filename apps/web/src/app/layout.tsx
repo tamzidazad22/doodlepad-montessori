@@ -10,8 +10,10 @@ const jakarta = localFont({
 })
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://school.doodlepad.ai'),
   title: 'Doodlepad Microschools',
   description: 'Plan curriculum, manage students, and communicate with parents — built for microschool operators.',
+  alternates: { canonical: './' },
   icons: {
     icon: [
       { url: '/icon.svg', type: 'image/svg+xml' },
@@ -20,6 +22,14 @@ export const metadata: Metadata = {
     apple: '/icon.png',
   },
   verification: { google: 'google34bb926164a87a41' },
+  openGraph: {
+    title: 'Doodlepad Microschools',
+    description: 'Plan curriculum, manage students, and communicate with parents — built for microschool operators.',
+    url: 'https://school.doodlepad.ai',
+    siteName: 'Doodlepad Microschools',
+    locale: 'en_US',
+    type: 'website',
+  },
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
