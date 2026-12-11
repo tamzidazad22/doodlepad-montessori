@@ -26,7 +26,12 @@ export type ThemeFileKind = 'thumbnail' | 'attachment'
 const CONTROL_OR_SLASH = new RegExp('[\u0000-\u001f/\\\\]', 'g')
 
 export const cleanFileName = (name: unknown) =>
-  (typeof name === 'string' ? name : '').replace(CONTROL_OR_SLASH, '').trim().slice(0, 200) || 'Attachment'
+  (typeof name === 'string' ? name : '')
+    .normalize('NFKD')
+    .replace(/[ -⁯ ]/g, ' ')
+    .replace(CONTROL_OR_SLASH, '')
+    .trim()
+    .slice(0, 200) || 'Attachment'
 
 /** The storage folder every file of a school lives under. Paths outside it are refused. */
 export const themeFileFolder = (schoolId: string) => `${THEME_FILE_PREFIX}/${schoolId}/`

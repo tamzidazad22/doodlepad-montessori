@@ -91,3 +91,39 @@ test('route and evidence picker use the shared module with no hard-coded image/*
   assert.ok(!route.includes("'application/pdf'"))
   assert.match(route, /10485760/)
 })
+
+const wt = loadTypescript(file('src/lib/weekly-theme-files.ts'))
+
+test('cleanFileName strips Unicode narrow no-break space (U+202F) from macOS screenshot filenames', () => {
+  const macosName = 'Screenshot 2026-12-11 at 1.37.26 AM.png'
+  const cleaned = wt.cleanFileName(macosName)
+  assert.ok(!cleaned.includes(' '), 'U+202F narrow no-break space should be removed')
+  assert.ok(!cleaned.includes(' '), 'U+00A0 non-breaking space should be removed')
+  assert.ok(cleaned.includes(' '), 'Unicode spaces should be replaced with regular spaces')
+  assert.ok(cleaned.length > 0)
+})
+
+test('cleanFileName strips U+00A0 non-breaking space', () => {
+  const name = 'My Document File.pdf'
+  const cleaned = wt.cleanFileName(name)
+  assert.ok(!cleaned.includes(' '), 'U+00A0 non-breaking space should be removed')
+  assert.ok(cleaned.includes(' '), 'Unicode spaces should be replaced with regular spaces')
+})
+
+test('macOS screenshot filename normalizes to a valid Supabase Storage key', () => {
+  const macosName = 'Screenshot 2026-12-11 at 1.37.26 AM.png'
+  const normalizedName = macosName
+    .normalize('NFKD')
+    .replace(/[ -⁯ ]/g, ' ')
+    .replace(/[\x00-\x1f/\\]/g, '')
+    .trim()
+    .slice(0, 200) || 'Resource'
+  const safeStorageKey = normalizedName
+    .replace(/[^\w.\- ]+/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 150) || 'file'
+  assert.match(safeStorageKey, /^[\w.\- ]+$/, 'Storage key must only contain safe characters')
+  assert.ok(!/[ -⁯  ]/.test(safeStorageKey), 'No Unicode special spaces in storage key')
+  assert.ok(safeStorageKey.length > 0)
+})

@@ -64,22 +64,37 @@ export async function POST(req: NextRequest) {
         )
       }
     }
-    const id = randomUUID(),
-      name = file.name.replace(/[\x00-\x1f/\\]/g, '').slice(0, 200) || 'Resource',
-      path = `${a.schoolIds[0]}/${id}/${name}`
+    const id = randomUUID()
+    const normalizedName = (file.name || 'Resource')
+      .normalize('NFKD')
+      .replace(/[ -⁯ ]/g, ' ')
+      .replace(/[\x00-\x1f/\\]/g, '')
+      .trim()
+      .slice(0, 200) || 'Resource'
+    const safeStorageKey = normalizedName
+      .replace(/[^\w.\- ]+/g, '_')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 150) || 'file'
+    const path = `${a.schoolIds[0]}/${id}/${safeStorageKey}`
     const rawContentType = resolvedType || file.type || ''
     const contentType = rawContentType.split(';')[0].trim() || 'application/octet-stream'
+    const arrayBuffer = await file.arrayBuffer()
+    const buffer = Buffer.from(arrayBuffer)
     const { error: uploadError } = await a.db.storage
       .from('learning-resources')
-      .upload(path, await file.arrayBuffer(), { contentType, upsert: false })
-    if (uploadError) throw new Error('The file could not be uploaded. Try again.')
+      .upload(path, buffer, { contentType, upsert: true })
+    if (uploadError) {
+      console.error('[learning-files] upload error:', uploadError)
+      throw new Error(uploadError.message || 'The file could not be uploaded. Try again.')
+    }
     const { error } = await a.db
       .from('learning_files')
       .insert({
         id,
         school_id: a.schoolIds[0],
         path,
-        name,
+        name: normalizedName,
         media_type: resolvedType,
         bytes: file.size,
         uploaded_by: a.user.id,
@@ -89,7 +104,7 @@ export async function POST(req: NextRequest) {
       await a.db.storage.from('learning-resources').remove([path])
       throw new Error('The file could not be recorded. Try again.')
     }
-    return NextResponse.json({ file: { id, name }, resource: { title: name, file_id: id, url: `/api/learning-files/${id}` } })
+    return NextResponse.json({ file: { id, name: normalizedName }, resource: { title: normalizedName, file_id: id, url: `/api/learning-files/${id}` } })
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Upload failed.' },
