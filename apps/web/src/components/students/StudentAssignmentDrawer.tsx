@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import type { AuditChecklist } from '@/types/assignments'
 import { getTemplateBadgeInfo, type TemplateMaterial } from '@/lib/template-doctor'
+import StudentAssignmentSlate from '@/components/student/StudentAssignmentSlate'
 
 export type AssignmentDrawerProps = {
   assignment: {
@@ -34,6 +35,7 @@ export type AssignmentDrawerProps = {
   }
   studentId?: string
   studentName?: string
+  existingSubmission?: any
   isOpen: boolean
   onClose: () => void
   onSubmitSuccess?: (submission: unknown) => void
@@ -44,6 +46,7 @@ export default function StudentAssignmentDrawer({
   assignment,
   studentId,
   studentName,
+  existingSubmission,
   isOpen,
   onClose,
   onSubmitSuccess,
@@ -69,6 +72,29 @@ export default function StudentAssignmentDrawer({
   const [draftLink, setDraftLink] = useState('')
   const [draftSaving, setDraftSaving] = useState(false)
   const [draftSaved, setDraftSaved] = useState(false)
+  const [slateOpen, setSlateOpen] = useState(false)
+  const [slateMaterial, setSlateMaterial] = useState<TemplateMaterial | null>(null)
+  const [currentSubmission, setCurrentSubmission] = useState<any>(existingSubmission || null)
+
+  React.useEffect(() => {
+    if (existingSubmission) {
+      setCurrentSubmission(existingSubmission)
+      return
+    }
+    if (isOpen && assignment.id) {
+      fetch(`/api/assignments/${assignment.id}/submit${studentId ? `?studentId=${studentId}` : ''}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data?.submission) {
+            setCurrentSubmission(data.submission)
+            if (data.submission.quiz_answers?._work_link) {
+              setDraftLink(data.submission.quiz_answers._work_link)
+            }
+          }
+        })
+        .catch(() => {})
+    }
+  }, [isOpen, assignment.id, studentId, existingSubmission])
 
   if (!isOpen) return null
 
@@ -255,17 +281,28 @@ export default function StudentAssignmentDrawer({
                           </div>
                         </a>
                       )}
-                      {mat.allow_whiteboard_annotation && (
-                        <a
-                          href={`/student-work/whiteboard?assignment=${assignment.id}&templateUrl=${encodeURIComponent(mat.url)}&title=${encodeURIComponent(mat.title)}`}
-                          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[11px] border border-purple-200 bg-purple-50 px-4 py-2.5 text-sm font-semibold text-purple-900 hover:bg-purple-100"
+                      {(mat.allow_whiteboard_annotation ||
+                        mat.type === 'pdf' ||
+                        mat.type === 'image' ||
+                        assignment.submission_types?.includes('whiteboard_drawing')) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSlateMaterial(mat)
+                            setSlateOpen(true)
+                          }}
+                          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[11px] border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-100 shadow-2xs"
                         >
                           <PenLine className="h-4 w-4 shrink-0" />
                           <div className="text-left">
-                            <div>Draw &amp; Annotate</div>
-                            <div className="text-[10px] font-normal opacity-70">Open on Whiteboard</div>
+                            <div>
+                              {currentSubmission?.quiz_answers?._board_doc || currentSubmission?.response || currentSubmission
+                                ? '✏️ Resume My Slate'
+                                : '🎨 Start Working on My Slate'}
+                            </div>
+                            <div className="text-[10px] font-normal opacity-70">Draw &amp; annotate directly in-app</div>
                           </div>
-                        </a>
+                        </button>
                       )}
                     </div>
                   </div>
@@ -507,6 +544,27 @@ export default function StudentAssignmentDrawer({
           </div>
         </form>
       </div>
+
+      {/* 1-Click Interactive Student Assignment Slate Modal */}
+      {slateOpen && slateMaterial && (
+        <StudentAssignmentSlate
+          assignment={assignment}
+          templateMaterial={slateMaterial}
+          existingDoc={currentSubmission?.quiz_answers?._board_doc || currentSubmission?.response}
+          existingSubmission={currentSubmission}
+          onClose={() => {
+            setSlateOpen(false)
+            setSlateMaterial(null)
+          }}
+          onSubmitted={(newSub) => {
+            setSlateOpen(false)
+            setSlateMaterial(null)
+            setCurrentSubmission(newSub)
+            setSubmitSuccess(true)
+            onSubmitSuccess?.(newSub)
+          }}
+        />
+      )}
     </div>
   )
 }

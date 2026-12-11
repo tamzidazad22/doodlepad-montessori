@@ -829,3 +829,25 @@ export function resizeBoardObject(
 
   return o
 }
+
+/**
+ * Determines if a student has active draft work on an interactive whiteboard/slate.
+ * An active draft exists when the student has not yet submitted (status === 'not_submitted'
+ * or 'draft') but has drawn one or more strokes/objects on the board document.
+ */
+export function hasActiveDraftSlate(submission: unknown): boolean {
+  if (!submission || typeof submission !== 'object' || Array.isArray(submission)) return false
+  const sub = submission as Record<string, unknown>
+  const status = (sub.status as string) || 'not_submitted'
+  if (status !== 'not_submitted' && status !== 'draft') return false
+
+  const quizAnswers = sub.quiz_answers
+  if (!quizAnswers || typeof quizAnswers !== 'object' || Array.isArray(quizAnswers)) return false
+
+  const boardDoc = (quizAnswers as Record<string, unknown>)._board_doc
+  if (!boardDoc || typeof boardDoc !== 'object' || Array.isArray(boardDoc)) return false
+
+  const objects = (boardDoc as Record<string, unknown>).objects
+  return Array.isArray(objects) && objects.length > 0
+}
+

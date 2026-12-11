@@ -110,6 +110,7 @@ export async function POST(
       video_url,
       whiteboard_board_id,
       audit_checklist,
+      boardDoc,
       studentId: bodyStudentId,
     } = body as Record<string, unknown>
 
@@ -188,6 +189,9 @@ export async function POST(
     }
     if (audit_checklist && typeof audit_checklist === 'object' && !Array.isArray(audit_checklist)) {
       quizAnswers._audit_checklist = audit_checklist
+    }
+    if (boardDoc && typeof boardDoc === 'object' && !Array.isArray(boardDoc)) {
+      quizAnswers._board_doc = boardDoc
     }
 
     const submission = await createSubmission(admin, {

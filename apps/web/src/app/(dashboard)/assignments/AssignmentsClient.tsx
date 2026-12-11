@@ -41,11 +41,16 @@ import {
   Square,
   RefreshCw,
   Paperclip,
+  ZoomIn,
+  Download,
 } from 'lucide-react'
 import { createTemplateMaterial, detectTemplateType, getTemplateBadgeInfo, doctorTemplateUrl, type TemplateMaterial } from '@/lib/template-doctor'
 import CommunityPinboard from '@/components/students/CommunityPinboard'
 import CameraSnapshot from '@/components/student/CameraSnapshot'
 import VideoCameraRecorder from '@/components/student/VideoCameraRecorder'
+import StudentAssignmentSlate from '@/components/student/StudentAssignmentSlate'
+import { MiniBoard } from '@/components/whiteboard/WhiteboardCanvas'
+import { hasActiveDraftSlate } from '@/lib/whiteboard'
 import { formatGalleryCard } from '@/types/assignments'
 import {
   type SubmissionMethodType,
@@ -129,7 +134,7 @@ export type SubmissionData = {
   response: string
   attachments: Array<{ name: string; url: string; size?: number; type?: string }>
   quiz_answers: Record<string, unknown>
-  status: 'submitted' | 'reviewed' | 'returned' | 'revision_requested'
+  status: 'submitted' | 'reviewed' | 'returned' | 'revision_requested' | 'draft' | 'not_submitted'
   score: number | null
   mastery_rating: number | null
   feedback: string | null
@@ -316,6 +321,14 @@ export default function AssignmentsClient({
   const [studentSubmitting, setStudentSubmitting] = useState(false)
   const [studentSubmitSuccess, setStudentSubmitSuccess] = useState(false)
   const [studentSubmitError, setStudentSubmitError] = useState<string | null>(null)
+  const [slateOpen, setSlateOpen] = useState(false)
+  const [slateMaterial, setSlateMaterial] = useState<{ id: string; title: string; url: string; type: string } | null>(null)
+  const [enlargedImageUrl, setEnlargedImageUrl] = useState<string | null>(null)
+
+  const existingSubmission = useMemo(() => {
+    if (!studentActiveAssignment) return null
+    return submissions.find((s) => s.assignment_id === studentActiveAssignment.id) ?? null
+  }, [studentActiveAssignment, submissions])
   // Derived filtered assignments
   const filteredAssignments = useMemo(() => {
     return assignments.filter((a) => {
@@ -607,6 +620,7 @@ export default function AssignmentsClient({
       studentId: selectedStudentId,
       studentName: st?.name ?? 'Student',
       submission: sub ?? null,
+      status: sub ? sub.status : 'not_submitted',
     }
   }, [reviewAssignment, selectedStudentId, submissions, students])
 
@@ -2070,7 +2084,14 @@ export default function AssignmentsClient({
                               </span>
                             )}
                             {item.status === 'not_submitted' && (
-                              <span className="text-[10px] text-slate-400">Not Submitted</span>
+                              hasActiveDraftSlate(item.submission) ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.2 text-[10px] font-semibold text-blue-700">
+                                  <PenLine className="h-2.5 w-2.5 text-blue-600" />
+                                  Draft Slate
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-slate-400">Not Submitted</span>
+                              )
                             )}
                           </div>
                         </div>
@@ -2188,17 +2209,116 @@ export default function AssignmentsClient({
                         </div>
                       )}
 
-                      {/* Whiteboard / Document / Audio / Journal */}
-                      {activeReviewItem.submission.submission_type === 'whiteboard_drawing' && (
-                        <div className="space-y-2">
-                          <div className="flex h-72 items-center justify-center rounded-[11px] border border-slate-200 bg-slate-50 text-slate-600">
-                            <div className="text-center">
-                              <PenTool className="mx-auto h-8 w-8 text-slate-400" />
-                              <p className="mt-2 text-xs font-medium">Whiteboard Canvas Drawing</p>
+                      {/* Whiteboard / Interactive Slate Preview */}
+                      {(activeReviewItem.submission.submission_type === 'whiteboard_drawing' ||
+                        activeReviewItem.submission.submission_type === 'draft' ||
+                        Boolean(activeReviewItem.submission.quiz_answers?._board_doc)) && (() => {
+                        const snapshotUrl =
+                          activeReviewItem.submission.attachments?.[0]?.url ||
+                          (activeReviewItem.submission.quiz_answers?._snapshot_url as string | undefined)
+                        const boardDoc = activeReviewItem.submission.quiz_answers?._board_doc as any
+                        const isDraft =
+                          activeReviewItem.status === 'not_submitted' ||
+                          activeReviewItem.submission.status === 'draft' ||
+                          activeReviewItem.submission.submission_type === 'draft' ||
+                          hasActiveDraftSlate(activeReviewItem.submission)
+
+                        if (snapshotUrl) {
+                          return (
+                            <div className="space-y-3">
+                              {isDraft && (
+                                <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
+                                  <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+                                  Work in Progress (Draft Slate)
+                                </div>
+                              )}
+                              <div className="relative group overflow-hidden rounded-[11px] border border-slate-200 bg-slate-50">
+                                <img
+                                  src={snapshotUrl}
+                                  alt="Student Annotated Worksheet"
+                                  className="max-h-96 w-full object-contain cursor-zoom-in bg-white"
+                                  onClick={() => setEnlargedImageUrl(snapshotUrl)}
+                                />
+                                <div className="absolute right-3 top-3">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEnlargedImageUrl(snapshotUrl)}
+                                    className="inline-flex items-center gap-1 rounded-md bg-slate-900/75 px-2.5 py-1 text-[11px] font-medium text-white shadow-sm backdrop-blur-xs hover:bg-slate-900"
+                                  >
+                                    <ZoomIn className="h-3 w-3" />
+                                    Enlarge
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="flex items-center justify-between gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setEnlargedImageUrl(snapshotUrl)}
+                                  className="inline-flex items-center gap-1.5 rounded-[9px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                >
+                                  <ZoomIn className="h-3.5 w-3.5" />
+                                  Zoom
+                                </button>
+                                <a
+                                  href={snapshotUrl}
+                                  download="annotated_worksheet.png"
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1.5 rounded-[9px] bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-[var(--navy-hover)]"
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                  Download Annotated Worksheet
+                                </a>
+                              </div>
+                            </div>
+                          )
+                        }
+
+                        if (boardDoc && Array.isArray(boardDoc.objects) && boardDoc.objects.length > 0) {
+                          return (
+                            <div className="space-y-3">
+                              <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
+                                <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+                                Work in Progress (Draft Slate)
+                              </div>
+                              <div className="overflow-hidden rounded-[11px] border border-slate-200 bg-white p-2">
+                                <MiniBoard
+                                  template={boardDoc.template || 'blank'}
+                                  templatePrompts={boardDoc.templatePrompts}
+                                  backgroundUrl={boardDoc.backgroundUrl}
+                                  layers={[boardDoc.objects || []]}
+                                  label="In-progress student slate drawing"
+                                />
+                              </div>
+                              <div className="flex items-center justify-between text-xs text-slate-500">
+                                <span>Live preview rendered from student&apos;s auto-saved vector strokes ({boardDoc.objects.length} objects)</span>
+                                {boardDoc.backgroundUrl && (
+                                  <a
+                                    href={boardDoc.backgroundUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 text-blue-600 hover:underline font-medium"
+                                  >
+                                    <ExternalLink className="h-3 w-3" /> View Source Worksheet
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+                          )
+                        }
+
+                        return (
+                          <div className="space-y-2">
+                            <div className="flex h-72 items-center justify-center rounded-[11px] border border-slate-200 bg-slate-50 text-slate-600">
+                              <div className="text-center">
+                                <PenTool className="mx-auto h-8 w-8 text-slate-400" />
+                                <p className="mt-2 text-xs font-medium">Whiteboard Canvas Drawing</p>
+                                <p className="text-[11px] text-slate-400">No drawing data available yet</p>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      )}
+                        )
+                      })()}
 
                       {activeReviewItem.submission.submission_type === 'document_pdf' && (
                         <div className="flex items-center gap-3 rounded-[11px] border border-slate-200 bg-slate-50 p-4">
@@ -2249,7 +2369,9 @@ export default function AssignmentsClient({
 
                       {/* Text Journal or Written Response */}
                       {(activeReviewItem.submission.submission_type === 'text_journal' ||
-                        activeReviewItem.submission.response) && (
+                        (activeReviewItem.submission.response &&
+                          activeReviewItem.submission.submission_type !== 'whiteboard_drawing' &&
+                          activeReviewItem.submission.submission_type !== 'draft')) && (
                         <div className="prose prose-sm max-w-none text-slate-800">
                           <p className="whitespace-pre-wrap text-sm leading-relaxed">
                             {activeReviewItem.submission.response}
@@ -2424,17 +2546,18 @@ export default function AssignmentsClient({
                           </div>
                         </a>
                       )}
-                      {mat.allow_whiteboard_annotation && (
-                        <a
-                          href={`/student-work/whiteboard?assignment=${studentActiveAssignment.id}&templateUrl=${encodeURIComponent(mat.url)}&title=${encodeURIComponent(mat.title)}`}
-                          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[11px] border border-purple-200 bg-purple-50 px-4 py-2.5 text-sm font-semibold text-purple-900 hover:bg-purple-100"
+                      {(mat.allow_whiteboard_annotation || mat.type === 'pdf' || mat.type === 'image') && (
+                        <button
+                          type="button"
+                          onClick={() => { setSlateMaterial(mat); setSlateOpen(true) }}
+                          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[11px] border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-100"
                         >
                           <PenLine className="h-4 w-4 shrink-0" />
                           <div className="text-left">
-                            <div>Draw &amp; Annotate</div>
-                            <div className="text-[10px] font-normal opacity-70">Open on Whiteboard</div>
+                            <div>{submissions.find(s => s.assignment_id === studentActiveAssignment?.id) ? '✏️ Resume My Slate' : '🎨 Start Working on My Slate'}</div>
+                            <div className="text-[10px] font-normal opacity-70">Draw &amp; annotate directly in-app</div>
                           </div>
-                        </a>
+                        </button>
                       )}
                     </div>
                   </div>
@@ -3199,6 +3322,76 @@ export default function AssignmentsClient({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* 1-Click Interactive Student Assignment Slate */}
+      {slateOpen && slateMaterial && studentActiveAssignment && (
+        <StudentAssignmentSlate
+          assignment={studentActiveAssignment}
+          templateMaterial={slateMaterial}
+          existingDoc={existingSubmission?.quiz_answers?._board_doc || existingSubmission?.response}
+          existingSubmission={existingSubmission}
+          onClose={() => {
+            setSlateOpen(false)
+            setSlateMaterial(null)
+          }}
+          onSubmitted={(newSub) => {
+            setSlateOpen(false)
+            setSlateMaterial(null)
+            // update local submissions state and refresh if needed
+            if (newSub) {
+              setSubmissions((prev: any[]) => [
+                ...prev.filter((s: any) => s.assignment_id !== studentActiveAssignment.id),
+                newSub,
+              ])
+              setStudentSubmitSuccess(true)
+            }
+          }}
+        />
+      )}
+
+      {/* High-res Image Zoom Modal */}
+      {enlargedImageUrl && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 p-4 backdrop-blur-xs"
+          onClick={() => setEnlargedImageUrl(null)}
+        >
+          <div
+            className="relative flex max-h-[92vh] max-w-5xl flex-col overflow-hidden rounded-[14px] bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3 bg-slate-50">
+              <span className="text-xs font-bold text-slate-800">Student Annotated Worksheet (High-Res)</span>
+              <div className="flex items-center gap-2">
+                <a
+                  href={enlargedImageUrl}
+                  download="annotated_worksheet.png"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-[9px] bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-[var(--navy-hover)]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download
+                </a>
+                <button
+                  type="button"
+                  aria-label="Close enlarged preview"
+                  onClick={() => setEnlargedImageUrl(null)}
+                  className="rounded-full p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-auto p-4 bg-slate-100 flex items-center justify-center">
+              <img
+                src={enlargedImageUrl}
+                alt="Enlarged Annotated Worksheet"
+                className="max-h-[80vh] w-auto max-w-full rounded-[9px] border border-slate-200 object-contain shadow-sm bg-white"
+              />
+            </div>
           </div>
         </div>
       )}

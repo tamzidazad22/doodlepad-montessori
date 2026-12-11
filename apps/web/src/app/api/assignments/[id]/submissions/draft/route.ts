@@ -6,8 +6,8 @@ import { getUserRole } from '@/lib/auth/roles'
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
 
 // PATCH /api/assignments/[id]/submissions/draft
-// Saves a student's work-in-progress link or whiteboard canvas ID without a full submission.
-// Body: { studentWorkLink?: string; studentCanvasId?: string }
+// Saves a student's work-in-progress link, whiteboard canvas ID, or interactive slate BoardDoc.
+// Body: { studentWorkLink?: string; studentCanvasId?: string; boardDoc?: object; snapshotUrl?: string }
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -22,13 +22,19 @@ export async function PATCH(
     const body = await req.json().catch(() => null)
     if (!body || typeof body !== 'object') return fail('Send the draft as JSON.', 400)
 
-    const { studentWorkLink, studentCanvasId } = body as Record<string, unknown>
+    const { studentWorkLink, studentCanvasId, boardDoc, snapshotUrl } = body as Record<string, unknown>
     if (
       studentWorkLink !== undefined &&
       studentWorkLink !== null &&
       typeof studentWorkLink !== 'string'
     ) {
       return fail('studentWorkLink must be a string.', 400)
+    }
+    if (boardDoc !== undefined && boardDoc !== null && (typeof boardDoc !== 'object' || Array.isArray(boardDoc))) {
+      return fail('boardDoc must be an object.', 400)
+    }
+    if (snapshotUrl !== undefined && snapshotUrl !== null && typeof snapshotUrl !== 'string') {
+      return fail('snapshotUrl must be a string.', 400)
     }
 
     const admin = createAdminClient()
@@ -58,6 +64,8 @@ export async function PATCH(
     const updatedAnswers: Record<string, unknown> = { ...prevAnswers }
     if (typeof studentWorkLink === 'string') updatedAnswers._work_link = studentWorkLink
     if (typeof studentCanvasId === 'string') updatedAnswers._canvas_id = studentCanvasId
+    if (boardDoc && typeof boardDoc === 'object' && !Array.isArray(boardDoc)) updatedAnswers._board_doc = boardDoc
+    if (typeof snapshotUrl === 'string') updatedAnswers._snapshot_url = snapshotUrl
 
     if (existing?.id) {
       const { data, error } = await admin
