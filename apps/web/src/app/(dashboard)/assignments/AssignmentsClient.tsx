@@ -45,7 +45,7 @@ import {
 import { createTemplateMaterial, getTemplateBadgeInfo, doctorTemplateUrl, type TemplateMaterial } from '@/lib/template-doctor'
 import CommunityPinboard from '@/components/students/CommunityPinboard'
 import CameraSnapshot from '@/components/student/CameraSnapshot'
-import { formatGalleryCard, extractAuditChecklist } from '@/types/assignments'
+import { formatGalleryCard } from '@/types/assignments'
 import {
   type SubmissionMethodType,
   isSubmissionMethodValid,
@@ -308,15 +308,7 @@ export default function AssignmentsClient({
   const audioStreamRef = useRef<MediaStream | null>(null)
   const audioTimerRef = useRef<NodeJS.Timeout | null>(null)
   const audioChunksRef = useRef<Blob[]>([])
-  const [studentReflectionNote, setStudentReflectionNote] = useState('')
   const [studentQuizAnswers, setStudentQuizAnswers] = useState<Record<string, unknown>>({})
-  const [studentLocationName, setStudentLocationName] = useState('')
-  const [studentCityCountry, setStudentCityCountry] = useState('')
-  const [studentWheelchairAccess, setStudentWheelchairAccess] = useState(false)
-  const [studentTactilePaving, setStudentTactilePaving] = useState(false)
-  const [studentSensoryFriendly, setStudentSensoryFriendly] = useState(false)
-  const [studentMultilingualSigns, setStudentMultilingualSigns] = useState(false)
-  const [studentFreePublicAccess, setStudentFreePublicAccess] = useState(false)
   const [studentPhotoUploading, setStudentPhotoUploading] = useState(false)
   const [studentSubmitting, setStudentSubmitting] = useState(false)
   const [studentSubmitSuccess, setStudentSubmitSuccess] = useState(false)
@@ -894,24 +886,6 @@ export default function AssignmentsClient({
         setStudentAttachmentType(null)
       }
       setStudentQuizAnswers(existing.quiz_answers || {})
-      const audit = extractAuditChecklist(existing.quiz_answers)
-      if (audit) {
-        setStudentLocationName(audit.location_name || '')
-        setStudentCityCountry(audit.city_country || '')
-        setStudentWheelchairAccess(audit.wheelchair_access)
-        setStudentTactilePaving(audit.tactile_paving)
-        setStudentSensoryFriendly(audit.sensory_friendly)
-        setStudentMultilingualSigns(audit.multilingual_signs)
-        setStudentFreePublicAccess(audit.free_public_access)
-      } else {
-        setStudentLocationName('')
-        setStudentCityCountry('')
-        setStudentWheelchairAccess(false)
-        setStudentTactilePaving(false)
-        setStudentSensoryFriendly(false)
-        setStudentMultilingualSigns(false)
-        setStudentFreePublicAccess(false)
-      }
     } else {
       setStudentTextResponse('')
       setStudentAttachmentName('')
@@ -919,13 +893,6 @@ export default function AssignmentsClient({
       setStudentAttachmentSize(null)
       setStudentAttachmentType(null)
       setStudentQuizAnswers({})
-      setStudentLocationName('')
-      setStudentCityCountry('')
-      setStudentWheelchairAccess(false)
-      setStudentTactilePaving(false)
-      setStudentSensoryFriendly(false)
-      setStudentMultilingualSigns(false)
-      setStudentFreePublicAccess(false)
     }
     setStudentSubmitSuccess(false)
     setStudentSubmitError(null)
@@ -989,19 +956,6 @@ export default function AssignmentsClient({
         ]
       : []
 
-    const audit_checklist =
-      studentLocationName.trim() || studentCityCountry.trim()
-        ? {
-            location_name: studentLocationName.trim(),
-            city_country: studentCityCountry.trim(),
-            wheelchair_access: studentWheelchairAccess,
-            tactile_paving: studentTactilePaving,
-            sensory_friendly: studentSensoryFriendly,
-            multilingual_signs: studentMultilingualSigns,
-            free_public_access: studentFreePublicAccess,
-          }
-        : undefined
-
     const payload = {
       studentId: studentProfile.id,
       submissionType: studentSelectedMethod,
@@ -1011,7 +965,6 @@ export default function AssignmentsClient({
         '',
       attachments,
       quizAnswers: studentQuizAnswers,
-      audit_checklist,
     }
 
     try {
@@ -1195,7 +1148,11 @@ export default function AssignmentsClient({
           </div>
         ) : (
           <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-            <span>{filteredAssignments.length} Assignments Assigned</span>
+            <span>
+              {filteredAssignments.length === 1
+                ? '1 Assignment'
+                : `${filteredAssignments.length} Assignments`}
+            </span>
           </div>
         )}
 
@@ -1279,11 +1236,11 @@ export default function AssignmentsClient({
                     <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold tracking-wider text-slate-600 uppercase">
                       {assignment.className || 'Class Assignment'}
                     </span>
-                    <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                      {assignment.grading_type === 'points'
-                        ? `${assignment.points || 100} Points`
-                        : '0-4 Mastery'}
-                    </span>
+                    {assignment.grading_type === 'points' && (
+                      <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                        {assignment.points || 100} {isStudent ? 'pts' : 'Points'}
+                      </span>
+                    )}
                     {assignment.subject && (
                       <span className="text-xs text-slate-400">• {assignment.subject}</span>
                     )}
@@ -1363,20 +1320,7 @@ export default function AssignmentsClient({
                   </p>
                 )}
 
-                {/* Objectives chips */}
-                {assignment.objectives && assignment.objectives.length > 0 && (
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-medium text-slate-400">Objectives:</span>
-                    {assignment.objectives.map((obj, i) => (
-                      <span
-                        key={i}
-                        className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700"
-                      >
-                        {obj}
-                      </span>
-                    ))}
-                  </div>
-                )}
+
 
                 {/* Student Revision Notice */}
                 {isStudent && studentSub?.status === 'revision_requested' && studentSub.revision_note && (
@@ -1386,24 +1330,7 @@ export default function AssignmentsClient({
                   </div>
                 )}
 
-                {/* Allowed Submission Method Chips */}
-                <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-medium text-slate-400">Allowed:</span>
-                  {(assignment.submission_types || []).map((methodKey) => {
-                    const method = SUBMISSION_METHODS.find((m) => m.id === methodKey)
-                    if (!method) return null
-                    const Icon = method.icon
-                    return (
-                      <span
-                        key={methodKey}
-                        className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600"
-                      >
-                        <Icon className="h-3 w-3 text-slate-400" />
-                        <span>{method.label}</span>
-                      </span>
-                    )
-                  })}
-                </div>
+
 
                 {/* Bottom Action Row & Progress Bar */}
                 <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1440,17 +1367,17 @@ export default function AssignmentsClient({
                         />
                       </div>
                     </div>
-                  ) : (
+                  ) : studentSub?.submitted_at ? (
                     <div className="text-xs text-slate-500">
-                      {studentSub?.submitted_at
-                        ? `Handed in ${new Date(studentSub.submitted_at).toLocaleDateString([], {
-                            month: 'short',
-                            day: 'numeric',
-                            hour: 'numeric',
-                            minute: '2-digit',
-                          })}`
-                        : 'Not yet submitted'}
+                      {`Handed in ${new Date(studentSub.submitted_at).toLocaleDateString([], {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      })}`}
                     </div>
+                  ) : (
+                    <div />
                   )}
 
                   {/* Action buttons */}
@@ -3202,107 +3129,7 @@ export default function AssignmentsClient({
                 )}
               </div>
 
-              {/* Community Accessibility Audit Template */}
-              <div className="rounded-[11px] border border-emerald-200 bg-emerald-50/50 p-4">
-                <div className="flex items-center gap-2">
-                  <Globe className="h-4 w-4 text-emerald-600" />
-                  <span className="text-xs font-bold text-slate-900">
-                    Community Accessibility Audit Checklist (Optional)
-                  </span>
-                </div>
-                <p className="mt-1 text-[11px] text-slate-500">
-                  Record structured field observations if this is a Friday community investigation or accessibility audit.
-                </p>
 
-                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-700">
-                      Location / Facility Name
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Tokyo Metropolitan Central Library"
-                      value={studentLocationName}
-                      onChange={(e) => setStudentLocationName(e.target.value)}
-                      className="mt-1 w-full rounded-[9px] border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-700">
-                      City, Country
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Tokyo, Japan"
-                      value={studentCityCountry}
-                      onChange={(e) => setStudentCityCountry(e.target.value)}
-                      className="mt-1 w-full rounded-[9px] border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
-                    />
-                  </div>
-                </div>
-
-                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={studentWheelchairAccess}
-                      onChange={(e) => setStudentWheelchairAccess(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                    />
-                    <span>Wheelchair Accessible (Ramps / Elevators)</span>
-                  </label>
-                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={studentTactilePaving}
-                      onChange={(e) => setStudentTactilePaving(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                    />
-                    <span>Tactile Paving for Visually Impaired</span>
-                  </label>
-                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={studentSensoryFriendly}
-                      onChange={(e) => setStudentSensoryFriendly(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                    />
-                    <span>Sensory Friendly / Quiet Spaces</span>
-                  </label>
-                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={studentMultilingualSigns}
-                      onChange={(e) => setStudentMultilingualSigns(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                    />
-                    <span>Multilingual Signage / Braille</span>
-                  </label>
-                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer sm:col-span-2">
-                    <input
-                      type="checkbox"
-                      checked={studentFreePublicAccess}
-                      onChange={(e) => setStudentFreePublicAccess(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                    />
-                    <span>Free Public Access (No entry fee required)</span>
-                  </label>
-                </div>
-              </div>
-
-              {/* Student Reflection Note */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-600">
-                  Student Reflection Note (Optional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Added an extra drop tower to test speed!"
-                  value={studentReflectionNote}
-                  onChange={(e) => setStudentReflectionNote(e.target.value)}
-                  className="mt-1 w-full rounded-[9px] border border-slate-200 px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
-                />
-              </div>
 
               {/* Action Buttons */}
               <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:items-center sm:justify-end">
