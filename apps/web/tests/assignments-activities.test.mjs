@@ -375,3 +375,168 @@ test('AssignmentsClient handles builder, speedgrader, and student station', () =
   // Student submission station
   assert.match(clientSrc, /Submit Assignment/)
 })
+
+// -----------------------------------------------------------------------------
+// 7. Resilient Database Error Handling & Fallback for template_materials
+// -----------------------------------------------------------------------------
+test('createAssignment retries without template_materials when column is missing (code 42703)', async () => {
+  const server = loadTypescript(file('src/lib/assignments-server.ts'), {
+    'server-only': {},
+  })
+
+  let attempt = 0
+  const payloads = []
+  const fakeDb = {
+    from: () => ({
+      insert: (payload) => {
+        attempt++
+        payloads.push(payload)
+        return {
+          select: () => ({
+            single: () => {
+              if (attempt === 1) {
+                return Promise.resolve({
+                  data: null,
+                  error: {
+                    code: '42703',
+                    message: 'column "template_materials" of relation "assignments" does not exist',
+                  },
+                })
+              }
+              return Promise.resolve({
+                data: { id: 'fallback-id', ...payload },
+                error: null,
+              })
+            },
+          }),
+        }
+      },
+    }),
+  }
+
+  const result = await server.createAssignment(fakeDb, {
+    school_id: 'sch-1',
+    title: 'Test Assignment',
+    template_materials: [{ id: '1', title: 'Worksheet', url: 'https://example.com/doc.pdf', type: 'pdf' }],
+  })
+
+  assert.equal(attempt, 2, 'Should retry after 42703 template_materials error')
+  assert.equal('template_materials' in payloads[0], true, 'First attempt includes template_materials')
+  assert.equal('template_materials' in payloads[1], false, 'Retry payload omits template_materials')
+  assert.equal(result.id, 'fallback-id')
+  assert.deepEqual(result.template_materials, [])
+})
+
+test('createAssignment propagates actual database error message on failure', async () => {
+  const server = loadTypescript(file('src/lib/assignments-server.ts'), {
+    'server-only': {},
+  })
+
+  const fakeDb = {
+    from: () => ({
+      insert: () => ({
+        select: () => ({
+          single: () =>
+            Promise.resolve({
+              data: null,
+              error: { code: '23505', message: 'duplicate key value violates unique constraint' },
+            }),
+        }),
+      }),
+    }),
+  }
+
+  await assert.rejects(
+    () => server.createAssignment(fakeDb, { school_id: 'sch-1', title: 'Dup' }),
+    /duplicate key value violates unique constraint/,
+  )
+})
+
+test('updateAssignment retries without template_materials when column is missing (code 42703)', async () => {
+  const server = loadTypescript(file('src/lib/assignments-server.ts'), {
+    'server-only': {},
+  })
+
+  let attempt = 0
+  const payloads = []
+  const fakeDb = {
+    from: () => ({
+      update: (patch) => {
+        attempt++
+        payloads.push(patch)
+        return {
+          eq: () => ({
+            eq: () => ({
+              select: () => ({
+                single: () => {
+                  if (attempt === 1) {
+                    return Promise.resolve({
+                      data: null,
+                      error: {
+                        code: '42703',
+                        message: 'column "template_materials" of relation "assignments" does not exist',
+                      },
+                    })
+                  }
+                  return Promise.resolve({
+                    data: { id: 'update-id', school_id: 'sch-1', ...patch },
+                    error: null,
+                  })
+                },
+              }),
+            }),
+          }),
+        }
+      },
+    }),
+  }
+
+  const result = await server.updateAssignment(fakeDb, 'sch-1', 'update-id', {
+    title: 'Updated Assignment',
+    template_materials: [{ id: '1', title: 'Doc', url: 'https://example.com/test', type: 'generic' }],
+  })
+
+  assert.equal(attempt, 2, 'Should retry after 42703 template_materials error on update')
+  assert.equal('template_materials' in payloads[0], true)
+  assert.equal('template_materials' in payloads[1], false)
+  assert.equal(result.id, 'update-id')
+  assert.deepEqual(result.template_materials, [])
+})
+
+test('updateAssignment propagates actual database error message on failure', async () => {
+  const server = loadTypescript(file('src/lib/assignments-server.ts'), {
+    'server-only': {},
+  })
+
+  const fakeDb = {
+    from: () => ({
+      update: () => ({
+        eq: () => ({
+          eq: () => ({
+            select: () => ({
+              single: () =>
+                Promise.resolve({
+                  data: null,
+                  error: { code: '23503', message: 'foreign key constraint violation' },
+                }),
+            }),
+          }),
+        }),
+      }),
+    }),
+  }
+
+  await assert.rejects(
+    () => server.updateAssignment(fakeDb, 'sch-1', 'ass-1', { title: 'Bad update' }),
+    /foreign key constraint violation/,
+  )
+})
+
+test('POST & PATCH assignment routes propagate error.message to client response', () => {
+  const postSrc = read('src/app/api/assignments/route.ts')
+  assert.match(postSrc, /return fail\(err instanceof Error \? err\.message : 'Assignment could not be saved\.', 500\)/)
+
+  const patchSrc = read('src/app/api/assignments/[id]/route.ts')
+  assert.match(patchSrc, /return fail\(err instanceof Error \? err\.message : 'Assignment could not be updated\.', 500\)/)
+})
+

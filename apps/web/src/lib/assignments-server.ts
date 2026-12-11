@@ -283,13 +283,29 @@ export async function createAssignment(
     instructions: typeof payload.instructions === 'string' ? payload.instructions : '',
     template_materials: Array.isArray(payload.template_materials) ? payload.template_materials : [],
   }
-  const { data, error } = await db
+  let { data, error } = await db
     .from('assignments')
     .insert(sanitized)
     .select()
     .single()
-  if (error) throw new Error('Assignment could not be saved.')
-  return data as AssignmentRow
+
+  if (error && error.code === '42703' && error.message?.includes('template_materials')) {
+    const { template_materials: _omitted, ...fallbackPayload } = sanitized
+    const retry = await db
+      .from('assignments')
+      .insert(fallbackPayload)
+      .select()
+      .single()
+    data = retry.data
+    error = retry.error
+  }
+
+  if (error) throw new Error(error.message || 'Assignment could not be saved.')
+  const row = data as AssignmentRow
+  if (!row.template_materials) {
+    row.template_materials = []
+  }
+  return row
 }
 
 export async function updateAssignment(
@@ -298,21 +314,40 @@ export async function updateAssignment(
   id: string,
   patch: Partial<CreateAssignmentPayload>,
 ): Promise<AssignmentRow> {
-  if (patch.subject !== undefined) {
-    patch.subject = (typeof patch.subject === 'string' && patch.subject.trim()) ? patch.subject.trim() : 'General'
+  const patchCopy = { ...patch }
+  if (patchCopy.subject !== undefined) {
+    patchCopy.subject = (typeof patchCopy.subject === 'string' && patchCopy.subject.trim()) ? patchCopy.subject.trim() : 'General'
   }
-  if (patch.instructions !== undefined) {
-    patch.instructions = typeof patch.instructions === 'string' ? patch.instructions : ''
+  if (patchCopy.instructions !== undefined) {
+    patchCopy.instructions = typeof patchCopy.instructions === 'string' ? patchCopy.instructions : ''
   }
-  const { data, error } = await db
+  let { data, error } = await db
     .from('assignments')
-    .update({ ...patch, updated_at: new Date().toISOString() })
+    .update({ ...patchCopy, updated_at: new Date().toISOString() })
     .eq('school_id', schoolId)
     .eq('id', id)
     .select()
     .single()
-  if (error) throw new Error('Assignment could not be updated.')
-  return data as AssignmentRow
+
+  if (error && error.code === '42703' && error.message?.includes('template_materials')) {
+    const { template_materials: _omitted, ...fallbackPatch } = patchCopy
+    const retry = await db
+      .from('assignments')
+      .update({ ...fallbackPatch, updated_at: new Date().toISOString() })
+      .eq('school_id', schoolId)
+      .eq('id', id)
+      .select()
+      .single()
+    data = retry.data
+    error = retry.error
+  }
+
+  if (error) throw new Error(error.message || 'Assignment could not be updated.')
+  const row = data as AssignmentRow
+  if (!row.template_materials) {
+    row.template_materials = []
+  }
+  return row
 }
 
 export async function fetchSubmissions(

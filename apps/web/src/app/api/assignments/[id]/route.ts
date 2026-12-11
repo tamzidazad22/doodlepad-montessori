@@ -70,8 +70,8 @@ export async function PATCH(
     if (Array.isArray(rawMaterials)) patch.template_materials = rawMaterials
     const assignment = await updateAssignment(createAdminClient(), access.schoolId, id, patch)
     return NextResponse.json({ assignment })
-  } catch {
-    return fail('Assignment could not be updated.', 500)
+  } catch (err) {
+    return fail(err instanceof Error ? err.message : 'Assignment could not be updated.', 500)
   }
 }
 

@@ -85,6 +85,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ assignment }, { status: 201 })
   } catch (err) {
     await logServerError({ endpoint: 'POST /api/assignments', error: err })
-    return fail('Assignment could not be saved.', 500)
+    return fail(err instanceof Error ? err.message : 'Assignment could not be saved.', 500)
   }
 }
