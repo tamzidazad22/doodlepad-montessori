@@ -127,3 +127,93 @@ test('Powered by Doodlepad footer uses text-[10px] micro-typography', () => {
     'Sidebar footer must use text-[10px] for smaller subtle brand attribution',
   )
 })
+
+test('Sidebar source implements isLinkActive and guards root prefix matching', () => {
+  const source = readSource('src/components/layout/Sidebar.tsx')
+
+  assert.ok(source.includes('const isLinkActive ='), 'Must define isLinkActive helper')
+  assert.ok(
+    source.includes("l.href === '/parents' || l.href === '/dashboard'"),
+    'Must prevent generic root paths (/parents, /dashboard) from prefix-matching subroutes in other groups',
+  )
+  assert.ok(
+    source.includes("const lastLocationRef = useRef('')"),
+    'lastLocationRef must be initialized to empty string to ensure route sync on mount',
+  )
+  assert.ok(
+    source.includes('if (activeTitledGroup) return activeTitledGroup'),
+    'selectedModule initial state must respect activeTitledGroup',
+  )
+})
+
+test('Active module and group resolution for parent and operator roles', () => {
+  const resolveActiveGroup = (role, path, tab = '') => {
+    const section = nav.navigationSection(role, path, tab)
+    const groups = nav.primaryNavigation(role, 'microschool')
+    const titledGroups = groups.filter((g) => Boolean(g.groupTitle))
+
+    const isLinkActive = (l) => {
+      if (path === '/staff' && section === 'timesheets' && l.section === 'staff') return false
+      if (section && l.section && section === l.section) return true
+      if (path === l.href) return true
+      // Do not let generic root paths ('/parents', '/dashboard') prefix-match subroutes in other groups
+      if (l.href === '/parents' || l.href === '/dashboard') return false
+      return nav.matchesPath(path, l.href)
+    }
+
+    const isGroupActive = (group) => group.links.some(isLinkActive)
+    const activeGroup = titledGroups.find((g) => isGroupActive(g))?.groupTitle
+    const allActive = titledGroups.filter((g) => isGroupActive(g)).map((g) => g.groupTitle)
+
+    return { activeGroup, allActive, isGroupActive, titledGroups }
+  }
+
+  // Parent Portal routes
+  const parentCases = [
+    { path: '/parents', expected: 'My Child' },
+    { path: '/parents/feed', expected: 'My Child' },
+    { path: '/parents/schedule', expected: 'My Child' },
+    { path: '/parents/family', expected: 'Family & School', forbidden: 'My Child' },
+    { path: '/parents/messages', expected: 'Family & School', forbidden: 'My Child' },
+    { path: '/parents/billing', expected: 'Family & School', forbidden: 'My Child' },
+    { path: '/parents/education', expected: 'Family & School', forbidden: 'My Child' },
+    { path: '/forms', expected: 'Family & School', forbidden: 'My Child' },
+  ]
+
+  for (const { path: routePath, expected, forbidden } of parentCases) {
+    const { activeGroup, allActive } = resolveActiveGroup('parent', routePath)
+    assert.equal(
+      activeGroup,
+      expected,
+      `For parent on ${routePath}, active group must be "${expected}", got "${activeGroup}"`,
+    )
+    if (forbidden) {
+      assert.ok(
+        !allActive.includes(forbidden),
+        `For parent on ${routePath}, "${forbidden}" must NOT be active, but was included in: ${allActive.join(', ')}`,
+      )
+    }
+  }
+
+  // Operator routes
+  const operatorCases = [
+    { path: '/dashboard', expected: 'Overview' },
+    { path: '/parents', expected: 'Communication', forbidden: 'Overview' },
+    { path: '/students', expected: 'Students & Admissions' },
+  ]
+
+  for (const { path: routePath, expected, forbidden } of operatorCases) {
+    const { activeGroup, allActive } = resolveActiveGroup('operator', routePath)
+    assert.equal(
+      activeGroup,
+      expected,
+      `For operator on ${routePath}, active group must be "${expected}", got "${activeGroup}"`,
+    )
+    if (forbidden) {
+      assert.ok(
+        !allActive.includes(forbidden),
+        `For operator on ${routePath}, "${forbidden}" must NOT be active, but was included in: ${allActive.join(', ')}`,
+      )
+    }
+  }
+})

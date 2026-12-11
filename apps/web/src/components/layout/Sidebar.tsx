@@ -250,11 +250,16 @@ export function Sidebar({
   }
 
   // Helper to determine if a group contains the current active route
-  const isGroupActive = (group: NavGroup) =>
-    group.links.some((l) => {
-      if (path === '/staff' && section === 'timesheets' && l.section === 'staff') return false
-      return section === l.section || path === l.href || matchesPath(path, l.href)
-    })
+  const isLinkActive = (l: NavGroup['links'][0]) => {
+    if (path === '/staff' && section === 'timesheets' && l.section === 'staff') return false
+    if (section && l.section && section === l.section) return true
+    if (path === l.href) return true
+    // Do not let generic root paths ('/parents', '/dashboard') prefix-match subroutes in other groups
+    if (l.href === '/parents' || l.href === '/dashboard') return false
+    return matchesPath(path, l.href)
+  }
+
+  const isGroupActive = (group: NavGroup) => group.links.some(isLinkActive)
 
   const titledGroups = groups.filter((g) => Boolean(g.groupTitle))
   const activeTitledGroup = titledGroups.find((g) => isGroupActive(g))?.groupTitle
@@ -264,6 +269,7 @@ export function Sidebar({
       try {
         const stored = localStorage.getItem('doodlepad:sidebar-module')
         if (stored === 'all') return 'all'
+        if (activeTitledGroup) return activeTitledGroup
         if (stored && titledGroups.some((g) => g.groupTitle === stored)) {
           return stored
         }
@@ -271,7 +277,7 @@ export function Sidebar({
         // Storage not available
       }
     }
-    return 'all'
+    return activeTitledGroup || 'all'
   })
 
   // Validate that selectedModule is 'all' or in titledGroups
@@ -280,7 +286,7 @@ export function Sidebar({
   const effectiveSelectedModule = isSelectedModuleValid ? selectedModule : 'all'
 
   // Auto-sync selected module when route changes to another module
-  const lastLocationRef = useRef(`${path}:${section}`)
+  const lastLocationRef = useRef('')
   useEffect(() => {
     const currentLocation = `${path}:${section}`
     if (lastLocationRef.current !== currentLocation) {
