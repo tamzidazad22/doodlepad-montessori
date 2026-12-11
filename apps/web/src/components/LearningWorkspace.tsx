@@ -13,7 +13,7 @@ import { ResourceEditor, ResourceLinks, isImageResource } from '@/components/Lea
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
 import MasteryRubricView from '@/components/mastery/MasteryRubricView'
 import { buildMasteryByStudent } from '@/lib/mastery-progress'
-import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download, Paperclip, ChevronDown, ChevronRight } from 'lucide-react'
+import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download, Paperclip, ChevronDown, ChevronRight, FileText } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { STARTER_ACTIVITY_PRESETS, extractActivityTags } from '@/lib/starter-activities'
 import { detectMeetingProvider, detectInteractiveResource } from '@/lib/virtual-classroom'
@@ -224,6 +224,8 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     [record, setRecord] = useState<LearningRecord | null>(null),
     [showAll, setShowAll] = useState(false),
     [legacy, setLegacy] = useState('')
+  const [sessionStep, setSessionStep] = useState<1 | 2 | 3>(1)
+  const [sessionTabs, setSessionTabs] = useState<Record<string, 'overview' | 'materials' | 'whiteboard' | 'attendance' | 'notes'>>({})
   const [sessionActivitySearch, setSessionActivitySearch] = useState('')
   const [showSwapActivityPicker, setShowSwapActivityPicker] = useState(false)
   const [showActivityPicker, setShowActivityPicker] = useState(false)
@@ -675,6 +677,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     setSession(null)
     setRecord(null)
     setSeriesMode(false)
+    setSessionStep(1)
     setDirty(false)
     setError('')
   }
@@ -766,6 +769,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     setShowMaterialsSection(false)
     setShowRosterSection(false)
     setSeriesMode(false)
+    setSessionStep(1)
     const defaultStart = addDays(mondayOf(todayIn(data?.timeZone || DEFAULT_TIME_ZONE)), 7)
     setSeries({
       title: '',
@@ -788,6 +792,31 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
   const updateSession = (patch: Partial<SessionForm>) => {
     setSession((s) => (s ? { ...s, ...patch } : null))
     setError('')
+    setDirty(true)
+  }
+  const applyDurationPreset = (minutes: number) => {
+    setSession((curr) => {
+      if (!curr) return null
+      let startIso = curr.starts_at
+      if (!startIso) {
+        const now = new Date()
+        now.setMinutes(0, 0, 0)
+        now.setHours(now.getHours() + 1)
+        const pad = (n: number) => String(n).padStart(2, '0')
+        startIso = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`
+      }
+      const [dPart, tPart] = startIso.split('T')
+      if (dPart && tPart) {
+        const [year, month, day] = dPart.split('-').map(Number)
+        const [hours, mins] = tPart.split(':').map(Number)
+        const startDate = new Date(year, month - 1, day, hours, mins)
+        const endDate = new Date(startDate.getTime() + minutes * 60 * 1000)
+        const pad = (n: number) => String(n).padStart(2, '0')
+        const endStr = `${endDate.getFullYear()}-${pad(endDate.getMonth() + 1)}-${pad(endDate.getDate())}T${pad(endDate.getHours())}:${pad(endDate.getMinutes())}`
+        return { ...curr, starts_at: startIso, ends_at: endStr }
+      }
+      return curr
+    })
     setDirty(true)
   }
   const updateRecord = (patch: Partial<LearningRecord>) => {
@@ -1337,925 +1366,1127 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
       )}
       {activity && !activity.id && renderActivityForm(false)}
       {session && (
-        <form
-          className={panel}
-          onSubmit={async (e) => {
-            e.preventDefault()
-            if (seriesMode && !session.id) {
-              if (!session.class_id) {
-                setError('Choose a class for this series.')
-                return
-              }
-              if (!session.student_ids.length || !session.guide_ids.length) {
-                setError(`Choose at least one student and teacher from ${cls?.name || 'this class'}.`)
-                return
-              }
-              if (seriesPreview.error) {
-                setError(seriesPreview.error)
-                return
-              }
-              if (!seriesPreview.drafts.length) {
-                setError('No sessions match these settings. Adjust the days or dates.')
-                return
-              }
-              const payloadSessions = seriesPreview.drafts.map((d) => ({
-                class_id: d.class_id,
-                activity_id: null,
-                title: d.title,
-                topic: d.topic,
-                custom_topic: d.custom_topic,
-                student_ids: d.student_ids,
-                guide_ids: d.guide_ids,
-                starts_at: d.starts_at,
-                ends_at: d.ends_at,
-                timezone: d.timezone,
-                status: 'planned' as const,
-                private_notes: session.private_notes || d.private_notes || '',
-                resources: session.resources || [],
-                adaptations: {},
-              }))
-              const count = payloadSessions.length
-              if (
-                await save({
-                  action: 'batch_sessions',
-                  class_id: session.class_id,
-                  sessions: payloadSessions,
-                })
-              ) {
-                setNotice(
-                  `${count} session${count === 1 ? '' : 's'} scheduled successfully for ${cls?.name || 'this class'}. You can attach or customize activities for individual sessions anytime from the calendar.`,
-                )
-                setSession(null)
-                setSeriesMode(false)
-              }
-              return
-            }
-            if (!session.student_ids.length) {
-              setError(`Choose at least one student from ${cls?.name || 'this class'}.`)
-              return
-            }
-            if (!session.guide_ids.length) {
-              setError(`Choose at least one teacher from ${cls?.name || 'this class'}.`)
-              return
-            }
-            if (!session.activity_id && !session.title?.trim() && !session.custom_topic?.trim()) {
-              setError('Choose an activity or enter a session topic/title.')
-              return
-            }
-            try {
-              if (
-                await save({
-                  action: 'session',
-                  ...session,
-                  title: session.title || session.custom_topic || '',
-                  custom_topic: session.custom_topic || session.title || '',
-                  starts_at: zonedIso(session.starts_at, session.timezone),
-                  ends_at: zonedIso(session.ends_at, session.timezone),
-                })
-              )
-                setSession(null)
-            } catch (e) {
-              setError(e instanceof Error ? e.message : 'Check the times.')
-            }
-          }}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-bold text-base text-[var(--navy)]">
-                  {session.id ? 'Plan & Schedule Session' : 'Schedule New Session'}
-                </h3>
-                {session.activity_id ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                    <BookOpen className="h-3 w-3" />
-                    Curriculum Activity Attached
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
-                    <Layers className="h-3 w-3" />
-                    Standalone Learning Block
-                  </span>
-                )}
-              </div>
-              {(session.title || session.custom_topic) && (
-                <p className="text-sm font-semibold text-slate-700 mt-0.5">
-                  Subject / Topic: {session.title || session.custom_topic}
-                </p>
-              )}
-            </div>
-            {session.id && (
-              <span className="text-xs text-slate-500">
-                Session ID: {session.id.slice(0, 8)}…
-              </span>
-            )}
-          </div>
-
-          {!session.id && (
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setSeriesMode(false)}
-                className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
-                  !seriesMode
-                    ? 'bg-[var(--navy)] text-white'
-                    : 'bg-[var(--bg-soft)] text-[var(--slate)] hover:text-[var(--navy)]'
-                }`}
-              >
-                Standalone session
-              </button>
-              <button
-                type="button"
-                onClick={() => setSeriesMode(true)}
-                className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
-                  seriesMode
-                    ? 'bg-[var(--navy)] text-white'
-                    : 'bg-[var(--bg-soft)] text-[var(--slate)] hover:text-[var(--navy)]'
-                }`}
-              >
-                Course / subject series
-              </button>
-            </div>
-          )}
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="text-sm">
-              Class
-              <select
-                required
-                disabled={Boolean(session.id)}
-                className={select}
-                value={session.class_id}
-                onChange={(e) => {
-                  const c = data.classes.find((c) => c.id === e.target.value)
-                  updateSession({
-                    class_id: e.target.value,
-                    student_ids: activeRosterIds(c?.student_ids, data.students),
-                    guide_ids: activeRosterIds(c?.guide_ids, data.teachers),
-                    adaptations: {},
-                  })
-                }}
-              >
-                <option value="">Choose class</option>
-                {data.classes
-                  .filter((c) => !c.archived)
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-
-            {!seriesMode && (
-              <div className="space-y-1">
-                <label className="text-sm font-medium text-slate-700">
-                  Session Topic / Subject Title
-                </label>
-                <Input
-                  placeholder="e.g. Mathematics, Morning Circle, Science Workshop..."
-                  value={session.title || session.custom_topic || ''}
-                  onChange={(e) =>
-                    updateSession({
-                      title: e.target.value,
-                      custom_topic: e.target.value,
-                    })
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto animate-fade-in">
+          <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault()
+                if (sessionStep === 1) {
+                  if (!session.class_id) {
+                    setError('Choose a class for this session.')
+                    return
                   }
-                  className="text-sm"
-                  required={!session.activity_id}
-                />
-                {!session.activity_id && (
-                  <p className="text-xs text-slate-500">
-                    Runs as an independent learning block (activities can be attached below anytime).
+                  if (!seriesMode && !session.title?.trim() && !session.custom_topic?.trim() && !session.activity_id) {
+                    setError('Choose an activity or enter a session topic/title.')
+                    return
+                  }
+                  if (seriesMode && !series.title.trim()) {
+                    setError('Enter a subject / topic title for the series.')
+                    return
+                  }
+                  setError('')
+                  setSessionStep(2)
+                  return
+                }
+                if (sessionStep === 2) {
+                  setError('')
+                  setSessionStep(3)
+                  return
+                }
+                // Step 3: Final submit
+                if (seriesMode && !session.id) {
+                  if (!session.class_id) {
+                    setError('Choose a class for this series.')
+                    return
+                  }
+                  if (!session.student_ids.length || !session.guide_ids.length) {
+                    setError(`Choose at least one student and teacher from ${cls?.name || 'this class'}.`)
+                    return
+                  }
+                  if (seriesPreview.error) {
+                    setError(seriesPreview.error)
+                    return
+                  }
+                  if (!seriesPreview.drafts.length) {
+                    setError('No sessions match these settings. Adjust the days or dates.')
+                    return
+                  }
+                  const payloadSessions = seriesPreview.drafts.map((d) => ({
+                    class_id: d.class_id,
+                    activity_id: null,
+                    title: d.title,
+                    topic: d.topic,
+                    custom_topic: d.custom_topic,
+                    student_ids: d.student_ids,
+                    guide_ids: d.guide_ids,
+                    starts_at: d.starts_at,
+                    ends_at: d.ends_at,
+                    timezone: d.timezone,
+                    status: 'planned' as const,
+                    private_notes: session.private_notes || d.private_notes || '',
+                    resources: session.resources || [],
+                    adaptations: {},
+                  }))
+                  const count = payloadSessions.length
+                  if (
+                    await save({
+                      action: 'batch_sessions',
+                      class_id: session.class_id,
+                      sessions: payloadSessions,
+                    })
+                  ) {
+                    setNotice(
+                      `${count} session${count === 1 ? '' : 's'} scheduled successfully for ${cls?.name || 'this class'}. You can attach or customize activities for individual sessions anytime from the calendar.`,
+                    )
+                    setSession(null)
+                    setSeriesMode(false)
+                    setSessionStep(1)
+                  }
+                  return
+                }
+                if (!session.student_ids.length) {
+                  setError(`Choose at least one student from ${cls?.name || 'this class'}.`)
+                  return
+                }
+                if (!session.guide_ids.length) {
+                  setError(`Choose at least one teacher from ${cls?.name || 'this class'}.`)
+                  return
+                }
+                if (!session.activity_id && !session.title?.trim() && !session.custom_topic?.trim()) {
+                  setError('Choose an activity or enter a session topic/title.')
+                  return
+                }
+                try {
+                  if (
+                    await save({
+                      action: 'session',
+                      ...session,
+                      title: session.title || session.custom_topic || '',
+                      custom_topic: session.custom_topic || session.title || '',
+                      starts_at: zonedIso(session.starts_at, session.timezone),
+                      ends_at: zonedIso(session.ends_at, session.timezone),
+                    })
+                  ) {
+                    setSession(null)
+                    setSessionStep(1)
+                  }
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : 'Check the times.')
+                }
+              }}
+              className="flex flex-col flex-1 min-h-0"
+            >
+              {/* Modal Header */}
+              <div className="flex items-center justify-between border-b border-[var(--line)] px-6 py-4 bg-slate-50/80">
+                <div>
+                  <h3 className="font-bold text-lg text-[var(--navy)]">
+                    {session.id ? 'Edit Session' : 'Schedule a Session'}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Step {sessionStep} of 3: {sessionStep === 1 ? 'Details & Timing' : sessionStep === 2 ? 'Content & Materials' : 'Roster & Review'}
                   </p>
-                )}
-              </div>
-            )}
-          </div>
-
-          {seriesMode && !session.id && (
-            <div className="space-y-4 rounded-xl border border-[var(--line)] bg-slate-50/50 p-4">
-              <div>
-                <h4 className="text-sm font-bold text-[var(--navy)] flex items-center gap-1.5">
-                  <Layers className="h-4 w-4 text-[var(--emerald-dark)]" />
-                  Course / subject series
-                </h4>
-                <p className="text-xs text-slate-500">
-                  Schedule a whole subject at once. Doodlepad creates one planned session per chosen day.
-                </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={close}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700 transition-colors"
+                  aria-label="Close"
+                >
+                  <X className="h-5 w-5" />
+                </button>
               </div>
 
-              <div className="space-y-1">
-                <label className="text-sm font-medium text-slate-700">Subject / topic title</label>
-                <Input
-                  placeholder="e.g. Algebra Foundations, Term 1 Reading..."
-                  value={series.title}
-                  onChange={(e) => updateSeries({ title: e.target.value })}
-                  className="text-sm"
-                />
-                {cls?.custom_subjects?.length ? (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {cls.custom_subjects.map((subject) => (
-                      <button
-                        key={subject.id}
-                        type="button"
-                        onClick={() =>
-                          updateSeries({
-                            title: subject.name,
-                            daysOfWeek:
-                              subject.preferred_days && subject.preferred_days.length
-                                ? subject.preferred_days.map((d) => d.toLowerCase())
-                                : series.daysOfWeek,
-                            time: subject.default_time || series.time,
-                            durationMinutes: subject.duration_minutes || series.durationMinutes,
-                          })
-                        }
-                        className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                          series.title === subject.name
-                            ? 'border-[var(--emerald-dark)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
-                            : 'border-[var(--line)] bg-white text-[var(--slate)] hover:text-[var(--navy)]'
-                        }`}
-                      >
-                        {subject.name}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-sm font-medium text-slate-700">Recurring days</label>
-                <div className="flex flex-wrap gap-2">
-                  {([
-                    ['monday', 'Mon'],
-                    ['tuesday', 'Tue'],
-                    ['wednesday', 'Wed'],
-                    ['thursday', 'Thu'],
-                    ['friday', 'Fri'],
-                    ['saturday', 'Sat'],
-                    ['sunday', 'Sun'],
-                  ] as const).map(([value, labelText]) => {
-                    const on = series.daysOfWeek.includes(value)
+              {/* 3-Step Stepper Navigation */}
+              <div className="border-b border-[var(--line)] bg-white px-6 py-2.5">
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { step: 1, label: 'Details & Timing' },
+                    { step: 2, label: 'Content & Materials' },
+                    { step: 3, label: 'Roster & Review' },
+                  ].map(({ step, label }) => {
+                    const active = sessionStep === step
+                    const completed = sessionStep > step
                     return (
                       <button
-                        key={value}
+                        key={step}
                         type="button"
-                        onClick={() =>
-                          updateSeries({
-                            daysOfWeek: on
-                              ? series.daysOfWeek.filter((d) => d !== value)
-                              : [...series.daysOfWeek, value],
-                          })
-                        }
-                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                          on
-                            ? 'bg-[var(--navy)] text-white'
-                            : 'bg-white border border-[var(--line)] text-[var(--slate)] hover:text-[var(--navy)]'
+                        onClick={() => {
+                          if (step < sessionStep) {
+                            setError('')
+                            setSessionStep(step as 1 | 2 | 3)
+                          } else if (step === 2 && sessionStep === 1) {
+                            if (!session.class_id) {
+                              setError('Choose a class for this session.')
+                              return
+                            }
+                            if (!seriesMode && !session.title?.trim() && !session.custom_topic?.trim() && !session.activity_id) {
+                              setError('Choose an activity or enter a session topic/title.')
+                              return
+                            }
+                            if (seriesMode && !series.title.trim()) {
+                              setError('Enter a subject / topic title for the series.')
+                              return
+                            }
+                            setError('')
+                            setSessionStep(2)
+                          } else if (step === 3) {
+                            if (!session.class_id) {
+                              setError('Choose a class for this session.')
+                              return
+                            }
+                            if (!seriesMode && !session.title?.trim() && !session.custom_topic?.trim() && !session.activity_id) {
+                              setError('Choose an activity or enter a session topic/title.')
+                              return
+                            }
+                            if (seriesMode && !series.title.trim()) {
+                              setError('Enter a subject / topic title for the series.')
+                              return
+                            }
+                            setError('')
+                            setSessionStep(3)
+                          }
+                        }}
+                        className={`flex items-center gap-2 pb-1 text-xs font-semibold border-b-2 transition-colors text-left ${
+                          active
+                            ? 'border-[var(--navy)] text-[var(--navy)]'
+                            : completed
+                              ? 'border-emerald-500 text-emerald-700'
+                              : 'border-transparent text-slate-400 hover:text-slate-600'
                         }`}
                       >
-                        {labelText}
+                        <span
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                            active
+                              ? 'bg-[var(--navy)] text-white'
+                              : completed
+                                ? 'bg-emerald-500 text-white'
+                                : 'bg-slate-100 text-slate-500'
+                          }`}
+                        >
+                          {completed ? '✓' : step}
+                        </span>
+                        <span className="truncate">{label}</span>
                       </button>
                     )
                   })}
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-3">
-                <label className="text-sm">
-                  Start time
-                  <Input
-                    type="time"
-                    value={series.time}
-                    onChange={(e) => updateSeries({ time: e.target.value })}
-                  />
-                </label>
-                <label className="text-sm">
-                  Duration
-                  <select
-                    className={select}
-                    value={series.durationMinutes}
-                    onChange={(e) => updateSeries({ durationMinutes: Number(e.target.value) })}
-                  >
-                    {[30, 45, 60, 90, 120].map((m) => (
-                      <option key={m} value={m}>
-                        {m} minutes
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="text-sm">
-                  Starting date
-                  <Input
-                    type="date"
-                    value={series.startDate}
-                    onChange={(e) => updateSeries({ startDate: e.target.value })}
-                  />
-                </label>
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-700">Series length</label>
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                  <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="radio"
-                      name="series-length"
-                      checked={series.lengthMode === 'count'}
-                      onChange={() => updateSeries({ lengthMode: 'count' })}
-                    />
-                    By number of sessions
-                    <Input
-                      type="number"
-                      min={1}
-                      max={200}
-                      disabled={series.lengthMode !== 'count'}
-                      value={series.totalSessions}
-                      onChange={(e) => updateSeries({ totalSessions: Number(e.target.value) })}
-                      className="w-20"
-                    />
-                  </label>
-                  <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="radio"
-                      name="series-length"
-                      checked={series.lengthMode === 'range'}
-                      onChange={() => updateSeries({ lengthMode: 'range' })}
-                    />
-                    By term / end date
-                    <Input
-                      type="date"
-                      disabled={series.lengthMode !== 'range'}
-                      value={series.endDate}
-                      onChange={(e) => updateSeries({ endDate: e.target.value })}
-                    />
-                  </label>
-                </div>
-              </div>
-
-              <div
-                className={`rounded-lg p-3 text-sm ${
-                  seriesPreview.error
-                    ? 'bg-amber-50 text-amber-900'
-                    : seriesPreview.drafts.length
-                      ? 'bg-emerald-50 text-[var(--emerald-dark)]'
-                      : 'bg-[var(--bg-soft)] text-[var(--slate)]'
-                }`}
-              >
-                {seriesPreview.error ? (
-                  <p>{seriesPreview.error}</p>
-                ) : seriesPreview.drafts.length ? (
-                  <p>
-                    <span className="font-semibold">
-                      {seriesPreview.drafts.length} session
-                      {seriesPreview.drafts.length === 1 ? '' : 's'} scheduled:
-                    </span>{' '}
-                    {(() => {
-                      const fmt = (iso: string) =>
-                        new Intl.DateTimeFormat('en-CA', {
-                          timeZone: session.timezone || data.timeZone || DEFAULT_TIME_ZONE,
-                          month: 'short',
-                          day: 'numeric',
-                        }).format(new Date(iso))
-                      const dates = seriesPreview.drafts.map((d) => fmt(d.starts_at))
-                      const lastIso = seriesPreview.drafts[seriesPreview.drafts.length - 1].starts_at
-                      const lastYear = new Intl.DateTimeFormat('en-CA', {
-                        timeZone: session.timezone || data.timeZone || DEFAULT_TIME_ZONE,
-                        year: 'numeric',
-                      }).format(new Date(lastIso))
-                      const lead = dates.slice(0, 3).join(', ')
-                      return dates.length > 4
-                        ? `${lead} … ${dates[dates.length - 1]}, ${lastYear}`
-                        : `${dates.join(', ')}, ${lastYear}`
-                    })()}
+              {/* Modal Body */}
+              <div className="flex-1 overflow-y-auto p-6 space-y-4">
+                {error && (
+                  <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                    {error}
                   </p>
-                ) : (
-                  <p>Add a title, days, and length to preview the schedule.</p>
                 )}
-              </div>
-            </div>
-          )}
 
-          {!seriesMode && (
-            <>
-              {/* ── Curriculum Activity (collapsed by default) ── */}
-              {session.activity_id ? (
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <BookOpen className="h-4 w-4 text-emerald-600 shrink-0" />
-                    <div className="min-w-0">
-                      <span className="text-xs font-semibold text-emerald-800 block">Curriculum Activity Attached</span>
-                      <span className="text-sm font-bold text-[var(--navy)] truncate block">
-                        {data.activities.find((a) => a.id === session.activity_id)?.title || 'Activity'}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => { setShowActivityPicker(true); setShowSwapActivityPicker(true) }}
-                      className="text-xs"
-                    >
-                      Swap
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => { updateSession({ activity_id: null }); setShowActivityPicker(false); setShowSwapActivityPicker(false) }}
-                      className="text-xs text-slate-600 hover:text-red-600"
-                    >
-                      <X className="h-3 w-3" />
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setShowActivityPicker((v) => !v)}
-                  className={`flex w-full items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors ${
-                    showActivityPicker
-                      ? 'border-[var(--navy)] bg-[var(--bg-soft)] text-[var(--navy)]'
-                      : 'border-[var(--line)] bg-white text-slate-600 hover:text-[var(--navy)] hover:border-slate-300'
-                  }`}
-                >
-                  <BookOpen className="h-4 w-4" />
-                  {showActivityPicker ? 'Hide Activity Picker' : '+ Attach Curriculum Activity'}
-                </button>
-              )}
+                {/* Step 1: Details & Timing */}
+                {sessionStep === 1 && (
+                  <div className="space-y-4">
+                    {!session.id && (
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSeriesMode(false)}
+                          className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+                            !seriesMode
+                              ? 'bg-[var(--navy)] text-white'
+                              : 'bg-slate-100 text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          Single session
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSeriesMode(true)}
+                          className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+                            seriesMode
+                              ? 'bg-[var(--navy)] text-white'
+                              : 'bg-slate-100 text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          Course / subject series
+                        </button>
+                      </div>
+                    )}
 
-              {/* Activity search picker */}
-              {((showActivityPicker && !session.activity_id) || showSwapActivityPicker) ? (
-                <div className="space-y-2.5 rounded-xl border border-[var(--line)] bg-slate-50/50 p-4">
-                  <div className="flex items-center gap-2">
-                    <div className="relative flex-1">
-                      <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-                      <Input
-                        placeholder="Search curriculum activities (title, unit, objectives)..."
-                        value={sessionActivitySearch}
-                        onChange={(e) => setSessionActivitySearch(e.target.value)}
-                        className="pl-8 text-xs bg-white"
-                      />
+                    <div className="space-y-1">
+                      <label className="text-sm font-medium text-slate-700">
+                        Class <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        required
+                        disabled={Boolean(session.id)}
+                        className={select}
+                        value={session.class_id}
+                        onChange={(e) => {
+                          const c = data.classes.find((c) => c.id === e.target.value)
+                          updateSession({
+                            class_id: e.target.value,
+                            student_ids: activeRosterIds(c?.student_ids, data.students),
+                            guide_ids: activeRosterIds(c?.guide_ids, data.teachers),
+                            adaptations: {},
+                          })
+                        }}
+                      >
+                        <option value="">Choose class</option>
+                        {data.classes
+                          .filter((c) => !c.archived)
+                          .map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                      </select>
                     </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => { setShowActivityPicker(false); setShowSwapActivityPicker(false) }}
-                      className="text-xs"
-                    >
-                      <X className="h-3 w-3 mr-1" />Close
-                    </Button>
-                  </div>
-                  <div className="max-h-56 overflow-y-auto space-y-2 rounded-lg border border-[var(--line)] bg-white p-2">
-                    {(() => {
-                      const q = sessionActivitySearch.trim().toLowerCase()
-                      const allUnarchived = data.activities.filter((a) => !a.archived)
-                      const classActs = available(cls)
-                      const filtered = allUnarchived.filter((act) => {
-                        if (!q) return true
-                        return (
-                          act.title.toLowerCase().includes(q) ||
-                          (act.unit_title && act.unit_title.toLowerCase().includes(q)) ||
-                          (act.instructions && act.instructions.toLowerCase().includes(q)) ||
-                          (act.materials && act.materials.toLowerCase().includes(q)) ||
-                          (act.goals && act.goals.some((g) => g.toLowerCase().includes(q)))
-                        )
-                      })
-                      if (filtered.length === 0) {
-                        return (
-                          <div className="p-3 space-y-2 text-center">
+
+                    {!seriesMode ? (
+                      <>
+                        <div className="space-y-1.5">
+                          <label className="text-sm font-medium text-slate-700">
+                            Session Topic / Subject Title
+                          </label>
+                          <Input
+                            placeholder="e.g. Mathematics, Morning Circle, Science Workshop..."
+                            value={session.title || session.custom_topic || ''}
+                            onChange={(e) =>
+                              updateSession({
+                                title: e.target.value,
+                                custom_topic: e.target.value,
+                              })
+                            }
+                            className="text-sm"
+                            required={!session.activity_id}
+                          />
+                          {cls?.custom_subjects?.length ? (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                              <span className="text-xs text-slate-400 font-medium mr-1">Quick select:</span>
+                              {cls.custom_subjects.map((subject) => (
+                                <button
+                                  key={subject.id}
+                                  type="button"
+                                  onClick={() => {
+                                    updateSession({
+                                      title: subject.name,
+                                      custom_topic: subject.name,
+                                    })
+                                    if (subject.duration_minutes) {
+                                      applyDurationPreset(subject.duration_minutes)
+                                    }
+                                  }}
+                                  className={`rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors ${
+                                    (session.title === subject.name || session.custom_topic === subject.name)
+                                      ? 'border-[var(--emerald-dark)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
+                                      : 'border-[var(--line)] bg-white text-[var(--slate)] hover:text-[var(--navy)]'
+                                  }`}
+                                >
+                                  {subject.name}
+                                </button>
+                              ))}
+                            </div>
+                          ) : null}
+                          {!session.activity_id && (
                             <p className="text-xs text-slate-500">
-                              {q ? 'No curriculum activities match your search.' : 'No curriculum activities in library yet.'}
+                              Runs as an independent learning block (curriculum activities can also be attached in Step 2).
                             </p>
-                            {!q && (
-                              <div className="flex flex-wrap items-center justify-center gap-2">
+                          )}
+                        </div>
+
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <div className="space-y-1">
+                            <label className="text-sm font-medium text-slate-700">Starts</label>
+                            <Input
+                              required
+                              type="datetime-local"
+                              value={session.starts_at}
+                              onChange={(e) => updateSession({ starts_at: e.target.value })}
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-sm font-medium text-slate-700">Ends</label>
+                            <Input
+                              required
+                              type="datetime-local"
+                              value={session.ends_at}
+                              onChange={(e) => updateSession({ ends_at: e.target.value })}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Quick duration presets */}
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                          <span className="text-xs text-slate-500 font-medium mr-1">Duration presets:</span>
+                          {[30, 45, 60, 90, 120].map((m) => (
+                            <button
+                              key={m}
+                              type="button"
+                              onClick={() => applyDurationPreset(m)}
+                              className="rounded-lg border border-[var(--line)] bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors shadow-2xs"
+                            >
+                              {m}m
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="space-y-4 rounded-xl border border-[var(--line)] bg-slate-50/50 p-4">
+                        <div>
+                          <h4 className="text-sm font-bold text-[var(--navy)] flex items-center gap-1.5">
+                            <Layers className="h-4 w-4 text-[var(--emerald-dark)]" />
+                            Course / subject series
+                          </h4>
+                          <p className="text-xs text-slate-500">
+                            Schedule a whole subject at once. Doodlepad creates one planned session per chosen day.
+                          </p>
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-sm font-medium text-slate-700">Subject / topic title</label>
+                          <Input
+                            placeholder="e.g. Algebra Foundations, Term 1 Reading..."
+                            value={series.title}
+                            onChange={(e) => updateSeries({ title: e.target.value })}
+                            className="text-sm"
+                          />
+                          {cls?.custom_subjects?.length ? (
+                            <div className="flex flex-wrap gap-2 pt-1">
+                              {cls.custom_subjects.map((subject) => (
                                 <button
+                                  key={subject.id}
                                   type="button"
-                                  disabled={startingStarterActivities}
-                                  onClick={() => void handleGenerateStarterActivities()}
-                                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-800 disabled:pointer-events-none disabled:opacity-60"
+                                  onClick={() =>
+                                    updateSeries({
+                                      title: subject.name,
+                                      daysOfWeek:
+                                        subject.preferred_days && subject.preferred_days.length
+                                          ? subject.preferred_days.map((d) => d.toLowerCase())
+                                          : series.daysOfWeek,
+                                      time: subject.default_time || series.time,
+                                      durationMinutes: subject.duration_minutes || series.durationMinutes,
+                                    })
+                                  }
+                                  className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                                    series.title === subject.name
+                                      ? 'border-[var(--emerald-dark)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
+                                      : 'border-[var(--line)] bg-white text-[var(--slate)] hover:text-[var(--navy)]'
+                                  }`}
                                 >
-                                  {startingStarterActivities ? 'Adding…' : 'Add Starter Activity Pack (4)'}
+                                  {subject.name}
                                 </button>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-sm font-medium text-slate-700">Recurring days</label>
+                          <div className="flex flex-wrap gap-2">
+                            {([
+                              ['monday', 'Mon'],
+                              ['tuesday', 'Tue'],
+                              ['wednesday', 'Wed'],
+                              ['thursday', 'Thu'],
+                              ['friday', 'Fri'],
+                              ['saturday', 'Sat'],
+                              ['sunday', 'Sun'],
+                            ] as const).map(([value, labelText]) => {
+                              const on = series.daysOfWeek.includes(value)
+                              return (
                                 <button
+                                  key={value}
                                   type="button"
-                                  onClick={() => editActivity()}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+                                  onClick={() =>
+                                    updateSeries({
+                                      daysOfWeek: on
+                                        ? series.daysOfWeek.filter((d) => d !== value)
+                                        : [...series.daysOfWeek, value],
+                                    })
+                                  }
+                                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                    on
+                                      ? 'bg-[var(--navy)] text-white'
+                                      : 'bg-white border border-[var(--line)] text-[var(--slate)] hover:text-[var(--navy)]'
+                                  }`}
                                 >
-                                  <Plus className="h-3 w-3" /> Create new activity
+                                  {labelText}
                                 </button>
-                              </div>
+                              )
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="grid gap-4 sm:grid-cols-3">
+                          <label className="text-sm">
+                            Start time
+                            <Input
+                              type="time"
+                              value={series.time}
+                              onChange={(e) => updateSeries({ time: e.target.value })}
+                            />
+                          </label>
+                          <label className="text-sm">
+                            Duration
+                            <select
+                              className={select}
+                              value={series.durationMinutes}
+                              onChange={(e) => updateSeries({ durationMinutes: Number(e.target.value) })}
+                            >
+                              {[30, 45, 60, 90, 120].map((m) => (
+                                <option key={m} value={m}>
+                                  {m} minutes
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="text-sm">
+                            Starting date
+                            <Input
+                              type="date"
+                              value={series.startDate}
+                              onChange={(e) => updateSeries({ startDate: e.target.value })}
+                            />
+                          </label>
+                        </div>
+
+                        <div className="space-y-2">
+                          <label className="text-sm font-medium text-slate-700">Series length</label>
+                          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                            <label className="flex items-center gap-2 text-sm">
+                              <input
+                                type="radio"
+                                name="series-length"
+                                checked={series.lengthMode === 'count'}
+                                onChange={() => updateSeries({ lengthMode: 'count' })}
+                              />
+                              By number of sessions
+                              <Input
+                                type="number"
+                                min={1}
+                                max={200}
+                                disabled={series.lengthMode !== 'count'}
+                                value={series.totalSessions}
+                                onChange={(e) => updateSeries({ totalSessions: Number(e.target.value) })}
+                                className="w-20"
+                              />
+                            </label>
+                            <label className="flex items-center gap-2 text-sm">
+                              <input
+                                type="radio"
+                                name="series-length"
+                                checked={series.lengthMode === 'range'}
+                                onChange={() => updateSeries({ lengthMode: 'range' })}
+                              />
+                              By term / end date
+                              <Input
+                                type="date"
+                                disabled={series.lengthMode !== 'range'}
+                                value={series.endDate}
+                                onChange={(e) => updateSeries({ endDate: e.target.value })}
+                              />
+                            </label>
+                          </div>
+                        </div>
+
+                        <div
+                          className={`rounded-lg p-3 text-sm ${
+                            seriesPreview.error
+                              ? 'bg-amber-50 text-amber-900'
+                              : seriesPreview.drafts.length
+                                ? 'bg-emerald-50 text-[var(--emerald-dark)]'
+                                : 'bg-[var(--bg-soft)] text-[var(--slate)]'
+                          }`}
+                        >
+                          {seriesPreview.error ? (
+                            <p>{seriesPreview.error}</p>
+                          ) : seriesPreview.drafts.length ? (
+                            <p>
+                              <span className="font-semibold">
+                                {seriesPreview.drafts.length} session
+                                {seriesPreview.drafts.length === 1 ? '' : 's'} scheduled:
+                              </span>{' '}
+                              {(() => {
+                                const fmt = (iso: string) =>
+                                  new Intl.DateTimeFormat('en-CA', {
+                                    timeZone: session.timezone || data.timeZone || DEFAULT_TIME_ZONE,
+                                    month: 'short',
+                                    day: 'numeric',
+                                  }).format(new Date(iso))
+                                const dates = seriesPreview.drafts.map((d) => fmt(d.starts_at))
+                                const lastIso = seriesPreview.drafts[seriesPreview.drafts.length - 1].starts_at
+                                const lastYear = new Intl.DateTimeFormat('en-CA', {
+                                  timeZone: session.timezone || data.timeZone || DEFAULT_TIME_ZONE,
+                                  year: 'numeric',
+                                }).format(new Date(lastIso))
+                                const lead = dates.slice(0, 3).join(', ')
+                                return dates.length > 4
+                                  ? `${lead} … ${dates[dates.length - 1]}, ${lastYear}`
+                                  : `${dates.join(', ')}, ${lastYear}`
+                              })()}
+                            </p>
+                          ) : (
+                            <p>Add a title, days, and length to preview the schedule.</p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="space-y-1">
+                      <label className="text-sm font-medium text-slate-700">Time zone</label>
+                      <select
+                        required
+                        className={select}
+                        value={session.timezone}
+                        onChange={(e) => updateSession({ timezone: e.target.value })}
+                      >
+                        {session.timezone && !COMMON_TIME_ZONES.some((tz) => tz.value === session.timezone) && (
+                          <option value={session.timezone}>{session.timezone}</option>
+                        )}
+                        {COMMON_TIME_ZONES.map((tz) => (
+                          <option key={tz.value} value={tz.value}>
+                            {tz.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                {/* Step 2: Content & Materials */}
+                {sessionStep === 2 && (
+                  <div className="space-y-4">
+                    {/* Curriculum Activity Picker */}
+                    {session.activity_id ? (
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <BookOpen className="h-4 w-4 text-emerald-600 shrink-0" />
+                          <div className="min-w-0">
+                            <span className="text-xs font-semibold text-emerald-800 block">Curriculum Activity Attached</span>
+                            <span className="text-sm font-bold text-[var(--navy)] truncate block">
+                              {data.activities.find((a) => a.id === session.activity_id)?.title || 'Activity'}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => { setShowActivityPicker(true); setShowSwapActivityPicker(true) }}
+                            className="text-xs bg-white"
+                          >
+                            Swap
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => { updateSession({ activity_id: null }); setShowActivityPicker(false); setShowSwapActivityPicker(false) }}
+                            className="text-xs text-slate-600 hover:text-red-600 bg-white"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setShowActivityPicker((v) => !v)}
+                        className={`flex w-full items-center justify-between rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors ${
+                          showActivityPicker
+                            ? 'border-[var(--navy)] bg-[var(--bg-soft)] text-[var(--navy)]'
+                            : 'border-[var(--line)] bg-white text-slate-600 hover:text-[var(--navy)] hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <BookOpen className="h-4 w-4" />
+                          <span>{showActivityPicker ? 'Hide Activity Picker' : '+ Attach Curriculum Activity (optional)'}</span>
+                        </div>
+                        <span className="text-xs text-slate-400 font-normal">Browse library</span>
+                      </button>
+                    )}
+
+                    {((showActivityPicker && !session.activity_id) || showSwapActivityPicker) ? (
+                      <div className="space-y-2.5 rounded-xl border border-[var(--line)] bg-slate-50/50 p-4">
+                        <div className="flex items-center gap-2">
+                          <div className="relative flex-1">
+                            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+                            <Input
+                              placeholder="Search curriculum activities (title, unit, objectives)..."
+                              value={sessionActivitySearch}
+                              onChange={(e) => setSessionActivitySearch(e.target.value)}
+                              className="pl-8 text-xs bg-white"
+                            />
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => { setShowActivityPicker(false); setShowSwapActivityPicker(false) }}
+                            className="text-xs"
+                          >
+                            <X className="h-3 w-3 mr-1" />Close
+                          </Button>
+                        </div>
+                        <div className="max-h-56 overflow-y-auto space-y-2 rounded-lg border border-[var(--line)] bg-white p-2">
+                          {(() => {
+                            const q = sessionActivitySearch.trim().toLowerCase()
+                            const allUnarchived = data.activities.filter((a) => !a.archived)
+                            const classActs = available(cls)
+                            const filtered = allUnarchived.filter((act) => {
+                              if (!q) return true
+                              return (
+                                act.title.toLowerCase().includes(q) ||
+                                (act.unit_title && act.unit_title.toLowerCase().includes(q)) ||
+                                (act.instructions && act.instructions.toLowerCase().includes(q)) ||
+                                (act.materials && act.materials.toLowerCase().includes(q)) ||
+                                (act.goals && act.goals.some((g) => g.toLowerCase().includes(q)))
+                              )
+                            })
+                            if (filtered.length === 0) {
+                              return (
+                                <div className="p-3 space-y-2 text-center">
+                                  <p className="text-xs text-slate-500">
+                                    {q ? 'No curriculum activities match your search.' : 'No curriculum activities in library yet.'}
+                                  </p>
+                                  {!q && (
+                                    <div className="flex flex-wrap items-center justify-center gap-2">
+                                      <button
+                                        type="button"
+                                        disabled={startingStarterActivities}
+                                        onClick={() => void handleGenerateStarterActivities()}
+                                        className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-800 disabled:pointer-events-none disabled:opacity-60"
+                                      >
+                                        {startingStarterActivities ? 'Adding…' : 'Add Starter Activity Pack (4)'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => editActivity()}
+                                        className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+                                      >
+                                        <Plus className="h-3 w-3" /> Create new activity
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              )
+                            }
+                            return filtered.map((act) => {
+                              const isAttached = session.activity_id === act.id
+                              const isAssignedToClass = classActs.some((ca) => ca.id === act.id)
+                              return (
+                                <div
+                                  key={act.id}
+                                  className={`flex items-center justify-between gap-3 rounded-lg border p-2.5 transition-colors ${
+                                    isAttached
+                                      ? 'border-emerald-300 bg-emerald-50/70'
+                                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="text-[11px] font-medium text-slate-500 truncate">
+                                        {act.unit_title || 'General'}
+                                      </span>
+                                      {isAssignedToClass && (
+                                        <span className="rounded bg-blue-50 px-1.5 py-0.2 text-[10px] font-medium text-blue-700 border border-blue-200">
+                                          Class Unit
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-xs font-bold text-slate-800 truncate">{act.title}</p>
+                                    {act.goals?.length ? (
+                                      <p className="text-[11px] text-slate-500 truncate">{act.goals[0]}</p>
+                                    ) : null}
+                                  </div>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={isAttached ? 'outline' : 'default'}
+                                    onClick={() => {
+                                      updateSession({
+                                        activity_id: act.id,
+                                        title: session.title || act.title,
+                                        custom_topic: session.custom_topic || act.title,
+                                      })
+                                      setShowActivityPicker(false)
+                                      setShowSwapActivityPicker(false)
+                                    }}
+                                    className={`text-xs shrink-0 ${
+                                      isAttached
+                                        ? 'border-emerald-300 text-emerald-700'
+                                        : 'bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]'
+                                    }`}
+                                  >
+                                    {isAttached ? (
+                                      <><Check className="h-3 w-3 mr-1 text-emerald-600" />Attached</>
+                                    ) : (
+                                      'Attach'
+                                    )}
+                                  </Button>
+                                </div>
+                              )
+                            })
+                          })()}
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {/* Session Materials & Resources */}
+                    <div className="space-y-3 rounded-xl border border-[var(--line)] bg-slate-50/50 p-4">
+                      <div>
+                        <h4 className="text-sm font-bold text-[var(--navy)] flex items-center gap-1.5">
+                          <Presentation className="h-4 w-4 text-slate-500" />
+                          Session Materials & Resources
+                        </h4>
+                        <p className="text-xs text-slate-500">
+                          Attach PDFs, slides, images or web links for this session.
+                        </p>
+                      </div>
+                      <ResourceEditor
+                        items={session.resources || []}
+                        onChange={(res) => updateSession({ resources: res })}
+                        files={data.files}
+                      />
+                      <label className="block text-sm">
+                        Prep notes (text / links)
+                        <Textarea
+                          rows={2}
+                          maxLength={5000}
+                          placeholder="Reading links, documents, video URLs, or notes..."
+                          value={session.materials || ''}
+                          onChange={(e) => updateSession({ materials: e.target.value })}
+                          className="mt-1"
+                        />
+                      </label>
+                    </div>
+
+                    {/* Online meeting link */}
+                    {(() => {
+                      const currentMeetUrl = findMeetingUrl(session.private_notes, session.resources) || ''
+                      const provider = currentMeetUrl ? detectMeetingProvider(currentMeetUrl) : null
+                      return (
+                        <div className="space-y-1.5 rounded-xl border border-[var(--line)] bg-white p-3.5 shadow-2xs">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-bold text-[var(--navy)] flex items-center gap-1.5">
+                              <Video className="h-4 w-4 text-emerald-600" />
+                              Online meeting link (Google Meet, Zoom, Teams)
+                            </label>
+                            {provider && (
+                              <span
+                                className="text-xs font-semibold flex items-center gap-1"
+                                style={{ color: provider.color }}
+                              >
+                                <span
+                                  className="h-2 w-2 rounded-full inline-block"
+                                  style={{ backgroundColor: provider.color }}
+                                />
+                                {provider.label} detected
+                              </span>
                             )}
                           </div>
-                        )
-                      }
-                      return filtered.map((act) => {
-                        const isAttached = session.activity_id === act.id
-                        const isAssignedToClass = classActs.some((ca) => ca.id === act.id)
-                        return (
-                          <div
-                            key={act.id}
-                            className={`flex items-center justify-between gap-3 rounded-lg border p-2.5 transition-colors ${
-                              isAttached
-                                ? 'border-emerald-300 bg-emerald-50/70'
-                                : 'border-slate-200 bg-white hover:bg-slate-50'
-                            }`}
-                          >
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-[11px] font-medium text-slate-500 truncate">
-                                  {act.unit_title || 'General'}
-                                </span>
-                                {isAssignedToClass && (
-                                  <span className="rounded bg-blue-50 px-1.5 py-0.2 text-[10px] font-medium text-blue-700 border border-blue-200">
-                                    Class Unit
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-xs font-bold text-slate-800 truncate">{act.title}</p>
-                              {act.goals?.length ? (
-                                <p className="text-[11px] text-slate-500 truncate">{act.goals[0]}</p>
-                              ) : null}
-                            </div>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant={isAttached ? 'outline' : 'default'}
-                              onClick={() => {
-                                updateSession({
-                                  activity_id: act.id,
-                                  title: session.title || act.title,
-                                  custom_topic: session.custom_topic || act.title,
-                                })
-                                setShowActivityPicker(false)
-                                setShowSwapActivityPicker(false)
-                              }}
-                              className={`text-xs shrink-0 ${
-                                isAttached
-                                  ? 'border-emerald-300 text-emerald-700'
-                                  : 'bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]'
-                              }`}
-                            >
-                              {isAttached ? (
-                                <><Check className="h-3 w-3 mr-1 text-emerald-600" />Attached</>
-                              ) : (
-                                'Attach'
-                              )}
-                            </Button>
-                          </div>
-                        )
-                      })
+                          <Input
+                            type="text"
+                            inputMode="url"
+                            placeholder="https://meet.google.com/xxx-yyyy-zzz or Zoom link"
+                            value={currentMeetUrl}
+                            onChange={(e) => {
+                              const url = e.target.value.trim()
+                              const existing = (session.resources || []).filter(
+                                (r) => !r.url || !/(meet\.google\.com|zoom\.us|teams\.microsoft\.com)/i.test(r.url)
+                              )
+                              const nextResources = url
+                                ? [
+                                    ...existing,
+                                    {
+                                      id: globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `meet-${Date.now()}`,
+                                      title: detectMeetingProvider(url)?.label || 'Online Meeting',
+                                      url,
+                                      type: 'link' as const,
+                                    },
+                                  ]
+                                : existing
+                              updateSession({ resources: nextResources })
+                            }}
+                          />
+                          <p className="text-[11px] text-slate-500">
+                            {seriesMode && !session.id ? (
+                              <span>
+                                <strong className="font-semibold text-slate-700">Note:</strong> A link added here applies to all sessions in this series.
+                              </span>
+                            ) : (
+                              <>
+                                When added, students and educators see a 1-click &ldquo;Join Online Meeting&rdquo; button directly on their timetable and whiteboard.
+                              </>
+                            )}
+                          </p>
+                        </div>
+                      )
                     })()}
                   </div>
-                </div>
-              ) : null}
-
-              {/* ── Materials & Resources (collapsed by default) ── */}
-              <button
-                type="button"
-                onClick={() => setShowMaterialsSection((v) => !v)}
-                className={`flex w-full items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors ${
-                  showMaterialsSection
-                    ? 'border-[var(--navy)] bg-[var(--bg-soft)] text-[var(--navy)]'
-                    : 'border-[var(--line)] bg-white text-slate-600 hover:text-[var(--navy)] hover:border-slate-300'
-                }`}
-              >
-                <Presentation className="h-4 w-4" />
-                {showMaterialsSection ? 'Hide Materials & Resources' : '+ Add Materials & Resources'}
-                {(session.resources?.length > 0 || session.materials?.trim()) && (
-                  <span className="ml-auto rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
-                    {(session.resources?.length || 0) + (session.materials?.trim() ? 1 : 0)}
-                  </span>
                 )}
-              </button>
 
-              {showMaterialsSection && (
-                <div className="space-y-3 rounded-xl border border-[var(--line)] bg-slate-50/50 p-4">
-                  <div>
-                    <h4 className="text-sm font-bold text-[var(--navy)] flex items-center gap-1.5">
-                      <Presentation className="h-4 w-4 text-slate-500" />
-                      Session Materials & Resources
-                    </h4>
-                    <p className="text-xs text-slate-500">
-                      Attach PDFs, slides, images or video/web links shared with students for this session.
-                    </p>
+                {/* Step 3: Roster & Review */}
+                {sessionStep === 3 && (
+                  <div className="space-y-4">
+                    {/* Summary preview card */}
+                    <div className="rounded-xl border border-[var(--line)] bg-slate-50/70 p-4 space-y-2.5">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Session Summary</h4>
+                      <div className="grid gap-2 sm:grid-cols-2 text-xs">
+                        <div>
+                          <span className="text-slate-400 font-medium block">Class:</span>
+                          <span className="font-semibold text-slate-800">{cls?.name || 'No class selected'}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 font-medium block">Subject / Topic:</span>
+                          <span className="font-semibold text-slate-800">
+                            {seriesMode && !session.id
+                              ? (series.title || 'Course Series')
+                              : (session.title || session.custom_topic || 'Untitled Session')}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 font-medium block">Schedule / Timing:</span>
+                          <span className="font-semibold text-slate-800">
+                            {seriesMode && !session.id
+                              ? `${series.daysOfWeek.map((d) => d.slice(0, 3).toUpperCase()).join(', ')} at ${series.time} (${series.durationMinutes}m) · ${seriesPreview.drafts.length} sessions`
+                              : `${session.starts_at ? new Date(session.starts_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : 'Not set'} - ${session.ends_at ? new Date(session.ends_at).toLocaleTimeString([], { timeStyle: 'short' }) : ''}`}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 font-medium block">Curriculum Activity:</span>
+                          <span className="font-semibold text-slate-800">
+                            {session.activity_id
+                              ? (data.activities.find((a) => a.id === session.activity_id)?.title || 'Activity Attached')
+                              : 'None (standalone block)'}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 font-medium block">Materials & Links:</span>
+                          <span className="font-semibold text-slate-800">
+                            {(session.resources?.length || 0)} item{(session.resources?.length || 0) === 1 ? '' : 's'}
+                            {session.materials?.trim() ? ' + prep notes' : ''}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 font-medium block">Roster Headcount:</span>
+                          <span className="font-semibold text-slate-800">
+                            {session.student_ids.length} student{session.student_ids.length === 1 ? '' : 's'}, {session.guide_ids.length} guide{session.guide_ids.length === 1 ? '' : 's'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Student & Guide Roster */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between rounded-xl border border-[var(--line)] bg-white px-4 py-3">
+                        <div>
+                          <p className="text-sm font-semibold text-slate-800">
+                            {session.student_ids.length} student{session.student_ids.length === 1 ? '' : 's'} & {session.guide_ids.length} guide{session.guide_ids.length === 1 ? '' : 's'} assigned
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {cls?.name ? `From ${cls.name}` : 'Select roster'}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setShowRosterSection((v) => !v)}
+                          className="text-xs"
+                        >
+                          {showRosterSection ? 'Hide Roster' : 'Customize Roster'}
+                        </Button>
+                      </div>
+
+                      {showRosterSection && (
+                        <div className="space-y-4 rounded-xl border border-[var(--line)] bg-slate-50/50 p-4">
+                          <fieldset>
+                            <legend className="mb-2 text-sm font-semibold text-slate-800">Students in this session</legend>
+                            <div className="flex flex-wrap gap-4">
+                              {eligibleStudents.map((p) => (
+                                <label className="flex items-center gap-2 text-sm" key={p.id}>
+                                  <input
+                                    type="checkbox"
+                                    checked={session.student_ids.includes(p.id)}
+                                    onChange={(e) =>
+                                      updateSession({
+                                        student_ids: e.target.checked
+                                          ? [...new Set([...session.student_ids, p.id])]
+                                          : session.student_ids.filter((id) => id !== p.id),
+                                        adaptations: Object.fromEntries(
+                                          Object.entries(session.adaptations).filter(([id]) => id !== p.id),
+                                        ),
+                                      })
+                                    }
+                                  />
+                                  {name(p)}
+                                </label>
+                              ))}
+                            </div>
+                          </fieldset>
+                          <fieldset>
+                            <legend className="mb-2 text-sm font-semibold text-slate-800">Teachers / Guides</legend>
+                            <div className="flex flex-wrap gap-4">
+                              {eligibleTeachers.map((p) => (
+                                <label className="flex items-center gap-2 text-sm" key={p.id}>
+                                  <input
+                                    type="checkbox"
+                                    checked={session.guide_ids.includes(p.id)}
+                                    onChange={(e) =>
+                                      updateSession({
+                                        guide_ids: e.target.checked
+                                          ? [...new Set([...session.guide_ids, p.id])]
+                                          : session.guide_ids.filter((id) => id !== p.id),
+                                      })
+                                    }
+                                  />
+                                  {name(p)}
+                                </label>
+                              ))}
+                            </div>
+                          </fieldset>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Private notes & student adaptations */}
+                    <details className="rounded-xl border border-[var(--line)] bg-white p-3.5">
+                      <summary className="cursor-pointer text-xs font-semibold text-slate-700">
+                        Private notes & student adaptations
+                      </summary>
+                      <div className="mt-3 space-y-3">
+                        {session.student_ids.map((id) => (
+                          <label key={id} className="block text-xs font-medium text-slate-700">
+                            {name(data.students.find((p) => p.id === id))} · adaptation
+                            <Textarea
+                              maxLength={2000}
+                              value={session.adaptations[id] || ''}
+                              onChange={(e) =>
+                                updateSession({
+                                  adaptations: { ...session.adaptations, [id]: e.target.value },
+                                })
+                              }
+                              className="mt-1"
+                            />
+                          </label>
+                        ))}
+                        <label className="block text-xs font-medium text-slate-700">
+                          Private session notes
+                          <Textarea
+                            maxLength={5000}
+                            value={session.private_notes}
+                            onChange={(e) => updateSession({ private_notes: e.target.value })}
+                            className="mt-1"
+                          />
+                        </label>
+                      </div>
+                    </details>
+
+                    {/* Session status selector (if standalone / !seriesMode) */}
+                    {!seriesMode && (
+                      <div className="space-y-1">
+                        <label className="text-xs font-medium text-slate-700">Session status</label>
+                        <select
+                          className={select}
+                          value={session.status}
+                          onChange={(e) => updateSession({ status: e.target.value as SessionForm['status'] })}
+                        >
+                          {['planned', 'completed', 'cancelled'].map((s) => (
+                            <option key={s} value={s}>
+                              {label(s)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                   </div>
-                  <ResourceEditor
-                    items={session.resources || []}
-                    onChange={(res) => updateSession({ resources: res })}
-                    files={data.files}
-                  />
-                  <label className="block text-sm">
-                    Prep notes (text / links)
-                    <Textarea
-                      rows={2}
-                      maxLength={5000}
-                      placeholder="Reading links, documents, video URLs, or notes..."
-                      value={session.materials || ''}
-                      onChange={(e) => updateSession({ materials: e.target.value })}
-                      className="mt-1"
-                    />
-                  </label>
-                </div>
-              )}
-            </>
-          )}
+                )}
+              </div>
 
-          {/* Online meeting link */}
-          {(() => {
-            const currentMeetUrl = findMeetingUrl(session.private_notes, session.resources) || ''
-            const provider = currentMeetUrl ? detectMeetingProvider(currentMeetUrl) : null
-            return (
-              <div className="space-y-1.5 rounded-xl border border-[var(--line)] bg-white p-3.5 shadow-2xs">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-[var(--navy)] flex items-center gap-1.5">
-                    <Video className="h-4 w-4 text-emerald-600" />
-                    Online meeting link (Google Meet, Zoom, Teams)
-                  </label>
-                  {provider && (
-                    <span
-                      className="text-xs font-semibold flex items-center gap-1"
-                      style={{ color: provider.color }}
+              {/* Modal Footer */}
+              <div className="flex items-center justify-between border-t border-[var(--line)] bg-slate-50/80 px-6 py-4">
+                {sessionStep === 1 && (
+                  <>
+                    <Button type="button" variant="outline" onClick={close}>
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      onClick={() => {
+                        if (!session.class_id) {
+                          setError('Choose a class for this session.')
+                          return
+                        }
+                        if (!seriesMode && !session.title?.trim() && !session.custom_topic?.trim() && !session.activity_id) {
+                          setError('Choose an activity or enter a session topic/title.')
+                          return
+                        }
+                        if (seriesMode && !series.title.trim()) {
+                          setError('Enter a subject / topic title for the series.')
+                          return
+                        }
+                        setError('')
+                        setSessionStep(2)
+                      }}
+                      className="bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]"
                     >
-                      <span
-                        className="h-2 w-2 rounded-full inline-block"
-                        style={{ backgroundColor: provider.color }}
-                      />
-                      {provider.label} detected
-                    </span>
-                  )}
-                </div>
-                <Input
-                  type="text"
-                  inputMode="url"
-                  placeholder="https://meet.google.com/xxx-yyyy-zzz or Zoom link"
-                  value={currentMeetUrl}
-                  onChange={(e) => {
-                    const url = e.target.value.trim()
-                    const existing = (session.resources || []).filter(
-                      (r) => !r.url || !/(meet\.google\.com|zoom\.us|teams\.microsoft\.com)/i.test(r.url)
-                    )
-                    const nextResources = url
-                      ? [
-                          ...existing,
-                          {
-                            id: globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `meet-${Date.now()}`,
-                            title: detectMeetingProvider(url)?.label || 'Online Meeting',
-                            url,
-                            type: 'link' as const,
-                          },
-                        ]
-                      : existing
-                    updateSession({ resources: nextResources })
-                  }}
-                />
-                <p className="text-[11px] text-slate-500">
-                  {seriesMode && !session.id ? (
-                    <span>
-                      <strong className="font-semibold text-slate-700">Note:</strong> A link added here applies to all sessions in this series. If different meeting links need to be set up for each class, you can add the links later once the series is created.
-                    </span>
-                  ) : (
-                    <>
-                      When added, students and educators see a 1-click &ldquo;Join Online Meeting&rdquo; button directly on their timetable and whiteboard.
-                    </>
-                  )}
-                </p>
-              </div>
-            )
-          })()}
-          {cls && available(cls).length === 0 && (
-            <p className="text-xs text-slate-500">
-              Optional:{' '}
-              {cls.assignments?.length === 0 ? (
-                <>
-                  You can also assign curriculum modules in{' '}
-                  <Link href="/classes" className="underline font-medium text-[var(--navy)]">
-                    Classes
-                  </Link>{' '}
-                  anytime.
-                </>
-              ) : (
-                <>
-                  Or create curriculum activities in{' '}
-                  <Link href="/activities" className="underline font-medium text-[var(--navy)]">
-                    Activities
-                  </Link>.
-                </>
-              )}
-            </p>
-          )}
-          {cls && (
-            <div
-              className={`rounded-lg p-3 text-sm ${
-                eligibleStudents.length &&
-                eligibleTeachers.length &&
-                session.student_ids.length &&
-                session.guide_ids.length
-                  ? 'bg-emerald-50 text-[var(--emerald-dark)]'
-                  : 'bg-amber-50 text-amber-900'
-              }`}
-            >
-              {eligibleStudents.length &&
-              eligibleTeachers.length &&
-              session.student_ids.length &&
-              session.guide_ids.length ? (
-                <p>
-                  {session.student_ids.length} student
-                  {session.student_ids.length === 1 ? '' : 's'} and {session.guide_ids.length}{' '}
-                  teacher{session.guide_ids.length === 1 ? '' : 's'} selected from {cls.name}.
-                </p>
-              ) : eligibleStudents.length && eligibleTeachers.length ? (
-                <div className="space-y-1">
-                  {!session.student_ids.length && <p>Select at least one student below.</p>}
-                  {!session.guide_ids.length && <p>Select at least one teacher below.</p>}
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  {!eligibleStudents.length && (
-                    <p>{cls.name} has no active students assigned.</p>
-                  )}
-                  {!eligibleTeachers.length && <p>{cls.name} has no active teachers assigned.</p>}
-                  <Link href="/classes" className="font-medium underline">
-                    Update the class roster before scheduling
-                  </Link>
-                </div>
-              )}
-            </div>
-          )}
-          {!seriesMode && (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="text-sm">
-                Starts
-                <Input
-                  required
-                  type="datetime-local"
-                  value={session.starts_at}
-                  onChange={(e) => updateSession({ starts_at: e.target.value })}
-                />
-              </label>
-              <label className="text-sm">
-                Ends
-                <Input
-                  required
-                  type="datetime-local"
-                  value={session.ends_at}
-                  onChange={(e) => updateSession({ ends_at: e.target.value })}
-                />
-              </label>
-            </div>
-          )}
-          <label className="block text-sm">
-            Time zone
-            <select
-              required
-              className={select}
-              value={session.timezone}
-              onChange={(e) => updateSession({ timezone: e.target.value })}
-            >
-              {session.timezone && !COMMON_TIME_ZONES.some((tz) => tz.value === session.timezone) && (
-                <option value={session.timezone}>{session.timezone}</option>
-              )}
-              {COMMON_TIME_ZONES.map((tz) => (
-                <option key={tz.value} value={tz.value}>
-                  {tz.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={() => setShowRosterSection((v) => !v)}
-              className={`flex w-full items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors ${
-                showRosterSection
-                  ? 'border-[var(--navy)] bg-[var(--bg-soft)] text-[var(--navy)]'
-                  : 'border-[var(--line)] bg-white text-slate-600 hover:text-[var(--navy)] hover:border-slate-300'
-              }`}
-            >
-              <span className="flex-1 text-left">
-                {showRosterSection
-                  ? 'Hide Roster & Guides'
-                  : `${session.student_ids.length} student${session.student_ids.length === 1 ? '' : 's'} & ${session.guide_ids.length} guide${session.guide_ids.length === 1 ? '' : 's'} assigned`}
-              </span>
-              <span className="text-xs text-slate-400">{showRosterSection ? 'Collapse' : 'Customize'}</span>
-            </button>
+                      Next: Content & Materials →
+                    </Button>
+                  </>
+                )}
 
-            {showRosterSection && (
-              <div className="space-y-4 rounded-xl border border-[var(--line)] bg-slate-50/50 p-4">
-                <fieldset>
-                  <legend className="mb-2 text-sm font-semibold">Students in this session</legend>
-                  <div className="flex flex-wrap gap-4">
-                    {eligibleStudents.map((p) => (
-                      <label className="flex items-center gap-2 text-sm" key={p.id}>
-                        <input
-                          type="checkbox"
-                          checked={session.student_ids.includes(p.id)}
-                          onChange={(e) =>
-                            updateSession({
-                              student_ids: e.target.checked
-                                ? [...new Set([...session.student_ids, p.id])]
-                                : session.student_ids.filter((id) => id !== p.id),
-                              adaptations: Object.fromEntries(
-                                Object.entries(session.adaptations).filter(([id]) => id !== p.id),
-                              ),
-                            })
-                          }
-                        />
-                        {name(p)}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-                <fieldset>
-                  <legend className="mb-2 text-sm font-semibold">Teachers</legend>
-                  <div className="flex flex-wrap gap-4">
-                    {eligibleTeachers.map((p) => (
-                      <label className="flex items-center gap-2 text-sm" key={p.id}>
-                        <input
-                          type="checkbox"
-                          checked={session.guide_ids.includes(p.id)}
-                          onChange={(e) =>
-                            updateSession({
-                              guide_ids: e.target.checked
-                                ? [...new Set([...session.guide_ids, p.id])]
-                                : session.guide_ids.filter((id) => id !== p.id),
-                            })
-                          }
-                        />
-                        {name(p)}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
+                {sessionStep === 2 && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => { setError(''); setSessionStep(1) }}
+                    >
+                      ← Back
+                    </Button>
+                    <Button
+                      type="button"
+                      onClick={() => { setError(''); setSessionStep(3) }}
+                      className="bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]"
+                    >
+                      Next: Roster & Review →
+                    </Button>
+                  </>
+                )}
+
+                {sessionStep === 3 && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => { setError(''); setSessionStep(2) }}
+                    >
+                      ← Back
+                    </Button>
+                    <Button
+                      type="submit"
+                      disabled={
+                        busy ||
+                        !session.student_ids.length ||
+                        !session.guide_ids.length ||
+                        (seriesMode && !session.id && !seriesPreview.drafts.length)
+                      }
+                      className="bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]"
+                    >
+                      {busy
+                        ? 'Saving…'
+                        : session.id
+                          ? 'Save Changes'
+                          : seriesMode
+                            ? `Schedule ${seriesPreview.drafts.length || ''} session${seriesPreview.drafts.length === 1 ? '' : 's'}`.replace('  ', ' ')
+                            : 'Schedule Session'}
+                    </Button>
+                  </>
+                )}
               </div>
-            )}
+            </form>
           </div>
-          <details>
-            <summary className="cursor-pointer text-sm font-semibold">
-              Private adaptations and preparation
-            </summary>
-            <div className="mt-3 space-y-3">
-              {session.student_ids.map((id) => (
-                <label key={id} className="block text-sm">
-                  {name(data.students.find((p) => p.id === id))} · adaptation
-                  <Textarea
-                    maxLength={2000}
-                    value={session.adaptations[id] || ''}
-                    onChange={(e) =>
-                      updateSession({
-                        adaptations: { ...session.adaptations, [id]: e.target.value },
-                      })
-                    }
-                  />
-                </label>
-              ))}
-              <label className="block text-sm">
-                Private session notes
-                <Textarea
-                  maxLength={5000}
-                  value={session.private_notes}
-                  onChange={(e) => updateSession({ private_notes: e.target.value })}
-                />
-              </label>
-            </div>
-          </details>
-          {!seriesMode && (
-            <label className="block text-sm">
-              Session status
-              <select
-                className={select}
-                value={session.status}
-                onChange={(e) => updateSession({ status: e.target.value as SessionForm['status'] })}
-              >
-                {['planned', 'completed', 'cancelled'].map((s) => (
-                  <option key={s} value={s}>
-                    {label(s)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <div className="flex gap-3">
-            <Button
-              disabled={
-                busy ||
-                !session.student_ids.length ||
-                !session.guide_ids.length ||
-                (seriesMode && !session.id && !seriesPreview.drafts.length)
-              }
-            >
-              {busy
-                ? 'Saving…'
-                : seriesMode && !session.id
-                  ? `Schedule ${seriesPreview.drafts.length || ''} session${seriesPreview.drafts.length === 1 ? '' : 's'}`.replace('  ', ' ')
-                  : 'Save session'}
-            </Button>
-            <Button type="button" variant="outline" onClick={close}>
-              Cancel
-            </Button>
-          </div>
-        </form>
+        </div>
       )}
       <Dialog
         open={Boolean(record && recordSession)}
@@ -2907,63 +3138,289 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                       )}
                     </div>
                   </div>
-                  {open && (
-                    <>
-                      {/* Attached Activity or Standalone Learning Block */}
-                      {s.activity_id ? (
-                        <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3.5 space-y-2">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-emerald-800 uppercase tracking-wider flex items-center gap-1.5">
-                              <BookOpen className="h-3.5 w-3.5 text-emerald-600" />
-                              Curriculum Activity Attached
-                            </span>
-                            <span className="text-xs text-slate-500">
-                              {s.activity_snapshot?.unit_title || 'Curriculum Library'}
-                            </span>
-                          </div>
-                          <p className="text-sm font-semibold text-slate-800">{s.activity_snapshot?.title || 'Activity'}</p>
-                          {s.activity_snapshot?.goals?.length ? (
-                            <div className="text-xs text-slate-600">
-                              <span className="font-medium text-slate-700">Objectives: </span>
-                              {s.activity_snapshot.goals.join('; ')}
-                            </div>
-                          ) : null}
-                          {s.activity_snapshot?.instructions && (
-                            <p className="whitespace-pre-wrap text-xs text-slate-600">
-                              <span className="font-medium text-slate-700">Instructions: </span>
-                              {s.activity_snapshot.instructions}
-                            </p>
-                          )}
-                          {s.activity_snapshot?.materials && (
-                            <p className="whitespace-pre-wrap text-xs text-slate-600">
-                              <span className="font-medium text-slate-700">Materials: </span>
-                              {s.activity_snapshot.materials}
-                            </p>
-                          )}
+                  {open && (() => {
+                    const currentTab = sessionTabs[s.id] || 'overview'
+                    const whiteboardWork = ((s.activity_snapshot as any)?.whiteboard_work || []) as Array<{
+                      saved_at: string
+                      student_id: string
+                      file_id: string
+                      title: string
+                    }>
+                    const teacherSnapshots = (s.activity_snapshot?.resources || []).filter(
+                      (r) => r.file_id && (r.title?.toLowerCase().includes('board') || r.title?.toLowerCase().includes('snapshot'))
+                    )
+                    const sessionDocs = (s.activity_snapshot?.resources || []).filter(
+                      (r) => !(r.file_id && (r.title?.toLowerCase().includes('board') || r.title?.toLowerCase().includes('snapshot')))
+                    )
+                    const whiteboardCount = teacherSnapshots.length + whiteboardWork.length
+                    const materialsCount = sessionDocs.length + ((s.activity_snapshot?.materials || (s as any).materials) ? 1 : 0)
+                    const recordedCount = s.student_ids.filter((id) =>
+                      data.records.some((r) => r.session_id === s.id && r.student_id === id),
+                    ).length
+                    const historyList = data.history.filter((h) => h.session_id === s.id)
+                    const hasNotes = Boolean(s.private_notes) || historyList.length > 0
+                    const isPopoverOpen = attendancePopoverSessionId === s.id
+
+                    return (
+                      <div className="space-y-3 pt-2">
+                        {/* Zero-Scroll Tab Navigation */}
+                        <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-2 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => setSessionTabs((prev) => ({ ...prev, [s.id]: 'overview' }))}
+                            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition-colors ${
+                              currentTab === 'overview'
+                                ? 'bg-[var(--navy)] text-white shadow-2xs'
+                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                            }`}
+                          >
+                            <BookOpen className="h-3.5 w-3.5" />
+                            Overview
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSessionTabs((prev) => ({ ...prev, [s.id]: 'materials' }))}
+                            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition-colors ${
+                              currentTab === 'materials'
+                                ? 'bg-[var(--navy)] text-white shadow-2xs'
+                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                            }`}
+                          >
+                            <Paperclip className="h-3.5 w-3.5" />
+                            Materials & Links
+                            {materialsCount > 0 && (
+                              <span
+                                className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                                  currentTab === 'materials' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+                                }`}
+                              >
+                                {materialsCount}
+                              </span>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSessionTabs((prev) => ({ ...prev, [s.id]: 'whiteboard' }))}
+                            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition-colors ${
+                              currentTab === 'whiteboard'
+                                ? 'bg-[var(--navy)] text-white shadow-2xs'
+                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                            }`}
+                          >
+                            <Presentation className="h-3.5 w-3.5" />
+                            Whiteboard Work
+                            {whiteboardCount > 0 && (
+                              <span
+                                className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                                  currentTab === 'whiteboard' ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-800'
+                                }`}
+                              >
+                                {whiteboardCount}
+                              </span>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSessionTabs((prev) => ({ ...prev, [s.id]: 'attendance' }))}
+                            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition-colors ${
+                              currentTab === 'attendance'
+                                ? 'bg-[var(--navy)] text-white shadow-2xs'
+                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                            }`}
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            Attendance
+                            {s.student_ids.length > 0 && (
+                              <span
+                                className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                                  currentTab === 'attendance' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'
+                                }`}
+                              >
+                                {recordedCount}/{s.student_ids.length}
+                              </span>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSessionTabs((prev) => ({ ...prev, [s.id]: 'notes' }))}
+                            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition-colors ${
+                              currentTab === 'notes'
+                                ? 'bg-[var(--navy)] text-white shadow-2xs'
+                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                            }`}
+                          >
+                            <FileText className="h-3.5 w-3.5" />
+                            Notes
+                            {hasNotes && (
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  currentTab === 'notes' ? 'bg-white' : 'bg-amber-500'
+                                }`}
+                              />
+                            )}
+                          </button>
                         </div>
-                      ) : null}
 
-                      {!s.activity_id && (s.activity_snapshot?.materials || (s as any).materials) && (
-                        <p className="whitespace-pre-wrap text-sm text-slate-500">
-                          Materials: {s.activity_snapshot?.materials || (s as any).materials}
-                        </p>
-                      )}
+                        {/* Tab 1: Overview */}
+                        {currentTab === 'overview' && (
+                          <div className="space-y-3">
+                            {s.activity_id ? (
+                              <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3.5 space-y-2">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-xs font-bold text-emerald-800 uppercase tracking-wider flex items-center gap-1.5">
+                                    <BookOpen className="h-3.5 w-3.5 text-emerald-600" />
+                                    Curriculum Activity Attached
+                                  </span>
+                                  <span className="text-xs text-slate-500">
+                                    {s.activity_snapshot?.unit_title || 'Curriculum Library'}
+                                  </span>
+                                </div>
+                                <p className="text-sm font-semibold text-slate-800">{s.activity_snapshot?.title || 'Activity'}</p>
+                                {s.activity_snapshot?.goals?.length ? (
+                                  <div className="text-xs text-slate-600">
+                                    <span className="font-medium text-slate-700">Objectives: </span>
+                                    {s.activity_snapshot.goals.join('; ')}
+                                  </div>
+                                ) : null}
+                                {s.activity_snapshot?.instructions && (
+                                  <p className="whitespace-pre-wrap text-xs text-slate-600">
+                                    <span className="font-medium text-slate-700">Instructions: </span>
+                                    {s.activity_snapshot.instructions}
+                                  </p>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3.5 space-y-1.5">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">Standalone Topic / Subject</span>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="text-xs h-6 bg-white"
+                                    onClick={() => editSession(s, undefined, true)}
+                                  >
+                                    <BookOpen className="h-3.5 w-3.5 mr-1 text-slate-600" />
+                                    Attach Activity
+                                  </Button>
+                                </div>
+                                <p className="text-sm font-semibold text-slate-800">
+                                  {(s as any).title || (s as any).custom_topic || s.activity_snapshot?.title || 'Class Session'}
+                                </p>
+                                <p className="text-xs text-slate-500">
+                                  This session is scheduled as a standalone learning block. You can attach a curriculum activity from your library anytime.
+                                </p>
+                              </div>
+                            )}
 
-                      {/* Session Materials & Whiteboard Snapshots */}
-                      {(() => {
-                        const whiteboardWork = ((s.activity_snapshot as any)?.whiteboard_work || []) as Array<{
-                          saved_at: string
-                          student_id: string
-                          file_id: string
-                          title: string
-                        }>
-                        const teacherSnapshots = (s.activity_snapshot?.resources || []).filter(
-                          (r) => r.file_id && (r.title?.toLowerCase().includes('board') || r.title?.toLowerCase().includes('snapshot'))
-                        )
-                        const sessionDocs = (s.activity_snapshot?.resources || []).filter(
-                          (r) => !(r.file_id && (r.title?.toLowerCase().includes('board') || r.title?.toLowerCase().includes('snapshot')))
-                        )
-                        return (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs text-slate-600">
+                              <div className="rounded-lg border border-slate-100 bg-slate-50/50 p-2.5">
+                                <span className="font-semibold text-slate-700 block mb-0.5">Cohort & Enrolled</span>
+                                <span>{data.classes.find((c) => c.id === s.class_id)?.name || 'Class Cohort'} · {s.student_ids.length} student{s.student_ids.length === 1 ? '' : 's'}</span>
+                              </div>
+                              <div className="rounded-lg border border-slate-100 bg-slate-50/50 p-2.5">
+                                <span className="font-semibold text-slate-700 block mb-0.5">Assigned Guides</span>
+                                <span>
+                                  {data.teachers.filter((g) => s.guide_ids.includes(g.id)).map(name).join(', ') || 'No guides assigned'}
+                                </span>
+                              </div>
+                              <div className="rounded-lg border border-slate-100 bg-slate-50/50 p-2.5">
+                                <span className="font-semibold text-slate-700 block mb-0.5">Schedule & Status</span>
+                                <span>{stamp(s)} · <span className="font-medium text-slate-800">{label(s.status)}</span></span>
+                              </div>
+                            </div>
+
+                            {meetUrl && (
+                              <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/60 p-2.5">
+                                <div className="flex items-center gap-2 text-xs text-emerald-900 font-medium">
+                                  <Video className="h-4 w-4 text-emerald-600 shrink-0" />
+                                  <span>Online meeting link attached for remote learning</span>
+                                </div>
+                                <a
+                                  href={meetUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-700 transition-colors"
+                                >
+                                  <Video className="h-3.5 w-3.5" />
+                                  Join Meeting
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Tab 2: Materials & Links */}
+                        {currentTab === 'materials' && (
+                          <div className="space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                              <p className="text-xs font-semibold text-slate-700">Worksheets, Handouts & Web Resources</p>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="text-xs bg-white h-7"
+                                  onClick={() => {
+                                    setAttachMaterialError(null)
+                                    setAttachMaterialModal(s)
+                                  }}
+                                >
+                                  <Paperclip className="h-3.5 w-3.5 mr-1" />
+                                  Attach Material / PDF
+                                </Button>
+                                {!s.activity_id && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="text-xs bg-white h-7"
+                                    onClick={() => editSession(s, undefined, true)}
+                                  >
+                                    <BookOpen className="h-3.5 w-3.5 mr-1 text-slate-600" />
+                                    Attach Activity
+                                  </Button>
+                                )}
+                              </div>
+                            </div>
+
+                            {(s.activity_snapshot?.materials || (s as any).materials) && (
+                              <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 space-y-1">
+                                <span className="text-xs font-semibold text-slate-700">Preparation & Materials:</span>
+                                <p className="whitespace-pre-wrap text-xs text-slate-600">
+                                  {s.activity_snapshot?.materials || (s as any).materials}
+                                </p>
+                              </div>
+                            )}
+
+                            {sessionDocs.length > 0 ? (
+                              <div className="space-y-1.5">
+                                <ResourceLinks
+                                  items={sessionDocs}
+                                  onRemove={(item, idx) => void handleRemoveSessionMaterial(s.id, item, idx)}
+                                />
+                              </div>
+                            ) : (
+                              <div className="rounded-lg border border-dashed border-slate-200 p-6 text-center">
+                                <Paperclip className="mx-auto h-6 w-6 text-slate-400" />
+                                <p className="mt-1.5 text-xs font-medium text-slate-600">No external materials or files attached yet.</p>
+                                <p className="text-[11px] text-slate-400 mt-0.5">Upload PDFs, worksheets, or link online docs for this session.</p>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="mt-3 text-xs bg-white"
+                                  onClick={() => {
+                                    setAttachMaterialError(null)
+                                    setAttachMaterialModal(s)
+                                  }}
+                                >
+                                  <Paperclip className="h-3.5 w-3.5 mr-1" />
+                                  + Attach Material / PDF
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Tab 3: Whiteboard Work */}
+                        {currentTab === 'whiteboard' && (
                           <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4 space-y-3.5">
                             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-100/80 pb-2.5">
                               <div className="flex items-center gap-2">
@@ -2996,6 +3453,16 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                                     Attach Activity
                                   </Button>
                                 )}
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="text-xs bg-white"
+                                  disabled={s.status === 'cancelled' || busy}
+                                  onClick={() => setUploadWorkModal(s)}
+                                >
+                                  <Upload className="h-3.5 w-3.5 mr-1" />
+                                  Upload Student Work
+                                </Button>
                                 <Link
                                   href={whiteboardHref(s.id, s.class_id)}
                                   className="inline-flex items-center gap-1.5 rounded-lg border-2 border-[var(--navy)] bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-[var(--navy-hover)] transition-colors"
@@ -3171,279 +3638,340 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                               </div>
                             )}
                           </div>
-                        )
-                      })()}
+                        )}
 
-                      {s.private_notes && (
-                        <p className="text-sm text-slate-500">Private preparation: {s.private_notes}</p>
-                      )}
-                      {s.student_ids.length > 0 && (() => {
-                        const recordedCount = s.student_ids.filter((id) =>
-                          data.records.some((r) => r.session_id === s.id && r.student_id === id),
-                        ).length
-                        const isPopoverOpen = attendancePopoverSessionId === s.id
-
-                        return (
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-xs font-medium text-slate-500">Attendance and progress</p>
-                            <div className="flex items-center gap-2">
-                              <div
-                                className="relative"
-                                ref={isPopoverOpen ? attendancePopoverRef : undefined}
-                              >
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="h-7 text-xs bg-white font-medium inline-flex items-center gap-1 shadow-2xs"
-                                  disabled={s.status === 'cancelled' || busy}
-                                  aria-expanded={isPopoverOpen}
-                                  aria-haspopup="true"
-                                  onClick={() =>
-                                    setAttendancePopoverSessionId((prev) => (prev === s.id ? null : s.id))
-                                  }
-                                >
-                                  Attendance & Observations ({recordedCount}/{s.student_ids.length} recorded)
-                                  <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-150 ${isPopoverOpen ? 'rotate-180' : ''}`} />
-                                </Button>
-
-                                {isPopoverOpen && (
-                                  <div
-                                    role="menu"
-                                    aria-label="Enrolled students attendance"
-                                    className="absolute right-0 top-full mt-1.5 z-30 w-72 rounded-xl border border-[var(--line)] bg-white p-1.5 shadow-lg space-y-0.5"
-                                  >
-                                    <div className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-100 mb-1">
-                                      Enrolled Students ({s.student_ids.length})
-                                    </div>
-                                    <div className="max-h-60 overflow-y-auto space-y-0.5">
-                                      {s.student_ids.map((id) => {
-                                        const r = data.records.find((rec) => rec.session_id === s.id && rec.student_id === id)
-                                        const student = data.students.find((p) => p.id === id)
-                                        const studentName = name(student)
-                                        return (
-                                          <button
-                                            key={id}
-                                            type="button"
-                                            role="menuitem"
-                                            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs text-slate-700 hover:bg-slate-100 transition-colors text-left font-medium"
-                                            disabled={s.status === 'cancelled' || busy}
-                                            onClick={() => {
-                                              if (dirty && !window.confirm('Discard unsaved changes?')) return
-                                              setRecord(r || blankRecord(s.id, id))
-                                              setSession(null)
-                                              setActivity(null)
-                                              setDirty(false)
-                                              setAttendancePopoverSessionId(null)
-                                            }}
-                                          >
-                                            <span className="truncate">{studentName}</span>
-                                            {r ? (
-                                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-1.5 py-0.5 shrink-0">
-                                                <Check className="h-3 w-3 text-emerald-600" />
-                                                {label(r.attendance)}
-                                              </span>
-                                            ) : (
-                                              <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 shrink-0">
-                                                <span className="h-1.5 w-1.5 rounded-full bg-slate-300" />
-                                                Not recorded
-                                              </span>
-                                            )}
-                                          </button>
-                                        )
-                                      })}
-                                    </div>
+                        {/* Tab 4: Attendance */}
+                        {currentTab === 'attendance' && (
+                          <div className="space-y-3">
+                            {s.student_ids.length > 0 && (
+                              <div className="space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                                  <div>
+                                    <p className="text-xs font-semibold text-slate-800">Student Attendance & Observations</p>
+                                    <p className="text-[11px] text-slate-500">
+                                      {recordedCount} of {s.student_ids.length} students recorded
+                                    </p>
                                   </div>
-                                )}
-                              </div>
-
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 text-xs bg-white"
-                                disabled={s.status === 'cancelled' || busy}
-                                onClick={() => setUploadWorkModal(s)}
-                              >
-                                <Upload className="h-3.5 w-3.5 mr-1" />
-                                Upload Student Work
-                              </Button>
-                            </div>
-                          </div>
-                        )
-                      })()}
-                      {data.work
-                        .filter((w) => w.session_id === s.id)
-                        .map((w) => {
-                          const isPrompting =
-                            revisionPrompt?.session_id === s.id &&
-                            revisionPrompt?.student_id === w.student_id
-                          return (
-                            <div key={w.id} className="space-y-2 rounded-lg bg-slate-50 p-3 text-sm">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <p className="font-medium">
-                                  Student work · {name(data.students.find((p) => p.id === w.student_id))}
-                                </p>
-                                {w.status && (
-                                  <span
-                                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                                      w.status === 'revision_requested'
-                                        ? 'bg-amber-100 text-amber-900'
-                                        : w.status === 'resubmitted'
-                                        ? 'bg-blue-100 text-blue-900'
-                                        : w.status === 'reviewed'
-                                        ? 'bg-slate-200 text-slate-800'
-                                        : 'bg-emerald-100 text-emerald-900'
-                                    }`}
-                                  >
-                                    {label(w.status)}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="whitespace-pre-wrap">{w.response}</p>
-                              <ResourceLinks items={w.resources} />
-
-                              {w.revision_note && (
-                                <p className="rounded bg-amber-50 p-2 text-xs text-amber-900 border border-amber-200">
-                                  <span className="font-semibold">Revision note sent:</span> {w.revision_note}
-                                </p>
-                              )}
-
-                              {w.self_reflection &&
-                                (w.self_reflection.challenged_by ||
-                                  w.self_reflection.proud_of ||
-                                  w.self_reflection.next_goal) && (
-                                  <div className="rounded-md border border-emerald-100 bg-emerald-50/70 p-2.5 text-xs text-emerald-950">
-                                    <p className="font-semibold text-emerald-900">Student Self-Reflection:</p>
-                                    {w.self_reflection.challenged_by && (
-                                      <p className="mt-0.5">
-                                        <span className="font-medium">Challenged by:</span>{' '}
-                                        {w.self_reflection.challenged_by}
-                                      </p>
-                                    )}
-                                    {w.self_reflection.proud_of && (
-                                      <p className="mt-0.5">
-                                        <span className="font-medium">Proud of:</span> {w.self_reflection.proud_of}
-                                      </p>
-                                    )}
-                                    {w.self_reflection.next_goal && (
-                                      <p className="mt-0.5">
-                                        <span className="font-medium">Next goal:</span> {w.self_reflection.next_goal}
-                                      </p>
-                                    )}
-                                  </div>
-                                )}
-
-                              {w.revision_history && w.revision_history.length > 0 && (
-                                <details className="text-xs text-slate-500">
-                                  <summary className="cursor-pointer font-medium text-slate-600">
-                                    Previous attempts ({w.revision_history.length})
-                                  </summary>
-                                  <div className="mt-2 space-y-2 border-l-2 border-slate-200 pl-2">
-                                    {w.revision_history.map((h, i) => (
-                                      <div key={i}>
-                                        <p className="font-semibold">
-                                          Attempt {h.version} · {new Date(h.submitted_at).toLocaleDateString()}
-                                        </p>
-                                        <p className="whitespace-pre-wrap text-slate-700">{h.response}</p>
-                                        {h.teacher_note && (
-                                          <p className="italic text-amber-800">Your prior note: {h.teacher_note}</p>
-                                        )}
-                                      </div>
-                                    ))}
-                                  </div>
-                                </details>
-                              )}
-
-                              {!isPrompting ? (
-                                <div className="pt-1">
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="text-xs"
-                                    onClick={() =>
-                                      setRevisionPrompt({
-                                        session_id: s.id,
-                                        student_id: w.student_id,
-                                        note: w.revision_note || '',
-                                        busy: false,
-                                      })
-                                    }
-                                  >
-                                    <RotateCcw className="mr-1 h-3.5 w-3.5" />
-                                    {w.status === 'revision_requested'
-                                      ? 'Update revision request'
-                                      : 'Request Revision'}
-                                  </Button>
-                                </div>
-                              ) : (
-                                <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/50 p-3">
-                                  <label className="block text-xs font-semibold text-amber-950">
-                                    Feedback for student revision
-                                    <textarea
-                                      className="mt-1 block w-full rounded-md border border-[var(--line)] bg-white p-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
-                                      rows={3}
-                                      placeholder="Explain what the student should review, retry, or add to their work... (Cmd+Enter to submit)"
-                                      value={revisionPrompt.note}
-                                      onChange={(e) =>
-                                        setRevisionPrompt({ ...revisionPrompt, note: e.target.value })
-                                      }
-                                      onKeyDown={(e) => {
-                                        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                                          e.preventDefault()
-                                          if (!revisionPrompt.busy && revisionPrompt.note.trim()) {
-                                            handleRequestRevision(s.id, w.student_id, revisionPrompt.note)
-                                          }
-                                        }
-                                      }}
-                                    />
-                                  </label>
-                                  <div className="flex gap-2">
-                                    <Button
-                                      size="sm"
-                                      className="bg-amber-700 hover:bg-amber-800 text-white text-xs"
-                                      disabled={revisionPrompt.busy || !revisionPrompt.note.trim()}
-                                      onClick={() =>
-                                        handleRequestRevision(s.id, w.student_id, revisionPrompt.note)
-                                      }
+                                  <div className="flex items-center gap-2">
+                                    <div
+                                      className="relative"
+                                      ref={isPopoverOpen ? attendancePopoverRef : undefined}
                                     >
-                                      {revisionPrompt.busy ? 'Sending…' : 'Send Revision Request'}
-                                    </Button>
+                                      <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-7 text-xs bg-white font-medium inline-flex items-center gap-1 shadow-2xs"
+                                        disabled={s.status === 'cancelled' || busy}
+                                        aria-expanded={isPopoverOpen}
+                                        aria-haspopup="true"
+                                        onClick={() =>
+                                          setAttendancePopoverSessionId((prev) => (prev === s.id ? null : s.id))
+                                        }
+                                      >
+                                        Record Attendance ({recordedCount}/{s.student_ids.length} recorded)
+                                        <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-150 ${isPopoverOpen ? 'rotate-180' : ''}`} />
+                                      </Button>
+
+                                      {isPopoverOpen && (
+                                        <div
+                                          role="menu"
+                                          aria-label="Enrolled students attendance"
+                                          className="absolute right-0 top-full mt-1.5 z-30 w-72 rounded-xl border border-[var(--line)] bg-white p-1.5 shadow-lg space-y-0.5"
+                                        >
+                                          <div className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-100 mb-1">
+                                            Enrolled Students ({s.student_ids.length})
+                                          </div>
+                                          <div className="max-h-60 overflow-y-auto space-y-0.5">
+                                            {s.student_ids.map((id) => {
+                                              const r = data.records.find((rec) => rec.session_id === s.id && rec.student_id === id)
+                                              const student = data.students.find((p) => p.id === id)
+                                              const studentName = name(student)
+                                              return (
+                                                <button
+                                                  key={id}
+                                                  type="button"
+                                                  role="menuitem"
+                                                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs text-slate-700 hover:bg-slate-100 transition-colors text-left font-medium"
+                                                  disabled={s.status === 'cancelled' || busy}
+                                                  onClick={() => {
+                                                    if (dirty && !window.confirm('Discard unsaved changes?')) return
+                                                    setRecord(r || blankRecord(s.id, id))
+                                                    setSession(null)
+                                                    setActivity(null)
+                                                    setDirty(false)
+                                                    setAttendancePopoverSessionId(null)
+                                                  }}
+                                                >
+                                                  <span className="truncate">{studentName}</span>
+                                                  {r ? (
+                                                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-1.5 py-0.5 shrink-0">
+                                                      <Check className="h-3 w-3 text-emerald-600" />
+                                                      {label(r.attendance)}
+                                                    </span>
+                                                  ) : (
+                                                    <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 shrink-0">
+                                                      <span className="h-1.5 w-1.5 rounded-full bg-slate-300" />
+                                                      Not recorded
+                                                    </span>
+                                                  )}
+                                                </button>
+                                              )
+                                            })}
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
+
                                     <Button
                                       size="sm"
                                       variant="outline"
-                                      className="text-xs"
-                                      disabled={revisionPrompt.busy}
-                                      onClick={() => setRevisionPrompt(null)}
+                                      className="h-7 text-xs bg-white"
+                                      disabled={s.status === 'cancelled' || busy}
+                                      onClick={() => setUploadWorkModal(s)}
                                     >
-                                      Cancel
+                                      <Upload className="h-3.5 w-3.5 mr-1" />
+                                      Upload Student Work
                                     </Button>
                                   </div>
                                 </div>
-                              )}
-                            </div>
-                          )
-                        })}
-                      {data.history.some((h) => h.session_id === s.id) && (
-                        <details className="group">
-                          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-700 [&::-webkit-details-marker]:hidden">
-                            <ChevronRight className="h-3.5 w-3.5 text-slate-400 transition-transform duration-150 group-open:rotate-90" />
-                            <span>
-                              Change history · {data.history.filter((h) => h.session_id === s.id).length}{' '}
-                              {data.history.filter((h) => h.session_id === s.id).length === 1 ? 'change' : 'changes'}
-                            </span>
-                          </summary>
-                          <ul className="mt-2 space-y-2 text-xs text-slate-500">
-                            {data.history
-                              .filter((h) => h.session_id === s.id)
-                              .map((h) => (
-                                <li key={h.id}>
-                                  Change {h.version} · {stamp(h.state)} · {label(h.state.status)}
-                                </li>
-                              ))}
-                          </ul>
-                        </details>
-                      )}
-                    </>
-                  )}
+
+                                {/* Student Attendance Roster List */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                                  {s.student_ids.map((id) => {
+                                    const r = data.records.find((rec) => rec.session_id === s.id && rec.student_id === id)
+                                    const student = data.students.find((p) => p.id === id)
+                                    const studentName = name(student)
+                                    return (
+                                      <div
+                                        key={id}
+                                        className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/60 p-2 text-xs"
+                                      >
+                                        <div className="min-w-0 pr-2">
+                                          <p className="font-semibold text-slate-800 truncate">{studentName}</p>
+                                          <p className="text-[11px] text-slate-500">
+                                            {r ? label(r.attendance) : 'Attendance not recorded'}
+                                          </p>
+                                        </div>
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          className="h-6 text-[11px] px-2 bg-white shrink-0"
+                                          disabled={s.status === 'cancelled' || busy}
+                                          onClick={() => {
+                                            if (dirty && !window.confirm('Discard unsaved changes?')) return
+                                            setRecord(r || blankRecord(s.id, id))
+                                            setSession(null)
+                                            setActivity(null)
+                                            setDirty(false)
+                                          }}
+                                        >
+                                          {r ? 'Edit Note' : 'Record'}
+                                        </Button>
+                                      </div>
+                                    )
+                                  })}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Student Submitted Work and Revision Requests */}
+                            {data.work.filter((w) => w.session_id === s.id).length > 0 && (
+                              <div className="space-y-2 pt-2 border-t border-slate-100">
+                                <p className="text-xs font-semibold text-slate-700">Submitted Student Work</p>
+                                {data.work
+                                  .filter((w) => w.session_id === s.id)
+                                  .map((w) => {
+                                    const isPrompting =
+                                      revisionPrompt?.session_id === s.id &&
+                                      revisionPrompt?.student_id === w.student_id
+                                    return (
+                                      <div key={w.id} className="space-y-2 rounded-lg bg-slate-50 p-3 text-sm">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <p className="font-medium">
+                                            Student work · {name(data.students.find((p) => p.id === w.student_id))}
+                                          </p>
+                                          {w.status && (
+                                            <span
+                                              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                                w.status === 'revision_requested'
+                                                  ? 'bg-amber-100 text-amber-900'
+                                                  : w.status === 'resubmitted'
+                                                  ? 'bg-blue-100 text-blue-900'
+                                                  : w.status === 'reviewed'
+                                                  ? 'bg-slate-200 text-slate-800'
+                                                  : 'bg-emerald-100 text-emerald-900'
+                                              }`}
+                                            >
+                                              {label(w.status)}
+                                            </span>
+                                          )}
+                                        </div>
+                                        <p className="whitespace-pre-wrap text-xs">{w.response}</p>
+                                        <ResourceLinks items={w.resources} />
+
+                                        {w.revision_note && (
+                                          <p className="rounded bg-amber-50 p-2 text-xs text-amber-900 border border-amber-200">
+                                            <span className="font-semibold">Revision note sent:</span> {w.revision_note}
+                                          </p>
+                                        )}
+
+                                        {w.self_reflection &&
+                                          (w.self_reflection.challenged_by ||
+                                            w.self_reflection.proud_of ||
+                                            w.self_reflection.next_goal) && (
+                                            <div className="rounded-md border border-emerald-100 bg-emerald-50/70 p-2.5 text-xs text-emerald-950">
+                                              <p className="font-semibold text-emerald-900">Student Self-Reflection:</p>
+                                              {w.self_reflection.challenged_by && (
+                                                <p className="mt-0.5">
+                                                  <span className="font-medium">Challenged by:</span>{' '}
+                                                  {w.self_reflection.challenged_by}
+                                                </p>
+                                              )}
+                                              {w.self_reflection.proud_of && (
+                                                <p className="mt-0.5">
+                                                  <span className="font-medium">Proud of:</span> {w.self_reflection.proud_of}
+                                                </p>
+                                              )}
+                                              {w.self_reflection.next_goal && (
+                                                <p className="mt-0.5">
+                                                  <span className="font-medium">Next goal:</span> {w.self_reflection.next_goal}
+                                                </p>
+                                              )}
+                                            </div>
+                                          )}
+
+                                        {w.revision_history && w.revision_history.length > 0 && (
+                                          <details className="text-xs text-slate-500">
+                                            <summary className="cursor-pointer font-medium text-slate-600">
+                                              Previous attempts ({w.revision_history.length})
+                                            </summary>
+                                            <div className="mt-2 space-y-2 border-l-2 border-slate-200 pl-2">
+                                              {w.revision_history.map((h, i) => (
+                                                <div key={i}>
+                                                  <p className="font-semibold">
+                                                    Attempt {h.version} · {new Date(h.submitted_at).toLocaleDateString()}
+                                                  </p>
+                                                  <p className="whitespace-pre-wrap text-slate-700">{h.response}</p>
+                                                  {h.teacher_note && (
+                                                    <p className="italic text-amber-800">Your prior note: {h.teacher_note}</p>
+                                                  )}
+                                                </div>
+                                              ))}
+                                            </div>
+                                          </details>
+                                        )}
+
+                                        {!isPrompting ? (
+                                          <div className="pt-1">
+                                            <Button
+                                              variant="outline"
+                                              size="sm"
+                                              className="text-xs"
+                                              onClick={() =>
+                                                setRevisionPrompt({
+                                                  session_id: s.id,
+                                                  student_id: w.student_id,
+                                                  note: w.revision_note || '',
+                                                  busy: false,
+                                                })
+                                              }
+                                            >
+                                              <RotateCcw className="mr-1 h-3.5 w-3.5" />
+                                              {w.status === 'revision_requested'
+                                                ? 'Update revision request'
+                                                : 'Request Revision'}
+                                            </Button>
+                                          </div>
+                                        ) : (
+                                          <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/50 p-3">
+                                            <label className="block text-xs font-semibold text-amber-950">
+                                              Feedback for student revision
+                                              <textarea
+                                                className="mt-1 block w-full rounded-md border border-[var(--line)] bg-white p-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+                                                rows={3}
+                                                placeholder="Explain what the student should review, retry, or add to their work... (Cmd+Enter to submit)"
+                                                value={revisionPrompt.note}
+                                                onChange={(e) =>
+                                                  setRevisionPrompt({ ...revisionPrompt, note: e.target.value })
+                                                }
+                                                onKeyDown={(e) => {
+                                                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                                                    e.preventDefault()
+                                                    if (!revisionPrompt.busy && revisionPrompt.note.trim()) {
+                                                      handleRequestRevision(s.id, w.student_id, revisionPrompt.note)
+                                                    }
+                                                  }
+                                                }}
+                                              />
+                                            </label>
+                                            <div className="flex gap-2">
+                                              <Button
+                                                size="sm"
+                                                className="bg-amber-700 hover:bg-amber-800 text-white text-xs"
+                                                disabled={revisionPrompt.busy || !revisionPrompt.note.trim()}
+                                                onClick={() =>
+                                                  handleRequestRevision(s.id, w.student_id, revisionPrompt.note)
+                                                }
+                                              >
+                                                {revisionPrompt.busy ? 'Sending…' : 'Send Revision Request'}
+                                              </Button>
+                                              <Button
+                                                size="sm"
+                                                variant="outline"
+                                                className="text-xs"
+                                                disabled={revisionPrompt.busy}
+                                                onClick={() => setRevisionPrompt(null)}
+                                              >
+                                                Cancel
+                                              </Button>
+                                            </div>
+                                          </div>
+                                        )}
+                                      </div>
+                                    )
+                                  })}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Tab 5: Notes & Adaptations */}
+                        {currentTab === 'notes' && (
+                          <div className="space-y-3">
+                            {s.private_notes ? (
+                              <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 space-y-1">
+                                <span className="text-xs font-semibold text-slate-700">Private Preparation & Student Adaptations:</span>
+                                <p className="whitespace-pre-wrap text-xs text-slate-600">{s.private_notes}</p>
+                              </div>
+                            ) : (
+                              <p className="text-xs text-slate-400 italic">No private preparation notes or adaptations recorded for this session.</p>
+                            )}
+
+                            {data.history.some((h) => h.session_id === s.id) && (
+                              <details className="group pt-2 border-t border-slate-100">
+                                <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-700 [&::-webkit-details-marker]:hidden">
+                                  <ChevronRight className="h-3.5 w-3.5 text-slate-400 transition-transform duration-150 group-open:rotate-90" />
+                                  <span>
+                                    Change history · {data.history.filter((h) => h.session_id === s.id).length}{' '}
+                                    {data.history.filter((h) => h.session_id === s.id).length === 1 ? 'change' : 'changes'}
+                                  </span>
+                                </summary>
+                                <ul className="mt-2 space-y-2 text-xs text-slate-500">
+                                  {data.history
+                                    .filter((h) => h.session_id === s.id)
+                                    .map((h) => (
+                                      <li key={h.id}>
+                                        Change {h.version} · {stamp(h.state)} · {label(h.state.status)}
+                                      </li>
+                                    ))}
+                                </ul>
+                              </details>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })()}
                 </article>
               )
             })}

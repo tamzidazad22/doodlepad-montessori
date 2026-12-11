@@ -1,6 +1,22 @@
 'use client'
 import { useState } from 'react'
-import { Download, ExternalLink, Eye, File, FileSpreadsheet, FileText, Image as ImageIcon, Maximize2, Play, Trash2, Video, X } from 'lucide-react'
+import {
+  AlertCircle,
+  Download,
+  ExternalLink,
+  Eye,
+  File,
+  FileSpreadsheet,
+  FileText,
+  Globe,
+  Image as ImageIcon,
+  Loader2,
+  Maximize2,
+  Play,
+  Trash2,
+  Video,
+  X,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { LearningResource } from '@/lib/learning-workflow'
@@ -44,8 +60,22 @@ function getDocType(r: LearningResource): 'pdf' | 'sheet' | 'doc' | 'other' {
   const target = (r.title || r.url || '').toLowerCase()
   if (target.endsWith('.pdf')) return 'pdf'
   if (target.endsWith('.xlsx') || target.endsWith('.xls') || target.endsWith('.csv')) return 'sheet'
-  if (target.endsWith('.docx') || target.endsWith('.doc') || target.endsWith('.pptx') || target.endsWith('.txt')) return 'doc'
+  if (
+    target.endsWith('.docx') ||
+    target.endsWith('.doc') ||
+    target.endsWith('.pptx') ||
+    target.endsWith('.txt')
+  )
+    return 'doc'
   return 'other'
+}
+
+function getDomain(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return url
+  }
 }
 
 export function ResourceLinks({
@@ -57,7 +87,11 @@ export function ResourceLinks({
   emptyMessage?: string
   onRemove?: (item: LearningResource, index: number) => void
 }) {
-  const [lightbox, setLightbox] = useState<{ src: string; title: string; downloadUrl: string } | null>(null)
+  const [lightbox, setLightbox] = useState<{
+    src: string
+    title: string
+    downloadUrl: string
+  } | null>(null)
   const [videoModal, setVideoModal] = useState<{ embedUrl: string; title: string } | null>(null)
   const [pdfPreview, setPdfPreview] = useState<{ src: string; title: string } | null>(null)
 
@@ -138,7 +172,8 @@ export function ResourceLinks({
                     className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
                     onError={(e) => {
                       e.currentTarget.style.display = 'none'
-                      const fallback = e.currentTarget.parentElement?.querySelector('.img-fallback')
+                      const fallback =
+                        e.currentTarget.parentElement?.querySelector('.img-fallback')
                       if (fallback) (fallback as HTMLElement).style.display = 'flex'
                     }}
                   />
@@ -247,6 +282,7 @@ export function ResourceLinks({
             )
           }
 
+          // URL link card — globe icon, title, domain pill, preview button
           return (
             <div
               key={i}
@@ -254,13 +290,18 @@ export function ResourceLinks({
             >
               <div className="flex min-w-0 items-center gap-2.5">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-soft)] text-[var(--slate)]">
-                  <ExternalLink size={18} />
+                  <Globe size={18} />
                 </div>
                 <div className="min-w-0">
                   <p className="truncate text-xs font-semibold text-[var(--navy)]" title={r.title}>
-                    {r.title}
+                    {r.title || r.url}
                   </p>
-                  <span className="truncate block text-[10px] text-[var(--slate)]">{r.url}</span>
+                  {r.url && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-soft)] px-1.5 py-0.5 text-[10px] text-[var(--slate)] mt-0.5">
+                      <Globe size={9} />
+                      {getDomain(r.url)}
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
@@ -270,7 +311,8 @@ export function ResourceLinks({
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)] shrink-0"
                 >
-                  Open
+                  <ExternalLink size={12} />
+                  Preview / Test link
                 </a>
                 {onRemove && (
                   <button
@@ -404,6 +446,7 @@ export function ResourceLinks({
     </>
   )
 }
+
 function normalizeUrl(value: string): string {
   const v = value.trim()
   if (!v) return v
@@ -424,6 +467,7 @@ export function ResourceEditor({
 }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('')
+
   async function upload(file: File | undefined) {
     if (!file) return
     setBusy(true)
@@ -442,49 +486,168 @@ export function ResourceEditor({
       setBusy(false)
     }
   }
+
   return (
     <fieldset className="space-y-3">
       <legend className="mb-2 text-sm font-semibold">Resources and files</legend>
-      {items.map((r, i) => (
-        <div key={i} className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <Input
-            aria-label={`Resource ${i + 1} title`}
-            className="min-h-11 min-w-0 flex-1"
-            value={r.title}
-            onChange={(e) =>
-              onChange(items.map((x, n) => (n === i ? { ...x, title: e.target.value } : x)))
-            }
-          />
-          {r.file_id ? (
-            <span className="self-center text-xs text-slate-500">Attached file</span>
-          ) : (
-            <Input
-              aria-label={`Resource ${i + 1} link`}
-              className="min-h-11 min-w-0 flex-1"
-              type="text"
-              inputMode="url"
-              value={r.url || ''}
-              onChange={(e) =>
-                onChange(items.map((x, n) => (n === i ? { ...x, url: e.target.value } : x)))
-              }
-              onBlur={(e) => {
-                const normalized = normalizeUrl(e.target.value)
-                if (normalized !== e.target.value) {
-                  onChange(items.map((x, n) => (n === i ? { ...x, url: normalized } : x)))
-                }
-              }}
-            />
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11 w-full sm:w-auto"
-            onClick={() => onChange(items.filter((_, n) => n !== i))}
+
+      {items.map((r, i) => {
+        // File attachment card
+        if (r.file_id) {
+          const docType = getDocType(r)
+          const previewUrl = `/api/learning-files/${r.file_id}?preview=1`
+          const downloadUrl = `/api/learning-files/${r.file_id}`
+          return (
+            <div
+              key={i}
+              className="flex items-center gap-3 rounded-[11px] border border-[var(--line)] bg-white p-2.5 shadow-sm"
+            >
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-soft)] text-[var(--slate)]">
+                {docType === 'sheet' ? (
+                  <FileSpreadsheet size={18} />
+                ) : docType === 'pdf' ? (
+                  <FileText size={18} className="text-red-600" />
+                ) : (
+                  <File size={18} />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <Input
+                  aria-label={`Resource ${i + 1} title`}
+                  className="h-8 min-w-0 text-xs"
+                  value={r.title}
+                  onChange={(e) =>
+                    onChange(items.map((x, n) => (n === i ? { ...x, title: e.target.value } : x)))
+                  }
+                />
+                <span className="text-[10px] text-[var(--slate)]">Attached file</span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <a
+                  href={previewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)]"
+                >
+                  <Eye size={12} />
+                  Preview
+                </a>
+                <a
+                  href={downloadUrl}
+                  download={r.title}
+                  className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)]"
+                >
+                  <Download size={12} />
+                  Download
+                </a>
+                <button
+                  type="button"
+                  onClick={() => onChange(items.filter((_, n) => n !== i))}
+                  className="inline-flex items-center justify-center rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 transition"
+                  title="Remove"
+                  aria-label={`Remove ${r.title}`}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            </div>
+          )
+        }
+
+        // URL link card — labeled inputs + domain pill preview
+        const urlValue = r.url || ''
+        const domain = urlValue ? getDomain(urlValue) : ''
+        return (
+          <div
+            key={i}
+            className="rounded-[11px] border border-[var(--line)] bg-white p-3 shadow-sm"
           >
-            Remove
-          </Button>
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-soft)] text-[var(--slate)] mt-0.5">
+                <Globe size={18} />
+              </div>
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-[var(--slate)]">
+                    Title
+                  </label>
+                  <Input
+                    aria-label={`Resource ${i + 1} title`}
+                    placeholder="e.g. Reference site"
+                    className="h-8 min-w-0 text-xs"
+                    value={r.title}
+                    onChange={(e) =>
+                      onChange(
+                        items.map((x, n) => (n === i ? { ...x, title: e.target.value } : x)),
+                      )
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-[var(--slate)]">
+                    URL
+                  </label>
+                  <Input
+                    aria-label={`Resource ${i + 1} link`}
+                    placeholder="https://example.com"
+                    className="h-8 min-w-0 text-xs"
+                    type="text"
+                    inputMode="url"
+                    value={urlValue}
+                    onChange={(e) =>
+                      onChange(
+                        items.map((x, n) => (n === i ? { ...x, url: e.target.value } : x)),
+                      )
+                    }
+                    onBlur={(e) => {
+                      const normalized = normalizeUrl(e.target.value)
+                      if (normalized !== e.target.value) {
+                        onChange(
+                          items.map((x, n) => (n === i ? { ...x, url: normalized } : x)),
+                        )
+                      }
+                    }}
+                  />
+                </div>
+                {urlValue && (
+                  <div className="flex items-center justify-between pt-0.5">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-[10px] text-[var(--slate)]">
+                      <Globe size={9} />
+                      {domain}
+                    </span>
+                    <a
+                      href={urlValue}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)]"
+                    >
+                      <ExternalLink size={12} />
+                      Preview / Test link
+                    </a>
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => onChange(items.filter((_, n) => n !== i))}
+                className="inline-flex items-center justify-center rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 transition shrink-0 mt-0.5"
+                title="Remove"
+                aria-label={`Remove resource ${i + 1}`}
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
+          </div>
+        )
+      })}
+
+      {busy && (
+        <div className="flex items-center gap-2.5 rounded-[11px] border border-[var(--line)] bg-[var(--bg-soft)] p-3 text-sm text-[var(--slate)]">
+          <Loader2 size={16} className="animate-spin shrink-0" />
+          <span>Uploading…</span>
         </div>
-      ))}
+      )}
+
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
         <Button
           type="button"
@@ -493,10 +656,18 @@ export function ResourceEditor({
           disabled={items.length >= 30 || busy}
           onClick={() => onChange([...items, { title: '', url: '' }])}
         >
-          Add resource link
+          <Globe size={15} className="mr-1.5" />
+          Add link
         </Button>
-        <label className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-lg border border-[var(--line)] px-3 py-2 text-sm font-medium sm:w-auto">
-          {busy ? 'Uploading…' : 'Upload file'}
+        <label className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2 text-sm font-medium sm:w-auto hover:bg-[var(--bg-soft)] transition">
+          {busy ? (
+            <>
+              <Loader2 size={15} className="animate-spin" />
+              Uploading…
+            </>
+          ) : (
+            'Upload file'
+          )}
           <input
             className="sr-only"
             type="file"
@@ -527,13 +698,17 @@ export function ResourceEditor({
           </select>
         )}
       </div>
-      <p className="text-xs text-slate-500">
-        Up to 10 MB per file. PDF, images, text and Office documents.
-      </p>
+
+      <p className="text-xs text-slate-500">Up to 10 MB per file · PDF, images, text and Office docs</p>
+
       {error && (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-[9px] border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700"
+        >
+          <AlertCircle size={15} className="mt-0.5 shrink-0" />
+          <span>{error}</span>
+        </div>
       )}
     </fieldset>
   )
