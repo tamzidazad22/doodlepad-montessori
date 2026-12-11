@@ -163,6 +163,17 @@ export async function POST(
       })
     }
 
+    if (subType === 'whiteboard_drawing' && responseValue.trim().startsWith('{')) {
+      try {
+        const v = JSON.parse(responseValue)
+        if (v !== null && typeof v === 'object' && !Array.isArray(v)) {
+          responseValue = ''
+        }
+      } catch {
+        // not valid JSON
+      }
+    }
+
     const mappedAttachments = Array.isArray(attachments)
       ? (attachments as AttachmentInput[]).map((a) => ({
           name: typeof a.file_name === 'string' ? a.file_name : '',

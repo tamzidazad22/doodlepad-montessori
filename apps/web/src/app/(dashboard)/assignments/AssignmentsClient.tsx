@@ -893,7 +893,19 @@ export default function AssignmentsClient({
     // Prefill existing submission if any
     const existing = submissions.find((s) => s.assignment_id === assignment.id)
     if (existing) {
-      setStudentTextResponse(existing.response || '')
+      const responseText = existing.response || ''
+      let textToSet = responseText
+      if (responseText.trim().startsWith('{')) {
+        try {
+          const v = JSON.parse(responseText)
+          if (v !== null && typeof v === 'object' && !Array.isArray(v)) {
+            textToSet = ''
+          }
+        } catch {
+          // keep as-is if not valid JSON
+        }
+      }
+      setStudentTextResponse(textToSet)
       setStudentLinkUrl(existing.response?.startsWith('http') ? existing.response : '')
       if (existing.attachments?.[0]) {
         setStudentAttachmentName(existing.attachments[0].name)

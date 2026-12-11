@@ -165,7 +165,7 @@ export default function StudentAssignmentSlate({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           submission_type: 'whiteboard_drawing',
-          content: JSON.stringify(currentDoc),
+          content: '',
           attachments: [
             {
               file_name: 'annotated_worksheet.png',

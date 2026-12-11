@@ -638,5 +638,63 @@ test('StudentAssignmentSlate applies max-h-full h-full shadow-lg border-slate-30
   assert.match(slateSrc, /<BoardCanvas[\s\S]*className="max-h-full h-full shadow-lg border-slate-300"/)
 })
 
+// -----------------------------------------------------------------------------
+// 14. Whiteboard Canvas JSON Leak Prevention in Student Notes
+// -----------------------------------------------------------------------------
+test('StudentAssignmentSlate passes content: empty string for whiteboard_drawing submission', () => {
+  const slateSrc = read('src/components/student/StudentAssignmentSlate.tsx')
+  assert.match(slateSrc, /submission_type:\s*['"]whiteboard_drawing['"],\s*content:\s*['"]['"]/)
+})
+
+test('AssignmentsClient guards setStudentTextResponse against raw JSON objects', () => {
+  const clientSrc = read('src/app/(dashboard)/assignments/AssignmentsClient.tsx')
+  assert.match(clientSrc, /const responseText = existing\.response \|\| ''/)
+  assert.match(clientSrc, /if \(responseText\.trim\(\)\.startsWith\('\{'\)\)/)
+  assert.match(clientSrc, /setStudentTextResponse\(textToSet\)/)
+
+  const sanitizeResponse = (responseText) => {
+    let textToSet = responseText
+    if (responseText.trim().startsWith('{')) {
+      try {
+        const v = JSON.parse(responseText)
+        if (v !== null && typeof v === 'object' && !Array.isArray(v)) {
+          textToSet = ''
+        }
+      } catch {
+        // keep as-is if not valid JSON
+      }
+    }
+    return textToSet
+  }
+  assert.equal(sanitizeResponse('{"type":"doc","objects":[]}'), '')
+  assert.equal(sanitizeResponse('Regular student note text'), 'Regular student note text')
+  assert.equal(sanitizeResponse('{not valid json'), '{not valid json')
+  assert.equal(sanitizeResponse('[1, 2, 3]'), '[1, 2, 3]')
+})
+
+test('Submit route sanitizes whiteboard board JSON from responseValue', () => {
+  const routeSrc = read('src/app/api/assignments/[id]/submit/route.ts')
+  assert.match(routeSrc, /if\s*\(subType === 'whiteboard_drawing' && responseValue\.trim\(\)\.startsWith\('\{'\)\)/)
+  assert.match(routeSrc, /responseValue = ''/)
+
+  const sanitize = (subType, content) => {
+    let responseValue = typeof content === 'string' ? content : ''
+    if (subType === 'whiteboard_drawing' && responseValue.trim().startsWith('{')) {
+      try {
+        const v = JSON.parse(responseValue)
+        if (v !== null && typeof v === 'object' && !Array.isArray(v)) {
+          responseValue = ''
+        }
+      } catch {
+        // not valid JSON
+      }
+    }
+    return responseValue
+  }
+  assert.equal(sanitize('whiteboard_drawing', '{"objects":[{"type":"path"}]}'), '')
+  assert.equal(sanitize('whiteboard_drawing', 'Great whiteboard work!'), 'Great whiteboard work!')
+  assert.equal(sanitize('text', '{"not":"sanitized"}'), '{"not":"sanitized"}')
+})
+
 
 
