@@ -250,8 +250,8 @@ export default function StudentAssignmentDrawer({
                         >
                           <CopyIcon className="h-4 w-4 shrink-0" />
                           <div className="text-left">
-                            <div>Open My Copy</div>
-                            <div className="text-[10px] font-normal opacity-80">Creates your personal copy</div>
+                            <div>{mat.type === 'pdf' || mat.type === 'image' || mat.type === 'generic' ? 'Open / Download File' : 'Open My Copy'}</div>
+                            <div className="text-[10px] font-normal opacity-80">{mat.type === 'pdf' || mat.type === 'image' || mat.type === 'generic' ? 'View or download worksheet' : 'Creates your personal copy'}</div>
                           </div>
                         </a>
                       )}

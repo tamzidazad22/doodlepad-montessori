@@ -40,8 +40,9 @@ import {
   Upload,
   Square,
   RefreshCw,
+  Paperclip,
 } from 'lucide-react'
-import { createTemplateMaterial, getTemplateBadgeInfo, doctorTemplateUrl, type TemplateMaterial } from '@/lib/template-doctor'
+import { createTemplateMaterial, detectTemplateType, getTemplateBadgeInfo, doctorTemplateUrl, type TemplateMaterial } from '@/lib/template-doctor'
 import CommunityPinboard from '@/components/students/CommunityPinboard'
 import CameraSnapshot from '@/components/student/CameraSnapshot'
 import VideoCameraRecorder from '@/components/student/VideoCameraRecorder'
@@ -233,6 +234,8 @@ export default function AssignmentsClient({
   const [builderTplAllowAnnotate, setBuilderTplAllowAnnotate] = useState(false)
   const [builderSubmitting, setBuilderSubmitting] = useState(false)
   const [builderError, setBuilderError] = useState<string | null>(null)
+  const [builderFileUploading, setBuilderFileUploading] = useState(false)
+  const builderFileInputRef = useRef<HTMLInputElement>(null)
 
   // Peer Showcase Modal State
   const [showcaseAssignment, setShowcaseAssignment] = useState<AssignmentData | null>(null)
@@ -404,6 +407,7 @@ export default function AssignmentsClient({
     setNewObjectiveText('')
     setBuilderInstructions(a.instructions || '')
     setBuilderAllowPeerShowcase(a.allow_peer_showcase ?? false)
+    setBuilderTemplateMaterials(a.template_materials || [])
     setBuilderError(null)
     setIsBuilderOpen(true)
   }
@@ -459,6 +463,7 @@ export default function AssignmentsClient({
       dueDate: dueDateIso,
       status: 'published',
       allowPeerShowcase: builderAllowPeerShowcase,
+      templateMaterials: builderTemplateMaterials,
     }
 
     try {
@@ -1031,6 +1036,42 @@ export default function AssignmentsClient({
     setBuilderTplTitle('')
     setBuilderTplAllowCopy(true)
     setBuilderTplAllowAnnotate(false)
+  }
+
+  const handleBuilderFileUpload = async (file: File) => {
+    if (!file) return
+    setBuilderFileUploading(true)
+    setBuilderError(null)
+    try {
+      const form = new FormData()
+      form.append('file', file)
+      const res = await fetch('/api/learning-files', { method: 'POST', body: form })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'The file could not be uploaded.')
+      const fileId = data.file?.id || data.resource?.file_id
+      if (!fileId) throw new Error('File upload succeeded but no file ID was returned.')
+
+      const fileName = file.name || data.file?.name || data.resource?.title || 'Uploaded Material'
+      const fileUrl = `/api/learning-files/${fileId}?preview=1`
+      const detectedType = detectTemplateType(fileUrl, fileName)
+
+      const mat = createTemplateMaterial({
+        title: fileName,
+        url: fileUrl,
+        type: detectedType,
+        allowCopy: true,
+        allowWhiteboardAnnotation: true,
+      })
+      setBuilderTemplateMaterials((prev) => [...prev, mat])
+    } catch (err) {
+      console.error('Error uploading template file:', err)
+      setBuilderError(err instanceof Error ? err.message : 'Error uploading file')
+    } finally {
+      setBuilderFileUploading(false)
+      if (builderFileInputRef.current) {
+        builderFileInputRef.current.value = ''
+      }
+    }
   }
 
   const handleAssignmentPhoto = async (file: File) => {
@@ -1698,6 +1739,39 @@ export default function AssignmentsClient({
                   ))}
                 </div>
 
+                {/* File upload */}
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  <input
+                    type="file"
+                    ref={builderFileInputRef}
+                    accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      if (file) void handleBuilderFileUpload(file)
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => builderFileInputRef.current?.click()}
+                    disabled={builderFileUploading}
+                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-[11px] bg-[var(--navy)] px-4 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-[var(--navy-hover)] disabled:opacity-50 cursor-pointer"
+                  >
+                    {builderFileUploading ? (
+                      <>
+                        <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                        <span>Uploading file…</span>
+                      </>
+                    ) : (
+                      <>
+                        <Paperclip className="h-3.5 w-3.5" />
+                        <span>Upload File / PDF / Worksheet</span>
+                      </>
+                    )}
+                  </button>
+                  <span className="text-[11px] text-slate-400">or paste a link below</span>
+                </div>
+
                 {/* URL + live badge */}
                 <div className="mt-2.5 flex items-center gap-2">
                   <div className="relative flex-1">
@@ -2345,8 +2419,8 @@ export default function AssignmentsClient({
                         >
                           <CopyIcon className="h-4 w-4 shrink-0" />
                           <div className="text-left">
-                            <div>Open My Copy</div>
-                            <div className="text-[10px] font-normal opacity-80">Creates your personal copy</div>
+                            <div>{mat.type === 'pdf' || mat.type === 'image' || mat.type === 'generic' ? 'Open / Download File' : 'Open My Copy'}</div>
+                            <div className="text-[10px] font-normal opacity-80">{mat.type === 'pdf' || mat.type === 'image' || mat.type === 'generic' ? 'View or download worksheet' : 'Creates your personal copy'}</div>
                           </div>
                         </a>
                       )}

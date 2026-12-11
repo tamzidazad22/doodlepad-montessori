@@ -274,6 +274,57 @@ test('getTemplateBadgeInfo: pdf and image badges have distinct labels', () => {
   assert.equal(img.label, 'Image')
 })
 
+// ─── detectTemplateType with title hint ──────────────────────────────────────
+
+test('detectTemplateType: relative /api/learning-files path with .pdf title returns pdf', () => {
+  assert.equal(td.detectTemplateType('/api/learning-files/abc123?preview=1', 'worksheet.pdf'), 'pdf')
+})
+
+test('detectTemplateType: relative /api/learning-files path with .png title returns image', () => {
+  assert.equal(td.detectTemplateType('/api/learning-files/abc123?preview=1', 'diagram.png'), 'image')
+})
+
+test('detectTemplateType: relative /api/learning-files path with no hint returns generic', () => {
+  assert.equal(td.detectTemplateType('/api/learning-files/abc123?preview=1'), 'generic')
+})
+
+// ─── createTemplateMaterial with custom type override ────────────────────────
+
+test('createTemplateMaterial: custom type override is respected', () => {
+  const m = td.createTemplateMaterial({
+    url: '/api/learning-files/abc123?preview=1',
+    title: 'worksheet.pdf',
+    type: 'pdf',
+  })
+  assert.equal(m.type, 'pdf')
+})
+
+test('createTemplateMaterial: custom type generic overrides auto-detected pdf', () => {
+  const m = td.createTemplateMaterial({
+    url: 'https://example.com/file.pdf',
+    type: 'generic',
+  })
+  assert.equal(m.type, 'generic')
+})
+
+// ─── AssignmentsClient templateMaterials in payload ─────────────────────────
+
+test('AssignmentsClient: handleSaveAssignment payload includes templateMaterials', () => {
+  const src = read('src/app/(dashboard)/assignments/AssignmentsClient.tsx')
+  assert.match(src, /templateMaterials:\s*builderTemplateMaterials/)
+})
+
+test('AssignmentsClient: handleOpenEditBuilder restores template_materials', () => {
+  const src = read('src/app/(dashboard)/assignments/AssignmentsClient.tsx')
+  assert.match(src, /setBuilderTemplateMaterials\(a\.template_materials/)
+})
+
+test('AssignmentsClient: file upload handler is defined', () => {
+  const src = read('src/app/(dashboard)/assignments/AssignmentsClient.tsx')
+  assert.match(src, /handleBuilderFileUpload/)
+  assert.match(src, /builderFileInputRef/)
+})
+
 // ─── Draft Work Link / Submission Schema ──────────────────────────────────────
 
 test('draft route: stores work link in quiz_answers._work_link', () => {
