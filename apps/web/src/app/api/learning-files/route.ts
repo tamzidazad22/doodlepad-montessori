@@ -66,9 +66,11 @@ export async function POST(req: NextRequest) {
     const id = randomUUID(),
       name = file.name.replace(/[\x00-\x1f/\\]/g, '').slice(0, 200) || 'Resource',
       path = `${a.schoolIds[0]}/${id}/${name}`
+    const rawContentType = file.type || ''
+    const contentType = rawContentType.split(';')[0].trim() || 'application/octet-stream'
     const { error: uploadError } = await a.db.storage
       .from('learning-resources')
-      .upload(path, await file.arrayBuffer(), { contentType: file.type, upsert: false })
+      .upload(path, await file.arrayBuffer(), { contentType, upsert: false })
     if (uploadError) throw new Error('The file could not be uploaded. Try again.')
     const { error } = await a.db
       .from('learning_files')

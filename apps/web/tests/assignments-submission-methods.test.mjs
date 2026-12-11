@@ -174,7 +174,8 @@ test('AssignmentsClient renders file upload capabilities and input hooks for sub
   assert.match(clientSource, /navigator\.mediaDevices\?\.getUserMedia/)
   assert.match(clientSource, /MediaRecorder/)
 
-  // Recorded video file picker and share link
+  // Recorded video camera recorder, file picker and share link
+  assert.match(clientSource, /<VideoCameraRecorder/)
   assert.match(clientSource, /accept="video\/mp4,video\/webm,video\/quicktime,video\/\*"/)
   assert.match(clientSource, /Choose a video file \(\.mp4, \.webm, \.mov up to 10MB\)/)
   assert.match(clientSource, /YouTube, Loom, Google Drive, Vimeo/)

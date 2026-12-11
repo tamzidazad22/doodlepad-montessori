@@ -44,6 +44,7 @@ import {
 import { createTemplateMaterial, getTemplateBadgeInfo, doctorTemplateUrl, type TemplateMaterial } from '@/lib/template-doctor'
 import CommunityPinboard from '@/components/students/CommunityPinboard'
 import CameraSnapshot from '@/components/student/CameraSnapshot'
+import VideoCameraRecorder from '@/components/student/VideoCameraRecorder'
 import { formatGalleryCard } from '@/types/assignments'
 import {
   type SubmissionMethodType,
@@ -874,6 +875,7 @@ export default function AssignmentsClient({
     const existing = submissions.find((s) => s.assignment_id === assignment.id)
     if (existing) {
       setStudentTextResponse(existing.response || '')
+      setStudentLinkUrl(existing.response?.startsWith('http') ? existing.response : '')
       if (existing.attachments?.[0]) {
         setStudentAttachmentName(existing.attachments[0].name)
         setStudentAttachmentUrl(existing.attachments[0].url)
@@ -888,6 +890,7 @@ export default function AssignmentsClient({
       setStudentQuizAnswers(existing.quiz_answers || {})
     } else {
       setStudentTextResponse('')
+      setStudentLinkUrl('')
       setStudentAttachmentName('')
       setStudentAttachmentUrl('')
       setStudentAttachmentSize(null)
@@ -955,6 +958,18 @@ export default function AssignmentsClient({
           },
         ]
       : []
+
+    if (
+      studentSelectedMethod === 'recorded_video' &&
+      studentLinkUrl.trim() &&
+      !studentAttachmentUrl
+    ) {
+      attachments.push({
+        name: 'Video Link',
+        url: autoPrefixUrl(studentLinkUrl),
+        type: 'video/external',
+      })
+    }
 
     const payload = {
       studentId: studentProfile.id,
@@ -1038,6 +1053,12 @@ export default function AssignmentsClient({
     } finally {
       setStudentPhotoUploading(false)
     }
+  }
+
+  const handleAssignmentVideo = async (file: File) => {
+    if (!studentActiveAssignment) throw new Error('Open the assignment before recording a video.')
+    setStudentSubmitError(null)
+    await handleStudentFileUpload(file, 'Recorded Video')
   }
 
   const studentPhotoMissing =
@@ -2030,12 +2051,38 @@ export default function AssignmentsClient({
                       {/* Video Preview */}
                       {activeReviewItem.submission.submission_type === 'recorded_video' && (
                         <div className="space-y-3">
-                          <div className="flex aspect-video w-full items-center justify-center rounded-[11px] bg-slate-900 text-white">
-                            <div className="text-center">
-                              <Play className="mx-auto h-12 w-12 text-white/80" />
-                              <p className="mt-2 text-xs font-medium">Video Recording Preview</p>
+                          {activeReviewItem.submission.attachments?.[0]?.url ? (
+                            activeReviewItem.submission.attachments[0].url.startsWith('http') &&
+                            (activeReviewItem.submission.attachments[0].type === 'video/external' ||
+                              !activeReviewItem.submission.attachments[0].url.includes('/api/learning-files')) ? (
+                              <div className="rounded-[11px] border border-blue-200 bg-blue-50/60 p-4">
+                                <p className="text-xs font-semibold text-blue-900">Submitted Video Link</p>
+                                <a
+                                  href={activeReviewItem.submission.attachments[0].url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 hover:underline break-all"
+                                >
+                                  <span>{activeReviewItem.submission.attachments[0].url}</span>
+                                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                                </a>
+                              </div>
+                            ) : (
+                              <video
+                                controls
+                                playsInline
+                                src={activeReviewItem.submission.attachments[0].url}
+                                className="max-h-96 w-full rounded-[11px] bg-black"
+                              />
+                            )
+                          ) : (
+                            <div className="flex aspect-video w-full items-center justify-center rounded-[11px] bg-slate-900 text-white">
+                              <div className="text-center">
+                                <Play className="mx-auto h-12 w-12 text-white/80" />
+                                <p className="mt-2 text-xs font-medium">Video Recording Preview</p>
+                              </div>
                             </div>
-                          </div>
+                          )}
                           {activeReviewItem.submission.attachments?.[0]?.url && (
                             <a
                               href={activeReviewItem.submission.attachments[0].url}
@@ -2044,7 +2091,7 @@ export default function AssignmentsClient({
                               className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:underline"
                             >
                               <ExternalLink className="h-3.5 w-3.5" />
-                              <span>Open raw video in new tab</span>
+                              <span>Open in new tab</span>
                             </a>
                           )}
                         </div>
@@ -2580,10 +2627,18 @@ export default function AssignmentsClient({
                 {/* Method 3: recorded_video */}
                 {studentSelectedMethod === 'recorded_video' && (
                   <div className="space-y-4">
-                    <div className="space-y-2">
+                    {/* Camera Recording & File Upload Section */}
+                    <div className="space-y-3">
                       <label className="block text-xs font-semibold text-slate-700">
-                        Upload Video File from Computer
+                        Record with Camera or Upload Video
                       </label>
+
+                      <VideoCameraRecorder
+                        onUseVideo={handleAssignmentVideo}
+                        onBusyChange={setStudentFileUploading}
+                        disabled={studentSubmitting}
+                      />
+
                       {studentAttachmentUrl &&
                       (studentAttachmentType?.startsWith('video/') ||
                         studentAttachmentUrl.includes('/api/learning-files') ||
@@ -2630,52 +2685,59 @@ export default function AssignmentsClient({
                             </button>
                           </div>
                         </div>
-                      ) : (
-                        <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[11px] border border-dashed border-slate-300 bg-slate-50/50 p-4 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-800">
+                      ) : null}
+
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[11px] border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50">
                           <Upload className="h-4 w-4 text-slate-500" />
                           <span>{studentFileUploading ? 'Uploading video…' : 'Choose a video file (.mp4, .webm, .mov up to 10MB)'}</span>
                           <input
                             type="file"
                             accept="video/mp4,video/webm,video/quicktime,video/*"
                             className="hidden"
-                            disabled={studentFileUploading}
+                            disabled={studentFileUploading || studentSubmitting}
                             onChange={(e) => {
                               const file = e.target.files?.[0]
                               if (file) handleStudentFileUpload(file, 'Recorded Video')
                             }}
                           />
                         </label>
-                      )}
+                      </div>
                     </div>
 
                     <div className="space-y-1.5">
                       <label className="block text-xs font-semibold text-slate-700">
-                        Or Share Link (YouTube, Loom, Google Drive, Vimeo)
+                        Or Share Video Link (YouTube, Loom, Google Drive, Vimeo)
                       </label>
-                      <input
-                        type="url"
-                        placeholder="https://www.youtube.com/watch?v=..., https://www.loom.com/share/..."
-                        value={
-                          studentAttachmentUrl.startsWith('http') &&
-                          !studentAttachmentUrl.includes('/api/learning-files')
-                            ? studentAttachmentUrl
-                            : ''
-                        }
-                        onChange={(e) => {
-                          const url = e.target.value
-                          setStudentAttachmentUrl(url)
-                          setStudentAttachmentName(url ? 'Video Link' : '')
-                          setStudentAttachmentSize(null)
-                          setStudentAttachmentType(url ? 'video/external' : null)
-                        }}
-                        onBlur={(e) => {
-                          if (e.target.value.trim()) {
-                            const prefixed = autoPrefixUrl(e.target.value)
-                            setStudentAttachmentUrl(prefixed)
-                          }
-                        }}
-                        className="w-full rounded-[9px] border border-slate-200 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
-                      />
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="url"
+                          placeholder="https://www.youtube.com/watch?v=..., https://www.loom.com/share/..., or Drive link"
+                          value={studentLinkUrl}
+                          onChange={(e) => setStudentLinkUrl(e.target.value)}
+                          onBlur={(e) => {
+                            if (e.target.value.trim()) {
+                              const prefixed = autoPrefixUrl(e.target.value)
+                              setStudentLinkUrl(prefixed)
+                            }
+                          }}
+                          className="min-h-11 flex-1 rounded-[9px] border border-slate-200 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                        />
+                        {studentLinkUrl.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => window.open(autoPrefixUrl(studentLinkUrl), '_blank', 'noopener,noreferrer')}
+                            className="inline-flex min-h-11 items-center gap-1 rounded-[9px] border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                            title="Open link in new tab"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            <span>Test</span>
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        Paste a shareable link if your video is hosted externally.
+                      </p>
                     </div>
 
                     <div className="space-y-1.5">
