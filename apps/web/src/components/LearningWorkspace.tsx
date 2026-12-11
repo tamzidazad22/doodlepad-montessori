@@ -14,7 +14,7 @@ import { GoogleIcon } from '@/components/icons/GoogleIcon'
 import MasteryRubricView from '@/components/mastery/MasteryRubricView'
 import { buildMasteryByStudent } from '@/lib/mastery-progress'
 import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download, Paperclip, ChevronDown, ChevronRight } from 'lucide-react'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { STARTER_ACTIVITY_PRESETS, extractActivityTags } from '@/lib/starter-activities'
 import { detectMeetingProvider, detectInteractiveResource } from '@/lib/virtual-classroom'
 import { whiteboardHref } from '@/lib/whiteboard'
@@ -2257,99 +2257,155 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
           </div>
         </form>
       )}
-      {record && recordSession && (
-        <form
-          className={panel}
-          onSubmit={async (e) => {
-            e.preventDefault()
-            if (await save({ action: 'record', ...record })) setRecord(null)
-          }}
-        >
-          <h3 className="font-semibold">
-            {name(data.students.find((p) => p.id === record.student_id))} ·{' '}
-            {recordSession.activity_snapshot?.title || (recordSession as any).title || (recordSession as any).custom_topic || 'Session'}
-          </h3>
-          <p className="text-xs text-slate-500">
-            Completion describes participation. Understanding describes observed evidence.
-          </p>
-          <div className="grid gap-4 sm:grid-cols-3">
-            {(
-              [
-                { key: 'attendance', values: ATTENDANCE },
-                { key: 'completion', values: COMPLETION },
-                { key: 'understanding', values: UNDERSTANDING },
-              ] as const
-            ).map((field) => (
-              <label key={field.key} className="text-sm capitalize">
-                {field.key}
-                <select
-                  className={select}
-                  value={record[field.key]}
-                  onChange={(e) => updateRecord({ [field.key]: e.target.value })}
-                >
-                  {field.values.map((s) => (
-                    <option key={s} value={s}>
-                      {label(s)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </div>
-          <fieldset>
-            <legend className="mb-2 text-sm font-semibold">Learning goals observed</legend>
-            {(recordSession.activity_snapshot?.goals || []).map((g) => (
-              <label className="mb-2 flex gap-2 text-sm" key={g}>
-                <input
-                  type="checkbox"
-                  checked={record.goal_refs.includes(g)}
-                  onChange={(e) =>
-                    updateRecord({
-                      goal_refs: e.target.checked
-                        ? [...record.goal_refs, g]
-                        : record.goal_refs.filter((x) => x !== g),
-                    })
+      <Dialog
+        open={Boolean(record && recordSession)}
+        onOpenChange={(open) => {
+          if (!open) {
+            if (dirty && !window.confirm('Discard unsaved changes?')) return
+            setRecord(null)
+            setDirty(false)
+          }
+        }}
+      >
+        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto p-6">
+          {record && recordSession && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Attendance &amp; Observation</DialogTitle>
+                <DialogDescription>
+                  {name(data.students.find((p) => p.id === record.student_id))} &middot;{' '}
+                  {recordSession.activity_snapshot?.title || (recordSession as any).title || (recordSession as any).custom_topic || 'Session'}
+                </DialogDescription>
+              </DialogHeader>
+              <form
+                className="space-y-4 mt-2"
+                onSubmit={async (e) => {
+                  e.preventDefault()
+                  if (await save({ action: 'record', ...record })) {
+                    setRecord(null)
+                    setDirty(false)
                   }
-                />
-                {g}
-              </label>
-            ))}
-          </fieldset>
-          <label className="block text-sm">
-            Private observation
-            <Textarea
-              maxLength={5000}
-              value={record.private_note}
-              onChange={(e) => updateRecord({ private_note: e.target.value })}
-            />
-          </label>
-          <label className="block text-sm">
-            Feedback visible to student
-            <Textarea
-              maxLength={5000}
-              value={record.student_feedback}
-              onChange={(e) => updateRecord({ student_feedback: e.target.value })}
-            />
-          </label>
-          <label className="block text-sm">
-            Family update draft
-            <Textarea
-              maxLength={5000}
-              value={record.family_update}
-              onChange={(e) => updateRecord({ family_update: e.target.value })}
-            />
-          </label>
-          <p className="text-xs text-slate-500">
-            Saving keeps the family update as a draft. Publish it separately after reviewing.
-          </p>
-          <div className="flex gap-3">
-            <Button disabled={busy}>{busy ? 'Saving…' : 'Save observation'}</Button>
-            <Button type="button" variant="outline" onClick={close}>
-              Cancel
-            </Button>
-          </div>
-        </form>
-      )}
+                }}
+              >
+                <div>
+                  <p className="mb-2 text-sm font-semibold">Attendance</p>
+                  <div className="flex flex-wrap gap-2">
+                    {ATTENDANCE.map((v) => {
+                      const colorMap: Record<string, { active: string; idle: string }> = {
+                        present:  { active: 'bg-emerald-600 text-white border-emerald-600', idle: 'border-emerald-200 text-emerald-700 hover:bg-emerald-50' },
+                        late:     { active: 'bg-amber-500 text-white border-amber-500',    idle: 'border-amber-200 text-amber-700 hover:bg-amber-50' },
+                        absent:   { active: 'bg-rose-600 text-white border-rose-600',       idle: 'border-rose-200 text-rose-700 hover:bg-rose-50' },
+                        excused:  { active: 'bg-blue-600 text-white border-blue-600',       idle: 'border-blue-200 text-blue-700 hover:bg-blue-50' },
+                        unknown:  { active: 'bg-slate-400 text-white border-slate-400',     idle: 'border-slate-200 text-slate-500 hover:bg-slate-50' },
+                      }
+                      const c = colorMap[v] ?? colorMap.unknown
+                      return (
+                        <button
+                          key={v}
+                          type="button"
+                          onClick={() => updateRecord({ attendance: v })}
+                          className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${record.attendance === v ? c.active : c.idle}`}
+                        >
+                          {label(v)}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+                <p className="text-xs text-slate-500">
+                  Completion describes participation. Understanding describes observed evidence.
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {(
+                    [
+                      { key: 'completion', values: COMPLETION },
+                      { key: 'understanding', values: UNDERSTANDING },
+                    ] as const
+                  ).map((field) => (
+                    <label key={field.key} className="text-sm capitalize">
+                      {field.key}
+                      <select
+                        className={select}
+                        value={record[field.key]}
+                        onChange={(e) => updateRecord({ [field.key]: e.target.value })}
+                      >
+                        {field.values.map((s) => (
+                          <option key={s} value={s}>
+                            {label(s)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                </div>
+                {(recordSession.activity_snapshot?.goals || []).length > 0 && (
+                  <fieldset>
+                    <legend className="mb-2 text-sm font-semibold">Learning goals observed</legend>
+                    {(recordSession.activity_snapshot?.goals || []).map((g) => (
+                      <label className="mb-2 flex gap-2 text-sm" key={g}>
+                        <input
+                          type="checkbox"
+                          checked={record.goal_refs.includes(g)}
+                          onChange={(e) =>
+                            updateRecord({
+                              goal_refs: e.target.checked
+                                ? [...record.goal_refs, g]
+                                : record.goal_refs.filter((x) => x !== g),
+                            })
+                          }
+                        />
+                        {g}
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
+                <label className="block text-sm">
+                  Private observation{' '}
+                  <span className="font-normal text-slate-400">(teachers &amp; staff only)</span>
+                  <Textarea
+                    maxLength={5000}
+                    value={record.private_note}
+                    onChange={(e) => updateRecord({ private_note: e.target.value })}
+                  />
+                </label>
+                <label className="block text-sm">
+                  Feedback visible to student
+                  <Textarea
+                    maxLength={5000}
+                    value={record.student_feedback}
+                    onChange={(e) => updateRecord({ student_feedback: e.target.value })}
+                  />
+                </label>
+                <label className="block text-sm">
+                  Family update draft
+                  <Textarea
+                    maxLength={5000}
+                    value={record.family_update}
+                    onChange={(e) => updateRecord({ family_update: e.target.value })}
+                  />
+                </label>
+                <p className="text-xs text-slate-500">
+                  Saving keeps the family update as a draft. Publish it separately after reviewing.
+                </p>
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      if (dirty && !window.confirm('Discard unsaved changes?')) return
+                      setRecord(null)
+                      setDirty(false)
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button disabled={busy}>{busy ? 'Saving…' : 'Save Attendance & Observation'}</Button>
+                </DialogFooter>
+              </form>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
       {mode === 'sessions' && calendar}
       {(mode === 'sessions' || mode === 'today') &&
         (() => {
@@ -3146,7 +3202,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                                     setAttendancePopoverSessionId((prev) => (prev === s.id ? null : s.id))
                                   }
                                 >
-                                  Record Attendance ({recordedCount}/{s.student_ids.length} recorded)
+                                  Attendance & Observations ({recordedCount}/{s.student_ids.length} recorded)
                                   <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-150 ${isPopoverOpen ? 'rotate-180' : ''}`} />
                                 </Button>
 
