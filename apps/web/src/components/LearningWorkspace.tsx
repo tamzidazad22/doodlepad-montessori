@@ -470,8 +470,12 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
   async function handleAttachSessionMaterial(sessionId: string, file: File | null, title: string, url: string) {
     setError('')
     setNotice('')
+    let normalizedUrl = url.trim()
+    if (normalizedUrl && !/^https?:\/\//i.test(normalizedUrl)) {
+      normalizedUrl = `https://${normalizedUrl}`
+    }
     let fileId: string | undefined
-    const finalTitle = title || file?.name || url
+    const finalTitle = title || file?.name || normalizedUrl
     if (file) {
       const form = new FormData()
       form.append('file', file)
@@ -487,7 +491,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
       body: JSON.stringify({
         action: 'session_material',
         session_id: sessionId,
-        resource: { title: finalTitle, ...(fileId ? { file_id: fileId } : {}), ...(url ? { url } : {}) },
+        resource: { title: finalTitle, ...(fileId ? { file_id: fileId } : {}), ...(normalizedUrl ? { url: normalizedUrl } : {}) },
       }),
     })
     const body = await res.json()
@@ -495,6 +499,36 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     await refresh()
     setNotice(`Material "${finalTitle}" attached to session.`)
   }
+
+  async function handleRemoveSessionMaterial(sessionId: string, item: LearningResource, index: number) {
+    setError('')
+    setNotice('')
+    try {
+      const res = await fetch('/api/learning-workspace', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'remove_session_material',
+          session_id: sessionId,
+          index,
+          file_id: item.file_id,
+          url: item.url,
+        }),
+      })
+      const body = await res.json()
+      if (!res.ok) throw new Error(body.error || 'Could not remove material.')
+      await refresh()
+      setNotice(`Removed material "${item.title || 'link'}".`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not remove material.')
+    }
+  }
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(''), 5000)
+    return () => clearTimeout(timer)
+  }, [notice])
   useEffect(() => {
     let cancelled = false
     void fetch('/api/learning-workspace', { cache: 'no-store' })
@@ -825,7 +859,19 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
           </label>
         </div>
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        {notice && <p role="status" className="text-sm text-[var(--emerald-dark)]">{notice}</p>}
+        {notice && (
+          <div role="status" className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-sm font-medium text-[var(--emerald-dark)] animate-fade-in">
+            <span>{notice}</span>
+            <button
+              type="button"
+              onClick={() => setNotice('')}
+              className="ml-3 text-emerald-700 hover:text-emerald-900 font-bold text-base leading-none"
+              aria-label="Dismiss notice"
+            >
+              ×
+            </button>
+          </div>
+        )}
         {period?.student_ids.length ? (
           <section aria-label="Period roster" className="divide-y divide-[var(--line)] rounded-[13px] border border-[var(--line)] bg-white">
             {period.student_ids.map((studentId) => {
@@ -1272,9 +1318,17 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
         </p>
       )}
       {notice && (
-        <p role="status" className="text-sm text-[var(--emerald-dark)]">
-          {notice}
-        </p>
+        <div role="status" className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-sm font-medium text-[var(--emerald-dark)] animate-fade-in">
+          <span>{notice}</span>
+          <button
+            type="button"
+            onClick={() => setNotice('')}
+            className="ml-3 text-emerald-700 hover:text-emerald-900 font-bold text-base leading-none"
+            aria-label="Dismiss notice"
+          >
+            ×
+          </button>
+        </div>
       )}
       {activity && !activity.id && renderActivityForm(false)}
       {session && (
@@ -2833,7 +2887,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                           Materials: {s.activity_snapshot?.materials || (s as any).materials}
                         </p>
                       )}
-                      <ResourceLinks items={s.activity_snapshot?.resources || []} />
 
                       {/* Session Materials & Whiteboard Snapshots */}
                       {(() => {
@@ -3024,7 +3077,10 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                             {sessionDocs.length > 0 && (
                               <div className="space-y-1.5">
                                 <p className="text-xs font-semibold text-slate-700">Session Materials</p>
-                                <ResourceLinks items={sessionDocs} />
+                                <ResourceLinks
+                                  items={sessionDocs}
+                                  onRemove={(item, idx) => void handleRemoveSessionMaterial(s.id, item, idx)}
+                                />
                               </div>
                             )}
 

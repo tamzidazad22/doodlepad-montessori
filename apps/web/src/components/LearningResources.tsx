@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { Download, ExternalLink, Eye, File, FileSpreadsheet, FileText, Image as ImageIcon, Maximize2, Play, Video, X } from 'lucide-react'
+import { Download, ExternalLink, Eye, File, FileSpreadsheet, FileText, Image as ImageIcon, Maximize2, Play, Trash2, Video, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { LearningResource } from '@/lib/learning-workflow'
@@ -51,9 +51,11 @@ function getDocType(r: LearningResource): 'pdf' | 'sheet' | 'doc' | 'other' {
 export function ResourceLinks({
   items,
   emptyMessage,
+  onRemove,
 }: {
   items: LearningResource[]
   emptyMessage?: string
+  onRemove?: (item: LearningResource, index: number) => void
 }) {
   const [lightbox, setLightbox] = useState<{ src: string; title: string; downloadUrl: string } | null>(null)
   const [videoModal, setVideoModal] = useState<{ embedUrl: string; title: string } | null>(null)
@@ -92,14 +94,27 @@ export function ResourceLinks({
                     <span className="truncate block text-[10px] text-[var(--slate)]">Video</span>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setVideoModal({ embedUrl: getVideoEmbedUrl(r), title: r.title })}
-                  className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)] shrink-0"
-                >
-                  <Play size={12} />
-                  Watch
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setVideoModal({ embedUrl: getVideoEmbedUrl(r), title: r.title })}
+                    className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)] shrink-0"
+                  >
+                    <Play size={12} />
+                    Watch
+                  </button>
+                  {onRemove && (
+                    <button
+                      type="button"
+                      onClick={() => onRemove(r, i)}
+                      className="inline-flex items-center justify-center rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 transition shrink-0"
+                      title="Remove material"
+                      aria-label={`Remove ${r.title}`}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
+                </div>
               </div>
             )
           }
@@ -145,17 +160,30 @@ export function ResourceLinks({
                     </p>
                     <span className="text-[10px] text-[var(--slate)]">Screenshot · Click to enlarge</span>
                   </div>
-                  <a
-                    href={downloadUrl}
-                    download={r.file_id ? r.title : undefined}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center rounded-md p-1.5 text-[var(--slate)] hover:bg-[var(--bg-soft)] hover:text-[var(--navy)]"
-                    title="Download file"
-                    aria-label={`Download ${r.title}`}
-                  >
-                    <Download size={14} />
-                  </a>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <a
+                      href={downloadUrl}
+                      download={r.file_id ? r.title : undefined}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center rounded-md p-1.5 text-[var(--slate)] hover:bg-[var(--bg-soft)] hover:text-[var(--navy)]"
+                      title="Download file"
+                      aria-label={`Download ${r.title}`}
+                    >
+                      <Download size={14} />
+                    </a>
+                    {onRemove && (
+                      <button
+                        type="button"
+                        onClick={() => onRemove(r, i)}
+                        className="inline-flex items-center justify-center rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 transition"
+                        title="Remove material"
+                        aria-label={`Remove ${r.title}`}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             )
@@ -203,6 +231,17 @@ export function ResourceLinks({
                     <Download size={12} />
                     Download
                   </a>
+                  {onRemove && (
+                    <button
+                      type="button"
+                      onClick={() => onRemove(r, i)}
+                      className="inline-flex items-center justify-center rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 transition"
+                      title="Remove material"
+                      aria-label={`Remove ${r.title}`}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
                 </div>
               </div>
             )
@@ -224,14 +263,27 @@ export function ResourceLinks({
                   <span className="truncate block text-[10px] text-[var(--slate)]">{r.url}</span>
                 </div>
               </div>
-              <a
-                href={r.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)] shrink-0"
-              >
-                Open
-              </a>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <a
+                  href={r.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)] shrink-0"
+                >
+                  Open
+                </a>
+                {onRemove && (
+                  <button
+                    type="button"
+                    onClick={() => onRemove(r, i)}
+                    className="inline-flex items-center justify-center rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 transition shrink-0"
+                    title="Remove material"
+                    aria-label={`Remove ${r.title}`}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                )}
+              </div>
             </div>
           )
         })}

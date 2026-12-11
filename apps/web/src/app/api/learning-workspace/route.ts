@@ -978,6 +978,36 @@ export async function POST(req: NextRequest) {
       if (upErr) throw upErr
       return NextResponse.json({ success: true, resources })
     }
+    if (b.action === 'remove_session_material') {
+      if (!isUuid(b.session_id)) throw new Error('Choose a session.')
+      const { data: sess, error: sessErr } = await db
+        .from('learning_sessions')
+        .select('id, school_id, activity_snapshot, class_id')
+        .eq('id', b.session_id)
+        .eq('school_id', schoolId)
+        .maybeSingle()
+      if (sessErr) throw sessErr
+      if (!sess) return NextResponse.json({ error: 'Session not found.' }, { status: 404 })
+      if (role === 'teacher_guide' && !a.classes.some((c: { id: string }) => c.id === sess.class_id))
+        return NextResponse.json({ error: 'Session access denied.' }, { status: 403 })
+      const snapshot = (sess.activity_snapshot || {}) as Record<string, unknown>
+      const existing = (snapshot.resources || []) as Array<{ title?: string; file_id?: string; url?: string }>
+      let resources: Array<{ title?: string; file_id?: string; url?: string }>
+      if (typeof b.index === 'number' && b.index >= 0 && b.index < existing.length) {
+        resources = existing.filter((_, idx) => idx !== b.index)
+      } else if (b.file_id || b.url) {
+        resources = existing.filter((r) => (b.file_id ? r.file_id !== b.file_id : true) && (b.url ? r.url !== b.url : true))
+      } else {
+        throw new Error('Provide resource index or identifier to remove.')
+      }
+      const { error: upErr } = await db
+        .from('learning_sessions')
+        .update({ activity_snapshot: { ...snapshot, resources }, updated_at: new Date().toISOString() })
+        .eq('id', b.session_id)
+        .eq('school_id', schoolId)
+      if (upErr) throw upErr
+      return NextResponse.json({ success: true, resources })
+    }
     return NextResponse.json({ error: 'Choose a supported action.' }, { status: 400 })
   } catch (error) {
     const e = error as { message?: string; code?: string }
