@@ -54,6 +54,32 @@ test('error message includes video file', () => {
   assert.equal(t.LEARNING_FILE_TYPE_ERROR, 'Upload a PDF, image, audio clip, video file, text file, Word document, spreadsheet or slide deck.')
 })
 
+test('inferMimeTypeFromFilename maps common extensions', () => {
+  assert.equal(t.inferMimeTypeFromFilename('file.pdf'), 'application/pdf')
+  assert.equal(t.inferMimeTypeFromFilename('photo.PNG'), 'image/png')
+  assert.equal(t.inferMimeTypeFromFilename('pic.jpeg'), 'image/jpeg')
+  assert.equal(t.inferMimeTypeFromFilename('pic.jpg'), 'image/jpeg')
+  assert.equal(t.inferMimeTypeFromFilename('pic.webp'), 'image/webp')
+  assert.equal(t.inferMimeTypeFromFilename('doc.docx'), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+  assert.equal(t.inferMimeTypeFromFilename('doc.doc'), 'application/msword')
+  assert.equal(t.inferMimeTypeFromFilename('sheet.xlsx'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  assert.equal(t.inferMimeTypeFromFilename('sheet.xls'), 'application/vnd.ms-excel')
+  assert.equal(t.inferMimeTypeFromFilename('slides.pptx'), 'application/vnd.openxmlformats-officedocument.presentationml.presentation')
+  assert.equal(t.inferMimeTypeFromFilename('slides.ppt'), 'application/vnd.ms-powerpoint')
+  assert.equal(t.inferMimeTypeFromFilename('notes.txt'), 'text/plain')
+  assert.equal(t.inferMimeTypeFromFilename('unknown.xyz'), null)
+  assert.equal(t.inferMimeTypeFromFilename(''), null)
+  assert.equal(t.inferMimeTypeFromFilename(null), null)
+})
+
+test('resolveLearningFileType resolves valid MIME or falls back to filename extension', () => {
+  assert.equal(t.resolveLearningFileType('application/pdf', 'any.bin'), 'application/pdf')
+  assert.equal(t.resolveLearningFileType('application/octet-stream', 'document.pdf'), 'application/pdf')
+  assert.equal(t.resolveLearningFileType('', 'worksheet.xlsx'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  assert.equal(t.resolveLearningFileType(null, 'slides.ppt'), 'application/vnd.ms-powerpoint')
+  assert.equal(t.resolveLearningFileType('application/octet-stream', 'bad.exe'), null)
+})
+
 test('route and evidence picker use the shared module with no hard-coded image/*', () => {
   const route = read('src/app/api/learning-files/route.ts')
   const picker = read('src/app/(dashboard)/gradebook/EvidencePicker.tsx')

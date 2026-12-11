@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { workflowAccess } from '@/lib/workflow-access'
 import { isUuid } from '@/lib/curriculum'
-import { isAllowedLearningFileType, LEARNING_FILE_TYPE_ERROR } from '@/lib/learning-file-types'
+import { resolveLearningFileType, LEARNING_FILE_TYPE_ERROR } from '@/lib/learning-file-types'
 export async function POST(req: NextRequest) {
   try {
     const a = await workflowAccess()
@@ -20,7 +20,8 @@ export async function POST(req: NextRequest) {
         { error: 'Choose a file between 1 byte and 10 MB.' },
         { status: 400 },
       )
-    if (!isAllowedLearningFileType(file.type))
+    const resolvedType = resolveLearningFileType(file.type, file.name)
+    if (!resolvedType)
       return NextResponse.json({ error: LEARNING_FILE_TYPE_ERROR }, { status: 400 })
     if (a.role === 'student') {
       if (isUuid(sessionId)) {
@@ -66,7 +67,7 @@ export async function POST(req: NextRequest) {
     const id = randomUUID(),
       name = file.name.replace(/[\x00-\x1f/\\]/g, '').slice(0, 200) || 'Resource',
       path = `${a.schoolIds[0]}/${id}/${name}`
-    const rawContentType = file.type || ''
+    const rawContentType = resolvedType || file.type || ''
     const contentType = rawContentType.split(';')[0].trim() || 'application/octet-stream'
     const { error: uploadError } = await a.db.storage
       .from('learning-resources')
@@ -79,7 +80,7 @@ export async function POST(req: NextRequest) {
         school_id: a.schoolIds[0],
         path,
         name,
-        media_type: file.type,
+        media_type: resolvedType,
         bytes: file.size,
         uploaded_by: a.user.id,
         session_id: a.role === 'student' && isUuid(sessionId) ? sessionId : null,
@@ -88,7 +89,7 @@ export async function POST(req: NextRequest) {
       await a.db.storage.from('learning-resources').remove([path])
       throw new Error('The file could not be recorded. Try again.')
     }
-    return NextResponse.json({ file: { id, name }, resource: { title: name, file_id: id } })
+    return NextResponse.json({ file: { id, name }, resource: { title: name, file_id: id, url: `/api/learning-files/${id}` } })
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Upload failed.' },

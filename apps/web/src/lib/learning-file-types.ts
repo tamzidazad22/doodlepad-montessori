@@ -11,6 +11,8 @@ export const ALLOWED_LEARNING_FILE_TYPES = [
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel',
+  'application/vnd.ms-powerpoint',
 ] as const
 
 // Voice reflections: match only the base type, since browsers append codec parameters
@@ -47,6 +49,42 @@ export const isAllowedLearningFileType = (mime: string | null | undefined): bool
   ((ALLOWED_LEARNING_FILE_TYPES as readonly string[]).includes(mime) ||
     isAudioLearningFileType(mime) ||
     isVideoLearningFileType(mime))
+
+export const EXTENSION_MIME_FALLBACKS: Record<string, string> = {
+  pdf: 'application/pdf',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  txt: 'text/plain',
+}
+
+export function inferMimeTypeFromFilename(fileName: string | null | undefined): string | null {
+  if (!fileName) return null
+  const ext = fileName.split('.').pop()?.toLowerCase().trim()
+  if (!ext) return null
+  return EXTENSION_MIME_FALLBACKS[ext] || null
+}
+
+export function resolveLearningFileType(
+  fileType: string | null | undefined,
+  fileName: string | null | undefined,
+): string | null {
+  if (isAllowedLearningFileType(fileType)) {
+    return fileType!
+  }
+  const inferred = inferMimeTypeFromFilename(fileName)
+  if (inferred && isAllowedLearningFileType(inferred)) {
+    return inferred
+  }
+  return null
+}
 
 export const LEARNING_FILE_TYPE_ERROR =
   'Upload a PDF, image, audio clip, video file, text file, Word document, spreadsheet or slide deck.'

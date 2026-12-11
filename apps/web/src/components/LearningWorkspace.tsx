@@ -246,6 +246,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
   const [attachMaterialUrl, setAttachMaterialUrl] = useState('')
   const [attachMaterialTab, setAttachMaterialTab] = useState<'file' | 'link'>('file')
   const [attachMaterialBusy, setAttachMaterialBusy] = useState(false)
+  const [attachMaterialError, setAttachMaterialError] = useState<string | null>(null)
   // Course / subject series scheduling (multiple sessions created in one batch).
   const [seriesMode, setSeriesMode] = useState(false)
   const [series, setSeries] = useState<{
@@ -491,7 +492,11 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
       body: JSON.stringify({
         action: 'session_material',
         session_id: sessionId,
-        resource: { title: finalTitle, ...(fileId ? { file_id: fileId } : {}), ...(normalizedUrl ? { url: normalizedUrl } : {}) },
+        resource: {
+          title: finalTitle,
+          ...(fileId ? { file_id: fileId, url: `/api/learning-files/${fileId}` } : {}),
+          ...(normalizedUrl ? { url: normalizedUrl } : {}),
+        },
       }),
     })
     const body = await res.json()
@@ -2897,10 +2902,10 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                           title: string
                         }>
                         const teacherSnapshots = (s.activity_snapshot?.resources || []).filter(
-                          (r) => r.file_id && (isImageResource(r) || r.title?.toLowerCase().includes('board') || r.title?.toLowerCase().includes('snapshot'))
+                          (r) => r.file_id && (r.title?.toLowerCase().includes('board') || r.title?.toLowerCase().includes('snapshot'))
                         )
                         const sessionDocs = (s.activity_snapshot?.resources || []).filter(
-                          (r) => !r.file_id || (!isImageResource(r) && !r.title?.toLowerCase().includes('board') && !r.title?.toLowerCase().includes('snapshot'))
+                          (r) => !(r.file_id && (r.title?.toLowerCase().includes('board') || r.title?.toLowerCase().includes('snapshot')))
                         )
                         return (
                           <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4 space-y-3.5">
@@ -2916,7 +2921,10 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                                   size="sm"
                                   variant="outline"
                                   className="text-xs bg-white"
-                                  onClick={() => setAttachMaterialModal(s)}
+                                  onClick={() => {
+                                    setAttachMaterialError(null)
+                                    setAttachMaterialModal(s)
+                                  }}
                                 >
                                   <Paperclip className="h-3.5 w-3.5 mr-1" />
                                   Attach Material / PDF
@@ -3086,15 +3094,8 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
 
                             {teacherSnapshots.length === 0 && whiteboardWork.length === 0 && sessionDocs.length === 0 && (
                               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 py-1">
-                                <p>No whiteboard snapshots or student drawings archived for this session yet.</p>
+                                <p>No whiteboard snapshots, worksheets, or session materials attached yet.</p>
                                 <div className="flex flex-wrap items-center gap-3">
-                                  <button
-                                    type="button"
-                                    className="font-semibold text-indigo-600 hover:text-indigo-800 underline underline-offset-2 text-xs"
-                                    onClick={() => setAttachMaterialModal(s)}
-                                  >
-                                    + Attach a PDF, handout, or link
-                                  </button>
                                   {!s.activity_id && (
                                     <button
                                       type="button"
@@ -3712,7 +3713,17 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
 
       {/* Attach Session Material Modal */}
       {attachMaterialModal && (
-        <Dialog open onOpenChange={() => { setAttachMaterialModal(null); setAttachMaterialFile(null); setAttachMaterialTitle(''); setAttachMaterialUrl(''); setAttachMaterialTab('file') }}>
+        <Dialog
+          open
+          onOpenChange={() => {
+            setAttachMaterialModal(null)
+            setAttachMaterialFile(null)
+            setAttachMaterialTitle('')
+            setAttachMaterialUrl('')
+            setAttachMaterialTab('file')
+            setAttachMaterialError(null)
+          }}
+        >
           <DialogContent className="max-w-sm">
             <DialogHeader>
               <DialogTitle className="text-sm font-bold">Attach Material / PDF</DialogTitle>
@@ -3721,32 +3732,63 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-3 py-2">
+              {attachMaterialError && (
+                <p className="text-xs text-red-600 bg-red-50 p-2 rounded font-medium">{attachMaterialError}</p>
+              )}
               <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() => setAttachMaterialTab('file')}
+                  onClick={() => {
+                    setAttachMaterialError(null)
+                    setAttachMaterialTab('file')
+                  }}
                   className={`flex-1 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${attachMaterialTab === 'file' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
-                >Upload File</button>
+                >
+                  Upload File
+                </button>
                 <button
                   type="button"
-                  onClick={() => setAttachMaterialTab('link')}
+                  onClick={() => {
+                    setAttachMaterialError(null)
+                    setAttachMaterialTab('link')
+                  }}
                   className={`flex-1 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${attachMaterialTab === 'link' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
-                >Add Link</button>
+                >
+                  Add Link
+                </button>
               </div>
               {attachMaterialTab === 'file' ? (
                 <div className="space-y-2">
-                  <input
-                    type="file"
-                    accept="image/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
-                    className="text-sm w-full"
-                    onChange={(e) => setAttachMaterialFile(e.target.files?.[0] || null)}
-                  />
+                  <div className="rounded-md border border-dashed border-slate-300 p-3 bg-slate-50/50 hover:bg-slate-50 transition-colors">
+                    <input
+                      type="file"
+                      accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.webp"
+                      className="text-xs w-full text-slate-600 file:mr-2.5 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer"
+                      onChange={(e) => {
+                        setAttachMaterialError(null)
+                        setAttachMaterialFile(e.target.files?.[0] || null)
+                      }}
+                    />
+                    {attachMaterialFile && (
+                      <div className="mt-2 flex items-center justify-between text-xs text-slate-700 bg-white p-2 rounded border border-slate-200 shadow-2xs">
+                        <span className="truncate font-medium" title={attachMaterialFile.name}>
+                          {attachMaterialFile.name}
+                        </span>
+                        <span className="text-[11px] text-slate-400 shrink-0 ml-2">
+                          {(attachMaterialFile.size / 1024).toFixed(1)} KB
+                        </span>
+                      </div>
+                    )}
+                  </div>
                   <input
                     type="text"
                     placeholder="Title (optional)"
                     className="w-full rounded-md border border-[var(--line)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     value={attachMaterialTitle}
-                    onChange={(e) => setAttachMaterialTitle(e.target.value)}
+                    onChange={(e) => {
+                      setAttachMaterialError(null)
+                      setAttachMaterialTitle(e.target.value)
+                    }}
                   />
                 </div>
               ) : (
@@ -3757,7 +3799,10 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                     placeholder="https://..."
                     className="w-full rounded-md border border-[var(--line)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     value={attachMaterialUrl}
-                    onChange={(e) => setAttachMaterialUrl(e.target.value)}
+                    onChange={(e) => {
+                      setAttachMaterialError(null)
+                      setAttachMaterialUrl(e.target.value)
+                    }}
                     onBlur={(e) => {
                       const v = e.target.value.trim()
                       if (v && !/^https?:\/\//i.test(v)) {
@@ -3770,7 +3815,10 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                     placeholder="Title"
                     className="w-full rounded-md border border-[var(--line)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     value={attachMaterialTitle}
-                    onChange={(e) => setAttachMaterialTitle(e.target.value)}
+                    onChange={(e) => {
+                      setAttachMaterialError(null)
+                      setAttachMaterialTitle(e.target.value)
+                    }}
                   />
                 </div>
               )}
@@ -3779,13 +3827,23 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => { setAttachMaterialModal(null); setAttachMaterialFile(null); setAttachMaterialTitle(''); setAttachMaterialUrl(''); setAttachMaterialTab('file') }}
-              >Cancel</Button>
+                onClick={() => {
+                  setAttachMaterialModal(null)
+                  setAttachMaterialFile(null)
+                  setAttachMaterialTitle('')
+                  setAttachMaterialUrl('')
+                  setAttachMaterialTab('file')
+                  setAttachMaterialError(null)
+                }}
+              >
+                Cancel
+              </Button>
               <Button
                 size="sm"
                 disabled={attachMaterialBusy || (attachMaterialTab === 'file' ? !attachMaterialFile : !attachMaterialUrl)}
                 onClick={async () => {
                   setAttachMaterialBusy(true)
+                  setAttachMaterialError(null)
                   try {
                     await handleAttachSessionMaterial(
                       attachMaterialModal.id,
@@ -3798,8 +3856,9 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                     setAttachMaterialTitle('')
                     setAttachMaterialUrl('')
                     setAttachMaterialTab('file')
+                    setAttachMaterialError(null)
                   } catch (e) {
-                    setError(e instanceof Error ? e.message : 'Could not attach material.')
+                    setAttachMaterialError(e instanceof Error ? e.message : 'Could not attach material.')
                   } finally {
                     setAttachMaterialBusy(false)
                   }
