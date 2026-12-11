@@ -24,7 +24,7 @@ export function isSubmissionMethodValid(
 
   switch (method) {
     case 'document_pdf':
-      return Boolean(att || link || text)
+      return Boolean(att || text)
     case 'voice_memo':
       return Boolean(att || link)
     case 'photo_evidence':

@@ -33,7 +33,6 @@ import {
   Send,
   Play,
   Volume2,
-  Bookmark,
   Copy as CopyIcon,
   PenLine,
   Link as LinkIcon,
@@ -74,7 +73,7 @@ export const SUBMISSION_METHODS: Array<{
   { id: 'whiteboard_drawing', label: 'Whiteboard', icon: PenTool, desc: 'Whiteboard or digital drawing' },
   { id: 'live_quiz', label: 'Live Quiz', icon: HelpCircle, desc: 'Interactive quiz' },
   { id: 'voice_memo', label: 'Voice Memo', icon: Mic, desc: 'Audio voice recording' },
-  { id: 'project_link', label: 'Project Link', icon: Globe, desc: 'External project URL' },
+  { id: 'project_link', label: 'Web Link', icon: Globe, desc: 'Google Doc, Slides, Canva, or project link' },
   { id: 'text_journal', label: 'Text Journal', icon: BookOpen, desc: 'Written text or journal entry' },
 ]
 
@@ -313,10 +312,6 @@ export default function AssignmentsClient({
   const [studentSubmitting, setStudentSubmitting] = useState(false)
   const [studentSubmitSuccess, setStudentSubmitSuccess] = useState(false)
   const [studentSubmitError, setStudentSubmitError] = useState<string | null>(null)
-  const [studentDraftLink, setStudentDraftLink] = useState('')
-  const [studentDraftSaving, setStudentDraftSaving] = useState(false)
-  const [studentDraftSaved, setStudentDraftSaved] = useState(false)
-
   // Derived filtered assignments
   const filteredAssignments = useMemo(() => {
     return assignments.filter((a) => {
@@ -868,7 +863,12 @@ export default function AssignmentsClient({
     }
     setStudentActiveAssignment(assignment)
     const allowed = (assignment.submission_types as SubmissionMethodType[]) || ['text_journal']
-    setStudentSelectedMethod(allowed[0] ?? 'text_journal')
+    const hasQuizQuestions = Array.isArray(assignment.quiz_questions) && assignment.quiz_questions.length > 0
+    const firstMethod = allowed[0] ?? 'text_journal'
+    const defaultMethod = firstMethod === 'live_quiz' && !hasQuizQuestions
+      ? (allowed.find((m) => m !== 'live_quiz') ?? 'text_journal')
+      : firstMethod
+    setStudentSelectedMethod(defaultMethod)
 
     // Prefill existing submission if any
     const existing = submissions.find((s) => s.assignment_id === assignment.id)
@@ -913,7 +913,7 @@ export default function AssignmentsClient({
       if (studentSelectedMethod === 'photo_evidence') {
         setStudentSubmitError('Take or choose a photo before you submit your work.')
       } else if (studentSelectedMethod === 'document_pdf') {
-        setStudentSubmitError('Please attach a document, provide a link, or write a response before submitting.')
+        setStudentSubmitError('Please attach a document or write a response before submitting.')
       } else if (studentSelectedMethod === 'voice_memo') {
         setStudentSubmitError('Please record or upload an audio memo before submitting.')
       } else if (studentSelectedMethod === 'recorded_video') {
@@ -999,23 +999,6 @@ export default function AssignmentsClient({
       )
     } finally {
       setStudentSubmitting(false)
-    }
-  }
-
-  const handleSaveDraftLink = async () => {
-    if (!studentActiveAssignment || !studentDraftLink.trim()) return
-    setStudentDraftSaving(true)
-    try {
-      await fetch(`/api/assignments/${studentActiveAssignment.id}/submissions/draft`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ studentWorkLink: studentDraftLink.trim() }),
-      })
-      setStudentDraftSaved(true)
-    } catch {
-      // silent
-    } finally {
-      setStudentDraftSaving(false)
     }
   }
 
@@ -2337,56 +2320,6 @@ export default function AssignmentsClient({
                 )
               })}
 
-              {/* My Saved Work bookmark */}
-              <div className="rounded-[13px] border border-amber-100 bg-amber-50/60 p-4">
-                <div className="flex items-center gap-2 mb-2.5">
-                  <Bookmark className="h-4 w-4 text-amber-600" />
-                  <span className="text-sm font-bold text-slate-900">My Saved Work</span>
-                </div>
-                {studentDraftLink ? (
-                  <div className="flex items-center gap-2">
-                    <a
-                      href={studentDraftLink}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex flex-1 items-center gap-1.5 rounded-[9px] border border-amber-200 bg-white px-3 py-2 text-xs font-medium text-amber-900 hover:bg-amber-50"
-                    >
-                      <FileText className="h-3.5 w-3.5 text-amber-500" />
-                      <span className="truncate">{studentDraftLink}</span>
-                      <ExternalLink className="ml-auto h-3 w-3 shrink-0 text-slate-400" />
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => { setStudentDraftLink(''); setStudentDraftSaved(false) }}
-                      className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="url"
-                      placeholder="Paste your Google Doc / Slide link to save it here…"
-                      value={studentDraftLink}
-                      onChange={(e) => { setStudentDraftLink(e.target.value); setStudentDraftSaved(false) }}
-                      className="min-h-11 flex-1 rounded-[9px] border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleSaveDraftLink}
-                      disabled={!studentDraftLink.trim() || studentDraftSaving}
-                      className="min-h-11 inline-flex items-center gap-1.5 rounded-[9px] bg-amber-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-600 disabled:opacity-50"
-                    >
-                      {studentDraftSaving ? 'Saving…' : studentDraftSaved ? 'Saved!' : 'Save Link'}
-                    </button>
-                  </div>
-                )}
-                <p className="mt-1.5 text-[11px] text-slate-500">
-                  Your link is bookmarked here — find it again any time without searching Google Drive.
-                </p>
-              </div>
-
               {/* Instructions and Objectives */}
               <div className="rounded-[11px] border border-slate-100 bg-slate-50 p-4">
                 <div className="text-xs font-bold text-slate-700 uppercase">Instructions</div>
@@ -2415,6 +2348,7 @@ export default function AssignmentsClient({
                   {(studentActiveAssignment.submission_types as SubmissionMethodType[]).map((mId) => {
                     const method = SUBMISSION_METHODS.find((m) => m.id === mId)
                     if (!method) return null
+                    if (mId === 'live_quiz' && (!studentActiveAssignment.quiz_questions || studentActiveAssignment.quiz_questions.length === 0)) return null
                     const Icon = method.icon
                     const isSelected = studentSelectedMethod === mId
                     return (
@@ -2509,22 +2443,6 @@ export default function AssignmentsClient({
                       <p className="text-[11px] text-slate-500">
                         Upload PDF, Word document, or text file up to 10MB.
                       </p>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-slate-700">
-                        Or Paste Document Link (Google Docs, Office 365, Dropbox)
-                      </label>
-                      <input
-                        type="url"
-                        placeholder="https://docs.google.com/document/d/..."
-                        value={studentLinkUrl}
-                        onChange={(e) => setStudentLinkUrl(e.target.value)}
-                        onBlur={(e) => {
-                          if (e.target.value.trim()) setStudentLinkUrl(autoPrefixUrl(e.target.value))
-                        }}
-                        className="w-full rounded-[9px] border border-slate-200 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
-                      />
                     </div>
 
                     <div className="space-y-1.5">
@@ -2843,25 +2761,6 @@ export default function AssignmentsClient({
                       </label>
                     </div>
 
-                    <details className="rounded-[11px] border border-slate-200 bg-slate-50 p-3">
-                      <summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-slate-700">
-                        Or paste a photo link
-                      </summary>
-                      <label className="block text-xs font-semibold text-slate-700">
-                        Photo evidence URL
-                      </label>
-                      <input
-                        type="url"
-                        placeholder="https://..."
-                        value={studentAttachmentUrl}
-                        onChange={(e) => {
-                          setStudentAttachmentUrl(e.target.value)
-                          setStudentAttachmentName('Photo Evidence')
-                          setStudentSubmitError(null)
-                        }}
-                        className="mt-1 min-h-11 w-full rounded-[9px] border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
-                      />
-                    </details>
                     {studentPhotoMissing && (
                       <p className="text-sm font-medium text-slate-600">
                         Take or choose a photo to turn on Submit work.
@@ -2977,11 +2876,11 @@ export default function AssignmentsClient({
                 {/* Method 6: project_link */}
                 {studentSelectedMethod === 'project_link' && (
                   <div className="space-y-3">
-                    <label className="block text-xs font-semibold text-slate-700">Project Link</label>
+                    <label className="block text-xs font-semibold text-slate-700">Web Link / Document URL</label>
                     <div className="flex items-center gap-2">
                       <input
                         type="url"
-                        placeholder="https://github.com/..., https://figma.com/..., https://..."
+                        placeholder="https://docs.google.com/..., https://scratch.mit.edu/..., or any link"
                         value={studentLinkUrl}
                         onChange={(e) => setStudentLinkUrl(e.target.value)}
                         onBlur={(e) => {
@@ -3000,6 +2899,9 @@ export default function AssignmentsClient({
                         </button>
                       )}
                     </div>
+                    <p className="text-[11px] text-slate-500">
+                      Paste a link to your Google Doc, Google Slides, Canva project, Scratch, or website.
+                    </p>
                     <div className="space-y-1.5">
                       <label className="block text-xs font-semibold text-slate-700">
                         Project Description / Notes (Optional)

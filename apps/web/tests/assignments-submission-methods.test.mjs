@@ -51,7 +51,7 @@ test('learning-file-types supports video, audio, image, document and PDF formats
 })
 
 test('isSubmissionMethodValid correctly validates all 8 submission methods', () => {
-  // 1. document_pdf: valid if attachment OR link OR written text
+  // 1. document_pdf: valid if attachment OR written text (link input removed)
   assert.equal(isSubmissionMethodValid('document_pdf', {}), false)
   assert.equal(
     isSubmissionMethodValid('document_pdf', { attachmentUrl: '/api/learning-files/123?preview=1' }),
@@ -59,7 +59,7 @@ test('isSubmissionMethodValid correctly validates all 8 submission methods', () 
   )
   assert.equal(
     isSubmissionMethodValid('document_pdf', { linkUrl: 'https://docs.google.com/document/d/xyz' }),
-    true,
+    false,
   )
   assert.equal(
     isSubmissionMethodValid('document_pdf', { textResponse: 'Here is my written reflection' }),
