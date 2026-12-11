@@ -22,6 +22,57 @@ export const BOARD_COLORS = [
   { id: 'purple', label: 'Purple', value: '#7c3aed' },
 ] as const
 
+/** Miro-style pastel sticky note colors with matching border and high-contrast text tints */
+export const STICKY_NOTE_COLORS = [
+  { id: 'yellow', label: 'Yellow', value: '#fef08a', bg: '#fef08a', border: '#facc15', text: '#1e293b' },
+  { id: 'blue', label: 'Blue', value: '#bae6fd', bg: '#bae6fd', border: '#38bdf8', text: '#0c4a6e' },
+  { id: 'green', label: 'Green', value: '#bbf7d0', bg: '#bbf7d0', border: '#4ade80', text: '#14532d' },
+  { id: 'pink', label: 'Pink', value: '#fbcfe8', bg: '#fbcfe8', border: '#f472b6', text: '#831843' },
+  { id: 'orange', label: 'Orange', value: '#fed7aa', bg: '#fed7aa', border: '#fb923c', text: '#7c2d12' },
+  { id: 'purple', label: 'Purple', value: '#e9d5ff', bg: '#e9d5ff', border: '#c084fc', text: '#581c87' },
+  { id: 'gray', label: 'Gray', value: '#e2e8f0', bg: '#e2e8f0', border: '#94a3b8', text: '#1e293b' },
+] as const
+
+export type StickyNoteColor = (typeof STICKY_NOTE_COLORS)[number]
+
+export type StickyNoteTheme = {
+  bg: string
+  border: string
+  text: string
+}
+
+export function getStickyNoteTheme(color?: string): StickyNoteTheme {
+  if (!color) return STICKY_NOTE_COLORS[0]
+  const exact = STICKY_NOTE_COLORS.find(
+    (c) => c.value.toLowerCase() === color.toLowerCase() || c.id === color.toLowerCase(),
+  )
+  if (exact) return exact
+
+  const lower = color.toLowerCase()
+  if (lower === '#d97706' || lower === '#fef9c3' || lower === '#fef08a' || lower === 'amber' || lower === '#fbbf24') {
+    return STICKY_NOTE_COLORS[0] // yellow
+  }
+  if (lower === '#2563eb' || lower === '#3b82f6' || lower === '#0284c7' || lower === 'blue' || lower === '#bae6fd') {
+    return STICKY_NOTE_COLORS[1] // blue
+  }
+  if (lower === '#059669' || lower === '#10b981' || lower === 'emerald' || lower === 'green' || lower === '#bbf7d0') {
+    return STICKY_NOTE_COLORS[2] // green
+  }
+  if (lower === '#dc2626' || lower === '#ef4444' || lower === '#e11d48' || lower === 'red' || lower === 'pink' || lower === '#fbcfe8') {
+    return STICKY_NOTE_COLORS[3] // pink
+  }
+  if (lower === '#f97316' || lower === '#ea580c' || lower === 'orange' || lower === '#fed7aa') {
+    return STICKY_NOTE_COLORS[4] // orange
+  }
+  if (lower === '#7c3aed' || lower === '#8b5cf6' || lower === 'purple' || lower === '#e9d5ff') {
+    return STICKY_NOTE_COLORS[5] // purple
+  }
+  if (lower === '#0f172a' || lower === '#334155' || lower === '#64748b' || lower === 'navy' || lower === 'gray' || lower === '#e2e8f0') {
+    return STICKY_NOTE_COLORS[6] // gray
+  }
+  return STICKY_NOTE_COLORS[0]
+}
+
 export const STROKE_WIDTHS = [2, 4, 8, 16] as const
 
 export const BOARD_TEMPLATES = [
@@ -103,7 +154,12 @@ export type BoardDoc = {
   templatePrompts?: string[]
 }
 
-const COLOR_VALUES: string[] = BOARD_COLORS.map((c) => c.value)
+const COLOR_VALUES: string[] = [
+  ...BOARD_COLORS.map((c) => c.value),
+  ...STICKY_NOTE_COLORS.map((c) => c.value),
+  '#fef9c3',
+  '#fbbf24',
+]
 const TEMPLATE_IDS: string[] = BOARD_TEMPLATES.map((t) => t.id)
 const SHAPES: ShapeKind[] = ['rectangle', 'circle', 'line', 'arrow']
 

@@ -15,6 +15,7 @@ import {
   LIVE_POLL_MS,
   PARTICIPANT_COLORS,
   STATUS_LABEL,
+  STICKY_NOTE_COLORS,
   buildEvidencePayload,
   buildSessionMaterialsPayload,
   buildSnapshotExport,
@@ -1013,7 +1014,52 @@ function Studio({
     }
   }, [apply])
 
-  const toolbarBase = { tool, setTool, color, setColor, width, setWidth, zoom, setZoom }
+  const selectedObj = useMemo(
+    () => hist.present.find((o) => o.id === selectedId) ?? null,
+    [hist.present, selectedId],
+  )
+  const isStickySelected = selectedObj?.type === 'text' && selectedObj.variant === 'sticky'
+  const selectedColor = selectedObj && 'color' in selectedObj ? selectedObj.color : undefined
+
+  useEffect(() => {
+    if (selectedColor) {
+      setColor(selectedColor)
+    }
+  }, [selectedObj?.id, selectedColor])
+
+  const handleSetTool = useCallback((t: ToolId) => {
+    setTool(t)
+    if (t === 'sticky') {
+      if (!STICKY_NOTE_COLORS.some((sc) => sc.value.toLowerCase() === color.toLowerCase())) {
+        setColor(STICKY_NOTE_COLORS[0].value)
+      }
+    }
+  }, [color])
+
+  const handleSetColor = useCallback(
+    (newColor: string) => {
+      setColor(newColor)
+      if (selectedId) {
+        apply((doc) => ({
+          ...doc,
+          present: doc.present.map((o) => (o.id === selectedId ? { ...o, color: newColor } : o)),
+        }))
+      }
+    },
+    [selectedId, apply],
+  )
+
+  const toolbarBase = {
+    tool,
+    setTool: handleSetTool,
+    color,
+    setColor: handleSetColor,
+    width,
+    setWidth,
+    zoom,
+    setZoom,
+    isStickySelected,
+  }
   const mainTools = {
     ...toolbarBase,
     canUndo: canUndo(hist),

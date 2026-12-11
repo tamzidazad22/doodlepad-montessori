@@ -23,7 +23,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
-import { BOARD_COLORS, STROKE_WIDTHS } from '@/lib/whiteboard'
+import { BOARD_COLORS, STICKY_NOTE_COLORS, getStickyNoteTheme, STROKE_WIDTHS } from '@/lib/whiteboard'
 import type { ToolId } from './WhiteboardCanvas'
 
 const PRIMARY_TOOLS: { id: ToolId; label: string; icon: typeof Pen }[] = [
@@ -69,6 +69,7 @@ export type ToolbarProps = {
   onToggleFullscreen?: () => void
   onOpenNewWindow?: () => void
   onInsertImage?: (file: File) => void
+  isStickySelected?: boolean
 }
 
 export default function WhiteboardToolbar(p: ToolbarProps) {
@@ -103,7 +104,15 @@ export default function WhiteboardToolbar(p: ToolbarProps) {
   const isShapeActive = Boolean(currentShape)
   const ShapeIcon = currentShape ? currentShape.icon : Square
 
-  const currentColor = BOARD_COLORS.find((c) => c.value === p.color) || BOARD_COLORS[0]
+  const isStickyMode = p.tool === 'sticky' || Boolean(p.isStickySelected)
+  const currentStickyTheme = getStickyNoteTheme(p.color)
+  const currentColor = isStickyMode
+    ? STICKY_NOTE_COLORS.find((c) => c.value.toLowerCase() === p.color.toLowerCase()) || {
+        id: 'yellow',
+        label: 'Yellow',
+        value: currentStickyTheme.bg,
+      }
+    : BOARD_COLORS.find((c) => c.value === p.color) || BOARD_COLORS[0]
 
   return (
     <div
@@ -235,39 +244,102 @@ export default function WhiteboardToolbar(p: ToolbarProps) {
         >
           <span
             className="h-4 w-4 rounded-full border border-black/20 shadow-xs"
-            style={{ backgroundColor: p.color }}
+            style={{ backgroundColor: isStickyMode ? currentStickyTheme.bg : p.color }}
           />
           <ChevronDown className="h-3 w-3 opacity-60" />
         </button>
 
         {openMenu === 'color' && (
           <div
-            className="absolute left-0 top-full mt-1.5 z-50 flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-white p-2 shadow-lg animate-in fade-in zoom-in-95 duration-100"
+            className="absolute left-0 top-full mt-1.5 z-50 flex flex-col gap-2 rounded-xl border border-[var(--line)] bg-white p-2 shadow-lg animate-in fade-in zoom-in-95 duration-100"
             role="group"
             aria-label="Color palette"
           >
-            {BOARD_COLORS.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                aria-label={c.label}
-                aria-pressed={p.color === c.value}
-                title={c.label}
-                onClick={() => {
-                  p.setColor(c.value)
-                  setOpenMenu(null)
-                }}
-                className={`h-6 w-6 rounded-full border-2 transition-transform shrink-0 hover:scale-110 ${
-                  p.color === c.value
-                    ? 'scale-110 border-[var(--navy)] ring-2 ring-[var(--emerald)] ring-offset-1'
-                    : 'border-white shadow-[0_0_0_1px_var(--line)]'
-                }`}
-                style={{ background: c.value }}
-              />
-            ))}
+            {isStickyMode ? (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider px-1">
+                  Sticky Colors
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {STICKY_NOTE_COLORS.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      aria-label={`Sticky note: ${c.label}`}
+                      aria-pressed={p.color.toLowerCase() === c.value.toLowerCase()}
+                      title={c.label}
+                      onClick={() => {
+                        p.setColor(c.value)
+                        setOpenMenu(null)
+                      }}
+                      className={`h-6 w-6 rounded-md border transition-transform shrink-0 hover:scale-110 ${
+                        p.color.toLowerCase() === c.value.toLowerCase()
+                          ? 'scale-110 border-slate-700 shadow-xs ring-2 ring-[var(--emerald)] ring-offset-1'
+                          : 'border-black/20 hover:shadow-xs'
+                      }`}
+                      style={{ backgroundColor: c.value, borderColor: c.border }}
+                    />
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                {BOARD_COLORS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    aria-label={c.label}
+                    aria-pressed={p.color === c.value}
+                    title={c.label}
+                    onClick={() => {
+                      p.setColor(c.value)
+                      setOpenMenu(null)
+                    }}
+                    className={`h-6 w-6 rounded-full border-2 transition-transform shrink-0 hover:scale-110 ${
+                      p.color === c.value
+                        ? 'scale-110 border-[var(--navy)] ring-2 ring-[var(--emerald)] ring-offset-1'
+                        : 'border-white shadow-[0_0_0_1px_var(--line)]'
+                    }`}
+                    style={{ background: c.value }}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
+
+      {/* ── Quick Sticky Note Palette when sticky tool or note is active ── */}
+      {isStickyMode && (
+        <div
+          className="flex items-center gap-1 px-1.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80 shrink-0"
+          role="group"
+          aria-label="Sticky note colors"
+        >
+          {STICKY_NOTE_COLORS.map((c) => {
+            const isSel =
+              p.color.toLowerCase() === c.value.toLowerCase() ||
+              (!STICKY_NOTE_COLORS.some((sc) => sc.value.toLowerCase() === p.color.toLowerCase()) &&
+                c.id === 'yellow')
+            return (
+              <button
+                key={c.id}
+                type="button"
+                title={`Sticky note color: ${c.label}`}
+                aria-label={`Sticky note color: ${c.label}`}
+                aria-pressed={isSel}
+                onClick={() => p.setColor(c.value)}
+                className={`h-5 w-5 sm:h-6 sm:w-6 rounded-md border transition-transform shrink-0 ${
+                  isSel
+                    ? 'scale-110 border-slate-800 shadow-xs ring-1 ring-[var(--emerald)]'
+                    : 'border-black/15 hover:scale-105'
+                }`}
+                style={{ backgroundColor: c.value, borderColor: c.border }}
+              />
+            )
+          })}
+        </div>
+      )}
 
       {/* ── Consolidated Stroke Width ── */}
       <div className="relative shrink-0" role="group" aria-label="Stroke width selection">

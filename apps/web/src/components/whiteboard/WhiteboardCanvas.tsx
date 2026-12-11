@@ -7,6 +7,7 @@ import {
   MAX_OBJECTS,
   eraseAt,
   getObjectBounds,
+  getStickyNoteTheme,
   resizeBoardObject,
   type BoardObject,
   type BoardTemplate,
@@ -256,15 +257,17 @@ export function drawObject(ctx: CanvasRenderingContext2D, o: BoardObject) {
       const w = Math.max(minW, contentW)
       const h = Math.max(minH, contentH)
 
-      // Sticky note: soft drop shadow, warm pale yellow tint, subtle amber border
+      const theme = getStickyNoteTheme(o.color)
+
+      // Sticky note: soft drop shadow, pastel paper tint, subtle matching border
       ctx.save()
       ctx.shadowColor = 'rgba(15, 23, 42, 0.12)'
       ctx.shadowBlur = 10
       ctx.shadowOffsetX = 2
       ctx.shadowOffsetY = 4
 
-      ctx.fillStyle = '#fef9c3' // yellow-100 sticky note paper
-      ctx.strokeStyle = '#fde047' // yellow-300 border
+      ctx.fillStyle = theme.bg
+      ctx.strokeStyle = theme.border
       ctx.lineWidth = 1.5
       ctx.beginPath()
       ctx.roundRect(o.x, o.y, w, h, 8)
@@ -272,7 +275,7 @@ export function drawObject(ctx: CanvasRenderingContext2D, o: BoardObject) {
       ctx.stroke()
       ctx.restore()
 
-      ctx.fillStyle = o.color || '#1e293b'
+      ctx.fillStyle = theme.text
       lines.forEach((l: string, i: number) => ctx.fillText(l, o.x + 18, o.y + 16 + i * o.size * 1.35))
     } else {
       ctx.fillStyle = o.color
@@ -579,6 +582,9 @@ export default function BoardCanvas({
     const s = w / BOARD_WIDTH
     ctx.setTransform(s, 0, 0, s, 0, 0)
     let live: BoardObject[] = erasing.current ?? objects
+    if (textEdit?.editId) {
+      live = live.filter((o) => o.id !== textEdit.editId)
+    }
     if (dragRef.current) {
       const { id } = dragRef.current
       const { dx, dy } = dragOffsetRef.current
@@ -598,7 +604,7 @@ export default function BoardCanvas({
     if (d?.kind === 'stroke') extra.push({ id: 'draft', type: 'stroke', tool: d.tool, color, width, points: d.points })
     if (d?.kind === 'shape') extra.push({ id: 'draft', type: 'shape', shape: d.shape, color, width, x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2 })
     paintBoard(ctx, { template, templatePrompts, backgroundUrl, layers: [...underlay, live, ...overlay, extra], authors: showAuthors })
-  }, [objects, underlay, overlay, template, templatePrompts, backgroundUrl, color, width, showAuthors, scaledWidth, scaledHeight])
+  }, [objects, underlay, overlay, template, templatePrompts, backgroundUrl, color, width, showAuthors, scaledWidth, scaledHeight, textEdit?.editId])
 
   useEffect(() => {
     paint()
@@ -1130,32 +1136,74 @@ export default function BoardCanvas({
             </svg>
           )
         })()}
-        {textEdit && (
-          <textarea
-            autoFocus
-            aria-label={textEdit.variant === 'sticky' ? 'Sticky note text' : 'Text'}
-            value={textEdit.value}
-            onChange={(e) => setTextEdit({ ...textEdit, value: e.target.value })}
-            onBlur={commitText}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') setTextEdit(null)
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) commitText()
-            }}
-            placeholder={textEdit.variant === 'sticky' ? 'Write sticky note...' : 'Type text...'}
-            rows={textEdit.variant === 'sticky' ? 3 : 2}
-            className={`absolute rounded-lg p-2.5 text-slate-900 shadow-md outline-none transition-all ${
-              textEdit.variant === 'sticky'
-                ? 'border border-amber-300 bg-amber-50/95 font-medium shadow-amber-900/10'
-                : 'border border-[var(--emerald-dark)] bg-white/95 font-normal'
-            }`}
-            style={{
-              left: textEdit.x * scale,
-              top: textEdit.y * scale,
-              width: textEdit.variant === 'sticky' ? 240 : 220,
-              fontSize: Math.max(13, 28 * scale),
-            }}
-          />
-        )}
+        {textEdit && (() => {
+          const isSticky = textEdit.variant === 'sticky'
+          const editSize = textEdit.size ?? 32
+          const theme = isSticky ? getStickyNoteTheme(textEdit.color || color) : null
+          const lines = (textEdit.value || '').split('\n')
+          const minW = Math.max(160, Math.round(editSize * 4.8))
+          const minH = Math.max(120, Math.round(editSize * 3.6))
+          const approxCharW = editSize * 0.58
+          const contentW = Math.max(...lines.map((l) => l.length * approxCharW), 60) + Math.max(36, Math.round(editSize * 1.1))
+          const contentH = Math.max(lines.length, 1) * editSize * 1.35 + Math.max(32, Math.round(editSize * 1.0))
+          const w = Math.max(minW, contentW)
+          const h = Math.max(minH, contentH)
+
+          return (
+            <textarea
+              autoFocus
+              aria-label={isSticky ? 'Sticky note text' : 'Text'}
+              value={textEdit.value}
+              onChange={(e) => setTextEdit({ ...textEdit, value: e.target.value })}
+              onBlur={commitText}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setTextEdit(null)
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) commitText()
+              }}
+              placeholder={isSticky ? 'Write sticky note...' : 'Type text...'}
+              rows={isSticky ? Math.max(3, lines.length) : Math.max(2, lines.length)}
+              className="absolute outline-none resize-none transition-none shadow-md"
+              style={
+                isSticky && theme
+                  ? {
+                      left: textEdit.x * scale,
+                      top: textEdit.y * scale,
+                      width: w * scale,
+                      minHeight: h * scale,
+                      backgroundColor: theme.bg,
+                      borderColor: theme.border,
+                      borderWidth: '1.5px',
+                      borderStyle: 'solid',
+                      borderRadius: `${8 * scale}px`,
+                      color: theme.text,
+                      fontFamily: '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif',
+                      fontWeight: 600,
+                      fontSize: `${editSize * scale}px`,
+                      lineHeight: 1.35,
+                      padding: `${16 * scale}px ${18 * scale}px`,
+                      boxShadow: '2px 4px 10px rgba(15, 23, 42, 0.12)',
+                      boxSizing: 'border-box',
+                      overflow: 'hidden',
+                    }
+                  : {
+                      left: textEdit.x * scale,
+                      top: textEdit.y * scale,
+                      minWidth: 220 * scale,
+                      fontSize: `${editSize * scale}px`,
+                      lineHeight: 1.3,
+                      fontFamily: '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif',
+                      fontWeight: 600,
+                      color: textEdit.color || color,
+                      backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                      border: '1.5px solid var(--emerald-dark)',
+                      borderRadius: `${6 * scale}px`,
+                      padding: `${4 * scale}px ${8 * scale}px`,
+                      boxSizing: 'border-box',
+                    }
+              }
+            />
+          )
+        })()}
 
       </div>
     </div>
