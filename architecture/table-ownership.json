@@ -7,6 +7,8 @@
     "files": { "layer": "platform" },
     "events": { "layer": "platform" },
     "telemetry": { "layer": "platform" },
+    "ui": { "layer": "platform" },
+    "kernel": { "layer": "platform" },
     "directory": { "layer": "core" },
     "staff": { "layer": "core" },
     "classes": { "layer": "core" },

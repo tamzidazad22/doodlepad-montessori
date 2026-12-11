@@ -101,9 +101,10 @@ const NOT_A_CLIENT = /^(?:\w*Array|Buffer|Readable|ReadableStream)$/
 /**
  * Finds .from('x'), .rpc('x') and storage.from('x') in app code. UPPER_CASE string constants are
  * resolved from the same file, or from another file when only one value has that name.
+ * `calls` lists every named call site: { kind, name, file, line }.
  */
 export function scanCode(files) {
-  const found = { tables: new Map(), functions: new Map(), buckets: new Map(), unresolved: [] }
+  const found = { tables: new Map(), functions: new Map(), buckets: new Map(), calls: [], unresolved: [] }
   const sources = files.map(({ path: file, text }) => {
     const code = text.replace(COMMENT_LINE, '')
     const constants = new Map([...code.matchAll(CONSTANT)].map((m) => [m[1], m[3]]))
@@ -125,10 +126,11 @@ export function scanCode(files) {
       const values = shared.get(expression)
       const name =
         literal ?? constants.get(expression) ?? (values?.size === 1 ? [...values][0] : undefined)
+      const line = code.slice(0, match.index + match[0].length).split('\n').length
       if (name) {
         if (!found[kind].has(name)) found[kind].set(name, file)
+        found.calls.push({ kind, name, file, line })
       } else {
-        const line = code.slice(0, match.index + match[0].length).split('\n').length
         found.unresolved.push(`${file}:${line} ${kind === 'buckets' ? 'storage' : ''}.${method}(${expression})`)
       }
     }
@@ -192,7 +194,7 @@ export function tablesWithoutMigration(registry, db, code) {
 // ---------------------------------------------------------------------------
 // Repo loading and summary
 // ---------------------------------------------------------------------------
-function readFiles(root, dir, pattern) {
+export function readFiles(root, dir, pattern) {
   return readdirSync(path.join(root, dir), { recursive: true })
     .map((file) => `${dir}/${file.replaceAll('\\', '/')}`)
     .filter((file) => pattern.test(file))

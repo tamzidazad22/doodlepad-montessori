@@ -12,7 +12,8 @@
     "start": "turbo run start",
     "lint": "turbo run lint",
     "test": "turbo run test",
-    "check:tables": "node scripts/check-table-ownership.mjs"
+    "check:tables": "node scripts/check-table-ownership.mjs",
+    "check:boundaries": "node scripts/check-module-boundaries.mjs"
   },
   "devDependencies": {
     "turbo": "^2.11.14"
