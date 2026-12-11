@@ -378,6 +378,7 @@ export default function StudentAssignmentSlate({
             width={strokeWidth}
             zoom={1}
             onChange={handleChange}
+            className="max-h-full h-full shadow-lg border-slate-300"
           />
         </div>
       </div>

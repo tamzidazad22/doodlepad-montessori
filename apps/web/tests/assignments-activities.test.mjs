@@ -586,4 +586,57 @@ test('learning-files API route grants access when file is attached in assignment
   assert.match(fileRouteSrc, /m\.doctored_url\.includes\(id\)/)
 })
 
+// -----------------------------------------------------------------------------
+// 13. Whiteboard Aspect Ratio Preservation & Student Slate Fit
+// -----------------------------------------------------------------------------
+test('computeFitDimensions preserves aspect ratio for portrait US Letter (612x792)', () => {
+  const { computeFitDimensions } = loadTypescript(file('src/components/whiteboard/WhiteboardCanvas.tsx'))
+  const fit = computeFitDimensions(612, 792)
+  assert.equal(fit.drawH, 900)
+  assert.equal(fit.drawW, 695)
+  assert.equal(fit.offsetX, 453)
+  assert.equal(fit.offsetY, 0)
+})
+
+test('computeFitDimensions preserves aspect ratio for portrait A4 (595x842)', () => {
+  const { computeFitDimensions } = loadTypescript(file('src/components/whiteboard/WhiteboardCanvas.tsx'))
+  const fit = computeFitDimensions(595, 842)
+  assert.equal(fit.drawH, 900)
+  assert.equal(fit.drawW, 636)
+  assert.equal(fit.offsetX, 482)
+  assert.equal(fit.offsetY, 0)
+})
+
+test('computeFitDimensions preserves aspect ratio for 16:9 landscape (1920x1080)', () => {
+  const { computeFitDimensions } = loadTypescript(file('src/components/whiteboard/WhiteboardCanvas.tsx'))
+  const fit = computeFitDimensions(1920, 1080)
+  assert.equal(fit.drawW, 1600)
+  assert.equal(fit.drawH, 900)
+  assert.equal(fit.offsetX, 0)
+  assert.equal(fit.offsetY, 0)
+})
+
+test('computeFitDimensions preserves aspect ratio for 4:3 (1024x768)', () => {
+  const { computeFitDimensions } = loadTypescript(file('src/components/whiteboard/WhiteboardCanvas.tsx'))
+  const fit = computeFitDimensions(1024, 768)
+  assert.equal(fit.drawH, 900)
+  assert.equal(fit.drawW, 1200)
+  assert.equal(fit.offsetX, 200)
+  assert.equal(fit.offsetY, 0)
+})
+
+test('paintBoard in WhiteboardCanvas.tsx uses computeFitDimensions when drawing backgroundUrl', () => {
+  const canvasSrc = read('src/components/whiteboard/WhiteboardCanvas.tsx')
+  assert.match(canvasSrc, /export function computeFitDimensions\(/)
+  assert.match(canvasSrc, /fit = computeFitDimensions\(imgW,\s*imgH/)
+  assert.match(canvasSrc, /ctx\.drawImage\(bg,\s*fit\.offsetX,\s*fit\.offsetY,\s*fit\.drawW,\s*fit\.drawH\)/)
+  assert.match(canvasSrc, /ctx\.drawImage\(bg,\s*0,\s*0,\s*BOARD_WIDTH,\s*BOARD_HEIGHT\)/)
+})
+
+test('StudentAssignmentSlate applies max-h-full h-full shadow-lg border-slate-300 to BoardCanvas', () => {
+  const slateSrc = read('src/components/student/StudentAssignmentSlate.tsx')
+  assert.match(slateSrc, /<BoardCanvas[\s\S]*className="max-h-full h-full shadow-lg border-slate-300"/)
+})
+
+
 

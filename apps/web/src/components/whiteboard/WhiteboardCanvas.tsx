@@ -345,18 +345,67 @@ export type DrawOptions = {
   authors?: boolean
 }
 
+/**
+ * Compute fitted dimensions and centering offsets to fit an image within
+ * target bounds while strictly preserving its natural aspect ratio.
+ */
+export function computeFitDimensions(
+  imgW: number,
+  imgH: number,
+  targetW = BOARD_WIDTH,
+  targetH = BOARD_HEIGHT,
+): { drawW: number; drawH: number; offsetX: number; offsetY: number } {
+  if (imgW <= 0 || imgH <= 0) {
+    return { drawW: targetW, drawH: targetH, offsetX: 0, offsetY: 0 }
+  }
+  const scale = Math.min(targetW / imgW, targetH / imgH)
+  const drawW = Math.round(imgW * scale)
+  const drawH = Math.round(imgH * scale)
+  const offsetX = Math.round((targetW - drawW) / 2)
+  const offsetY = Math.round((targetH - drawH) / 2)
+  return { drawW, drawH, offsetX, offsetY }
+}
+
 /** Paint a whole board onto a context already sized in board units (caller sets the transform). */
 export function paintBoard(
   ctx: CanvasRenderingContext2D,
   { white = true, template, templatePrompts, backgroundUrl, layers, authors = false }: DrawOptions,
 ) {
+  let fit: { drawW: number; drawH: number; offsetX: number; offsetY: number } | null = null
+  let bg: HTMLImageElement | null = null
+
+  if (backgroundUrl) {
+    bg = getImage(backgroundUrl)
+    if (bg) {
+      const imgW = bg.naturalWidth || bg.width
+      const imgH = bg.naturalHeight || bg.height
+      if (imgW > 0 && imgH > 0) {
+        fit = computeFitDimensions(imgW, imgH, BOARD_WIDTH, BOARD_HEIGHT)
+      }
+    }
+  }
+
+  const isLetterboxed = fit ? fit.offsetX > 2 || fit.offsetY > 2 : false
+
   if (white) {
-    ctx.fillStyle = '#ffffff'
+    ctx.fillStyle = isLetterboxed ? '#f8fafc' : '#ffffff'
     ctx.fillRect(0, 0, BOARD_WIDTH, BOARD_HEIGHT)
   }
-  if (backgroundUrl) {
-    const bg = getImage(backgroundUrl)
-    if (bg) {
+
+  if (bg) {
+    if (fit) {
+      if (isLetterboxed) {
+        ctx.save()
+        ctx.shadowColor = 'rgba(15, 23, 42, 0.12)'
+        ctx.shadowBlur = 16
+        ctx.shadowOffsetX = 0
+        ctx.shadowOffsetY = 4
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(fit.offsetX, fit.offsetY, fit.drawW, fit.drawH)
+        ctx.restore()
+      }
+      ctx.drawImage(bg, fit.offsetX, fit.offsetY, fit.drawW, fit.drawH)
+    } else {
       ctx.drawImage(bg, 0, 0, BOARD_WIDTH, BOARD_HEIGHT)
     }
   }
