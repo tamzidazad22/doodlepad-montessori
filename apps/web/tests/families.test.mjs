@@ -132,4 +132,22 @@ test('buildFamilyViews sorts by most recent updated_at or created_at descending'
   assert.equal(result[0].updated_at, '2026-04-01T00:00:00Z')
 })
 
+test('buildFamilyViews includes exact pinHint when pins are passed', () => {
+  const result = families.buildFamilyViews({
+    families: [{ id: 'f1', school_id: 's', name: 'Parent', email: 'p@test.com', phone: null, user_id: 'u1', status: 'active' }],
+    children: [
+      { id: 'c1', family_id: 'f1', first_name: 'Child1', last_name: 'Test', grade_level: 'K', date_of_birth: null, status: 'active' },
+      { id: 'c2', family_id: 'f1', first_name: 'Child2', last_name: 'Test', grade_level: '1st', date_of_birth: null, status: 'active' },
+    ],
+    usernames: { c1: 'child1', c2: 'child2' },
+    pins: { c1: '214782' },
+    invitedFamilyIds: new Set(),
+  })
+  const c1 = result[0].children.find((c) => c.id === 'c1')
+  const c2 = result[0].children.find((c) => c.id === 'c2')
+  assert.equal(c1.pinHint, '214782')
+  assert.ok(c2.pinHint && c2.pinHint !== '214782', 'c2 should fall back to derived pin hint')
+})
+
+
 

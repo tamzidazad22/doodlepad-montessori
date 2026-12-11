@@ -59,7 +59,7 @@ export async function loadFamilyViews(
   const childRows = (children.data ?? []) as unknown as ChildRow[]
   const childIds = childRows.map((c) => c.id)
   const accounts = childIds.length
-    ? await admin.from('student_accounts').select('student_id,username').in('student_id', childIds)
+    ? await admin.from('student_accounts').select('student_id,username,pin').in('student_id', childIds)
     : { data: [], error: null }
   if (accounts.error) throw new Error('Families could not be loaded.')
 
@@ -68,6 +68,11 @@ export async function loadFamilyViews(
     children: childRows,
     usernames: Object.fromEntries(
       (accounts.data ?? []).map((a) => [a.student_id as string, a.username as string]),
+    ),
+    pins: Object.fromEntries(
+      (accounts.data ?? [])
+        .filter((a: any) => a.pin)
+        .map((a: any) => [a.student_id, a.pin]),
     ),
     invitedFamilyIds: new Set((invites.data ?? []).map((i) => i.family_id as string)),
   })

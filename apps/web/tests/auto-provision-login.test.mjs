@@ -79,6 +79,19 @@ test('buildFamilyViews includes pinHint for children with a username', () => {
   assert.match(child.pinHint, /^\d{6}$/, 'pinHint should be a 6-digit string')
 })
 
+test('buildFamilyViews prefers stored pin over derived pinHint when pins are provided', () => {
+  const result = families.buildFamilyViews({
+    families: [{ id: 'f1', school_id: 's', name: 'Test Parent', email: 'p@test.com', phone: null, user_id: 'u1', status: 'active' }],
+    children: [{ id: 'c1', family_id: 'f1', first_name: 'Maya', last_name: 'Smith', grade_level: 'K', date_of_birth: null, status: 'active' }],
+    usernames: { c1: 'maya123' },
+    pins: { c1: '214782' },
+    invitedFamilyIds: new Set(),
+  })
+  const child = result[0].children[0]
+  assert.equal(child.username, 'maya123')
+  assert.equal(child.pinHint, '214782', 'should use the real stored PIN')
+})
+
 test('buildFamilyViews has null pinHint for children without a username', () => {
   const result = families.buildFamilyViews({
     families: [{ id: 'f1', school_id: 's', name: 'Test Parent', email: 'p@test.com', phone: null, user_id: null, status: 'active' }],
