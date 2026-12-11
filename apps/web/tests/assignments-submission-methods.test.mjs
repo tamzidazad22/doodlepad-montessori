@@ -1,0 +1,208 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import {
+  isAllowedLearningFileType,
+  isVideoLearningFileType,
+  LEARNING_FILE_TYPE_ERROR,
+  acceptAttribute,
+} from '../src/lib/learning-file-types.ts'
+import { isSubmissionMethodValid } from '../src/lib/assignment-submission-methods.ts'
+
+const clientSource = readFileSync(
+  'src/app/(dashboard)/assignments/AssignmentsClient.tsx',
+  'utf8',
+)
+
+test('learning-file-types supports video, audio, image, document and PDF formats', () => {
+  // Video
+  assert.equal(isAllowedLearningFileType('video/mp4'), true)
+  assert.equal(isAllowedLearningFileType('video/webm'), true)
+  assert.equal(isAllowedLearningFileType('video/quicktime'), true)
+  assert.equal(isVideoLearningFileType('video/mp4'), true)
+  assert.equal(isVideoLearningFileType('video/webm; codecs=vp9'), true)
+
+  // Images
+  assert.equal(isAllowedLearningFileType('image/png'), true)
+  assert.equal(isAllowedLearningFileType('image/jpeg'), true)
+  assert.equal(isAllowedLearningFileType('image/webp'), true)
+
+  // Audio
+  assert.equal(isAllowedLearningFileType('audio/mpeg'), true)
+  assert.equal(isAllowedLearningFileType('audio/wav'), true)
+  assert.equal(isAllowedLearningFileType('audio/webm'), true)
+
+  // Documents and PDF
+  assert.equal(isAllowedLearningFileType('application/pdf'), true)
+  assert.equal(isAllowedLearningFileType('application/msword'), true)
+  assert.equal(
+    isAllowedLearningFileType(
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ),
+    true,
+  )
+  assert.equal(isAllowedLearningFileType('text/plain'), true)
+
+  // Error message and acceptAttribute include video
+  assert.match(LEARNING_FILE_TYPE_ERROR, /video file/)
+  assert.match(acceptAttribute, /video\/mp4/)
+  assert.match(acceptAttribute, /video\/webm/)
+  assert.match(acceptAttribute, /video\/quicktime/)
+})
+
+test('isSubmissionMethodValid correctly validates all 8 submission methods', () => {
+  // 1. document_pdf: valid if attachment OR link OR written text
+  assert.equal(isSubmissionMethodValid('document_pdf', {}), false)
+  assert.equal(
+    isSubmissionMethodValid('document_pdf', { attachmentUrl: '/api/learning-files/123?preview=1' }),
+    true,
+  )
+  assert.equal(
+    isSubmissionMethodValid('document_pdf', { linkUrl: 'https://docs.google.com/document/d/xyz' }),
+    true,
+  )
+  assert.equal(
+    isSubmissionMethodValid('document_pdf', { textResponse: 'Here is my written reflection' }),
+    true,
+  )
+
+  // 2. voice_memo: valid if audio attached or link exists
+  assert.equal(isSubmissionMethodValid('voice_memo', {}), false)
+  assert.equal(
+    isSubmissionMethodValid('voice_memo', { textResponse: 'Just text without audio' }),
+    false,
+  )
+  assert.equal(
+    isSubmissionMethodValid('voice_memo', { attachmentUrl: '/api/learning-files/audio?preview=1' }),
+    true,
+  )
+  assert.equal(
+    isSubmissionMethodValid('voice_memo', { linkUrl: 'https://soundcloud.com/track' }),
+    true,
+  )
+
+  // 3. recorded_video: valid if video attached or link exists
+  assert.equal(isSubmissionMethodValid('recorded_video', {}), false)
+  assert.equal(
+    isSubmissionMethodValid('recorded_video', { textResponse: 'Just text' }),
+    false,
+  )
+  assert.equal(
+    isSubmissionMethodValid('recorded_video', { attachmentUrl: '/api/learning-files/video?preview=1' }),
+    true,
+  )
+  assert.equal(
+    isSubmissionMethodValid('recorded_video', { linkUrl: 'https://youtube.com/watch?v=123' }),
+    true,
+  )
+
+  // 4. photo_evidence: valid if photo attached or image url
+  assert.equal(isSubmissionMethodValid('photo_evidence', {}), false)
+  assert.equal(
+    isSubmissionMethodValid('photo_evidence', { textResponse: 'No photo' }),
+    false,
+  )
+  assert.equal(
+    isSubmissionMethodValid('photo_evidence', { attachmentUrl: '/api/learning-files/img?preview=1' }),
+    true,
+  )
+  assert.equal(
+    isSubmissionMethodValid('photo_evidence', { linkUrl: 'https://photos.app.goo.gl/xyz' }),
+    true,
+  )
+
+  // 5. project_link: valid if linkUrl is present
+  assert.equal(isSubmissionMethodValid('project_link', {}), false)
+  assert.equal(
+    isSubmissionMethodValid('project_link', { textResponse: 'Notes only' }),
+    false,
+  )
+  assert.equal(
+    isSubmissionMethodValid('project_link', { linkUrl: 'https://github.com/my-project' }),
+    true,
+  )
+
+  // 6. text_journal: valid if textResponse is non-empty
+  assert.equal(isSubmissionMethodValid('text_journal', {}), false)
+  assert.equal(
+    isSubmissionMethodValid('text_journal', { textResponse: '   ' }),
+    false,
+  )
+  assert.equal(
+    isSubmissionMethodValid('text_journal', { textResponse: 'My reflection for today.' }),
+    true,
+  )
+
+  // 7. whiteboard_drawing: valid if drawing attached OR notes OR link
+  assert.equal(isSubmissionMethodValid('whiteboard_drawing', {}), false)
+  assert.equal(
+    isSubmissionMethodValid('whiteboard_drawing', {
+      attachmentUrl: '/api/learning-files/drawing?preview=1',
+    }),
+    true,
+  )
+  assert.equal(
+    isSubmissionMethodValid('whiteboard_drawing', {
+      textResponse: 'Diagram explanation: Step 1 -> Step 2',
+    }),
+    true,
+  )
+
+  // 8. live_quiz: valid if quizAnswers has entries OR text response is provided
+  assert.equal(isSubmissionMethodValid('live_quiz', {}), false)
+  assert.equal(
+    isSubmissionMethodValid('live_quiz', { quizAnswers: { q1: 'Option B' } }),
+    true,
+  )
+  assert.equal(
+    isSubmissionMethodValid('live_quiz', { textResponse: '1. True, 2. B, 3. Photosynthesis' }),
+    true,
+  )
+})
+
+test('AssignmentsClient renders file upload capabilities and input hooks for submission methods', () => {
+  // Document / PDF file upload input and guidance
+  assert.match(clientSource, /accept="\.pdf,\.doc,\.docx,\.txt,\.rtf,\.pages,application\/pdf/)
+  assert.match(clientSource, /Attach Document \/ PDF/)
+  assert.match(clientSource, /Upload PDF, Word document, or text file up to 10MB/)
+
+  // Voice memo in-browser recording and file upload picker
+  assert.match(clientSource, /Record Voice Memo/)
+  assert.match(clientSource, /Recording Voice Memo…/)
+  assert.match(clientSource, /Stop Recording/)
+  assert.match(clientSource, /accept="audio\/\*,\.mp3,\.wav,\.m4a,\.webm,\.ogg,\.aac"/)
+  assert.match(clientSource, /navigator\.mediaDevices\?\.getUserMedia/)
+  assert.match(clientSource, /MediaRecorder/)
+
+  // Recorded video file picker and share link
+  assert.match(clientSource, /accept="video\/mp4,video\/webm,video\/quicktime,video\/\*"/)
+  assert.match(clientSource, /Choose a video file \(\.mp4, \.webm, \.mov up to 10MB\)/)
+  assert.match(clientSource, /YouTube, Loom, Google Drive, Vimeo/)
+
+  // Photo evidence with CameraSnapshot + computer upload
+  assert.match(clientSource, /<CameraSnapshot/)
+  assert.match(clientSource, /accept="image\/png,image\/jpeg,image\/webp,image\/heic,image\/\*"/)
+  assert.match(clientSource, /Or upload image from computer/)
+
+  // Whiteboard studio link and exported drawing upload
+  assert.match(clientSource, /Open Student Whiteboard/)
+  assert.match(clientSource, /\/whiteboard\?assignment=/)
+  assert.match(clientSource, /accept="image\/\*,\.pdf"/)
+
+  // Project link test button and auto prefixing
+  assert.match(clientSource, /Test Link/)
+  assert.match(clientSource, /autoPrefixUrl/)
+
+  // Text journal word and character counters
+  assert.match(clientSource, /words/)
+  assert.match(clientSource, /characters/)
+
+  // Live quiz interactive questions or response area
+  assert.match(clientSource, /Interactive Quiz Questions/)
+  assert.match(clientSource, /Quiz Response & Answers/)
+
+  // File upload handler and button labels
+  assert.match(clientSource, /handleStudentFileUpload/)
+  assert.match(clientSource, /Uploading file…/)
+  assert.match(clientSource, /Submit work/)
+})

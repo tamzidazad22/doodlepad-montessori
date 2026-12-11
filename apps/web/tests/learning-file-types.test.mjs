@@ -13,7 +13,7 @@ test('every allowed type is accepted', () => {
 })
 
 test('unsupported types are rejected', () => {
-  for (const m of ['image/gif', 'image/heic', 'image/svg+xml', 'application/x-msdownload', 'video/mp4', 'audio/flac', '', undefined, null])
+  for (const m of ['image/gif', 'image/heic', 'image/svg+xml', 'application/x-msdownload', 'video/avi', 'audio/flac', '', undefined, null])
     assert.equal(t.isAllowedLearningFileType(m), false, String(m))
 })
 
@@ -25,6 +25,16 @@ test('audio base types are accepted, with codec parameters', () => {
   assert.equal(t.isAllowedLearningFileType('audio/webmx'), false)
 })
 
+test('video base types are accepted, with codec parameters', () => {
+  for (const b of ['mp4', 'webm', 'quicktime']) {
+    assert.equal(t.isAllowedLearningFileType(`video/${b}`), true)
+    assert.equal(t.isVideoLearningFileType(`video/${b}`), true)
+    assert.equal(t.isAllowedLearningFileType(`video/${b};codecs=h264`), true)
+  }
+  assert.equal(t.isAllowedLearningFileType('video/avi'), false)
+  assert.equal(t.isVideoLearningFileType('video/avi'), false)
+})
+
 test('accept attribute lists every allowed type and no wildcard', () => {
   const parts = t.acceptAttribute.split(',')
   for (const m of t.ALLOWED_LEARNING_FILE_TYPES) assert.ok(parts.includes(m), m)
@@ -32,12 +42,16 @@ test('accept attribute lists every allowed type and no wildcard', () => {
     assert.ok(parts.includes(m), m)
     assert.equal(t.isAllowedLearningFileType(m), true)
   }
+  for (const m of t.VIDEO_ACCEPT_TYPES) {
+    assert.ok(parts.includes(m), m)
+    assert.equal(t.isAllowedLearningFileType(m), true)
+  }
   assert.ok(!t.acceptAttribute.includes('*'))
   assert.ok(!t.acceptAttribute.includes('image/*'))
 })
 
-test('error message is unchanged from the original route text', () => {
-  assert.equal(t.LEARNING_FILE_TYPE_ERROR, 'Upload a PDF, image, audio clip, text file, Word document, spreadsheet or slide deck.')
+test('error message includes video file', () => {
+  assert.equal(t.LEARNING_FILE_TYPE_ERROR, 'Upload a PDF, image, audio clip, video file, text file, Word document, spreadsheet or slide deck.')
 })
 
 test('route and evidence picker use the shared module with no hard-coded image/*', () => {

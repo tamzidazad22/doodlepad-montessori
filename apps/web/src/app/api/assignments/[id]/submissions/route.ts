@@ -115,9 +115,10 @@ export async function POST(
         .eq('user_id', user.id)
         .maybeSingle()
       if (accountError || !account) return fail('Student record not found.', 403)
-      if (studentId !== account.student_id) return fail('You can only submit your own work.', 403)
-      resolvedStudentId = account.student_id as string
-      resolvedSchoolId = account.school_id as string
+      const student = { id: account.student_id as string, school_id: account.school_id as string }
+      if (studentId !== student.id) return fail('You can only submit your own work.', 403)
+      resolvedStudentId = student.id
+      resolvedSchoolId = student.school_id
     } else {
       const access = await requireTeacherOrOperatorSchool()
       if ('error' in access) return fail(access.error, access.status)

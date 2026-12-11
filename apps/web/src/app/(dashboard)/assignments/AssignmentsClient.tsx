@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useMemo, useEffect, useCallback } from 'react'
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import {
   HelpCircle,
   Video,
@@ -38,21 +38,29 @@ import {
   PenLine,
   Link as LinkIcon,
   Layers,
+  Upload,
+  Square,
+  RefreshCw,
 } from 'lucide-react'
 import { createTemplateMaterial, getTemplateBadgeInfo, doctorTemplateUrl, type TemplateMaterial } from '@/lib/template-doctor'
 import CommunityPinboard from '@/components/students/CommunityPinboard'
 import CameraSnapshot from '@/components/student/CameraSnapshot'
 import { formatGalleryCard, extractAuditChecklist } from '@/types/assignments'
+import {
+  type SubmissionMethodType,
+  isSubmissionMethodValid,
+  formatBytes,
+  formatAudioSeconds,
+  autoPrefixUrl,
+} from '@/lib/assignment-submission-methods'
 
-export type SubmissionMethodType =
-  | 'recorded_video'
-  | 'photo_evidence'
-  | 'document_pdf'
-  | 'whiteboard_drawing'
-  | 'live_quiz'
-  | 'voice_memo'
-  | 'project_link'
-  | 'text_journal'
+export {
+  type SubmissionMethodType,
+  isSubmissionMethodValid,
+  formatBytes,
+  formatAudioSeconds,
+  autoPrefixUrl,
+}
 
 export const SUBMISSION_METHODS: Array<{
   id: SubmissionMethodType
@@ -95,6 +103,7 @@ export type AssignmentData = {
   due_date: string | null
   status: 'draft' | 'published' | 'archived'
   quiz_data?: unknown[]
+  quiz_questions?: unknown[]
   allow_peer_showcase?: boolean
   template_materials?: TemplateMaterial[]
   created_by: string | null
@@ -287,6 +296,18 @@ export default function AssignmentsClient({
   const [studentLinkUrl, setStudentLinkUrl] = useState('')
   const [studentAttachmentName, setStudentAttachmentName] = useState('')
   const [studentAttachmentUrl, setStudentAttachmentUrl] = useState('')
+  const [studentAttachmentSize, setStudentAttachmentSize] = useState<number | null>(null)
+  const [studentAttachmentType, setStudentAttachmentType] = useState<string | null>(null)
+  const [studentFileUploading, setStudentFileUploading] = useState(false)
+
+  // Voice recording state & refs
+  const [isRecordingAudio, setIsRecordingAudio] = useState(false)
+  const [audioRecordingDuration, setAudioRecordingDuration] = useState(0)
+  const [audioPreviewUrl, setAudioPreviewUrl] = useState<string | null>(null)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const audioStreamRef = useRef<MediaStream | null>(null)
+  const audioTimerRef = useRef<NodeJS.Timeout | null>(null)
+  const audioChunksRef = useRef<Blob[]>([])
   const [studentReflectionNote, setStudentReflectionNote] = useState('')
   const [studentQuizAnswers, setStudentQuizAnswers] = useState<Record<string, unknown>>({})
   const [studentLocationName, setStudentLocationName] = useState('')
@@ -687,7 +708,172 @@ export default function AssignmentsClient({
   }, [handleKeyDown])
 
   // Student Station Helpers
+  const cancelAudioRecording = useCallback(() => {
+    if (audioTimerRef.current) {
+      clearInterval(audioTimerRef.current)
+      audioTimerRef.current = null
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try {
+        mediaRecorderRef.current.stop()
+      } catch {
+        // ignore
+      }
+    }
+    if (audioStreamRef.current) {
+      audioStreamRef.current.getTracks().forEach((t) => t.stop())
+      audioStreamRef.current = null
+    }
+    mediaRecorderRef.current = null
+    audioChunksRef.current = []
+    setIsRecordingAudio(false)
+    setAudioRecordingDuration(0)
+  }, [])
+
+  const handleStudentFileUpload = async (file: File, typeLabel?: string) => {
+    if (!studentActiveAssignment) return
+    if (file.size > 10 * 1024 * 1024) {
+      setStudentSubmitError('File is too large. Maximum allowed size is 10 MB.')
+      return
+    }
+
+    setStudentFileUploading(true)
+    setStudentSubmitError(null)
+
+    try {
+      const form = new FormData()
+      form.set('file', file)
+      form.set('assignment_id', studentActiveAssignment.id)
+      const res = await fetch('/api/learning-files', { method: 'POST', body: form })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'The file could not be uploaded.')
+      const fileId = typeof data.file?.id === 'string' ? data.file.id : ''
+      if (!fileId) throw new Error('The uploaded file could not be attached.')
+
+      const fileName = file.name || typeLabel || 'Uploaded File'
+      setStudentAttachmentName(fileName)
+      setStudentAttachmentUrl(`/api/learning-files/${fileId}?preview=1`)
+      setStudentAttachmentSize(file.size)
+      setStudentAttachmentType(file.type || 'application/octet-stream')
+    } catch (err) {
+      console.error('File upload error:', err)
+      setStudentSubmitError(err instanceof Error ? err.message : 'The file could not be uploaded.')
+    } finally {
+      setStudentFileUploading(false)
+    }
+  }
+
+  const startAudioRecording = async () => {
+    if (typeof window === 'undefined') return
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setStudentSubmitError('Audio recording is not supported in this browser.')
+      return
+    }
+
+    try {
+      setStudentSubmitError(null)
+      cancelAudioRecording()
+
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      audioStreamRef.current = stream
+
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/mp4')
+          ? 'audio/mp4'
+          : ''
+
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
+      mediaRecorderRef.current = recorder
+      audioChunksRef.current = []
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) {
+          audioChunksRef.current.push(e.data)
+        }
+      }
+
+      recorder.onstop = async () => {
+        const audioMime = recorder.mimeType || 'audio/webm'
+        const ext = audioMime.includes('mp4') ? 'mp4' : 'webm'
+        const audioBlob = new Blob(audioChunksRef.current, { type: audioMime })
+        audioChunksRef.current = []
+
+        if (audioBlob.size > 0) {
+          const previewUrl = URL.createObjectURL(audioBlob)
+          setAudioPreviewUrl(previewUrl)
+          const audioFile = new File([audioBlob], `voice-memo-${Date.now()}.${ext}`, {
+            type: audioMime,
+          })
+          await handleStudentFileUpload(audioFile, 'Voice Memo')
+        }
+      }
+
+      recorder.start(250)
+      setIsRecordingAudio(true)
+      setAudioRecordingDuration(0)
+
+      audioTimerRef.current = setInterval(() => {
+        setAudioRecordingDuration((prev) => prev + 1)
+      }, 1000)
+    } catch (err) {
+      console.error('Microphone error:', err)
+      setStudentSubmitError('Could not access microphone. Please check your browser permissions.')
+      cancelAudioRecording()
+    }
+  }
+
+  const stopAudioRecording = () => {
+    if (audioTimerRef.current) {
+      clearInterval(audioTimerRef.current)
+      audioTimerRef.current = null
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try {
+        mediaRecorderRef.current.stop()
+      } catch {
+        // ignore
+      }
+    }
+    if (audioStreamRef.current) {
+      audioStreamRef.current.getTracks().forEach((t) => t.stop())
+      audioStreamRef.current = null
+    }
+    setIsRecordingAudio(false)
+  }
+
+  const handleRemoveAttachment = () => {
+    setStudentAttachmentName('')
+    setStudentAttachmentUrl('')
+    setStudentAttachmentSize(null)
+    setStudentAttachmentType(null)
+    if (audioPreviewUrl) {
+      try {
+        URL.revokeObjectURL(audioPreviewUrl)
+      } catch {}
+      setAudioPreviewUrl(null)
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      cancelAudioRecording()
+      if (audioPreviewUrl) {
+        try {
+          URL.revokeObjectURL(audioPreviewUrl)
+        } catch {}
+      }
+    }
+  }, [cancelAudioRecording, audioPreviewUrl])
+
   const openStudentStation = (assignment: AssignmentData) => {
+    cancelAudioRecording()
+    if (audioPreviewUrl) {
+      try {
+        URL.revokeObjectURL(audioPreviewUrl)
+      } catch {}
+      setAudioPreviewUrl(null)
+    }
     setStudentActiveAssignment(assignment)
     const allowed = (assignment.submission_types as SubmissionMethodType[]) || ['text_journal']
     setStudentSelectedMethod(allowed[0] ?? 'text_journal')
@@ -699,9 +885,13 @@ export default function AssignmentsClient({
       if (existing.attachments?.[0]) {
         setStudentAttachmentName(existing.attachments[0].name)
         setStudentAttachmentUrl(existing.attachments[0].url)
+        setStudentAttachmentSize(existing.attachments[0].size ?? null)
+        setStudentAttachmentType(existing.attachments[0].type ?? null)
       } else {
         setStudentAttachmentName('')
         setStudentAttachmentUrl('')
+        setStudentAttachmentSize(null)
+        setStudentAttachmentType(null)
       }
       setStudentQuizAnswers(existing.quiz_answers || {})
       const audit = extractAuditChecklist(existing.quiz_answers)
@@ -726,6 +916,8 @@ export default function AssignmentsClient({
       setStudentTextResponse('')
       setStudentAttachmentName('')
       setStudentAttachmentUrl('')
+      setStudentAttachmentSize(null)
+      setStudentAttachmentType(null)
       setStudentQuizAnswers({})
       setStudentLocationName('')
       setStudentCityCountry('')
@@ -741,20 +933,60 @@ export default function AssignmentsClient({
 
   const handleStudentSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!studentActiveAssignment || !studentProfile || studentPhotoUploading) return
-    if (studentSelectedMethod === 'photo_evidence' && !studentAttachmentUrl.trim()) {
-      setStudentSubmitError('Take or choose a photo before you submit your work.')
+    if (!studentActiveAssignment || !studentProfile || studentPhotoUploading || studentFileUploading) return
+
+    if (
+      !isSubmissionMethodValid(studentSelectedMethod, {
+        attachmentUrl: studentAttachmentUrl,
+        linkUrl: studentLinkUrl,
+        textResponse: studentTextResponse,
+        quizAnswers: studentQuizAnswers,
+      })
+    ) {
+      if (studentSelectedMethod === 'photo_evidence') {
+        setStudentSubmitError('Take or choose a photo before you submit your work.')
+      } else if (studentSelectedMethod === 'document_pdf') {
+        setStudentSubmitError('Please attach a document, provide a link, or write a response before submitting.')
+      } else if (studentSelectedMethod === 'voice_memo') {
+        setStudentSubmitError('Please record or upload an audio memo before submitting.')
+      } else if (studentSelectedMethod === 'recorded_video') {
+        setStudentSubmitError('Please upload a video or paste a video link before submitting.')
+      } else if (studentSelectedMethod === 'project_link') {
+        setStudentSubmitError('Please provide a valid project link before submitting.')
+      } else if (studentSelectedMethod === 'text_journal') {
+        setStudentSubmitError('Please write your journal reflection before submitting.')
+      } else if (studentSelectedMethod === 'whiteboard_drawing') {
+        setStudentSubmitError('Please attach your drawing or provide notes before submitting.')
+      } else if (studentSelectedMethod === 'live_quiz') {
+        setStudentSubmitError('Please complete the quiz questions or provide your answers before submitting.')
+      } else {
+        setStudentSubmitError('Please complete your submission before submitting.')
+      }
       return
     }
+
     setStudentSubmitError(null)
     setStudentSubmitting(true)
 
     const attachments = studentAttachmentUrl
-      ? [{
-          name: studentAttachmentName || 'Submission File',
-          url: studentAttachmentUrl,
-          ...(studentSelectedMethod === 'photo_evidence' ? { type: 'image/jpeg' } : {}),
-        }]
+      ? [
+          {
+            name: studentAttachmentName || 'Submission File',
+            url: studentAttachmentUrl,
+            ...(studentAttachmentSize ? { size: studentAttachmentSize } : {}),
+            ...(studentAttachmentType
+              ? { type: studentAttachmentType }
+              : studentSelectedMethod === 'photo_evidence'
+                ? { type: 'image/jpeg' }
+                : studentSelectedMethod === 'voice_memo'
+                  ? { type: 'audio/webm' }
+                  : studentSelectedMethod === 'recorded_video'
+                    ? { type: 'video/mp4' }
+                    : studentSelectedMethod === 'document_pdf'
+                      ? { type: 'application/pdf' }
+                      : {}),
+          },
+        ]
       : []
 
     const audit_checklist =
@@ -773,7 +1005,10 @@ export default function AssignmentsClient({
     const payload = {
       studentId: studentProfile.id,
       submissionType: studentSelectedMethod,
-      response: studentTextResponse || studentLinkUrl || '',
+      response:
+        studentTextResponse ||
+        (studentSelectedMethod === 'project_link' ? autoPrefixUrl(studentLinkUrl) : studentLinkUrl) ||
+        '',
       attachments,
       quizAnswers: studentQuizAnswers,
       audit_checklist,
@@ -862,6 +1097,8 @@ export default function AssignmentsClient({
       if (!fileId) throw new Error('The uploaded photo could not be attached.')
       setStudentAttachmentName('Photo Evidence')
       setStudentAttachmentUrl(`/api/learning-files/${fileId}?preview=1`)
+      setStudentAttachmentSize(file.size)
+      setStudentAttachmentType(file.type || 'image/jpeg')
     } finally {
       setStudentPhotoUploading(false)
     }
@@ -2278,24 +2515,340 @@ export default function AssignmentsClient({
 
               {/* Active Hand-In Work Area */}
               <div className="rounded-[11px] border border-slate-200 bg-white p-4">
-                {studentSelectedMethod === 'recorded_video' && (
-                  <div className="space-y-3">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Video File or Share Link
-                    </label>
-                    <input
-                      type="url"
-                      placeholder="Paste link to Google Drive, Loom, YouTube or file URL..."
-                      value={studentAttachmentUrl}
-                      onChange={(e) => {
-                        setStudentAttachmentUrl(e.target.value)
-                        setStudentAttachmentName('Video Recording')
-                      }}
-                      className="w-full rounded-[9px] border border-slate-200 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
-                    />
+                {/* Method 1: document_pdf */}
+                {studentSelectedMethod === 'document_pdf' && (
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Attach Document / PDF File
+                      </label>
+                      {studentAttachmentUrl ? (
+                        <div className="flex items-center justify-between gap-3 rounded-[11px] border border-emerald-200 bg-emerald-50/60 p-3">
+                          <div className="flex items-center gap-2.5 overflow-hidden">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+                              <FileText className="h-4 w-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-semibold text-slate-800">
+                                {studentAttachmentName || 'Document File'}
+                              </p>
+                              <div className="flex items-center gap-2 text-[11px] text-emerald-700">
+                                <span>Uploaded successfully</span>
+                                {studentAttachmentSize ? (
+                                  <>
+                                    <span>•</span>
+                                    <span>{formatBytes(studentAttachmentSize)}</span>
+                                  </>
+                                ) : null}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <a
+                              href={studentAttachmentUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 rounded-[8px] border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-50"
+                            >
+                              <span>Preview</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                            <button
+                              type="button"
+                              onClick={handleRemoveAttachment}
+                              className="rounded-full p-1.5 text-slate-400 hover:bg-emerald-100 hover:text-slate-600"
+                              title="Remove file"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[11px] border border-dashed border-slate-300 bg-slate-50/50 p-4 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-800">
+                          <Upload className="h-4 w-4 text-slate-500" />
+                          <span>{studentFileUploading ? 'Uploading document…' : 'Attach Document / PDF (up to 10MB)'}</span>
+                          <input
+                            type="file"
+                            accept=".pdf,.doc,.docx,.txt,.rtf,.pages,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                            className="hidden"
+                            disabled={studentFileUploading}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0]
+                              if (file) handleStudentFileUpload(file, 'Document')
+                            }}
+                          />
+                        </label>
+                      )}
+                      <p className="text-[11px] text-slate-500">
+                        Upload PDF, Word document, or text file up to 10MB.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Or Paste Document Link (Google Docs, Office 365, Dropbox)
+                      </label>
+                      <input
+                        type="url"
+                        placeholder="https://docs.google.com/document/d/..."
+                        value={studentLinkUrl}
+                        onChange={(e) => setStudentLinkUrl(e.target.value)}
+                        onBlur={(e) => {
+                          if (e.target.value.trim()) setStudentLinkUrl(autoPrefixUrl(e.target.value))
+                        }}
+                        className="w-full rounded-[9px] border border-slate-200 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Written Notes / Reflection (Optional)
+                      </label>
+                      <textarea
+                        rows={4}
+                        placeholder="Add any summary, reflection, or notes about this document..."
+                        value={studentTextResponse}
+                        onChange={(e) => setStudentTextResponse(e.target.value)}
+                        className="w-full rounded-[9px] border border-slate-200 p-2.5 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                      />
+                    </div>
                   </div>
                 )}
 
+                {/* Method 2: voice_memo */}
+                {studentSelectedMethod === 'voice_memo' && (
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Voice Memo Recording
+                      </label>
+
+                      {isRecordingAudio ? (
+                        <div className="flex items-center gap-3 rounded-[11px] border border-rose-200 bg-rose-50 p-4">
+                          <div className="flex h-3.5 w-3.5 items-center justify-center">
+                            <span className="h-3 w-3 animate-ping rounded-full bg-rose-500 opacity-75" />
+                          </div>
+                          <div className="flex-1">
+                            <p className="text-xs font-semibold text-rose-900">Recording Voice Memo…</p>
+                            <p className="text-xs text-rose-700 font-mono mt-0.5">
+                              {formatAudioSeconds(audioRecordingDuration)}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={stopAudioRecording}
+                            className="inline-flex items-center gap-1.5 rounded-[9px] bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700"
+                          >
+                            <Square className="h-3.5 w-3.5" />
+                            <span>Stop Recording</span>
+                          </button>
+                        </div>
+                      ) : studentAttachmentUrl ? (
+                        <div className="space-y-2 rounded-[11px] border border-indigo-200 bg-indigo-50/50 p-3">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <Volume2 className="h-4 w-4 text-indigo-600" />
+                              <span className="text-xs font-semibold text-indigo-900">
+                                {studentAttachmentName || 'Recorded Audio Memo'}
+                              </span>
+                              {studentAttachmentSize ? (
+                                <span className="text-[11px] text-indigo-600">
+                                  ({formatBytes(studentAttachmentSize)})
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={startAudioRecording}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-indigo-700 hover:underline"
+                              >
+                                <RefreshCw className="h-3 w-3" />
+                                <span>Record again</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleRemoveAttachment}
+                                className="rounded-full p-1 text-slate-400 hover:bg-indigo-100 hover:text-slate-700"
+                                title="Delete recording"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                          <audio
+                            controls
+                            src={audioPreviewUrl || studentAttachmentUrl}
+                            className="w-full h-10 rounded-md"
+                          />
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          <div className="flex flex-wrap items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={startAudioRecording}
+                              disabled={studentFileUploading}
+                              className="inline-flex min-h-11 items-center gap-2 rounded-[11px] bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50"
+                            >
+                              <Mic className="h-4 w-4" />
+                              <span>Record Voice Memo</span>
+                            </button>
+                            <span className="text-xs text-slate-400">or</span>
+                            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[11px] border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50">
+                              <Upload className="h-4 w-4 text-slate-500" />
+                              <span>{studentFileUploading ? 'Uploading audio…' : 'Upload Audio File'}</span>
+                              <input
+                                type="file"
+                                accept="audio/*,.mp3,.wav,.m4a,.webm,.ogg,.aac"
+                                className="hidden"
+                                disabled={studentFileUploading}
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0]
+                                  if (file) handleStudentFileUpload(file, 'Audio Memo')
+                                }}
+                              />
+                            </label>
+                          </div>
+                          <p className="text-[11px] text-slate-500">
+                            Record in your browser or upload an audio recording up to 10MB (.mp3, .wav, .m4a, .webm).
+                          </p>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Voice Memo Notes / Transcript (Optional)
+                      </label>
+                      <textarea
+                        rows={3}
+                        placeholder="Add any reflection or notes about your recording..."
+                        value={studentTextResponse}
+                        onChange={(e) => setStudentTextResponse(e.target.value)}
+                        className="w-full rounded-[9px] border border-slate-200 p-2.5 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Method 3: recorded_video */}
+                {studentSelectedMethod === 'recorded_video' && (
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Upload Video File from Computer
+                      </label>
+                      {studentAttachmentUrl &&
+                      (studentAttachmentType?.startsWith('video/') ||
+                        studentAttachmentUrl.includes('/api/learning-files') ||
+                        studentAttachmentName.includes('Video') ||
+                        studentAttachmentName.endsWith('.mp4') ||
+                        studentAttachmentName.endsWith('.webm')) ? (
+                        <div className="flex items-center justify-between gap-3 rounded-[11px] border border-emerald-200 bg-emerald-50/60 p-3">
+                          <div className="flex items-center gap-2.5 overflow-hidden">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+                              <Video className="h-4 w-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-semibold text-slate-800">
+                                {studentAttachmentName || 'Video File'}
+                              </p>
+                              <div className="flex items-center gap-2 text-[11px] text-emerald-700">
+                                <span>Video attached successfully</span>
+                                {studentAttachmentSize ? (
+                                  <>
+                                    <span>•</span>
+                                    <span>{formatBytes(studentAttachmentSize)}</span>
+                                  </>
+                                ) : null}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <a
+                              href={studentAttachmentUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 rounded-[8px] border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-50"
+                            >
+                              <span>Preview</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                            <button
+                              type="button"
+                              onClick={handleRemoveAttachment}
+                              className="rounded-full p-1.5 text-slate-400 hover:bg-emerald-100 hover:text-slate-600"
+                              title="Remove file"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[11px] border border-dashed border-slate-300 bg-slate-50/50 p-4 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-800">
+                          <Upload className="h-4 w-4 text-slate-500" />
+                          <span>{studentFileUploading ? 'Uploading video…' : 'Choose a video file (.mp4, .webm, .mov up to 10MB)'}</span>
+                          <input
+                            type="file"
+                            accept="video/mp4,video/webm,video/quicktime,video/*"
+                            className="hidden"
+                            disabled={studentFileUploading}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0]
+                              if (file) handleStudentFileUpload(file, 'Recorded Video')
+                            }}
+                          />
+                        </label>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Or Share Link (YouTube, Loom, Google Drive, Vimeo)
+                      </label>
+                      <input
+                        type="url"
+                        placeholder="https://www.youtube.com/watch?v=..., https://www.loom.com/share/..."
+                        value={
+                          studentAttachmentUrl.startsWith('http') &&
+                          !studentAttachmentUrl.includes('/api/learning-files')
+                            ? studentAttachmentUrl
+                            : ''
+                        }
+                        onChange={(e) => {
+                          const url = e.target.value
+                          setStudentAttachmentUrl(url)
+                          setStudentAttachmentName(url ? 'Video Link' : '')
+                          setStudentAttachmentSize(null)
+                          setStudentAttachmentType(url ? 'video/external' : null)
+                        }}
+                        onBlur={(e) => {
+                          if (e.target.value.trim()) {
+                            const prefixed = autoPrefixUrl(e.target.value)
+                            setStudentAttachmentUrl(prefixed)
+                          }
+                        }}
+                        className="w-full rounded-[9px] border border-slate-200 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Video Notes / Context (Optional)
+                      </label>
+                      <textarea
+                        rows={2}
+                        placeholder="Add any notes about what happens in this video..."
+                        value={studentTextResponse}
+                        onChange={(e) => setStudentTextResponse(e.target.value)}
+                        className="w-full rounded-[9px] border border-slate-200 p-2.5 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Method 4: photo_evidence */}
                 {studentSelectedMethod === 'photo_evidence' && (
                   <div className="space-y-3">
                     <CameraSnapshot
@@ -2303,6 +2856,66 @@ export default function AssignmentsClient({
                       onBusyChange={setStudentPhotoUploading}
                       disabled={studentSubmitting}
                     />
+
+                    {studentAttachmentUrl ? (
+                      <div className="flex items-center justify-between gap-3 rounded-[11px] border border-emerald-200 bg-emerald-50/60 p-3">
+                        <div className="flex items-center gap-2.5 overflow-hidden">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-emerald-200 bg-white">
+                            <img
+                              src={studentAttachmentUrl}
+                              alt="Photo preview"
+                              className="h-full w-full object-cover"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none'
+                              }}
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-slate-800">
+                              {studentAttachmentName || 'Photo Evidence'}
+                            </p>
+                            <p className="text-[11px] text-emerald-700">Photo attached successfully</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <a
+                            href={studentAttachmentUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded-[8px] border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-50"
+                          >
+                            <span>View</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                          <button
+                            type="button"
+                            onClick={handleRemoveAttachment}
+                            className="rounded-full p-1.5 text-slate-400 hover:bg-emerald-100 hover:text-slate-600"
+                            title="Remove photo"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[11px] border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50">
+                        <Upload className="h-4 w-4 text-slate-500" />
+                        <span>{studentFileUploading ? 'Uploading photo…' : 'Or upload image from computer'}</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/heic,image/*"
+                          className="hidden"
+                          disabled={studentFileUploading || studentPhotoUploading}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0]
+                            if (file) handleStudentFileUpload(file, 'Photo Evidence')
+                          }}
+                        />
+                      </label>
+                    </div>
+
                     <details className="rounded-[11px] border border-slate-200 bg-slate-50 p-3">
                       <summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-slate-700">
                         Or paste a photo link
@@ -2330,33 +2943,261 @@ export default function AssignmentsClient({
                   </div>
                 )}
 
-                {studentSelectedMethod === 'project_link' && (
-                  <div className="space-y-3">
-                    <label className="block text-xs font-semibold text-slate-700">Project Link</label>
-                    <input
-                      type="url"
-                      placeholder="https://github.com/..., https://figma.com/..., etc."
-                      value={studentLinkUrl}
-                      onChange={(e) => setStudentLinkUrl(e.target.value)}
-                      className="w-full rounded-[9px] border border-slate-200 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
-                    />
+                {/* Method 5: whiteboard_drawing */}
+                {studentSelectedMethod === 'whiteboard_drawing' && (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[11px] border border-indigo-100 bg-indigo-50/50 p-3.5">
+                      <div>
+                        <h4 className="text-xs font-bold text-indigo-900">Student Whiteboard Studio</h4>
+                        <p className="mt-0.5 text-[11px] text-indigo-700">
+                          Create, sketch, or annotate diagrams on the interactive whiteboard, then export or take a screenshot to attach.
+                        </p>
+                      </div>
+                      <a
+                        href={`/whiteboard?assignment=${studentActiveAssignment.id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-[9px] bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700"
+                      >
+                        <PenTool className="h-3.5 w-3.5" />
+                        <span>Open Student Whiteboard</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+
+                    <div className="space-y-2">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Attach Exported Whiteboard Image or Drawing
+                      </label>
+                      {studentAttachmentUrl ? (
+                        <div className="flex items-center justify-between gap-3 rounded-[11px] border border-emerald-200 bg-emerald-50/60 p-3">
+                          <div className="flex items-center gap-2.5 overflow-hidden">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+                              <PenTool className="h-4 w-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-semibold text-slate-800">
+                                {studentAttachmentName || 'Whiteboard Drawing'}
+                              </p>
+                              <div className="flex items-center gap-2 text-[11px] text-emerald-700">
+                                <span>Drawing attached</span>
+                                {studentAttachmentSize ? (
+                                  <>
+                                    <span>•</span>
+                                    <span>{formatBytes(studentAttachmentSize)}</span>
+                                  </>
+                                ) : null}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <a
+                              href={studentAttachmentUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 rounded-[8px] border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-50"
+                            >
+                              <span>Preview</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                            <button
+                              type="button"
+                              onClick={handleRemoveAttachment}
+                              className="rounded-full p-1.5 text-slate-400 hover:bg-emerald-100 hover:text-slate-600"
+                              title="Remove drawing"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[11px] border border-dashed border-slate-300 bg-slate-50/50 p-4 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-800">
+                          <Upload className="h-4 w-4 text-slate-500" />
+                          <span>
+                            {studentFileUploading
+                              ? 'Uploading drawing…'
+                              : 'Upload Drawing / Whiteboard Image (.png, .jpg, .webp, .pdf)'}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*,.pdf"
+                            className="hidden"
+                            disabled={studentFileUploading}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0]
+                              if (file) handleStudentFileUpload(file, 'Whiteboard Drawing')
+                            }}
+                          />
+                        </label>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Diagram Notes / Explanation (Optional)
+                      </label>
+                      <textarea
+                        rows={3}
+                        placeholder="Explain your drawing, steps, or design thinking..."
+                        value={studentTextResponse}
+                        onChange={(e) => setStudentTextResponse(e.target.value)}
+                        className="w-full rounded-[9px] border border-slate-200 p-2.5 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                      />
+                    </div>
                   </div>
                 )}
 
-                {(studentSelectedMethod === 'text_journal' ||
-                  studentSelectedMethod === 'whiteboard_drawing' ||
-                  studentSelectedMethod === 'document_pdf') && (
+                {/* Method 6: project_link */}
+                {studentSelectedMethod === 'project_link' && (
+                  <div className="space-y-3">
+                    <label className="block text-xs font-semibold text-slate-700">Project Link</label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="url"
+                        placeholder="https://github.com/..., https://figma.com/..., https://..."
+                        value={studentLinkUrl}
+                        onChange={(e) => setStudentLinkUrl(e.target.value)}
+                        onBlur={(e) => {
+                          if (e.target.value.trim()) setStudentLinkUrl(autoPrefixUrl(e.target.value))
+                        }}
+                        className="min-h-11 flex-1 rounded-[9px] border border-slate-200 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                      />
+                      {studentLinkUrl.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => window.open(autoPrefixUrl(studentLinkUrl), '_blank', 'noopener,noreferrer')}
+                          className="inline-flex min-h-11 items-center gap-1.5 rounded-[9px] border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          <span>Test Link</span>
+                          <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
+                        </button>
+                      )}
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Project Description / Notes (Optional)
+                      </label>
+                      <textarea
+                        rows={3}
+                        placeholder="Describe what you built or key highlights of your project link..."
+                        value={studentTextResponse}
+                        onChange={(e) => setStudentTextResponse(e.target.value)}
+                        className="w-full rounded-[9px] border border-slate-200 p-2.5 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Method 7: text_journal */}
+                {studentSelectedMethod === 'text_journal' && (
                   <div className="space-y-2">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Written Response / Journal Reflection
-                    </label>
+                    <div className="flex items-center justify-between">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Written Response / Journal Reflection
+                      </label>
+                      <div className="text-[11px] font-medium text-slate-400">
+                        <span>{studentTextResponse.trim() ? studentTextResponse.trim().split(/\s+/).length : 0} words</span>
+                        <span className="mx-1">•</span>
+                        <span>{studentTextResponse.length} characters</span>
+                      </div>
+                    </div>
                     <textarea
-                      rows={5}
+                      rows={6}
                       placeholder="Write your response, observations, or reflection here..."
                       value={studentTextResponse}
                       onChange={(e) => setStudentTextResponse(e.target.value)}
                       className="w-full rounded-[9px] border border-slate-200 p-3 text-xs leading-relaxed text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
                     />
+                  </div>
+                )}
+
+                {/* Method 8: live_quiz */}
+                {studentSelectedMethod === 'live_quiz' && (
+                  <div className="space-y-4">
+                    {studentActiveAssignment.quiz_questions &&
+                    Array.isArray(studentActiveAssignment.quiz_questions) &&
+                    studentActiveAssignment.quiz_questions.length > 0 ? (
+                      <div className="space-y-4">
+                        <div className="rounded-[9px] border border-blue-100 bg-blue-50/50 p-3">
+                          <p className="text-xs font-semibold text-blue-900">
+                            Interactive Quiz Questions
+                          </p>
+                          <p className="text-[11px] text-blue-700">
+                            Answer each question below before submitting your work.
+                          </p>
+                        </div>
+                        {studentActiveAssignment.quiz_questions.map((q: any, qIdx: number) => {
+                          const qId = q.id || `q_${qIdx}`
+                          const prompt = q.question || q.prompt || `Question ${qIdx + 1}`
+                          const options = q.options || q.choices
+                          const currentVal = studentQuizAnswers[qId]
+
+                          return (
+                            <div key={qId} className="space-y-2 rounded-[9px] border border-slate-200 p-3">
+                              <p className="text-xs font-semibold text-slate-800">
+                                {qIdx + 1}. {prompt}
+                              </p>
+                              {Array.isArray(options) && options.length > 0 ? (
+                                <div className="space-y-1.5 pl-1">
+                                  {options.map((opt: string, optIdx: number) => (
+                                    <label
+                                      key={optIdx}
+                                      className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer"
+                                    >
+                                      <input
+                                        type="radio"
+                                        name={qId}
+                                        value={opt}
+                                        checked={currentVal === opt}
+                                        onChange={() =>
+                                          setStudentQuizAnswers((prev) => ({
+                                            ...prev,
+                                            [qId]: opt,
+                                          }))
+                                        }
+                                        className="h-3.5 w-3.5 border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                      />
+                                      <span>{opt}</span>
+                                    </label>
+                                  ))}
+                                </div>
+                              ) : (
+                                <input
+                                  type="text"
+                                  placeholder="Type your answer here..."
+                                  value={typeof currentVal === 'string' ? currentVal : ''}
+                                  onChange={(e) =>
+                                    setStudentQuizAnswers((prev) => ({
+                                      ...prev,
+                                      [qId]: e.target.value,
+                                    }))
+                                  }
+                                  className="w-full rounded-[9px] border border-slate-200 px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                                />
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="rounded-[9px] border border-slate-200 bg-slate-50/50 p-3">
+                          <p className="text-xs font-semibold text-slate-800">
+                            Quiz Response & Answers
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            Answer the studio live quiz questions or write your detailed responses below.
+                          </p>
+                        </div>
+                        <textarea
+                          rows={6}
+                          placeholder="Type your answers to the quiz questions here (e.g. 1. A, 2. C, 3. True)..."
+                          value={studentTextResponse}
+                          onChange={(e) => setStudentTextResponse(e.target.value)}
+                          className="w-full rounded-[9px] border border-slate-200 p-3 text-xs leading-relaxed text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -2465,24 +3306,31 @@ export default function AssignmentsClient({
 
               {/* Action Buttons */}
               <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:items-center sm:justify-end">
+                {studentSubmitError && (
+                  <p className="mr-auto text-xs font-semibold text-rose-600 sm:max-w-md">
+                    {studentSubmitError}
+                  </p>
+                )}
                 <button
                   type="button"
                   onClick={() => setStudentActiveAssignment(null)}
-                  disabled={studentPhotoUploading || studentSubmitting}
+                  disabled={studentPhotoUploading || studentSubmitting || studentFileUploading}
                   className="min-h-11 rounded-[11px] border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={studentSubmitting || studentPhotoUploading || studentPhotoMissing}
+                  disabled={studentFileUploading || studentSubmitting || studentPhotoUploading || studentPhotoMissing}
                   className="min-h-11 rounded-[11px] bg-[var(--navy)] px-6 py-2 text-sm font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)] disabled:opacity-50"
                 >
-                  {studentPhotoUploading
-                    ? 'Attaching photo…'
-                    : studentSubmitting
-                      ? 'Submitting…'
-                      : 'Submit work'}
+                  {studentFileUploading
+                    ? 'Uploading file…'
+                    : studentPhotoUploading
+                      ? 'Attaching photo…'
+                      : studentSubmitting
+                        ? 'Submitting…'
+                        : 'Submit work'}
                 </button>
               </div>
             </form>
