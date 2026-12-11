@@ -63,6 +63,45 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         scores,
       )
     }
+    if (!allowed && a.schoolIds.includes(file.school_id as string)) {
+      const { data: assignments } = await a.db
+        .from('assignments')
+        .select('template_materials')
+        .eq('school_id', file.school_id)
+
+      if (assignments && Array.isArray(assignments)) {
+        allowed = assignments.some((asgn: { template_materials?: unknown }) => {
+          const materials = asgn.template_materials
+          if (!Array.isArray(materials)) return false
+          return materials.some((m: any) => {
+            if (!m) return false
+            if (m.id === id) return true
+            if (typeof m.url === 'string' && m.url.includes(id)) return true
+            if (typeof m.doctored_url === 'string' && m.doctored_url.includes(id)) return true
+            return false
+          })
+        })
+      }
+
+      if (!allowed) {
+        const { data: submissions } = await a.db
+          .from('assignment_submissions')
+          .select('attachments')
+          .eq('school_id', file.school_id)
+
+        if (submissions && Array.isArray(submissions)) {
+          allowed = submissions.some((sub: { attachments?: unknown }) => {
+            const attachments = sub.attachments
+            if (!Array.isArray(attachments)) return false
+            return attachments.some((att: any) => {
+              if (!att) return false
+              if (typeof att.url === 'string' && att.url.includes(id)) return true
+              return false
+            })
+          })
+        }
+      }
+    }
     if (!allowed)
       return NextResponse.json(
         { error: a.role === 'parent' ? 'This file is not shared with families.' : 'File access denied.' },

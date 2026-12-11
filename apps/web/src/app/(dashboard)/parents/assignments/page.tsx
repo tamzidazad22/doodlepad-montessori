@@ -4,7 +4,7 @@ import { getUserRole } from '@/lib/auth/roles'
 import { getParentBase } from '@/lib/parent-portal-server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import ParentAssignmentsClient from './ParentAssignmentsClient'
-import type { AssignmentRow, SubmissionRow } from '@/lib/assignments-server'
+import type { AssignmentRow, SubmissionRow, TemplateMaterial } from '@/lib/assignments-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,6 +20,7 @@ export type ChildAssignmentData = {
     due_date: string | null
     points: number
     grading_type: string
+    template_materials?: TemplateMaterial[]
     submission: SubmissionRow | null
   }>
 }
@@ -74,6 +75,7 @@ export default async function ParentAssignmentsPage() {
           due_date: a.due_date,
           points: a.points ?? 100,
           grading_type: a.grading_type,
+          template_materials: a.template_materials ?? [],
           submission: submissionMap.get(a.id) ?? null,
         })),
       }

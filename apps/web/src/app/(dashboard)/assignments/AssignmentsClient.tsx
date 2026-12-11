@@ -1379,6 +1379,31 @@ export default function AssignmentsClient({
                   </p>
                 )}
 
+                {/* Template Materials Pills */}
+                {assignment.template_materials && assignment.template_materials.length > 0 && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                    {assignment.template_materials.map((mat) => {
+                      const badge = getTemplateBadgeInfo(mat.type)
+                      return (
+                        <span
+                          key={mat.id}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 shadow-2xs"
+                          title={mat.title}
+                        >
+                          <span
+                            className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-xs bg-white text-[9px] font-bold"
+                            style={{ color: badge.color }}
+                          >
+                            {badge.label.slice(0, 2)}
+                          </span>
+                          <span className="max-w-[150px] truncate sm:max-w-[200px]">{mat.title}</span>
+                          <span className="text-[10px] text-slate-400">({badge.label})</span>
+                        </span>
+                      )
+                    })}
+                  </div>
+                )}
+
 
 
                 {/* Student Revision Notice */}
@@ -2520,49 +2545,64 @@ export default function AssignmentsClient({
               )}
 
               {/* Template Materials Hero Cards */}
-              {studentActiveAssignment.template_materials?.map((mat) => {
-                const badge = getTemplateBadgeInfo(mat.type)
-                return (
-                  <div key={mat.id} className="rounded-[13px] border border-blue-100 bg-gradient-to-br from-blue-50 to-slate-50 p-4">
-                    <div className="flex items-center gap-2 mb-3">
-                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-white shadow-xs text-xs font-bold border border-slate-200" style={{ color: badge.color }}>
-                        {badge.label.slice(0, 2)}
-                      </span>
-                      <span className="text-sm font-bold text-slate-900">{mat.title}</span>
-                      <span className="ml-auto rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600">{badge.label}</span>
+              {(() => {
+                const materials =
+                  studentActiveAssignment.template_materials && studentActiveAssignment.template_materials.length > 0
+                    ? studentActiveAssignment.template_materials
+                    : ((studentActiveAssignment as any).templateMaterials || [])
+
+                return materials.map((mat: TemplateMaterial) => {
+                  const badge = getTemplateBadgeInfo(mat.type)
+                  const canOpen =
+                    mat.allow_copy ||
+                    mat.type === 'pdf' ||
+                    mat.type === 'image' ||
+                    mat.type === 'generic' ||
+                    (mat.type as string) === 'link'
+                  const href = mat.doctored_url || mat.url
+
+                  return (
+                    <div key={mat.id} className="rounded-[13px] border border-blue-100 bg-gradient-to-br from-blue-50 to-slate-50 p-4">
+                      <div className="flex items-center gap-2 mb-3">
+                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-white shadow-xs text-xs font-bold border border-slate-200" style={{ color: badge.color }}>
+                          {badge.label.slice(0, 2)}
+                        </span>
+                        <span className="text-sm font-bold text-slate-900">{mat.title}</span>
+                        <span className="ml-auto rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600">{badge.label}</span>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {canOpen && (
+                          <a
+                            href={href}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[11px] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)]"
+                          >
+                            <CopyIcon className="h-4 w-4 shrink-0" />
+                            <div className="text-left">
+                              <div>{mat.type === 'pdf' || mat.type === 'image' || mat.type === 'generic' || (mat.type as string) === 'link' ? 'Open / Download File' : 'Open My Copy'}</div>
+                              <div className="text-[10px] font-normal opacity-80">{mat.type === 'pdf' || mat.type === 'image' || mat.type === 'generic' || (mat.type as string) === 'link' ? 'View or download worksheet' : 'Creates your personal copy'}</div>
+                            </div>
+                          </a>
+                        )}
+                        {(mat.allow_whiteboard_annotation || mat.type === 'pdf' || mat.type === 'image') && (
+                          <button
+                            type="button"
+                            onClick={() => { setSlateMaterial(mat); setSlateOpen(true) }}
+                            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[11px] border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-100"
+                          >
+                            <PenLine className="h-4 w-4 shrink-0" />
+                            <div className="text-left">
+                              <div>{submissions.find(s => s.assignment_id === studentActiveAssignment?.id) ? '✏️ Resume My Slate' : '🎨 Start Working on My Slate'}</div>
+                              <div className="text-[10px] font-normal opacity-70">Draw &amp; annotate directly in-app</div>
+                            </div>
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      {mat.allow_copy && (
-                        <a
-                          href={mat.doctored_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[11px] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)]"
-                        >
-                          <CopyIcon className="h-4 w-4 shrink-0" />
-                          <div className="text-left">
-                            <div>{mat.type === 'pdf' || mat.type === 'image' || mat.type === 'generic' ? 'Open / Download File' : 'Open My Copy'}</div>
-                            <div className="text-[10px] font-normal opacity-80">{mat.type === 'pdf' || mat.type === 'image' || mat.type === 'generic' ? 'View or download worksheet' : 'Creates your personal copy'}</div>
-                          </div>
-                        </a>
-                      )}
-                      {(mat.allow_whiteboard_annotation || mat.type === 'pdf' || mat.type === 'image') && (
-                        <button
-                          type="button"
-                          onClick={() => { setSlateMaterial(mat); setSlateOpen(true) }}
-                          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[11px] border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-100"
-                        >
-                          <PenLine className="h-4 w-4 shrink-0" />
-                          <div className="text-left">
-                            <div>{submissions.find(s => s.assignment_id === studentActiveAssignment?.id) ? '✏️ Resume My Slate' : '🎨 Start Working on My Slate'}</div>
-                            <div className="text-[10px] font-normal opacity-70">Draw &amp; annotate directly in-app</div>
-                          </div>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
+                  )
+                })
+              })()}
 
               {/* Instructions and Objectives */}
               <div className="rounded-[11px] border border-slate-100 bg-slate-50 p-4">

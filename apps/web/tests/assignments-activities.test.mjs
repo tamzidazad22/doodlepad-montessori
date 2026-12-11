@@ -540,3 +540,50 @@ test('POST & PATCH assignment routes propagate error.message to client response'
   assert.match(patchSrc, /return fail\(err instanceof Error \? err\.message : 'Assignment could not be updated\.', 500\)/)
 })
 
+// -----------------------------------------------------------------------------
+// 12. Template Materials Mapping & Learning Files Access
+// -----------------------------------------------------------------------------
+test('assignments page maps template_materials for student and operator/teacher roles', () => {
+  const pageSrc = read('src/app/(dashboard)/assignments/page.tsx')
+
+  // Student role mapping includes template_materials
+  assert.match(pageSrc, /template_materials:\s*\(a\.template_materials as AssignmentData\['template_materials'\]\)\s*\?\?\s*\[\]/)
+
+  // Both student and operator/teacher mappings preserve template_materials
+  const occurrences = pageSrc.match(/template_materials:\s*\(a\.template_materials/g)
+  assert.ok(occurrences && occurrences.length >= 2, 'Must map template_materials in both student and teacher/operator assignment mappings')
+})
+
+test('parent assignments page maps template_materials in children data', () => {
+  const parentPageSrc = read('src/app/(dashboard)/parents/assignments/page.tsx')
+  assert.match(parentPageSrc, /template_materials:\s*a\.template_materials\s*\?\?\s*\[\]/)
+})
+
+test('AssignmentsClient renders template materials in student modal and assignment list cards', () => {
+  const clientSrc = read('src/app/(dashboard)/assignments/AssignmentsClient.tsx')
+
+  // Robust extraction handling both template_materials and templateMaterials fallback
+  assert.match(clientSrc, /studentActiveAssignment\.template_materials && studentActiveAssignment\.template_materials\.length > 0/)
+  assert.match(clientSrc, /\(studentActiveAssignment as any\)\.templateMaterials/)
+
+  // Modal open/download file button allows pdf, image, generic, link, or allow_copy
+  assert.match(clientSrc, /mat\.type === 'pdf' \|\| mat\.type === 'image' \|\| mat\.type === 'generic' \|\| \(mat\.type as string\) === 'link'/)
+  assert.match(clientSrc, /mat\.doctored_url \|\| mat\.url/)
+
+  // List cards display template materials pill row
+  assert.match(clientSrc, /assignment\.template_materials && assignment\.template_materials\.length > 0/)
+})
+
+test('learning-files API route grants access when file is attached in assignment template_materials', () => {
+  const fileRouteSrc = read('src/app/api/learning-files/[id]/route.ts')
+
+  // Checks school_id match and queries assignments template_materials
+  assert.match(fileRouteSrc, /a\.schoolIds\.includes\(file\.school_id as string\)/)
+  assert.match(fileRouteSrc, /\.from\('assignments'\)/)
+  assert.match(fileRouteSrc, /select\('template_materials'\)/)
+  assert.match(fileRouteSrc, /m\.id === id/)
+  assert.match(fileRouteSrc, /m\.url\.includes\(id\)/)
+  assert.match(fileRouteSrc, /m\.doctored_url\.includes\(id\)/)
+})
+
+

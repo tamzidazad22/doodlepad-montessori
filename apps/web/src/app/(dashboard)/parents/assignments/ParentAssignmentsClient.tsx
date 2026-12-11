@@ -134,6 +134,28 @@ function AssignmentRow({ entry }: { entry: AssignmentEntry }) {
             </div>
           )}
 
+          {entry.template_materials && entry.template_materials.length > 0 && (
+            <div>
+              <p className="mb-1 text-xs font-bold uppercase tracking-wide text-[var(--slate-light)]">
+                Attached Materials
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {entry.template_materials.map((mat) => (
+                  <a
+                    key={mat.id}
+                    href={mat.doctored_url || mat.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-[var(--navy)] hover:bg-slate-100"
+                  >
+                    <Paperclip className="h-3.5 w-3.5 text-slate-500" />
+                    <span>{mat.title}</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+
           {sub ? (
             <div className="space-y-3 rounded-xl bg-slate-50 p-3">
               <p className="text-xs font-bold uppercase tracking-wide text-[var(--slate-light)]">
