@@ -364,6 +364,136 @@ test('class-only whiteboard URL is correct format', () => {
 })
 
 // ---------------------------------------------------------------------------
+// Teacher tab visibility gating
+// ---------------------------------------------------------------------------
+
+console.log('\nTeacher tab visibility gating')
+
+function isTeacherTabVisible(broadcasting) {
+  return broadcasting === true
+}
+
+test('teacher tab is hidden when broadcasting is false', () => {
+  assert.equal(isTeacherTabVisible(false), false)
+})
+
+test('teacher tab is hidden when broadcasting is undefined', () => {
+  assert.equal(isTeacherTabVisible(undefined), false)
+})
+
+test('teacher tab is hidden when broadcasting is null', () => {
+  assert.equal(isTeacherTabVisible(null), false)
+})
+
+test('teacher tab is visible when broadcasting is true', () => {
+  assert.equal(isTeacherTabVisible(true), true)
+})
+
+test('teacher tab filter: mine always visible, shared gated, teacher gated', () => {
+  const tabs = ['mine', 'teacher', 'shared']
+  const sharedCollab = false
+  const sharedUnavailable = false
+  const studentTab = 'mine'
+  const broadcasting = false
+  const visible = tabs.filter((id) => {
+    if (id === 'shared') return !sharedUnavailable && (sharedCollab || studentTab === 'shared')
+    if (id === 'teacher') return broadcasting === true
+    return true
+  })
+  assert.deepEqual(visible, ['mine'])
+})
+
+test('teacher tab filter: teacher tab appears when broadcasting starts', () => {
+  const tabs = ['mine', 'teacher', 'shared']
+  const sharedCollab = false
+  const sharedUnavailable = false
+  const studentTab = 'mine'
+  const broadcasting = true
+  const visible = tabs.filter((id) => {
+    if (id === 'shared') return !sharedUnavailable && (sharedCollab || studentTab === 'shared')
+    if (id === 'teacher') return broadcasting === true
+    return true
+  })
+  assert.deepEqual(visible, ['mine', 'teacher'])
+})
+
+// ---------------------------------------------------------------------------
+// Auto-focus / presentation mode tab transitions
+// ---------------------------------------------------------------------------
+
+console.log('\nAuto-focus / presentation mode')
+
+function computeTabTransition(prevBroadcasting, nextBroadcasting, currentTab) {
+  const isNowBroadcasting = nextBroadcasting === true
+  const wasBroadcasting = prevBroadcasting === true
+  if (isNowBroadcasting && !wasBroadcasting) return 'teacher'
+  if (!isNowBroadcasting && wasBroadcasting && currentTab === 'teacher') return 'mine'
+  return currentTab
+}
+
+function computeEffectiveTab(studentTab, broadcasting) {
+  return studentTab === 'teacher' && !broadcasting ? 'mine' : studentTab
+}
+
+test('rising edge (false → true) switches active tab to teacher', () => {
+  assert.equal(computeTabTransition(false, true, 'mine'), 'teacher')
+})
+
+test('rising edge (undefined → true) switches active tab to teacher', () => {
+  assert.equal(computeTabTransition(undefined, true, 'mine'), 'teacher')
+})
+
+test('rising edge (false → true) switches active tab to teacher even when on shared', () => {
+  assert.equal(computeTabTransition(false, true, 'shared'), 'teacher')
+})
+
+test('falling edge (true → false) switches active tab to mine when on teacher', () => {
+  assert.equal(computeTabTransition(true, false, 'teacher'), 'mine')
+})
+
+test('falling edge (true → undefined) switches active tab to mine when on teacher', () => {
+  assert.equal(computeTabTransition(true, undefined, 'teacher'), 'mine')
+})
+
+test('falling edge (true → false) leaves tab unchanged when already on mine', () => {
+  assert.equal(computeTabTransition(true, false, 'mine'), 'mine')
+})
+
+test('falling edge (true → false) leaves tab unchanged when on shared', () => {
+  assert.equal(computeTabTransition(true, false, 'shared'), 'shared')
+})
+
+test('no transition when broadcasting stays true', () => {
+  assert.equal(computeTabTransition(true, true, 'teacher'), 'teacher')
+})
+
+test('no transition when broadcasting stays false', () => {
+  assert.equal(computeTabTransition(false, false, 'mine'), 'mine')
+})
+
+test('defense-in-depth: effectiveTab is mine when studentTab=teacher and broadcasting=false', () => {
+  assert.equal(computeEffectiveTab('teacher', false), 'mine')
+})
+
+test('defense-in-depth: effectiveTab is mine when studentTab=teacher and broadcasting=undefined', () => {
+  assert.equal(computeEffectiveTab('teacher', undefined), 'mine')
+})
+
+test('defense-in-depth: effectiveTab is teacher when studentTab=teacher and broadcasting=true', () => {
+  assert.equal(computeEffectiveTab('teacher', true), 'teacher')
+})
+
+test('defense-in-depth: effectiveTab passes through mine unchanged regardless of broadcasting', () => {
+  assert.equal(computeEffectiveTab('mine', false), 'mine')
+  assert.equal(computeEffectiveTab('mine', true), 'mine')
+})
+
+test('defense-in-depth: effectiveTab passes through shared unchanged regardless of broadcasting', () => {
+  assert.equal(computeEffectiveTab('shared', false), 'shared')
+  assert.equal(computeEffectiveTab('shared', true), 'shared')
+})
+
+// ---------------------------------------------------------------------------
 // Summary
 // ---------------------------------------------------------------------------
 

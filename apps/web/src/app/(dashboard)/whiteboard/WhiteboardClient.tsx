@@ -341,6 +341,18 @@ function Studio({
     setView((v) => (v === 'shared' ? 'board' : v))
     setStudentTab((t) => (t === 'shared' ? 'mine' : t))
   }, [])
+  const prevBroadcastingRef = useRef(false)
+  // Auto-focus on broadcasting start; auto-revert when broadcasting stops
+  useEffect(() => {
+    if (isTeacher) return
+    const isNowBroadcasting = teacherDoc?.broadcasting === true
+    if (isNowBroadcasting && !prevBroadcastingRef.current) {
+      setStudentTab('teacher')
+    } else if (!isNowBroadcasting && prevBroadcastingRef.current) {
+      setStudentTab((t) => (t === 'teacher' ? 'mine' : t))
+    }
+    prevBroadcastingRef.current = isNowBroadcasting
+  }, [teacherDoc?.broadcasting, isTeacher])
   const [ready, setReady] = useState(false)
   const [broadcasting, setBroadcasting] = useState(false)
 
@@ -1093,6 +1105,9 @@ function Studio({
 
   if (!isTeacher) {
     const mineFeedback = self ? [feedback[self.id] ?? []] : []
+    // Defense-in-depth: if studentTab is 'teacher' but broadcasting stopped, treat as 'mine'
+    const effectiveStudentTab: 'mine' | 'teacher' | 'shared' =
+      studentTab === 'teacher' && !teacherDoc?.broadcasting ? 'mine' : studentTab
     return (
       <div className="space-y-2 sm:space-y-3">
         {unavailable && <p className="rounded-lg bg-[var(--bg-soft)] p-3 text-xs text-slate-600">Sharing with your teacher is not switched on yet. You can still draw here.</p>}
@@ -1186,7 +1201,11 @@ function Studio({
             )}
             <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
               <div className="inline-flex max-w-full flex-nowrap overflow-x-auto whitespace-nowrap rounded-lg border border-[var(--line)] bg-white p-0.5" role="tablist" aria-label="Board">
-                {studentTabs.filter(({ id }) => id !== 'shared' || (!sharedUnavailable && (sharedCollab || studentTab === 'shared'))).map(({ id, label, shortLabel }) => (
+                {studentTabs.filter(({ id }) => {
+                if (id === 'shared') return !sharedUnavailable && (sharedCollab || studentTab === 'shared')
+                if (id === 'teacher') return teacherDoc?.broadcasting === true
+                return true
+              }).map(({ id, label, shortLabel }) => (
                   <button
                     key={id}
                     type="button"
@@ -1223,9 +1242,9 @@ function Studio({
           </>
         )}
         {sharedUnavailable && <p role="status" className="text-xs text-slate-500">{SHARED_UNAVAILABLE_MESSAGE}</p>}
-        {studentTab === 'shared' && self ? (
+        {effectiveStudentTab === 'shared' && self ? (
           <SharedBoardPanel classId={klass.id} sessionId={sessionId} actor={{ staff: false, by: self.id, byName: firstNameOf(self.name, 'Student') }} studentId={self.id} onUnavailable={onSharedUnavailable} />
-        ) : studentTab === 'mine' ? (
+        ) : effectiveStudentTab === 'mine' ? (
           <div
             ref={canvasWrapperRef}
             className={
