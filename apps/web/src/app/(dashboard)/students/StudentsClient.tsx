@@ -45,7 +45,7 @@ import {
   SlidersHorizontal,
   MoreVertical,
   ClipboardList,
-  QrCode,
+  IdCard,
 } from 'lucide-react'
 
 const ATTENDANCE_STATUSES = [
@@ -777,8 +777,8 @@ export default function StudentsClient({
                       onClick={() => setKioskOpen(true)}
                       className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[var(--navy)] outline-none hover:bg-slate-100 focus:bg-slate-100"
                     >
-                      <QrCode className="h-4 w-4 text-slate-500" />
-                      Kiosk PIN &amp; QR cards
+                      <IdCard className="h-4 w-4 text-slate-500" />
+                      Student sign-in cards
                     </DropdownMenu.Item>
                   </DropdownMenu.Content>
                 </DropdownMenu.Portal>

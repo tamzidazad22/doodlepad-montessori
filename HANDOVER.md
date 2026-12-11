@@ -183,7 +183,7 @@ Doodlepad follows an uncompromising **Tactile Editorial** design philosophy docu
 
 ### 2.11 Young Learner 4-Digit PIN & Tablet Kiosk Sync
 - `POST /api/students/[id]/login` accepts 4-digit numeric PINs or 8+ character passwords (`isValidStudentSecret`).
-- `POST /api/students/kiosk-sync` enables one-click tablet PIN initialization for all active learners directly from the `🪪 Kiosk PIN & QR cards` sheet.
+- `POST /api/students/kiosk-sync` enables one-click tablet PIN initialization for all active learners directly from the `🪪 Student sign-in cards` sheet.
 - QR codes encode `/login?kiosk=1&learner={name}` which auto-opens `YoungLearnerLogin` straight to the 4-digit keypad with pre-filled name.
 
 ---
