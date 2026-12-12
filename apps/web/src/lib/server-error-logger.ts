@@ -16,7 +16,26 @@ export interface ErrorPayload {
   metadata?: Record<string, unknown>
 }
 
+// Also sends the error to Sentry when SENTRY_DSN is set. IDs only: the email never leaves here.
+async function forwardToSentry(payload: ErrorPayload): Promise<void> {
+  if (!process.env.SENTRY_DSN) return
+  try {
+    const { captureException } = await import('@sentry/nextjs')
+    captureException(payload.error, {
+      tags: {
+        school_id: payload.schoolId ?? undefined,
+        source: payload.source ?? 'api',
+        endpoint: payload.endpoint ?? undefined,
+      },
+      user: payload.userId ? { id: payload.userId } : undefined,
+    })
+  } catch {
+    // Never throw — telemetry must not crash the caller
+  }
+}
+
 export async function logServerError(payload: ErrorPayload): Promise<void> {
+  await forwardToSentry(payload)
   try {
     const { message, code, stack } = parseError(payload.error)
     const admin = createAdminClient()

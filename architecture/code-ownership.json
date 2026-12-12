@@ -65,9 +65,11 @@
   "telemetry": [
     "app/api/admin/errors/",
     "components/telemetry/",
+    "instrumentation*",
     "lib/client-error*",
     "lib/client-perf-telemetry.ts",
-    "lib/server-error*"
+    "lib/server-error*",
+    "lib/telemetry/"
   ],
   "ui": [
     "components/RichTextEditor.tsx",

@@ -1,6 +1,6 @@
 {
   "totals": {
-    "crossModuleImports": 774,
+    "crossModuleImports": 776,
     "wrongDirectionImports": 170,
     "foreignTables": 627,
     "foreignFunctions": 4,
@@ -68,7 +68,7 @@
     },
     "telemetry": {
       "importsOut": 2,
-      "importsIn": 12,
+      "importsIn": 14,
       "wrongDirectionImports": 0,
       "foreignTables": 1,
       "foreignFunctions": 0,
@@ -256,7 +256,7 @@
       "serviceKeyFiles": 4
     },
     "web-shell": {
-      "importsOut": 22,
+      "importsOut": 24,
       "importsIn": 1,
       "wrongDirectionImports": 2,
       "foreignTables": 0,
