@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react'
 import { reportClientError } from '@/lib/client-error-logger'
+import { captureClientException } from '@/lib/telemetry/client'
 
 export default function GlobalError({
   error,
@@ -19,6 +20,7 @@ export default function GlobalError({
         boundary: 'global-error.tsx',
       },
     })
+    captureClientException(error, { boundary: 'global-error.tsx', digest: error.digest })
   }, [error])
 
   return (

@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react'
 import { reportClientError } from '@/lib/client-error-logger'
+import { captureClientException } from '@/lib/telemetry/client'
 import { Button } from '@/components/ui/button'
 import { AlertCircle, RefreshCw, Home } from 'lucide-react'
 import Link from 'next/link'
@@ -22,6 +23,7 @@ export default function DashboardError({
         boundary: 'dashboard-error.tsx',
       },
     })
+    captureClientException(error, { boundary: 'dashboard-error.tsx', digest: error.digest })
   }, [error])
 
   return (
