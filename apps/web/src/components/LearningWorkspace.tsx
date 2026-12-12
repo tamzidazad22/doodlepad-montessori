@@ -3045,7 +3045,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
             {classFilterName && (
               <p className="text-sm text-slate-500">
                 Showing sessions for {classFilterName}.{' '}
-                <Link className="underline" href={weekOf ? `/sessions?view=agenda&week=${weekOf}` : '/sessions'}>
+                <Link className="underline" href={weekOf ? `/sessions?week=${weekOf}` : '/sessions'}>
                   Show all classes
                 </Link>
               </p>

@@ -35,7 +35,7 @@ export default async function SessionsPage({
     )
   }
 
-  const scheduleView = params.view === 'agenda' || params.session ? 'agenda' : 'calendar'
+  const scheduleView = params.view === 'calendar' && !params.session ? 'calendar' : 'agenda'
   let weekOf: string | undefined
   let calendar = null
   let classroomId = ''
@@ -71,11 +71,11 @@ export default async function SessionsPage({
       if (weekStart) query.set('week', weekStart)
       if (classroomId) query.set('class', classroomId)
       if (teacherId) query.set('teacher', teacherId)
-      if (view === 'agenda') query.set('view', 'agenda')
+      if (view === 'calendar') query.set('view', 'calendar')
       return query.size ? `/sessions?${query}` : '/sessions'
     }
     const clearQuery = new URLSearchParams({ week: week.start })
-    if (scheduleView === 'agenda') clearQuery.set('view', 'agenda')
+    if (scheduleView === 'calendar') clearQuery.set('view', 'calendar')
     const clearFiltersHref = `/sessions?${clearQuery}`
     const attendanceQuery =new URLSearchParams({ view: 'attendance' })
     if (classroomId) attendanceQuery.set('class', classroomId)
@@ -100,15 +100,23 @@ export default async function SessionsPage({
         timeZone: 'UTC',
       }),
     }))
+    const SCHEDULE_VIEWS = [
+      { id: 'agenda', label: 'List view' },
+      { id: 'calendar', label: 'Calendar view' },
+    ] as const
+
     calendar = (
       <>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <nav aria-label="Schedule view" className="flex gap-1">
-            {(['calendar', 'agenda'] as const).map((view) => (
-              <Link key={view} href={scheduleHref(week.start, view)}
-                aria-current={scheduleView === view ? 'page' : undefined}
-                className={`rounded-lg px-3 py-2 text-sm font-semibold capitalize ${scheduleView === view ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-[var(--slate)] hover:bg-[var(--bg-soft)]'}`}>
-                {view}
+            {SCHEDULE_VIEWS.map(({ id, label }) => (
+              <Link
+                key={id}
+                href={scheduleHref(week.start, id)}
+                aria-current={scheduleView === id ? 'page' : undefined}
+                className={`rounded-lg px-3 py-2 text-sm font-semibold ${scheduleView === id ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'text-[var(--slate)] hover:bg-[var(--bg-soft)]'}`}
+              >
+                {label}
               </Link>
             ))}
           </nav>
@@ -116,7 +124,7 @@ export default async function SessionsPage({
         </div>
         <form action="/sessions" method="get" className="flex flex-wrap items-end gap-3 rounded-xl border border-[var(--line)] bg-white p-3">
           <input type="hidden" name="week" value={week.start} />
-          {scheduleView === 'agenda' && <input type="hidden" name="view" value="agenda" />}
+          {scheduleView === 'calendar' && <input type="hidden" name="view" value="calendar" />}
           <label className="space-y-1 text-sm font-medium" htmlFor="schedule-filter-class">
             <span className="block">Classroom / Grade</span>
             <select id="schedule-filter-class" name="class" defaultValue={classroomId} className="h-10 min-w-48 rounded-[10px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] appearance-none focus:outline-none focus:ring-2 focus:ring-[var(--emerald)] shadow-2xs">
@@ -150,13 +158,13 @@ export default async function SessionsPage({
         <WeekCalendar
           week={week}
           today={today}
-          navigationOnly={scheduleView === 'agenda'}
+          navigationOnly={scheduleView !== 'calendar'}
           prevHref={scheduleHref(addDays(week.start, -7))}
           nextHref={scheduleHref(addDays(week.start, 7))}
           todayHref={scheduleHref()}
           sessionQuery={new URLSearchParams({
             week: week.start,
-            view: 'agenda',
+            ...(scheduleView === 'calendar' ? { view: 'calendar' } : {}),
             ...(classroomId ? { class: classroomId } : {}),
             ...(teacherId ? { teacher: teacherId } : {}),
           }).toString()}
