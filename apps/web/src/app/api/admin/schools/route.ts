@@ -18,6 +18,15 @@ import {
   type ModuleVisibility,
 } from '@/lib/modules'
 
+function isValidTimeZone(tz: string): boolean {
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: tz })
+    return true
+  } catch {
+    return false
+  }
+}
+
 function generateTemporaryPassword(): string {
   const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz'
   let random = ''
@@ -47,7 +56,7 @@ export async function GET() {
     attendanceRes,
   ] = await Promise.all([
     adminClient.auth.admin.listUsers(),
-    adminClient.from('schools').select('id, name, philosophy, operator_id, created_at, module_visibility'),
+    adminClient.from('schools').select('id, name, philosophy, operator_id, created_at, module_visibility, time_zone'),
     adminClient.from('students').select('school_id, status'),
     adminClient.from('staff_members').select('school_id'),
     Promise.resolve(adminClient.from('families').select('school_id,policies_consented_at')).catch(() => ({ data: null })),
@@ -87,6 +96,7 @@ export async function GET() {
         philosophy: s.philosophy,
         operator_id: s.operator_id ?? null,
         created_at: s.created_at,
+        time_zone: (s as { time_zone?: string | null }).time_zone || 'America/Chicago',
         operator_email: emailById.get(s.operator_id) ?? null,
         students: students.filter((st) => st.school_id === s.id).length,
         activeStudents: students.filter((st) => st.school_id === s.id && st.status === 'active').length,
@@ -142,6 +152,8 @@ export async function POST(req: NextRequest) {
     archetype?: unknown
     module_visibility?: unknown
     moduleVisibility?: unknown
+    time_zone?: unknown
+    timeZone?: unknown
   }
   try {
     body = await req.json()
@@ -155,6 +167,8 @@ export async function POST(req: NextRequest) {
   const philosophy = typeof body.philosophy === 'string' && body.philosophy.trim() ? body.philosophy.trim().toLowerCase() : 'classical'
   const customPassword = typeof body.password === 'string' ? body.password.trim() : ''
   const pilotRequestId = typeof body.pilotRequestId === 'string' ? body.pilotRequestId.trim() : ''
+  const rawTimeZone = body.time_zone ?? body.timeZone
+  const timeZone = typeof rawTimeZone === 'string' && isValidTimeZone(rawTimeZone.trim()) ? rawTimeZone.trim() : 'America/Chicago'
 
   if (!schoolName || schoolName.length > 120) {
     return NextResponse.json({ error: 'Please enter a school name between 1 and 120 characters.' }, { status: 400 })
@@ -246,8 +260,9 @@ export async function POST(req: NextRequest) {
       philosophy,
       operator_id: operatorUserId,
       module_visibility: initialVisibility,
+      time_zone: timeZone,
     })
-    .select('id, name, philosophy, created_at, operator_id, module_visibility')
+    .select('id, name, philosophy, created_at, operator_id, module_visibility, time_zone')
     .single()
 
   if (schoolError || !school) {
@@ -318,6 +333,8 @@ export async function PATCH(req: NextRequest) {
     operatorName?: unknown
     module_visibility?: unknown
     moduleVisibility?: unknown
+    time_zone?: unknown
+    timeZone?: unknown
   }
   try {
     body = await req.json()
@@ -335,7 +352,7 @@ export async function PATCH(req: NextRequest) {
   // Verify school exists
   const { data: existingSchool, error: schoolFetchErr } = await adminClient
     .from('schools')
-    .select('id, name, philosophy, operator_id, created_at, module_visibility')
+    .select('id, name, philosophy, operator_id, created_at, module_visibility, time_zone')
     .eq('id', schoolId)
     .maybeSingle()
 
@@ -348,7 +365,17 @@ export async function PATCH(req: NextRequest) {
     philosophy?: string
     operator_id?: string | null
     module_visibility?: ModuleVisibility
+    time_zone?: string
   } = {}
+
+  const rawTimeZone = body.time_zone !== undefined ? body.time_zone : body.timeZone
+  if (rawTimeZone !== undefined) {
+    if (typeof rawTimeZone === 'string' && isValidTimeZone(rawTimeZone.trim())) {
+      updates.time_zone = rawTimeZone.trim()
+    } else {
+      return NextResponse.json({ error: 'Invalid time zone' }, { status: 400 })
+    }
+  }
 
   let rawVisibility: unknown = undefined
   if (body.module_visibility !== undefined) {
@@ -497,7 +524,7 @@ export async function PATCH(req: NextRequest) {
   // Fetch enriched school details
   const [{ data: { users } }, updatedSchoolRes, studentsRes, staffRes, familiesRes] = await Promise.all([
     adminClient.auth.admin.listUsers(),
-    adminClient.from('schools').select('id, name, philosophy, operator_id, created_at, module_visibility').eq('id', schoolId).single(),
+    adminClient.from('schools').select('id, name, philosophy, operator_id, created_at, module_visibility, time_zone').eq('id', schoolId).single(),
     adminClient.from('students').select('school_id, status').eq('school_id', schoolId),
     adminClient.from('staff_members').select('school_id').eq('school_id', schoolId),
     adminClient.from('families').select('school_id,policies_consented_at').eq('school_id', schoolId),
@@ -515,6 +542,7 @@ export async function PATCH(req: NextRequest) {
     philosophy: schoolRow.philosophy,
     operator_id: schoolRow.operator_id ?? null,
     created_at: schoolRow.created_at,
+    time_zone: (schoolRow as { time_zone?: string | null }).time_zone || 'America/Chicago',
     operator_email: schoolRow.operator_id ? (emailById.get(schoolRow.operator_id) ?? null) : null,
     students: students.length,
     activeStudents: students.filter((st) => st.status === 'active').length,

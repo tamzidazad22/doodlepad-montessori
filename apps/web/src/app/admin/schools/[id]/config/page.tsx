@@ -18,7 +18,7 @@ export default async function SchoolConfigPage({ params }: { params: Promise<{ i
   const { id } = await params
   const { data: school } = await createAdminClient()
     .from('schools')
-    .select('id, name, philosophy, module_visibility')
+    .select('id, name, philosophy, module_visibility, time_zone')
     .eq('id', id)
     .maybeSingle()
   if (!school) notFound()
@@ -43,6 +43,7 @@ export default async function SchoolConfigPage({ params }: { params: Promise<{ i
           name: school.name,
           philosophy: school.philosophy ?? null,
           archetype: detectArchetype(visibility),
+          time_zone: (school as { time_zone?: string | null }).time_zone || 'America/Chicago',
         }}
         initialVisibility={visibility}
         actorEmail={actorEmail}

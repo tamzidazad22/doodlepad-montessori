@@ -11,6 +11,26 @@ export const WEBSITE_MAX = 200
 export const EMAIL_MAX = 254
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+export const COMMON_TIME_ZONES = [
+  { value: 'America/Chicago', label: 'Central Time (CST/CDT)' },
+  { value: 'America/New_York', label: 'Eastern Time (EST/EDT)' },
+  { value: 'America/Denver', label: 'Mountain Time (MST/MDT)' },
+  { value: 'America/Los_Angeles', label: 'Pacific Time (PST/PDT)' },
+  { value: 'America/Anchorage', label: 'Alaska Time (AKST)' },
+  { value: 'Pacific/Honolulu', label: 'Hawaii Time (HST)' },
+  { value: 'America/Phoenix', label: 'Arizona Time (MST no DST)' },
+  { value: 'America/Toronto', label: 'Eastern (Toronto)' },
+  { value: 'Europe/London', label: 'London (GMT/BST)' },
+  { value: 'UTC', label: 'UTC' },
+] as const
+
+export function formatTimeZoneLabel(timeZone?: string | null): string {
+  if (!timeZone) return 'Central Time (America/Chicago)'
+  const found = COMMON_TIME_ZONES.find((tz) => tz.value === timeZone)
+  if (found) return found.label
+  return timeZone
+}
+
 export function isValidTimeZone(value: unknown): value is string {
   if (typeof value !== 'string' || !value.trim()) return false
   try {

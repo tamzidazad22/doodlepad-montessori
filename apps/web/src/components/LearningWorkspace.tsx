@@ -2609,7 +2609,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                     </details>
 
                     {/* Session status selector (if standalone / !seriesMode) */}
-                    {!seriesMode && (
+                    {!seriesMode && Boolean(session.id) && (
                       <div className="space-y-1">
                         <label className="text-xs font-medium text-slate-700">Session status</label>
                         <select

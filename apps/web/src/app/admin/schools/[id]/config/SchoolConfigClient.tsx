@@ -45,9 +45,10 @@ import { AdminHeader } from '@/components/admin/AdminHeader'
 import SchoolUsersTab from './SchoolUsersTab'
 import SchoolParentsTab from './SchoolParentsTab'
 import type { PlatformRole } from '@/lib/role-hierarchy'
+import { COMMON_TIME_ZONES, formatTimeZoneLabel } from '@/lib/school-settings'
 
 interface Props {
-  school: { id: string; name: string; philosophy: string | null; archetype: SchoolArchetype }
+  school: { id: string; name: string; philosophy: string | null; archetype: SchoolArchetype; time_zone?: string | null }
   initialVisibility: ModuleVisibility
   actorEmail?: string | null
   actorRole?: string | null
@@ -98,9 +99,14 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
   const [usersCount, setUsersCount] = useState<number | null>(null)
 
   const [saved, setSaved] = useState<ModuleVisibility>(initialVisibility)
-  const [savedDetails, setSavedDetails] = useState({ name: school.name, philosophy: school.philosophy ?? '' })
+  const [savedDetails, setSavedDetails] = useState({
+    name: school.name,
+    philosophy: school.philosophy ?? '',
+    time_zone: school.time_zone || 'America/Chicago',
+  })
   const [name, setName] = useState(school.name)
   const [philosophy, setPhilosophy] = useState(school.philosophy ?? '')
+  const [timeZone, setTimeZone] = useState(school.time_zone || 'America/Chicago')
   const [editingDetails, setEditingDetails] = useState(false)
   const [visibility, setVisibility] = useState<ModuleVisibility>(initialVisibility)
   const [notes, setNotes] = useState<string[]>([])
@@ -139,7 +145,10 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
     router.push(qs ? `${pathname}?${qs}` : pathname)
   }
 
-  const detailsDirty = name.trim() !== savedDetails.name || philosophy.trim().toLowerCase() !== savedDetails.philosophy.trim().toLowerCase()
+  const detailsDirty =
+    name.trim() !== savedDetails.name ||
+    philosophy.trim().toLowerCase() !== savedDetails.philosophy.trim().toLowerCase() ||
+    timeZone !== savedDetails.time_zone
   const dirty = useMemo(() => !sameCapabilities(saved, visibility), [saved, visibility]) || detailsDirty
 
   const currentPreset = useMemo(() => {
@@ -190,7 +199,7 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
       const res = await fetch('/api/admin/schools', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(buildSchoolConfigPayload({ schoolId: school.id, name, philosophy, visibility })),
+        body: JSON.stringify(buildSchoolConfigPayload({ schoolId: school.id, name, philosophy, visibility, time_zone: timeZone })),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || 'Could not save the configuration.')
@@ -198,10 +207,15 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
       setSaved(next)
       setVisibility(next)
       setNotes([])
-      const nextDetails = { name: data.school?.name ?? name.trim(), philosophy: data.school?.philosophy ?? philosophy.trim() }
+      const nextDetails = {
+        name: data.school?.name ?? name.trim(),
+        philosophy: data.school?.philosophy ?? philosophy.trim(),
+        time_zone: data.school?.time_zone ?? timeZone,
+      }
       setSavedDetails(nextDetails)
       setName(nextDetails.name)
       setPhilosophy(nextDetails.philosophy)
+      setTimeZone(nextDetails.time_zone)
       setEditingDetails(false)
       showToast('School changes saved.', 'success')
     } catch (err) {
@@ -215,6 +229,7 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
     setVisibility(saved)
     setName(savedDetails.name)
     setPhilosophy(savedDetails.philosophy)
+    setTimeZone(savedDetails.time_zone)
     setEditingDetails(false)
     setNotes([])
   }
@@ -451,11 +466,30 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
                       className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] focus:border-[var(--navy)] focus:outline-none"
                     />
                   </div>
+                  <div className="flex flex-col gap-1 sm:col-span-2">
+                    <label htmlFor="school-timezone" className="text-xs font-bold text-slate-600">Time zone</label>
+                    <select
+                      id="school-timezone"
+                      value={timeZone}
+                      onChange={(e) => setTimeZone(e.target.value)}
+                      className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] focus:border-[var(--navy)] focus:outline-none"
+                    >
+                      {COMMON_TIME_ZONES.map((tz) => (
+                        <option key={tz.value} value={tz.value}>
+                          {tz.label}
+                        </option>
+                      ))}
+                      {!COMMON_TIME_ZONES.some((tz) => tz.value === timeZone) && (
+                        <option value={timeZone}>{timeZone}</option>
+                      )}
+                    </select>
+                  </div>
                 </div>
               ) : (
-                <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
                   <div><dt className="text-xs font-bold text-slate-500">School name</dt><dd className="font-semibold text-[var(--navy)]">{name}</dd></div>
                   <div><dt className="text-xs font-bold text-slate-500">Philosophy</dt><dd className="font-semibold capitalize text-[var(--navy)]">{philosophy || 'Not set'}</dd></div>
+                  <div><dt className="text-xs font-bold text-slate-500">Time zone</dt><dd className="font-semibold text-[var(--navy)]">{formatTimeZoneLabel(timeZone)}</dd></div>
                 </dl>
               )}
             </section>

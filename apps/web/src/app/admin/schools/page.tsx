@@ -28,12 +28,14 @@ import {
   normalizeModuleVisibility,
   type SchoolArchetype,
 } from '@/lib/modules'
+import { COMMON_TIME_ZONES, formatTimeZoneLabel } from '@/lib/school-settings'
 
 interface School {
   id: string
   name: string
   philosophy: string | null
   created_at: string
+  time_zone?: string | null
   operator_id?: string | null
   operator_email: string | null
   students: number
@@ -165,6 +167,7 @@ function SchoolsContent() {
   const [operatorEmail, setOperatorEmail] = useState('')
   const [contactName, setContactName] = useState('')
   const [philosophy, setPhilosophy] = useState('classical')
+  const [timeZone, setTimeZone] = useState('America/Chicago')
   const [selectedArchetype, setSelectedArchetype] = useState<Exclude<SchoolArchetype, 'custom'>>('microschool')
   const [initialPassword, setInitialPassword] = useState('')
   const [selectedPilotId, setSelectedPilotId] = useState('')
@@ -314,6 +317,7 @@ function SchoolsContent() {
     setOperatorEmail('')
     setContactName('')
     setPhilosophy('classical')
+    setTimeZone('America/Chicago')
     setSelectedArchetype('microschool')
     setSelectedPilotId('')
     setInitialPassword(generateSecurePassword())
@@ -375,6 +379,7 @@ function SchoolsContent() {
           operatorEmail,
           contactName,
           philosophy,
+          time_zone: timeZone,
           password: initialPassword,
           pilotRequestId: selectedPilotId || undefined,
           archetype: selectedArchetype,
@@ -620,6 +625,8 @@ function SchoolsContent() {
                         <span>{s.activeStudents} active students</span>
                         <span>·</span>
                         <span>{s.families} families</span>
+                        <span>·</span>
+                        <span>{formatTimeZoneLabel(s.time_zone)}</span>
                         {s.overdueInvoices != null && s.overdueInvoices > 0 && (
                           <span className="inline-flex items-center rounded-full bg-red-100 px-1.5 py-px text-[10px] font-semibold text-red-700">
                             Overdue
@@ -897,6 +904,22 @@ function SchoolsContent() {
                       </p>
                     )}
                   </div>
+                </div>
+
+                <div>
+                  <label htmlFor="create-school-timezone" className="block text-sm font-semibold text-[#0F172A]">Time Zone</label>
+                  <select
+                    id="create-school-timezone"
+                    value={timeZone}
+                    onChange={(e) => setTimeZone(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
+                  >
+                    {COMMON_TIME_ZONES.map((tz) => (
+                      <option key={tz.value} value={tz.value}>
+                        {tz.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>

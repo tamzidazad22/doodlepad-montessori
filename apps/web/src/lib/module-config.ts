@@ -135,13 +135,24 @@ export function buildSchoolConfigPayload(input: {
   name: string
   philosophy: string
   visibility: ModuleVisibility
+  time_zone?: string
 }) {
-  return {
+  const payload: {
+    schoolId: string
+    name: string
+    philosophy: string
+    module_visibility: ModuleVisibility
+    time_zone?: string
+  } = {
     schoolId: input.schoolId,
     name: input.name.trim(),
     philosophy: input.philosophy.trim(),
     module_visibility: input.visibility,
   }
+  if (input.time_zone && input.time_zone.trim()) {
+    payload.time_zone = input.time_zone.trim()
+  }
+  return payload
 }
 
 export function applyPreset(archetype: PresetArchetype): ConfigChange {
