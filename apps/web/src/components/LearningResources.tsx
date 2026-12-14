@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import {
   AlertCircle,
+  Check,
   Download,
   ExternalLink,
   Eye,
@@ -12,6 +13,7 @@ import {
   Image as ImageIcon,
   Loader2,
   Maximize2,
+  Pencil,
   Play,
   Trash2,
   Video,
@@ -70,7 +72,7 @@ function getDocType(r: LearningResource): 'pdf' | 'sheet' | 'doc' | 'other' {
   return 'other'
 }
 
-function getDomain(url: string): string {
+export function getDomain(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, '')
   } catch {
@@ -447,11 +449,21 @@ export function ResourceLinks({
   )
 }
 
-function normalizeUrl(value: string): string {
+export function normalizeUrl(value: string): string {
   const v = value.trim()
   if (!v) return v
   if (/^https?:\/\//i.test(v)) return v
   return `https://${v}`
+}
+
+export function isResourceEditing(
+  resource: LearningResource,
+  index: number,
+  editingIndex: number | null,
+): boolean {
+  if (editingIndex === index) return true
+  if (!resource.url) return true
+  return false
 }
 
 export function ResourceEditor({
@@ -467,6 +479,30 @@ export function ResourceEditor({
 }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('')
+  const [editingIndex, setEditingIndex] = useState<number | null>(null)
+
+  const handleSave = (index: number) => {
+    const item = items[index]
+    if (!item) {
+      setEditingIndex(null)
+      return
+    }
+    const rawUrl = (item.url || '').trim()
+    const normalized = normalizeUrl(rawUrl)
+    if (normalized !== item.url) {
+      onChange(items.map((x, n) => (n === index ? { ...x, url: normalized } : x)))
+    }
+    setEditingIndex(null)
+  }
+
+  const handleRemove = (index: number) => {
+    onChange(items.filter((_, n) => n !== index))
+    if (editingIndex === index) {
+      setEditingIndex(null)
+    } else if (editingIndex !== null && editingIndex > index) {
+      setEditingIndex(editingIndex - 1)
+    }
+  }
 
   async function upload(file: File | undefined) {
     if (!file) return
@@ -542,7 +578,7 @@ export function ResourceEditor({
                 </a>
                 <button
                   type="button"
-                  onClick={() => onChange(items.filter((_, n) => n !== i))}
+                  onClick={() => handleRemove(i)}
                   className="inline-flex items-center justify-center rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 transition"
                   title="Remove"
                   aria-label={`Remove ${r.title}`}
@@ -554,16 +590,73 @@ export function ResourceEditor({
           )
         }
 
-        // URL link card — labeled inputs + domain pill preview
+        // URL link card — Confirmed/Saved vs Editing state
+        const isEditing = isResourceEditing(r, i, editingIndex)
         const urlValue = r.url || ''
         const domain = urlValue ? getDomain(urlValue) : ''
+
+        if (!isEditing) {
+          const displayTitle = r.title || domain || urlValue || 'Link'
+          return (
+            <div
+              key={i}
+              className="rounded-[11px] border border-[var(--line)] bg-white p-3 shadow-sm flex items-center justify-between gap-3"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-soft)] text-[var(--navy)]">
+                  <Globe size={18} />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-[var(--navy)]" title={displayTitle}>
+                    {displayTitle}
+                  </p>
+                  <div className="mt-0.5">
+                    <a
+                      href={r.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-[10px] text-[var(--slate)] hover:text-[var(--navy)]"
+                    >
+                      <Globe size={10} />
+                      <span className="truncate max-w-[220px]">{domain || r.url}</span>
+                      <ExternalLink size={10} />
+                    </a>
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setEditingIndex(i)}
+                  className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2.5 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)] transition"
+                  title="Edit link"
+                  aria-label={`Edit ${displayTitle}`}
+                >
+                  <Pencil size={12} />
+                  <span>Edit</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRemove(i)}
+                  className="inline-flex items-center justify-center rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 transition"
+                  title={`Remove ${r.title || 'link'}`}
+                  aria-label={`Remove ${r.title || 'link'}`}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            </div>
+          )
+        }
+
+        // Editing view
         return (
           <div
             key={i}
-            className="rounded-[11px] border border-[var(--line)] bg-white p-3 shadow-sm"
+            className="rounded-[11px] border border-[var(--line)] bg-white p-3 shadow-sm space-y-3"
           >
             <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-soft)] text-[var(--slate)] mt-0.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-soft)] text-[var(--navy)] mt-0.5">
                 <Globe size={18} />
               </div>
               <div className="min-w-0 flex-1 space-y-2">
@@ -575,12 +668,18 @@ export function ResourceEditor({
                     aria-label={`Resource ${i + 1} title`}
                     placeholder="e.g. Reference site"
                     className="h-8 min-w-0 text-xs"
-                    value={r.title}
+                    value={r.title || ''}
                     onChange={(e) =>
                       onChange(
                         items.map((x, n) => (n === i ? { ...x, title: e.target.value } : x)),
                       )
                     }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        handleSave(i)
+                      }
+                    }}
                   />
                 </div>
                 <div className="space-y-1">
@@ -607,29 +706,40 @@ export function ResourceEditor({
                         )
                       }
                     }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        handleSave(i)
+                      }
+                    }}
                   />
                 </div>
-                {urlValue && (
-                  <div className="flex items-center justify-between pt-0.5">
+                <div className="flex items-center justify-between pt-1">
+                  {urlValue ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-[10px] text-[var(--slate)]">
                       <Globe size={9} />
                       {domain}
                     </span>
-                    <a
-                      href={urlValue}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)]"
-                    >
-                      <ExternalLink size={12} />
-                      Preview / Test link
-                    </a>
-                  </div>
-                )}
+                  ) : (
+                    <span className="text-[10px] text-[var(--slate)]">
+                      Press Enter or click Done to save link
+                    </span>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => handleSave(i)}
+                    className="h-8 gap-1.5 px-3 text-xs"
+                    aria-label={`Save resource ${i + 1}`}
+                  >
+                    <Check size={13} className="shrink-0" />
+                    <span>Done</span>
+                  </Button>
+                </div>
               </div>
               <button
                 type="button"
-                onClick={() => onChange(items.filter((_, n) => n !== i))}
+                onClick={() => handleRemove(i)}
                 className="inline-flex items-center justify-center rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 transition shrink-0 mt-0.5"
                 title="Remove"
                 aria-label={`Remove resource ${i + 1}`}
@@ -654,7 +764,10 @@ export function ResourceEditor({
           variant="outline"
           className="min-h-11 w-full sm:w-auto"
           disabled={items.length >= 30 || busy}
-          onClick={() => onChange([...items, { title: '', url: '' }])}
+          onClick={() => {
+            setEditingIndex(items.length)
+            onChange([...items, { title: '', url: '' }])
+          }}
         >
           <Globe size={15} className="mr-1.5" />
           Add link
