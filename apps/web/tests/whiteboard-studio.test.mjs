@@ -76,8 +76,8 @@ test('the page redirects other roles home and the session link opens the studio'
   assert.match(page, /!isOperatorRole\(role\) && role !== 'teacher_guide'\) redirect\(getRoleHomePath\(role\)\)/)
   assert.match(page, /searchParams: Promise</)
   const workspace = read('src/components/LearningWorkspace.tsx')
-  assert.match(workspace, /Open Whiteboard/)
-  assert.match(workspace, /whiteboardHref\(openSession\.id, openSession\.class_id\)/)
+  assert.match(workspace, /Launch Live Whiteboard|Open Whiteboard/)
+  assert.match(workspace, /whiteboardHref\((?:openSession|s)\.id, (?:openSession|s)\.class_id\)/)
   assert.equal(wb.whiteboardHref(id(1), id(2)), `/whiteboard?session=${id(1)}&class=${id(2)}`)
 })
 

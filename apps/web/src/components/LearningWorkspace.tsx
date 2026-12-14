@@ -718,6 +718,40 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     setRecord(null)
     setDirty(false)
   }
+  const handleDeleteSession = async (sessionId?: string) => {
+    if (!sessionId) return
+    const confirmed = await confirm({
+      title: 'Delete this session?',
+      description: 'This session and all associated records will be permanently removed. This action cannot be undone.',
+      confirmLabel: 'Delete Session',
+      variant: 'destructive',
+    })
+    if (!confirmed) return
+
+    try {
+      setBusy(true)
+      const res = await fetch('/api/learning-workspace', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete_session', id: sessionId }),
+      })
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}))
+        throw new Error(json.error || 'Failed to delete session')
+      }
+      setData((prev) =>
+        prev ? { ...prev, sessions: prev.sessions.filter((s) => s.id !== sessionId) } : prev,
+      )
+      if (session?.id === sessionId) {
+        setSession(null)
+      }
+    } catch (err: any) {
+      setError(err.message || 'Could not delete session')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   function available(c: SchoolClass | undefined) {
     if (!data?.activities) return []
     const unarchived = data.activities.filter((a) => !a.archived)
@@ -2626,11 +2660,17 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
 
               {/* Modal Footer */}
               <div className="flex items-center justify-between border-t border-[var(--line)] bg-slate-50/80 px-6 py-4">
-                {sessionStep === 1 && (
-                  <>
-                    <Button type="button" variant="outline" onClick={close}>
-                      Cancel
-                    </Button>
+                <div>
+                  {Boolean(session?.id) && (
+                    <Button type="button" variant="destructive" onClick={() => handleDeleteSession(session.id)}>Delete Session</Button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  {sessionStep === 1 && (
+                    <>
+                      <Button type="button" variant="outline" onClick={close}>
+                        Cancel
+                      </Button>
                     <Button
                       type="button"
                       onClick={() => {
@@ -2704,6 +2744,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                     </Button>
                   </>
                 )}
+                </div>
               </div>
             </form>
           </div>
@@ -3116,10 +3157,22 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
               const done = Date.parse(s.ends_at) < nowMs
               const meetUrl = findMeetingUrl(s.private_notes, s.activity_snapshot?.resources)
               return (
-                <article key={s.id} className={panel}>
+                <article
+                  key={s.id}
+                  className={
+                    open
+                      ? 'rounded-xl border border-indigo-200/90 border-l-[5px] border-l-indigo-600 bg-white p-5 space-y-4 shadow-md shadow-indigo-950/5 ring-1 ring-indigo-500/20 transition-all'
+                      : 'rounded-xl border border-slate-200/80 bg-white/90 p-5 space-y-4 hover:border-slate-300 hover:bg-white shadow-2xs transition-all'
+                  }
+                >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
+                        {open && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50/80 px-2 py-0.5 text-[10px] font-bold text-indigo-700 uppercase tracking-wide">
+                            Viewing
+                          </span>
+                        )}
                         <p className="text-xs text-slate-500">
                           {data.classes.find((c) => c.id === s.class_id)?.name} ·{' '}
                           {done && s.status === 'planned' ? 'Past' : label(s.status)}
@@ -3137,7 +3190,13 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                           </a>
                         )}
                       </div>
-                      <h3 className="mt-1 font-semibold">{s.activity_snapshot?.title || (s as any).title || (s as any).custom_topic || 'Class Session'}</h3>
+                      <h3
+                        className={`mt-1 ${
+                          open ? 'text-base font-bold text-slate-900' : 'font-semibold text-slate-800'
+                        }`}
+                      >
+                        {s.activity_snapshot?.title || (s as any).title || (s as any).custom_topic || 'Class Session'}
+                      </h3>
                       <p className="mt-1 text-sm text-slate-500">{compact ? when(s) : stamp(s)}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -3149,15 +3208,23 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                         Launch Live Whiteboard
                       </Link>
                       {open && (
-                        <Button variant="outline" onClick={() => editSession(s)}>
-                          {compact ? 'Edit or reschedule' : 'Edit / reschedule'}
-                        </Button>
+                        <>
+                          <Button variant="outline" onClick={() => editSession(s)}>
+                            {compact ? 'Edit or reschedule' : 'Edit / reschedule'}
+                          </Button>
+                          <Button variant="outline" className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200" onClick={() => handleDeleteSession(s.id)}>Delete</Button>
+                        </>
                       )}
                       {compact && (
                         <Button
                           variant="outline"
                           aria-expanded={open}
                           onClick={() => setPicked({ from: urlSession, id: open ? '' : s.id })}
+                          className={
+                            open
+                              ? 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200 font-medium'
+                              : undefined
+                          }
                         >
                           {open ? 'Hide details' : 'Open'}
                         </Button>

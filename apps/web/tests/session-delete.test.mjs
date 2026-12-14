@@ -1,0 +1,59 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const root = path.resolve(__dirname, '..')
+const readSource = (relPath) => fs.readFileSync(path.join(root, relPath), 'utf8')
+
+const routeSrc = readSource('src/app/api/learning-workspace/route.ts')
+const workspaceSrc = readSource('src/components/LearningWorkspace.tsx')
+
+test('API route handles delete_session action with ownership verification and cascade deletions', () => {
+  // Action check
+  assert.match(routeSrc, /b\.action === 'delete_session'/)
+
+  // Input validation
+  assert.match(routeSrc, /!b\.id\s*\|\|\s*typeof b\.id !== 'string'/)
+
+  // Ownership verification against learning_sessions and school_id
+  assert.match(routeSrc, /\.from\('learning_sessions'\)/)
+  assert.match(routeSrc, /\.eq\('school_id',\s*context\.schoolId\)/)
+
+  // Cascade deletion of child records and session
+  assert.match(routeSrc, /\.from\('learning_session_history'\)\.delete\(\)\.eq\('session_id',\s*b\.id\)/)
+  assert.match(routeSrc, /\.from\('learning_work'\)\.delete\(\)\.eq\('session_id',\s*b\.id\)/)
+  assert.match(routeSrc, /\.from\('learning_records'\)\.delete\(\)\.eq\('session_id',\s*b\.id\)/)
+  assert.match(routeSrc, /\.from\('family_learning_updates'\)\.delete\(\)\.eq\('session_id',\s*b\.id\)/)
+  assert.match(routeSrc, /\.from\('learning_files'\)\.delete\(\)\.eq\('session_id',\s*b\.id\)/)
+  assert.match(routeSrc, /\.from\('learning_sessions'\)\.delete\(\)\.eq\('id',\s*b\.id\)\.eq\('school_id',\s*context\.schoolId\)/)
+
+  // Success response
+  assert.match(routeSrc, /NextResponse\.json\(\{\s*ok:\s*true,\s*deleted_id:\s*b\.id\s*\}\)/)
+})
+
+test('LearningWorkspace provides handleDeleteSession with confirmation and UI delete buttons', () => {
+  // handleDeleteSession definition
+  assert.match(workspaceSrc, /handleDeleteSession/)
+
+  // Confirmation dialog with destructive variant
+  assert.match(workspaceSrc, /confirm\(\{[\s\S]*title:\s*'Delete this session\?'/)
+  assert.match(workspaceSrc, /variant:\s*'destructive'/)
+
+  // API invocation with delete_session action
+  assert.match(workspaceSrc, /action:\s*'delete_session'/)
+
+  // Delete button in Session Modal footer
+  assert.match(
+    workspaceSrc,
+    /<Button\s+type="button"\s+variant="destructive"\s+onClick=\{\(\)\s*=>\s*handleDeleteSession\(session\.id\)\}>\s*Delete Session\s*<\/Button>/,
+  )
+
+  // Delete button in expanded session card header
+  assert.match(
+    workspaceSrc,
+    /<Button\s+variant="outline"\s+className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200"\s+onClick=\{\(\)\s*=>\s*handleDeleteSession\(s\.id\)\}>\s*Delete\s*<\/Button>/,
+  )
+})

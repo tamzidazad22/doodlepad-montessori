@@ -168,6 +168,7 @@ export async function POST(req: NextRequest) {
     const b = object(await req.json()),
       { db, role, user } = a,
       schoolId = a.schoolIds[0]
+    const context = { admin: db, schoolId }
     if (role === 'parent')
       return NextResponse.json(
         { error: 'Parents can read published updates only.' },
@@ -192,6 +193,32 @@ export async function POST(req: NextRequest) {
     }
     if (role !== 'operator' && role !== 'teacher_guide')
       return NextResponse.json({ error: 'Teaching access required.' }, { status: 403 })
+    if (b.action === 'delete_session') {
+      if (!b.id || typeof b.id !== 'string') {
+        return NextResponse.json({ error: 'Valid session ID required.' }, { status: 400 })
+      }
+      // Verify ownership within school
+      const { data: session, error: sessionErr } = await context.admin
+        .from('learning_sessions')
+        .select('id, school_id')
+        .eq('id', b.id)
+        .eq('school_id', context.schoolId)
+        .maybeSingle()
+
+      if (sessionErr || !session) {
+        return NextResponse.json({ error: 'Session not found or unauthorized.' }, { status: 404 })
+      }
+
+      // Cascade delete child records
+      await context.admin.from('learning_session_history').delete().eq('session_id', b.id)
+      await context.admin.from('learning_work').delete().eq('session_id', b.id)
+      await context.admin.from('learning_records').delete().eq('session_id', b.id)
+      await context.admin.from('family_learning_updates').delete().eq('session_id', b.id)
+      await context.admin.from('learning_files').delete().eq('session_id', b.id)
+      await context.admin.from('learning_sessions').delete().eq('id', b.id).eq('school_id', context.schoolId)
+
+      return NextResponse.json({ ok: true, deleted_id: b.id })
+    }
     if (b.action === 'student_work') {
       const sessionId = String(b.session_id || '')
       const studentId = String(b.student_id || '')

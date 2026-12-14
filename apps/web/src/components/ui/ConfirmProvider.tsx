@@ -8,7 +8,7 @@ export type ConfirmOptions = {
   description?: string
   confirmLabel?: string
   cancelLabel?: string
-  variant?: 'danger' | 'warning' | 'info'
+  variant?: 'danger' | 'warning' | 'info' | 'destructive'
 }
 
 type ConfirmContextValue = (options: ConfirmOptions) => Promise<boolean>
@@ -58,7 +58,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo(() => confirm, [confirm])
 
-  const variant = state?.variant ?? 'warning'
+  const variant = (state?.variant === 'destructive' ? 'danger' : state?.variant) ?? 'warning'
 
   const iconConfig = {
     danger: {

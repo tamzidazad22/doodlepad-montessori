@@ -1728,8 +1728,8 @@ export default function AssignmentsClient({
       {/* Slide-over Drawer / Modal: "+ New Assignment" Builder (2-Step Flow) */}
       {/* ------------------------------------------------------------- */}
       {isBuilderOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-end bg-slate-900/40 backdrop-blur-xs">
-          <div className="relative flex h-full w-full max-w-xl flex-col bg-white shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto animate-fade-in">
+          <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
             {/* Header */}
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
               <div className="flex items-center gap-2">
@@ -1844,7 +1844,7 @@ export default function AssignmentsClient({
                         >
                           <div className="text-xs font-bold text-slate-900">Standard Assignment</div>
                           <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                            Multi-modal submissions (photos, videos, docs, audio, journals).
+                            Multi-modal student submissions
                           </p>
                         </button>
 
@@ -1862,7 +1862,7 @@ export default function AssignmentsClient({
                             <span>⚡ Real-Time Collab</span>
                           </div>
                           <p className="mt-1 text-[11px] leading-relaxed text-amber-800/80">
-                            Live slate canvas with automatic sync to your teacher monitoring grid.
+                            Live slate canvas with auto-sync to monitoring grid
                           </p>
                         </button>
                       </div>
@@ -1910,32 +1910,33 @@ export default function AssignmentsClient({
                       </div>
                     </div>
 
-                    {/* Subject */}
-                    <div>
-                      <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
-                        Subject
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Science, Math, Humanities"
-                        value={builderSubject}
-                        onChange={(e) => setBuilderSubject(e.target.value)}
-                        className="mt-1.5 w-full rounded-[11px] border border-slate-200 px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
-                      />
-                    </div>
+                    {/* Subject & Due Date (2-column grid) */}
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                          Subject
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Science, Math, Humanities"
+                          value={builderSubject}
+                          onChange={(e) => setBuilderSubject(e.target.value)}
+                          className="mt-1.5 w-full rounded-[11px] border border-slate-200 px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                        />
+                      </div>
 
-                    {/* Due Date (Stripped separate due time) */}
-                    <div>
-                      <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
-                        Due Date
-                      </label>
-                      <input
-                        type="date"
-                        value={builderDueDate}
-                        onChange={(e) => setBuilderDueDate(e.target.value)}
-                        className="mt-1.5 w-full rounded-[11px] border border-slate-200 px-3.5 py-2 text-xs text-slate-800 focus:border-slate-400 focus:outline-hidden"
-                      />
-                      <p className="mt-1 text-[11px] text-slate-400">Defaults to 5:00 PM on the selected due date.</p>
+                      <div>
+                        <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                          Due Date
+                        </label>
+                        <input
+                          type="date"
+                          value={builderDueDate}
+                          onChange={(e) => setBuilderDueDate(e.target.value)}
+                          className="mt-1.5 w-full rounded-[11px] border border-slate-200 px-3.5 py-2 text-xs text-slate-800 focus:border-slate-400 focus:outline-hidden"
+                        />
+                        <p className="mt-1 text-[11px] text-slate-400">Defaults to 5:00 PM on the selected due date.</p>
+                      </div>
                     </div>
 
                     {/* Grading Scale */}
@@ -2255,8 +2256,7 @@ export default function AssignmentsClient({
                       }}
                       className="inline-flex items-center gap-1.5 rounded-[11px] bg-[var(--navy)] px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)]"
                     >
-                      <span>Next: Content & Materials</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
+                      <span>Next: Content & Materials →</span>
                     </button>
                   </div>
                 ) : (
@@ -2266,8 +2266,7 @@ export default function AssignmentsClient({
                       onClick={() => setBuilderStep(1)}
                       className="inline-flex items-center gap-1.5 rounded-[11px] border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                     >
-                      <ChevronLeft className="h-3.5 w-3.5" />
-                      <span>Back</span>
+                      <span>← Back</span>
                     </button>
                     <div className="flex items-center gap-2">
                       <button
@@ -2286,7 +2285,7 @@ export default function AssignmentsClient({
                           ? 'Saving...'
                           : editingAssignment
                           ? 'Save Changes'
-                          : 'Save & Publish'}
+                          : 'Create Assignment'}
                       </button>
                     </div>
                   </div>
