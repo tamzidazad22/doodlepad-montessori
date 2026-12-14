@@ -130,7 +130,16 @@ test('createSubmission stores quiz answers', async () => {
     quiz_answers: { q1: 'answer A', q2: 'B' },
   })
   assert.equal(result.submission_type, 'quiz')
-  assert.deepEqual(result.quiz_answers, { q1: 'answer A', q2: 'B' })
+  const { _attempts, ...answers } = result.quiz_answers
+  assert.deepEqual(answers, { q1: 'answer A', q2: 'B' })
+  assert.equal(Array.isArray(_attempts), true)
+  assert.equal(_attempts.length, 1)
+  assert.equal(_attempts[0].attempt_number, 1)
+  assert.equal(typeof _attempts[0].submitted_at, 'string')
+  assert.deepEqual(_attempts[0].quiz_answers, { q1: 'answer A', q2: 'B' })
+  assert.equal(_attempts[0].submission_type, 'quiz')
+  assert.equal(_attempts[0].response, '')
+  assert.deepEqual(_attempts[0].attachments, [])
 })
 
 // ---------------------------------------------------------------------------
