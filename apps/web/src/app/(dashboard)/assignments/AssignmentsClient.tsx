@@ -1299,7 +1299,7 @@ export default function AssignmentsClient({
             return (
               <div
                 key={assignment.id}
-                className={`group min-w-0 rounded-[13px] border border-slate-200 bg-white shadow-xs transition-all hover:border-slate-300 hover:shadow-sm ${isStudent ? 'p-4 sm:p-5' : 'p-5'}`}
+                className={`group min-w-0 rounded-[13px] border border-slate-200 bg-white shadow-xs transition-all hover:border-slate-300 hover:shadow-sm ${isStudent ? 'p-3.5 sm:px-4 sm:py-3.5' : 'p-3.5 sm:px-4 sm:py-3.5'}`}
               >
                 {/* Top Row: Meta badges and status */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1380,20 +1380,20 @@ export default function AssignmentsClient({
                 </div>
 
                 {/* Title */}
-                <h2 className="mt-2 text-base font-semibold text-slate-900 group-hover:text-blue-950">
+                <h2 className="mt-1 text-sm sm:text-base font-semibold text-slate-900 group-hover:text-blue-950">
                   {assignment.title}
                 </h2>
 
                 {/* Instructions snippet */}
                 {assignment.instructions && (
-                  <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-600">
+                  <p className="mt-0.5 line-clamp-1 sm:line-clamp-2 text-xs leading-relaxed text-slate-600">
                     {assignment.instructions}
                   </p>
                 )}
 
                 {/* Template Materials Pills */}
                 {assignment.template_materials && assignment.template_materials.length > 0 && (
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     {assignment.template_materials.map((mat) => {
                       const badge = getTemplateBadgeInfo(mat.type)
                       return (
@@ -1420,7 +1420,7 @@ export default function AssignmentsClient({
 
                 {/* Student Revision Notice */}
                 {isStudent && studentSub?.status === 'revision_requested' && studentSub.revision_note && (
-                  <div className="mt-3 rounded-[11px] border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+                  <div className="mt-2 rounded-[9px] border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
                     <span className="font-semibold">Teacher Revision Note: </span>
                     <span>&ldquo;{studentSub.revision_note}&rdquo;</span>
                   </div>
@@ -1429,11 +1429,11 @@ export default function AssignmentsClient({
 
 
                 {/* Bottom Action Row & Progress Bar */}
-                <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="mt-2.5 flex flex-col gap-2.5 border-t border-slate-100 pt-2.5 sm:flex-row sm:items-center sm:justify-between">
                   {/* Progress bar for teacher */}
                   {!isStudent ? (
                     <div className="flex-1 max-w-md">
-                      <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
+                      <div className="flex items-center justify-between text-xs text-slate-500 mb-0.5">
                         <span>
                           {submittedCount}/{totalStudents || submittedCount} Submitted
                           {needsReviewCount > 0 && ` (${needsReviewCount} Pending Review)`}
