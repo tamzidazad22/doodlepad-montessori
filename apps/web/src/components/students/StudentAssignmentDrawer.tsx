@@ -98,6 +98,40 @@ export default function StudentAssignmentDrawer({
 
   if (!isOpen) return null
 
+  const isRealTimeCollab =
+    assignment.submission_types?.includes('real_time_collab') ||
+    (assignment as any).type === 'real_time_collab'
+
+  if (isRealTimeCollab) {
+    const effectiveMaterial =
+      slateMaterial ||
+      assignment.template_materials?.[0] ||
+      ({
+        id: 'blank',
+        title: 'Blank Canvas',
+        url: '',
+        type: 'blank',
+        allow_copy: false,
+        allow_whiteboard_annotation: true,
+        doctored_url: '',
+      } as unknown as TemplateMaterial)
+
+    return (
+      <StudentAssignmentSlate
+        assignment={assignment}
+        templateMaterial={effectiveMaterial.url ? effectiveMaterial : undefined}
+        existingDoc={currentSubmission?.quiz_answers?._board_doc || currentSubmission?.response}
+        existingSubmission={currentSubmission}
+        onClose={onClose}
+        onSubmitted={(newSub) => {
+          setCurrentSubmission(newSub)
+          onSubmitSuccess?.(newSub)
+          onClose()
+        }}
+      />
+    )
+  }
+
   const handleSaveDraftLink = async () => {
     if (!draftLink.trim()) return
     setDraftSaving(true)

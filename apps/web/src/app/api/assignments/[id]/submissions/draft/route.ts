@@ -66,11 +66,12 @@ export async function PATCH(
     if (typeof studentCanvasId === 'string') updatedAnswers._canvas_id = studentCanvasId
     if (boardDoc && typeof boardDoc === 'object' && !Array.isArray(boardDoc)) updatedAnswers._board_doc = boardDoc
     if (typeof snapshotUrl === 'string') updatedAnswers._snapshot_url = snapshotUrl
+    updatedAnswers._updated_at = new Date().toISOString()
 
     if (existing?.id) {
       const { data, error } = await admin
         .from('assignment_submissions')
-        .update({ quiz_answers: updatedAnswers })
+        .update({ quiz_answers: updatedAnswers, submitted_at: new Date().toISOString() })
         .eq('id', existing.id)
         .select()
         .single()

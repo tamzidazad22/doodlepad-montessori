@@ -43,6 +43,7 @@ import {
   Paperclip,
   ZoomIn,
   Download,
+  Zap,
 } from 'lucide-react'
 import { createTemplateMaterial, detectTemplateType, getTemplateBadgeInfo, doctorTemplateUrl, type TemplateMaterial } from '@/lib/template-doctor'
 import CommunityPinboard from '@/components/students/CommunityPinboard'
@@ -237,23 +238,23 @@ export default function AssignmentsClient({
   const [selectedClassId, setSelectedClassId] = useState<string>('all')
   const [searchQuery, setSearchQuery] = useState<string>('')
 
-  // Builder Drawer State
+  // Builder Drawer State (2-Step Flow)
   const [isBuilderOpen, setIsBuilderOpen] = useState(false)
+  const [builderStep, setBuilderStep] = useState<1 | 2>(1)
+  const [builderAssignmentType, setBuilderAssignmentType] = useState<'standard' | 'real_time_collab'>('standard')
   const [editingAssignment, setEditingAssignment] = useState<AssignmentData | null>(null)
   const [builderTitle, setBuilderTitle] = useState('')
   const [builderSubject, setBuilderSubject] = useState('General')
   const [builderClassId, setBuilderClassId] = useState<string>('')
   const [builderSessionId, setBuilderSessionId] = useState<string>('')
   const [builderDueDate, setBuilderDueDate] = useState('')
-  const [builderDueTime, setBuilderDueTime] = useState('17:00')
   const [builderGradingStyle, setBuilderGradingStyle] = useState<'mastery' | 'points'>('mastery')
   const [builderPoints, setBuilderPoints] = useState(100)
   const [builderAllowedMethods, setBuilderAllowedMethods] = useState<SubmissionMethodType[]>([
     'recorded_video',
     'photo_evidence',
+    'whiteboard_drawing',
   ])
-  const [builderObjectives, setBuilderObjectives] = useState<string[]>([])
-  const [newObjectiveText, setNewObjectiveText] = useState('')
   const [builderInstructions, setBuilderInstructions] = useState('')
   const [builderAllowPeerShowcase, setBuilderAllowPeerShowcase] = useState(false)
   const [builderTemplateMaterials, setBuilderTemplateMaterials] = useState<TemplateMaterial[]>([])
@@ -265,6 +266,17 @@ export default function AssignmentsClient({
   const [builderError, setBuilderError] = useState<string | null>(null)
   const [builderFileUploading, setBuilderFileUploading] = useState(false)
   const builderFileInputRef = useRef<HTMLInputElement>(null)
+
+  // Live Collab Grid State
+  const [collabAssignment, setCollabAssignment] = useState<AssignmentData | null>(null)
+  const [collabSubmissions, setCollabSubmissions] = useState<SubmissionData[]>([])
+  const [collabSearch, setCollabSearch] = useState('')
+  const [collabFilter, setCollabFilter] = useState<'all' | 'active' | 'working' | 'submitted' | 'not_started'>('all')
+  const [collabInspectStudent, setCollabInspectStudent] = useState<StudentRosterItem | null>(null)
+  const [collabGradeMastery, setCollabGradeMastery] = useState<number | null>(null)
+  const [collabGradeScore, setCollabGradeScore] = useState<number | string>('')
+  const [collabGradeFeedback, setCollabGradeFeedback] = useState('')
+  const [collabGradeSubmitting, setCollabGradeSubmitting] = useState(false)
 
   // Peer Showcase Modal State
   const [showcaseAssignment, setShowcaseAssignment] = useState<AssignmentData | null>(null)
@@ -303,6 +315,38 @@ export default function AssignmentsClient({
       active = false
     }
   }, [showcaseAssignment])
+
+  // 2.5s Polling for Real-Time Collab Grid
+  useEffect(() => {
+    if (!collabAssignment) {
+      setCollabSubmissions([])
+      setCollabInspectStudent(null)
+      return
+    }
+
+    let active = true
+
+    const fetchCollabData = async () => {
+      try {
+        const res = await fetch(`/api/assignments/${collabAssignment.id}/submissions`)
+        if (!res.ok) return
+        const data = await res.json()
+        if (active && Array.isArray(data.submissions)) {
+          setCollabSubmissions(data.submissions)
+        }
+      } catch (err) {
+        console.error('Error polling collab submissions:', err)
+      }
+    }
+
+    fetchCollabData()
+    const interval = setInterval(fetchCollabData, 2500)
+
+    return () => {
+      active = false
+      clearInterval(interval)
+    }
+  }, [collabAssignment])
 
   const showcaseCards = useMemo(() => {
     if (!showcaseAssignment) return []
@@ -398,19 +442,83 @@ export default function AssignmentsClient({
   }, [assignments, submissions])
 
   // Open builder for new assignment
+  const handleOpenCollabGrid = (assignment: AssignmentData) => {
+    setCollabAssignment(assignment)
+    setCollabSearch('')
+    setCollabFilter('all')
+    setCollabInspectStudent(null)
+  }
+
+  const handleSelectCollabStudent = (student: StudentRosterItem) => {
+    setCollabInspectStudent(student)
+    const sub = collabSubmissions.find((s) => s.student_id === student.id)
+    setCollabGradeMastery(typeof sub?.mastery_rating === 'number' ? sub.mastery_rating : null)
+    setCollabGradeScore(typeof sub?.score === 'number' ? sub.score : '')
+    setCollabGradeFeedback(sub?.feedback || sub?.revision_note || '')
+  }
+
+  const handleCollabGrade = async (status: 'reviewed' | 'revision_requested') => {
+    if (!collabAssignment || !collabInspectStudent) return
+    setCollabGradeSubmitting(true)
+
+    const sub = collabSubmissions.find((s) => s.student_id === collabInspectStudent.id)
+    const payload = {
+      submissionId: sub?.id || null,
+      studentId: collabInspectStudent.id,
+      status,
+      score: collabGradeScore !== '' ? Number(collabGradeScore) : null,
+      masteryRating: collabGradeMastery !== null ? Number(collabGradeMastery) : null,
+      feedback: collabGradeFeedback.trim() || null,
+      revisionNote: status === 'revision_requested' ? collabGradeFeedback.trim() : null,
+    }
+
+    try {
+      const res = await fetch(`/api/assignments/${collabAssignment.id}/submissions`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Failed to grade submission')
+      const updatedSub = data.submission
+
+      setCollabSubmissions((prev) => {
+        const exists = prev.some((s) => s.id === updatedSub.id || s.student_id === updatedSub.student_id)
+        if (exists) {
+          return prev.map((s) =>
+            s.id === updatedSub.id || s.student_id === updatedSub.student_id ? { ...s, ...updatedSub } : s,
+          )
+        }
+        return [updatedSub, ...prev]
+      })
+
+      setSubmissions((prev) => {
+        const exists = prev.some((s) => s.id === updatedSub.id)
+        if (exists) {
+          return prev.map((s) => (s.id === updatedSub.id ? { ...s, ...updatedSub } : s))
+        }
+        return [updatedSub, ...prev]
+      })
+    } catch (err) {
+      console.error('Error grading in collab grid:', err)
+      alert(err instanceof Error ? err.message : 'Error grading submission')
+    } finally {
+      setCollabGradeSubmitting(false)
+    }
+  }
+
   const handleOpenNewBuilder = () => {
     setEditingAssignment(null)
+    setBuilderStep(1)
+    setBuilderAssignmentType('standard')
     setBuilderTitle('')
     setBuilderSubject('General')
     setBuilderClassId(classes[0]?.id ?? '')
     setBuilderSessionId('')
     setBuilderDueDate('')
-    setBuilderDueTime('17:00')
     setBuilderGradingStyle('mastery')
     setBuilderPoints(100)
     setBuilderAllowedMethods(['recorded_video', 'photo_evidence', 'whiteboard_drawing'])
-    setBuilderObjectives([])
-    setNewObjectiveText('')
     setBuilderInstructions('')
     setBuilderAllowPeerShowcase(false)
     setBuilderTemplateMaterials([])
@@ -425,6 +533,11 @@ export default function AssignmentsClient({
   // Open builder to edit assignment
   const handleOpenEditBuilder = (a: AssignmentData) => {
     setEditingAssignment(a)
+    setBuilderStep(1)
+    const isCollab =
+      a.submission_types?.includes('real_time_collab') ||
+      (a as any).type === 'real_time_collab'
+    setBuilderAssignmentType(isCollab ? 'real_time_collab' : 'standard')
     setBuilderTitle(a.title)
     setBuilderSubject(a.subject)
     setBuilderClassId(a.class_id ?? '')
@@ -432,34 +545,17 @@ export default function AssignmentsClient({
     if (a.due_date) {
       const d = new Date(a.due_date)
       setBuilderDueDate(d.toISOString().slice(0, 10))
-      setBuilderDueTime(d.toTimeString().slice(0, 5))
     } else {
       setBuilderDueDate('')
-      setBuilderDueTime('17:00')
     }
     setBuilderGradingStyle(a.grading_type === 'points' ? 'points' : 'mastery')
     setBuilderPoints(a.points || 100)
     setBuilderAllowedMethods((a.submission_types as SubmissionMethodType[]) || ['text_journal'])
-    setBuilderObjectives(a.objectives || [])
-    setNewObjectiveText('')
     setBuilderInstructions(a.instructions || '')
     setBuilderAllowPeerShowcase(a.allow_peer_showcase ?? false)
     setBuilderTemplateMaterials(a.template_materials || [])
     setBuilderError(null)
     setIsBuilderOpen(true)
-  }
-
-  const handleAddObjective = () => {
-    const text = newObjectiveText.trim()
-    if (!text) return
-    if (!builderObjectives.includes(text)) {
-      setBuilderObjectives([...builderObjectives, text])
-    }
-    setNewObjectiveText('')
-  }
-
-  const handleRemoveObjective = (idx: number) => {
-    setBuilderObjectives(builderObjectives.filter((_, i) => i !== idx))
   }
 
   const handleToggleMethod = (methodId: SubmissionMethodType) => {
@@ -476,16 +572,22 @@ export default function AssignmentsClient({
     e.preventDefault()
     if (!builderTitle.trim()) {
       setBuilderError('Please provide an assignment title.')
+      setBuilderStep(1)
       return
     }
 
     let dueDateIso: string | null = null
     if (builderDueDate) {
-      dueDateIso = new Date(`${builderDueDate}T${builderDueTime || '17:00'}:00`).toISOString()
+      dueDateIso = new Date(`${builderDueDate}T17:00:00`).toISOString()
     }
 
     setBuilderSubmitting(true)
     setBuilderError(null)
+
+    const submissionTypes =
+      builderAssignmentType === 'real_time_collab'
+        ? ['real_time_collab', 'whiteboard_drawing']
+        : builderAllowedMethods
 
     const payload = {
       title: builderTitle.trim(),
@@ -493,13 +595,13 @@ export default function AssignmentsClient({
       classId: builderClassId || null,
       sessionId: builderSessionId || null,
       instructions: builderInstructions.trim(),
-      objectives: builderObjectives,
-      submissionTypes: builderAllowedMethods,
+      objectives: [],
+      submissionTypes,
       gradingType: builderGradingStyle,
       points: builderGradingStyle === 'points' ? Number(builderPoints) : 100,
       dueDate: dueDateIso,
       status: 'published',
-      allowPeerShowcase: builderAllowPeerShowcase,
+      allowPeerShowcase: builderAssignmentType === 'standard' ? builderAllowPeerShowcase : false,
       templateMaterials: builderTemplateMaterials,
     }
 
@@ -905,6 +1007,24 @@ export default function AssignmentsClient({
       } catch {}
       setAudioPreviewUrl(null)
     }
+
+    // Direct opening for Real-Time Collab assignments
+    if (
+      assignment.submission_types?.includes('real_time_collab') ||
+      (assignment as any).type === 'real_time_collab'
+    ) {
+      setStudentActiveAssignment(assignment)
+      const template = assignment.template_materials?.[0] || {
+        id: 'blank',
+        title: 'Blank Canvas',
+        url: '',
+        type: 'blank',
+      }
+      setSlateMaterial(template)
+      setSlateOpen(true)
+      return
+    }
+
     setStudentActiveAssignment(assignment)
     const allowed = (assignment.submission_types as SubmissionMethodType[]) || ['text_journal']
     const hasQuizQuestions = Array.isArray(assignment.quiz_questions) && assignment.quiz_questions.length > 0
@@ -1337,6 +1457,13 @@ export default function AssignmentsClient({
                     {assignment.grading_type === 'points' && (
                       <span className="text-xs text-slate-400">· {assignment.points || 100} pts</span>
                     )}
+                    {(assignment.submission_types?.includes('real_time_collab') ||
+                      (assignment as any).type === 'real_time_collab') && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 shadow-2xs">
+                        <Zap className="h-3 w-3 fill-amber-500 text-amber-600" />
+                        <span>⚡ Real-Time Collab</span>
+                      </span>
+                    )}
                   </div>
 
                   <div className={`flex items-center gap-2 ${isStudent ? 'w-full flex-col sm:w-auto sm:flex-row' : ''}`}>
@@ -1529,6 +1656,18 @@ export default function AssignmentsClient({
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         )}
+                        {(assignment.submission_types?.includes('real_time_collab') ||
+                          (assignment as any).type === 'real_time_collab') && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenCollabGrid(assignment)}
+                            className="inline-flex items-center gap-1.5 rounded-[11px] bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-amber-600 transition-colors cursor-pointer"
+                            title="Real-Time Collab Grid"
+                          >
+                            <Zap className="h-3.5 w-3.5 fill-white" />
+                            <span>Live Collab Grid</span>
+                          </button>
+                        )}
                         <button
                           onClick={() => openReviewTray(assignment)}
                           className="inline-flex items-center gap-1.5 rounded-[11px] bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-[var(--navy-hover)]"
@@ -1567,17 +1706,26 @@ export default function AssignmentsClient({
       )}
 
       {/* ------------------------------------------------------------- */}
-      {/* Slide-over Drawer / Modal: "+ New Assignment" Builder */}
+      {/* Slide-over Drawer / Modal: "+ New Assignment" Builder (2-Step Flow) */}
       {/* ------------------------------------------------------------- */}
       {isBuilderOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-end bg-slate-900/40 backdrop-blur-xs">
           <div className="relative flex h-full w-full max-w-xl flex-col bg-white shadow-2xl">
             {/* Header */}
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-              <h2 className="text-base font-bold text-slate-900">
-                {editingAssignment ? 'Edit Assignment' : 'New Assignment'}
-              </h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-bold text-slate-900">
+                  {editingAssignment ? 'Edit Assignment' : 'New Assignment'}
+                </h2>
+                {builderAssignmentType === 'real_time_collab' && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
+                    <Zap className="h-3 w-3 fill-amber-500 text-amber-600" />
+                    Real-Time Collab
+                  </span>
+                )}
+              </div>
               <button
+                type="button"
                 onClick={() => setIsBuilderOpen(false)}
                 className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
               >
@@ -1585,439 +1733,545 @@ export default function AssignmentsClient({
               </button>
             </div>
 
+            {/* 2-Step Tabs Header */}
+            <div className="flex border-b border-slate-200 bg-slate-50/50 px-6 pt-2">
+              <button
+                type="button"
+                onClick={() => setBuilderStep(1)}
+                className={`flex items-center gap-2 border-b-2 px-3 py-2 text-xs font-bold transition-all ${
+                  builderStep === 1
+                    ? 'border-[var(--navy)] text-[var(--navy)]'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <span
+                  className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] ${
+                    builderStep === 1 ? 'bg-[var(--navy)] text-white' : 'bg-slate-200 text-slate-600'
+                  }`}
+                >
+                  1
+                </span>
+                <span>Core Details</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (!builderTitle.trim()) {
+                    setBuilderError('Please provide an assignment title before proceeding.')
+                    return
+                  }
+                  setBuilderError(null)
+                  setBuilderStep(2)
+                }}
+                className={`flex items-center gap-2 border-b-2 px-3 py-2 text-xs font-bold transition-all ${
+                  builderStep === 2
+                    ? 'border-[var(--navy)] text-[var(--navy)]'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <span
+                  className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] ${
+                    builderStep === 2 ? 'bg-[var(--navy)] text-white' : 'bg-slate-200 text-slate-600'
+                  }`}
+                >
+                  2
+                </span>
+                <span>Content & Materials</span>
+              </button>
+            </div>
+
             {/* Form Body */}
-            <form onSubmit={handleSaveAssignment} className="flex-1 space-y-5 overflow-y-auto p-6">
-              {builderError && (
-                <div className="rounded-[11px] border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
-                  {builderError}
-                </div>
-              )}
+            <form onSubmit={handleSaveAssignment} className="flex flex-1 flex-col overflow-hidden">
+              <div className="flex-1 space-y-5 overflow-y-auto p-6">
+                {builderError && (
+                  <div className="rounded-[11px] border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+                    {builderError}
+                  </div>
+                )}
 
-              {/* Title */}
-              <div>
-                <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
-                  Assignment Title
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Kinetic Energy Rube Goldberg Analysis"
-                  value={builderTitle}
-                  onChange={(e) => setBuilderTitle(e.target.value)}
-                  className="mt-1.5 w-full rounded-[11px] border border-slate-200 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
-                />
-              </div>
+                {/* STEP 1: CORE DETAILS */}
+                {builderStep === 1 && (
+                  <div className="space-y-5">
+                    {/* Title */}
+                    <div>
+                      <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                        Assignment Title
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. Kinetic Energy Rube Goldberg Analysis"
+                        value={builderTitle}
+                        onChange={(e) => setBuilderTitle(e.target.value)}
+                        className="mt-1.5 w-full rounded-[11px] border border-slate-200 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                      />
+                    </div>
 
-              {/* Class & Session (2-column grid) */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
-                    Class
-                  </label>
-                  <select
-                    value={builderClassId}
-                    onChange={(e) => {
-                      setBuilderClassId(e.target.value)
-                      setBuilderSessionId('')
-                    }}
-                    className="mt-1.5 w-full rounded-[11px] border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-slate-400 focus:outline-hidden"
-                  >
-                    <option value="">School-Wide (All Classes)</option>
-                    {classes.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
-                    Link Session (Optional)
-                  </label>
-                  <select
-                    value={builderSessionId}
-                    onChange={(e) => setBuilderSessionId(e.target.value)}
-                    className="mt-1.5 w-full rounded-[11px] border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-slate-400 focus:outline-hidden"
-                  >
-                    <option value="">No linked session</option>
-                    {availableSessions.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Subject */}
-              <div>
-                <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
-                  Subject
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Science, Math, Humanities"
-                  value={builderSubject}
-                  onChange={(e) => setBuilderSubject(e.target.value)}
-                  className="mt-1.5 w-full rounded-[11px] border border-slate-200 px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
-                />
-              </div>
-
-              {/* Objectives Tag Input */}
-              <div>
-                <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
-                  Objectives <span className="font-normal text-slate-400">(press Enter to add)</span>
-                </label>
-                <div className="mt-1.5 flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="e.g. Calculate Potential Energy"
-                    value={newObjectiveText}
-                    onChange={(e) => setNewObjectiveText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault()
-                        handleAddObjective()
-                      }
-                    }}
-                    className="flex-1 rounded-[11px] border border-slate-200 px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddObjective}
-                    className="rounded-[11px] border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    Add
-                  </button>
-                </div>
-                {builderObjectives.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {builderObjectives.map((obj, idx) => (
-                      <span
-                        key={idx}
-                        className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-800"
-                      >
-                        <span>{obj}</span>
+                    {/* Assignment Type Toggle: Standard vs Real-Time Collab */}
+                    <div>
+                      <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                        Assignment Type
+                      </label>
+                      <div className="mt-1.5 grid grid-cols-2 gap-2">
                         <button
                           type="button"
-                          onClick={() => handleRemoveObjective(idx)}
-                          className="text-slate-400 hover:text-slate-700"
+                          onClick={() => setBuilderAssignmentType('standard')}
+                          className={`rounded-[11px] border p-3 text-left transition-all ${
+                            builderAssignmentType === 'standard'
+                              ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900 shadow-2xs'
+                              : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                          }`}
                         >
-                          <X className="h-3 w-3" />
+                          <div className="text-xs font-bold text-slate-900">Standard Assignment</div>
+                          <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                            Multi-modal submissions (photos, videos, docs, audio, journals).
+                          </p>
                         </button>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
 
-              {/* Schedule & Due Date */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
-                    Due Date
-                  </label>
-                  <input
-                    type="date"
-                    value={builderDueDate}
-                    onChange={(e) => setBuilderDueDate(e.target.value)}
-                    className="mt-1.5 w-full rounded-[11px] border border-slate-200 px-3 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-hidden"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
-                    Due Time
-                  </label>
-                  <input
-                    type="time"
-                    value={builderDueTime}
-                    onChange={(e) => setBuilderDueTime(e.target.value)}
-                    className="mt-1.5 w-full rounded-[11px] border border-slate-200 px-3 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-hidden"
-                  />
-                </div>
-              </div>
+                        <button
+                          type="button"
+                          onClick={() => setBuilderAssignmentType('real_time_collab')}
+                          className={`rounded-[11px] border p-3 text-left transition-all ${
+                            builderAssignmentType === 'real_time_collab'
+                              ? 'border-amber-400 bg-amber-50/70 font-semibold text-amber-950 shadow-2xs ring-1 ring-amber-400'
+                              : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+                            <Zap className="h-3.5 w-3.5 fill-amber-500 text-amber-600" />
+                            <span>⚡ Real-Time Collab</span>
+                          </div>
+                          <p className="mt-1 text-[11px] leading-relaxed text-amber-800/80">
+                            Live slate canvas with automatic sync to your teacher monitoring grid.
+                          </p>
+                        </button>
+                      </div>
+                    </div>
 
-              {/* Grading Style Toggle */}
-              <div>
-                <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
-                  Grading Scale
-                </label>
-                <div className="mt-1.5 grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setBuilderGradingStyle('mastery')}
-                    className={`rounded-[11px] border p-2.5 text-left text-xs transition-all ${
-                      builderGradingStyle === 'mastery'
-                        ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900'
-                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="font-semibold">0-4 Mastery Scale</div>
-                    <div className="text-[11px] text-slate-500">Beginning to Exemplary</div>
-                  </button>
+                    {/* Class & Session (2-column grid) */}
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                          Class
+                        </label>
+                        <select
+                          value={builderClassId}
+                          onChange={(e) => {
+                            setBuilderClassId(e.target.value)
+                            setBuilderSessionId('')
+                          }}
+                          className="mt-1.5 w-full rounded-[11px] border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-slate-400 focus:outline-hidden"
+                        >
+                          <option value="">School-Wide (All Classes)</option>
+                          {classes.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setBuilderGradingStyle('points')}
-                    className={`rounded-[11px] border p-2.5 text-left text-xs transition-all ${
-                      builderGradingStyle === 'points'
-                        ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900'
-                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="font-semibold">Points Scoring</div>
-                    <div className="text-[11px] text-slate-500">e.g. 100 points scale</div>
-                  </button>
-                </div>
-                {builderGradingStyle === 'points' && (
-                  <div className="mt-2 flex items-center gap-2">
-                    <span className="text-xs text-slate-600">Max Points:</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={1000}
-                      value={builderPoints}
-                      onChange={(e) => setBuilderPoints(Number(e.target.value) || 100)}
-                      className="w-20 rounded-[9px] border border-slate-200 px-2 py-1 text-xs text-slate-800 focus:border-slate-400 focus:outline-hidden"
-                    />
-                  </div>
-                )}
-              </div>
+                      <div>
+                        <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                          Link Session (Optional)
+                        </label>
+                        <select
+                          value={builderSessionId}
+                          onChange={(e) => setBuilderSessionId(e.target.value)}
+                          className="mt-1.5 w-full rounded-[11px] border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-slate-400 focus:outline-hidden"
+                        >
+                          <option value="">No linked session</option>
+                          {availableSessions.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.title}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
 
-              {/* Worksheet & Template Materials */}
-              <div>
-                <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
-                  Worksheet &amp; Template Materials
-                </label>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  Attach Google Slides, Docs, Sheets, PDFs, or images. Each student gets their own copy in 1 click.
-                </p>
+                    {/* Subject */}
+                    <div>
+                      <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                        Subject
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Science, Math, Humanities"
+                        value={builderSubject}
+                        onChange={(e) => setBuilderSubject(e.target.value)}
+                        className="mt-1.5 w-full rounded-[11px] border border-slate-200 px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                      />
+                    </div>
 
-                {/* Quick preset chips */}
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {[
-                    { label: 'Blank Reflection Slide', url: 'https://docs.google.com/presentation/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms/edit' },
-                    { label: 'Math Grid Worksheet', url: 'https://docs.google.com/document/d/1oBK4YzblNBVANiXN-Qj7ygEKBRleCVPMVOcuALHZ8rQ/edit' },
-                    { label: 'Reading Log Doc', url: 'https://docs.google.com/document/d/1pGxkPMZxiR6o55rOA2f1r4-5YXQGWM_lJ8QFJmLJas8/edit' },
-                  ].map((p) => (
-                    <button
-                      key={p.label}
-                      type="button"
-                      onClick={() => { setBuilderTplUrl(p.url); setBuilderTplTitle(p.label) }}
-                      className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-[var(--navy)] hover:bg-slate-100"
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
+                    {/* Due Date (Stripped separate due time) */}
+                    <div>
+                      <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                        Due Date
+                      </label>
+                      <input
+                        type="date"
+                        value={builderDueDate}
+                        onChange={(e) => setBuilderDueDate(e.target.value)}
+                        className="mt-1.5 w-full rounded-[11px] border border-slate-200 px-3.5 py-2 text-xs text-slate-800 focus:border-slate-400 focus:outline-hidden"
+                      />
+                      <p className="mt-1 text-[11px] text-slate-400">Defaults to 5:00 PM on the selected due date.</p>
+                    </div>
 
-                {/* File upload */}
-                <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                  <input
-                    type="file"
-                    ref={builderFileInputRef}
-                    accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.webp"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0]
-                      if (file) void handleBuilderFileUpload(file)
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => builderFileInputRef.current?.click()}
-                    disabled={builderFileUploading}
-                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-[11px] bg-[var(--navy)] px-4 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-[var(--navy-hover)] disabled:opacity-50 cursor-pointer"
-                  >
-                    {builderFileUploading ? (
-                      <>
-                        <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                        <span>Uploading file…</span>
-                      </>
-                    ) : (
-                      <>
-                        <Paperclip className="h-3.5 w-3.5" />
-                        <span>Upload File / PDF / Worksheet</span>
-                      </>
-                    )}
-                  </button>
-                  <span className="text-[11px] text-slate-400">or paste a link below</span>
-                </div>
+                    {/* Grading Scale */}
+                    <div>
+                      <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                        Grading Scale
+                      </label>
+                      <div className="mt-1.5 grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setBuilderGradingStyle('mastery')}
+                          className={`rounded-[11px] border p-2.5 text-left text-xs transition-all ${
+                            builderGradingStyle === 'mastery'
+                              ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900'
+                              : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="font-semibold">0-4 Mastery Scale</div>
+                          <div className="text-[11px] text-slate-500">Beginning to Exemplary</div>
+                        </button>
 
-                {/* URL + live badge */}
-                <div className="mt-2.5 flex items-center gap-2">
-                  <div className="relative flex-1">
-                    <input
-                      type="url"
-                      placeholder="Paste Google Slides, Doc, Sheet, PDF or image URL…"
-                      value={builderTplUrl}
-                      onChange={(e) => setBuilderTplUrl(e.target.value)}
-                      className="w-full rounded-[11px] border border-slate-200 px-3.5 py-2 pr-28 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
-                    />
-                    {liveTplBadge && (
-                      <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700">
-                        {liveTplBadge.label}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="mt-2 flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="Title (optional — auto-fills)"
-                    value={builderTplTitle}
-                    onChange={(e) => setBuilderTplTitle(e.target.value)}
-                    className="flex-1 rounded-[11px] border border-slate-200 px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddTemplate}
-                    disabled={!builderTplUrl.trim()}
-                    className="rounded-[11px] border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-                  >
-                    Add
-                  </button>
-                </div>
-
-                {/* Toggles */}
-                <div className="mt-2.5 grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setBuilderTplAllowCopy((v) => !v)}
-                    className={`flex items-center gap-2 rounded-[11px] border p-2.5 text-left text-xs transition-all ${builderTplAllowCopy ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900' : 'border-slate-200 text-slate-500'}`}
-                  >
-                    <CopyIcon className="h-4 w-4 shrink-0 text-blue-500" />
-                    <span>Make a copy for each student</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBuilderTplAllowAnnotate((v) => !v)}
-                    className={`flex items-center gap-2 rounded-[11px] border p-2.5 text-left text-xs transition-all ${builderTplAllowAnnotate ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900' : 'border-slate-200 text-slate-500'}`}
-                  >
-                    <PenLine className="h-4 w-4 shrink-0 text-purple-500" />
-                    <span>Allow Whiteboard Annotation</span>
-                  </button>
-                </div>
-
-                {/* Attached template list */}
-                {builderTemplateMaterials.length > 0 && (
-                  <div className="mt-3 space-y-1.5">
-                    {builderTemplateMaterials.map((mat) => {
-                      const badge = getTemplateBadgeInfo(mat.type)
-                      return (
-                        <div key={mat.id} className="flex items-center gap-2 rounded-[11px] border border-slate-200 bg-slate-50 px-3 py-2">
-                          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white text-xs font-bold" style={{ color: badge.color }}>
-                            {badge.label.slice(0, 2)}
-                          </span>
-                          <span className="flex-1 truncate text-xs font-medium text-slate-800">{mat.title}</span>
-                          <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-500">{badge.label}</span>
-                          {mat.allow_copy && <CopyIcon className="h-3.5 w-3.5 shrink-0 text-blue-400" aria-label="Copy per student" />}
-                          {mat.allow_whiteboard_annotation && <PenLine className="h-3.5 w-3.5 shrink-0 text-purple-400" aria-label="Whiteboard annotation" />}
-                          <button
-                            type="button"
-                            onClick={() => setBuilderTemplateMaterials((prev) => prev.filter((m) => m.id !== mat.id))}
-                            className="ml-1 rounded-full p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
+                        <button
+                          type="button"
+                          onClick={() => setBuilderGradingStyle('points')}
+                          className={`rounded-[11px] border p-2.5 text-left text-xs transition-all ${
+                            builderGradingStyle === 'points'
+                              ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900'
+                              : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="font-semibold">Points Scoring</div>
+                          <div className="text-[11px] text-slate-500">e.g. 100 points scale</div>
+                        </button>
+                      </div>
+                      {builderGradingStyle === 'points' && (
+                        <div className="mt-2 flex items-center gap-2">
+                          <span className="text-xs text-slate-600">Max Points:</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={1000}
+                            value={builderPoints}
+                            onChange={(e) => setBuilderPoints(Number(e.target.value) || 100)}
+                            className="w-20 rounded-[9px] border border-slate-200 px-2 py-1 text-xs text-slate-800 focus:border-slate-400 focus:outline-hidden"
+                          />
                         </div>
-                      )
-                    })}
+                      )}
+                    </div>
                   </div>
                 )}
-              </div>
 
-              {/* Peer Showcase Toggle */}
-              <div className="rounded-[11px] border border-slate-200 bg-slate-50/70 p-3.5">
-                <label className="flex items-start gap-2.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={builderAllowPeerShowcase}
-                    onChange={(e) => setBuilderAllowPeerShowcase(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[var(--navy)] focus:ring-[var(--navy)]"
-                  />
-                  <div>
-                    <span className="text-xs font-bold text-slate-900">
-                      Enable Peer Showcase & Community Gallery
-                    </span>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
-                      When enabled, students can browse their classmates&apos; community investigation audits, site photos, video walkthroughs, and reflections after submitting or after the due date.
-                    </p>
-                  </div>
-                </label>
-              </div>
+                {/* STEP 2: CONTENT & MATERIALS */}
+                {builderStep === 2 && (
+                  <div className="space-y-5">
+                    {/* Real-Time Collab Slate Banner */}
+                    {builderAssignmentType === 'real_time_collab' && (
+                      <div className="rounded-[11px] border border-amber-300 bg-amber-50/70 p-3.5">
+                        <div className="flex items-start gap-2.5">
+                          <Zap className="h-4 w-4 shrink-0 text-amber-600 fill-amber-500 mt-0.5" />
+                          <div className="text-xs text-amber-950">
+                            <span className="font-bold">Interactive Slate Assignment:</span> Students will work directly on this worksheet canvas (or a blank slate if no attachment is uploaded). Live progress will auto-sync to your <strong>Live Collab Grid</strong>.
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
-              {/* Allowed Submission Methods Grid (8 tools) */}
-              <div>
-                <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
-                  Allowed Submission Methods <span className="font-normal text-slate-400">(select 1 or more)</span>
-                </label>
-                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {SUBMISSION_METHODS.map((method) => {
-                    const isSelected = builderAllowedMethods.includes(method.id)
-                    const Icon = method.icon
-                    return (
-                      <button
-                        key={method.id}
-                        type="button"
-                        onClick={() => handleToggleMethod(method.id)}
-                        className={`flex flex-col items-center justify-center rounded-[11px] border p-2.5 text-center text-xs transition-all ${
-                          isSelected
-                            ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900 shadow-2xs'
-                            : 'border-slate-200 text-slate-500 hover:border-slate-300'
-                        }`}
-                      >
-                        <div className="relative">
-                          <Icon className={`h-5 w-5 ${isSelected ? 'text-slate-900' : 'text-slate-400'}`} />
-                          {isSelected && (
-                            <span className="absolute -top-1 -right-2 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[var(--navy)] text-white">
-                              <Check className="h-2 w-2" />
+                    {/* Instructions / Prompt */}
+                    <div>
+                      <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                        Instructions / Prompt
+                      </label>
+                      <textarea
+                        rows={4}
+                        placeholder="Outline the steps, questions, or requirements for this assignment..."
+                        value={builderInstructions}
+                        onChange={(e) => setBuilderInstructions(e.target.value)}
+                        className="mt-1.5 w-full rounded-[11px] border border-slate-200 px-3.5 py-2 text-xs leading-relaxed text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                      />
+                    </div>
+
+                    {/* Worksheet & Template Materials */}
+                    <div>
+                      <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                        Worksheet & Template Materials
+                      </label>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        Attach Google Slides, Docs, Sheets, PDFs, or images. Students can annotate directly on the canvas.
+                      </p>
+
+                      {/* Quick preset chips */}
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {[
+                          { label: 'Blank Reflection Slide', url: 'https://docs.google.com/presentation/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms/edit' },
+                          { label: 'Math Grid Worksheet', url: 'https://docs.google.com/document/d/1oBK4YzblNBVANiXN-Qj7ygEKBRleCVPMVOcuALHZ8rQ/edit' },
+                          { label: 'Reading Log Doc', url: 'https://docs.google.com/document/d/1pGxkPMZxiR6o55rOA2f1r4-5YXQGWM_lJ8QFJmLJas8/edit' },
+                        ].map((p) => (
+                          <button
+                            key={p.label}
+                            type="button"
+                            onClick={() => { setBuilderTplUrl(p.url); setBuilderTplTitle(p.label) }}
+                            className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-[var(--navy)] hover:bg-slate-100"
+                          >
+                            {p.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* File upload */}
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                        <input
+                          type="file"
+                          ref={builderFileInputRef}
+                          accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.webp"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0]
+                            if (file) void handleBuilderFileUpload(file)
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => builderFileInputRef.current?.click()}
+                          disabled={builderFileUploading}
+                          className="inline-flex min-h-10 items-center justify-center gap-2 rounded-[11px] bg-[var(--navy)] px-4 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-[var(--navy-hover)] disabled:opacity-50 cursor-pointer"
+                        >
+                          {builderFileUploading ? (
+                            <>
+                              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                              <span>Uploading file…</span>
+                            </>
+                          ) : (
+                            <>
+                              <Paperclip className="h-3.5 w-3.5" />
+                              <span>Upload File / PDF / Worksheet</span>
+                            </>
+                          )}
+                        </button>
+                        <span className="text-[11px] text-slate-400">or paste a link below</span>
+                      </div>
+
+                      {/* URL + live badge */}
+                      <div className="mt-2.5 flex items-center gap-2">
+                        <div className="relative flex-1">
+                          <input
+                            type="url"
+                            placeholder="Paste Google Slides, Doc, Sheet, PDF or image URL…"
+                            value={builderTplUrl}
+                            onChange={(e) => setBuilderTplUrl(e.target.value)}
+                            className="w-full rounded-[11px] border border-slate-200 px-3.5 py-2 pr-28 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                          />
+                          {liveTplBadge && (
+                            <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                              {liveTplBadge.label}
                             </span>
                           )}
                         </div>
-                        <span className="mt-1.5 text-[11px] leading-tight">{method.label}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
+                      </div>
 
-              {/* Instructions / Prompt */}
-              <div>
-                <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
-                  Instructions / Prompt
-                </label>
-                <textarea
-                  rows={4}
-                  placeholder="Outline the steps, questions, or requirements for this assignment..."
-                  value={builderInstructions}
-                  onChange={(e) => setBuilderInstructions(e.target.value)}
-                  className="mt-1.5 w-full rounded-[11px] border border-slate-200 px-3.5 py-2 text-xs leading-relaxed text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
-                />
+                      <div className="mt-2 flex gap-2">
+                        <input
+                          type="text"
+                          placeholder="Title (optional — auto-fills)"
+                          value={builderTplTitle}
+                          onChange={(e) => setBuilderTplTitle(e.target.value)}
+                          className="flex-1 rounded-[11px] border border-slate-200 px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddTemplate}
+                          disabled={!builderTplUrl.trim()}
+                          className="rounded-[11px] border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                        >
+                          Add
+                        </button>
+                      </div>
+
+                      {/* Toggles */}
+                      <div className="mt-2.5 grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setBuilderTplAllowCopy((v) => !v)}
+                          className={`flex items-center gap-2 rounded-[11px] border p-2.5 text-left text-xs transition-all ${builderTplAllowCopy ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900' : 'border-slate-200 text-slate-500'}`}
+                        >
+                          <CopyIcon className="h-4 w-4 shrink-0 text-blue-500" />
+                          <span>Make a copy for each student</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBuilderTplAllowAnnotate((v) => !v)}
+                          className={`flex items-center gap-2 rounded-[11px] border p-2.5 text-left text-xs transition-all ${builderTplAllowAnnotate ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900' : 'border-slate-200 text-slate-500'}`}
+                        >
+                          <PenLine className="h-4 w-4 shrink-0 text-purple-500" />
+                          <span>Allow Whiteboard Annotation</span>
+                        </button>
+                      </div>
+
+                      {/* Attached template list */}
+                      {builderTemplateMaterials.length > 0 && (
+                        <div className="mt-3 space-y-1.5">
+                          {builderTemplateMaterials.map((mat) => {
+                            const badge = getTemplateBadgeInfo(mat.type)
+                            return (
+                              <div key={mat.id} className="flex items-center gap-2 rounded-[11px] border border-slate-200 bg-slate-50 px-3 py-2">
+                                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white text-xs font-bold" style={{ color: badge.color }}>
+                                  {badge.label.slice(0, 2)}
+                                </span>
+                                <span className="flex-1 truncate text-xs font-medium text-slate-800">{mat.title}</span>
+                                <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-500">{badge.label}</span>
+                                {mat.allow_copy && <CopyIcon className="h-3.5 w-3.5 shrink-0 text-blue-400" aria-label="Copy per student" />}
+                                {mat.allow_whiteboard_annotation && <PenLine className="h-3.5 w-3.5 shrink-0 text-purple-400" aria-label="Whiteboard annotation" />}
+                                <button
+                                  type="button"
+                                  onClick={() => setBuilderTemplateMaterials((prev) => prev.filter((m) => m.id !== mat.id))}
+                                  className="ml-1 rounded-full p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Peer Showcase Toggle (Standard assignments only) */}
+                    {builderAssignmentType === 'standard' && (
+                      <div className="rounded-[11px] border border-slate-200 bg-slate-50/70 p-3.5">
+                        <label className="flex items-start gap-2.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={builderAllowPeerShowcase}
+                            onChange={(e) => setBuilderAllowPeerShowcase(e.target.checked)}
+                            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[var(--navy)] focus:ring-[var(--navy)]"
+                          />
+                          <div>
+                            <span className="text-xs font-bold text-slate-900">
+                              Enable Peer Showcase & Community Gallery
+                            </span>
+                            <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                              When enabled, students can browse their classmates&apos; community investigation audits, site photos, video walkthroughs, and reflections after submitting.
+                            </p>
+                          </div>
+                        </label>
+                      </div>
+                    )}
+
+                    {/* Allowed Submission Methods Grid (Standard) vs Real-Time Collab Indicator */}
+                    {builderAssignmentType === 'standard' ? (
+                      <div>
+                        <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                          Allowed Submission Methods <span className="font-normal text-slate-400">(select 1 or more)</span>
+                        </label>
+                        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                          {SUBMISSION_METHODS.map((method) => {
+                            const isSelected = builderAllowedMethods.includes(method.id)
+                            const Icon = method.icon
+                            return (
+                              <button
+                                key={method.id}
+                                type="button"
+                                onClick={() => handleToggleMethod(method.id)}
+                                className={`flex flex-col items-center justify-center rounded-[11px] border p-2.5 text-center text-xs transition-all ${
+                                  isSelected
+                                    ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900 shadow-2xs'
+                                    : 'border-slate-200 text-slate-500 hover:border-slate-300'
+                                }`}
+                              >
+                                <div className="relative">
+                                  <Icon className={`h-5 w-5 ${isSelected ? 'text-slate-900' : 'text-slate-400'}`} />
+                                  {isSelected && (
+                                    <span className="absolute -top-1 -right-2 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[var(--navy)] text-white">
+                                      <Check className="h-2 w-2" />
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="mt-1.5 text-[11px] leading-tight">{method.label}</span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="rounded-[11px] border border-amber-200 bg-amber-50/50 p-3.5">
+                        <div className="flex items-center gap-2">
+                          <Zap className="h-4 w-4 text-amber-600 fill-amber-500" />
+                          <span className="text-xs font-bold text-amber-950">Active Submission Method: Interactive Slate Canvas</span>
+                        </div>
+                        <p className="mt-1 text-[11px] leading-relaxed text-amber-800">
+                          Real-time collab assignments bypass file uploads and text forms, giving students a zero-latency drawing slate that continuously streams vector strokes into your Live Collab Grid.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Sticky Footer */}
-              <div className="sticky bottom-0 flex items-center justify-end gap-2 border-t border-slate-200 bg-white pt-4">
-                <button
-                  type="button"
-                  onClick={() => setIsBuilderOpen(false)}
-                  className="rounded-[11px] border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={builderSubmitting}
-                  className="rounded-[11px] bg-[var(--navy)] px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)] disabled:opacity-50"
-                >
-                  {builderSubmitting
-                    ? 'Saving...'
-                    : editingAssignment
-                    ? 'Save Changes'
-                    : 'Save & Publish'}
-                </button>
+              <div className="border-t border-slate-200 bg-white p-4">
+                {builderStep === 1 ? (
+                  <div className="flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setIsBuilderOpen(false)}
+                      className="rounded-[11px] border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!builderTitle.trim()) {
+                          setBuilderError('Please provide an assignment title.')
+                          return
+                        }
+                        setBuilderError(null)
+                        setBuilderStep(2)
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-[11px] bg-[var(--navy)] px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)]"
+                    >
+                      <span>Next: Content & Materials</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setBuilderStep(1)}
+                      className="inline-flex items-center gap-1.5 rounded-[11px] border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      <span>Back</span>
+                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setIsBuilderOpen(false)}
+                        className="rounded-[11px] border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={builderSubmitting}
+                        className="rounded-[11px] bg-[var(--navy)] px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)] disabled:opacity-50"
+                      >
+                        {builderSubmitting
+                          ? 'Saving...'
+                          : editingAssignment
+                          ? 'Save Changes'
+                          : 'Save & Publish'}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </form>
           </div>
@@ -3531,7 +3785,527 @@ export default function AssignmentsClient({
       )}
 
       {/* ------------------------------------------------------------- */}
-      {/* Peer Showcase / Community Gallery Modal */}
+            {/* ------------------------------------------------------------- */}
+      {/* Teacher Live Collab Grid Modal & Inspection Drawer */}
+      {/* ------------------------------------------------------------- */}
+      {collabAssignment && (() => {
+        const assignmentClass = classes.find((c) => c.id === collabAssignment.class_id)
+        const classStudents = students.filter((s) => !collabAssignment.class_id || !s.classId || s.classId === collabAssignment.class_id)
+        const rosterStudents = classStudents.length > 0 ? classStudents : students
+
+        const studentStatusList = rosterStudents.map((student) => {
+          const sub = collabSubmissions.find((s) => s.student_id === student.id)
+          const boardDoc = sub?.quiz_answers?._board_doc as any
+          const snapshotUrl = sub?.attachments?.[0]?.url || (sub?.quiz_answers?._snapshot_url as string | undefined)
+          const updatedAt = sub?.quiz_answers?._updated_at
+            ? new Date(sub.quiz_answers._updated_at as string).getTime()
+            : sub?.submitted_at
+            ? new Date(sub.submitted_at).getTime()
+            : (sub as any)?.created_at
+            ? new Date((sub as any).created_at).getTime()
+            : 0
+          const isRecent = Date.now() - updatedAt < 60000 && updatedAt > 0
+          const strokeCount = Array.isArray(boardDoc?.objects) ? boardDoc.objects.length : 0
+
+          let statusKey: 'active' | 'working' | 'submitted' | 'not_started' = 'not_started'
+          let statusLabel = 'Not started'
+
+          if (isRecent) {
+            statusKey = 'active'
+            statusLabel = 'Active now'
+          } else if (sub?.status === 'reviewed') {
+            statusKey = 'submitted'
+            statusLabel = 'Reviewed'
+          } else if (sub?.status === 'submitted') {
+            statusKey = 'submitted'
+            statusLabel = 'Submitted'
+          } else if (sub?.status === 'revision_requested') {
+            statusKey = 'working'
+            statusLabel = 'Revision Requested'
+          } else if (strokeCount > 0 || sub?.status === 'draft' || sub?.submission_type === 'draft') {
+            statusKey = 'working'
+            statusLabel = 'Working'
+          }
+
+          return {
+            student,
+            sub,
+            boardDoc,
+            snapshotUrl,
+            strokeCount,
+            statusKey,
+            statusLabel,
+            isRecent,
+          }
+        })
+
+        const activeCount = studentStatusList.filter((s) => s.statusKey === 'active').length
+        const workingCount = studentStatusList.filter((s) => s.statusKey === 'working').length
+        const submittedCount = studentStatusList.filter((s) => s.statusKey === 'submitted').length
+        const notStartedCount = studentStatusList.filter((s) => s.statusKey === 'not_started').length
+
+        const filteredStudents = studentStatusList.filter((item) => {
+          if (collabFilter !== 'all' && item.statusKey !== collabFilter) return false
+          if (collabSearch.trim()) {
+            const query = collabSearch.toLowerCase().trim()
+            if (!item.student.name.toLowerCase().includes(query)) return false
+          }
+          return true
+        })
+
+        // Inspect student index navigation
+        const inspectIndex = collabInspectStudent
+          ? filteredStudents.findIndex((s) => s.student.id === collabInspectStudent.id)
+          : -1
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-6 backdrop-blur-xs">
+            <div className="relative flex h-[94vh] w-full max-w-7xl flex-col rounded-[15px] border border-slate-200 bg-white shadow-2xl overflow-hidden">
+              {/* Header */}
+              <div className="flex flex-wrap items-center justify-between border-b border-slate-200 px-6 py-4 bg-slate-50/70 gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-700 shadow-2xs">
+                    <Zap className="h-5 w-5 fill-amber-500 text-amber-600" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-base font-bold text-slate-900">
+                        ⚡ Live Collab Grid • {collabAssignment.title}
+                      </h2>
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                        <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                        Auto-syncing live (2.5s)
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Class: <span className="font-semibold text-slate-700">{assignmentClass?.name || 'All Students'}</span> • Real-time student slate workstream
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCollabAssignment(null)}
+                    className="rounded-full p-1.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 transition"
+                    title="Close Live Collab Grid"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Toolbar: Metric Pills, Filter tabs, Search */}
+              <div className="flex flex-wrap items-center justify-between border-b border-slate-200 bg-white px-6 py-3 gap-3">
+                {/* Metric pills as filter buttons */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCollabFilter('all')}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      collabFilter === 'all'
+                        ? 'bg-[var(--navy)] text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    <span>All Students</span>
+                    <span className="rounded-full bg-black/10 px-1.5 py-0.2 text-[10px] font-bold">
+                      {studentStatusList.length}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCollabFilter('active')}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      collabFilter === 'active'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                    }`}
+                  >
+                    <span className="h-2 w-2 rounded-full bg-emerald-500 animate-ping" />
+                    <span>Active Now</span>
+                    <span className="rounded-full bg-black/10 px-1.5 py-0.2 text-[10px] font-bold">
+                      {activeCount}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCollabFilter('working')}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      collabFilter === 'working'
+                        ? 'bg-amber-600 text-white shadow-xs'
+                        : 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100'
+                    }`}
+                  >
+                    <span className="h-2 w-2 rounded-full bg-amber-500" />
+                    <span>Working</span>
+                    <span className="rounded-full bg-black/10 px-1.5 py-0.2 text-[10px] font-bold">
+                      {workingCount}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCollabFilter('submitted')}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      collabFilter === 'submitted'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100'
+                    }`}
+                  >
+                    <CheckCircle2 className="h-3 w-3" />
+                    <span>Submitted</span>
+                    <span className="rounded-full bg-black/10 px-1.5 py-0.2 text-[10px] font-bold">
+                      {submittedCount}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCollabFilter('not_started')}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      collabFilter === 'not_started'
+                        ? 'bg-slate-700 text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                    }`}
+                  >
+                    <Circle className="h-2.5 w-2.5" />
+                    <span>Not Started</span>
+                    <span className="rounded-full bg-black/10 px-1.5 py-0.2 text-[10px] font-bold">
+                      {notStartedCount}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Search box */}
+                <div className="relative w-full sm:w-64">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                  <input
+                    type="text"
+                    value={collabSearch}
+                    onChange={(e) => setCollabSearch(e.target.value)}
+                    placeholder="Search student..."
+                    className="w-full rounded-[9px] border border-slate-200 bg-slate-50 pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:border-[var(--navy)] focus:bg-white focus:outline-hidden"
+                  />
+                  {collabSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setCollabSearch('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Grid Content */}
+              <div className="flex-1 overflow-y-auto p-6 bg-slate-100/60">
+                {filteredStudents.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-20 text-center">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-200 text-slate-500 mb-3">
+                      <User className="h-6 w-6" />
+                    </div>
+                    <p className="text-sm font-semibold text-slate-700">No students match filter</p>
+                    <p className="text-xs text-slate-500 mt-1">Try resetting the filter or search query</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                    {filteredStudents.map((item) => {
+                      const { student, sub, boardDoc, snapshotUrl, strokeCount, statusKey, statusLabel } = item
+                      return (
+                        <div
+                          key={student.id}
+                          onClick={() => handleSelectCollabStudent(student)}
+                          className="group relative flex flex-col rounded-[13px] border border-slate-200 bg-white p-3 shadow-2xs hover:shadow-md hover:border-slate-300 transition cursor-pointer"
+                        >
+                          {/* Student Header */}
+                          <div className="flex items-center justify-between gap-2 mb-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--navy)] text-xs font-bold text-white uppercase">
+                                {student.name.charAt(0)}
+                              </div>
+                              <span className="text-xs font-bold text-slate-900 truncate" title={student.name}>
+                                {student.name}
+                              </span>
+                            </div>
+
+                            {/* Status Badge */}
+                            <span
+                              className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                statusKey === 'active'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : statusKey === 'working'
+                                  ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                  : statusKey === 'submitted'
+                                  ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                                  : 'bg-slate-100 text-slate-500 border border-slate-200'
+                              }`}
+                            >
+                              {statusKey === 'active' && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />}
+                              {statusKey === 'working' && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />}
+                              {statusKey === 'submitted' && <CheckCircle2 className="h-2.5 w-2.5 text-blue-600" />}
+                              {statusKey === 'not_started' && <Circle className="h-2 w-2 text-slate-400" />}
+                              {statusLabel}
+                            </span>
+                          </div>
+
+                          {/* Mini Slate Canvas Preview */}
+                          <div className="relative aspect-4/3 w-full overflow-hidden rounded-[9px] border border-slate-200 bg-slate-50 flex items-center justify-center">
+                            {snapshotUrl ? (
+                              <img
+                                src={snapshotUrl}
+                                alt={`${student.name}'s slate`}
+                                className="h-full w-full object-contain bg-white"
+                              />
+                            ) : boardDoc && strokeCount > 0 ? (
+                              <div className="h-full w-full pointer-events-none p-1">
+                                <MiniBoard
+                                  template={boardDoc.template || 'blank'}
+                                  templatePrompts={boardDoc.templatePrompts}
+                                  backgroundUrl={boardDoc.backgroundUrl}
+                                  layers={[boardDoc.objects || []]}
+                                  label={`${student.name}'s board`}
+                                />
+                              </div>
+                            ) : (
+                              <div className="flex flex-col items-center justify-center p-4 text-center">
+                                <PenLine className="h-6 w-6 text-slate-300 mb-1" />
+                                <span className="text-[11px] text-slate-400 font-medium">Blank Canvas</span>
+                              </div>
+                            )}
+
+                            {/* Hover overlay button */}
+                            <div className="absolute inset-0 bg-slate-900/30 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                              <span className="rounded-[8px] bg-white/95 px-2.5 py-1 text-[11px] font-bold text-slate-800 shadow-xs">
+                                Inspect & Grade →
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Card Footer */}
+                          <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
+                            <span>
+                              {strokeCount > 0 ? `${strokeCount} stroke${strokeCount === 1 ? '' : 's'}` : 'No strokes yet'}
+                            </span>
+                            {sub?.status === 'reviewed' ? (
+                              <span className="font-semibold text-emerald-600">Graded</span>
+                            ) : sub?.status === 'revision_requested' ? (
+                              <span className="font-semibold text-amber-600">Needs Revision</span>
+                            ) : (
+                              <span className="text-slate-400 group-hover:text-[var(--navy)] font-medium">Click to inspect</span>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Student Inspection Modal */}
+              {collabInspectStudent && (() => {
+                const inspectSub = collabSubmissions.find((s) => s.student_id === collabInspectStudent.id)
+                const inspectBoardDoc = inspectSub?.quiz_answers?._board_doc as any
+                const inspectSnapshotUrl = inspectSub?.attachments?.[0]?.url || (inspectSub?.quiz_answers?._snapshot_url as string | undefined)
+                const inspectStrokes = Array.isArray(inspectBoardDoc?.objects) ? inspectBoardDoc.objects.length : 0
+
+                return (
+                  <div className="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/70 p-4 backdrop-blur-xs">
+                    <div className="relative flex h-[92vh] w-full max-w-5xl flex-col rounded-[15px] border border-slate-200 bg-white shadow-2xl overflow-hidden">
+                      {/* Inspection Header */}
+                      <div className="flex items-center justify-between border-b border-slate-200 px-6 py-3.5 bg-slate-50">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--navy)] text-sm font-bold text-white">
+                            {collabInspectStudent.name.charAt(0)}
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h3 className="text-base font-bold text-slate-900">
+                                {collabInspectStudent.name}
+                              </h3>
+                              <span className="text-xs text-slate-400">•</span>
+                              <span className="text-xs text-slate-600 font-medium">
+                                {inspectStrokes} stroke{inspectStrokes === 1 ? '' : 's'} recorded
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-500">
+                              {collabAssignment.title}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Navigation & Close */}
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={inspectIndex <= 0}
+                            onClick={() => {
+                              if (inspectIndex > 0) {
+                                handleSelectCollabStudent(filteredStudents[inspectIndex - 1].student)
+                              }
+                            }}
+                            className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
+                            title="Previous Student"
+                          >
+                            <ChevronLeft className="h-4 w-4" />
+                          </button>
+                          <span className="text-xs font-semibold text-slate-500">
+                            {inspectIndex + 1} / {filteredStudents.length}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={inspectIndex >= filteredStudents.length - 1}
+                            onClick={() => {
+                              if (inspectIndex < filteredStudents.length - 1) {
+                                handleSelectCollabStudent(filteredStudents[inspectIndex + 1].student)
+                              }
+                            }}
+                            className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
+                            title="Next Student"
+                          >
+                            <ChevronRight className="h-4 w-4" />
+                          </button>
+                          <div className="h-5 w-px bg-slate-200 mx-1" />
+                          <button
+                            type="button"
+                            onClick={() => setCollabInspectStudent(null)}
+                            className="rounded-full p-1.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                          >
+                            <X className="h-5 w-5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Inspection Body: Left Preview, Right Grading */}
+                      <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
+                        {/* Enlarged Slate Preview */}
+                        <div className="flex-1 bg-slate-100/70 p-4 flex flex-col items-center justify-center overflow-auto">
+                          <div className="relative w-full max-w-2xl aspect-4/3 rounded-[11px] border border-slate-200 bg-white p-2 shadow-xs overflow-hidden flex items-center justify-center">
+                            {inspectSnapshotUrl ? (
+                              <img
+                                src={inspectSnapshotUrl}
+                                alt={`${collabInspectStudent.name}'s slate`}
+                                className="h-full w-full object-contain"
+                              />
+                            ) : inspectBoardDoc && inspectStrokes > 0 ? (
+                              <div className="h-full w-full">
+                                <MiniBoard
+                                  template={inspectBoardDoc.template || 'blank'}
+                                  templatePrompts={inspectBoardDoc.templatePrompts}
+                                  backgroundUrl={inspectBoardDoc.backgroundUrl}
+                                  layers={[inspectBoardDoc.objects || []]}
+                                  label={`${collabInspectStudent.name}'s board`}
+                                />
+                              </div>
+                            ) : (
+                              <div className="flex flex-col items-center justify-center text-center p-8">
+                                <PenLine className="h-12 w-12 text-slate-300 mb-2" />
+                                <p className="text-sm font-semibold text-slate-600">Student canvas is currently blank</p>
+                                <p className="text-xs text-slate-400 mt-1">Strokes will automatically stream here as the student draws.</p>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Grading & Feedback Panel */}
+                        <div className="w-full md:w-80 border-t md:border-t-0 md:border-l border-slate-200 bg-white p-5 flex flex-col justify-between overflow-y-auto">
+                          <div className="space-y-4">
+                            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                              1-Click Feedback & Grading
+                            </h4>
+
+                            {collabAssignment.grading_type === 'points' ? (
+                              <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                  Points (Max {collabAssignment.points || 100})
+                                </label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max={collabAssignment.points || 100}
+                                  value={collabGradeScore}
+                                  onChange={(e) => setCollabGradeScore(e.target.value)}
+                                  placeholder="e.g. 95"
+                                  className="w-full rounded-[9px] border border-slate-200 px-3 py-2 text-sm text-slate-800 focus:border-[var(--navy)] focus:outline-hidden"
+                                />
+                              </div>
+                            ) : (
+                              <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                  0-4 Mastery Rating
+                                </label>
+                                <div className="grid grid-cols-5 gap-1.5">
+                                  {[0, 1, 2, 3, 4].map((rating) => (
+                                    <button
+                                      key={rating}
+                                      type="button"
+                                      onClick={() => setCollabGradeMastery(rating)}
+                                      className={`rounded-lg py-2 text-xs font-bold transition ${
+                                        collabGradeMastery === rating
+                                          ? 'bg-[var(--navy)] text-white shadow-xs'
+                                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                      }`}
+                                    >
+                                      {rating}
+                                    </button>
+                                  ))}
+                                </div>
+                                <p className="text-[11px] text-slate-400 mt-1">
+                                  4 = Exceeds, 3 = Meets, 2 = Approaching, 1 = Emerging, 0 = Incomplete
+                                </p>
+                              </div>
+                            )}
+
+                            <div>
+                              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Targeted Feedback or Revision Note
+                              </label>
+                              <textarea
+                                rows={4}
+                                value={collabGradeFeedback}
+                                onChange={(e) => setCollabGradeFeedback(e.target.value)}
+                                placeholder="Give direct, encouraging feedback on student's drawing or note required revisions..."
+                                className="w-full rounded-[9px] border border-slate-200 p-2.5 text-xs text-slate-800 placeholder-slate-400 focus:border-[var(--navy)] focus:outline-hidden"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="space-y-2 pt-4 border-t border-slate-100">
+                            <button
+                              type="button"
+                              disabled={collabGradeSubmitting}
+                              onClick={() => handleCollabGrade('reviewed')}
+                              className="w-full inline-flex items-center justify-center gap-1.5 rounded-[9px] bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50 transition"
+                            >
+                              <CheckCircle2 className="h-4 w-4" />
+                              {collabGradeSubmitting ? 'Saving...' : '1-Click Approve & Mark Reviewed'}
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={collabGradeSubmitting}
+                              onClick={() => handleCollabGrade('revision_requested')}
+                              className="w-full inline-flex items-center justify-center gap-1.5 rounded-[9px] border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-50 transition"
+                            >
+                              <RotateCcw className="h-4 w-4" />
+                              Request Revision
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })()}
+            </div>
+          </div>
+        )
+      })()}
+
+{/* Peer Showcase / Community Gallery Modal */}
       {/* ------------------------------------------------------------- */}
       {showcaseAssignment && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">

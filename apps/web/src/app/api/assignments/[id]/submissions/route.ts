@@ -181,19 +181,58 @@ export async function POST(
 }
 
 // PATCH /api/assignments/[id]/submissions — teacher grades a submission
-// Body: { submissionId, status: 'reviewed'|'revision_requested', score?, masteryRating?, feedback?, revisionNote? }
-export async function PATCH(req: NextRequest) {
+// Body: { submissionId?, studentId?, status: 'reviewed'|'revision_requested', score?, masteryRating?, feedback?, revisionNote? }
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
   try {
     const access = await requireTeacherOrOperatorSchool()
     if ('error' in access) return fail(access.error, access.status)
     const body = await req.json().catch(() => null)
     if (!body || typeof body !== 'object') return fail('Send the grade as JSON.', 400)
-    const { submissionId, status, score, masteryRating, feedback, revisionNote } = body as Record<string, unknown>
-    if (!submissionId || typeof submissionId !== 'string') return fail('submissionId is required.', 400)
+    const { submissionId, studentId, status, score, masteryRating, feedback, revisionNote } = body as Record<string, unknown>
     if (status !== 'reviewed' && status !== 'revision_requested')
       return fail('status must be "reviewed" or "revision_requested".', 400)
 
-    const submission = await gradeSubmission(createAdminClient(), access.schoolId, submissionId, {
+    const admin = createAdminClient()
+    let targetSubmissionId = typeof submissionId === 'string' ? submissionId : null
+
+    if (!targetSubmissionId && typeof studentId === 'string') {
+      const { id: assignmentId } = await params
+      const { data: existingSub } = await admin
+        .from('assignment_submissions')
+        .select('id')
+        .eq('school_id', access.schoolId)
+        .eq('assignment_id', assignmentId)
+        .eq('student_id', studentId)
+        .maybeSingle()
+
+      if (existingSub?.id) {
+        targetSubmissionId = existingSub.id
+      } else {
+        const { data: newSub, error: newSubError } = await admin
+          .from('assignment_submissions')
+          .insert({
+            assignment_id: assignmentId,
+            student_id: studentId,
+            school_id: access.schoolId,
+            submission_type: 'real_time_collab',
+            response: '',
+            attachments: [],
+            quiz_answers: {},
+            status: 'submitted',
+          })
+          .select('id')
+          .single()
+        if (newSubError) throw newSubError
+        targetSubmissionId = newSub.id
+      }
+    }
+
+    if (!targetSubmissionId) return fail('submissionId or studentId is required.', 400)
+
+    const submission = await gradeSubmission(admin, access.schoolId, targetSubmissionId, {
       status: status as 'reviewed' | 'revision_requested',
       score: typeof score === 'number' ? score : null,
       mastery_rating: typeof masteryRating === 'number' ? masteryRating : null,
