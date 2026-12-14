@@ -33,7 +33,7 @@ test('Assignment Builder Step 1 includes Core Details and strips unneeded clutte
   assert.match(assignmentsClientSrc, /Assignment Title/)
   assert.match(assignmentsClientSrc, /Assignment Type/)
   assert.match(assignmentsClientSrc, /Standard Assignment/)
-  assert.match(assignmentsClientSrc, /⚡ Real-Time Collab/)
+  assert.match(assignmentsClientSrc, /Real-Time Collab/)
   assert.match(assignmentsClientSrc, /Class/)
   assert.match(assignmentsClientSrc, /Grading Scale/)
 
@@ -52,8 +52,7 @@ test('Assignment Builder Step 2 houses instructions, materials, and real-time co
   // Step 2 content
   assert.match(assignmentsClientSrc, /Instructions \/ Prompt/)
   assert.match(assignmentsClientSrc, /Worksheet & Template Materials/)
-  assert.match(assignmentsClientSrc, /Interactive Slate Assignment:/)
-  assert.match(assignmentsClientSrc, /Students will work directly on this worksheet canvas \(or a blank slate if no attachment is uploaded\)/)
+  assert.match(assignmentsClientSrc, /Students draw on this canvas \(or a blank canvas if no worksheet is attached\)\. Progress syncs live\./)
 })
 
 // ─── 2. Real-Time Collab Assignment Type & Badges ─────────────────────────────
@@ -64,11 +63,11 @@ test('AssignmentsClient supports real_time_collab type with card badges and acti
   assert.match(assignmentsClientSrc, /builderAssignmentType === 'real_time_collab'/)
 
   // Badge on Assignment Cards
-  assert.match(assignmentsClientSrc, /⚡ Real-Time Collab/)
+  assert.match(assignmentsClientSrc, /Real-Time Collab/)
 
   // Button to open Live Collab Grid
   assert.match(assignmentsClientSrc, /handleOpenCollabGrid\(assignment\)/)
-  assert.match(assignmentsClientSrc, /⚡ Live Collab Grid/)
+  assert.match(assignmentsClientSrc, /Live Collab Grid/)
 })
 
 // ─── 3. Teacher Live Collab Grid & Inspection Modal ───────────────────────────
@@ -79,7 +78,7 @@ test('Teacher Live Collab Grid polls submissions every 2.5s and renders live stu
   assert.match(assignmentsClientSrc, /\/api\/assignments\/\$\{collabAssignment\.id\}\/submissions/)
 
   // Live Collab Grid modal header with status beacon
-  assert.match(assignmentsClientSrc, /⚡ Live Collab Grid •/)
+  assert.match(assignmentsClientSrc, /Live Collab Grid •/)
   assert.match(assignmentsClientSrc, /Auto-syncing live \(2\.5s\)/)
 
   // Status filtering: All, Active Now, Working, Submitted, Not Started
