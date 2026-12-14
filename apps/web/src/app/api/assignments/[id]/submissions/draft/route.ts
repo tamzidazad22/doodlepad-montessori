@@ -38,15 +38,47 @@ export async function PATCH(
     }
 
     const admin = createAdminClient()
-    const { data: student, error: studentError } = await admin
-      .from('students')
-      .select('id,school_id')
+    let studentId: string | null = null
+    let schoolId: string | null = null
+
+    // 1. Look up student_accounts mapping
+    const { data: account } = await admin
+      .from('student_accounts')
+      .select('student_id,school_id')
       .eq('user_id', user.id)
       .maybeSingle()
-    if (studentError || !student) return fail('Student record not found.', 403)
 
-    const studentId = student.id as string
-    const schoolId = student.school_id as string
+    if (account?.student_id) {
+      studentId = account.student_id as string
+      schoolId = (account.school_id as string) || null
+    }
+
+    // 2. Fallback to direct students query (for schemas with user_id or test mocks)
+    if (!studentId) {
+      const { data: directStudent } = await admin
+        .from('students')
+        .select('id,school_id')
+        .eq('user_id', user.id)
+        .maybeSingle()
+      if (directStudent?.id) {
+        studentId = directStudent.id as string
+        schoolId = (directStudent.school_id as string) || null
+      }
+    }
+
+    // If schoolId is still null, retrieve it from students using studentId
+    if (studentId && !schoolId) {
+      const { data: studentRec } = await admin
+        .from('students')
+        .select('school_id')
+        .eq('id', studentId)
+        .maybeSingle()
+      if (studentRec?.school_id) {
+        schoolId = studentRec.school_id as string
+      }
+    }
+
+    if (!studentId || !schoolId) return fail('Student record not found.', 403)
 
     // Load any existing submission to merge quiz_answers
     const { data: existing } = await admin

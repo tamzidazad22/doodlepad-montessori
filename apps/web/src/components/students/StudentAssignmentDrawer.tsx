@@ -399,6 +399,47 @@ export default function StudentAssignmentDrawer({
             </div>
           )}
 
+          {/* Real-Time Collab Blank Canvas Hero Card (When No Template Materials) */}
+          {(assignment.submission_types?.includes('real_time_collab') ||
+            (assignment as any).type === 'real_time_collab') &&
+            (!assignment.template_materials || assignment.template_materials.length === 0) && (
+              <div className="rounded-[13px] border border-blue-100 bg-gradient-to-br from-blue-50 to-slate-50 p-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-white shadow-xs text-xs font-bold border border-slate-200 text-indigo-600">
+                    ⚡
+                  </span>
+                  <span className="text-sm font-bold text-slate-900">Interactive Slate Canvas</span>
+                  <span className="ml-auto rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">Live Collab</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSlateMaterial({
+                      id: 'blank',
+                      title: 'Blank Canvas',
+                      type: 'generic',
+                      url: '',
+                      doctored_url: '',
+                      allow_copy: false,
+                      allow_whiteboard_annotation: true,
+                    })
+                    setSlateOpen(true)
+                  }}
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[11px] border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-100 shadow-2xs transition"
+                >
+                  <PenLine className="h-4 w-4 shrink-0 text-emerald-700" />
+                  <div className="text-left">
+                    <div>
+                      {currentSubmission?.quiz_answers?._board_doc || currentSubmission?.response || currentSubmission
+                        ? '✏️ Resume My Slate'
+                        : '🎨 Start Working on My Slate'}
+                    </div>
+                    <div className="text-[10px] font-normal opacity-70">Draw &amp; annotate directly on your live canvas</div>
+                  </div>
+                </button>
+              </div>
+            )}
+
           {/* Template Materials Hero Cards */}
           {assignment.template_materials && assignment.template_materials.length > 0 && (
             <div className="space-y-3">

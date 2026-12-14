@@ -16,6 +16,8 @@ import {
   PARTICIPANT_COLORS,
   STATUS_LABEL,
   STICKY_NOTE_COLORS,
+  THEME_STARTERS,
+  applyThemeStarter,
   buildEvidencePayload,
   buildSessionMaterialsPayload,
   buildSnapshotExport,
@@ -3078,7 +3080,7 @@ function DeleteBoardModal({ title, onConfirm, onClose }: { title: string; onConf
   )
 }
 
-const THEME_STARTERS = ['Notice & Wonder', 'What if...', 'Why do you think...', 'How might we...', 'What do you notice about...']
+export { THEME_STARTERS, applyThemeStarter }
 
 function ThemePromptModal({ onSubmit, onClose }: { onSubmit: (q: string) => void; onClose: () => void }) {
   const [value, setValue] = useState('')
@@ -3101,11 +3103,26 @@ function ThemePromptModal({ onSubmit, onClose }: { onSubmit: (q: string) => void
         </div>
         <p className="text-sm text-slate-500">Enter the discussion or reflection question for students to brainstorm on this board.</p>
         <div className="flex flex-wrap gap-1.5">
-          {THEME_STARTERS.map((s) => (
-            <button key={s} type="button" onClick={() => setValue((v) => v ? v : s + ' ')} className="rounded-full border border-[var(--line)] bg-[var(--bg-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--navy)] hover:border-[var(--emerald)] hover:bg-[var(--emerald-tint)]">
-              {s}
-            </button>
-          ))}
+          {THEME_STARTERS.map((s) => {
+            const isActive = value.trim().startsWith(s) || value.startsWith(s)
+            return (
+              <button
+                key={s}
+                type="button"
+                onClick={() => {
+                  setValue((v) => applyThemeStarter(v, s))
+                  inputRef.current?.focus()
+                }}
+                className={
+                  isActive
+                    ? 'rounded-full border border-emerald-500 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-500/20'
+                    : 'rounded-full border border-[var(--line)] bg-[var(--bg-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--navy)] hover:border-[var(--emerald)] hover:bg-[var(--emerald-tint)]'
+                }
+              >
+                {s}
+              </button>
+            )
+          })}
         </div>
         <textarea
           ref={inputRef}

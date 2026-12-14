@@ -45,6 +45,8 @@ import {
   Download,
   Zap,
   Folder,
+  LayoutGrid,
+  GalleryHorizontal,
 } from 'lucide-react'
 import { createTemplateMaterial, detectTemplateType, getTemplateBadgeInfo, doctorTemplateUrl, type TemplateMaterial } from '@/lib/template-doctor'
 import CommunityPinboard from '@/components/students/CommunityPinboard'
@@ -280,6 +282,8 @@ export default function AssignmentsClient({
   const [collabSubmissions, setCollabSubmissions] = useState<SubmissionData[]>([])
   const [collabSearch, setCollabSearch] = useState('')
   const [collabFilter, setCollabFilter] = useState<'all' | 'active' | 'working' | 'submitted' | 'not_started'>('all')
+  const [collabViewMode, setCollabViewMode] = useState<'grid' | 'slide'>('grid')
+  const [collabSlideIndex, setCollabSlideIndex] = useState(0)
   const [collabInspectStudent, setCollabInspectStudent] = useState<StudentRosterItem | null>(null)
   const [collabGradeMastery, setCollabGradeMastery] = useState<number | null>(null)
   const [collabGradeScore, setCollabGradeScore] = useState<number | string>('')
@@ -398,7 +402,15 @@ export default function AssignmentsClient({
   const [studentSubmitSuccess, setStudentSubmitSuccess] = useState(false)
   const [studentSubmitError, setStudentSubmitError] = useState<string | null>(null)
   const [slateOpen, setSlateOpen] = useState(false)
-  const [slateMaterial, setSlateMaterial] = useState<{ id: string; title: string; url: string; type: string } | null>(null)
+  const [slateMaterial, setSlateMaterial] = useState<{
+    id: string
+    title: string
+    url: string
+    type: string
+    doctored_url?: string
+    allow_copy?: boolean
+    allow_whiteboard_annotation?: boolean
+  } | null>(null)
   const [enlargedImageUrl, setEnlargedImageUrl] = useState<string | null>(null)
 
   const existingSubmission = useMemo(() => {
@@ -454,6 +466,7 @@ export default function AssignmentsClient({
     setCollabAssignment(assignment)
     setCollabSearch('')
     setCollabFilter('all')
+    setCollabSlideIndex(0)
     setCollabInspectStudent(null)
   }
 
@@ -1710,6 +1723,12 @@ export default function AssignmentsClient({
                         <span>
                           {studentSub?.status === 'revision_requested'
                             ? 'Resubmit Work'
+                            : (assignment.submission_types?.includes('real_time_collab') || (assignment as any).type === 'real_time_collab')
+                            ? studentSub?.status === 'submitted'
+                              ? 'View Submitted Slate'
+                              : studentSub
+                              ? '✏️ Resume Live Slate'
+                              : '🎨 Open Live Slate'
                             : studentSub
                             ? 'View Submission'
                             : 'Submit Assignment'}
@@ -2288,6 +2307,30 @@ export default function AssignmentsClient({
                   {reviewAssignment.className || 'Class'} • {reviewAssignment.subject}
                 </p>
               </div>
+            </div>
+
+            {/* Mode Switcher: Submissions List vs Live Student Screens */}
+            <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 shadow-2xs">
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 rounded-md bg-white px-3 py-1 text-xs font-semibold text-slate-900 shadow-2xs"
+              >
+                <FileText className="h-3.5 w-3.5 text-slate-600" />
+                <span>Submissions List</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const a = reviewAssignment
+                  closeReviewTray()
+                  handleOpenCollabGrid(a)
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-white/60 transition"
+                title="Switch to Live Student Screens"
+              >
+                <Zap className="h-3.5 w-3.5 fill-amber-500 text-amber-600" />
+                <span>Live Student Screens</span>
+              </button>
             </div>
 
             {/* Quick hotkey indicators */}
@@ -2936,6 +2979,46 @@ export default function AssignmentsClient({
                   studentActiveAssignment.template_materials && studentActiveAssignment.template_materials.length > 0
                     ? studentActiveAssignment.template_materials
                     : ((studentActiveAssignment as any).templateMaterials || [])
+
+                const isRealTimeCollab =
+                  studentActiveAssignment.submission_types?.includes('real_time_collab') ||
+                  (studentActiveAssignment as any).type === 'real_time_collab'
+
+                if (isRealTimeCollab && materials.length === 0) {
+                  return (
+                    <div className="rounded-[13px] border border-blue-100 bg-gradient-to-br from-blue-50 to-slate-50 p-4">
+                      <div className="flex items-center gap-2 mb-3">
+                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-white shadow-xs text-xs font-bold border border-slate-200 text-indigo-600">
+                          ⚡
+                        </span>
+                        <span className="text-sm font-bold text-slate-900">Interactive Slate Canvas</span>
+                        <span className="ml-auto rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">Live Collab</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSlateMaterial({
+                            id: 'blank',
+                            title: 'Blank Canvas',
+                            type: 'generic',
+                            url: '',
+                            doctored_url: '',
+                            allow_copy: false,
+                            allow_whiteboard_annotation: true,
+                          })
+                          setSlateOpen(true)
+                        }}
+                        className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[11px] border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-100 transition shadow-2xs"
+                      >
+                        <PenLine className="h-4 w-4 shrink-0 text-emerald-700" />
+                        <div className="text-left">
+                          <div>{submissions.find(s => s.assignment_id === studentActiveAssignment?.id) ? '✏️ Resume My Slate' : '🎨 Start Working on My Slate'}</div>
+                          <div className="text-[10px] font-normal opacity-70">Draw &amp; annotate directly on your live canvas</div>
+                        </div>
+                      </button>
+                    </div>
+                  )
+                }
 
                 return materials.map((mat: TemplateMaterial) => {
                   const badge = getTemplateBadgeInfo(mat.type)
@@ -3854,7 +3937,32 @@ export default function AssignmentsClient({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-3">
+                  {/* Mode Switcher: Submissions List vs Live Student Screens */}
+                  <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 shadow-2xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const a = collabAssignment
+                        setCollabAssignment(null)
+                        openReviewTray(a)
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-white/60 transition"
+                      title="Switch to Submissions List"
+                    >
+                      <FileText className="h-3.5 w-3.5 text-slate-600" />
+                      <span>Submissions List</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1.5 rounded-md bg-white px-3 py-1 text-xs font-semibold text-slate-900 shadow-2xs"
+                      title="Live Student Screens"
+                    >
+                      <Zap className="h-3.5 w-3.5 fill-amber-500 text-amber-600" />
+                      <span>Live Student Screens</span>
+                    </button>
+                  </div>
+
                   <button
                     type="button"
                     onClick={() => setCollabAssignment(null)}
@@ -3866,88 +3974,57 @@ export default function AssignmentsClient({
                 </div>
               </div>
 
-              {/* Toolbar: Metric Pills, Filter tabs, Search */}
+              {/* Toolbar: Status Dropdown, View Mode Toggle, Search */}
               <div className="flex flex-wrap items-center justify-between border-b border-slate-200 bg-white px-6 py-3 gap-3">
-                {/* Metric pills as filter buttons */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCollabFilter('all')}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
-                      collabFilter === 'all'
-                        ? 'bg-[var(--navy)] text-white shadow-xs'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                    }`}
-                  >
-                    <span>All Students</span>
-                    <span className="rounded-full bg-black/10 px-1.5 py-0.2 text-[10px] font-bold">
-                      {studentStatusList.length}
-                    </span>
-                  </button>
+                <div className="flex flex-wrap items-center gap-3">
+                  {/* Status Dropdown */}
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-medium text-slate-500">Status:</span>
+                    <select
+                      value={collabFilter}
+                      onChange={(e) => {
+                        setCollabFilter(e.target.value as any)
+                        setCollabSlideIndex(0)
+                      }}
+                      className="rounded-[9px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs focus:border-[var(--navy)] focus:outline-hidden"
+                    >
+                      <option value="all">All Students ({studentStatusList.length})</option>
+                      <option value="active">Active Now ({activeCount})</option>
+                      <option value="working">Working ({workingCount})</option>
+                      <option value="submitted">Submitted ({submittedCount})</option>
+                      <option value="not_started">Not Started ({notStartedCount})</option>
+                    </select>
+                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setCollabFilter('active')}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
-                      collabFilter === 'active'
-                        ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                    }`}
-                  >
-                    <span className="h-2 w-2 rounded-full bg-emerald-500 animate-ping" />
-                    <span>Active Now</span>
-                    <span className="rounded-full bg-black/10 px-1.5 py-0.2 text-[10px] font-bold">
-                      {activeCount}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setCollabFilter('working')}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
-                      collabFilter === 'working'
-                        ? 'bg-amber-600 text-white shadow-xs'
-                        : 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100'
-                    }`}
-                  >
-                    <span className="h-2 w-2 rounded-full bg-amber-500" />
-                    <span>Working</span>
-                    <span className="rounded-full bg-black/10 px-1.5 py-0.2 text-[10px] font-bold">
-                      {workingCount}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setCollabFilter('submitted')}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
-                      collabFilter === 'submitted'
-                        ? 'bg-blue-600 text-white shadow-xs'
-                        : 'bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100'
-                    }`}
-                  >
-                    <CheckCircle2 className="h-3 w-3" />
-                    <span>Submitted</span>
-                    <span className="rounded-full bg-black/10 px-1.5 py-0.2 text-[10px] font-bold">
-                      {submittedCount}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setCollabFilter('not_started')}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
-                      collabFilter === 'not_started'
-                        ? 'bg-slate-700 text-white shadow-xs'
-                        : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
-                    }`}
-                  >
-                    <Circle className="h-2.5 w-2.5" />
-                    <span>Not Started</span>
-                    <span className="rounded-full bg-black/10 px-1.5 py-0.2 text-[10px] font-bold">
-                      {notStartedCount}
-                    </span>
-                  </button>
+                  {/* View Mode Toggle: Grid vs Slide View */}
+                  <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 shadow-2xs">
+                    <button
+                      type="button"
+                      onClick={() => setCollabViewMode('grid')}
+                      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                        collabViewMode === 'grid'
+                          ? 'bg-white text-slate-900 shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                      title="Grid View"
+                    >
+                      <LayoutGrid className="h-3.5 w-3.5" />
+                      <span>Grid</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCollabViewMode('slide')}
+                      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                        collabViewMode === 'slide'
+                          ? 'bg-white text-slate-900 shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                      title="Slide View"
+                    >
+                      <GalleryHorizontal className="h-3.5 w-3.5" />
+                      <span>Slide View</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Search box */}
@@ -3956,14 +4033,20 @@ export default function AssignmentsClient({
                   <input
                     type="text"
                     value={collabSearch}
-                    onChange={(e) => setCollabSearch(e.target.value)}
+                    onChange={(e) => {
+                      setCollabSearch(e.target.value)
+                      setCollabSlideIndex(0)
+                    }}
                     placeholder="Search student..."
                     className="w-full rounded-[9px] border border-slate-200 bg-slate-50 pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:border-[var(--navy)] focus:bg-white focus:outline-hidden"
                   />
                   {collabSearch && (
                     <button
                       type="button"
-                      onClick={() => setCollabSearch('')}
+                      onClick={() => {
+                        setCollabSearch('')
+                        setCollabSlideIndex(0)
+                      }}
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                     >
                       <X className="h-3 w-3" />
@@ -3972,17 +4055,17 @@ export default function AssignmentsClient({
                 </div>
               </div>
 
-              {/* Grid Content */}
-              <div className="flex-1 overflow-y-auto p-6 bg-slate-100/60">
-                {filteredStudents.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-20 text-center">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-200 text-slate-500 mb-3">
-                      <User className="h-6 w-6" />
-                    </div>
-                    <p className="text-sm font-semibold text-slate-700">No students match filter</p>
-                    <p className="text-xs text-slate-500 mt-1">Try resetting the filter or search query</p>
+              {/* Content Area: Grid View or Slide View */}
+              {filteredStudents.length === 0 ? (
+                <div className="flex-1 flex flex-col items-center justify-center py-20 text-center bg-slate-100/60">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-200 text-slate-500 mb-3">
+                    <User className="h-6 w-6" />
                   </div>
-                ) : (
+                  <p className="text-sm font-semibold text-slate-700">No students match filter</p>
+                  <p className="text-xs text-slate-500 mt-1">Try resetting the filter or search query</p>
+                </div>
+              ) : collabViewMode === 'grid' ? (
+                <div className="flex-1 overflow-y-auto p-6 bg-slate-100/60">
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                     {filteredStudents.map((item) => {
                       const { student, sub, boardDoc, snapshotUrl, strokeCount, statusKey, statusLabel } = item
@@ -4073,8 +4156,165 @@ export default function AssignmentsClient({
                       )
                     })}
                   </div>
-                )}
-              </div>
+                </div>
+              ) : (
+                /* Slide View */
+                <div className="flex-1 flex flex-col overflow-hidden bg-slate-100/60">
+                  {(() => {
+                    const safeSlideIndex = Math.max(0, Math.min(collabSlideIndex, filteredStudents.length - 1))
+                    const currentItem = filteredStudents[safeSlideIndex]
+                    if (!currentItem) return null
+                    const { student, sub, boardDoc, snapshotUrl, strokeCount, statusKey, statusLabel } = currentItem
+
+                    return (
+                      <>
+                        {/* Slide View Navigation Bar */}
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-2.5 shadow-2xs">
+                          <div className="flex items-center gap-3">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--navy)] text-xs font-bold text-white uppercase">
+                              {student.name.charAt(0)}
+                            </div>
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="text-sm font-bold text-slate-900">{student.name}</span>
+                                <span
+                                  className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                    statusKey === 'active'
+                                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                      : statusKey === 'working'
+                                      ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                      : statusKey === 'submitted'
+                                      ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                                      : 'bg-slate-100 text-slate-500 border border-slate-200'
+                                  }`}
+                                >
+                                  {statusKey === 'active' && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />}
+                                  {statusKey === 'working' && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />}
+                                  {statusKey === 'submitted' && <CheckCircle2 className="h-2.5 w-2.5 text-blue-600" />}
+                                  {statusKey === 'not_started' && <Circle className="h-2 w-2 text-slate-400" />}
+                                  {statusLabel}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-500">
+                                {strokeCount > 0 ? `${strokeCount} stroke${strokeCount === 1 ? '' : 's'} recorded` : 'No strokes yet'}
+                                {sub?.status === 'reviewed' && ' • Graded'}
+                                {sub?.status === 'revision_requested' && ' • Needs Revision'}
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Sequence controls & Inspect action */}
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={safeSlideIndex <= 0}
+                              onClick={() => setCollabSlideIndex((prev) => Math.max(0, prev - 1))}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
+                              title="Previous Student"
+                            >
+                              <ChevronLeft className="h-3.5 w-3.5" />
+                              <span>Prev</span>
+                            </button>
+                            <span className="text-xs font-bold text-slate-600 px-1">
+                              Student {safeSlideIndex + 1} of {filteredStudents.length}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={safeSlideIndex >= filteredStudents.length - 1}
+                              onClick={() => setCollabSlideIndex((prev) => Math.min(filteredStudents.length - 1, prev + 1))}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
+                              title="Next Student"
+                            >
+                              <span>Next</span>
+                              <ChevronRight className="h-3.5 w-3.5" />
+                            </button>
+                            <div className="h-4 w-px bg-slate-200 mx-1" />
+                            <button
+                              type="button"
+                              onClick={() => handleSelectCollabStudent(student)}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:opacity-95"
+                            >
+                              <span>Inspect & Grade →</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Broad Canvas Presentation */}
+                        <div className="flex-1 overflow-y-auto p-4 sm:p-6 flex flex-col items-center justify-between">
+                          <div
+                            onClick={() => handleSelectCollabStudent(student)}
+                            className="group relative max-w-5xl mx-auto w-full aspect-16/10 rounded-[13px] border border-slate-200 bg-white p-3 shadow-sm hover:shadow-md hover:border-slate-300 transition cursor-pointer flex items-center justify-center overflow-hidden"
+                          >
+                            {snapshotUrl ? (
+                              <img
+                                src={snapshotUrl}
+                                alt={`${student.name}'s slate`}
+                                className="h-full w-full object-contain bg-white rounded-lg"
+                              />
+                            ) : boardDoc && strokeCount > 0 ? (
+                              <div className="h-full w-full pointer-events-none p-2">
+                                <MiniBoard
+                                  template={boardDoc.template || 'blank'}
+                                  templatePrompts={boardDoc.templatePrompts}
+                                  backgroundUrl={boardDoc.backgroundUrl}
+                                  layers={[boardDoc.objects || []]}
+                                  label={`${student.name}'s board`}
+                                />
+                              </div>
+                            ) : (
+                              <div className="flex flex-col items-center justify-center p-8 text-center">
+                                <PenLine className="h-12 w-12 text-slate-300 mb-2" />
+                                <p className="text-sm font-semibold text-slate-600">Student canvas is currently blank</p>
+                                <p className="text-xs text-slate-400 mt-1">Strokes will automatically stream here as the student draws.</p>
+                              </div>
+                            )}
+
+                            {/* Hover overlay */}
+                            <div className="absolute inset-0 bg-slate-900/20 opacity-0 group-hover:opacity-100 transition flex items-center justify-center pointer-events-none">
+                              <span className="rounded-[9px] bg-white/95 px-3 py-1.5 text-xs font-bold text-slate-800 shadow-md">
+                                Click to Inspect & Grade →
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Filmstrip / Thumbnail Student Selector */}
+                          <div className="mt-4 max-w-5xl w-full flex items-center justify-center gap-1.5 overflow-x-auto py-1">
+                            {filteredStudents.map((sItem, idx) => {
+                              const isSelected = idx === safeSlideIndex
+                              return (
+                                <button
+                                  key={sItem.student.id}
+                                  type="button"
+                                  onClick={() => setCollabSlideIndex(idx)}
+                                  className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs transition ${
+                                    isSelected
+                                      ? 'bg-[var(--navy)] text-white shadow-xs font-bold'
+                                      : 'bg-white text-slate-600 hover:bg-slate-200/80 border border-slate-200 font-medium'
+                                  }`}
+                                  title={sItem.student.name}
+                                >
+                                  <span
+                                    className={`h-2 w-2 rounded-full ${
+                                      sItem.statusKey === 'active'
+                                        ? 'bg-emerald-500'
+                                        : sItem.statusKey === 'working'
+                                        ? 'bg-amber-500'
+                                        : sItem.statusKey === 'submitted'
+                                        ? 'bg-blue-500'
+                                        : 'bg-slate-300'
+                                    }`}
+                                  />
+                                  <span className="truncate max-w-[90px]">{sItem.student.name}</span>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      </>
+                    )
+                  })()}
+                </div>
+              )}
 
               {/* Student Inspection Modal */}
               {collabInspectStudent && (() => {

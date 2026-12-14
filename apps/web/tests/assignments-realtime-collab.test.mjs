@@ -81,12 +81,28 @@ test('Teacher Live Collab Grid polls submissions every 2.5s and renders live stu
   assert.match(assignmentsClientSrc, /Live Collab Grid •/)
   assert.match(assignmentsClientSrc, /Auto-syncing live \(2\.5s\)/)
 
-  // Status filtering: All, Active Now, Working, Submitted, Not Started
-  assert.match(assignmentsClientSrc, /All Students/)
-  assert.match(assignmentsClientSrc, /Active Now/)
-  assert.match(assignmentsClientSrc, /Working/)
-  assert.match(assignmentsClientSrc, /Submitted/)
-  assert.match(assignmentsClientSrc, /Not Started/)
+  // Status dropdown filter: All, Active Now, Working, Submitted, Not Started
+  assert.match(assignmentsClientSrc, /<select[\s\S]*?value=\{collabFilter\}/)
+  assert.match(assignmentsClientSrc, /<option value="all">All Students/)
+  assert.match(assignmentsClientSrc, /<option value="active">Active Now/)
+  assert.match(assignmentsClientSrc, /<option value="working">Working/)
+  assert.match(assignmentsClientSrc, /<option value="submitted">Submitted/)
+  assert.match(assignmentsClientSrc, /<option value="not_started">Not Started/)
+
+  // View mode switcher: Grid vs Slide View
+  assert.match(assignmentsClientSrc, /setCollabViewMode\('grid'\)/)
+  assert.match(assignmentsClientSrc, /setCollabViewMode\('slide'\)/)
+  assert.match(assignmentsClientSrc, /LayoutGrid/)
+  assert.match(assignmentsClientSrc, /GalleryHorizontal/)
+
+  // Slide View presentation: broader canvas, sequential navigation, student chips
+  assert.match(assignmentsClientSrc, /aspect-16\/10/)
+  assert.match(assignmentsClientSrc, /Student \{safeSlideIndex \+ 1\} of \{filteredStudents\.length\}/)
+  assert.match(assignmentsClientSrc, /setCollabSlideIndex/)
+
+  // Amalgamation with Submissions View (bidirectional mode switcher)
+  assert.match(assignmentsClientSrc, /Switch to Live Student Screens/)
+  assert.match(assignmentsClientSrc, /Switch to Submissions List/)
 
   // Student card renders MiniBoard preview from vector strokes
   assert.match(assignmentsClientSrc, /<MiniBoard/)
@@ -120,6 +136,8 @@ test('Student view opens directly into StudentAssignmentSlate for real_time_coll
   // Blank canvas fallback when no template material exists
   assert.match(assignmentsClientSrc, /id:\s*'blank'/)
   assert.match(assignmentsClientSrc, /title:\s*'Blank Canvas'/)
+  assert.match(assignmentsClientSrc, /isRealTimeCollab && materials\.length === 0/)
+  assert.match(assignmentsClientSrc, /🎨 Start Working on My Slate/)
   assert.match(studentDrawerSrc, /id:\s*'blank'/)
   assert.match(studentDrawerSrc, /title:\s*'Blank Canvas'/)
 })
@@ -129,6 +147,9 @@ test('Student view opens directly into StudentAssignmentSlate for real_time_coll
 test('Draft route records _updated_at and submitted_at for live tracking', () => {
   assert.match(draftRouteSrc, /updatedAnswers\._updated_at\s*=\s*new Date\(\)\.toISOString\(\)/)
   assert.match(draftRouteSrc, /submitted_at:\s*new Date\(\)\.toISOString\(\)/)
+  // Student lookup uses student_accounts table
+  assert.match(draftRouteSrc, /from\('student_accounts'\)/)
+  assert.match(draftRouteSrc, /account\?\.student_id/)
 })
 
 test('Submissions PATCH route supports studentId fallback for unsubmitted draft grading', () => {

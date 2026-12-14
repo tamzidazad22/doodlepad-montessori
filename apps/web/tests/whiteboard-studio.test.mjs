@@ -357,3 +357,68 @@ test('whiteboard client has session & date filters, prep for session, and sessio
   assert.match(client, /aria-label="Change session"/)
   assert.match(client, /handleOpenBoard/)
 })
+
+test('ThemePromptModal starter switching correctly replaces prefix and preserves custom question text', () => {
+  const client = read('src/app/(dashboard)/whiteboard/WhiteboardClient.tsx')
+
+  // Theme starters list verification
+  assert.deepEqual(wb.THEME_STARTERS, [
+    'Notice & Wonder',
+    'What if...',
+    'Why do you think...',
+    'How might we...',
+    'What do you notice about...',
+  ])
+
+  // 1. Empty value initial click -> sets starter with trailing space
+  assert.equal(wb.applyThemeStarter('', 'Notice & Wonder'), 'Notice & Wonder ')
+  assert.equal(wb.applyThemeStarter('   ', 'What if...'), 'What if... ')
+
+  // 2. Starter only (no custom text) -> switches to new starter with trailing space
+  assert.equal(wb.applyThemeStarter('Notice & Wonder', 'What if...'), 'What if... ')
+  assert.equal(wb.applyThemeStarter('Notice & Wonder ', 'What if...'), 'What if... ')
+  assert.equal(wb.applyThemeStarter('Notice & Wonder: ', 'What if...'), 'What if... ')
+  assert.equal(wb.applyThemeStarter('What if...', 'Why do you think...'), 'Why do you think... ')
+  assert.equal(wb.applyThemeStarter('What if... ', 'Why do you think...'), 'Why do you think... ')
+
+  // 3. Starter with custom question text -> replaces starter prefix, preserving custom text
+  assert.equal(
+    wb.applyThemeStarter('Notice & Wonder how plants grow', 'What if...'),
+    'What if... how plants grow'
+  )
+  assert.equal(
+    wb.applyThemeStarter('Notice & Wonder: how plants grow', 'What if...'),
+    'What if... how plants grow'
+  )
+  assert.equal(
+    wb.applyThemeStarter('What if... how plants grow', 'Why do you think...'),
+    'Why do you think... how plants grow'
+  )
+  assert.equal(
+    wb.applyThemeStarter('Why do you think... how plants grow', 'How might we...'),
+    'How might we... how plants grow'
+  )
+  assert.equal(
+    wb.applyThemeStarter('How might we... how plants grow', 'What do you notice about...'),
+    'What do you notice about... how plants grow'
+  )
+
+  // 4. Custom text without any starter prefix -> prepends starter
+  assert.equal(
+    wb.applyThemeStarter('how plants grow in the dark?', 'What if...'),
+    'What if... how plants grow in the dark?'
+  )
+  assert.equal(
+    wb.applyThemeStarter('Do fish sleep at night?', 'Notice & Wonder'),
+    'Notice & Wonder Do fish sleep at night?'
+  )
+
+  // 5. WhiteboardClient ThemePromptModal implementation checks:
+  // - Focuses textarea on pill click
+  assert.match(client, /inputRef\.current\?\.focus\(\)/)
+  // - Uses applyThemeStarter on click
+  assert.match(client, /applyThemeStarter/)
+  // - Active pill styling and visual feedback
+  assert.match(client, /border-emerald-500 bg-emerald-50 px-2\.5 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-500\/20/)
+  assert.match(client, /border-\[var\(--line\)\] bg-\[var\(--bg-soft\)\] px-2\.5 py-1 text-xs font-semibold text-\[var\(--navy\)\]/)
+})

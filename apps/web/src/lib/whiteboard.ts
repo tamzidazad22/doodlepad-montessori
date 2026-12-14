@@ -455,6 +455,51 @@ export function clearUnlocked(objects: BoardObject[]): BoardObject[] {
 
 // ---- Prompt templates (teacher-placed prompt objects that can be locked) -----------------------
 
+export const THEME_STARTERS = [
+  'Notice & Wonder',
+  'What if...',
+  'Why do you think...',
+  'How might we...',
+  'What do you notice about...',
+]
+
+export function applyThemeStarter(
+  value: string,
+  starter: string,
+  starters: readonly string[] = THEME_STARTERS,
+): string {
+  const trimmed = value.trim()
+  if (!trimmed) {
+    return starter + ' '
+  }
+
+  // Check if value already starts with any starter (sorted by length descending)
+  const sorted = [...starters].sort((a, b) => b.length - a.length)
+  const matched = sorted.find((s) => trimmed.startsWith(s) || value.startsWith(s))
+
+  if (matched) {
+    const source = trimmed.startsWith(matched) ? trimmed : value
+    const rest = source.slice(matched.length).replace(/^[\s:]+/, '')
+    return rest ? `${starter} ${rest}` : `${starter} `
+  }
+
+  // Also check without trailing punctuation / dots (e.g., 'What if' for 'What if...')
+  const matchedBase = sorted.find((s) => {
+    const base = s.replace(/\.+$/, '').trim()
+    return base.length > 0 && (trimmed.startsWith(base) || value.startsWith(base))
+  })
+
+  if (matchedBase) {
+    const base = matchedBase.replace(/\.+$/, '').trim()
+    const source = trimmed.startsWith(base) ? trimmed : value
+    const rest = source.slice(base.length).replace(/^[\s:.]+/, '')
+    return rest ? `${starter} ${rest}` : `${starter} `
+  }
+
+  // If value does not start with any starter: prepend s + ' ' + value.trim()
+  return `${starter} ${trimmed}`
+}
+
 /** Stable prefix of the Weekly Theme Question starter sticky. Used to recognise prompt objects. */
 export const THEME_PROMPT_PREFIX = '\u{1F4A1} Weekly Theme Question:\n'
 
