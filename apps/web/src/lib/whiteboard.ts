@@ -152,6 +152,8 @@ export type BoardDoc = {
   locked?: boolean
   /** Custom sentence starters for the sentence_frame template. */
   templatePrompts?: string[]
+  pushed_at?: string
+  pushed_by?: string
 }
 
 const COLOR_VALUES: string[] = [
@@ -330,6 +332,8 @@ export function deserializeBoard(input: unknown): BoardDoc {
     ...(d.collaborative === true ? { collaborative: true } : {}),
     ...(d.locked === true ? { locked: true } : {}),
     ...(templatePrompts.length > 0 ? { templatePrompts } : {}),
+    ...(typeof d.pushed_at === 'string' && d.pushed_at ? { pushed_at: d.pushed_at } : {}),
+    ...(typeof d.pushed_by === 'string' && d.pushed_by ? { pushed_by: d.pushed_by } : {}),
   }
 }
 
