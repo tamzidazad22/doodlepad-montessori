@@ -1708,50 +1708,20 @@ export default function AssignmentsClient({
       {/* Search & Filters */}
       {/* ------------------------------------------------------------- */}
       <div className="flex flex-col gap-3 rounded-[13px] border border-slate-200 bg-white p-3 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-        {/* Tabs */}
+        {/* Status Dropdown */}
         {!isStudent ? (
-          <div className="flex flex-wrap items-center gap-1">
-            <button
-              onClick={() => setActiveTab('all')}
-              className={`rounded-[9px] px-3 py-1.5 text-xs font-semibold transition-all ${
-                activeTab === 'all'
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
+          <div className="flex items-center gap-2">
+            <select
+              value={activeTab}
+              onChange={(e) => setActiveTab(e.target.value as 'all' | 'needs_review' | 'active' | 'archived')}
+              aria-label="Filter assignments by status"
+              className="rounded-[9px] border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs focus:border-slate-400 focus:outline-hidden cursor-pointer"
             >
-              All ({tabCounts.all})
-            </button>
-            <button
-              onClick={() => setActiveTab('needs_review')}
-              className={`inline-flex items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-xs font-semibold transition-all ${
-                activeTab === 'needs_review'
-                  ? 'bg-amber-500 text-white shadow-xs'
-                  : 'text-amber-800 hover:bg-amber-50'
-              }`}
-            >
-              <span className="h-2 w-2 rounded-full bg-amber-300" />
-              Needs Review ({tabCounts.needsReview})
-            </button>
-            <button
-              onClick={() => setActiveTab('active')}
-              className={`rounded-[9px] px-3 py-1.5 text-xs font-semibold transition-all ${
-                activeTab === 'active'
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              Active ({tabCounts.active})
-            </button>
-            <button
-              onClick={() => setActiveTab('archived')}
-              className={`rounded-[9px] px-3 py-1.5 text-xs font-semibold transition-all ${
-                activeTab === 'archived'
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              Archived ({tabCounts.archived})
-            </button>
+              <option value="all">All ({tabCounts.all})</option>
+              <option value="needs_review">Needs Review ({tabCounts.needsReview})</option>
+              <option value="active">Active ({tabCounts.active})</option>
+              <option value="archived">Archived ({tabCounts.archived})</option>
+            </select>
           </div>
         ) : (
           <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
