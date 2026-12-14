@@ -10,6 +10,7 @@ const readSource = (relPath) => fs.readFileSync(path.join(root, relPath), 'utf8'
 
 const routeSrc = readSource('src/app/api/learning-workspace/route.ts')
 const workspaceSrc = readSource('src/components/LearningWorkspace.tsx')
+const studentWorkspaceServerSrc = readSource('src/lib/student-workspace-server.ts')
 
 test('API route handles delete_session action with ownership verification and cascade deletions', () => {
   // Action check
@@ -22,16 +23,40 @@ test('API route handles delete_session action with ownership verification and ca
   assert.match(routeSrc, /\.from\('learning_sessions'\)/)
   assert.match(routeSrc, /\.eq\('school_id',\s*context\.schoolId\)/)
 
+  // Unlink foreign keys before deletion
+  assert.match(
+    routeSrc,
+    /\.from\('gradebook_scores'\)\s*\.update\(\{\s*session_id:\s*null\s*\}\)\s*\.eq\('session_id',\s*b\.id\)/,
+  )
+  assert.match(
+    routeSrc,
+    /\.from\('assignments'\)\s*\.update\(\{\s*session_id:\s*null\s*\}\)\s*\.eq\('session_id',\s*b\.id\)/,
+  )
+
   // Cascade deletion of child records and session
-  assert.match(routeSrc, /\.from\('learning_session_history'\)\.delete\(\)\.eq\('session_id',\s*b\.id\)/)
-  assert.match(routeSrc, /\.from\('learning_work'\)\.delete\(\)\.eq\('session_id',\s*b\.id\)/)
-  assert.match(routeSrc, /\.from\('learning_records'\)\.delete\(\)\.eq\('session_id',\s*b\.id\)/)
-  assert.match(routeSrc, /\.from\('family_learning_updates'\)\.delete\(\)\.eq\('session_id',\s*b\.id\)/)
-  assert.match(routeSrc, /\.from\('learning_files'\)\.delete\(\)\.eq\('session_id',\s*b\.id\)/)
-  assert.match(routeSrc, /\.from\('learning_sessions'\)\.delete\(\)\.eq\('id',\s*b\.id\)\.eq\('school_id',\s*context\.schoolId\)/)
+  assert.match(routeSrc, /\.from\('learning_session_history'\)\s*\.delete\(\)\s*\.eq\('session_id',\s*b\.id\)/)
+  assert.match(routeSrc, /\.from\('learning_work'\)\s*\.delete\(\)\s*\.eq\('session_id',\s*b\.id\)/)
+  assert.match(routeSrc, /\.from\('learning_records'\)\s*\.delete\(\)\s*\.eq\('session_id',\s*b\.id\)/)
+  assert.match(routeSrc, /\.from\('family_learning_updates'\)\s*\.delete\(\)\s*\.eq\('session_id',\s*b\.id\)/)
+  assert.match(routeSrc, /\.from\('learning_files'\)\s*\.delete\(\)\s*\.eq\('session_id',\s*b\.id\)/)
+  assert.match(
+    routeSrc,
+    /\.from\('learning_sessions'\)\s*\.delete\(\)\s*\.eq\('id',\s*b\.id\)\s*\.eq\('school_id',\s*context\.schoolId\)/,
+  )
+
+  // Error handling on deletion failure
+  assert.match(routeSrc, /if\s*\(delErr\)/)
+  assert.match(routeSrc, /return\s+NextResponse\.json\(\{\s*error:\s*delErr\.message\s*\|\|\s*'Could not delete session\.'\s*\},/s)
 
   // Success response
   assert.match(routeSrc, /NextResponse\.json\(\{\s*ok:\s*true,\s*deleted_id:\s*b\.id\s*\}\)/)
+})
+
+test('student workspace server filters out cancelled sessions', () => {
+  assert.match(
+    studentWorkspaceServerSrc,
+    /\.from\('learning_sessions'\)[\s\S]*?\.neq\('status',\s*'cancelled'\)/,
+  )
 })
 
 test('LearningWorkspace provides handleDeleteSession with confirmation and UI delete buttons', () => {

@@ -20,6 +20,7 @@ export async function loadStudentWorkspace(
     .select('*')
     .eq('school_id', student.school_id)
     .contains('student_ids', [student.id])
+    .neq('status', 'cancelled')
     .order('starts_at')
   if (sessionsRes.error) throw sessionsRes.error
   const sessions = (sessionsRes.data || []) as LearningSession[]

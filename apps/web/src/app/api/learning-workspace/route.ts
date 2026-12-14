@@ -209,13 +209,24 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Session not found or unauthorized.' }, { status: 404 })
       }
 
-      // Cascade delete child records
+      // Cascade delete child records and unlink foreign keys
+      await context.admin.from('gradebook_scores').update({ session_id: null }).eq('session_id', b.id)
+      await context.admin.from('assignments').update({ session_id: null }).eq('session_id', b.id)
       await context.admin.from('learning_session_history').delete().eq('session_id', b.id)
       await context.admin.from('learning_work').delete().eq('session_id', b.id)
       await context.admin.from('learning_records').delete().eq('session_id', b.id)
       await context.admin.from('family_learning_updates').delete().eq('session_id', b.id)
       await context.admin.from('learning_files').delete().eq('session_id', b.id)
-      await context.admin.from('learning_sessions').delete().eq('id', b.id).eq('school_id', context.schoolId)
+
+      const { error: delErr } = await context.admin
+        .from('learning_sessions')
+        .delete()
+        .eq('id', b.id)
+        .eq('school_id', context.schoolId)
+      if (delErr) {
+        console.error('Failed to delete learning_session:', delErr)
+        return NextResponse.json({ error: delErr.message || 'Could not delete session.' }, { status: 500 })
+      }
 
       return NextResponse.json({ ok: true, deleted_id: b.id })
     }
