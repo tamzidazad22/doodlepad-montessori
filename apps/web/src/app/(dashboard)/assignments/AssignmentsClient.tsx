@@ -2379,15 +2379,76 @@ export default function AssignmentsClient({
                         </div>
                       )}
 
-                      {activeReviewItem.submission.submission_type === 'voice_memo' && (
-                        <div className="flex items-center gap-3 rounded-[11px] border border-slate-200 bg-slate-50 p-4">
-                          <Volume2 className="h-8 w-8 text-indigo-600" />
-                          <div className="flex-1">
-                            <div className="text-xs font-semibold text-slate-800">Voice Memo</div>
-                            <div className="text-[11px] text-slate-500">Audio Recording (0:45)</div>
+                      {activeReviewItem.submission.submission_type === 'voice_memo' && (() => {
+                        const attachment = activeReviewItem.submission.attachments?.[0]
+                        const audioUrl =
+                          attachment?.url ||
+                          (activeReviewItem.submission.response &&
+                          (activeReviewItem.submission.response.startsWith('http') ||
+                            activeReviewItem.submission.response.startsWith('/api/learning-files'))
+                            ? activeReviewItem.submission.response
+                            : null)
+
+                        if (!audioUrl) {
+                          return (
+                            <div className="flex items-center gap-3 rounded-[11px] border border-slate-200 bg-slate-50 p-4">
+                              <Volume2 className="h-8 w-8 text-slate-400" />
+                              <div className="flex-1">
+                                <div className="text-xs font-semibold text-slate-800">Voice Memo</div>
+                                <div className="text-[11px] text-slate-500">
+                                  No audio recording file was attached to this submission.
+                                </div>
+                              </div>
+                            </div>
+                          )
+                        }
+
+                        return (
+                          <div className="rounded-[11px] border border-slate-200 bg-slate-50 p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <div className="flex items-center gap-3">
+                                <Volume2 className="h-8 w-8 text-indigo-600" />
+                                <div>
+                                  <div className="text-xs font-semibold text-slate-800">
+                                    {attachment?.name || 'Voice Memo Recording'}
+                                  </div>
+                                  <div className="text-[11px] text-slate-500">
+                                    Audio Recording
+                                    {attachment?.size ? ` • ${formatBytes(attachment.size)}` : ''}
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <a
+                                  href={audioUrl}
+                                  download={attachment?.name || 'voice-memo.webm'}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1.5 rounded-[9px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                  <span>Download</span>
+                                </a>
+                                <a
+                                  href={audioUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1.5 rounded-[9px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
+                                >
+                                  <ExternalLink className="h-3.5 w-3.5" />
+                                  <span>Open</span>
+                                </a>
+                              </div>
+                            </div>
+                            <audio
+                              controls
+                              src={audioUrl}
+                              preload="metadata"
+                              className="w-full h-11 rounded-lg mt-3 bg-slate-100"
+                            />
                           </div>
-                        </div>
-                      )}
+                        )
+                      })()}
 
                       {activeReviewItem.submission.submission_type === 'project_link' && (
                         <div className="rounded-[11px] border border-slate-200 bg-slate-50 p-4">
@@ -2408,7 +2469,12 @@ export default function AssignmentsClient({
                       {(activeReviewItem.submission.submission_type === 'text_journal' ||
                         (activeReviewItem.submission.response &&
                           activeReviewItem.submission.submission_type !== 'whiteboard_drawing' &&
-                          activeReviewItem.submission.submission_type !== 'draft')) && (
+                          activeReviewItem.submission.submission_type !== 'draft' &&
+                          !(
+                            activeReviewItem.submission.submission_type === 'voice_memo' &&
+                            (activeReviewItem.submission.response.startsWith('http') ||
+                              activeReviewItem.submission.response.startsWith('/api/learning-files'))
+                          ))) && (
                         <div className="prose prose-sm max-w-none text-slate-800">
                           <p className="whitespace-pre-wrap text-sm leading-relaxed">
                             {activeReviewItem.submission.response}

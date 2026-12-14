@@ -374,6 +374,12 @@ test('AssignmentsClient handles builder, speedgrader, and student station', () =
 
   // Student submission station
   assert.match(clientSrc, /Submit Assignment/)
+
+  // Voice memo review audio player & controls
+  assert.match(clientSrc, /activeReviewItem\.submission\.submission_type === 'voice_memo'/)
+  assert.match(clientSrc, /<audio[\s\S]*controls[\s\S]*src=\{audioUrl\}/)
+  assert.match(clientSrc, /voice-memo\.webm/)
+  assert.match(clientSrc, /No audio recording file was attached to this submission\./)
 })
 
 // -----------------------------------------------------------------------------
