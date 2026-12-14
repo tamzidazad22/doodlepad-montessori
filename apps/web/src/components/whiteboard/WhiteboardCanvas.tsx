@@ -646,6 +646,8 @@ export default function BoardCanvas({
   const [isPanning, setIsPanning] = useState(false)
   const isPanningRef = useRef(false)
   const panStartRef = useRef<{ startX: number; startY: number; scrollLeft: number; scrollTop: number } | null>(null)
+  const [isHoveringObject, setIsHoveringObject] = useState(false)
+  const initialCenteredRef = useRef(false)
   const [cssWidth, setCssWidth] = useState(900)
   const [textEdit, setTextEdit] = useState<TextEditState | null>(null)
   const textEditRef = useRef<TextEditState | null>(null)
@@ -773,13 +775,26 @@ export default function BoardCanvas({
         e.preventDefault()
         if (!onZoomChange) return
         const zoomDelta = -e.deltaY * 0.005
-        const nextZoom = Math.min(3, Math.max(0.25, Math.round((zoom + zoomDelta) * 100) / 100))
+        const nextZoom = Math.min(2.5, Math.max(1.0, Math.round((zoom + zoomDelta) * 100) / 100))
         onZoomChange(nextZoom)
       }
     }
     el.addEventListener('wheel', handleWheel, { passive: false })
     return () => el.removeEventListener('wheel', handleWheel)
   }, [zoom, onZoomChange])
+
+  // Initial / default centering: When mounted or when zoom > 1.0, center the scroll position of wrapRef
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el) return
+    const clientWidth = el.clientWidth
+    const clientHeight = el.clientHeight
+    if (!initialCenteredRef.current || zoom > 1.0) {
+      initialCenteredRef.current = true
+      el.scrollLeft = (scaledWidth - clientWidth) / 2
+      el.scrollTop = (scaledHeight - clientHeight) / 2
+    }
+  }, [zoom, scaledWidth, scaledHeight])
 
   const toBoard = (e: React.PointerEvent) => {
     const rect = canvasRef.current!.getBoundingClientRect()
@@ -936,7 +951,7 @@ export default function BoardCanvas({
 
       // Check if clicking near any resize corner handle of the selected object (locked objects never resize)
       if (currentSelected && currentBounds && currentSelected.locked !== true) {
-        const hitRadius = 14 / (scaledWidth / BOARD_WIDTH)
+        const hitRadius = Math.min(18, 14 / (scaledWidth / BOARD_WIDTH))
         const corners: { corner: ResizeCorner; cx: number; cy: number }[] = [
           { corner: 'tl', cx: currentBounds.x, cy: currentBounds.y },
           { corner: 'tr', cx: currentBounds.x + currentBounds.w, cy: currentBounds.y },
@@ -990,15 +1005,7 @@ export default function BoardCanvas({
         dragOffsetRef.current = { dx: 0, dy: 0 }
         return
       }
-      setTextEdit({
-        x: bx,
-        y: by,
-        value: '',
-        variant: tool === 'sticky' ? 'sticky' : 'text',
-        color,
-        size: 32,
-        ...(tool === 'sticky' ? { width: 220, height: 200 } : {}),
-      })
+      setTextEdit({ x: bx, y: by, value: '', variant: tool === 'sticky' ? 'sticky' : 'text', color, size: 32 })
       return
     }
 
@@ -1020,16 +1027,7 @@ export default function BoardCanvas({
     const target = findObjectAt(objects, bx, by)
     if (target && target.type === 'text') {
       setSelectedId(null)
-      setTextEdit({
-        x: target.x,
-        y: target.y,
-        value: target.text,
-        editId: target.id,
-        variant: target.variant,
-        color: target.color,
-        size: target.size,
-        ...(target.variant === 'sticky' ? { width: target.width ?? 220, height: target.height ?? 200 } : {}),
-      })
+      setTextEdit({ x: target.x, y: target.y, value: target.text, editId: target.id, variant: target.variant, color: target.color, size: target.size, ...(target.variant === 'sticky' ? { width: target.width ?? 220, height: target.height ?? 200 } : {}) })
     }
   }
 
@@ -1045,6 +1043,11 @@ export default function BoardCanvas({
     const { x: bx, y: by } = toBoard(e)
     onCursorMove?.(bx, by)
     if (readOnly) return
+
+    if (tool === 'select') {
+      const target = findObjectAt(objects, bx, by)
+      setIsHoveringObject(!!target && target.locked !== true)
+    }
 
     if (resizeRef.current) {
       const resized = resizeBoardObject(
@@ -1263,7 +1266,7 @@ export default function BoardCanvas({
   return (
     <div
       ref={wrapRef}
-      className={`w-full overflow-auto rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-1 ${className ?? 'min-h-[640px] h-[calc(100vh-190px)]'} ${
+      className={`w-full overflow-auto rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-1 ${className ?? 'max-h-[70vh]'} ${
         isPanning ? 'cursor-grabbing' : isSpacePressed || tool === 'pan' ? 'cursor-grab' : ''
       }`}
     >
@@ -1279,7 +1282,9 @@ export default function BoardCanvas({
               : readOnly
               ? 'cursor-default'
               : tool === 'select'
-              ? 'cursor-default'
+              ? isHoveringObject || dragRef.current
+                ? 'cursor-move'
+                : 'cursor-default'
               : tool === 'text' || tool === 'sticky'
               ? 'cursor-text'
               : 'cursor-crosshair'
@@ -1289,6 +1294,7 @@ export default function BoardCanvas({
           onPointerMove={onPointerMove}
           onPointerUp={finish}
           onPointerCancel={finish}
+          onPointerLeave={() => setIsHoveringObject(false)}
           onDoubleClick={onDoubleClick}
           onDragOver={onDragOver}
           onDrop={onDrop}

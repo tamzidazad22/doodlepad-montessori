@@ -714,8 +714,13 @@ export type ObjectBounds = { x: number; y: number; w: number; h: number }
 export function getObjectBounds(o: BoardObject): ObjectBounds | null {
   if (o.type === 'text') {
     if (o.variant === 'sticky') {
-      const w = o.width ?? 220
-      const h = o.height ?? 200
+      const minW = Math.max(160, Math.round(o.size * 4.8))
+      const minH = Math.max(120, Math.round(o.size * 3.6))
+      const lines = o.text.split('\n')
+      const contentW = Math.max(...lines.map((l) => l.length * o.size * 0.6), 60) + Math.max(36, Math.round(o.size * 1.1))
+      const contentH = lines.length * o.size * 1.35 + Math.max(32, Math.round(o.size * 1.0))
+      const w = o.width ?? Math.max(minW, contentW)
+      const h = o.height ?? Math.max(minH, contentH)
       return { x: o.x, y: o.y, w, h }
     }
     const lines = o.text.split('\n')

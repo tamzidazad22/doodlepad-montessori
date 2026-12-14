@@ -265,7 +265,7 @@ function Studio({
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [color, setColor] = useState<string>(BOARD_COLORS[0].value)
   const [width, setWidth] = useState(4)
-  const [zoom, setZoom] = useState(1)
+  const [zoom, setZoom] = useState(1.25)
   const [template, setTemplate] = useState<BoardTemplate>('blank')
   const [templatePrompts, setTemplatePrompts] = useState<string[]>(['I notice', 'I wonder', 'Because'])
   const [showPromptModal, setShowPromptModal] = useState(false)
@@ -1509,7 +1509,7 @@ function Studio({
               onChange={onChange}
               selectedId={selectedId}
               onSelectId={setSelectedId}
-              className={isFullscreen ? 'h-full flex-1 min-h-0' : 'min-h-[640px] h-[calc(100vh-190px)]'}
+              className={isFullscreen ? 'flex-1 min-h-0' : undefined}
             />
             {(feedback[self?.id ?? '']?.length ?? 0) > 0 && <p className="text-xs font-semibold text-[var(--emerald-dark)]">Your teacher left feedback on your board.</p>}
           </div>
@@ -1623,7 +1623,7 @@ function Studio({
         onChange={onChange}
         selectedId={selectedId}
         onSelectId={setSelectedId}
-        className={isFullscreen ? 'h-full flex-1 min-h-0' : 'min-h-[640px] h-[calc(100vh-190px)]'}
+        className={isFullscreen ? 'flex-1 min-h-0' : undefined}
       />
     </div>
   )
@@ -2703,7 +2703,7 @@ function Studio({
             zoom={zoom}
             onZoomChange={setZoom}
             onChange={(next) => changeFeedback((h) => commit(h, next))}
-            className="flex-1 min-h-0 min-h-[500px]"
+            className="flex-1 min-h-0"
           />
         </div>
       )}
