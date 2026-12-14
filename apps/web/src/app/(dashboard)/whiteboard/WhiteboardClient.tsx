@@ -2336,16 +2336,6 @@ function Studio({
           onClose={() => setShowPromptModal(false)}
         />
       )}
-      {boardToDelete && (
-        <DeleteBoardModal
-          title={boardToDelete.title}
-          onConfirm={() => {
-            saveMyBoards(myBoards.filter((x) => x.id !== boardToDelete!.id))
-            setBoardToDelete(null)
-          }}
-          onClose={() => setBoardToDelete(null)}
-        />
-      )}
       {showThemeModal && (
         <ThemePromptModal
           onSubmit={(q) => {
@@ -2592,6 +2582,16 @@ function Studio({
             </div>
           </DialogContent>
         </Dialog>
+      )}
+      {boardToDelete && (
+        <DeleteBoardModal
+          title={boardToDelete.title}
+          onConfirm={() => {
+            saveMyBoards(myBoards.filter((x) => x.id !== boardToDelete!.id))
+            setBoardToDelete(null)
+          }}
+          onClose={() => setBoardToDelete(null)}
+        />
       )}
     </div>
   )

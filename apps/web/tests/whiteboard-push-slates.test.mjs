@@ -426,3 +426,22 @@ test('WhiteboardClient displays pushedNotification banner', () => {
   assert.ok(clientSrc.includes('Teacher pushed updated activity material to your slate'), 'Should set notification text')
   assert.ok(clientSrc.includes('Dismiss'), 'Should have dismiss button for notification')
 })
+
+test('DeleteBoardModal is rendered outside the activeTab === canvas block', () => {
+  const canvasBlockMatch = clientSrc.match(/\{activeTab === 'canvas' && \(\s*<>/s)
+  assert.ok(canvasBlockMatch, 'Should have activeTab === canvas conditional block')
+  const canvasStart = canvasBlockMatch.index
+  let depth = 0
+  let canvasEnd = -1
+  for (let i = canvasStart; i < clientSrc.length; i++) {
+    if (clientSrc[i] === '{') depth++
+    else if (clientSrc[i] === '}') {
+      depth--
+      if (depth === 0) { canvasEnd = i; break }
+    }
+  }
+  assert.ok(canvasEnd > canvasStart, 'Should find end of canvas block')
+  const canvasBlock = clientSrc.slice(canvasStart, canvasEnd + 1)
+  assert.ok(!canvasBlock.includes('<DeleteBoardModal'), 'DeleteBoardModal must NOT be inside the activeTab === canvas block')
+  assert.ok(clientSrc.includes('<DeleteBoardModal'), 'DeleteBoardModal must exist in the component')
+})
