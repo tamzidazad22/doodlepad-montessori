@@ -226,7 +226,7 @@ test('filterNavigationByModules filters operator navigation when modules are dis
   )
 
   const students = filtered.find((g) => g.groupTitle === 'Students & Admissions')
-  assert.deepEqual(students.links.map((l) => l.label), ['Students', 'Families', 'Enrollment'])
+  assert.deepEqual(students.links.map((l) => l.label), ['Families', 'Students', 'Enrollment'])
 })
 
 test('filterNavigationByModules filters operator navigation when portfolios is disabled', () => {
@@ -252,12 +252,12 @@ test('filterNavigationByModules keeps enrollment and family groups when optional
   const visibility = withModulesOff(m.ARCHETYPE_PRESETS.microschool, ['communication', 'forms'])
   const filtered = nav.filterNavigationByModules(groups, visibility)
 
-  // Communication is disabled, so the whole Communication group is removed and Overview keeps Dashboard
-  assert.deepEqual(filtered[0].links.map((l) => l.label), ['Dashboard'])
+  // Communication is disabled, so the whole Communication group is removed and Overview keeps Dashboard and Profile
+  assert.deepEqual(filtered[0].links.map((l) => l.label), ['Dashboard', 'Profile'])
   assert.equal(filtered.some((g) => g.groupTitle === 'Communication'), false)
 
   const admissions = filtered.find((g) => g.groupTitle === 'Students & Admissions')
-  assert.deepEqual(admissions.links.map((l) => l.label), ['Students', 'Families', 'Enrollment'])
+  assert.deepEqual(admissions.links.map((l) => l.label), ['Families', 'Students', 'Enrollment'])
 })
 
 test('filterNavigationByModules filters teacher, student, and parent navigation', () => {
@@ -293,7 +293,7 @@ test('filterNavigationByModules filters teacher, student, and parent navigation'
   const studentGroups = nav.primaryNavigation('student')
   const studentFiltered = nav.filterNavigationByModules(studentGroups, m.ARCHETYPE_PRESETS.microschool)
   const myLearning = studentFiltered.find((g) => g.groupTitle === 'My Learning')
-  assert.deepEqual(myLearning.links.map((l) => l.label), ['Today', 'My Learning', 'My Work', 'Whiteboard', 'Assignments', 'Messages'])
+  assert.deepEqual(myLearning.links.map((l) => l.label), ['Today', 'My Learning', 'My Work', 'Whiteboard', 'Messages'])
 })
 
 test('settings exposes section links, a school model selector, and labeled optional feature controls', () => {

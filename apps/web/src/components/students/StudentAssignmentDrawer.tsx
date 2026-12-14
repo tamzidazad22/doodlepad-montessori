@@ -414,10 +414,10 @@ export default function StudentAssignmentDrawer({
     (hasStandaloneVideo ? 1 : 0)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-      <div className="relative flex max-h-[92vh] w-full max-w-2xl flex-col rounded-[14px] border border-slate-200 bg-white shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-2 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-xs">
+      <div className="relative flex max-h-[calc(100dvh-1rem)] sm:max-h-[92vh] w-full max-w-2xl flex-col rounded-[14px] border border-slate-200 bg-white shadow-2xl overflow-hidden">
         {/* Drawer Header */}
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3.5 sm:px-6 sm:py-4">
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
@@ -434,32 +434,33 @@ export default function StudentAssignmentDrawer({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            aria-label="Close assignment drawer"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 active:bg-slate-200 transition-colors"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Form Body or Graded Review View */}
         {currentSubmission?.status === 'reviewed' ? (
-          <div className="flex-1 space-y-5 overflow-y-auto p-6">
+          <div className="flex-1 space-y-5 overflow-y-auto overflow-x-hidden p-4 sm:p-6">
             <AssignmentReview
               submission={currentSubmission}
               assignmentTitle={assignment.title}
               points={(assignment as any).points}
             />
-            <div className="flex items-center justify-end border-t border-slate-200 pt-3">
+            <div className="sticky bottom-0 z-10 -mx-4 -mb-4 sm:-mx-6 sm:-mb-6 mt-6 flex items-center justify-end border-t border-slate-200 bg-white/95 px-4 py-3 sm:px-6 sm:py-3.5 backdrop-blur-xs">
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-[11px] bg-[var(--navy)] px-6 py-2 text-xs font-bold text-white shadow-xs hover:bg-[var(--navy-hover)]"
+                className="inline-flex min-h-11 w-full sm:w-auto items-center justify-center rounded-[11px] bg-[var(--navy)] px-6 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-[var(--navy-hover)]"
               >
                 Close
               </button>
             </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="flex-1 space-y-5 overflow-y-auto p-6">
+          <form onSubmit={handleSubmit} className="flex-1 space-y-5 overflow-y-auto overflow-x-hidden p-4 sm:p-6">
             {currentSubmission?.status === 'revision_requested' && (
               <AssignmentRevisionNotice submission={currentSubmission} />
             )}
@@ -694,7 +695,7 @@ export default function StudentAssignmentDrawer({
                             key={bg.id}
                             type="button"
                             onClick={() => setSelectedBackgroundId(bg.id)}
-                            className={`inline-flex items-center gap-1.5 rounded-[9px] border px-3 py-1.5 text-xs font-medium transition ${
+                            className={`inline-flex min-h-11 items-center gap-1.5 rounded-[11px] border px-3.5 py-2 text-xs font-medium transition ${
                               selectedBackgroundId === bg.id
                                 ? 'border-[var(--navy)] bg-[var(--navy)] text-white shadow-2xs font-semibold'
                                 : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
@@ -1288,19 +1289,19 @@ export default function StudentAssignmentDrawer({
             </div>
 
             {/* Actions */}
-            <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-3">
+            <div className="sticky bottom-0 z-10 -mx-4 -mb-4 sm:-mx-6 sm:-mb-6 mt-6 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 border-t border-slate-200 bg-white/95 px-4 py-3 sm:px-6 sm:py-3.5 backdrop-blur-xs">
               <button
                 type="button"
                 onClick={onClose}
                 disabled={submitting}
-                className="rounded-[11px] border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                className="inline-flex min-h-11 w-full sm:w-auto items-center justify-center rounded-[11px] border border-slate-200 px-5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={submitting || photoUploading || fileUploading || videoUploading}
-                className="rounded-[11px] bg-[var(--navy)] px-6 py-2 text-xs font-bold text-white shadow-xs hover:bg-[var(--navy-hover)] disabled:opacity-50"
+                className="inline-flex min-h-11 w-full sm:w-auto items-center justify-center rounded-[11px] bg-[var(--navy)] px-6 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-[var(--navy-hover)] disabled:opacity-50"
               >
                 {submitting
                   ? 'Submitting Work...'

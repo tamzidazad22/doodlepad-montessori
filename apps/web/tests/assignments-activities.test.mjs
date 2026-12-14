@@ -60,13 +60,13 @@ test('primaryNavigation includes /assignments for teacher_guide', () => {
   assert.equal(link.section, 'assignments')
 })
 
-test('primaryNavigation includes /assignments for student', () => {
+test('primaryNavigation streamlines student navigation to /student-work without redundant /assignments', () => {
   const groups = nav.primaryNavigation('student')
   const links = groups.flatMap((g) => g.links)
   const link = links.find((l) => l.href === '/assignments')
-  assert.ok(link, 'Assignments link must exist for student')
-  assert.equal(link.label, 'Assignments')
-  assert.equal(link.section, 'assignments')
+  assert.equal(link, undefined, 'Redundant /assignments link must not exist for student')
+  const workLink = links.find((l) => l.href === '/student-work')
+  assert.ok(workLink, 'Unified My Work link must exist for student')
 })
 
 test('filterNavigationByModules respects curriculum and curriculum.assignments visibility', () => {
@@ -549,15 +549,14 @@ test('POST & PATCH assignment routes propagate error.message to client response'
 // -----------------------------------------------------------------------------
 // 12. Template Materials Mapping & Learning Files Access
 // -----------------------------------------------------------------------------
-test('assignments page maps template_materials for student and operator/teacher roles', () => {
+test('assignments page redirects student to /student-work and maps template_materials for operator/teacher roles', () => {
   const pageSrc = read('src/app/(dashboard)/assignments/page.tsx')
 
-  // Student role mapping includes template_materials
-  assert.match(pageSrc, /template_materials:\s*\(a\.template_materials as AssignmentData\['template_materials'\]\)\s*\?\?\s*\[\]/)
+  // Student role redirects cleanly to unified My Work
+  assert.match(pageSrc, /if\s*\(role\s*===\s*'student'\)\s*\{\s*redirect\('\/student-work'\)/)
 
-  // Both student and operator/teacher mappings preserve template_materials
-  const occurrences = pageSrc.match(/template_materials:\s*\(a\.template_materials/g)
-  assert.ok(occurrences && occurrences.length >= 2, 'Must map template_materials in both student and teacher/operator assignment mappings')
+  // Operator/teacher mapping preserves template_materials
+  assert.match(pageSrc, /template_materials:\s*\(a\.template_materials as AssignmentData\['template_materials'\]\)\s*\?\?\s*\[\]/)
 })
 
 test('parent assignments page maps template_materials in children data', () => {

@@ -47,3 +47,19 @@ test('on /student-work/whiteboard only Whiteboard link is active', () => {
   assert.equal(activeLinks.length, 1, 'Exactly one link must be active on /student-work/whiteboard')
   assert.equal(activeLinks[0].label, 'Whiteboard')
 })
+
+test('student primaryNavigation has clean streamlined links without redundant /assignments', () => {
+  const groups = n.primaryNavigation('student')
+  assert.equal(groups.length, 1)
+  assert.equal(groups[0].groupTitle, 'My Learning')
+  assert.deepEqual(
+    groups[0].links.map((l) => ({ href: l.href, label: l.label, section: l.section })),
+    [
+      { href: '/student-home', label: 'Today', section: 'today' },
+      { href: '/student-learning', label: 'My Learning', section: 'learning' },
+      { href: '/student-work', label: 'My Work', section: 'work' },
+      { href: '/student-work/whiteboard', label: 'Whiteboard', section: 'whiteboard' },
+      { href: '/student-messages', label: 'Messages', section: 'messages' },
+    ],
+  )
+})

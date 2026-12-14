@@ -154,6 +154,11 @@ export function Sidebar({
   const displaySchoolName = schoolName?.trim() || 'School portal'
   const { isCollapsed, toggleSidebar } = useSidebar()
 
+  // Ensure mobile drawer automatically closes on navigation route change
+  useEffect(() => {
+    setOpen(false)
+  }, [path, tab])
+
   useEffect(() => {
     const desktopQuery = window.matchMedia('(min-width: 768px)')
     const syncDesktopState = () => setIsDesktop(desktopQuery.matches)
@@ -488,7 +493,7 @@ export function Sidebar({
           if (isActive) resetToDefault(e, l.section, l.href)
         }}
         aria-current={isActive ? 'page' : undefined}
-        className={`flex min-h-11 items-center rounded-lg text-sm font-medium transition-colors ${
+        className={`flex min-h-11 items-center rounded-lg text-sm font-medium touch-manipulation select-none transition-colors ${
           isCollapsed
             ? 'relative gap-3 px-4 py-2.5 md:gap-0 md:justify-center md:px-0 md:py-2.5'
             : 'relative gap-3 px-4 py-2.5'
@@ -540,8 +545,9 @@ export function Sidebar({
 
       {open && (
         <button
+          type="button"
           aria-label="Close navigation"
-          className="fixed inset-0 z-40 bg-slate-900/40 md:hidden"
+          className="fixed inset-0 z-40 bg-slate-900/40 touch-none select-none md:hidden"
           onClick={() => setOpen(false)}
         />
       )}
@@ -552,7 +558,7 @@ export function Sidebar({
         onKeyDown={(event) => {
           if (event.key === 'Escape') setOpen(false)
         }}
-        className={`fixed left-0 top-0 z-50 h-dvh max-w-[85vw] flex-col overscroll-contain bg-[var(--navy)] transition-[width] duration-200 ease-in-out ${
+        className={`fixed left-0 top-0 z-50 h-dvh max-w-[85vw] flex-col overscroll-contain bg-[var(--navy)] touch-manipulation pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] transition-[width] duration-200 ease-in-out ${
           isCollapsed ? 'w-60 md:w-16' : 'w-60'
         } ${open ? 'flex' : 'hidden md:flex'}`}
       >
@@ -801,7 +807,7 @@ export function Sidebar({
                       aria-controls={contentId}
                       aria-expanded={isOpen}
                       onClick={() => toggleSection(groupKey)}
-                      className={`group flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-400/50 ${
+                      className={`group flex min-h-11 w-full items-center justify-between rounded-md px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider touch-manipulation transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-400/50 ${
                         isCollapsed ? 'md:hidden' : ''
                       } ${
                         groupActive
@@ -889,7 +895,7 @@ export function Sidebar({
               }}
               aria-label="Open Copilot"
               title="Copilot (⌘J)"
-              className={`flex w-full items-center justify-between rounded-lg px-4 py-2.5 text-sm font-medium text-slate-400 transition-colors hover:bg-white/5 hover:text-white ${
+              className={`flex min-h-11 w-full items-center justify-between rounded-lg px-4 py-2.5 text-sm font-medium text-slate-400 touch-manipulation transition-colors hover:bg-white/5 hover:text-white ${
                 isCollapsed ? 'md:justify-center md:px-0' : ''
               }`}
             >
@@ -913,7 +919,7 @@ export function Sidebar({
               aria-current={section === 'account' ? 'page' : undefined}
               title="Account"
               aria-label="Account"
-              className={`flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors ${
+              className={`flex min-h-11 items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium touch-manipulation transition-colors ${
                 isCollapsed ? 'md:justify-center md:gap-0 md:px-0' : ''
               } ${
                 section === 'account'
@@ -929,7 +935,7 @@ export function Sidebar({
             onClick={signOut}
             title="Sign out"
             aria-label="Sign out"
-            className={`flex w-full items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium text-slate-400 transition-colors hover:text-white ${
+            className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium text-slate-400 touch-manipulation transition-colors hover:text-white ${
               isCollapsed ? 'md:justify-center md:gap-0 md:px-0' : ''
             }`}
           >
@@ -942,7 +948,7 @@ export function Sidebar({
               onClick={toggleSidebar}
               aria-label="Expand sidebar"
               title="Expand sidebar (⌘B)"
-              className="hidden w-full items-center justify-center rounded-lg py-2.5 text-slate-400 transition-colors hover:bg-white/5 hover:text-white md:flex"
+              className="hidden min-h-11 w-full items-center justify-center rounded-lg py-2.5 text-slate-400 transition-colors hover:bg-white/5 hover:text-white md:flex"
             >
               <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
             </button>

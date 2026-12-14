@@ -132,7 +132,7 @@ test('student work belongs under My Learning', () => {
   )
   assert.deepEqual(
     groups.flatMap((g) => g.links).map((l) => l.label),
-    ['Today', 'My Learning', 'My Work', 'Whiteboard', 'Assignments', 'Messages'],
+    ['Today', 'My Learning', 'My Work', 'Whiteboard', 'Messages'],
   )
   assert.equal(n.navigationSection('student', '/student-work'), 'work')
   assert.equal(n.navigationSection('student', '/student-routine'), 'today')

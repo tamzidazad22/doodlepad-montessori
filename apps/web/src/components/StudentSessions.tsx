@@ -269,7 +269,7 @@ export default function StudentSessions({
                       href={liveMeetings[s.id].meet_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-bold text-white shadow hover:bg-emerald-600 transition-colors"
+                      className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-bold text-white shadow hover:bg-emerald-600 transition-colors sm:w-auto"
                     >
                       <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
                       Online Session is Live — Join Now
