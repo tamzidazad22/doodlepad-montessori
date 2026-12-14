@@ -375,13 +375,21 @@ export default function StudentAssignmentDrawer({
   )
 
   // Consolidated submission option tabs
+  const allowedTypes = Array.isArray(assignment.submission_types) && assignment.submission_types.length > 0 ? (assignment.submission_types as string[]) : ['text_journal', 'document_pdf'];
+  const isVideoAllowed = allowedTypes.includes('recorded_video') || allowedTypes.includes('video');
+  const isFileAllowed = allowedTypes.includes('document_pdf') || allowedTypes.includes('file') || allowedTypes.includes('document') || allowedTypes.includes('pdf');
+  const isPhotoAllowed = allowedTypes.includes('photo_evidence') || allowedTypes.includes('photo') || allowedTypes.includes('image');
+  const isLinkAllowed = allowedTypes.includes('project_link') || allowedTypes.includes('link') || allowedTypes.includes('url');
+  const isVoiceAllowed = allowedTypes.includes('voice_memo') || allowedTypes.includes('voice') || allowedTypes.includes('audio');
+  const isSlateAllowed = allowedTypes.includes('whiteboard_drawing') || allowedTypes.includes('draw') || allowedTypes.includes('real_time_collab');
+
   const submissionTabs: Array<{ id: SubmissionTab; label: string; icon: React.ReactNode }> = [
     { id: 'type', label: 'Type', icon: <PenLine className="h-4 w-4" /> },
-    { id: 'slate', label: 'Open My Slate', icon: <PenTool className="h-4 w-4" /> },
-    { id: 'file', label: 'Upload File', icon: <Upload className="h-4 w-4" /> },
-    { id: 'link', label: 'Add Link', icon: <Globe className="h-4 w-4" /> },
-    { id: 'voice', label: 'Record Voice', icon: <Mic className="h-4 w-4" /> },
-    { id: 'video', label: 'Record Video', icon: <Video className="h-4 w-4" /> },
+    ...(isSlateAllowed ? [{ id: 'slate' as const, label: 'Open My Slate', icon: <PenTool className="h-4 w-4" /> }] : []),
+    ...(isFileAllowed || isPhotoAllowed ? [{ id: 'file' as const, label: 'Upload File', icon: <Upload className="h-4 w-4" /> }] : []),
+    ...(isLinkAllowed ? [{ id: 'link' as const, label: 'Add Link', icon: <Globe className="h-4 w-4" /> }] : []),
+    ...(isVoiceAllowed ? [{ id: 'voice' as const, label: 'Record Voice', icon: <Mic className="h-4 w-4" /> }] : []),
+    ...(isVideoAllowed ? [{ id: 'video' as const, label: 'Record Video', icon: <Video className="h-4 w-4" /> }] : []),
     ...(hasQuiz ? [{ id: 'quiz' as const, label: 'Quiz', icon: <HelpCircle className="h-4 w-4" /> }] : []),
   ]
 

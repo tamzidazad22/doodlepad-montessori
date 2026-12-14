@@ -43,6 +43,9 @@ export type StudentAssignmentSlateProps = {
     instructions?: string
     objectives?: string[]
     template_materials?: SlateTemplateMaterial[]
+    type?: string
+    due_date?: string | null
+    submission_types?: string[]
   }
   templateMaterial?: SlateTemplateMaterial
   templateMaterials?: SlateTemplateMaterial[]
@@ -236,6 +239,9 @@ export default function StudentAssignmentSlate({
         ? 'Saved to cloud'
         : 'Unsaved changes'
 
+  const isCollab = assignment.type === 'real_time_collab' || assignment.submission_types?.includes('real_time_collab')
+  const isPastTimeLimit = isCollab && !!assignment.due_date && new Date(assignment.due_date).getTime() < Date.now()
+
   const saveLabelClass =
     saveStatus === 'saved'
       ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
@@ -306,12 +312,19 @@ export default function StudentAssignmentSlate({
         <button
           type="button"
           onClick={handleSubmit}
-          disabled={submitting}
+          disabled={submitting || isPastTimeLimit}
           className="rounded-[9px] bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
         >
           {submitting ? 'Submitting…' : 'Turn In Assignment'}
         </button>
       </header>
+
+      {/* Banner */}
+      {isPastTimeLimit && (
+        <div className="bg-rose-100 border-b border-rose-200 p-2 text-center text-xs font-semibold text-rose-800">
+          Collab session has ended. Canvas is locked.
+        </div>
+      )}
 
       {/* Instructions panel */}
       {instructionsOpen && (
@@ -344,6 +357,7 @@ export default function StudentAssignmentSlate({
               <button
                 key={id}
                 type="button"
+                disabled={isPastTimeLimit}
                 onClick={() => setTool(id)}
                 className={`inline-flex items-center gap-1 rounded-[9px] px-2.5 py-1.5 text-[11px] font-semibold ${
                   tool === id
@@ -365,6 +379,7 @@ export default function StudentAssignmentSlate({
               <button
                 key={c.value}
                 type="button"
+                disabled={isPastTimeLimit}
                 onClick={() => setColor(c.value)}
                 title={c.label}
                 className={`h-6 w-6 rounded-full border-2 transition-transform hover:scale-110 ${
@@ -383,6 +398,7 @@ export default function StudentAssignmentSlate({
               <button
                 key={s.value}
                 type="button"
+                disabled={isPastTimeLimit}
                 onClick={() => setStrokeWidth(s.value)}
                 className={`rounded-[7px] px-2 py-1 text-[10px] font-semibold ${
                   strokeWidth === s.value
@@ -402,7 +418,7 @@ export default function StudentAssignmentSlate({
             <button
               type="button"
               onClick={handleUndo}
-              disabled={!canUndo(history)}
+              disabled={!canUndo(history) || isPastTimeLimit}
               title="Undo"
               className="rounded-[9px] border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
             >
@@ -411,7 +427,7 @@ export default function StudentAssignmentSlate({
             <button
               type="button"
               onClick={handleRedo}
-              disabled={!canRedo(history)}
+              disabled={!canRedo(history) || isPastTimeLimit}
               title="Redo"
               className="rounded-[9px] border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
             >
@@ -420,6 +436,7 @@ export default function StudentAssignmentSlate({
             <button
               type="button"
               onClick={handleClear}
+              disabled={isPastTimeLimit}
               title="Clear board"
               className="inline-flex items-center gap-1 rounded-[9px] border border-rose-200 px-2 py-1.5 text-[11px] font-medium text-rose-600 hover:bg-rose-50"
             >
@@ -439,6 +456,7 @@ export default function StudentAssignmentSlate({
             color={color}
             width={strokeWidth}
             zoom={1}
+            readOnly={isPastTimeLimit}
             onChange={handleChange}
             className="max-h-full h-full shadow-lg border-slate-300"
           />

@@ -851,6 +851,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     setDirty(true)
   }
   const [generatingSessionMeet, setGeneratingSessionMeet] = useState(false)
+  const [generateSessionMeetError, setGenerateSessionMeetError] = useState<string | null>(null)
   const applyMeetingUrlToSession = (url: string) => {
     setSession((curr) => {
       if (!curr) return null
@@ -880,14 +881,17 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
   }
   const handleGenerateSessionMeet = async () => {
     setGeneratingSessionMeet(true)
+    setGenerateSessionMeetError(null)
     try {
       const res = await fetch('/api/integrations/google/generate-meet', { method: 'POST' })
       const data = await res.json()
-      if (data?.meetUrl) {
+      if (!res.ok || data.error) {
+        setGenerateSessionMeetError(data.error || 'Failed to generate Meet link')
+      } else if (data?.meetUrl) {
         applyMeetingUrlToSession(data.meetUrl)
       }
-    } catch {
-      // ignore
+    } catch (e: any) {
+      setGenerateSessionMeetError(e.message || 'An error occurred')
     } finally {
       setGeneratingSessionMeet(false)
     }
@@ -2456,7 +2460,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                             <Button
                               type="button"
                               variant="outline"
-                              disabled={generatingSessionMeet || Boolean(currentMeetUrl?.trim())}
+                              disabled={generatingSessionMeet || Boolean(currentMeetUrl?.trim()) || !googleStatus?.connected}
                               onClick={() => void handleGenerateSessionMeet()}
                               className="shrink-0 gap-1.5 border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 hover:text-emerald-900 font-medium text-xs h-9 px-3 disabled:opacity-50 disabled:pointer-events-none"
                             >
@@ -2471,6 +2475,14 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                               {generatingSessionMeet ? 'Generating…' : 'Generate Google Meet Link'}
                             </Button>
                           </div>
+                          {generateSessionMeetError && (
+                            <p className="text-[11px] text-red-600 font-medium mt-1.5">{generateSessionMeetError}</p>
+                          )}
+                          {!googleStatus?.connected && !currentMeetUrl && (
+                            <p className="text-[11px] text-slate-500 font-medium mt-1.5 flex items-center gap-1">
+                              <Info className="h-3 w-3" /> Connect Google above to generate Meet links
+                            </p>
+                          )}
                           {provider && (
                             <span
                               className="text-xs font-semibold flex items-center gap-1"

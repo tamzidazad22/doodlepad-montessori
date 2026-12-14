@@ -2919,6 +2919,14 @@ export default function AssignmentsClient({
         const isReviewed = studentSub?.status === 'reviewed'
         const isRevisionRequested = studentSub?.status === 'revision_requested'
 
+        const allowedTypes = Array.isArray(studentActiveAssignment.submission_types) && studentActiveAssignment.submission_types.length > 0 ? (studentActiveAssignment.submission_types as string[]) : ['text_journal', 'document_pdf'];
+        const isVideoAllowed = allowedTypes.includes('recorded_video') || allowedTypes.includes('video');
+        const isFileAllowed = allowedTypes.includes('document_pdf') || allowedTypes.includes('file') || allowedTypes.includes('document') || allowedTypes.includes('pdf');
+        const isPhotoAllowed = allowedTypes.includes('photo_evidence') || allowedTypes.includes('photo') || allowedTypes.includes('image');
+        const isLinkAllowed = allowedTypes.includes('project_link') || allowedTypes.includes('link') || allowedTypes.includes('url');
+        const isVoiceAllowed = allowedTypes.includes('voice_memo') || allowedTypes.includes('voice') || allowedTypes.includes('audio');
+        const isDrawAllowed = allowedTypes.includes('whiteboard_drawing') || allowedTypes.includes('draw');
+
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-0 backdrop-blur-xs sm:p-4">
             <div className="relative flex h-[100dvh] w-full max-w-2xl flex-col border border-slate-200 bg-white shadow-2xl sm:h-auto sm:max-h-[90vh] sm:rounded-[13px]">
@@ -3120,7 +3128,7 @@ export default function AssignmentsClient({
                     <span>Type</span>
                   </button>
 
-                  <button
+                  {isDrawAllowed && (<button
                     type="button"
                     disabled={studentPhotoUploading || studentSubmitting}
                     onClick={() => {
@@ -3135,9 +3143,9 @@ export default function AssignmentsClient({
                   >
                     <PenTool className="h-3.5 w-3.5" />
                     <span>Draw</span>
-                  </button>
+                  </button>)}
 
-                  <button
+                  {isVoiceAllowed && (<button
                     type="button"
                     disabled={studentPhotoUploading || studentSubmitting}
                     onClick={() => {
@@ -3152,7 +3160,7 @@ export default function AssignmentsClient({
                   >
                     <Mic className="h-3.5 w-3.5" />
                     <span>Record voice</span>
-                  </button>
+                  </button>)}
 
                   {((studentActiveAssignment.quiz_questions && studentActiveAssignment.quiz_questions.length > 0) ||
                     (studentActiveAssignment.submission_types as string[])?.includes('live_quiz')) && (
@@ -3514,6 +3522,8 @@ export default function AssignmentsClient({
               </div>
 
               {/* Photo of Physical Work Section */}
+              {isPhotoAllowed && (
+
               <div className="space-y-3 rounded-[12px] border border-slate-200 bg-white p-4">
                 <div className="flex items-center gap-2">
                   <Camera className="h-4 w-4 text-[var(--navy)]" />
@@ -3591,9 +3601,11 @@ export default function AssignmentsClient({
                     Take or choose a photo before you submit your work.
                   </p>
                 )}
-              </div>
+              </div>)}
 
               {/* Resources and Files Section */}
+              {(isFileAllowed || isVideoAllowed || isLinkAllowed) && (
+
               <div className="space-y-4 rounded-[12px] border border-slate-200 bg-white p-4">
                 <div className="flex items-center gap-2">
                   <Folder className="h-4 w-4 text-[var(--navy)]" />
@@ -3656,6 +3668,8 @@ export default function AssignmentsClient({
                 ) : null}
 
                 {/* Attach Document / PDF */}
+                {isFileAllowed && (
+
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-slate-700">
                     Attach Document / PDF
@@ -3678,8 +3692,11 @@ export default function AssignmentsClient({
                     Upload PDF, Word document, or text file up to 10MB.
                   </p>
                 </div>
+                )}
 
                 {/* Video Camera Recorder & Video File */}
+                {isVideoAllowed && (
+
                 <div className="space-y-2 pt-2 border-t border-slate-100">
                   <label className="block text-xs font-semibold text-slate-700">
                     Record with Camera or Upload Video
@@ -3706,8 +3723,11 @@ export default function AssignmentsClient({
                     </label>
                   </div>
                 </div>
+                )}
 
                 {/* Project or Video Link */}
+                {isLinkAllowed && (
+
                 <div className="space-y-1.5 pt-2 border-t border-slate-100">
                   <label className="block text-xs font-semibold text-slate-700">
                     Add Web Link or Video Link (YouTube, Loom, Google Drive, Vimeo)
@@ -3735,7 +3755,8 @@ export default function AssignmentsClient({
                     )}
                   </div>
                 </div>
-              </div>
+                )}
+              </div>)}
 
 
 

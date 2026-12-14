@@ -15,6 +15,7 @@ export interface DatePickerProps {
   required?: boolean
   id?: string
   align?: 'left' | 'right'
+  side?: 'top' | 'bottom'
 }
 
 const DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
@@ -59,6 +60,7 @@ export function DatePicker({
   disabled,
   id,
   align = 'left',
+  side = 'bottom',
 }: DatePickerProps) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -188,7 +190,8 @@ export function DatePicker({
 
       {open && (
         <div className={cn(
-          'absolute top-full z-50 mt-1.5 w-[320px] rounded-xl border border-[var(--line)] bg-white shadow-xl shadow-slate-200/80 animate-in fade-in-0 zoom-in-95',
+          'absolute z-50 w-[320px] rounded-xl border border-[var(--line)] bg-white shadow-xl shadow-slate-200/80 animate-in fade-in-0 zoom-in-95',
+          side === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
           align === 'right' ? 'right-0' : 'left-0'
         )}>
           {/* Calendar header */}

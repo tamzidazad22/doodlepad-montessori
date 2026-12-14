@@ -233,8 +233,8 @@ test('LearningWorkspace excludes meeting links from session.resources and disabl
 
   // Generate button disabled when meet url exists
   assert.ok(
-    lwContent.includes('disabled={generatingSessionMeet || Boolean(currentMeetUrl?.trim())}'),
-    'Generate Google Meet Link button must be disabled when meeting URL already exists',
+    lwContent.includes('disabled={generatingSessionMeet || Boolean(currentMeetUrl?.trim()) || !googleStatus?.connected}'),
+    'Generate Google Meet Link button must be disabled when meeting URL already exists or when Google is disconnected',
   )
 })
 

@@ -117,7 +117,7 @@ export function resources(value: unknown): LearningResource[] {
     const r = object(v)
     const title = text(r.title, 200, true)
     if (r.file_id !== undefined && r.file_id !== null) {
-      if (!isUuid(r.file_id) || r.url) throw new Error('Choose a valid file.')
+      if (!isUuid(r.file_id)) throw new Error('Choose a valid file.')
       return { title, file_id: r.file_id }
     }
     return { title, url: safeResourceUrl(r.url, true) }

@@ -1,26 +1,18 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 
-const rand = (n: number) =>
-  Array.from({ length: n }, () => 'abcdefghijklmnopqrstuvwxyz'[Math.floor(Math.random() * 26)]).join('')
-
-function fallbackMeet() {
-  const meetUrl = `https://meet.google.com/${rand(3)}-${rand(4)}-${rand(3)}`
-  return NextResponse.json({ meetUrl, fallback: true, message: 'Generated instant Google Meet link' })
-}
-
 export async function POST() {
   const clientId = process.env.GOOGLE_CLIENT_ID
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET
 
   if (!clientId || !clientSecret) {
-    return fallbackMeet()
+    return NextResponse.json({ error: 'Google Calendar is not connected. Connect your Google account to generate Google Meet rooms.', connected: false }, { status: 400 })
   }
 
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) {
-    return fallbackMeet()
+    return NextResponse.json({ error: 'Google Calendar is not connected. Connect your Google account to generate Google Meet rooms.', connected: false }, { status: 400 })
   }
 
   const { data: integration } = await supabase
@@ -30,14 +22,16 @@ export async function POST() {
     .maybeSingle()
 
   if (!integration) {
-    return fallbackMeet()
+    return NextResponse.json({ error: 'Google Calendar is not connected. Connect your Google account to generate Google Meet rooms.', connected: false }, { status: 400 })
   }
 
   try {
     let accessToken = integration.access_token
 
     if (integration.expiry_date && integration.expiry_date < Date.now() + 60000) {
-      if (!integration.refresh_token) return fallbackMeet()
+      if (!integration.refresh_token) {
+        return NextResponse.json({ error: 'Failed to create Google Meet event via Google Calendar API.', details: 'Missing refresh token' }, { status: 502 })
+      }
 
       const refreshRes = await fetch('https://oauth2.googleapis.com/token', {
         method: 'POST',
@@ -50,7 +44,9 @@ export async function POST() {
         }),
       })
       const refreshed = await refreshRes.json()
-      if (!refreshed.access_token) return fallbackMeet()
+      if (!refreshed.access_token) {
+        return NextResponse.json({ error: 'Failed to create Google Meet event via Google Calendar API.', details: 'Failed to refresh token' }, { status: 502 })
+      }
 
       accessToken = refreshed.access_token
       await supabase.from('user_google_integrations').update({
@@ -90,10 +86,12 @@ export async function POST() {
         (e: { entryPointType: string; uri: string }) => e.entryPointType === 'video',
       )?.uri
 
-    if (!meetUrl) return fallbackMeet()
+    if (!meetUrl) {
+      return NextResponse.json({ error: 'Failed to create Google Meet event via Google Calendar API.', details: 'No meet URL returned' }, { status: 502 })
+    }
 
     return NextResponse.json({ meetUrl, eventId: event.id })
-  } catch {
-    return fallbackMeet()
+  } catch (err: any) {
+    return NextResponse.json({ error: 'Failed to create Google Meet event via Google Calendar API.', details: err.message }, { status: 502 })
   }
 }
