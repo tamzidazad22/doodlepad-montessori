@@ -14,6 +14,7 @@ export interface DatePickerProps {
   disabled?: boolean
   required?: boolean
   id?: string
+  align?: 'left' | 'right'
 }
 
 const DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
@@ -57,6 +58,7 @@ export function DatePicker({
   className,
   disabled,
   id,
+  align = 'left',
 }: DatePickerProps) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -185,7 +187,10 @@ export function DatePicker({
       </button>
 
       {open && (
-        <div className="absolute left-0 top-full z-50 mt-1.5 w-[320px] rounded-xl border border-[var(--line)] bg-white shadow-xl shadow-slate-200/80 animate-in fade-in-0 zoom-in-95">
+        <div className={cn(
+          'absolute top-full z-50 mt-1.5 w-[320px] rounded-xl border border-[var(--line)] bg-white shadow-xl shadow-slate-200/80 animate-in fade-in-0 zoom-in-95',
+          align === 'right' ? 'right-0' : 'left-0'
+        )}>
           {/* Calendar header */}
           <div className="flex items-center justify-between border-b border-[var(--line)] px-3.5 py-2.5">
             <button

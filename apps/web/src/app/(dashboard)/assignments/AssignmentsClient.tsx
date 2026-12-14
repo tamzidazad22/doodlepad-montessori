@@ -57,6 +57,7 @@ import { useToast } from '@/components/ui/ToastProvider'
 import { hasActiveDraftSlate } from '@/lib/whiteboard'
 import { formatGalleryCard } from '@/types/assignments'
 import { AssignmentReview, AssignmentRevisionNotice } from '@/components/students/AssignmentReview'
+import { DatePicker } from '@/components/ui/DatePicker'
 import {
   type SubmissionMethodType,
   isSubmissionMethodValid,
@@ -1929,11 +1930,12 @@ export default function AssignmentsClient({
                         <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
                           Due Date
                         </label>
-                        <input
-                          type="date"
+                        <DatePicker
                           value={builderDueDate}
-                          onChange={(e) => setBuilderDueDate(e.target.value)}
-                          className="mt-1.5 w-full rounded-[11px] border border-slate-200 px-3.5 py-2 text-xs text-slate-800 focus:border-slate-400 focus:outline-hidden"
+                          onChange={(val) => setBuilderDueDate(val)}
+                          placeholder="Select due date..."
+                          align="right"
+                          className="mt-1.5"
                         />
                         <p className="mt-1 text-[11px] text-slate-400">Defaults to 5:00 PM on the selected due date.</p>
                       </div>

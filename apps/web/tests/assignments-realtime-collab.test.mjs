@@ -37,8 +37,8 @@ test('Assignment Builder Step 1 includes Core Details and strips unneeded clutte
   assert.match(assignmentsClientSrc, /Class/)
   assert.match(assignmentsClientSrc, /Grading Scale/)
 
-  // Due date uses single date input without separate due time input
-  assert.match(assignmentsClientSrc, /type="date"/)
+  // Due date uses custom DatePicker without separate due time input
+  assert.match(assignmentsClientSrc, /<DatePicker[\s\S]*?builderDueDate/)
   assert.doesNotMatch(assignmentsClientSrc, /type="time"/)
   // Due time defaults to 17:00 / 5:00 PM
   assert.match(assignmentsClientSrc, /T17:00:00/)
