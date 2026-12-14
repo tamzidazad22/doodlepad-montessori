@@ -7,6 +7,7 @@ import {
   Circle,
   Eraser,
   ExternalLink,
+  Hand,
   Highlighter,
   Image as ImageIcon,
   Maximize2,
@@ -28,6 +29,7 @@ import type { ToolId } from './WhiteboardCanvas'
 
 const PRIMARY_TOOLS: { id: ToolId; label: string; icon: typeof Pen }[] = [
   { id: 'select', label: 'Select', icon: MousePointer },
+  { id: 'pan', label: 'Pan', icon: Hand },
   { id: 'pen', label: 'Pen', icon: Pen },
   { id: 'highlighter', label: 'Highlighter', icon: Highlighter },
 ]
@@ -78,7 +80,7 @@ export default function WhiteboardToolbar(p: ToolbarProps) {
   const [openMenu, setOpenMenu] = useState<'shapes' | 'color' | 'width' | null>(null)
 
   const zoomBy = (d: number) =>
-    p.setZoom(Math.min(3, Math.max(0.5, Math.round((p.zoom + d) * 100) / 100)))
+    p.setZoom(Math.min(3, Math.max(0.25, Math.round((p.zoom + d) * 100) / 100)))
 
   // Close menus when clicking outside
   useEffect(() => {
@@ -431,7 +433,7 @@ export default function WhiteboardToolbar(p: ToolbarProps) {
         <button
           type="button"
           onClick={() => zoomBy(-0.25)}
-          disabled={p.zoom <= 0.5}
+          disabled={p.zoom <= 0.25}
           aria-label="Zoom out"
           title="Zoom out"
           className="h-7 w-7 flex items-center justify-center rounded text-slate-600 hover:bg-white hover:text-[var(--navy)] transition-colors disabled:opacity-30 disabled:hover:bg-transparent"

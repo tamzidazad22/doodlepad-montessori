@@ -1505,15 +1505,28 @@ function Studio({
               color={color}
               width={width}
               zoom={zoom}
+              onZoomChange={setZoom}
               onChange={onChange}
               selectedId={selectedId}
               onSelectId={setSelectedId}
-              className={isFullscreen ? 'flex-1 min-h-0' : undefined}
+              className={isFullscreen ? 'h-full flex-1 min-h-0' : 'min-h-[640px] h-[calc(100vh-190px)]'}
             />
             {(feedback[self?.id ?? '']?.length ?? 0) > 0 && <p className="text-xs font-semibold text-[var(--emerald-dark)]">Your teacher left feedback on your board.</p>}
           </div>
         ) : (
-          <BoardCanvas objects={teacherDoc?.objects ?? []} template={teacherDoc?.template ?? 'blank'} templatePrompts={teacherDoc?.templatePrompts} tool="pen" color={color} width={width} zoom={zoom} readOnly onChange={() => {}} />
+          <BoardCanvas
+            objects={teacherDoc?.objects ?? []}
+            template={teacherDoc?.template ?? 'blank'}
+            templatePrompts={teacherDoc?.templatePrompts}
+            tool="pen"
+            color={color}
+            width={width}
+            zoom={zoom}
+            onZoomChange={setZoom}
+            readOnly
+            onChange={() => {}}
+            className={isFullscreen ? 'h-full flex-1 min-h-0' : 'min-h-[640px] h-[calc(100vh-190px)]'}
+          />
         )}
       </div>
     )
@@ -1606,10 +1619,11 @@ function Studio({
         color={color}
         width={width}
         zoom={zoom}
+        onZoomChange={setZoom}
         onChange={onChange}
         selectedId={selectedId}
         onSelectId={setSelectedId}
-        className={isFullscreen ? 'flex-1 min-h-0' : undefined}
+        className={isFullscreen ? 'h-full flex-1 min-h-0' : 'min-h-[640px] h-[calc(100vh-190px)]'}
       />
     </div>
   )
@@ -2687,8 +2701,9 @@ function Studio({
             color={color}
             width={width}
             zoom={zoom}
+            onZoomChange={setZoom}
             onChange={(next) => changeFeedback((h) => commit(h, next))}
-            className="flex-1 min-h-0"
+            className="flex-1 min-h-0 min-h-[500px]"
           />
         </div>
       )}

@@ -129,6 +129,8 @@ export type TextObject = {
   y: number
   text: string
   size: number
+  width?: number
+  height?: number
 } & ObjectAuthor
 export type ImageObject = {
   id: string
@@ -265,7 +267,21 @@ export function cleanObject(raw: unknown, index: number): BoardObject | null {
     if (x === null || y === null || typeof o.text !== 'string') return null
     const text = o.text.slice(0, MAX_TEXT_LENGTH)
     if (!text.trim()) return null
-    return { id, type: 'text', variant: o.variant === 'sticky' ? 'sticky' : 'text', color, x: round(x), y: round(y), text, size: num(o.size, 10, 120) ?? 32, ...author }
+    const width = num(o.width, 60, BOARD_WIDTH)
+    const height = num(o.height, 60, BOARD_HEIGHT)
+    return {
+      id,
+      type: 'text',
+      variant: o.variant === 'sticky' ? 'sticky' : 'text',
+      color,
+      x: round(x),
+      y: round(y),
+      text,
+      size: num(o.size, 10, 120) ?? 32,
+      ...(width !== null ? { width: round(width) } : {}),
+      ...(height !== null ? { height: round(height) } : {}),
+      ...author,
+    }
   }
   if (o.type === 'image') {
     const x = clampX(o.x)
@@ -412,9 +428,18 @@ export function objectHit(o: BoardObject, x: number, y: number, radius: number):
   if (o.type === 'image') {
     return x >= o.x - radius && x <= o.x + o.width + radius && y >= o.y - radius && y <= o.y + o.height + radius
   }
-  const w = Math.max(40, o.text.length * o.size * 0.55)
-  const h = o.size * 1.4 * (o.text.split('\n').length || 1)
-  return x >= o.x - radius && x <= o.x + w + radius && y >= o.y - radius && y <= o.y + h + radius
+  if (o.type === 'text') {
+    if (o.variant === 'sticky') {
+      const bounds = getObjectBounds(o)
+      const w = bounds?.w ?? Math.max(160, o.width ?? 220)
+      const h = bounds?.h ?? Math.max(120, o.height ?? 200)
+      return x >= o.x - radius && x <= o.x + w + radius && y >= o.y - radius && y <= o.y + h + radius
+    }
+    const w = Math.max(40, o.text.length * o.size * 0.55)
+    const h = o.size * 1.4 * (o.text.split('\n').length || 1)
+    return x >= o.x - radius && x <= o.x + w + radius && y >= o.y - radius && y <= o.y + h + radius
+  }
+  return false
 }
 
 /** Remove every object touched by an eraser at (x, y). Returns the same array when nothing is hit. */
@@ -688,16 +713,12 @@ export type ObjectBounds = { x: number; y: number; w: number; h: number }
 
 export function getObjectBounds(o: BoardObject): ObjectBounds | null {
   if (o.type === 'text') {
-    const lines = o.text.split('\n')
     if (o.variant === 'sticky') {
-      const minW = Math.max(160, Math.round(o.size * 4.8))
-      const minH = Math.max(120, Math.round(o.size * 3.6))
-      const contentW = Math.max(...lines.map((l) => l.length * o.size * 0.6), 60) + Math.max(36, Math.round(o.size * 1.1))
-      const contentH = lines.length * o.size * 1.35 + Math.max(32, Math.round(o.size * 1.0))
-      const w = Math.max(minW, contentW)
-      const h = Math.max(minH, contentH)
+      const w = o.width ?? 220
+      const h = o.height ?? 200
       return { x: o.x, y: o.y, w, h }
     }
+    const lines = o.text.split('\n')
     const w = Math.max(...lines.map((l) => l.length * o.size * 0.6), 50) + 16
     const h = lines.length * o.size * 1.3 + 12
     return { x: o.x - 4, y: o.y - 4, w, h }
@@ -846,6 +867,34 @@ export function resizeBoardObject(
     } else if (corner === 'tl') {
       proposedW = origW - dx
       proposedH = origH - dy
+    }
+
+    if (o.variant === 'sticky') {
+      const minW = 100
+      const minH = 80
+      const maxW = BOARD_WIDTH
+      const maxH = BOARD_HEIGHT
+      const newW = Math.max(minW, Math.min(maxW, Math.round(proposedW)))
+      const newH = Math.max(minH, Math.min(maxH, Math.round(proposedH)))
+
+      let newX = o.x
+      let newY = o.y
+      if (corner === 'tl') {
+        newX = o.x + origW - newW
+        newY = o.y + origH - newH
+      } else if (corner === 'tr') {
+        newY = o.y + origH - newH
+      } else if (corner === 'bl') {
+        newX = o.x + origW - newW
+      }
+
+      return {
+        ...o,
+        x: round(clampX(newX) ?? newX),
+        y: round(clampY(newY) ?? newY),
+        width: newW,
+        height: newH,
+      }
     }
 
     const scaleX = proposedW / origW

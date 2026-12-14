@@ -175,17 +175,57 @@ test('resizeBoardObject: ShapeObject maintains minimum size and avoids inversion
   assert.ok(collapsed.y2 - collapsed.y1 >= 20, 'Shape must maintain minimum height')
 })
 
-test('resizeBoardObject: TextObject sticky note scales font size gracefully', () => {
-  const sticky = { id: 't1', type: 'text', variant: 'sticky', color: '#fbbf24', x: 100, y: 100, text: 'Hello', size: 30 }
+test('resizeBoardObject: TextObject sticky note resizes width and height while keeping font size intact', () => {
+  const sticky = { id: 't1', type: 'text', variant: 'sticky', color: '#fbbf24', x: 100, y: 100, text: 'Hello', size: 30, width: 220, height: 200 }
 
   // Drag bottom-right outward
   const grown = wb.resizeBoardObject(sticky, 'br', 80, 60)
+  assert.equal(grown.size, 30, 'Sticky font size must be preserved')
+  assert.equal(grown.width, 300)
+  assert.equal(grown.height, 260)
+  assert.equal(grown.x, 100)
+  assert.equal(grown.y, 100)
+
+  // Drag top-left outward
+  const grownTl = wb.resizeBoardObject(sticky, 'tl', -50, -40)
+  assert.equal(grownTl.size, 30)
+  assert.equal(grownTl.width, 270)
+  assert.equal(grownTl.height, 240)
+  assert.equal(grownTl.x, 50)
+  assert.equal(grownTl.y, 60)
+
+  // Drag inward past minimum (clamps to 100x80)
+  const shrunk = wb.resizeBoardObject(sticky, 'br', -200, -200)
+  assert.equal(shrunk.size, 30)
+  assert.equal(shrunk.width, 100)
+  assert.equal(shrunk.height, 80)
+})
+
+test('resizeBoardObject: TextObject regular text scales font size gracefully', () => {
+  const plainText = { id: 't2', type: 'text', variant: 'text', color: '#0f172a', x: 100, y: 100, text: 'Hello World', size: 30 }
+
+  // Drag bottom-right outward
+  const grown = wb.resizeBoardObject(plainText, 'br', 80, 60)
   assert.ok(grown.size > 30, `Size should increase: was ${grown.size}`)
 
   // Drag bottom-right inward
-  const shrunk = wb.resizeBoardObject(sticky, 'br', -80, -60)
+  const shrunk = wb.resizeBoardObject(plainText, 'br', -80, -60)
   assert.ok(shrunk.size < 30, `Size should decrease: was ${shrunk.size}`)
   assert.ok(shrunk.size >= 12, `Size must be at least 12: was ${shrunk.size}`)
+})
+
+test('TextObject sticky note width and height preserved across cleanObject and deserializeBoard', () => {
+  const doc = wb.deserializeBoard({
+    template: 'blank',
+    objects: [
+      { id: 's1', type: 'text', variant: 'sticky', color: '#fbbf24', x: 50, y: 60, text: 'Wrapped sticky note', size: 32, width: 280, height: 240 },
+    ],
+  })
+  assert.equal(doc.objects.length, 1)
+  const obj = doc.objects[0]
+  assert.equal(obj.width, 280)
+  assert.equal(obj.height, 240)
+  assert.deepEqual(wb.getObjectBounds(obj), { x: 50, y: 60, w: 280, h: 240 })
 })
 
 // ---- Part 3: WhiteboardCanvas Component Source Integration Checks ----------------------------
@@ -222,9 +262,11 @@ test('BoardCanvas renders interactive SVG resize handles with correct cursors an
   assert.ok(src.includes('startResize'), 'Must trigger resize on handle pointer down')
 })
 
-test('BoardCanvas handles pointer down, move, and finish for interactive object resizing', () => {
+test('WhiteboardCanvas supports wrapText, pan tool, spacebar navigation, and zoom controls', () => {
   const src = readSource('src/components/whiteboard/WhiteboardCanvas.tsx')
-  assert.ok(src.includes('resizeRef'), 'Must maintain resizeRef state')
-  assert.ok(src.includes('resizeBoardObject'), 'Must invoke resizeBoardObject during drag')
-  assert.ok(src.includes('resizeLiveRef'), 'Must track live resized object')
+  assert.ok(src.includes('export function wrapText('), 'Must export wrapText')
+  assert.ok(src.includes("'pan'"), 'ToolId must include pan')
+  assert.ok(src.includes('isSpacePressed'), 'Must support spacebar navigation')
+  assert.ok(src.includes('onZoomChange'), 'BoardCanvas must support onZoomChange')
+  assert.ok(src.includes('cursor-grab') && src.includes('cursor-grabbing'), 'Must support grab/grabbing cursors')
 })

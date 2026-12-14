@@ -439,11 +439,13 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
         color={color}
         width={width}
         zoom={zoom}
+        onZoomChange={setZoom}
         readOnly={!canDraw}
         showAuthors
         cursors={cursors}
         onCursorMove={(x, y) => { lastCursor.current = { x, y } }}
         onChange={onCanvasChange}
+        className="min-h-[640px] h-[calc(100vh-190px)]"
       />
       {!loaded && <p className="text-xs text-slate-500">Loading the shared board...</p>}
       {showClearConfirm && (

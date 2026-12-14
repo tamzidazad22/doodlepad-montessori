@@ -19,7 +19,52 @@ import {
 } from '@/lib/whiteboard'
 import { isCursorFresh, sharedAuthorColor, type ClientCursor } from '@/lib/whiteboard-shared'
 
-export type ToolId = 'select' | 'pen' | 'highlighter' | ShapeKind | 'text' | 'sticky' | 'eraser'
+export type ToolId = 'select' | 'pan' | 'pen' | 'highlighter' | ShapeKind | 'text' | 'sticky' | 'eraser'
+
+/** Wrap text according to canvas font measurement and maximum width */
+export function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const result: string[] = []
+  const paragraphs = text.split('\n')
+  for (const para of paragraphs) {
+    if (para === '') {
+      result.push('')
+      continue
+    }
+    const words = para.split(' ')
+    let currentLine = ''
+    for (const word of words) {
+      const testLine = currentLine ? `${currentLine} ${word}` : word
+      if (ctx.measureText(testLine).width <= maxWidth) {
+        currentLine = testLine
+      } else {
+        if (currentLine) {
+          result.push(currentLine)
+        }
+        if (ctx.measureText(word).width > maxWidth) {
+          let remainder = word
+          while (remainder.length > 0) {
+            let splitIndex = remainder.length
+            while (splitIndex > 1 && ctx.measureText(remainder.slice(0, splitIndex)).width > maxWidth) {
+              splitIndex--
+            }
+            result.push(remainder.slice(0, splitIndex))
+            remainder = remainder.slice(splitIndex)
+            if (remainder && ctx.measureText(remainder).width <= maxWidth) {
+              currentLine = remainder
+              remainder = ''
+            }
+          }
+        } else {
+          currentLine = word
+        }
+      }
+    }
+    if (currentLine) {
+      result.push(currentLine)
+    }
+  }
+  return result
+}
 
 export const uid = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `o${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
@@ -247,16 +292,15 @@ export function drawObject(ctx: CanvasRenderingContext2D, o: BoardObject) {
       if (o.shape === 'arrow') drawArrowHead(ctx, o.x1, o.y1, o.x2, o.y2, 14 + o.width * 2)
     }
   } else if (o.type === 'text') {
-    const lines = o.text.split('\n')
     ctx.font = `600 ${o.size}px "Plus Jakarta Sans", system-ui, sans-serif`
     ctx.textBaseline = 'top'
     if (o.variant === 'sticky') {
-      const minW = Math.max(160, Math.round(o.size * 4.8))
-      const minH = Math.max(120, Math.round(o.size * 3.6))
-      const contentW = Math.max(...lines.map((l: string) => ctx.measureText(l).width), 60) + Math.max(36, Math.round(o.size * 1.1))
-      const contentH = lines.length * o.size * 1.35 + Math.max(32, Math.round(o.size * 1.0))
-      const w = Math.max(minW, contentW)
-      const h = Math.max(minH, contentH)
+      const w = o.width ?? 220
+      const h = o.height ?? 200
+      const paddingX = 18
+      const paddingY = 16
+      const maxWidth = Math.max(20, w - paddingX * 2)
+      const lines = wrapText(ctx, o.text, maxWidth)
 
       const theme = getStickyNoteTheme(o.color)
 
@@ -276,9 +320,15 @@ export function drawObject(ctx: CanvasRenderingContext2D, o: BoardObject) {
       ctx.stroke()
       ctx.restore()
 
+      ctx.save()
+      ctx.beginPath()
+      ctx.roundRect(o.x, o.y, w, h, 8)
+      ctx.clip()
       ctx.fillStyle = theme.text
-      lines.forEach((l: string, i: number) => ctx.fillText(l, o.x + 18, o.y + 16 + i * o.size * 1.35))
+      lines.forEach((l: string, i: number) => ctx.fillText(l, o.x + paddingX, o.y + paddingY + i * o.size * 1.35))
+      ctx.restore()
     } else {
+      const lines = o.text.split('\n')
       ctx.fillStyle = o.color
       lines.forEach((l: string, i: number) => ctx.fillText(l, o.x, o.y + i * o.size * 1.3))
     }
@@ -488,6 +538,8 @@ type TextEditState = {
   variant?: 'text' | 'sticky'
   color?: string
   size?: number
+  width?: number
+  height?: number
 }
 
 export type BoardCanvasProps = {
@@ -505,6 +557,7 @@ export type BoardCanvasProps = {
   color: string
   width: number
   zoom: number
+  onZoomChange?: (zoom: number) => void
   readOnly?: boolean
   /** Shared board: label each drawing with its author's first name in their color. */
   showAuthors?: boolean
@@ -524,16 +577,13 @@ function findObjectAt(objs: BoardObject[], bx: number, by: number): BoardObject 
   for (let i = objs.length - 1; i >= 0; i--) {
     const o = objs[i]
     if (o.type === 'text') {
-      const lines = o.text.split('\n')
       if (o.variant === 'sticky') {
-        const minW = Math.max(160, Math.round(o.size * 4.8))
-        const minH = Math.max(120, Math.round(o.size * 3.6))
-        const contentW = Math.max(...lines.map((l) => l.length * o.size * 0.6), 60) + Math.max(36, Math.round(o.size * 1.1))
-        const contentH = lines.length * o.size * 1.35 + Math.max(32, Math.round(o.size * 1.0))
-        const w = Math.max(minW, contentW)
-        const h = Math.max(minH, contentH)
+        const bounds = getObjectBounds(o)
+        const w = bounds?.w ?? o.width ?? 220
+        const h = bounds?.h ?? o.height ?? 200
         if (bx >= o.x && bx <= o.x + w && by >= o.y && by <= o.y + h) return o
       } else {
+        const lines = o.text.split('\n')
         const w = Math.max(...lines.map((l) => l.length * o.size * 0.6), 50) + 16
         const h = lines.length * o.size * 1.3 + 12
         if (bx >= o.x - 4 && bx <= o.x + w && by >= o.y - 4 && by <= o.y + h) return o
@@ -564,6 +614,7 @@ export default function BoardCanvas({
   color,
   width,
   zoom,
+  onZoomChange,
   readOnly,
   showAuthors,
   cursors,
@@ -590,6 +641,11 @@ export default function BoardCanvas({
     initialBounds: ObjectBounds
   } | null>(null)
   const resizeLiveRef = useRef<BoardObject | null>(null)
+  const [isSpacePressed, setIsSpacePressed] = useState(false)
+  const isSpacePressedRef = useRef(false)
+  const [isPanning, setIsPanning] = useState(false)
+  const isPanningRef = useRef(false)
+  const panStartRef = useRef<{ startX: number; startY: number; scrollLeft: number; scrollTop: number } | null>(null)
   const [cssWidth, setCssWidth] = useState(900)
   const [textEdit, setTextEdit] = useState<TextEditState | null>(null)
   const textEditRef = useRef<TextEditState | null>(null)
@@ -665,10 +721,15 @@ export default function BoardCanvas({
   }, [paint])
 
   useEffect(() => {
-    if (readOnly) return
     const handleKeyDown = (e: KeyboardEvent) => {
       const active = document.activeElement
       if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) return
+      if (e.code === 'Space' && !e.repeat) {
+        e.preventDefault()
+        setIsSpacePressed(true)
+        isSpacePressedRef.current = true
+      }
+      if (readOnly) return
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
         if (objects.some((o) => o.id === selectedId && o.locked === true)) return
         onChange(objects.filter((o) => o.id !== selectedId))
@@ -680,9 +741,45 @@ export default function BoardCanvas({
         setTextEdit(null)
       }
     }
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        setIsSpacePressed(false)
+        isSpacePressedRef.current = false
+      }
+    }
+
+    const handleBlur = () => {
+      setIsSpacePressed(false)
+      isSpacePressedRef.current = false
+    }
+
     window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    window.addEventListener('keyup', handleKeyUp)
+    window.addEventListener('blur', handleBlur)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('keyup', handleKeyUp)
+      window.removeEventListener('blur', handleBlur)
+    }
   }, [readOnly, selectedId, objects, onChange, onActivity])
+
+  // Pinch-to-zoom / Ctrl+Wheel zoom listener
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el) return
+    const handleWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault()
+        if (!onZoomChange) return
+        const zoomDelta = -e.deltaY * 0.005
+        const nextZoom = Math.min(3, Math.max(0.25, Math.round((zoom + zoomDelta) * 100) / 100))
+        onZoomChange(nextZoom)
+      }
+    }
+    el.addEventListener('wheel', handleWheel, { passive: false })
+    return () => el.removeEventListener('wheel', handleWheel)
+  }, [zoom, onZoomChange])
 
   const toBoard = (e: React.PointerEvent) => {
     const rect = canvasRef.current!.getBoundingClientRect()
@@ -761,20 +858,36 @@ export default function BoardCanvas({
     const value = te.value.trim()
     if (value) {
       if (te.editId) {
-        onChange(objects.map((o) => (o.id === te.editId ? ({ ...o, text: value.slice(0, 600) } as BoardObject) : o)))
+        onChange(
+          objects.map((o) =>
+            o.id === te.editId
+              ? ({
+                  ...o,
+                  text: value.slice(0, 600),
+                  ...(te.width !== undefined ? { width: te.width } : {}),
+                  ...(te.height !== undefined ? { height: te.height } : {}),
+                } as BoardObject)
+              : o
+          )
+        )
       } else if (objects.length < MAX_OBJECTS) {
         const newId = uid()
+        const isSticky = (te.variant ?? (tool === 'sticky' ? 'sticky' : 'text')) === 'sticky'
+        const stickyWidth = isSticky ? (te.width ?? 220) : undefined
+        const stickyHeight = isSticky ? (te.height ?? 200) : undefined
         onChange([
           ...objects,
           {
             id: newId,
             type: 'text',
-            variant: te.variant ?? (tool === 'sticky' ? 'sticky' : 'text'),
+            variant: isSticky ? 'sticky' : 'text',
             color: te.color ?? color,
             x: te.x,
             y: te.y,
             text: value.slice(0, 600),
             size: te.size ?? 32,
+            ...(stickyWidth !== undefined ? { width: stickyWidth } : {}),
+            ...(stickyHeight !== undefined ? { height: stickyHeight } : {}),
           },
         ])
         setSelectedId(newId)
@@ -787,9 +900,24 @@ export default function BoardCanvas({
   }, [objects, onChange, onActivity, tool, color, setSelectedId, onSelectId, onSelectTool])
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (readOnly || (e.pointerType === 'mouse' && e.button !== 0)) return
+    const isPanTrigger = tool === 'pan' || isSpacePressedRef.current || e.button === 1
+    if (readOnly && !isPanTrigger) return
+    if (e.pointerType === 'mouse' && e.button !== 0 && !isPanTrigger) return
     e.preventDefault()
     canvasRef.current?.setPointerCapture(e.pointerId)
+
+    if (isPanTrigger) {
+      isPanningRef.current = true
+      panStartRef.current = {
+        startX: e.clientX,
+        startY: e.clientY,
+        scrollLeft: wrapRef.current?.scrollLeft ?? 0,
+        scrollTop: wrapRef.current?.scrollTop ?? 0,
+      }
+      setIsPanning(true)
+      return
+    }
+
     const { x: bx, y: by } = toBoard(e)
 
     // Commit any in-progress text edit and absorb this click
@@ -862,7 +990,15 @@ export default function BoardCanvas({
         dragOffsetRef.current = { dx: 0, dy: 0 }
         return
       }
-      setTextEdit({ x: bx, y: by, value: '', variant: tool === 'sticky' ? 'sticky' : 'text', color, size: 32 })
+      setTextEdit({
+        x: bx,
+        y: by,
+        value: '',
+        variant: tool === 'sticky' ? 'sticky' : 'text',
+        color,
+        size: 32,
+        ...(tool === 'sticky' ? { width: 220, height: 200 } : {}),
+      })
       return
     }
 
@@ -884,11 +1020,28 @@ export default function BoardCanvas({
     const target = findObjectAt(objects, bx, by)
     if (target && target.type === 'text') {
       setSelectedId(null)
-      setTextEdit({ x: target.x, y: target.y, value: target.text, editId: target.id, variant: target.variant, color: target.color, size: target.size })
+      setTextEdit({
+        x: target.x,
+        y: target.y,
+        value: target.text,
+        editId: target.id,
+        variant: target.variant,
+        color: target.color,
+        size: target.size,
+        ...(target.variant === 'sticky' ? { width: target.width ?? 220, height: target.height ?? 200 } : {}),
+      })
     }
   }
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (isPanningRef.current && panStartRef.current && wrapRef.current) {
+      const dx = e.clientX - panStartRef.current.startX
+      const dy = e.clientY - panStartRef.current.startY
+      wrapRef.current.scrollLeft = panStartRef.current.scrollLeft - dx
+      wrapRef.current.scrollTop = panStartRef.current.scrollTop - dy
+      return
+    }
+
     const { x: bx, y: by } = toBoard(e)
     onCursorMove?.(bx, by)
     if (readOnly) return
@@ -926,6 +1079,13 @@ export default function BoardCanvas({
   }
 
   const finish = () => {
+    if (isPanningRef.current) {
+      isPanningRef.current = false
+      panStartRef.current = null
+      setIsPanning(false)
+      return
+    }
+
     if (resizeRef.current) {
       const finalObj = resizeLiveRef.current
       const id = resizeRef.current.id
@@ -983,6 +1143,14 @@ export default function BoardCanvas({
   // Handle window-level pointer move and up while resizing or dragging for seamless interaction even outside the canvas element
   useEffect(() => {
     const handleWindowPointerMove = (e: PointerEvent) => {
+      if (isPanningRef.current && panStartRef.current && wrapRef.current) {
+        const dx = e.clientX - panStartRef.current.startX
+        const dy = e.clientY - panStartRef.current.startY
+        wrapRef.current.scrollLeft = panStartRef.current.scrollLeft - dx
+        wrapRef.current.scrollTop = panStartRef.current.scrollTop - dy
+        return
+      }
+
       if (!canvasRef.current) return
       if (resizeRef.current) {
         const rect = canvasRef.current.getBoundingClientRect()
@@ -1011,6 +1179,12 @@ export default function BoardCanvas({
     }
 
     const handleWindowPointerUp = () => {
+      if (isPanningRef.current) {
+        isPanningRef.current = false
+        panStartRef.current = null
+        setIsPanning(false)
+      }
+
       if (resizeRef.current) {
         const finalObj = resizeLiveRef.current
         const id = resizeRef.current.id
@@ -1087,13 +1261,22 @@ export default function BoardCanvas({
 
   const scale = scaledWidth / BOARD_WIDTH
   return (
-    <div ref={wrapRef} className={`w-full overflow-auto rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-1 ${className ?? 'max-h-[70vh]'}`}>
+    <div
+      ref={wrapRef}
+      className={`w-full overflow-auto rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-1 ${className ?? 'min-h-[640px] h-[calc(100vh-190px)]'} ${
+        isPanning ? 'cursor-grabbing' : isSpacePressed || tool === 'pan' ? 'cursor-grab' : ''
+      }`}
+    >
       <div className="relative" style={{ width: scaledWidth, height: scaledHeight }}>
         <canvas
           ref={canvasRef}
           aria-label="Whiteboard drawing area"
           className={
-            readOnly
+            isPanning
+              ? 'cursor-grabbing'
+              : isSpacePressed || tool === 'pan'
+              ? 'cursor-grab'
+              : readOnly
               ? 'cursor-default'
               : tool === 'select'
               ? 'cursor-default'
@@ -1256,6 +1439,49 @@ export default function BoardCanvas({
           const editSize = textEdit.size ?? 32
           const theme = isSticky ? getStickyNoteTheme(textEdit.color || color) : null
           const lines = (textEdit.value || '').split('\n')
+
+          if (isSticky && theme) {
+            const w = textEdit.width ?? 220
+            const h = textEdit.height ?? 200
+
+            return (
+              <textarea
+                autoFocus
+                aria-label="Sticky note text"
+                value={textEdit.value}
+                onChange={(e) => setTextEdit({ ...textEdit, value: e.target.value })}
+                onBlur={commitText}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setTextEdit(null)
+                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) commitText()
+                }}
+                placeholder="Write sticky note..."
+                rows={Math.max(3, lines.length)}
+                className="absolute outline-none resize-none transition-none"
+                style={{
+                  left: textEdit.x * scale,
+                  top: textEdit.y * scale,
+                  width: w * scale,
+                  height: h * scale,
+                  backgroundColor: theme.bg,
+                  borderColor: theme.border,
+                  borderWidth: '1.5px',
+                  borderStyle: 'solid',
+                  borderRadius: `${8 * scale}px`,
+                  color: theme.text,
+                  fontFamily: '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif',
+                  fontWeight: 600,
+                  fontSize: `${editSize * scale}px`,
+                  lineHeight: 1.35,
+                  padding: `${16 * scale}px ${18 * scale}px`,
+                  boxShadow: '2px 4px 10px rgba(15, 23, 42, 0.12)',
+                  boxSizing: 'border-box',
+                  overflow: 'hidden',
+                }}
+              />
+            )
+          }
+
           const minW = Math.max(160, Math.round(editSize * 4.8))
           const minH = Math.max(120, Math.round(editSize * 3.6))
           const approxCharW = editSize * 0.58
@@ -1267,7 +1493,7 @@ export default function BoardCanvas({
           return (
             <textarea
               autoFocus
-              aria-label={isSticky ? 'Sticky note text' : 'Text'}
+              aria-label="Text"
               value={textEdit.value}
               onChange={(e) => setTextEdit({ ...textEdit, value: e.target.value })}
               onBlur={commitText}
@@ -1275,47 +1501,24 @@ export default function BoardCanvas({
                 if (e.key === 'Escape') setTextEdit(null)
                 if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) commitText()
               }}
-              placeholder={isSticky ? 'Write sticky note...' : 'Type text...'}
-              rows={isSticky ? Math.max(3, lines.length) : Math.max(2, lines.length)}
+              placeholder="Type text..."
+              rows={Math.max(2, lines.length)}
               className="absolute outline-none resize-none transition-none shadow-md"
-              style={
-                isSticky && theme
-                  ? {
-                      left: textEdit.x * scale,
-                      top: textEdit.y * scale,
-                      width: w * scale,
-                      minHeight: h * scale,
-                      backgroundColor: theme.bg,
-                      borderColor: theme.border,
-                      borderWidth: '1.5px',
-                      borderStyle: 'solid',
-                      borderRadius: `${8 * scale}px`,
-                      color: theme.text,
-                      fontFamily: '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif',
-                      fontWeight: 600,
-                      fontSize: `${editSize * scale}px`,
-                      lineHeight: 1.35,
-                      padding: `${16 * scale}px ${18 * scale}px`,
-                      boxShadow: '2px 4px 10px rgba(15, 23, 42, 0.12)',
-                      boxSizing: 'border-box',
-                      overflow: 'hidden',
-                    }
-                  : {
-                      left: textEdit.x * scale,
-                      top: textEdit.y * scale,
-                      minWidth: 220 * scale,
-                      fontSize: `${editSize * scale}px`,
-                      lineHeight: 1.3,
-                      fontFamily: '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif',
-                      fontWeight: 600,
-                      color: textEdit.color || color,
-                      backgroundColor: 'rgba(255, 255, 255, 0.95)',
-                      border: '1.5px solid var(--emerald-dark)',
-                      borderRadius: `${6 * scale}px`,
-                      padding: `${4 * scale}px ${8 * scale}px`,
-                      boxSizing: 'border-box',
-                    }
-              }
+              style={{
+                left: textEdit.x * scale,
+                top: textEdit.y * scale,
+                minWidth: 220 * scale,
+                fontSize: `${editSize * scale}px`,
+                lineHeight: 1.3,
+                fontFamily: '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif',
+                fontWeight: 600,
+                color: textEdit.color || color,
+                backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                border: '1.5px solid var(--emerald-dark)',
+                borderRadius: `${6 * scale}px`,
+                padding: `${4 * scale}px ${8 * scale}px`,
+                boxSizing: 'border-box',
+              }}
             />
           )
         })()}
