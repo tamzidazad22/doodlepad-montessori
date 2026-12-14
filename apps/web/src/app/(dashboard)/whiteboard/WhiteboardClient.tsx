@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Check, CheckCircle2, ChevronDown, ChevronUp, Columns2, Copy, Download, ExternalLink, Focus, Folder, ImageIcon, LayoutGrid, Link2, Lock, LockOpen, MessageSquarePlus, Minimize2, Paperclip, Pencil, Plus, Presentation, Radio, Save, Search, Send, Sparkles, Trash2, Users, Video, X } from 'lucide-react'
+import { ArrowLeft, Calendar, Check, CheckCircle2, ChevronDown, ChevronUp, Columns2, Copy, Download, ExternalLink, Focus, Folder, ImageIcon, LayoutGrid, Link2, Lock, LockOpen, MessageSquarePlus, Minimize2, Paperclip, Pencil, Plus, Presentation, Radio, Save, Search, Send, Trash2, Users, Video, X } from 'lucide-react'
 import BoardCanvas, { MiniBoard, exportBoardPng, processImageFile, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import SharedBoardPanel from '@/components/whiteboard/SharedBoardPanel'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
@@ -1764,7 +1764,7 @@ function Studio({
               onClick={() => setPrepModalOpen(true)}
               className="gap-1.5 shadow-2xs font-semibold text-indigo-700 border-indigo-200 bg-indigo-50 hover:bg-indigo-100 hover:text-indigo-800"
             >
-              <Sparkles className="h-4 w-4 text-indigo-600" />
+              <Calendar className="h-4 w-4 text-indigo-600" />
               <span>Prep for Session</span>
             </Button>
           )}
@@ -2906,7 +2906,7 @@ function Studio({
           <DialogContent className="max-w-lg rounded-2xl p-6">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-base font-bold text-[var(--navy)]">
-                <Sparkles className="h-5 w-5 text-indigo-600" />
+                <Calendar className="h-5 w-5 text-indigo-600" />
                 Prep for Session
               </DialogTitle>
               <DialogDescription className="text-sm text-slate-500">
